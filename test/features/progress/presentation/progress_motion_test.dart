@@ -599,7 +599,10 @@ void main() {
       await tester.ensureVisible(ninetyDays);
       await tester.tap(ninetyDays);
       await _pumpSettleSafe(tester);
-      expect(find.textContaining('90 days selected'), findsOneWidget);
+      expect(
+        find.text('Completed workout records · 90 days selected'),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(_wrapApp(const SizedBox.shrink()));

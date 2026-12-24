@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/nutrition/data/built_in_food_catalog.dart';
 import 'package:fittrack/features/nutrition/domain/custom_food_repository.dart';
@@ -30,9 +31,14 @@ void main() {
     await tester.pumpWidget(
       ValueListenableBuilder<int>(
         valueListenable: refreshVersion,
-        builder: (context, version, _) => MaterialApp(
-          theme: AppTheme.light,
-          home: NutritionPage(repository: repository, refreshVersion: version),
+        builder: (context, version, _) => _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: NutritionPage(
+              repository: repository,
+              refreshVersion: version,
+            ),
+          ),
         ),
       ),
     );
@@ -57,9 +63,11 @@ void main() {
     'source-filtered search, details and serving calculation work offline',
     (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: NutritionPage(repository: const BuiltInFoodRepository()),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: NutritionPage(repository: const BuiltInFoodRepository()),
+          ),
         ),
       );
       await _pumpSettleSafe(tester);
@@ -85,13 +93,20 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('89.0 kcal'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(FoodDetailPage),
+          matching: find.text('89.0 kcal'),
+        ),
+        findsOneWidget,
+      );
       await tester.tap(find.text('150 g'));
       await _pumpSettleSafe(tester);
       expect(find.text('133.5 kcal'), findsOneWidget);
       await tester.pageBack();
-      await _pumpSettleSafe(tester);
-      expect(find.text('Banana'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.byType(FoodDetailPage), findsNothing);
+      expect(find.byKey(const Key('food_result_banana')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -100,10 +115,12 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(
-        home: FoodDetailPage(
-          foodId: 'missing-id',
-          repository: const BuiltInFoodRepository(),
+      _reducedMotionApp(
+        MaterialApp(
+          home: FoodDetailPage(
+            foodId: 'missing-id',
+            repository: const BuiltInFoodRepository(),
+          ),
         ),
       ),
     );
@@ -115,11 +132,13 @@ void main() {
     'Nutrition title follows the FitTrack header hierarchy and stays separate',
     (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            appBar: AppBar(title: const Text('FitTrack')),
-            body: NutritionPage(repository: const BuiltInFoodRepository()),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              appBar: AppBar(title: const Text('FitTrack')),
+              body: NutritionPage(repository: const BuiltInFoodRepository()),
+            ),
           ),
         ),
       );
@@ -168,9 +187,11 @@ void main() {
     'library restores source and query after returning from details',
     (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: NutritionPage(repository: const BuiltInFoodRepository()),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: NutritionPage(repository: const BuiltInFoodRepository()),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -208,9 +229,11 @@ void main() {
   ) async {
     final repository = _ControlledSearchFoodRepository();
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        home: NutritionPage(repository: repository),
+      _reducedMotionApp(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: NutritionPage(repository: repository),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -241,14 +264,16 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.dark,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: const TextScaler.linear(2)),
-          child: child!,
+      _reducedMotionApp(
+        MaterialApp(
+          theme: AppTheme.dark,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: NutritionPage(repository: const BuiltInFoodRepository()),
         ),
-        home: NutritionPage(repository: const BuiltInFoodRepository()),
       ),
     );
     await tester.pumpAndSettle();
@@ -277,9 +302,11 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        home: NutritionPage(repository: const BuiltInFoodRepository()),
+      _reducedMotionApp(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: NutritionPage(repository: const BuiltInFoodRepository()),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -325,14 +352,16 @@ void main() {
         ),
       );
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: const TextScaler.linear(1.7)),
-            child: child!,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.dark,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(1.7)),
+              child: child!,
+            ),
+            home: NutritionPage(repository: _FoodListRepository([food])),
           ),
-          home: NutritionPage(repository: _FoodListRepository([food])),
         ),
       );
       await tester.pumpAndSettle();
@@ -350,9 +379,11 @@ void main() {
   ) async {
     final repository = _LibraryCustomRepository();
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        home: Scaffold(body: NutritionPage(repository: repository)),
+      _reducedMotionApp(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(body: NutritionPage(repository: repository)),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -401,9 +432,11 @@ void main() {
     'search hint references catalog fruits instead of missing staples',
     (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: NutritionPage(repository: const BuiltInFoodRepository()),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: NutritionPage(repository: const BuiltInFoodRepository()),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -427,9 +460,11 @@ void main() {
     (tester) async {
       final repository = _ControlledPaginationRepository();
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: NutritionPage(repository: repository),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: NutritionPage(repository: repository),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -466,9 +501,11 @@ void main() {
   ) async {
     final repository = _DuplicatePageRepository();
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        home: NutritionPage(repository: repository),
+      _reducedMotionApp(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: NutritionPage(repository: repository),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -499,9 +536,11 @@ void main() {
       await tester.pumpWidget(
         ValueListenableBuilder<FoodRepository>(
           valueListenable: repository,
-          builder: (context, current, _) => MaterialApp(
-            theme: AppTheme.light,
-            home: NutritionPage(repository: current, refreshVersion: 0),
+          builder: (context, current, _) => _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: NutritionPage(repository: current, refreshVersion: 0),
+            ),
           ),
         ),
       );
@@ -539,9 +578,11 @@ void main() {
         )
         ..pendingDelete = Completer<CustomFoodResult<void>>();
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(body: NutritionPage(repository: repository)),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(body: NutritionPage(repository: repository)),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -626,9 +667,11 @@ void main() {
     (tester) async {
       final repository = _LibraryCustomRepository();
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(body: NutritionPage(repository: repository)),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(body: NutritionPage(repository: repository)),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -666,9 +709,11 @@ void main() {
       final semanticsHandle = tester.ensureSemantics();
       try {
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: NutritionPage(repository: const BuiltInFoodRepository()),
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: NutritionPage(repository: const BuiltInFoodRepository()),
+            ),
           ),
         );
         await tester.pumpAndSettle();
@@ -754,9 +799,11 @@ void main() {
     (tester) async {
       final repository = _RefreshableFoodRepository()..failBrowse = true;
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: NutritionPage(repository: repository),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: NutritionPage(repository: repository),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -795,9 +842,11 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: NutritionPage(repository: const BuiltInFoodRepository()),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: NutritionPage(repository: const BuiltInFoodRepository()),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -832,9 +881,11 @@ void main() {
     (tester) async {
       final repository = _ControlledPaginationRepository();
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: NutritionPage(repository: repository),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: NutritionPage(repository: repository),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -869,10 +920,12 @@ void main() {
         updatedAt: DateTime.utc(2026, 12, 18),
       );
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: NutritionPage(
-            repository: _FoodListRepository([highEnergyFood]),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: NutritionPage(
+              repository: _FoodListRepository([highEnergyFood]),
+            ),
           ),
         ),
       );
@@ -888,31 +941,49 @@ void main() {
   testWidgets('foods initial load uses AppLoadingIndicator with live region', (
     tester,
   ) async {
-    final repository = _DelayedFoodRepository();
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        home: NutritionPage(repository: repository),
-      ),
-    );
-    await tester.pump();
-    await tester.tap(find.byKey(const Key('nutrition_section_foods')));
-    await tester.pump();
-    expect(find.byType(AppLoadingIndicator), findsOneWidget);
-    expect(find.text('Loading foods…'), findsOneWidget);
-    repository.completer.complete(
-      FoodPage(foods: const [], totalCount: 0, offset: 0),
-    );
-    await tester.pumpAndSettle();
+    final semanticsHandle = tester.ensureSemantics();
+    try {
+      final repository = _DelayedFoodRepository();
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: NutritionPage(repository: repository),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('nutrition_section_foods')));
+      await tester.pump();
+      final loadingIndicator = find.byType(AppLoadingIndicator);
+      expect(loadingIndicator, findsOneWidget);
+      expect(find.text('Loading foods…'), findsOneWidget);
+      expect(
+        tester
+            .getSemantics(loadingIndicator)
+            .getSemanticsData()
+            .flagsCollection
+            .isLiveRegion,
+        isTrue,
+      );
+      repository.completer.complete(
+        FoodPage(foods: const [], totalCount: 0, offset: 0),
+      );
+      await tester.pumpAndSettle();
+    } finally {
+      semanticsHandle.dispose();
+    }
   });
 
   testWidgets('source badge is filled while category badge is outlined', (
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        home: NutritionPage(repository: const BuiltInFoodRepository()),
+      _reducedMotionApp(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: NutritionPage(repository: const BuiltInFoodRepository()),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -990,9 +1061,11 @@ void main() {
 
         // Built-in card (Banana).
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: NutritionPage(repository: const BuiltInFoodRepository()),
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: NutritionPage(repository: const BuiltInFoodRepository()),
+            ),
           ),
         );
         await tester.pumpAndSettle();
@@ -1013,9 +1086,11 @@ void main() {
         // Manageable custom card retains independently focusable menu.
         final repository = _LibraryCustomRepository();
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: Scaffold(body: NutritionPage(repository: repository)),
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(body: NutritionPage(repository: repository)),
+            ),
           ),
         );
         await tester.pumpAndSettle();
@@ -1066,9 +1141,11 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(body: NutritionPage(repository: repository)),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(body: NutritionPage(repository: repository)),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -1129,14 +1206,16 @@ void main() {
 
       // High text scale on narrowest viewport stays overflow-free.
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: const TextScaler.linear(1.8)),
-            child: child!,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.dark,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(1.8)),
+              child: child!,
+            ),
+            home: Scaffold(body: NutritionPage(repository: repository)),
           ),
-          home: Scaffold(body: NutritionPage(repository: repository)),
         ),
       );
       tester.view.physicalSize = const Size(320, 568);
@@ -1164,10 +1243,12 @@ void main() {
       final semanticsHandle = tester.ensureSemantics();
       try {
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: const Scaffold(
-              body: NutritionPage(repository: BuiltInFoodRepository()),
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: const Scaffold(
+                body: NutritionPage(repository: BuiltInFoodRepository()),
+              ),
             ),
           ),
         );
@@ -1259,7 +1340,13 @@ void main() {
         await tester.tap(find.byKey(const Key('food_result_apple')));
         await _pumpSettleSafe(tester);
         expect(find.byType(FoodDetailPage), findsOneWidget);
-        expect(find.text('Apple'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('food_detail_header_motion_backdrop')),
+            matching: find.text('Apple'),
+          ),
+          findsOneWidget,
+        );
 
         // Custom-food cards retain their localName display and top alignment.
         final now = DateTime.utc(2026, 12, 18);
@@ -1289,12 +1376,14 @@ void main() {
           updatedAt: now,
         );
         await tester.pumpWidget(
-          MaterialApp(
-            key: const ValueKey('custom_local_name_app'),
-            theme: AppTheme.light,
-            home: Scaffold(
-              body: NutritionPage(
-                repository: _FoodListRepository([customWithLocal]),
+          _reducedMotionApp(
+            MaterialApp(
+              key: const ValueKey('custom_local_name_app'),
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: NutritionPage(
+                  repository: _FoodListRepository([customWithLocal]),
+                ),
               ),
             ),
           ),
@@ -1647,6 +1736,11 @@ class _DelayedFoodRepository implements FoodRepository {
   @override
   Future<FoodItem?> getById(String id) async => null;
 }
+
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
+);
 
 Future<void> _pumpSettleSafe(WidgetTester tester) async {
   await tester.pump();

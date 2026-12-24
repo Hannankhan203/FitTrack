@@ -1502,10 +1502,7 @@ class _FoodLibraryHeader extends StatelessWidget {
         intensity: 0.42,
         opacity: isDark ? 0.14 : 0.09,
         borderRadius: BorderRadius.circular(AppRadii.card),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.sm,
-        ),
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
         visible: visible,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

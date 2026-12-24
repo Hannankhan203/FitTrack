@@ -2387,6 +2387,7 @@ class _ProfileAvatar extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
     return Semantics(
       key: const Key('profile_header_avatar'),
+      container: true,
       image: true,
       label: initials.isEmpty ? 'Profile avatar' : 'Profile avatar, $initials',
       child: ExcludeSemantics(

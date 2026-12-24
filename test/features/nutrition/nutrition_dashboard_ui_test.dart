@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_iconography.dart';
 import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
@@ -256,6 +257,8 @@ void main() {
   ) async {
     tester.view.physicalSize = const Size(360, 780);
     tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(_app(meals: _Meals(), goals: _Goals(), dark: true));
     await tester.pumpAndSettle();
     expect(find.text('Today'), findsOneWidget);
@@ -275,8 +278,6 @@ void main() {
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
-    tester.view.resetPhysicalSize();
-    tester.view.resetDevicePixelRatio();
   });
 
   testWidgets(
@@ -941,13 +942,15 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: NutritionPage(
-              repository: const BuiltInFoodRepository(),
-              mealRepository: _Meals(),
-              nutritionGoalsRepository: _Goals(),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: NutritionPage(
+                repository: const BuiltInFoodRepository(),
+                mealRepository: _Meals(),
+                nutritionGoalsRepository: _Goals(),
+              ),
             ),
           ),
         ),
@@ -1042,14 +1045,16 @@ void main() {
       final semantics = tester.ensureSemantics();
       try {
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: Scaffold(
-              appBar: AppBar(title: const Text('FitTrack')),
-              body: NutritionPage(
-                repository: const BuiltInFoodRepository(),
-                mealRepository: _Meals(),
-                nutritionGoalsRepository: _Goals(),
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                appBar: AppBar(title: const Text('FitTrack')),
+                body: NutritionPage(
+                  repository: const BuiltInFoodRepository(),
+                  mealRepository: _Meals(),
+                  nutritionGoalsRepository: _Goals(),
+                ),
               ),
             ),
           ),
@@ -1161,14 +1166,16 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            appBar: AppBar(title: const Text('FitTrack')),
-            body: NutritionPage(
-              repository: const BuiltInFoodRepository(),
-              mealRepository: _Meals(),
-              nutritionGoalsRepository: _Goals(),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              appBar: AppBar(title: const Text('FitTrack')),
+              body: NutritionPage(
+                repository: const BuiltInFoodRepository(),
+                mealRepository: _Meals(),
+                nutritionGoalsRepository: _Goals(),
+              ),
             ),
           ),
         ),
@@ -1241,19 +1248,21 @@ void main() {
       await tester.pumpWidget(
         ValueListenableBuilder<double>(
           valueListenable: textScale,
-          builder: (context, scale, _) => MaterialApp(
-            theme: AppTheme.light,
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: TextScaler.linear(scale)),
-              child: child!,
-            ),
-            home: Scaffold(
-              appBar: AppBar(title: const Text('FitTrack')),
-              body: NutritionPage(
-                repository: const BuiltInFoodRepository(),
-                mealRepository: _Meals(),
-                nutritionGoalsRepository: _Goals(),
+          builder: (context, scale, _) => _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(scale)),
+                child: child!,
+              ),
+              home: Scaffold(
+                appBar: AppBar(title: const Text('FitTrack')),
+                body: NutritionPage(
+                  repository: const BuiltInFoodRepository(),
+                  mealRepository: _Meals(),
+                  nutritionGoalsRepository: _Goals(),
+                ),
               ),
             ),
           ),
@@ -1344,14 +1353,16 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            appBar: AppBar(title: const Text('FitTrack')),
-            body: NutritionPage(
-              repository: const BuiltInFoodRepository(),
-              mealRepository: _Meals(),
-              nutritionGoalsRepository: _Goals(),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              appBar: AppBar(title: const Text('FitTrack')),
+              body: NutritionPage(
+                repository: const BuiltInFoodRepository(),
+                mealRepository: _Meals(),
+                nutritionGoalsRepository: _Goals(),
+              ),
             ),
           ),
         ),
@@ -1536,13 +1547,15 @@ void main() {
       for (final width in const [320.0, 390.0, 768.0, 1280.0]) {
         tester.view.physicalSize = Size(width, 900);
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: Scaffold(
-              body: NutritionPage(
-                repository: const BuiltInFoodRepository(),
-                mealRepository: meals,
-                nutritionGoalsRepository: goals,
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: NutritionPage(
+                  repository: const BuiltInFoodRepository(),
+                  mealRepository: meals,
+                  nutritionGoalsRepository: goals,
+                ),
               ),
             ),
           ),
@@ -1581,18 +1594,20 @@ void main() {
       // Narrow 320 px dark theme at 2.0x text scale stays readable with no overflow.
       tester.view.physicalSize = const Size(320, 900);
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: const TextScaler.linear(2)),
-            child: child!,
-          ),
-          home: Scaffold(
-            body: NutritionPage(
-              repository: const BuiltInFoodRepository(),
-              mealRepository: meals,
-              nutritionGoalsRepository: goals,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.dark,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: NutritionPage(
+                repository: const BuiltInFoodRepository(),
+                mealRepository: meals,
+                nutritionGoalsRepository: goals,
+              ),
             ),
           ),
         ),
@@ -2337,22 +2352,29 @@ void main() {
   );
 }
 
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
+);
+
 Widget _app({
   required _Meals meals,
   required _Goals goals,
   VoidCallback? onViewMeals,
   bool dark = false,
   int refreshVersion = 0,
-}) => MaterialApp(
-  theme: AppTheme.light,
-  darkTheme: AppTheme.dark,
-  themeMode: dark ? ThemeMode.dark : ThemeMode.light,
-  home: Scaffold(
-    body: _Harness(
-      meals: meals,
-      goals: goals,
-      onViewMeals: onViewMeals,
-      refreshVersion: refreshVersion,
+}) => _reducedMotionApp(
+  MaterialApp(
+    theme: AppTheme.light,
+    darkTheme: AppTheme.dark,
+    themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+    home: Scaffold(
+      body: _Harness(
+        meals: meals,
+        goals: goals,
+        onViewMeals: onViewMeals,
+        refreshVersion: refreshVersion,
+      ),
     ),
   ),
 );

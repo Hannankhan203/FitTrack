@@ -316,7 +316,7 @@ void main() {
       expect(find.byType(ForgotPasswordPage), findsOneWidget);
 
       signedOutRepo.emitSession(AuthSessionStatus.recoveryUnavailable);
-      await _pumpSettleSafe(tester);
+      await tester.pumpAndSettle();
       expect(find.byType(ForgotPasswordPage), findsNothing);
       expect(find.byType(PasswordRecoveryUnavailablePage), findsOneWidget);
 
@@ -340,7 +340,7 @@ void main() {
         AuthSessionStatus.passwordRecovery,
         userId: 'test-user',
       );
-      await _pumpSettleSafe(tester);
+      await tester.pumpAndSettle();
       expect(find.byType(SettingsPage), findsNothing);
       expect(find.byType(PasswordUpdatePage), findsOneWidget);
     },

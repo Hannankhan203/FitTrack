@@ -23,6 +23,25 @@ Future<void> _pumpSettleSafe(WidgetTester tester) async {
   await tester.pump();
 }
 
+Future<void> _pumpUntil(
+  WidgetTester tester,
+  bool Function() condition, {
+  required String description,
+  int maxTicks = 20,
+  Duration step = const Duration(milliseconds: 50),
+}) async {
+  await tester.pump();
+  for (var tick = 0; tick < maxTicks && !condition(); tick++) {
+    await tester.pump(step);
+  }
+  expect(
+    condition(),
+    isTrue,
+    reason:
+        'Timed out waiting for $description after ${maxTicks * step.inMilliseconds} ms.',
+  );
+}
+
 AmbientTickerController _controllerOfBackdrop(
   WidgetTester tester,
   Key backdropKey,
@@ -301,12 +320,20 @@ void main() {
         expect(controller.isAnimating, isFalse);
 
         navigator.pop();
-        await _pumpSettleSafe(tester);
+        await _pumpUntil(
+          tester,
+          () => find.text('Covered', skipOffstage: false).evaluate().isEmpty,
+          description: 'Covered route to dismiss',
+        );
         expect(controller.isAnimating, isTrue);
 
         // Pointer pass-through on Log cardio activity button.
         await tester.tap(find.byKey(const Key('log_cardio_activity')));
-        await _pumpSettleSafe(tester);
+        await _pumpUntil(
+          tester,
+          () => find.text('Activity details').evaluate().isNotEmpty,
+          description: 'Activity details page to appear',
+        );
         expect(find.text('Activity details'), findsOneWidget);
 
         // Dispose cleans up safely.

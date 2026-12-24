@@ -1072,7 +1072,7 @@ void main() {
       await _tapEdit(tester);
       await tester.enterText(find.byKey(const Key('daily_calories')), '02000');
       await tester.binding.handlePopRoute();
-      await _pumpSettleSafe(tester);
+      await tester.pumpAndSettle();
       expect(find.text('Discard changes?'), findsNothing);
       expect(find.byType(FitnessGoalsPage), findsNothing);
     },
@@ -1311,7 +1311,7 @@ void main() {
       expect(find.text('Discard'), findsOneWidget);
       expect(find.text('Discard and leave'), findsNothing);
       await tester.tap(find.text('Discard'));
-      await _pumpSettleSafe(tester);
+      await tester.pumpAndSettle();
       expect(find.byType(FitnessGoalsPage), findsNothing);
       expect(find.text('Open Goals'), findsOneWidget);
     },

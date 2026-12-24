@@ -24,6 +24,7 @@ import 'package:fittrack/features/nutrition/presentation/food_detail_page.dart';
 import 'package:fittrack/features/nutrition/presentation/nutrition_page.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_values.dart';
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_colors.dart';
 import 'package:fittrack/core/theme/app_iconography.dart';
 import 'package:fittrack/core/theme/app_surface_colors.dart';
@@ -195,12 +196,14 @@ void main() {
     (tester) async {
       final meals = _FakeMeals();
       await tester.pumpWidget(
-        MaterialApp(
-          home: FoodDetailPage(
-            foodId: 'banana',
-            repository: const BuiltInFoodRepository(),
-            date: DateTime(2026, 12, 3, 18),
-            mealRepository: meals,
+        _reducedMotionApp(
+          MaterialApp(
+            home: FoodDetailPage(
+              foodId: 'banana',
+              repository: const BuiltInFoodRepository(),
+              date: DateTime(2026, 12, 3, 18),
+              mealRepository: meals,
+            ),
           ),
         ),
       );
@@ -222,12 +225,14 @@ void main() {
         DateTime.now().subtract(const Duration(days: 1)),
       );
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          darkTheme: AppTheme.dark,
-          home: NutritionPage(
-            repository: const BuiltInFoodRepository(),
-            mealRepository: meals,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            home: NutritionPage(
+              repository: const BuiltInFoodRepository(),
+              mealRepository: meals,
+            ),
           ),
         ),
       );
@@ -420,12 +425,14 @@ void main() {
       );
       final meals = _FakeMeals()..entries.add(fractionalEntry);
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: daily_meals.DailyMealsPage(
-            repository: meals,
-            foodRepository: _FailingOriginalFoodRepository(),
-            date: DateTime(2026, 12, 3),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: daily_meals.DailyMealsPage(
+              repository: meals,
+              foodRepository: _FailingOriginalFoodRepository(),
+              date: DateTime(2026, 12, 3),
+            ),
           ),
         ),
       );
@@ -500,17 +507,19 @@ void main() {
       final repository = _FakeMeals()
         ..entries.add(_entry(MealType.lunch, date: DateTime(2026, 12, 3)));
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: const TextScaler.linear(1.5)),
-            child: child!,
-          ),
-          home: daily_meals.DailyMealsPage(
-            repository: repository,
-            foodRepository: const BuiltInFoodRepository(),
-            date: DateTime(2026, 12, 3),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.dark,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(1.5)),
+              child: child!,
+            ),
+            home: daily_meals.DailyMealsPage(
+              repository: repository,
+              foodRepository: const BuiltInFoodRepository(),
+              date: DateTime(2026, 12, 3),
+            ),
           ),
         ),
       );
@@ -568,17 +577,19 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: const TextScaler.linear(2)),
-          child: child!,
-        ),
-        home: daily_meals.DailyMealsPage(
-          repository: _FakeMeals(),
-          foodRepository: const BuiltInFoodRepository(),
-          date: DateTime(2026, 12, 3),
+      _reducedMotionApp(
+        MaterialApp(
+          theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: daily_meals.DailyMealsPage(
+            repository: _FakeMeals(),
+            foodRepository: const BuiltInFoodRepository(),
+            date: DateTime(2026, 12, 3),
+          ),
         ),
       ),
     );
@@ -601,24 +612,26 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     for (final theme in [AppTheme.light, AppTheme.dark]) {
       await tester.pumpWidget(
-        MaterialApp(
-          theme: theme,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: const TextScaler.linear(1.5)),
-            child: child!,
-          ),
-          home: daily_meals.DailyMealsPage(
-            repository: _FakeMeals()
-              ..entries.add(
-                _entry(
-                  MealType.dinner,
-                  date: DateTime(2026, 12, 3),
-                  foodName: 'A very long saved food name that should wrap across narrow screens',
+        _reducedMotionApp(
+          MaterialApp(
+            theme: theme,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(1.5)),
+              child: child!,
+            ),
+            home: daily_meals.DailyMealsPage(
+              repository: _FakeMeals()
+                ..entries.add(
+                  _entry(
+                    MealType.dinner,
+                    date: DateTime(2026, 12, 3),
+                    foodName: 'A very long saved food name that should wrap across narrow screens',
+                  ),
                 ),
-              ),
-            foodRepository: const BuiltInFoodRepository(),
-            date: DateTime(2026, 12, 3),
+              foodRepository: const BuiltInFoodRepository(),
+              date: DateTime(2026, 12, 3),
+            ),
           ),
         ),
       );
@@ -685,12 +698,14 @@ void main() {
   ) async {
     final meals = _FakeMeals()..failList = true;
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.dark,
-        home: daily_meals.DailyMealsPage(
-          repository: meals,
-          foodRepository: const BuiltInFoodRepository(),
-          date: DateTime(2026, 12, 3),
+      _reducedMotionApp(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: daily_meals.DailyMealsPage(
+            repository: meals,
+            foodRepository: const BuiltInFoodRepository(),
+            date: DateTime(2026, 12, 3),
+          ),
         ),
       ),
     );
@@ -709,13 +724,15 @@ void main() {
     (tester) async {
       final meals = _FakeMeals();
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: FoodDetailPage(
-            foodId: 'banana',
-            repository: const BuiltInFoodRepository(),
-            date: DateTime(2026, 12, 3),
-            mealRepository: meals,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: FoodDetailPage(
+              foodId: 'banana',
+              repository: const BuiltInFoodRepository(),
+              date: DateTime(2026, 12, 3),
+              mealRepository: meals,
+            ),
           ),
         ),
       );
@@ -745,10 +762,15 @@ void main() {
       await tester.ensureVisible(find.text('Save meal'));
       await _pumpSettleSafe(tester);
       await tester.tap(find.text('Save meal'));
-      await _pumpSettleSafe(tester);
+      await tester.pumpAndSettle();
       expect(meals.entries.single.quantityGrams, 125);
 
-      await tester.tap(find.text('1 serving (118 g)'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(FoodDetailPage),
+          matching: find.widgetWithText(ChoiceChip, '1 serving (118 g)'),
+        ),
+      );
       await _pumpSettleSafe(tester);
       await tester.tap(find.text('Log this food'));
       await _pumpSettleSafe(tester);
@@ -800,9 +822,11 @@ void main() {
         DateTime.now().subtract(const Duration(days: 1)),
       );
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: NutritionPage(repository: foods, mealRepository: meals),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: NutritionPage(repository: foods, mealRepository: meals),
+          ),
         ),
       );
       await _pumpSettleSafe(tester);
@@ -839,7 +863,7 @@ void main() {
       await tester.ensureVisible(find.text('Save meal'));
       await _pumpSettleSafe(tester);
       await tester.tap(find.text('Save meal'));
-      await _pumpSettleSafe(tester);
+      await tester.pumpAndSettle();
 
       final displayedDate = MaterialLocalizations.of(
         tester.element(find.byType(FoodDetailPage)),
@@ -852,7 +876,7 @@ void main() {
       expect(foods.browseCalls, browseCallsAfterPickerLoad);
 
       await tester.pageBack();
-      await _pumpSettleSafe(tester);
+      await tester.pumpAndSettle();
       expect(foods.browseCalls, browseCallsAfterPickerLoad);
 
       await tester.tap(find.byKey(const Key('nutrition_section_overview')));
@@ -901,24 +925,26 @@ void main() {
         ..pendingDelete = Completer<CustomFoodResult<void>>();
       bool? popResult;
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: Center(
-                child: ElevatedButton(
-                  onPressed: () async {
-                    popResult = await Navigator.of(context).push<bool>(
-                      MaterialPageRoute(
-                        builder: (_) => FoodDetailPage(
-                          foodId: repository.food.id,
-                          repository: repository,
-                          mealRepository: _FakeMeals(),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () async {
+                      popResult = await Navigator.of(context).push<bool>(
+                        MaterialPageRoute(
+                          builder: (_) => FoodDetailPage(
+                            foodId: repository.food.id,
+                            repository: repository,
+                            mealRepository: _FakeMeals(),
+                          ),
                         ),
-                      ),
-                    );
-                  },
-                  child: const Text('Open detail'),
+                      );
+                    },
+                    child: const Text('Open detail'),
+                  ),
                 ),
               ),
             ),
@@ -966,7 +992,7 @@ void main() {
       expect(find.byType(MealEntryFormPage), findsNothing);
 
       repository.pendingDelete!.complete(const CustomFoodSuccess(null));
-      await _pumpSettleSafe(tester);
+      await tester.pumpAndSettle();
       expect(find.byType(FoodDetailPage), findsNothing);
       expect(popResult, isTrue);
       expect(tester.takeException(), isNull);
@@ -979,23 +1005,25 @@ void main() {
       final repository = _DetailCustomRepository();
       bool? lastResult = false;
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: Center(
-                child: ElevatedButton(
-                  onPressed: () async {
-                    lastResult = await Navigator.of(context).push<bool>(
-                      MaterialPageRoute(
-                        builder: (_) => FoodDetailPage(
-                          foodId: repository.food.id,
-                          repository: repository,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () async {
+                      lastResult = await Navigator.of(context).push<bool>(
+                        MaterialPageRoute(
+                          builder: (_) => FoodDetailPage(
+                            foodId: repository.food.id,
+                            repository: repository,
+                          ),
                         ),
-                      ),
-                    );
-                  },
-                  child: const Text('Open detail'),
+                      );
+                    },
+                    child: const Text('Open detail'),
+                  ),
                 ),
               ),
             ),
@@ -1006,7 +1034,7 @@ void main() {
       await tester.tap(find.text('Open detail'));
       await _pumpSettleSafe(tester);
       await tester.pageBack();
-      await _pumpSettleSafe(tester);
+      await tester.pumpAndSettle();
       expect(lastResult, isNull);
 
       await tester.tap(find.text('Open detail'));
@@ -1021,9 +1049,9 @@ void main() {
       await tester.ensureVisible(saveChanges);
       await _pumpSettleSafe(tester);
       await tester.tap(saveChanges);
-      await _pumpSettleSafe(tester);
+      await tester.pumpAndSettle();
       await tester.pageBack();
-      await _pumpSettleSafe(tester);
+      await tester.pumpAndSettle();
       expect(lastResult, isTrue);
       expect(tester.takeException(), isNull);
     },
@@ -1040,12 +1068,14 @@ void main() {
       await tester.pumpWidget(
         ValueListenableBuilder<int>(
           valueListenable: refreshVersion,
-          builder: (context, version, _) => MaterialApp(
-            theme: AppTheme.light,
-            home: NutritionPage(
-              repository: foods,
-              mealRepository: meals,
-              refreshVersion: version,
+          builder: (context, version, _) => _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: NutritionPage(
+                repository: foods,
+                mealRepository: meals,
+                refreshVersion: version,
+              ),
             ),
           ),
         ),
@@ -1167,11 +1197,13 @@ void main() {
         );
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: FoodDetailPage(
-            foodId: repository.food.id,
-            repository: repository,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: FoodDetailPage(
+              foodId: repository.food.id,
+              repository: repository,
+            ),
           ),
         ),
       );
@@ -1335,24 +1367,26 @@ void main() {
       final repository = _DetailCustomRepository()..throwNextDelete = true;
       bool? popResult;
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: Center(
-                child: ElevatedButton(
-                  onPressed: () async {
-                    popResult = await Navigator.of(context).push<bool>(
-                      MaterialPageRoute(
-                        builder: (_) => FoodDetailPage(
-                          foodId: repository.food.id,
-                          repository: repository,
-                          mealRepository: _FakeMeals(),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () async {
+                      popResult = await Navigator.of(context).push<bool>(
+                        MaterialPageRoute(
+                          builder: (_) => FoodDetailPage(
+                            foodId: repository.food.id,
+                            repository: repository,
+                            mealRepository: _FakeMeals(),
+                          ),
                         ),
-                      ),
-                    );
-                  },
-                  child: const Text('Open detail'),
+                      );
+                    },
+                    child: const Text('Open detail'),
+                  ),
                 ),
               ),
             ),
@@ -1392,7 +1426,7 @@ void main() {
       await tester.tap(find.text('Delete'));
       await _pumpSettleSafe(tester);
       await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
-      await _pumpSettleSafe(tester);
+      await tester.pumpAndSettle();
       expect(repository.deleteCalls, 2);
       expect(find.byType(FoodDetailPage), findsNothing);
       expect(popResult, isTrue);
@@ -1687,11 +1721,13 @@ void main() {
     (tester) async {
       final repository = _DetailCustomRepository()..throwNextGetById = true;
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: FoodDetailPage(
-            foodId: repository.food.id,
-            repository: repository,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: FoodDetailPage(
+              foodId: repository.food.id,
+              repository: repository,
+            ),
           ),
         ),
       );
@@ -1718,12 +1754,14 @@ void main() {
       repository.food = _detailFoodWithServing(repository.food);
       final meals = _FakeMeals();
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: FoodDetailPage(
-            foodId: repository.food.id,
-            repository: repository,
-            mealRepository: meals,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: FoodDetailPage(
+              foodId: repository.food.id,
+              repository: repository,
+              mealRepository: meals,
+            ),
           ),
         ),
       );
@@ -1786,12 +1824,14 @@ void main() {
       repository.food = _detailFoodWithServing(repository.food);
       final meals = _FakeMeals();
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: FoodDetailPage(
-            foodId: repository.food.id,
-            repository: repository,
-            mealRepository: meals,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: FoodDetailPage(
+              foodId: repository.food.id,
+              repository: repository,
+              mealRepository: meals,
+            ),
           ),
         ),
       );
@@ -1884,16 +1924,18 @@ void main() {
         ]) {
           tester.view.physicalSize = scenario.size;
           await tester.pumpWidget(
-            MaterialApp(
-              theme: scenario.dark ? AppTheme.dark : AppTheme.light,
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: TextScaler.linear(scenario.scale)),
-                child: child!,
-              ),
-              home: FoodDetailPage(
-                foodId: repository.food.id,
-                repository: repository,
+            _reducedMotionApp(
+              MaterialApp(
+                theme: scenario.dark ? AppTheme.dark : AppTheme.light,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: TextScaler.linear(scenario.scale)),
+                  child: child!,
+                ),
+                home: FoodDetailPage(
+                  foodId: repository.food.id,
+                  repository: repository,
+                ),
               ),
             ),
           );
@@ -1957,24 +1999,26 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: Center(
-                child: ElevatedButton(
-                  onPressed: () async {
-                    popResult = await Navigator.of(context).push<bool>(
-                      MaterialPageRoute(
-                        builder: (_) => FoodDetailPage(
-                          foodId: repository.food.id,
-                          repository: repository,
-                          mealRepository: _FakeMeals(),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () async {
+                      popResult = await Navigator.of(context).push<bool>(
+                        MaterialPageRoute(
+                          builder: (_) => FoodDetailPage(
+                            foodId: repository.food.id,
+                            repository: repository,
+                            mealRepository: _FakeMeals(),
+                          ),
                         ),
-                      ),
-                    );
-                  },
-                  child: const Text('Open detail'),
+                      );
+                    },
+                    child: const Text('Open detail'),
+                  ),
                 ),
               ),
             ),
@@ -2026,30 +2070,32 @@ void main() {
       // Verify narrow viewport + enlarged text scale does not overflow.
       tester.view.physicalSize = const Size(320, 568);
       await tester.pumpWidget(
-        MaterialApp(
-          key: const ValueKey('narrow_dark_app'),
-          theme: AppTheme.dark,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: const TextScaler.linear(1.8)),
-            child: child!,
-          ),
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: Center(
-                child: ElevatedButton(
-                  onPressed: () async {
-                    popResult = await Navigator.of(context).push<bool>(
-                      MaterialPageRoute(
-                        builder: (_) => FoodDetailPage(
-                          foodId: repository.food.id,
-                          repository: repository,
-                          mealRepository: _FakeMeals(),
+        _reducedMotionApp(
+          MaterialApp(
+            key: const ValueKey('narrow_dark_app'),
+            theme: AppTheme.dark,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(1.8)),
+              child: child!,
+            ),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () async {
+                      popResult = await Navigator.of(context).push<bool>(
+                        MaterialPageRoute(
+                          builder: (_) => FoodDetailPage(
+                            foodId: repository.food.id,
+                            repository: repository,
+                            mealRepository: _FakeMeals(),
+                          ),
                         ),
-                      ),
-                    );
-                  },
-                  child: const Text('Open detail'),
+                      );
+                    },
+                    child: const Text('Open detail'),
+                  ),
                 ),
               ),
             ),
@@ -2065,10 +2111,10 @@ void main() {
       await tester.ensureVisible(editFinder);
       await _pumpSettleSafe(tester);
       await tester.tap(editFinder);
-      await _pumpSettleSafe(tester);
+      await tester.pumpAndSettle();
       expect(find.byType(CustomFoodFormPage), findsOneWidget);
       await tester.pageBack();
-      await _pumpSettleSafe(tester);
+      await tester.pumpAndSettle();
 
       await tester.ensureVisible(deleteFinder);
       await _pumpSettleSafe(tester);
@@ -2098,12 +2144,14 @@ void main() {
       try {
         tester.view.physicalSize = const Size(1024, 800);
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: FoodDetailPage(
-              foodId: repository.food.id,
-              repository: repository,
-              mealRepository: _FakeMeals(),
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: FoodDetailPage(
+                foodId: repository.food.id,
+                repository: repository,
+                mealRepository: _FakeMeals(),
+              ),
             ),
           ),
         );
@@ -2163,11 +2211,13 @@ void main() {
       final semanticsHandle = tester.ensureSemantics();
       try {
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: const FoodDetailPage(
-              foodId: 'banana',
-              repository: BuiltInFoodRepository(),
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: const FoodDetailPage(
+                foodId: 'banana',
+                repository: BuiltInFoodRepository(),
+              ),
             ),
           ),
         );
@@ -2226,12 +2276,14 @@ void main() {
             updatedAt: DateTime.utc(2026, 12, 18),
           );
         await tester.pumpWidget(
-          MaterialApp(
-            key: const ValueKey('estimated_food_app'),
-            theme: AppTheme.light,
-            home: FoodDetailPage(
-              foodId: estimatedRepo.food.id,
-              repository: estimatedRepo,
+          _reducedMotionApp(
+            MaterialApp(
+              key: const ValueKey('estimated_food_app'),
+              theme: AppTheme.light,
+              home: FoodDetailPage(
+                foodId: estimatedRepo.food.id,
+                repository: estimatedRepo,
+              ),
             ),
           ),
         );
@@ -2252,12 +2304,14 @@ void main() {
     (tester) async {
       final repository = _DetailCustomRepository();
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: FoodDetailPage(
-            foodId: repository.food.id,
-            repository: repository,
-            mealRepository: _FakeMeals(),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: FoodDetailPage(
+              foodId: repository.food.id,
+              repository: repository,
+              mealRepository: _FakeMeals(),
+            ),
           ),
         ),
       );
@@ -2338,16 +2392,18 @@ void main() {
       final semanticsHandle = tester.ensureSemantics();
       try {
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.dark,
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: const TextScaler.linear(2.0)),
-              child: child!,
-            ),
-            home: FoodDetailPage(
-              foodId: repository.food.id,
-              repository: repository,
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.dark,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
+                child: child!,
+              ),
+              home: FoodDetailPage(
+                foodId: repository.food.id,
+                repository: repository,
+              ),
             ),
           ),
         );
@@ -2395,12 +2451,14 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: FoodDetailPage(
-            foodId: repository.food.id,
-            repository: repository,
-            mealRepository: _FakeMeals(),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: FoodDetailPage(
+              foodId: repository.food.id,
+              repository: repository,
+              mealRepository: _FakeMeals(),
+            ),
           ),
         ),
       );
@@ -2434,7 +2492,7 @@ void main() {
       await tester.ensureVisible(saveChanges);
       await _pumpSettleSafe(tester);
       await tester.tap(saveChanges);
-      await _pumpSettleSafe(tester);
+      await tester.pumpAndSettle();
 
       expect(find.byType(CustomFoodFormPage), findsNothing);
       expect(pendingRefresh.isCompleted, isFalse);
@@ -2485,12 +2543,14 @@ void main() {
       final semanticsHandle = tester.ensureSemantics();
       try {
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: FoodDetailPage(
-              foodId: repository.food.id,
-              repository: repository,
-              mealRepository: _FakeMeals(),
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: FoodDetailPage(
+                foodId: repository.food.id,
+                repository: repository,
+                mealRepository: _FakeMeals(),
+              ),
             ),
           ),
         );
@@ -2545,13 +2605,15 @@ void main() {
           ),
         );
         await tester.pumpWidget(
-          MaterialApp(
-            key: const ValueKey('unavailable_food_app'),
-            theme: AppTheme.light,
-            home: FoodDetailPage(
-              foodId: repository.food.id,
-              repository: repository,
-              mealRepository: _FakeMeals(),
+          _reducedMotionApp(
+            MaterialApp(
+              key: const ValueKey('unavailable_food_app'),
+              theme: AppTheme.light,
+              home: FoodDetailPage(
+                foodId: repository.food.id,
+                repository: repository,
+                mealRepository: _FakeMeals(),
+              ),
             ),
           ),
         );
@@ -2592,11 +2654,13 @@ void main() {
     (tester) async {
       final repository = _DetailCustomRepository()..throwNextGetById = true;
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: FoodDetailPage(
-            foodId: repository.food.id,
-            repository: repository,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: FoodDetailPage(
+              foodId: repository.food.id,
+              repository: repository,
+            ),
           ),
         ),
       );
@@ -2650,10 +2714,12 @@ void main() {
       final multiRepo = _StaticFoodsRepository([latinFood, urduFood]);
 
       await tester.pumpWidget(
-        MaterialApp(
-          key: const ValueKey('direction_app'),
-          theme: AppTheme.light,
-          home: FoodDetailPage(foodId: 'latin-local', repository: multiRepo),
+        _reducedMotionApp(
+          MaterialApp(
+            key: const ValueKey('direction_app'),
+            theme: AppTheme.light,
+            home: FoodDetailPage(foodId: 'latin-local', repository: multiRepo),
+          ),
         ),
       );
       await _pumpSettleSafe(tester);
@@ -2665,10 +2731,12 @@ void main() {
 
       // Updating foodId in place triggers didUpdateWidget reload.
       await tester.pumpWidget(
-        MaterialApp(
-          key: const ValueKey('direction_app'),
-          theme: AppTheme.light,
-          home: FoodDetailPage(foodId: 'urdu-local', repository: multiRepo),
+        _reducedMotionApp(
+          MaterialApp(
+            key: const ValueKey('direction_app'),
+            theme: AppTheme.light,
+            home: FoodDetailPage(foodId: 'urdu-local', repository: multiRepo),
+          ),
         ),
       );
       await _pumpSettleSafe(tester);
@@ -2695,9 +2763,14 @@ void main() {
       expect(resolvedApple.servings.single.weightGrams, 182);
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: FoodDetailPage(foodId: 'apple', repository: combinedRepository),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: FoodDetailPage(
+              foodId: 'apple',
+              repository: combinedRepository,
+            ),
+          ),
         ),
       );
       await _pumpSettleSafe(tester);
@@ -2741,12 +2814,14 @@ void main() {
         ),
       );
       await tester.pumpWidget(
-        MaterialApp(
-          key: const ValueKey('non_url_source_app'),
-          theme: AppTheme.light,
-          home: FoodDetailPage(
-            foodId: 'manual-ref-food',
-            repository: _StaticFoodsRepository([nonUrlFood]),
+        _reducedMotionApp(
+          MaterialApp(
+            key: const ValueKey('non_url_source_app'),
+            theme: AppTheme.light,
+            home: FoodDetailPage(
+              foodId: 'manual-ref-food',
+              repository: _StaticFoodsRepository([nonUrlFood]),
+            ),
           ),
         ),
       );
@@ -2760,10 +2835,15 @@ void main() {
 
       // Verify Mango remains intact without Data source section.
       await tester.pumpWidget(
-        MaterialApp(
-          key: const ValueKey('mango_detail_app'),
-          theme: AppTheme.light,
-          home: FoodDetailPage(foodId: 'mango', repository: combinedRepository),
+        _reducedMotionApp(
+          MaterialApp(
+            key: const ValueKey('mango_detail_app'),
+            theme: AppTheme.light,
+            home: FoodDetailPage(
+              foodId: 'mango',
+              repository: combinedRepository,
+            ),
+          ),
         ),
       );
       await _pumpSettleSafe(tester);
@@ -4348,12 +4428,14 @@ void main() {
 
         final meals = _FakeMeals();
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: Scaffold(
-              body: NutritionPage(
-                repository: const BuiltInFoodRepository(),
-                mealRepository: meals,
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: NutritionPage(
+                  repository: const BuiltInFoodRepository(),
+                  mealRepository: meals,
+                ),
               ),
             ),
           ),
@@ -4483,17 +4565,19 @@ void main() {
         tester.view.physicalSize = const Size(320, 640);
         for (final theme in [AppTheme.light, AppTheme.dark]) {
           await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: const TextScaler.linear(2)),
-                child: child!,
-              ),
-              home: daily_meals.DailyMealsPage(
-                repository: _FakeMeals(),
-                foodRepository: const BuiltInFoodRepository(),
-                date: pastDate,
+            _reducedMotionApp(
+              MaterialApp(
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2)),
+                  child: child!,
+                ),
+                home: daily_meals.DailyMealsPage(
+                  repository: _FakeMeals(),
+                  foodRepository: const BuiltInFoodRepository(),
+                  date: pastDate,
+                ),
               ),
             ),
           );
@@ -4561,12 +4645,14 @@ void main() {
         );
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: NutritionPage(
-              repository: const BuiltInFoodRepository(),
-              mealRepository: mealsRepoA,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: NutritionPage(
+                repository: const BuiltInFoodRepository(),
+                mealRepository: mealsRepoA,
+              ),
             ),
           ),
         ),
@@ -4621,13 +4707,15 @@ void main() {
       // Standalone DailyMealsPage reloads on repository swap without refreshVersion change,
       // and reloads on refreshVersion increment.
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark,
-          home: daily_meals.DailyMealsPage(
-            repository: mealsRepoA,
-            foodRepository: const BuiltInFoodRepository(),
-            date: targetDate,
-            refreshVersion: 0,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.dark,
+            home: daily_meals.DailyMealsPage(
+              repository: mealsRepoA,
+              foodRepository: const BuiltInFoodRepository(),
+              date: targetDate,
+              refreshVersion: 0,
+            ),
           ),
         ),
       );
@@ -4635,13 +4723,15 @@ void main() {
       expect(find.text('Repo A Oatmeal'), findsOneWidget);
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark,
-          home: daily_meals.DailyMealsPage(
-            repository: mealsRepoB,
-            foodRepository: const BuiltInFoodRepository(),
-            date: targetDate,
-            refreshVersion: 0,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.dark,
+            home: daily_meals.DailyMealsPage(
+              repository: mealsRepoB,
+              foodRepository: const BuiltInFoodRepository(),
+              date: targetDate,
+              refreshVersion: 0,
+            ),
           ),
         ),
       );
@@ -4651,13 +4741,15 @@ void main() {
 
       final callsBeforeRefresh = mealsRepoB.listCalls;
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark,
-          home: daily_meals.DailyMealsPage(
-            repository: mealsRepoB,
-            foodRepository: const BuiltInFoodRepository(),
-            date: targetDate,
-            refreshVersion: 1,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.dark,
+            home: daily_meals.DailyMealsPage(
+              repository: mealsRepoB,
+              foodRepository: const BuiltInFoodRepository(),
+              date: targetDate,
+              refreshVersion: 1,
+            ),
           ),
         ),
       );
@@ -4681,17 +4773,19 @@ void main() {
         final meals = _FakeMeals()..pendingList = pending;
 
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: const TextScaler.linear(2)),
-              child: child!,
-            ),
-            home: daily_meals.DailyMealsPage(
-              repository: meals,
-              foodRepository: const BuiltInFoodRepository(),
-              date: DateTime(2026, 12, 3),
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2)),
+                child: child!,
+              ),
+              home: daily_meals.DailyMealsPage(
+                repository: meals,
+                foodRepository: const BuiltInFoodRepository(),
+                date: DateTime(2026, 12, 3),
+              ),
             ),
           ),
         );
@@ -4812,11 +4906,13 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: daily_meals.DailyMealsPage(
-              foodRepository: const BuiltInFoodRepository(),
-              date: DateTime(2026, 12, 3),
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: daily_meals.DailyMealsPage(
+                foodRepository: const BuiltInFoodRepository(),
+                date: DateTime(2026, 12, 3),
+              ),
             ),
           ),
         );
@@ -4844,13 +4940,15 @@ void main() {
         final targetDate = DateTime(2026, 12, 3);
         final meals = _FakeMeals();
         await tester.pumpWidget(
-          MaterialApp(
-            key: const ValueKey('meals_selection_pass1_mobile'),
-            theme: AppTheme.light,
-            home: daily_meals.DailyMealsPage(
-              repository: meals,
-              foodRepository: const BuiltInFoodRepository(),
-              date: targetDate,
+          _reducedMotionApp(
+            MaterialApp(
+              key: const ValueKey('meals_selection_pass1_mobile'),
+              theme: AppTheme.light,
+              home: daily_meals.DailyMealsPage(
+                repository: meals,
+                foodRepository: const BuiltInFoodRepository(),
+                date: targetDate,
+              ),
             ),
           ),
         );
@@ -5056,18 +5154,20 @@ void main() {
         // 6. Narrow 320 px + 2.0x text scale in dark theme wraps cleanly without overflow.
         tester.view.physicalSize = const Size(320, 640);
         await tester.pumpWidget(
-          MaterialApp(
-            key: const ValueKey('meals_selection_pass1_narrow_dark'),
-            theme: AppTheme.dark,
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: const TextScaler.linear(2)),
-              child: child!,
-            ),
-            home: daily_meals.DailyMealsPage(
-              repository: meals,
-              foodRepository: const BuiltInFoodRepository(),
-              date: targetDate,
+          _reducedMotionApp(
+            MaterialApp(
+              key: const ValueKey('meals_selection_pass1_narrow_dark'),
+              theme: AppTheme.dark,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2)),
+                child: child!,
+              ),
+              home: daily_meals.DailyMealsPage(
+                repository: meals,
+                foodRepository: const BuiltInFoodRepository(),
+                date: targetDate,
+              ),
             ),
           ),
         );
@@ -5202,12 +5302,14 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: daily_meals.DailyMealsPage(
-              repository: meals,
-              foodRepository: const BuiltInFoodRepository(),
-              date: DateTime(2026, 12, 3),
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: daily_meals.DailyMealsPage(
+                repository: meals,
+                foodRepository: const BuiltInFoodRepository(),
+                date: DateTime(2026, 12, 3),
+              ),
             ),
           ),
         );
@@ -5372,18 +5474,20 @@ void main() {
         // 430 px + 2.0x text scale stacks populated meal header cleanly without overflow.
         tester.view.physicalSize = const Size(430, 844);
         await tester.pumpWidget(
-          MaterialApp(
-            key: const ValueKey('meals_pass2_populated_430_2x'),
-            theme: AppTheme.light,
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: const TextScaler.linear(2)),
-              child: child!,
-            ),
-            home: daily_meals.DailyMealsPage(
-              repository: meals,
-              foodRepository: const BuiltInFoodRepository(),
-              date: DateTime(2026, 12, 3),
+          _reducedMotionApp(
+            MaterialApp(
+              key: const ValueKey('meals_pass2_populated_430_2x'),
+              theme: AppTheme.light,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2)),
+                child: child!,
+              ),
+              home: daily_meals.DailyMealsPage(
+                repository: meals,
+                foodRepository: const BuiltInFoodRepository(),
+                date: DateTime(2026, 12, 3),
+              ),
             ),
           ),
         );
@@ -5404,18 +5508,20 @@ void main() {
         // Narrow 320 px + 2.0x text scale stacks populated meal header cleanly without overflow.
         tester.view.physicalSize = const Size(320, 640);
         await tester.pumpWidget(
-          MaterialApp(
-            key: const ValueKey('meals_pass2_populated_narrow'),
-            theme: AppTheme.dark,
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: const TextScaler.linear(2)),
-              child: child!,
-            ),
-            home: daily_meals.DailyMealsPage(
-              repository: meals,
-              foodRepository: const BuiltInFoodRepository(),
-              date: DateTime(2026, 12, 3),
+          _reducedMotionApp(
+            MaterialApp(
+              key: const ValueKey('meals_pass2_populated_narrow'),
+              theme: AppTheme.dark,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2)),
+                child: child!,
+              ),
+              home: daily_meals.DailyMealsPage(
+                repository: meals,
+                foodRepository: const BuiltInFoodRepository(),
+                date: DateTime(2026, 12, 3),
+              ),
             ),
           ),
         );
@@ -5454,13 +5560,15 @@ void main() {
         );
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: daily_meals.DailyMealsPage(
-              repository: meals,
-              foodRepository: const BuiltInFoodRepository(),
-              date: targetDate,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: daily_meals.DailyMealsPage(
+                repository: meals,
+                foodRepository: const BuiltInFoodRepository(),
+                date: targetDate,
+              ),
             ),
           ),
         ),
@@ -5531,12 +5639,14 @@ void main() {
     (tester) async {
       final meals = _CountingMeals();
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: NutritionPage(
-              repository: const BuiltInFoodRepository(),
-              mealRepository: meals,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: NutritionPage(
+                repository: const BuiltInFoodRepository(),
+                mealRepository: meals,
+              ),
             ),
           ),
         ),
@@ -6184,6 +6294,11 @@ class _StaticFoodsRepository implements FoodRepository {
   Future<FoodItem?> getById(String id) async =>
       foods.where((food) => food.id == id).firstOrNull;
 }
+
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
+);
 
 Future<void> _pumpSettleSafe(WidgetTester tester) async {
   await tester.pump();
