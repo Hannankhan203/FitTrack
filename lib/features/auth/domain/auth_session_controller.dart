@@ -13,11 +13,10 @@ class AuthSessionController extends ChangeNotifier {
     AuthCallbackNotice? initialCallbackNotice,
     AuthCallbackFlow? initialCallbackFlow,
     Uri? initialCallbackUri,
-    bool Function(Uri uri)? onCleanCallbackUri,
+    this._onCleanCallbackUri,
   }) : _callbackNotice = initialCallbackNotice,
        _pendingCallbackFlow = initialCallbackFlow ?? AuthCallbackFlow.unknown,
-       _pendingCleanupUri = initialCallbackUri,
-       _onCleanCallbackUri = onCleanCallbackUri;
+       _pendingCleanupUri = initialCallbackUri;
 
   final AuthRepository? _repository;
   final bool Function(Uri uri)? _onCleanCallbackUri;

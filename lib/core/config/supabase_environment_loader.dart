@@ -11,11 +11,9 @@ import 'supabase_config.dart';
 class SupabaseEnvironmentLoader {
   SupabaseEnvironmentLoader({
     AssetBundle? bundle,
-    bool isWeb = kIsWeb,
-    bool isReleaseMode = kReleaseMode,
-  }) : _bundle = bundle ?? rootBundle,
-       _isWeb = isWeb,
-       _isReleaseMode = isReleaseMode;
+    this._isWeb = kIsWeb,
+    this._isReleaseMode = kReleaseMode,
+  }) : _bundle = bundle ?? rootBundle;
 
   static const assetPath = 'config/supabase.local.json';
   static const _requiredStringFields = {
