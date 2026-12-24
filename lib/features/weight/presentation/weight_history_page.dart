@@ -988,10 +988,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
     final latest = _records.firstOrNull;
     final baseline = resolveWeightGoalBaseline(
       goal: _goal,
-      records: [
-        ..._records,
-        if (_goalPreRecord != null) _goalPreRecord!,
-      ],
+      records: [..._records, ?_goalPreRecord],
       profileWeightKg: _profileWeightKg,
       fitnessTargetsWeightKg: _fitnessTargetsWeightKg,
       isPartial:
@@ -1137,10 +1134,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
   Widget _chartCard(BuildContext context, List<WeightRecord> records) {
     final baseline = resolveWeightGoalBaseline(
       goal: _goal,
-      records: [
-        ..._records,
-        if (_goalPreRecord != null) _goalPreRecord!,
-      ],
+      records: [..._records, ?_goalPreRecord],
       profileWeightKg: _profileWeightKg,
       fitnessTargetsWeightKg: _fitnessTargetsWeightKg,
       isPartial:

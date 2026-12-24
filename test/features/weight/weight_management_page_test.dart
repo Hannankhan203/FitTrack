@@ -1046,7 +1046,11 @@ void main() {
 
         expect(find.textContaining('96.7 kg'), findsOneWidget);
         expect(
-          find.textContaining('From saved profile current weight'),
+          find.text('Starting baseline (from Profile)'),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('Using your saved profile weight'),
           findsOneWidget,
         );
         await tester.enterText(

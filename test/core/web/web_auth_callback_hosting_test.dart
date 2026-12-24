@@ -52,7 +52,10 @@ void main() {
       expect(html, contains('@media (max-width: 360px)'));
       expect(html, contains('<main'));
       expect(html, contains('href="/"'));
-      expect(html, contains('cannot confirm whether your email address has been verified'));
+      expect(
+        html,
+        contains('cannot confirm whether your email address has been verified'),
+      );
       expect(html, contains('different device or browser'));
       expect(lower, isNot(contains('email has been verified')));
       expect(lower, isNot(contains('verification succeeded')));
@@ -60,15 +63,21 @@ void main() {
     },
   );
 
-  test('web/index.html preserves Flutter bootstrap and adds noscript fallback', () {
-    final html = indexFile.readAsStringSync();
+  test(
+    'web/index.html preserves Flutter bootstrap and adds noscript fallback',
+    () {
+      final html = indexFile.readAsStringSync();
 
-    expect(html, contains(r'<base href="$FLUTTER_BASE_HREF">'));
-    expect(html, contains('<script src="flutter_bootstrap.js" async></script>'));
-    expect(html, contains('<noscript>'));
-    expect(html, contains('href="/auth-callback-fallback.html"'));
-    expect(html, contains('href="/"'));
-  });
+      expect(html, contains(r'<base href="$FLUTTER_BASE_HREF">'));
+      expect(
+        html,
+        contains('<script src="flutter_bootstrap.js" async></script>'),
+      );
+      expect(html, contains('<noscript>'));
+      expect(html, contains('href="/auth-callback-fallback.html"'));
+      expect(html, contains('href="/"'));
+    },
+  );
 
   test('Prompt 03/04 callback path, PKCE mode, and hash route cleanup remain intact', () {
     expect(SupabaseConfig.authCallbackPath, '/auth/callback');

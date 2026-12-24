@@ -248,7 +248,8 @@ final class CalendarTimelineSeries {
       final maxObs = valid
           .map((e) => e.date)
           .reduce((a, b) => a.isAfter(b) ? a : b);
-      rawStart = earliestDate != null && _calendarDate(earliestDate).isBefore(minObs)
+      rawStart =
+          earliestDate != null && _calendarDate(earliestDate).isBefore(minObs)
           ? _calendarDate(earliestDate)
           : minObs;
       rawEnd = maxObs.isAfter(today) ? maxObs : today;
@@ -304,7 +305,8 @@ final class CalendarTimelineSeries {
 
     final grouped = <int, List<double>>{};
     for (final item in filtered) {
-      final weekOffset = _mondayOf(item.date).difference(startMonday).inDays ~/ 7;
+      final weekOffset =
+          _mondayOf(item.date).difference(startMonday).inDays ~/ 7;
       if (weekOffset < 0) continue;
       final bucketIndex = weekOffset ~/ weekSpan;
       grouped.putIfAbsent(bucketIndex, () => []).add(item.value);

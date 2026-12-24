@@ -20,46 +20,49 @@ const _cardioA = '123e4567-e89b-42d3-a456-426614174040';
 
 void main() {
   group('CalendarTimelineSeries', () {
-    test('7-day and 30-day ranges use daily buckets preserving missing gaps', () {
-      final today = DateTime(2026, 6, 10);
-      final series7 = CalendarTimelineSeries.build(
-        observations: [
-          (date: DateTime(2026, 6, 4), value: 1000),
-          (date: DateTime(2026, 6, 8), value: 0),
-          (date: DateTime(2026, 6, 10), value: 500),
-        ],
-        range: ProgressAnalyticsRange.sevenDays,
-        now: today,
-        mode: TimelineBucketMode.average,
-      );
+    test(
+      '7-day and 30-day ranges use daily buckets preserving missing gaps',
+      () {
+        final today = DateTime(2026, 6, 10);
+        final series7 = CalendarTimelineSeries.build(
+          observations: [
+            (date: DateTime(2026, 6, 4), value: 1000),
+            (date: DateTime(2026, 6, 8), value: 0),
+            (date: DateTime(2026, 6, 10), value: 500),
+          ],
+          range: ProgressAnalyticsRange.sevenDays,
+          now: today,
+          mode: TimelineBucketMode.average,
+        );
 
-      expect(series7.aggregation, TimelineAggregation.daily);
-      expect(series7.buckets, hasLength(7));
-      expect(series7.recordedBucketCount, 3);
-      expect(series7.missingBucketCount, 4);
-      expect(series7.buckets.first.value, 1000);
-      expect(series7.buckets[1].value, isNull);
-      expect(series7.buckets[1].hasData, isFalse);
-      expect(series7.buckets[1].isExplicitZero, isFalse);
-      expect(series7.buckets[4].value, 0);
-      expect(series7.buckets[4].hasData, isTrue);
-      expect(series7.buckets[4].isExplicitZero, isTrue);
-      expect(series7.buckets.last.value, 500);
+        expect(series7.aggregation, TimelineAggregation.daily);
+        expect(series7.buckets, hasLength(7));
+        expect(series7.recordedBucketCount, 3);
+        expect(series7.missingBucketCount, 4);
+        expect(series7.buckets.first.value, 1000);
+        expect(series7.buckets[1].value, isNull);
+        expect(series7.buckets[1].hasData, isFalse);
+        expect(series7.buckets[1].isExplicitZero, isFalse);
+        expect(series7.buckets[4].value, 0);
+        expect(series7.buckets[4].hasData, isTrue);
+        expect(series7.buckets[4].isExplicitZero, isTrue);
+        expect(series7.buckets.last.value, 500);
 
-      final series30 = CalendarTimelineSeries.build(
-        observations: [
-          (date: DateTime(2026, 5, 12), value: 300),
-          (date: DateTime(2026, 6, 10), value: 700),
-        ],
-        range: ProgressAnalyticsRange.thirtyDays,
-        now: today,
-        mode: TimelineBucketMode.sum,
-      );
-      expect(series30.aggregation, TimelineAggregation.daily);
-      expect(series30.buckets, hasLength(30));
-      expect(series30.recordedBucketCount, 2);
-      expect(series30.missingBucketCount, 28);
-    });
+        final series30 = CalendarTimelineSeries.build(
+          observations: [
+            (date: DateTime(2026, 5, 12), value: 300),
+            (date: DateTime(2026, 6, 10), value: 700),
+          ],
+          range: ProgressAnalyticsRange.thirtyDays,
+          now: today,
+          mode: TimelineBucketMode.sum,
+        );
+        expect(series30.aggregation, TimelineAggregation.daily);
+        expect(series30.buckets, hasLength(30));
+        expect(series30.recordedBucketCount, 2);
+        expect(series30.missingBucketCount, 28);
+      },
+    );
 
     test('90-day range aggregates into Monday-aligned weekly buckets', () {
       final today = DateTime(2026, 6, 14);
@@ -86,33 +89,30 @@ void main() {
       );
     });
 
-    test(
-      'all-history widens weekSpan instead of silently truncating to 30 entries',
-      () {
-        final today = DateTime(2026, 12, 20);
-        final observations = List.generate(
-          80,
-          (i) => (
-            date: DateTime(2024, 1, 1).add(Duration(days: i * 12)),
-            value: (i + 1) * 100.0,
-          ),
-        );
-        final series = CalendarTimelineSeries.build(
-          observations: observations,
-          range: ProgressAnalyticsRange.allHistory,
-          now: today,
-          mode: TimelineBucketMode.sum,
-          maxWeeklyBuckets: 52,
-        );
+    test('all-history widens weekSpan instead of silently truncating to 30 entries', () {
+      final today = DateTime(2026, 12, 20);
+      final observations = List.generate(
+        80,
+        (i) => (
+          date: DateTime(2024, 1, 1).add(Duration(days: i * 12)),
+          value: (i + 1) * 100.0,
+        ),
+      );
+      final series = CalendarTimelineSeries.build(
+        observations: observations,
+        range: ProgressAnalyticsRange.allHistory,
+        now: today,
+        mode: TimelineBucketMode.sum,
+        maxWeeklyBuckets: 52,
+      );
 
-        expect(series.aggregation, TimelineAggregation.weekly);
-        expect(series.weekSpan, greaterThan(1));
-        expect(series.buckets.length, lessThanOrEqualTo(52));
-        expect(series.start, DateTime.utc(2024, 1, 1));
-        expect(series.end, DateTime.utc(2026, 12, 20));
-        expect(series.hasAnyData, isTrue);
-      },
-    );
+      expect(series.aggregation, TimelineAggregation.weekly);
+      expect(series.weekSpan, greaterThan(1));
+      expect(series.buckets.length, lessThanOrEqualTo(52));
+      expect(series.start, DateTime.utc(2024, 1, 1));
+      expect(series.end, DateTime.utc(2026, 12, 20));
+      expect(series.hasAnyData, isTrue);
+    });
 
     test('sum mode combines multiple observations in the same bucket', () {
       final today = DateTime(2026, 6, 10);
@@ -195,7 +195,7 @@ void main() {
             id: _rowA,
             sessionId: _sessionA,
             exercise: WorkoutExerciseReference(
-              exerciseId: 'bench-press',
+              exerciseId: 'bench_press',
               isCustom: false,
             ),
             order: 1,
@@ -208,6 +208,8 @@ void main() {
             repetitions: 10,
             weightKg: 60,
             isCompleted: true,
+            createdAt: day1,
+            updatedAt: day1,
           ),
           categoryId: 'chest',
         ),
@@ -217,7 +219,7 @@ void main() {
             id: _rowB,
             sessionId: _sessionB,
             exercise: WorkoutExerciseReference(
-              exerciseId: 'barbell-row',
+              exerciseId: 'barbell_row',
               isCustom: false,
             ),
             order: 1,
@@ -230,6 +232,8 @@ void main() {
             repetitions: 8,
             weightKg: 50,
             isCompleted: true,
+            createdAt: day3,
+            updatedAt: day3,
           ),
           categoryId: 'back',
         ),
@@ -322,7 +326,9 @@ void main() {
 
       expect(weight.available, isFalse);
       expect(
-        weight.cells.every((c) => c.status == WeeklyConsistencyStatus.unavailable),
+        weight.cells.every(
+          (c) => c.status == WeeklyConsistencyStatus.unavailable,
+        ),
         isTrue,
       );
       expect(weight.summaryLabel, 'Unavailable');

@@ -164,18 +164,9 @@ void main() {
           await tester.pump();
 
           expect(openedProgress, 1);
-          expect(
-            find.byKey(const Key('home_open_workouts')),
-            findsOneWidget,
-          );
-          expect(
-            find.byKey(const Key('home_open_nutrition')),
-            findsOneWidget,
-          );
-          expect(
-            find.byKey(const Key('home_open_hydration')),
-            findsOneWidget,
-          );
+          expect(find.byKey(const Key('home_open_workouts')), findsOneWidget);
+          expect(find.byKey(const Key('home_open_nutrition')), findsOneWidget);
+          expect(find.byKey(const Key('home_open_hydration')), findsOneWidget);
           expect(
             find.byKey(const Key('home_open_daily_steps')),
             findsOneWidget,

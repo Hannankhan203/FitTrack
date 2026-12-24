@@ -1123,7 +1123,8 @@ class _ProgressPageState extends State<ProgressPage> {
     if (tracking.insufficientMeasurementHistory) {
       return (
         status: WeightGoalContextStatus.neutral,
-        label: 'Log another measurement to compare progress toward your target.',
+        label:
+            'Log another measurement to compare progress toward your target.',
       );
     }
     if (tracking.direction == WeightGoalDirection.undetermined ||
@@ -2794,9 +2795,8 @@ class _ProgressPageState extends State<ProgressPage> {
                                 _weightGoalTracking.baselineSource,
                             goalBaselineUnavailable:
                                 _weightGoalTracking.baselineUnavailable,
-                            goalInsufficientHistory:
-                                _weightGoalTracking
-                                    .insufficientMeasurementHistory,
+                            goalInsufficientHistory: _weightGoalTracking
+                                .insufficientMeasurementHistory,
                           ),
                         ),
                       ),
@@ -4917,6 +4917,7 @@ class _HydrationProgressSection extends StatelessWidget {
     final semantic = theme.extension<AppSemanticColors>();
     final localizations = MaterialLocalizations.of(context);
     final value = summary;
+    final goal = this.goal;
 
     return AppCard(
       key: const Key('progress_hydration_section'),
@@ -5189,7 +5190,7 @@ class _HydrationProgressSection extends StatelessWidget {
                     ),
                     const SizedBox(height: AppSpacing.xs / 2),
                     Text(
-                      'Current configured goal: ${formatStepCount(goal!.targetMl)} ml/day. Historical goal changes are not stored.',
+                      'Current configured goal: ${formatStepCount(goal.targetMl)} ml/day. Historical goal changes are not stored.',
                       key: const Key('progress_hydration_goal_context'),
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontFeatures: const [FontFeature.tabularFigures()],
@@ -5243,7 +5244,7 @@ class _HydrationProgressSection extends StatelessWidget {
                 range: range,
                 rangeLabel: rangeLabel,
                 goal: goal,
-                isPartial: partial || value.isPartial,
+                isPartial: partial,
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
@@ -5749,13 +5750,11 @@ class _TrendChart extends StatelessWidget {
     required this.color,
     required this.unit,
     required this.seriesLabel,
-    this.integer = false,
   });
   final List<WorkoutMetricPoint> points;
   final Color color;
   final String unit;
   final String seriesLabel;
-  final bool integer;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -5805,7 +5804,7 @@ class _TrendChart extends StatelessWidget {
                 colors.outlineVariant,
                 colors.outline.withValues(alpha: 0.7),
                 surfaces?.base ?? colors.surface,
-                integer,
+                false,
                 textScale,
                 axisInset,
               ),
@@ -5823,15 +5822,15 @@ class _TrendChart extends StatelessWidget {
                   child: Semantics(
                     container: true,
                     label:
-                        '${MaterialLocalizations.of(context).formatFullDate(point.date.toLocal())}, ${integer ? point.value.toInt() : point.value.toStringAsFixed(1)} $unit',
+                        '${MaterialLocalizations.of(context).formatFullDate(point.date.toLocal())}, ${point.value.toStringAsFixed(1)} $unit',
                     child: ExcludeSemantics(
                       child: Tooltip(
                         message:
-                            '${MaterialLocalizations.of(context).formatFullDate(point.date.toLocal())}: ${integer ? point.value.toInt() : point.value.toStringAsFixed(1)} $unit',
+                            '${MaterialLocalizations.of(context).formatFullDate(point.date.toLocal())}: ${point.value.toStringAsFixed(1)} $unit',
                         child: Chip(
                           visualDensity: VisualDensity.compact,
                           label: Text(
-                            '${point.date.toLocal().month}/${point.date.toLocal().day}${crossesYear ? '/${point.date.toLocal().year % 100}' : ''} · ${integer ? point.value.toInt() : point.value.toStringAsFixed(1)} $unit',
+                            '${point.date.toLocal().month}/${point.date.toLocal().day}${crossesYear ? '/${point.date.toLocal().year % 100}' : ''} · ${point.value.toStringAsFixed(1)} $unit',
                             style: theme.textTheme.labelMedium?.copyWith(
                               fontFeatures: const [
                                 FontFeature.tabularFigures(),

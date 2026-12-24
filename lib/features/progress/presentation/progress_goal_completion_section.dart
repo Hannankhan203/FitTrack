@@ -982,8 +982,7 @@ class _WeightGoalGroup extends StatelessWidget {
                     ),
                   ),
                 ),
-              if (!progress.baselineUnavailable &&
-                  _isProfileBaseline(progress))
+              if (!progress.baselineUnavailable && _isProfileBaseline(progress))
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpacing.xs / 2),
                   child: Text(

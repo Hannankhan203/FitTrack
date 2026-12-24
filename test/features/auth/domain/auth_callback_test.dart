@@ -40,21 +40,24 @@ void main() {
       expect(inspection.fingerprint, isNot(contains('pkce-code-1')));
     });
 
-    test('rejects mismatched local Web callback port safely without exposing URL', () {
-      final inspection = AuthCallbackClassifier.inspectIncomingCallback(
-        Uri.parse('http://localhost:5200/auth/callback?code=secret-code-2'),
-        localWebConfig,
-      );
+    test(
+      'rejects mismatched local Web callback port safely without exposing URL',
+      () {
+        final inspection = AuthCallbackClassifier.inspectIncomingCallback(
+          Uri.parse('http://localhost:5200/auth/callback?code=secret-code-2'),
+          localWebConfig,
+        );
 
-      expect(inspection.recognized, isTrue);
-      expect(inspection.shouldAllowSdkExchange, isFalse);
-      expect(inspection.shouldCleanUrl, isTrue);
-      expect(inspection.notice?.kind, AuthCallbackKind.localDevPortMismatch);
-      expect(inspection.notice?.message, isNot(contains('5200')));
-      expect(inspection.notice?.message, isNot(contains('5100')));
-      expect(inspection.notice?.message, isNot(contains('secret-code-2')));
-      expect(inspection.notice?.toString(), isNot(contains('secret-code-2')));
-    });
+        expect(inspection.recognized, isTrue);
+        expect(inspection.shouldAllowSdkExchange, isFalse);
+        expect(inspection.shouldCleanUrl, isTrue);
+        expect(inspection.notice?.kind, AuthCallbackKind.localDevPortMismatch);
+        expect(inspection.notice?.message, isNot(contains('5200')));
+        expect(inspection.notice?.message, isNot(contains('5100')));
+        expect(inspection.notice?.message, isNot(contains('secret-code-2')));
+        expect(inspection.notice?.toString(), isNot(contains('secret-code-2')));
+      },
+    );
 
     test('classifies expired, invalid, and cross-device signup callbacks', () {
       final expired = AuthCallbackClassifier.inspectIncomingCallback(
@@ -89,10 +92,7 @@ void main() {
         crossDevice.notice?.kind,
         AuthCallbackKind.emailVerificationCrossDevice,
       );
-      expect(
-        crossDevice.notice?.message,
-        isNot(contains('has been verified')),
-      );
+      expect(crossDevice.notice?.message, isNot(contains('has been verified')));
     });
 
     test('distinguishes recovery from ordinary or profile callbacks', () {
@@ -156,51 +156,54 @@ void main() {
   });
 
   group('AuthCallbackClassifier.classifyCallbackError', () {
-    test('maps recognized PKCE/OTP AuthExceptions without leaking messages', () {
-      expect(
-        AuthCallbackClassifier.classifyCallbackError(
-          const AuthApiException(
-            'PKCE code verifier not found',
-            code: 'flow_state_not_found',
+    test(
+      'maps recognized PKCE/OTP AuthExceptions without leaking messages',
+      () {
+        expect(
+          AuthCallbackClassifier.classifyCallbackError(
+            const AuthApiException(
+              'PKCE code verifier not found',
+              code: 'flow_state_not_found',
+            ),
+            flow: AuthCallbackFlow.signup,
           ),
-          flow: AuthCallbackFlow.signup,
-        ),
-        AuthCallbackKind.emailVerificationCrossDevice,
-      );
-      expect(
-        AuthCallbackClassifier.classifyCallbackError(
-          const AuthApiException(
-            'PKCE code verifier missing',
-            code: 'flow_state_not_found',
+          AuthCallbackKind.emailVerificationCrossDevice,
+        );
+        expect(
+          AuthCallbackClassifier.classifyCallbackError(
+            const AuthApiException(
+              'PKCE code verifier missing',
+              code: 'flow_state_not_found',
+            ),
+            flow: AuthCallbackFlow.recovery,
           ),
-          flow: AuthCallbackFlow.recovery,
-        ),
-        AuthCallbackKind.recoveryCrossDevice,
-      );
-      expect(
-        AuthCallbackClassifier.classifyCallbackError(
-          const AuthApiException(
-            'missing verifier',
-            code: 'flow_state_not_found',
+          AuthCallbackKind.recoveryCrossDevice,
+        );
+        expect(
+          AuthCallbackClassifier.classifyCallbackError(
+            const AuthApiException(
+              'missing verifier',
+              code: 'flow_state_not_found',
+            ),
           ),
-        ),
-        AuthCallbackKind.callbackCrossDevice,
-      );
-      expect(
-        AuthCallbackClassifier.classifyCallbackError(
-          const AuthApiException('Token expired', code: 'otp_expired'),
-          flow: AuthCallbackFlow.recovery,
-        ),
-        AuthCallbackKind.recoveryExpired,
-      );
-      expect(
-        AuthCallbackClassifier.classifyCallbackError(
-          const AuthApiException('bad grant', code: 'invalid_grant'),
-          flow: AuthCallbackFlow.signup,
-        ),
-        AuthCallbackKind.emailVerificationInvalid,
-      );
-    });
+          AuthCallbackKind.callbackCrossDevice,
+        );
+        expect(
+          AuthCallbackClassifier.classifyCallbackError(
+            const AuthApiException('Token expired', code: 'otp_expired'),
+            flow: AuthCallbackFlow.recovery,
+          ),
+          AuthCallbackKind.recoveryExpired,
+        );
+        expect(
+          AuthCallbackClassifier.classifyCallbackError(
+            const AuthApiException('bad grant', code: 'invalid_grant'),
+            flow: AuthCallbackFlow.signup,
+          ),
+          AuthCallbackKind.emailVerificationInvalid,
+        );
+      },
+    );
 
     test('returns null for non-callback or infrastructure errors', () {
       expect(
@@ -211,7 +214,10 @@ void main() {
       );
       expect(
         AuthCallbackClassifier.classifyCallbackError(
-          const AuthApiException('rate limited', code: 'over_request_rate_limit'),
+          const AuthApiException(
+            'rate limited',
+            code: 'over_request_rate_limit',
+          ),
         ),
         isNull,
       );
@@ -244,34 +250,42 @@ void main() {
       );
 
       expect(scrubbed, isNotNull);
-      expect(scrubbed.toString(),
-          'https://fittrack-test.example/auth/callback?tab=workouts&utm_source=email');
-    });
-
-    test('strips sensitive fragment params and preserves Flutter hash routes', () {
-      final implicit = scrubAuthCallbackUri(
-        Uri.parse(
-          'https://fittrack-test.example/auth/callback'
-          '#access_token=tok&refresh_token=ref&type=recovery',
-        ),
-      );
-      expect(implicit.toString(), 'https://fittrack-test.example/auth/callback');
-
-      final hashRoute = scrubAuthCallbackUri(
-        Uri.parse('https://fittrack-test.example/#/settings?tab=security'),
-      );
-      expect(hashRoute, isNull);
-
-      final mixedHashRoute = scrubAuthCallbackUri(
-        Uri.parse(
-          'https://fittrack-test.example/auth/callback?code=abc#/login',
-        ),
-      );
       expect(
-        mixedHashRoute.toString(),
-        'https://fittrack-test.example/auth/callback#/login',
+        scrubbed.toString(),
+        'https://fittrack-test.example/auth/callback?tab=workouts&utm_source=email',
       );
     });
+
+    test(
+      'strips sensitive fragment params and preserves Flutter hash routes',
+      () {
+        final implicit = scrubAuthCallbackUri(
+          Uri.parse(
+            'https://fittrack-test.example/auth/callback'
+            '#access_token=tok&refresh_token=ref&type=recovery',
+          ),
+        );
+        expect(
+          implicit.toString(),
+          'https://fittrack-test.example/auth/callback',
+        );
+
+        final hashRoute = scrubAuthCallbackUri(
+          Uri.parse('https://fittrack-test.example/#/settings?tab=security'),
+        );
+        expect(hashRoute, isNull);
+
+        final mixedHashRoute = scrubAuthCallbackUri(
+          Uri.parse(
+            'https://fittrack-test.example/auth/callback?code=abc#/login',
+          ),
+        );
+        expect(
+          mixedHashRoute.toString(),
+          'https://fittrack-test.example/auth/callback#/login',
+        );
+      },
+    );
 
     test('cleans once per callback URI but still cleans new callbacks', () {
       final replaced = <Uri>[];

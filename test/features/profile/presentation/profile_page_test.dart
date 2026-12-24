@@ -655,10 +655,11 @@ void main() {
             authRepository: auth,
             profileRepositories: data.bundle,
             sessionController: session,
-            appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
+            appearancePreferenceRepository:
+                FakeAppearancePreferenceRepository(),
             notificationPreferencesRepository:
                 FakeNotificationPreferencesRepository(),
-          )
+          ),
         ),
       );
       await _pumpSettleSafe(tester);
@@ -728,7 +729,7 @@ void main() {
                 MaterialApp(
                   theme: AppTheme.light,
                   home: const WeightManagementPage(),
-                )
+                ),
               ),
             ),
           ),
@@ -803,7 +804,7 @@ void main() {
                 child: const Scaffold(body: ProfilePage()),
               ),
             ),
-          )
+          ),
         ),
       );
       await tester.pump();
@@ -857,7 +858,7 @@ void main() {
               child: const Scaffold(body: ProfilePage()),
             ),
           ),
-        )
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -1011,7 +1012,7 @@ void main() {
                     ),
                   ),
                 ),
-              )
+              ),
             ),
           ),
         ),
@@ -1236,7 +1237,7 @@ void main() {
                   child: Scaffold(body: ProfilePage(key: UniqueKey())),
                 ),
               ),
-            )
+            ),
           ),
         );
         await tester.pumpAndSettle();
@@ -1333,7 +1334,7 @@ void main() {
                 child: Scaffold(body: ProfilePage(key: UniqueKey())),
               ),
             ),
-          )
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -1522,7 +1523,7 @@ void main() {
                 ),
               ),
             ),
-          )
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -2461,7 +2462,7 @@ void main() {
                 ),
               ),
             ),
-          )
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -2494,7 +2495,7 @@ void main() {
                 ),
               ),
             ),
-          )
+          ),
         ),
       );
       data.profile.existingProfile = existingPersonalProfile(
@@ -2551,7 +2552,9 @@ void main() {
           sessionController: controller,
           child: ProfileRepositoryScope(
             repositories: bundle,
-            child: _reducedMotionApp(const MaterialApp(home: Scaffold(body: ProfilePage()))),
+            child: _reducedMotionApp(
+              const MaterialApp(home: Scaffold(body: ProfilePage())),
+            ),
           ),
         ),
       );
@@ -2641,7 +2644,9 @@ void main() {
                 records: _TestWeightRecords(),
                 goals: _TestWeightGoals(),
               ),
-              child: _reducedMotionApp(const MaterialApp(home: Scaffold(body: ProfilePage()))),
+              child: _reducedMotionApp(
+                const MaterialApp(home: Scaffold(body: ProfilePage())),
+              ),
             ),
           ),
         ),
@@ -2815,7 +2820,7 @@ void main() {
                     ),
                   ),
                 ),
-              )
+              ),
             ),
           ),
         ),
@@ -2990,7 +2995,7 @@ void main() {
                 MaterialApp(
                   theme: AppTheme.light,
                   home: const Scaffold(body: ProfilePage()),
-                )
+                ),
               ),
             ),
           ),
@@ -3111,7 +3116,7 @@ void main() {
                       heightCm: 180,
                     ),
                   ),
-                )
+                ),
               ),
             ),
           ),
@@ -3207,7 +3212,7 @@ void main() {
                       heightCm: 150,
                     ),
                   ),
-                )
+                ),
               ),
             ),
           ),
@@ -3262,10 +3267,11 @@ void main() {
               records: records,
               goals: _TestWeightGoals(),
             ),
-            appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
+            appearancePreferenceRepository:
+                FakeAppearancePreferenceRepository(),
             notificationPreferencesRepository:
                 FakeNotificationPreferencesRepository(),
-          )
+          ),
         ),
       );
       await _pumpSettleSafe(tester);
@@ -3692,10 +3698,11 @@ void main() {
             authRepository: auth,
             profileRepositories: data.bundle,
             sessionController: session,
-            appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
+            appearancePreferenceRepository:
+                FakeAppearancePreferenceRepository(),
             notificationPreferencesRepository:
                 FakeNotificationPreferencesRepository(),
-          )
+          ),
         ),
       );
       await _pumpSettleSafe(tester);
@@ -3831,7 +3838,7 @@ Future<void> _openProfile(
             ),
           ),
         ),
-      )
+      ),
     ),
   );
   await tester.pumpAndSettle();

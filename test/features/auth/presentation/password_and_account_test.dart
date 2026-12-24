@@ -431,7 +431,9 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.tap(find.byKey(const Key('recovery_unavailable_request_new')));
+      await tester.tap(
+        find.byKey(const Key('recovery_unavailable_request_new')),
+      );
       // Execute returnToLogin() rebuild and post-frame push callbacks.
       await tester.pump();
       // Mount ForgotPasswordPage and start its route transition (ambient motion

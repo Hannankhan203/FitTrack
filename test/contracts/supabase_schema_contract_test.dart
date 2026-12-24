@@ -2347,7 +2347,10 @@ void main() {
     }
     expect(snapshotMigration, isNot(contains('not null')));
     expect(snapshotMigration, isNot(contains('update public.weight_goals')));
-    expect(snapshotMigration, isNot(contains('insert into public.weight_records')));
+    expect(
+      snapshotMigration,
+      isNot(contains('insert into public.weight_records')),
+    );
     expect(snapshotMigration, isNot(contains('grant ')));
     expect(snapshotMigration, isNot(contains('create policy')));
   });

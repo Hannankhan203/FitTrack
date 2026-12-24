@@ -234,10 +234,7 @@ void main() {
       find.byKey(const Key('home_cardio_activities_metric')),
       findsOneWidget,
     );
-    expect(
-      find.byKey(const Key('home_daily_goal_hydration')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const Key('home_daily_goal_hydration')), findsOneWidget);
     expect(find.byKey(const Key('home_daily_goal_steps')), findsOneWidget);
   });
 

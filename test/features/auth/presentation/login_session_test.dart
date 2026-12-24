@@ -411,7 +411,10 @@ void main() {
         expect(find.byKey(const Key('login_unavailable_notice')), findsNothing);
         final notice = find.byKey(const Key('login_callback_notice'));
         expect(notice, findsOneWidget);
-        expect(tester.getSemantics(notice).flagsCollection.isLiveRegion, isTrue);
+        expect(
+          tester.getSemantics(notice).flagsCollection.isLiveRegion,
+          isTrue,
+        );
         expect(find.text('Local callback address changed'), findsOneWidget);
         expect(
           tester
@@ -420,7 +423,9 @@ void main() {
           isNotNull,
         );
 
-        await tester.tap(find.byKey(const Key('login_callback_notice_dismiss')));
+        await tester.tap(
+          find.byKey(const Key('login_callback_notice_dismiss')),
+        );
         await _pumpSettleSafe(tester);
         expect(find.byKey(const Key('login_callback_notice')), findsNothing);
 
@@ -428,7 +433,10 @@ void main() {
           find.byKey(const Key('login_email')),
           'alex@example.com',
         );
-        await tester.enterText(find.byKey(const Key('login_password')), 'secret');
+        await tester.enterText(
+          find.byKey(const Key('login_password')),
+          'secret',
+        );
         await tester.tap(find.byKey(const Key('login_submit')));
         await _pumpSettleSafe(tester);
         expect(find.byType(NavigationBar), findsOneWidget);

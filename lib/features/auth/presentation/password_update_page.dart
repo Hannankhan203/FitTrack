@@ -255,10 +255,10 @@ class PasswordRecoveryUnavailablePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final controller = AuthRepositoryScope.maybeControllerOf(context);
     final notice = controller?.callbackNotice;
-    final recoveryNotice =
-        notice != null && notice.isRecoveryFailure ? notice : null;
-    final icon =
-        recoveryNotice?.kind == AuthCallbackKind.recoveryCrossDevice
+    final recoveryNotice = notice != null && notice.isRecoveryFailure
+        ? notice
+        : null;
+    final icon = recoveryNotice?.kind == AuthCallbackKind.recoveryCrossDevice
         ? Icons.devices_outlined
         : Icons.link_off_rounded;
     final title = recoveryNotice?.title ?? 'Reset link unavailable';

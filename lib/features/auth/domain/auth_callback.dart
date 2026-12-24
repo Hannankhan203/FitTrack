@@ -401,8 +401,10 @@ abstract final class AuthCallbackClassifier {
     final type = (params['type'] ?? '').trim().toLowerCase();
     return switch (type) {
       'recovery' => AuthCallbackFlow.recovery,
-      'signup' || 'email' || 'email_change' || 'invite' =>
-        AuthCallbackFlow.signup,
+      'signup' ||
+      'email' ||
+      'email_change' ||
+      'invite' => AuthCallbackFlow.signup,
       _ => AuthCallbackFlow.unknown,
     };
   }

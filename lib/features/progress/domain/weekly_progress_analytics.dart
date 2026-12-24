@@ -11,13 +11,7 @@ enum WeeklyConsistencyStatus {
   unavailable,
 }
 
-enum WeeklyConsistencyRowKind {
-  training,
-  nutrition,
-  steps,
-  hydration,
-  weight,
-}
+enum WeeklyConsistencyRowKind { training, nutrition, steps, hydration, weight }
 
 final class WeeklyConsistencyCell {
   const WeeklyConsistencyCell({
@@ -102,9 +96,8 @@ final class WeeklyConsistencyMatrix {
   final List<WeeklyConsistencyRow> rows;
 
   bool get hasGoalMetCells => rows.any(
-    (row) => row.cells.any(
-      (cell) => cell.status == WeeklyConsistencyStatus.goalMet,
-    ),
+    (row) =>
+        row.cells.any((cell) => cell.status == WeeklyConsistencyStatus.goalMet),
   );
   bool get hasBelowTargetCells => rows.any(
     (row) => row.cells.any(
@@ -389,8 +382,7 @@ final class WeeklyProgressAnalytics {
             status: WeeklyConsistencyStatus.unavailable,
           )
         else if ((day.nutritionEntries ?? 0) > 0 ||
-            (day.consumedCaloriesKcal != null &&
-                day.consumedCaloriesKcal! > 0))
+            (day.consumedCaloriesKcal != null && day.consumedCaloriesKcal! > 0))
           WeeklyConsistencyCell(
             date: day.date,
             status: WeeklyConsistencyStatus.recorded,
@@ -500,10 +492,11 @@ final class WeeklyProgressAnalytics {
         else if (target != null)
           WeeklyConsistencyCell(
             date: day.date,
-            status: HydrationGoalProgress.calculate(
-              consumedMl: day.hydrationMl!,
-              targetMl: target,
-            ).isAchieved
+            status:
+                HydrationGoalProgress.calculate(
+                  consumedMl: day.hydrationMl!,
+                  targetMl: target,
+                ).isAchieved
                 ? WeeklyConsistencyStatus.goalMet
                 : WeeklyConsistencyStatus.belowTarget,
             value: day.hydrationMl,

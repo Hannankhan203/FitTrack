@@ -14,7 +14,6 @@ import '../../../shared/widgets/app_card.dart';
 
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 
-import '../../home/domain/home_dashboard.dart';
 import '../domain/weekly_progress_analytics.dart';
 
 class WeeklyProgressSection extends StatelessWidget {
@@ -1104,8 +1103,7 @@ class _WeeklyConsistencyScorecard extends StatelessWidget {
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     for (var i = 0; i < matrix.rows.length; i++) ...[
-                      if (i > 0)
-                        const SizedBox(height: AppSpacing.xs + 2),
+                      if (i > 0) const SizedBox(height: AppSpacing.xs + 2),
                       _ConsistencyMatrixRow(
                         row: matrix.rows[i],
                         accentColor: rowAccent(matrix.rows[i].kind),
@@ -1468,9 +1466,8 @@ class _ConsistencyLegendItem extends StatelessWidget {
       const SizedBox(width: 6),
       Text(
         label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
       ),
     ],
   );

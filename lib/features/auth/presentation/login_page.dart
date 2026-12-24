@@ -105,9 +105,7 @@ class _LoginPageState extends State<LoginPage> {
             AuthStatusCard(
               key: const Key('login_unavailable_notice'),
               tone: AuthStatusTone.info,
-              message:
-                  AuthRepositoryScope.maybeUnavailableMessageOf(context) ??
-                  'Supabase authentication is currently unavailable. Check your Supabase configuration and try again.',
+              message: AuthRepositoryScope.maybeUnavailableMessageOf(context) ?? 'Supabase authentication is currently unavailable. Check your Supabase configuration and try again.',
             ),
             const SizedBox(height: AppSpacing.md),
           ],

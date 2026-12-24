@@ -363,7 +363,8 @@ class WorkoutAnalyticsCalculator {
       if (massKg == null || !dayVolSetIds.add(set.id)) continue;
       final local = row.session.startedAt.toLocal();
       final day = DateTime(local.year, local.month, local.day);
-      weightedVolByDay[day] = (weightedVolByDay[day] ?? 0) + massKg * set.repetitions;
+      weightedVolByDay[day] =
+          (weightedVolByDay[day] ?? 0) + massKg * set.repetitions;
     }
     final sessionFrequencyPoints = _fillBuckets(
       sessionFreqByDay,

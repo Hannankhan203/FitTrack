@@ -64,7 +64,9 @@ Widget _weightCardHost({
               rangeLabel: '30 days',
               analytics: WeightHistoryAnalytics.calculate(records),
               latestWeightKg: records.isEmpty ? null : records.last.weightKg,
-              latestMeasuredOn: records.isEmpty ? null : records.last.measuredOn,
+              latestMeasuredOn: records.isEmpty
+                  ? null
+                  : records.last.measuredOn,
               latestOutsideRange: false,
               latestUnavailable: false,
               goal: goal,
@@ -102,56 +104,67 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('1 measurement shows single marker guidance without trend line', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _weightCardHost(
-          records: [_weight(1, DateTime.utc(2026, 6, 10), 78.4)],
-          goal: _weightGoal(72.0),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const Key('progress_weight_inline_chart')),
-        findsOneWidget,
-      );
-      expect(find.byKey(const Key('weight_chart_single_point')), findsOneWidget);
-      expect(find.byKey(const Key('weight_chart_target_legend')), findsOneWidget);
-      expect(
-        find.byKey(const Key('weight_chart_baseline_legend')),
-        findsNothing,
-      );
-      expect(tester.takeException(), isNull);
-    });
+    testWidgets(
+      '1 measurement shows single marker guidance without trend line',
+      (tester) async {
+        await tester.pumpWidget(
+          _weightCardHost(
+            records: [_weight(1, DateTime.utc(2026, 6, 10), 78.4)],
+            goal: _weightGoal(72.0),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('progress_weight_inline_chart')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('weight_chart_single_point')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('weight_chart_target_legend')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('weight_chart_baseline_legend')),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
 
-    testWidgets('multiple measurements show target and baseline legends when present', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _weightCardHost(
-          records: [
-            _weight(1, DateTime.utc(2026, 6, 1), 80.0),
-            _weight(2, DateTime.utc(2026, 6, 5), 79.1),
-            _weight(3, DateTime.utc(2026, 6, 10), 78.2),
-          ],
-          goal: _weightGoal(75.0),
-          baselineKg: 81.5,
-          baselineSource: WeightGoalBaselineSource.profileCurrentWeight,
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const Key('progress_weight_inline_chart')),
-        findsOneWidget,
-      );
-      expect(find.byKey(const Key('weight_chart_target_legend')), findsOneWidget);
-      expect(
-        find.byKey(const Key('weight_chart_baseline_legend')),
-        findsOneWidget,
-      );
-      expect(tester.takeException(), isNull);
-    });
+    testWidgets(
+      'multiple measurements show target and baseline legends when present',
+      (tester) async {
+        await tester.pumpWidget(
+          _weightCardHost(
+            records: [
+              _weight(1, DateTime.utc(2026, 6, 1), 80.0),
+              _weight(2, DateTime.utc(2026, 6, 5), 79.1),
+              _weight(3, DateTime.utc(2026, 6, 10), 78.2),
+            ],
+            goal: _weightGoal(75.0),
+            baselineKg: 81.5,
+            baselineSource: WeightGoalBaselineSource.profileCurrentWeight,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('progress_weight_inline_chart')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('weight_chart_target_legend')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('weight_chart_baseline_legend')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets('missing baseline omits baseline reference line legend', (
       tester,
@@ -172,7 +185,10 @@ void main() {
         find.byKey(const Key('weight_chart_baseline_legend')),
         findsNothing,
       );
-      expect(find.byKey(const Key('weight_chart_target_legend')), findsOneWidget);
+      expect(
+        find.byKey(const Key('weight_chart_target_legend')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     });
   });
@@ -216,7 +232,10 @@ void main() {
             .first,
       );
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('cardio_single_session_note')), findsOneWidget);
+      expect(
+        find.byKey(const Key('cardio_single_session_note')),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('cardio_activity_chart')), findsOneWidget);
       expect(find.byKey(const Key('cardio_duration_chart')), findsOneWidget);
       expect(find.byKey(const Key('cardio_distance_chart')), findsOneWidget);
@@ -254,89 +273,90 @@ void main() {
   });
 
   group('Weekly consistency scorecard responsive light/dark rendering', () {
-    testWidgets('renders cleanly at 320px/360px with 1.5x/2.0x text in light and dark themes', (
-      tester,
-    ) async {
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      final start = DateTime.utc(2026, 6, 8);
-      final summary = HomeDashboardWeeklySummary(
-        from: start,
-        through: start.add(const Duration(days: 6)),
-        stepsGoal: 8000,
-        hydrationGoalMl: 2000,
-        days: [
-          HomeDashboardWeeklyDay(
-            date: start,
-            completedStrengthWorkouts: 1,
-            nutritionEntries: 2,
-            consumedCaloriesKcal: 1950,
-            steps: 9200,
-            hydrationMl: 2200,
-            weightMeasurements: 1,
-            firstWeightKg: 75.2,
-            latestWeightKg: 75.2,
-            minimumWeightKg: 75.2,
-            maximumWeightKg: 75.2,
-          ),
-          HomeDashboardWeeklyDay(
-            date: start.add(const Duration(days: 1)),
-            steps: 4100,
-            hydrationMl: 1200,
-          ),
-          for (var i = 2; i < 7; i++)
-            HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
-        ],
-      );
+    testWidgets(
+      'renders cleanly at 320px/360px with 1.5x/2.0x text in light and dark themes',
+      (tester) async {
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final start = DateTime.utc(2026, 6, 8);
+        final summary = HomeDashboardWeeklySummary(
+          from: start,
+          through: start.add(const Duration(days: 6)),
+          stepsGoal: 8000,
+          hydrationGoalMl: 2000,
+          days: [
+            HomeDashboardWeeklyDay(
+              date: start,
+              completedStrengthWorkouts: 1,
+              nutritionEntries: 2,
+              consumedCaloriesKcal: 1950,
+              steps: 9200,
+              hydrationMl: 2200,
+              weightMeasurements: 1,
+              firstWeightKg: 75.2,
+              latestWeightKg: 75.2,
+              minimumWeightKg: 75.2,
+              maximumWeightKg: 75.2,
+            ),
+            HomeDashboardWeeklyDay(
+              date: start.add(const Duration(days: 1)),
+              steps: 4100,
+              hydrationMl: 1200,
+            ),
+            for (var i = 2; i < 7; i++)
+              HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
+          ],
+        );
 
-      for (final (size, theme, scale) in [
-        (const Size(320, 820), AppTheme.light, 1.5),
-        (const Size(360, 820), AppTheme.dark, 2.0),
-      ]) {
-        await tester.binding.setSurfaceSize(size);
-        await tester.pumpWidget(
-          _reducedMotion(
-            MaterialApp(
-              theme: theme,
-              home: Builder(
-                builder: (context) => MediaQuery(
-                  data: MediaQuery.of(context)
-                      .copyWith(textScaler: TextScaler.linear(scale)),
-                  child: Scaffold(
-                    body: SingleChildScrollView(
-                      padding: const EdgeInsets.all(12),
-                      child: WeeklyProgressSection(
-                        analytics: WeeklyProgressAnalytics(
-                          current: summary,
-                          previous: null,
-                          comparisonDayCount: 7,
+        for (final (size, theme, scale) in [
+          (const Size(320, 820), AppTheme.light, 1.5),
+          (const Size(360, 820), AppTheme.dark, 2.0),
+        ]) {
+          await tester.binding.setSurfaceSize(size);
+          await tester.pumpWidget(
+            _reducedMotion(
+              MaterialApp(
+                theme: theme,
+                home: Builder(
+                  builder: (context) => MediaQuery(
+                    data: MediaQuery.of(context)
+                        .copyWith(textScaler: TextScaler.linear(scale)),
+                    child: Scaffold(
+                      body: SingleChildScrollView(
+                        padding: const EdgeInsets.all(12),
+                        child: WeeklyProgressSection(
+                          analytics: WeeklyProgressAnalytics(
+                            current: summary,
+                            previous: null,
+                            comparisonDayCount: 7,
+                          ),
+                          selectedDate: start,
+                          currentWeekStart: start,
+                          loading: false,
+                          error: null,
+                          onPrevious: () {},
+                          onNext: () {},
+                          onRetry: () {},
                         ),
-                        selectedDate: start,
-                        currentWeekStart: start,
-                        loading: false,
-                        error: null,
-                        onPrevious: () {},
-                        onNext: () {},
-                        onRetry: () {},
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(
-          find.byKey(const Key('weekly_consistency_scorecard')),
-          findsOneWidget,
-        );
-        expect(find.text('Daily consistency'), findsOneWidget);
-        expect(find.text('Goal met'), findsOneWidget);
-        expect(find.text('Below goal'), findsOneWidget);
-        expect(find.text('Not recorded'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-      }
-    });
+          );
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(const Key('weekly_consistency_scorecard')),
+            findsOneWidget,
+          );
+          expect(find.text('Daily consistency'), findsOneWidget);
+          expect(find.text('Goal met'), findsOneWidget);
+          expect(find.text('Below goal'), findsOneWidget);
+          expect(find.text('Not recorded'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
   });
 }
 

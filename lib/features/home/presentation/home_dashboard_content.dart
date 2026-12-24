@@ -394,8 +394,8 @@ class HomeDashboardContent extends StatelessWidget {
           ),
         ];
       case HomeDashboardAvailable<HomeDashboardHydrationSummary>(:final value):
-        final partialNotice = value.goal is HomeDashboardAvailable &&
-                summary.hydration.isPartial
+        final partialNotice =
+            value.goal is HomeDashboardAvailable && summary.hydration.isPartial
             ? Text(
                 'Partial hydration records loaded. Displayed total may be incomplete.',
                 key: const Key('home_hydration_partial_notice'),
@@ -1940,7 +1940,10 @@ class _ProgressSnapshotCard extends StatelessWidget {
                 ),
               ),
               icon: const ExcludeSemantics(
-                child: Icon(Icons.insights_outlined, size: AppIconSizes.standard),
+                child: Icon(
+                  Icons.insights_outlined,
+                  size: AppIconSizes.standard,
+                ),
               ),
               label: const Text('Open Progress'),
             ),

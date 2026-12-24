@@ -473,5 +473,3 @@ HomeDashboardDailySummary _buildSummary({
     fitnessTargets: HomeDashboardAvailable(FitnessTargets(userId: _owner)),
   );
 }
-
-

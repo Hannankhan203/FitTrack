@@ -1228,10 +1228,16 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Goal: 80.00 kg · Latest: 90.00 kg'), findsOneWidget);
-      expect(find.text('Start: 96.70 kg · Remaining: 10.00 kg'), findsOneWidget);
+      expect(
+        find.text('Start: 96.70 kg · Remaining: 10.00 kg'),
+        findsOneWidget,
+      );
       expect(find.text('Moved toward target: +6.70 kg'), findsOneWidget);
       expect(find.text('40% · Loss goal'), findsOneWidget);
-      expect(find.text('Baseline source: saved profile weight'), findsOneWidget);
+      expect(
+        find.text('Baseline source: saved profile weight'),
+        findsOneWidget,
+      );
       expect(
         find.byKey(const Key('goal_completion_weight_insufficient')),
         findsNothing,

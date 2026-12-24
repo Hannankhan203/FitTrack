@@ -193,25 +193,29 @@ void main() {
       final single = WeightHistoryAnalytics.calculate([_record(0, 75)]);
       expect(single.changeKg, isNull);
       expect(single.changePercent, isNull);
-      // A single period measurement must not self-compare to invent 0% progress.
-      expect(
-        WeightGoalProgress.calculate(
-          goal: _goal(80),
-          analytics: single,
-          latestWeightKg: 75,
-        ),
-        isNull,
-      );
-      expect(
-        WeightGoalProgress.calculate(
-          goal: _goal(80),
-          analytics: single,
-          latestWeightKg: 75,
-          insufficientMeasurements: true,
-          baselineWeightKg: 75,
-        ),
-        isNull,
-      );
+      // A single period measurement must not self-compare to invent 0% progress,
+      // while still exposing the valid latest-vs-target difference.
+      final singleNoBaseline = WeightGoalProgress.calculate(
+        goal: _goal(80),
+        analytics: single,
+        latestWeightKg: 75,
+      )!;
+      expect(singleNoBaseline.startingWeightKg, isNull);
+      expect(singleNoBaseline.differenceKg, -5);
+      expect(singleNoBaseline.fraction, isNull);
+      expect(singleNoBaseline.isComplete, isFalse);
+
+      final singleInsufficient = WeightGoalProgress.calculate(
+        goal: _goal(80),
+        analytics: single,
+        latestWeightKg: 75,
+        insufficientMeasurements: true,
+        baselineWeightKg: 75,
+      )!;
+      expect(singleInsufficient.startingWeightKg, 75);
+      expect(singleInsufficient.differenceKg, -5);
+      expect(singleInsufficient.fraction, isNull);
+      expect(singleInsufficient.isComplete, isFalse);
 
       // With a distinct external baseline (e.g. profile weight 96.7), a single
       // weight record (90) computes true goal progress (~40.1%) toward 80.
@@ -1429,6 +1433,7 @@ void main() {
         final singleOnGoal = _FakeWeightRecords([
           _record(0, 90, date: goalDate),
         ])..goal = _goal(80, date: goalDate);
+        await tester.pumpWidget(_reducedMotionApp(const SizedBox.shrink()));
         await tester.pumpWidget(
           _reducedMotionApp(
             MaterialApp(

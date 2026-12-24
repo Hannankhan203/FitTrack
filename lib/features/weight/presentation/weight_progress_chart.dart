@@ -71,12 +71,12 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
     final unitSuffix = weightUnitSuffix(widget.unit);
     final unitName = weightUnitName(widget.unit);
     final selectedValue = weightValueInUnit(record.weightKg, widget.unit);
-    final targetDisplay = widget.targetWeightKg != null &&
-            widget.targetWeightKg!.isFinite
+    final targetDisplay =
+        widget.targetWeightKg != null && widget.targetWeightKg!.isFinite
         ? weightValueInUnit(widget.targetWeightKg!, widget.unit)
         : null;
-    final baselineDisplay = widget.baselineWeightKg != null &&
-            widget.baselineWeightKg!.isFinite
+    final baselineDisplay =
+        widget.baselineWeightKg != null && widget.baselineWeightKg!.isFinite
         ? weightValueInUnit(widget.baselineWeightKg!, widget.unit)
         : null;
     final date = MaterialLocalizations.of(context)
@@ -396,11 +396,7 @@ class _WeightChartPainter extends CustomPainter {
     final values = records
         .map((r) => weightValueInUnit(r.weightKg, unit))
         .toList();
-    final scaleValues = <double>[
-      ...values,
-      if (targetValue != null) targetValue!,
-      if (baselineValue != null) baselineValue!,
-    ];
+    final scaleValues = <double>[...values, ?targetValue, ?baselineValue];
     final minValue = scaleValues.reduce((a, b) => a < b ? a : b);
     final maxValue = scaleValues.reduce((a, b) => a > b ? a : b);
     final span = maxValue - minValue;
@@ -436,7 +432,8 @@ class _WeightChartPainter extends CustomPainter {
     // Starting baseline reference line (dotted) when available.
     if (baselineValue != null) {
       final by = yFor(baselineValue!).clamp(plot.top, plot.bottom);
-      final dotPaint = Paint()..color = baselineRefColor.withValues(alpha: 0.85);
+      final dotPaint = Paint()
+        ..color = baselineRefColor.withValues(alpha: 0.85);
       for (var x = plot.left + 2; x < plot.right; x += 6) {
         canvas.drawCircle(Offset(x, by), 1.35, dotPaint);
       }

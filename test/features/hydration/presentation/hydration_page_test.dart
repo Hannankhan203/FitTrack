@@ -1141,9 +1141,7 @@ void main() {
       expect(find.byKey(const Key('hydration_load_error')), findsOneWidget);
 
       // Write throws recover cleanly for both entries and goal modal dialog.
-      await tester.pumpWidget(
-        const SizedBox.shrink(),
-      );
+      await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(
         _reducedMotionApp(
           MaterialApp(
@@ -1204,7 +1202,10 @@ Future<void> _pumpSettleSafe(WidgetTester tester) async {
 }
 
 class _ThrowingHydrationEntries implements HydrationEntryRepository {
-  _ThrowingHydrationEntries({this.throwOnRead = false, this.throwOnWrite = false});
+  _ThrowingHydrationEntries({
+    this.throwOnRead = false,
+    this.throwOnWrite = false,
+  });
   final bool throwOnRead;
   final bool throwOnWrite;
 
@@ -1261,7 +1262,10 @@ class _ThrowingHydrationEntries implements HydrationEntryRepository {
 }
 
 class _ThrowingHydrationGoals implements HydrationGoalRepository {
-  _ThrowingHydrationGoals({this.throwOnRead = false, this.throwOnWrite = false});
+  _ThrowingHydrationGoals({
+    this.throwOnRead = false,
+    this.throwOnWrite = false,
+  });
   final bool throwOnRead;
   final bool throwOnWrite;
 

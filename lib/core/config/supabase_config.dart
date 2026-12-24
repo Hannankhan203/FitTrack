@@ -8,9 +8,7 @@ enum SupabaseConfigurationFailure {
 
 /// Supported auth callback modes parsed from `AUTH_CALLBACK_MODE`.
 /// Only [pkce] is enabled in this build.
-enum AuthCallbackMode {
-  pkce,
-}
+enum AuthCallbackMode { pkce }
 
 /// Supabase client settings loaded from compile-time configuration defines.
 class SupabaseConfig {
@@ -336,18 +334,14 @@ class SupabaseConfig {
         final siteUri = Uri.parse(trimmedSiteUrl);
         if (siteUri.scheme.toLowerCase() == 'https' &&
             !_sameOrigin(Uri.parse(trimmedWebCallback), siteUri)) {
-          issues.add(
-            'WEB_AUTH_CALLBACK_URL must match the SITE_URL origin.',
-          );
+          issues.add('WEB_AUTH_CALLBACK_URL must match the SITE_URL origin.');
         }
       }
     }
 
     if (trimmedLocalWeb.isNotEmpty) {
       if (isReleaseMode) {
-        issues.add(
-          'LOCAL_WEB_CALLBACK_URL is not allowed in release builds.',
-        );
+        issues.add('LOCAL_WEB_CALLBACK_URL is not allowed in release builds.');
       } else if (_isPlaceholder(trimmedLocalWeb) ||
           !isValidLocalWebCallbackUri(trimmedLocalWeb)) {
         issues.add(
@@ -637,9 +631,9 @@ class SupabaseConfig {
     return normalized.isEmpty || normalized == defaultAuthCallbackMode;
   }
 
-  static bool _isPublishableKey(String value) => RegExp(
-    r'^sb_publishable_[A-Za-z0-9_-]{22}_[A-Za-z0-9_-]{8}$',
-  ).hasMatch(value);
+  static bool _isPublishableKey(String value) =>
+      RegExp(r'^sb_publishable_[A-Za-z0-9_-]{22}_[A-Za-z0-9_-]{8}$')
+          .hasMatch(value);
 
   static bool _isSupportedProjectUrl(
     String value, {

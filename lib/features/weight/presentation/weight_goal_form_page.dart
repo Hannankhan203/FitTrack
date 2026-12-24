@@ -343,10 +343,7 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
         source: existing.startingWeightSource!,
       );
     }
-    final candidates = <WeightRecord>[
-      if (_baselineRecord != null) _baselineRecord!,
-      if (_latestWeight != null) _latestWeight!,
-    ];
+    final candidates = <WeightRecord>[?_baselineRecord, ?_latestWeight];
     return resolveWeightGoalDraftBaseline(
       goalCreatedOn: _goalDate,
       records: candidates,
@@ -549,10 +546,9 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
                         ),
                       ),
                       if ((_latestWeight?.weightKg ??
-                                  _profileWeightKg ??
-                                  _fitnessTargetsWeightKg)
-                              case final currentKg?
-                          when previewTarget != null) ...[
+                              _profileWeightKg ??
+                              _fitnessTargetsWeightKg)
+                          case final currentKg? when previewTarget != null) ...[
                         const SizedBox(height: AppSpacing.md),
                         _GoalDirectionPreview(
                           currentWeightKg: currentKg,

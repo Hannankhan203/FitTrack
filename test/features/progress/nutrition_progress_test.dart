@@ -116,10 +116,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(
-        of: caloriesLegend,
-        matching: find.text('Above target'),
-      ),
+      find.descendant(of: caloriesLegend, matching: find.text('Above target')),
       findsOneWidget,
     );
     final caloriesChart = find.byKey(
@@ -145,7 +142,9 @@ void main() {
     );
 
     // Switching metrics updates the single chart in place with appropriate units.
-    await tester.tap(find.byKey(const Key('progress_nutrition_metric_protein')));
+    await tester.tap(
+      find.byKey(const Key('progress_nutrition_metric_protein')),
+    );
     await tester.pumpAndSettle();
     expect(
       find.byKey(const Key('progress_nutrition_chart_daily_protein')),

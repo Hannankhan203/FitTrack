@@ -140,7 +140,8 @@ class AuthSessionController extends ChangeNotifier {
       return;
     }
 
-    if (!notice.isSuccess && _session.status == AuthSessionStatus.initializing) {
+    if (!notice.isSuccess &&
+        _session.status == AuthSessionStatus.initializing) {
       _apply(const AuthSession(AuthSessionStatus.unauthenticated));
       return;
     }

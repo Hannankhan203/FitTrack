@@ -88,7 +88,9 @@ class _ProgressTimelineChartState extends State<ProgressTimelineChart> {
       return Semantics(
         key: widget.semanticsKey,
         container: true,
-        label: widget.semanticsLabel ?? '${widget.seriesLabel}. ${widget.emptyMessage}',
+        label:
+            widget.semanticsLabel ??
+            '${widget.seriesLabel}. ${widget.emptyMessage}',
         child: SizedBox(
           height: 88,
           child: Center(

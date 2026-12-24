@@ -218,7 +218,10 @@ resolveWeightGoalDraftBaseline({
     candidates.sort(_compareWeightChronological);
     final selected = candidates.last;
     return (
-      startingWeightKg: validateWeightKg(selected.weightKg, 'starting_weight_kg'),
+      startingWeightKg: validateWeightKg(
+        selected.weightKg,
+        'starting_weight_kg',
+      ),
       source: WeightGoalStartingWeightSource.weightRecord,
     );
   }

@@ -497,38 +497,44 @@ void main() {
 
     expect(controller.status, AuthSessionStatus.authenticated);
     expect(controller.userId, 'user-a');
-    expect(controller.callbackNotice?.kind, AuthCallbackKind.callbackCrossDevice);
-    controller.dispose();
-    await events.close();
-  });
-
-  test('unauthenticated callback errors keep login usable and never authenticate', () async {
-    final events = StreamController<AuthSession>.broadcast();
-    final controller = AuthSessionController(
-      _Repo(
-        events.stream,
-        const AuthSession(AuthSessionStatus.unauthenticated),
-      ),
-      initialCallbackFlow: AuthCallbackFlow.signup,
-    );
-    await controller.start();
-
-    events.addError(
-      const AuthApiException('Token expired', code: 'otp_expired'),
-    );
-    await Future<void>.delayed(Duration.zero);
-
-    expect(controller.status, AuthSessionStatus.unauthenticated);
-    expect(controller.userId, isNull);
     expect(
       controller.callbackNotice?.kind,
-      AuthCallbackKind.emailVerificationExpired,
+      AuthCallbackKind.callbackCrossDevice,
     );
-    controller.clearCallbackNotice();
-    expect(controller.callbackNotice, isNull);
     controller.dispose();
     await events.close();
   });
+
+  test(
+    'unauthenticated callback errors keep login usable and never authenticate',
+    () async {
+      final events = StreamController<AuthSession>.broadcast();
+      final controller = AuthSessionController(
+        _Repo(
+          events.stream,
+          const AuthSession(AuthSessionStatus.unauthenticated),
+        ),
+        initialCallbackFlow: AuthCallbackFlow.signup,
+      );
+      await controller.start();
+
+      events.addError(
+        const AuthApiException('Token expired', code: 'otp_expired'),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(controller.status, AuthSessionStatus.unauthenticated);
+      expect(controller.userId, isNull);
+      expect(
+        controller.callbackNotice?.kind,
+        AuthCallbackKind.emailVerificationExpired,
+      );
+      controller.clearCallbackNotice();
+      expect(controller.callbackNotice, isNull);
+      controller.dispose();
+      await events.close();
+    },
+  );
 
   test('same-device signup confirmation requires authoritative authenticated state', () async {
     final events = StreamController<AuthSession>.broadcast();

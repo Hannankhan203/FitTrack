@@ -322,7 +322,10 @@ void main() {
       );
       expect(summary.baselineUnavailable, isFalse);
       expect(summary.insufficientMeasurementHistory, isFalse);
-      expect(summary.baselineSource, WeightGoalBaselineSource.profileCurrentWeight);
+      expect(
+        summary.baselineSource,
+        WeightGoalBaselineSource.profileCurrentWeight,
+      );
       expect(
         summary.snapshotSource,
         WeightGoalStartingWeightSource.profileCurrentWeight,
@@ -355,7 +358,10 @@ void main() {
         fitnessTargetsWeightKg: 95.0,
         now: today,
       );
-      expect(fromSnapshot.baselineSource, WeightGoalBaselineSource.goalSnapshot);
+      expect(
+        fromSnapshot.baselineSource,
+        WeightGoalBaselineSource.goalSnapshot,
+      );
       expect(fromSnapshot.startingKg, 100);
       expect(fromSnapshot.amountAchievedKg, 10);
       expect(fromSnapshot.progressFraction, 0.5);
@@ -371,7 +377,10 @@ void main() {
         fitnessTargetsWeightKg: 95.0,
         now: today,
       );
-      expect(fromPreGoalRecord.baselineSource, WeightGoalBaselineSource.weightRecord);
+      expect(
+        fromPreGoalRecord.baselineSource,
+        WeightGoalBaselineSource.weightRecord,
+      );
       expect(fromPreGoalRecord.startingKg, 98);
       expect(fromPreGoalRecord.amountAchievedKg, 8);
       expect(fromPreGoalRecord.progressFraction, closeTo(8 / 18, 1e-9));
@@ -384,7 +393,10 @@ void main() {
         fitnessTargetsWeightKg: 95.0,
         now: today,
       );
-      expect(fromProfile.baselineSource, WeightGoalBaselineSource.profileCurrentWeight);
+      expect(
+        fromProfile.baselineSource,
+        WeightGoalBaselineSource.profileCurrentWeight,
+      );
       expect(fromProfile.startingKg, 96.7);
 
       // Fitness targets fallback when profile weight is absent.
@@ -403,57 +415,60 @@ void main() {
       expect(fromTargets.progressFraction, closeTo(5.0 / 15.0, 1e-9));
     });
 
-    test('never self-compares a single record and flags missing baseline cleanly', () {
-      // Single record on goalDate with no snapshot/profile -> baseline exists
-      // on that record, but history is insufficient (never self-compares).
-      final singleOnGoal = WeightGoalTrackingAnalytics.calculate(
-        goal: _goal(80, goalDate),
-        records: [_weight(1, goalDate, 90)],
-        profileWeightKg: 96.7,
-        now: today,
-      );
-      expect(singleOnGoal.baselineUnavailable, isFalse);
-      expect(singleOnGoal.insufficientMeasurementHistory, isTrue);
-      expect(singleOnGoal.startingKg, 90);
-      expect(singleOnGoal.amountAchievedKg, isNull);
-      expect(singleOnGoal.progressFraction, isNull);
-      expect(singleOnGoal.targetReached, isFalse);
+    test(
+      'never self-compares a single record and flags missing baseline cleanly',
+      () {
+        // Single record on goalDate with no snapshot/profile -> baseline exists
+        // on that record, but history is insufficient (never self-compares).
+        final singleOnGoal = WeightGoalTrackingAnalytics.calculate(
+          goal: _goal(80, goalDate),
+          records: [_weight(1, goalDate, 90)],
+          profileWeightKg: 96.7,
+          now: today,
+        );
+        expect(singleOnGoal.baselineUnavailable, isFalse);
+        expect(singleOnGoal.insufficientMeasurementHistory, isTrue);
+        expect(singleOnGoal.startingKg, 90);
+        expect(singleOnGoal.amountAchievedKg, isNull);
+        expect(singleOnGoal.progressFraction, isNull);
+        expect(singleOnGoal.targetReached, isFalse);
 
-      // Single post-goal record with NO profile weight or snapshot -> baselineUnavailable.
-      final singlePostGoalNoBaseline = WeightGoalTrackingAnalytics.calculate(
-        goal: _goal(80, goalDate),
-        records: [_weight(1, today, 90)],
-        now: today,
-      );
-      expect(singlePostGoalNoBaseline.baselineUnavailable, isTrue);
-      expect(singlePostGoalNoBaseline.startingKg, isNull);
-      expect(singlePostGoalNoBaseline.amountAchievedKg, isNull);
-      expect(singlePostGoalNoBaseline.progressFraction, isNull);
-      expect(singlePostGoalNoBaseline.targetReached, isFalse);
+        // Single post-goal record with NO profile weight or snapshot -> baselineUnavailable.
+        final singlePostGoalNoBaseline = WeightGoalTrackingAnalytics.calculate(
+          goal: _goal(80, goalDate),
+          records: [_weight(1, today, 90)],
+          now: today,
+        );
+        expect(singlePostGoalNoBaseline.baselineUnavailable, isTrue);
+        expect(singlePostGoalNoBaseline.startingKg, isNull);
+        expect(singlePostGoalNoBaseline.amountAchievedKg, isNull);
+        expect(singlePostGoalNoBaseline.progressFraction, isNull);
+        expect(singlePostGoalNoBaseline.targetReached, isFalse);
 
-      // Snapshot or profile weight with ZERO logged measurements -> waiting for record.
-      final profileNoRecords = WeightGoalTrackingAnalytics.calculate(
-        goal: _goal(80, goalDate),
-        records: const [],
-        profileWeightKg: 96.7,
-        now: today,
-      );
-      expect(profileNoRecords.baselineUnavailable, isFalse);
-      expect(profileNoRecords.insufficientMeasurementHistory, isTrue);
-      expect(profileNoRecords.startingKg, 96.7);
-      expect(profileNoRecords.latestKg, isNull);
-      expect(profileNoRecords.progressFraction, isNull);
+        // Snapshot or profile weight with ZERO logged measurements -> waiting for record.
+        final profileNoRecords = WeightGoalTrackingAnalytics.calculate(
+          goal: _goal(80, goalDate),
+          records: const [],
+          profileWeightKg: 96.7,
+          now: today,
+        );
+        expect(profileNoRecords.baselineUnavailable, isFalse);
+        expect(profileNoRecords.insufficientMeasurementHistory, isTrue);
+        expect(profileNoRecords.startingKg, 96.7);
+        expect(profileNoRecords.latestKg, isNull);
+        expect(profileNoRecords.progressFraction, isNull);
 
-      // Zero measurements and no baseline at all -> baselineUnavailable.
-      final emptyNoBaseline = WeightGoalTrackingAnalytics.calculate(
-        goal: _goal(80, goalDate),
-        records: const [],
-        now: today,
-      );
-      expect(emptyNoBaseline.baselineUnavailable, isTrue);
-      expect(emptyNoBaseline.startingKg, isNull);
-      expect(emptyNoBaseline.progressFraction, isNull);
-    });
+        // Zero measurements and no baseline at all -> baselineUnavailable.
+        final emptyNoBaseline = WeightGoalTrackingAnalytics.calculate(
+          goal: _goal(80, goalDate),
+          records: const [],
+          now: today,
+        );
+        expect(emptyNoBaseline.baselineUnavailable, isTrue);
+        expect(emptyNoBaseline.startingKg, isNull);
+        expect(emptyNoBaseline.progressFraction, isNull);
+      },
+    );
 
     test('evaluates equal start/latest, loss/gain target reached, and exceeded completion', () {
       // Verified equal: profile/snapshot start == latest recorded measurement.
