@@ -135,7 +135,75 @@ void main() {
         createdAt: now,
         updatedAt: now,
       );
-      expect(WeightGoal.fromJson(goal.toJson()).targetWeightKg, 64.25);
+      final parsed = WeightGoal.fromJson(goal.toJson());
+      expect(parsed.targetWeightKg, 64.25);
+      expect(parsed.startingWeightKg, isNull);
+      expect(parsed.startingWeightSource, isNull);
+    });
+
+    test('goal snapshot validates paired fields and round-trips provenance', () {
+      final draft = WeightGoalDraft(
+        targetWeightKg: 80,
+        goalCreatedOn: _date(-2),
+        startingWeightKg: 96.7,
+        startingWeightSource:
+            WeightGoalStartingWeightSource.profileCurrentWeight,
+      );
+      expect(draft.toDatabaseJson(), {
+        'target_weight_kg': 80.0,
+        'goal_created_on': _dateText(-2),
+        'starting_weight_kg': 96.7,
+        'starting_weight_source': 'profile_current_weight',
+      });
+
+      final goal = WeightGoal.fromJson({
+        'id': firstRecordId,
+        'owner_user_id': ownerId,
+        'target_weight_kg': 80,
+        'goal_created_on': _dateText(-2),
+        'starting_weight_kg': '96.70',
+        'starting_weight_source': 'weight_record',
+        'created_at': now.toIso8601String(),
+        'updated_at': now.toIso8601String(),
+      });
+      expect(goal.startingWeightKg, 96.7);
+      expect(
+        goal.startingWeightSource,
+        WeightGoalStartingWeightSource.weightRecord,
+      );
+      expect(goal.toJson()['starting_weight_source'], 'weight_record');
+
+      expect(
+        () => WeightGoalDraft(
+          targetWeightKg: 80,
+          goalCreatedOn: _date(-2),
+          startingWeightKg: 96.7,
+        ),
+        throwsA(isA<WeightValidationException>()),
+      );
+      expect(
+        () => WeightGoalDraft(
+          targetWeightKg: 80,
+          goalCreatedOn: _date(-2),
+          startingWeightSource:
+              WeightGoalStartingWeightSource.profileCurrentWeight,
+        ),
+        throwsA(isA<WeightValidationException>()),
+      );
+      expect(
+        () => WeightGoal.fromJson({
+          ...goal.toJson(),
+          'starting_weight_kg': 0,
+        }),
+        throwsA(isA<WeightValidationException>()),
+      );
+      expect(
+        () => WeightGoal.fromJson({
+          ...goal.toJson(),
+          'starting_weight_source': 'unknown_source',
+        }),
+        throwsA(isA<WeightValidationException>()),
+      );
     });
   });
 

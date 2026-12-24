@@ -445,6 +445,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
           repository: repositories.goals,
           goal: _goal,
           latestWeight: _records.firstOrNull,
+          recordsRepository: repositories.records,
           weightUnit: _weightUnit,
         ),
       ),

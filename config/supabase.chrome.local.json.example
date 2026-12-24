@@ -1,0 +1,7 @@
+{
+  "SUPABASE_URL": "https://YOUR_PROJECT_REF.supabase.co",
+  "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_REPLACE_WITH_YOUR_KEY",
+  "SITE_URL": "http://localhost:5000",
+  "LOCAL_WEB_CALLBACK_URL": "http://localhost:5000/auth/callback",
+  "AUTH_CALLBACK_MODE": "pkce"
+}

@@ -220,4 +220,45 @@ void main() {
     );
     expect(success.initialCallbackUri, incoming);
   });
+
+  test('buildAuthClientOptions explicitly configures PKCE flow, secure storage, and callback predicate', () {
+    const androidReleaseConfig = SupabaseConfig(
+      url: 'https://fittrack-staging.supabase.co',
+      publishableKey: 'sb_publishable_aaaaaaaaaaaaaaaaaaaaaa_bbbbbbbb',
+      requireSiteUrl: true,
+      mobileAppCallbackUrl: SupabaseConfig.authCallbackRedirectUri,
+      authCallbackMode: 'pkce',
+      isWeb: false,
+      isReleaseMode: true,
+    );
+    final storage = SecureSupabaseAuthStorage(
+      sessionKey: 'sb-fittrack-auth-token',
+    );
+
+    final options = SupabaseInitializer.buildAuthClientOptions(
+      androidReleaseConfig,
+      localStorage: storage,
+      pkceAsyncStorage: storage,
+    );
+
+    expect(options.authFlowType, AuthFlowType.pkce);
+    expect(options.localStorage, same(storage));
+    expect(options.pkceAsyncStorage, same(storage));
+    final predicate = options.detectSessionInUriPredicate;
+    expect(predicate, isNotNull);
+    final validNativeCallback = Uri.parse(
+      'com.example.fittrack://auth-callback?code=pkce-code-1',
+    );
+    expect(predicate!(validNativeCallback), isTrue);
+    // Bounded duplicate suppression prevents re-exchanging the same callback.
+    expect(predicate(validNativeCallback), isFalse);
+    expect(
+      predicate(
+        Uri.parse(
+          'com.example.fittrack://auth-callback?token_hash=secret&type=recovery',
+        ),
+      ),
+      isFalse,
+    );
+  });
 }

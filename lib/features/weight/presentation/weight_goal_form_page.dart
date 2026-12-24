@@ -8,12 +8,20 @@ import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
 import '../../../shared/widgets/section_header.dart';
+import '../../profile/domain/fitness_profile.dart';
+import '../../profile/domain/fitness_profile_repository.dart';
+import '../../profile/domain/fitness_targets.dart';
+import '../../profile/domain/fitness_targets_repository.dart';
+import '../../profile/domain/profile_data_result.dart';
 import '../../profile/domain/profile_values.dart';
+import '../../profile/presentation/profile_repository_scope.dart';
 import '../domain/weight_goal.dart';
+import '../domain/weight_goal_baseline.dart';
 import '../domain/weight_record.dart';
 import '../domain/weight_repository.dart';
 import '../domain/weight_values.dart';
 import 'weight_formatters.dart';
+import 'weight_repository_scope.dart';
 
 class WeightGoalFormPage extends StatefulWidget {
   const WeightGoalFormPage({
@@ -21,6 +29,8 @@ class WeightGoalFormPage extends StatefulWidget {
     this.goal,
     this.latestWeight,
     this.recordsRepository,
+    this.fitnessProfileRepository,
+    this.fitnessTargetsRepository,
     this.weightUnit = WeightUnit.kg,
     super.key,
   });
@@ -29,6 +39,8 @@ class WeightGoalFormPage extends StatefulWidget {
   final WeightGoal? goal;
   final WeightRecord? latestWeight;
   final WeightRecordRepository? recordsRepository;
+  final FitnessProfileRepository? fitnessProfileRepository;
+  final FitnessTargetsRepository? fitnessTargetsRepository;
   final WeightUnit weightUnit;
 
   @override
@@ -47,8 +59,16 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
   );
   late DateTime _goalDate = _initialGoalDate;
   late WeightRecord? _latestWeight = widget.latestWeight;
+  WeightRecord? _baselineRecord;
+  double? _profileWeightKg;
+  double? _fitnessTargetsWeightKg;
+  WeightRecordRepository? _scopedRecordsRepository;
+  FitnessProfileRepository? _fitnessProfileRepository;
+  FitnessTargetsRepository? _fitnessTargetsRepository;
+  bool _dependenciesInitialized = false;
   bool _loadingLatestWeight = false;
   int _latestWeightRequest = 0;
+  int _baselineRequest = 0;
   String? _targetError;
   String? _dateError;
   String? _saveError;
@@ -82,6 +102,9 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
     return !_sameDay(_goalDate, _initialGoalDate);
   }
 
+  WeightRecordRepository? get _effectiveRecordsRepository =>
+      widget.recordsRepository ?? _scopedRecordsRepository;
+
   @override
   void initState() {
     super.initState();
@@ -90,8 +113,39 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
     }
   }
 
-  Future<void> _loadLatestWeight() async {
-    final recordsRepository = widget.recordsRepository;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scopeRecords = WeightRepositoryScope.maybeOf(context)?.records;
+    final profileScope = ProfileRepositoryScope.maybeOf(context);
+    final nextRecords = widget.recordsRepository ?? scopeRecords;
+    final nextFitnessProfile =
+        widget.fitnessProfileRepository ?? profileScope?.fitnessProfile;
+    final nextFitnessTargets =
+        widget.fitnessTargetsRepository ?? profileScope?.fitnessTargets;
+    final changed =
+        !_dependenciesInitialized ||
+        !identical(nextRecords, _scopedRecordsRepository) ||
+        !identical(nextFitnessProfile, _fitnessProfileRepository) ||
+        !identical(nextFitnessTargets, _fitnessTargetsRepository);
+    _dependenciesInitialized = true;
+    _scopedRecordsRepository = scopeRecords;
+    _fitnessProfileRepository = nextFitnessProfile;
+    _fitnessTargetsRepository = nextFitnessTargets;
+    if (changed) {
+      if (_latestWeight == null &&
+          widget.recordsRepository == null &&
+          nextRecords != null) {
+        _loadLatestWeight(repositoryOverride: nextRecords);
+      }
+      _loadBaselineContext();
+    }
+  }
+
+  Future<void> _loadLatestWeight({
+    WeightRecordRepository? repositoryOverride,
+  }) async {
+    final recordsRepository = repositoryOverride ?? _effectiveRecordsRepository;
     if (recordsRepository == null) return;
     final token = ++_latestWeightRequest;
     setState(() => _loadingLatestWeight = true);
@@ -112,9 +166,79 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
     });
   }
 
+  Future<void> _loadBaselineContext() async {
+    final token = ++_baselineRequest;
+    final goalDate = _goalDate;
+    final recordsRepo = _effectiveRecordsRepository;
+    final fitnessProfileRepo = _fitnessProfileRepository;
+    final fitnessTargetsRepo = _fitnessTargetsRepository;
+
+    WeightRecord? baselineRecord;
+    if (recordsRepo != null) {
+      try {
+        final result = await recordsRepo.listHistory(
+          through: DateTime.utc(goalDate.year, goalDate.month, goalDate.day),
+          limit: 1,
+        );
+        if (result is WeightSuccess<List<WeightRecord>> &&
+            result.value.isNotEmpty) {
+          baselineRecord = result.value.first;
+        }
+      } on Object {
+        baselineRecord = null;
+      }
+    }
+
+    double? profileWeightKg;
+    if (fitnessProfileRepo != null) {
+      final owner = fitnessProfileRepo.currentUserId;
+      if (owner != null) {
+        try {
+          final result = await fitnessProfileRepo.loadCurrentFitnessProfile();
+          if (fitnessProfileRepo.currentUserId == owner &&
+              result is ProfileDataSuccess<FitnessProfile?>) {
+            final profile = result.value;
+            if (profile != null && profile.userId == owner) {
+              profileWeightKg = profile.currentWeightKg;
+            }
+          }
+        } on Object {
+          profileWeightKg = null;
+        }
+      }
+    }
+
+    double? fitnessTargetsWeightKg;
+    if (fitnessTargetsRepo != null) {
+      final owner = fitnessTargetsRepo.currentUserId;
+      if (owner != null) {
+        try {
+          final result = await fitnessTargetsRepo.loadCurrentFitnessTargets();
+          if (fitnessTargetsRepo.currentUserId == owner &&
+              result is ProfileDataSuccess<FitnessTargets?>) {
+            final targets = result.value;
+            if (targets != null && targets.userId == owner) {
+              fitnessTargetsWeightKg = targets.currentWeightKg;
+            }
+          }
+        } on Object {
+          fitnessTargetsWeightKg = null;
+        }
+      }
+    }
+
+    if (!mounted || token != _baselineRequest) return;
+    setState(() {
+      _baselineRecord = baselineRecord;
+      _profileWeightKg = profileWeightKg;
+      _fitnessTargetsWeightKg = fitnessTargetsWeightKg;
+    });
+  }
+
   @override
   void dispose() {
     _latestWeightRequest++;
+    _baselineRequest++;
     _target.dispose();
     super.dispose();
   }
@@ -204,7 +328,31 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
         _dateError = null;
         _saveError = null;
       });
+      _loadBaselineContext();
     }
+  }
+
+  ({double startingWeightKg, WeightGoalStartingWeightSource source})?
+  _resolvedSnapshotForSave() {
+    final existing = widget.goal;
+    if (existing != null &&
+        existing.startingWeightKg != null &&
+        existing.startingWeightSource != null) {
+      return (
+        startingWeightKg: existing.startingWeightKg!,
+        source: existing.startingWeightSource!,
+      );
+    }
+    final candidates = <WeightRecord>[
+      if (_baselineRecord != null) _baselineRecord!,
+      if (_latestWeight != null) _latestWeight!,
+    ];
+    return resolveWeightGoalDraftBaseline(
+      goalCreatedOn: _goalDate,
+      records: candidates,
+      profileWeightKg: _profileWeightKg,
+      fitnessTargetsWeightKg: _fitnessTargetsWeightKg,
+    );
   }
 
   Future<void> _save() async {
@@ -252,11 +400,14 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
       return;
     }
 
+    final resolvedBaseline = _resolvedSnapshotForSave();
     late final WeightGoalDraft draft;
     try {
       draft = WeightGoalDraft(
         targetWeightKg: targetWeightKg!,
         goalCreatedOn: _goalDate,
+        startingWeightKg: resolvedBaseline?.startingWeightKg,
+        startingWeightSource: resolvedBaseline?.source,
       );
     } on WeightValidationException {
       setState(() => _targetError = 'Enter a valid target weight.');
@@ -366,6 +517,8 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
                       const SizedBox(height: AppSpacing.md),
                       _CurrentWeightContext(
                         latestWeight: _latestWeight,
+                        profileFallbackWeightKg:
+                            _profileWeightKg ?? _fitnessTargetsWeightKg,
                         loading: _loadingLatestWeight,
                         unit: unit,
                       ),
@@ -395,10 +548,14 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
                           errorMaxLines: 3,
                         ),
                       ),
-                      if (_latestWeight != null && previewTarget != null) ...[
+                      if ((_latestWeight?.weightKg ??
+                                  _profileWeightKg ??
+                                  _fitnessTargetsWeightKg)
+                              case final currentKg?
+                          when previewTarget != null) ...[
                         const SizedBox(height: AppSpacing.md),
                         _GoalDirectionPreview(
-                          currentWeightKg: _latestWeight!.weightKg,
+                          currentWeightKg: currentKg,
                           targetWeightKg: previewTarget,
                           unit: unit,
                         ),
@@ -513,11 +670,13 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
 class _CurrentWeightContext extends StatelessWidget {
   const _CurrentWeightContext({
     required this.latestWeight,
+    required this.profileFallbackWeightKg,
     required this.loading,
     required this.unit,
   });
 
   final WeightRecord? latestWeight;
+  final double? profileFallbackWeightKg;
   final bool loading;
   final WeightUnit unit;
 
@@ -526,6 +685,7 @@ class _CurrentWeightContext extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final record = latestWeight;
+    final fallbackKg = profileFallbackWeightKg;
     return DecoratedBox(
       key: const Key('weight_goal_current_context'),
       decoration: BoxDecoration(
@@ -540,27 +700,8 @@ class _CurrentWeightContext extends StatelessWidget {
                 presentation: LoadingPresentation.inline,
                 message: 'Loading current weight…',
               )
-            : record == null
+            : record != null
             ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Current weight',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    'No weight recorded yet. You can still set a target now and compare once you log a measurement.',
-                    key: const Key('weight_goal_current_unavailable'),
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              )
-            : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
@@ -581,6 +722,50 @@ class _CurrentWeightContext extends StatelessWidget {
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colors.onSurfaceVariant,
                       fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              )
+            : fallbackKg != null
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Starting baseline (from Profile)',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    formatWeight(fallbackKg, unit: unit),
+                    key: const Key('weight_goal_current_value'),
+                    style: AppTypography.metricMedium(theme.brightness),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Using your saved profile weight; no weight measurements recorded yet.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Current weight',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'No weight recorded yet. You can still set a target now and compare once you log a measurement.',
+                    key: const Key('weight_goal_current_unavailable'),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
                     ),
                   ),
                 ],

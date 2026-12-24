@@ -189,15 +189,62 @@ void main() {
       },
     );
 
-    test('zero denominator and missing measurements stay safe', () {
-      final same = WeightHistoryAnalytics.calculate([_record(0, 75)]);
+    test('zero denominator, single-record guard, and decoupled baseline stay safe', () {
+      final single = WeightHistoryAnalytics.calculate([_record(0, 75)]);
+      expect(single.changeKg, isNull);
+      expect(single.changePercent, isNull);
+      // A single period measurement must not self-compare to invent 0% progress.
+      expect(
+        WeightGoalProgress.calculate(
+          goal: _goal(80),
+          analytics: single,
+          latestWeightKg: 75,
+        ),
+        isNull,
+      );
+      expect(
+        WeightGoalProgress.calculate(
+          goal: _goal(80),
+          analytics: single,
+          latestWeightKg: 75,
+          insufficientMeasurements: true,
+          baselineWeightKg: 75,
+        ),
+        isNull,
+      );
+
+      // With a distinct external baseline (e.g. profile weight 96.7), a single
+      // weight record (90) computes true goal progress (~40.1%) toward 80.
+      final fromProfile = WeightGoalProgress.calculate(
+        goal: _goal(80),
+        analytics: single,
+        latestWeightKg: 90,
+        baselineWeightKg: 96.7,
+      )!;
+      expect(fromProfile.startingWeightKg, 96.7);
+      expect(fromProfile.fraction, closeTo(6.7 / 16.7, 1e-9));
+
+      // Two equal measurements permit verified 0 movement; start == target is complete.
+      final samePair = WeightHistoryAnalytics.calculate([
+        _record(0, 75),
+        _record(2, 75),
+      ]);
       final noMovement = WeightGoalProgress.calculate(
         goal: _goal(80),
-        analytics: same,
+        analytics: samePair,
         latestWeightKg: 75,
-      );
-      expect(noMovement!.fraction, 0);
+      )!;
+      expect(noMovement.fraction, 0);
+      final zeroSpan = WeightGoalProgress.calculate(
+        goal: _goal(75),
+        analytics: samePair,
+        latestWeightKg: 75,
+      )!;
+      expect(zeroSpan.isComplete, isTrue);
+      expect(zeroSpan.fraction, 1.0);
+
       final empty = WeightHistoryAnalytics.calculate(const []);
+      expect(empty.changeKg, isNull);
       expect(empty.changePercent, isNull);
       expect(empty.averageWeightKg, isNull);
       expect(
@@ -1290,6 +1337,160 @@ void main() {
         expect(repo.values.first.weightKg, 75);
       },
     );
+
+    testWidgets(
+      'Progress uses saved profile baseline 96.7 with single post-goal 90 record toward 80 target',
+      (tester) async {
+        final goalDate = _today.subtract(const Duration(days: 5));
+        final repo = _FakeWeightRecords([_record(0, 90, date: _today)])
+          ..goal = _goal(80, date: goalDate);
+        final profiles = FakeProfileRepositories(
+          existingFitnessProfile: FitnessProfile(
+            userId: _owner,
+            currentWeightKg: 96.7,
+            preferredWeightUnit: WeightUnit.kg,
+            activityLevel: ActivityLevel.moderatelyActive,
+            experienceLevel: FitnessExperience.beginner,
+            goalCategory: FitnessGoalCategory.loseWeight,
+          ),
+        );
+
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: ProfileRepositoryScope(
+                repositories: profiles.bundle,
+                child: WeightRepositoryScope(
+                  repositories: repo.bundle,
+                  child: const Scaffold(body: ProgressPage()),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Period change cannot be computed from 1 record, while Goal uses 96.7 -> 90 -> 80 (~40%).
+        expect(find.text('Needs 2+ entries'), findsOneWidget);
+        expect(
+          find.textContaining('moving toward your weight-loss target'),
+          findsOneWidget,
+        );
+        expect(find.text('No measurable movement toward the configured target yet.'), findsNothing);
+        expect(
+          find.textContaining('Progress from starting weight 96.70 kg (from profile weight)'),
+          findsOneWidget,
+        );
+        final indicator = tester.widget<LinearProgressIndicator>(
+          find.byKey(const Key('progress_weight_goal_indicator')),
+        );
+        expect(indicator.value, closeTo(6.7 / 16.7, 1e-6));
+        expect(find.text('10.00 kg above your target'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Progress handles single record without baseline and goal with no baseline without inventing zero movement',
+      (tester) async {
+        final goalDate = _today.subtract(const Duration(days: 5));
+
+        // 1 record, no profile weight, post-goal only -> baseline unavailable.
+        final singleNoBaseline = _FakeWeightRecords([
+          _record(0, 90, date: _today),
+        ])..goal = _goal(80, date: goalDate);
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: WeightRepositoryScope(
+                repositories: singleNoBaseline.bundle,
+                child: const Scaffold(body: ProgressPage()),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Needs 2+ entries'), findsOneWidget);
+        expect(
+          find.byKey(const Key('progress_weight_goal_progress_unavailable')),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('Starting weight is unavailable'),
+          findsWidgets,
+        );
+        expect(
+          find.text('No measurable movement toward the configured target yet.'),
+          findsNothing,
+        );
+
+        // 1 record ON goalDate without profile/earlier weight -> insufficient measurements.
+        final singleOnGoal = _FakeWeightRecords([
+          _record(0, 90, date: goalDate),
+        ])..goal = _goal(80, date: goalDate);
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: WeightRepositoryScope(
+                repositories: singleOnGoal.bundle,
+                child: const Scaffold(body: ProgressPage()),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Log another measurement to compare progress toward your target.'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('No measurable movement toward the configured target yet.'),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
+      'WeightHistoryPage renders single-record period safely without null change crash',
+      (tester) async {
+        final goalDate = _today.subtract(const Duration(days: 5));
+        final repo = _FakeWeightRecords([_record(0, 90, date: _today)])
+          ..goal = _goal(80, date: goalDate);
+        final profiles = FakeProfileRepositories(
+          existingFitnessProfile: FitnessProfile(
+            userId: _owner,
+            currentWeightKg: 96.7,
+            preferredWeightUnit: WeightUnit.kg,
+            activityLevel: ActivityLevel.moderatelyActive,
+            experienceLevel: FitnessExperience.beginner,
+            goalCategory: FitnessGoalCategory.loseWeight,
+          ),
+        );
+
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: ProfileRepositoryScope(
+                repositories: profiles.bundle,
+                child: WeightHistoryPage(
+                  repositories: repo.bundle,
+                  initialRange: WeightHistoryRange.thirtyDays,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Change in period: Needs 2+ measurements'), findsOneWidget);
+        expect(find.text('Latest 90 kg · Target 80 kg'), findsOneWidget);
+        expect(find.text('10 kg above your target'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }
 
@@ -1334,8 +1535,11 @@ class _FakeWeightRecords implements WeightRecordRepository {
   DateTime? lastExpectedUpdate;
   DateTime? lastDeleteExpected;
 
-  WeightRepositories get bundle =>
-      WeightRepositories(records: this, goals: _FakeWeightGoals(this));
+  WeightRepositories get bundle => WeightRepositories(
+    records: this,
+    goals: _FakeWeightGoals(this),
+    authenticatedUserId: () => _owner,
+  );
 
   int _newestFirst(WeightRecord a, WeightRecord b) {
     final date = b.measuredOn.compareTo(a.measuredOn);
@@ -1425,7 +1629,16 @@ class _FakeWeightGoals implements WeightGoalRepository {
 
   @override
   Future<WeightResult<WeightGoal>> create(WeightGoalDraft draft) async {
-    records.goal = _goal(draft.targetWeightKg, date: draft.goalCreatedOn);
+    records.goal = WeightGoal(
+      id: '123e4567-e89b-42d3-a456-426614174222',
+      ownerUserId: _owner,
+      targetWeightKg: draft.targetWeightKg,
+      goalCreatedOn: draft.goalCreatedOn,
+      startingWeightKg: draft.startingWeightKg,
+      startingWeightSource: draft.startingWeightSource,
+      createdAt: _audit,
+      updatedAt: _audit,
+    );
     return WeightSuccess(records.goal!);
   }
 
@@ -1435,7 +1648,16 @@ class _FakeWeightGoals implements WeightGoalRepository {
     WeightGoalDraft draft, {
     required DateTime expectedUpdatedAt,
   }) async {
-    records.goal = _goal(draft.targetWeightKg, date: draft.goalCreatedOn);
+    records.goal = WeightGoal(
+      id: id,
+      ownerUserId: _owner,
+      targetWeightKg: draft.targetWeightKg,
+      goalCreatedOn: draft.goalCreatedOn,
+      startingWeightKg: draft.startingWeightKg,
+      startingWeightSource: draft.startingWeightSource,
+      createdAt: records.goal?.createdAt ?? _audit,
+      updatedAt: _audit,
+    );
     return WeightSuccess(records.goal!);
   }
 }

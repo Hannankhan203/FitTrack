@@ -84,6 +84,18 @@ double weightRequiredNumber(Map<String, dynamic> json, String key) {
   return validateWeightKg(parsed, key);
 }
 
+double? weightOptionalNumber(Map<String, dynamic> json, String key) {
+  final value = json[key];
+  if (value == null) return null;
+  final parsed = switch (value) {
+    num n => n.toDouble(),
+    String s => double.tryParse(s),
+    _ => null,
+  };
+  if (parsed == null) throw WeightValidationException(key);
+  return validateWeightKg(parsed, key);
+}
+
 DateTime weightRequiredTimestamp(Map<String, dynamic> json, String key) {
   final value = json[key];
   if (value is! String) throw WeightValidationException(key);

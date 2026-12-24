@@ -38,6 +38,11 @@ import '../../hydration/domain/hydration_repository.dart';
 import '../../hydration/domain/hydration_values.dart';
 import '../../hydration/presentation/hydration_page.dart';
 import '../../hydration/presentation/hydration_repository_scope.dart';
+import '../../profile/domain/fitness_profile.dart';
+import '../../profile/domain/fitness_targets.dart';
+import '../../profile/domain/profile_data_repositories.dart';
+import '../../profile/domain/profile_data_result.dart';
+import '../../profile/presentation/profile_repository_scope.dart';
 import '../../weight/domain/weight_history_analytics.dart';
 import '../../weight/domain/weight_goal.dart';
 import '../../weight/domain/weight_repository.dart';
@@ -179,6 +184,7 @@ class _ProgressPageState extends State<ProgressPage> {
   bool _hydrationPartial = false;
   int _hydrationRequest = 0;
   WeightRepositories? _weightRepositories;
+  ProfileDataRepositories? _profileRepositories;
   WeightHistoryAnalytics? _weightAnalytics;
   WeightGoal? _weightGoal;
   double? _latestWeightKg;
@@ -344,6 +350,7 @@ class _ProgressPageState extends State<ProgressPage> {
         HydrationRepositoryScope.goalsOf(context);
     _weightRepositories =
         widget.weightRepositories ?? WeightRepositoryScope.maybeOf(context);
+    _profileRepositories = ProfileRepositoryScope.maybeOf(context);
     _foodRepository = FoodRepositoryScope.maybeOf(context);
     _mealRepository =
         widget.mealRepository ?? FoodRepositoryScope.mealOf(context);
@@ -1099,8 +1106,7 @@ class _ProgressPageState extends State<ProgressPage> {
     final tracking = _weightGoalTracking;
     if (_weightGoalUnavailable ||
         _weightGoalHistoryUnavailable ||
-        tracking.isPartial ||
-        tracking.baselineUnavailable) {
+        tracking.isPartial) {
       return (
         status: WeightGoalContextStatus.unavailable,
         label: 'Goal direction is unavailable from the saved history.',
@@ -1110,6 +1116,18 @@ class _ProgressPageState extends State<ProgressPage> {
       return (
         status: WeightGoalContextStatus.neutral,
         label: 'Weight movement is shown neutrally because no target is set.',
+      );
+    }
+    if (tracking.baselineUnavailable) {
+      return (
+        status: WeightGoalContextStatus.unavailable,
+        label: 'Starting weight is unavailable. Log a weight measurement or set your current weight in Profile to track goal progress.',
+      );
+    }
+    if (tracking.insufficientMeasurementHistory) {
+      return (
+        status: WeightGoalContextStatus.neutral,
+        label: 'Log another measurement to compare progress toward your target.',
       );
     }
     if (tracking.direction == WeightGoalDirection.undetermined ||
@@ -1358,12 +1376,17 @@ class _ProgressPageState extends State<ProgressPage> {
         goalHistoryUnavailable = true;
       }
     }
+    final (profileWeightKg, fitnessTargetsWeightKg) =
+        await _readProfileBaselineWeights(owner);
+    if (!mounted || request != _weightRequest) return;
     final tracking = WeightGoalTrackingAnalytics.calculate(
       goal: goalValue,
       records: goalValue == null
           ? analytics?.recordsChronological ??
                 (latestRecord == null ? const <WeightRecord>[] : [latestRecord])
           : goalHistory?.recordsChronological ?? const <WeightRecord>[],
+      profileWeightKg: profileWeightKg,
+      fitnessTargetsWeightKg: fitnessTargetsWeightKg,
       isPartial: goalHistory?.isPartial ?? false,
     );
     setState(() {
@@ -1382,6 +1405,48 @@ class _ProgressPageState extends State<ProgressPage> {
           ? _weightFailureMessage(history.kind)
           : null;
     });
+  }
+
+  Future<(double?, double?)> _readProfileBaselineWeights(String? owner) async {
+    final profileRepositories = _profileRepositories;
+    if (profileRepositories == null) return (null, null);
+    double? profileWeightKg;
+    double? fitnessTargetsWeightKg;
+    final fitnessProfileRepo = profileRepositories.fitnessProfile;
+    final profileOwner = owner ?? fitnessProfileRepo.currentUserId;
+    if (profileOwner != null &&
+        _ownerMatches(fitnessProfileRepo.currentUserId, profileOwner)) {
+      try {
+        final result = await fitnessProfileRepo.loadCurrentFitnessProfile();
+        if (_ownerMatches(fitnessProfileRepo.currentUserId, profileOwner) &&
+            result is ProfileDataSuccess<FitnessProfile?>) {
+          final profile = result.value;
+          if (profile != null && _ownerMatches(profile.userId, profileOwner)) {
+            profileWeightKg = profile.currentWeightKg;
+          }
+        }
+      } on Object {
+        profileWeightKg = null;
+      }
+    }
+    final fitnessTargetsRepo = profileRepositories.fitnessTargets;
+    final targetsOwner = owner ?? fitnessTargetsRepo.currentUserId;
+    if (targetsOwner != null &&
+        _ownerMatches(fitnessTargetsRepo.currentUserId, targetsOwner)) {
+      try {
+        final result = await fitnessTargetsRepo.loadCurrentFitnessTargets();
+        if (_ownerMatches(fitnessTargetsRepo.currentUserId, targetsOwner) &&
+            result is ProfileDataSuccess<FitnessTargets?>) {
+          final targets = result.value;
+          if (targets != null && _ownerMatches(targets.userId, targetsOwner)) {
+            fitnessTargetsWeightKg = targets.currentWeightKg;
+          }
+        }
+      } on Object {
+        fitnessTargetsWeightKg = null;
+      }
+    }
+    return (profileWeightKg, fitnessTargetsWeightKg);
   }
 
   Future<WeightResult<WeightGoal?>> _readWeightGoal(
@@ -1440,6 +1505,7 @@ class _ProgressPageState extends State<ProgressPage> {
         builder: (_) => WeightGoalFormPage(
           repository: repositories.goals,
           goal: _weightGoal,
+          recordsRepository: repositories.records,
         ),
       ),
     );
@@ -2736,6 +2802,14 @@ class _ProgressPageState extends State<ProgressPage> {
                             onRetry: _loadWeight,
                             onOpenHistory: _openWeightHistory,
                             onManageGoal: _manageWeightGoal,
+                            goalBaselineKg: _weightGoalTracking.startingKg,
+                            goalBaselineSource:
+                                _weightGoalTracking.baselineSource,
+                            goalBaselineUnavailable:
+                                _weightGoalTracking.baselineUnavailable,
+                            goalInsufficientHistory:
+                                _weightGoalTracking
+                                    .insufficientMeasurementHistory,
                           ),
                         ),
                       ),

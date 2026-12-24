@@ -497,4 +497,217 @@ void main() {
     expect(unknown.isValid, isFalse);
     expect(unknown.validationIssues.single, contains('AUTH_CALLBACK_MODE'));
   });
+
+  test('allows omitted SITE_URL only for native release with valid registered mobile callback and empty web callbacks', () {
+    const androidRelease = SupabaseConfig(
+      url: 'https://fittrack-staging.supabase.co',
+      publishableKey: _validPublishableKey,
+      requireSiteUrl: true,
+      mobileAppCallbackUrl: SupabaseConfig.authCallbackRedirectUri,
+      authCallbackMode: 'pkce',
+      isWeb: false,
+      isReleaseMode: true,
+    );
+
+    expect(androidRelease.isValid, isTrue);
+    expect(androidRelease.validationIssues, isEmpty);
+    expect(
+      androidRelease.resolvedSignupRedirectUri,
+      'com.example.fittrack://auth-callback',
+    );
+    expect(
+      androidRelease.resolvedRecoveryRedirectUri,
+      'com.example.fittrack://auth-callback',
+    );
+    expect(
+      androidRelease.recognizesAuthCallback(
+        Uri.parse('com.example.fittrack://auth-callback?code=pkce-code'),
+      ),
+      isTrue,
+    );
+
+    // Native debug builds still enforce SITE_URL when requireSiteUrl is true.
+    const androidDebugWithoutSite = SupabaseConfig(
+      url: 'https://fittrack-staging.supabase.co',
+      publishableKey: _validPublishableKey,
+      requireSiteUrl: true,
+      mobileAppCallbackUrl: SupabaseConfig.authCallbackRedirectUri,
+      isWeb: false,
+      isReleaseMode: false,
+    );
+    expect(androidDebugWithoutSite.isValid, isFalse);
+    expect(
+      androidDebugWithoutSite.validationIssues,
+      ['SITE_URL is missing.'],
+    );
+  });
+
+  test('rejects invalid Android release configurations even when native SITE_URL omission is checked', () {
+    const missingMobileCallback = SupabaseConfig(
+      url: 'https://fittrack-staging.supabase.co',
+      publishableKey: _validPublishableKey,
+      requireSiteUrl: true,
+      isWeb: false,
+      isReleaseMode: true,
+    );
+    expect(missingMobileCallback.isValid, isFalse);
+    expect(missingMobileCallback.validationIssues, contains('SITE_URL is missing.'));
+    expect(
+      missingMobileCallback.validationIssues,
+      contains('WEB_AUTH_CALLBACK_URL or MOBILE_APP_CALLBACK_URL is missing.'),
+    );
+
+    const invalidMobileCallback = SupabaseConfig(
+      url: 'https://fittrack-staging.supabase.co',
+      publishableKey: _validPublishableKey,
+      requireSiteUrl: true,
+      mobileAppCallbackUrl: 'otherapp://auth-callback',
+      isWeb: false,
+      isReleaseMode: true,
+    );
+    expect(invalidMobileCallback.isValid, isFalse);
+    expect(invalidMobileCallback.validationIssues, contains('SITE_URL is missing.'));
+    expect(
+      invalidMobileCallback.validationIssues.join(' '),
+      contains('MOBILE_APP_CALLBACK_URL'),
+    );
+
+    const localhostSiteUrl = SupabaseConfig(
+      url: 'https://fittrack-staging.supabase.co',
+      publishableKey: _validPublishableKey,
+      siteUrl: 'http://localhost',
+      requireSiteUrl: true,
+      mobileAppCallbackUrl: SupabaseConfig.authCallbackRedirectUri,
+      isWeb: false,
+      isReleaseMode: true,
+    );
+    expect(localhostSiteUrl.isValid, isFalse);
+    expect(
+      localhostSiteUrl.validationIssues,
+      ['SITE_URL must be an absolute https URL.'],
+    );
+
+    const withLocalWebCallback = SupabaseConfig(
+      url: 'https://fittrack-staging.supabase.co',
+      publishableKey: _validPublishableKey,
+      requireSiteUrl: true,
+      localWebCallbackUrl: 'http://localhost:5000/auth/callback',
+      mobileAppCallbackUrl: SupabaseConfig.authCallbackRedirectUri,
+      isWeb: false,
+      isReleaseMode: true,
+    );
+    expect(withLocalWebCallback.isValid, isFalse);
+    expect(withLocalWebCallback.validationIssues, contains('SITE_URL is missing.'));
+    expect(
+      withLocalWebCallback.validationIssues,
+      contains('LOCAL_WEB_CALLBACK_URL is not allowed in release builds.'),
+    );
+
+    const withWebCallbackAndNoSite = SupabaseConfig(
+      url: 'https://fittrack-staging.supabase.co',
+      publishableKey: _validPublishableKey,
+      requireSiteUrl: true,
+      webAuthCallbackUrl: 'https://fittrack.example/auth/callback',
+      mobileAppCallbackUrl: SupabaseConfig.authCallbackRedirectUri,
+      isWeb: false,
+      isReleaseMode: true,
+    );
+    expect(withWebCallbackAndNoSite.isValid, isFalse);
+    expect(
+      withWebCallbackAndNoSite.validationIssues,
+      ['SITE_URL is missing.'],
+    );
+
+    const invalidSupabaseUrl = SupabaseConfig(
+      url: 'http://fittrack-staging.supabase.co',
+      publishableKey: _validPublishableKey,
+      requireSiteUrl: true,
+      mobileAppCallbackUrl: SupabaseConfig.authCallbackRedirectUri,
+      isWeb: false,
+      isReleaseMode: true,
+    );
+    expect(invalidSupabaseUrl.isValid, isFalse);
+    expect(
+      invalidSupabaseUrl.validationIssues,
+      ['SUPABASE_URL must be a real https project URL.'],
+    );
+
+    const missingPublishableKey = SupabaseConfig(
+      url: 'https://fittrack-staging.supabase.co',
+      publishableKey: '',
+      requireSiteUrl: true,
+      mobileAppCallbackUrl: SupabaseConfig.authCallbackRedirectUri,
+      isWeb: false,
+      isReleaseMode: true,
+    );
+    expect(missingPublishableKey.isValid, isFalse);
+    expect(
+      missingPublishableKey.validationIssues,
+      ['SUPABASE_PUBLISHABLE_KEY is missing.'],
+    );
+  });
+
+  test('keeps strict Web release validation and unchanged Chrome dev validation', () {
+    const webReleaseEmptySite = SupabaseConfig(
+      url: 'https://fittrack-staging.supabase.co',
+      publishableKey: _validPublishableKey,
+      requireSiteUrl: true,
+      webAuthCallbackUrl: 'https://fittrack.example/auth/callback',
+      mobileAppCallbackUrl: SupabaseConfig.authCallbackRedirectUri,
+      isWeb: true,
+      isReleaseMode: true,
+    );
+    expect(webReleaseEmptySite.isValid, isFalse);
+    expect(webReleaseEmptySite.validationIssues, ['SITE_URL is missing.']);
+
+    const webReleaseLoopbackSite = SupabaseConfig(
+      url: 'https://fittrack-staging.supabase.co',
+      publishableKey: _validPublishableKey,
+      siteUrl: 'http://localhost:5000',
+      requireSiteUrl: true,
+      webAuthCallbackUrl: 'https://fittrack.example/auth/callback',
+      isWeb: true,
+      isReleaseMode: true,
+    );
+    expect(webReleaseLoopbackSite.isValid, isFalse);
+    expect(
+      webReleaseLoopbackSite.validationIssues,
+      ['SITE_URL must be an absolute https URL.'],
+    );
+
+    const webReleaseMobileOnlyBypassAttempt = SupabaseConfig(
+      url: 'https://fittrack-staging.supabase.co',
+      publishableKey: _validPublishableKey,
+      requireSiteUrl: true,
+      mobileAppCallbackUrl: SupabaseConfig.authCallbackRedirectUri,
+      isWeb: true,
+      isReleaseMode: true,
+    );
+    expect(webReleaseMobileOnlyBypassAttempt.isValid, isFalse);
+    expect(
+      webReleaseMobileOnlyBypassAttempt.validationIssues,
+      containsAll(<String>['SITE_URL is missing.', 'WEB_AUTH_CALLBACK_URL is missing.']),
+    );
+    expect(webReleaseMobileOnlyBypassAttempt.resolvedSignupRedirectUri, isNull);
+
+    const chromeDev = SupabaseConfig(
+      url: 'https://fittrack-staging.supabase.co',
+      publishableKey: _validPublishableKey,
+      siteUrl: 'http://localhost:5000',
+      requireSiteUrl: true,
+      localWebCallbackUrl: 'http://localhost:5000/auth/callback',
+      authCallbackMode: 'pkce',
+      isWeb: true,
+      isReleaseMode: false,
+    );
+    expect(chromeDev.isValid, isTrue);
+    expect(
+      chromeDev.resolvedSignupRedirectUri,
+      'http://localhost:5000/auth/callback',
+    );
+    expect(
+      chromeDev.resolvedRecoveryRedirectUri,
+      'http://localhost:5000/auth/callback',
+    );
+  });
 }

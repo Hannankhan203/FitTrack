@@ -13,6 +13,7 @@ import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 
 import '../../../shared/widgets/section_header.dart';
 import '../../profile/domain/fitness_profile.dart';
+import '../../profile/domain/fitness_targets.dart';
 import '../../profile/domain/personal_profile.dart';
 import '../../profile/domain/profile_data_result.dart';
 import '../../profile/domain/profile_values.dart';
@@ -20,6 +21,7 @@ import '../../profile/presentation/profile_repository_scope.dart';
 import '../domain/bmi_calculator.dart';
 import '../domain/bmi_interpretation.dart';
 import '../domain/weight_goal.dart';
+import '../domain/weight_goal_baseline.dart';
 import '../domain/weight_history_analytics.dart';
 import '../domain/weight_record.dart';
 import '../domain/weight_repository.dart';
@@ -50,6 +52,10 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
   late WeightHistoryRange _range = widget.initialRange;
   List<WeightRecord> _records = const [];
   PersonalProfile? _profile;
+  double? _profileWeightKg;
+  double? _fitnessTargetsWeightKg;
+  WeightRecord? _goalPreRecord;
+  bool _goalBaselineRecordsChecked = false;
   late WeightUnit _weightUnit = widget.weightUnit;
   WeightGoal? _goal;
   bool _goalUnavailable = false;
@@ -93,6 +99,10 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
       _records = const [];
       _goal = null;
       _profile = null;
+      _profileWeightKg = null;
+      _fitnessTargetsWeightKg = null;
+      _goalPreRecord = null;
+      _goalBaselineRecordsChecked = false;
       _weightUnit = WeightUnit.kg;
     }
     _ownerWasBound = true;
@@ -104,6 +114,10 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
       _goal = null;
       _goalUnavailable = false;
       _profile = null;
+      _profileWeightKg = null;
+      _fitnessTargetsWeightKg = null;
+      _goalPreRecord = null;
+      _goalBaselineRecordsChecked = false;
       _loadError = null;
       _pageError = null;
       _profileError = null;
@@ -206,7 +220,89 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
       _weightUnit = weightUnit;
       _profileError = profileResult.$2;
     });
-    await _loadRemaining(token);
+    await Future.wait<void>([
+      _loadRemaining(token),
+      _loadGoalBaselineSupport(token, loadedGoal, owner),
+    ]);
+  }
+
+  Future<void> _loadGoalBaselineSupport(
+    int token,
+    WeightGoal? goal,
+    String? owner,
+  ) async {
+    if (goal == null) return;
+    final profileScope = ProfileRepositoryScope.maybeOf(context);
+    double? profileWeightKg;
+    double? fitnessTargetsWeightKg;
+    WeightRecord? preGoalRecord;
+    var checkedPreGoal = _range == WeightHistoryRange.allHistory;
+
+    final fitnessProfileRepo = profileScope?.fitnessProfile;
+    if (fitnessProfileRepo != null &&
+        owner != null &&
+        fitnessProfileRepo.currentUserId == owner) {
+      try {
+        final result = await fitnessProfileRepo.loadCurrentFitnessProfile();
+        if (fitnessProfileRepo.currentUserId == owner &&
+            result is ProfileDataSuccess<FitnessProfile?>) {
+          final profile = result.value;
+          if (profile != null && profile.userId == owner) {
+            profileWeightKg = profile.currentWeightKg;
+          }
+        }
+      } on Object {
+        profileWeightKg = null;
+      }
+    }
+
+    final fitnessTargetsRepo = profileScope?.fitnessTargets;
+    if (fitnessTargetsRepo != null &&
+        owner != null &&
+        fitnessTargetsRepo.currentUserId == owner) {
+      try {
+        final result = await fitnessTargetsRepo.loadCurrentFitnessTargets();
+        if (fitnessTargetsRepo.currentUserId == owner &&
+            result is ProfileDataSuccess<FitnessTargets?>) {
+          final targets = result.value;
+          if (targets != null && targets.userId == owner) {
+            fitnessTargetsWeightKg = targets.currentWeightKg;
+          }
+        }
+      } on Object {
+        fitnessTargetsWeightKg = null;
+      }
+    }
+
+    if (goal.startingWeightKg == null &&
+        _range != WeightHistoryRange.allHistory) {
+      try {
+        final preResult = await widget.repositories.records.listHistory(
+          through: goal.goalCreatedOn,
+          limit: 1,
+        );
+        if (preResult is WeightSuccess<List<WeightRecord>>) {
+          checkedPreGoal = true;
+          final candidate = preResult.value.firstOrNull;
+          if (candidate != null &&
+              (owner == null || candidate.ownerUserId == owner)) {
+            preGoalRecord = candidate;
+          }
+        }
+      } on Object {
+        preGoalRecord = null;
+      }
+    } else if (goal.startingWeightKg != null) {
+      checkedPreGoal = true;
+    }
+
+    if (!mounted || token != _request) return;
+    setState(() {
+      _profileWeightKg = profileWeightKg;
+      _fitnessTargetsWeightKg = fitnessTargetsWeightKg;
+      _goalPreRecord = preGoalRecord;
+      _goalBaselineRecordsChecked = checkedPreGoal;
+    });
   }
 
   Future<(PersonalProfile?, String?)> _loadProfile() async {
@@ -405,9 +501,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
           repository: widget.repositories.goals,
           goal: _goal,
           latestWeight: useLoadedLatest ? _records.firstOrNull : null,
-          recordsRepository: useLoadedLatest
-              ? null
-              : widget.repositories.records,
+          recordsRepository: widget.repositories.records,
           weightUnit: _weightUnit,
         ),
       ),
@@ -783,7 +877,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
         child: Text('No weight measurements for ${_range.label}.'),
       );
     }
-    final change = analytics.changeKg!;
+    final change = analytics.changeKg;
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -831,7 +925,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
                 ),
               ),
               Text(
-                'Change in period: ${formatSignedWeightDelta(change, unit: _weightUnit)}',
+                'Change in period: ${change == null ? 'Needs 2+ measurements' : formatSignedWeightDelta(change, unit: _weightUnit)}',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
@@ -892,11 +986,29 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
   ) {
     final theme = Theme.of(context);
     final latest = _records.firstOrNull;
-    final progress = WeightGoalProgress.calculate(
+    final baseline = resolveWeightGoalBaseline(
       goal: _goal,
-      analytics: analytics,
-      latestWeightKg: latest?.weightKg,
+      records: [
+        ..._records,
+        if (_goalPreRecord != null) _goalPreRecord!,
+      ],
+      profileWeightKg: _profileWeightKg,
+      fitnessTargetsWeightKg: _fitnessTargetsWeightKg,
+      isPartial:
+          analytics.isPartial ||
+          (_goal != null &&
+              _goal!.startingWeightKg == null &&
+              !_goalBaselineRecordsChecked),
     );
+    final progress = baseline.baselineUnavailable
+        ? null
+        : WeightGoalProgress.calculate(
+            goal: _goal,
+            analytics: analytics,
+            latestWeightKg: latest?.weightKg,
+            baselineWeightKg: baseline.startingWeightKg,
+            insufficientMeasurements: baseline.insufficientMeasurementHistory,
+          );
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -921,7 +1033,9 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
             const Text('Not set')
           else if (progress == null) ...[
             Text(
-              'Target: ${formatWeight(_goal!.targetWeightKg, unit: _weightUnit)} · Latest measurement unavailable for this period.',
+              baseline.baselineUnavailable
+                  ? 'Target: ${formatWeight(_goal!.targetWeightKg, unit: _weightUnit)} · Starting baseline unavailable.'
+                  : 'Target: ${formatWeight(_goal!.targetWeightKg, unit: _weightUnit)} · Latest measurement unavailable for this period.',
               style: theme.textTheme.bodyMedium?.copyWith(
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
@@ -965,7 +1079,15 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
-            if (progress.fraction != null && !progress.isComplete) ...[
+            if (baseline.insufficientMeasurementHistory) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'Log another measurement to track progress from your starting weight.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ] else if (progress.fraction != null && !progress.isComplete) ...[
               const SizedBox(height: AppSpacing.sm),
               Semantics(
                 container: true,
@@ -977,7 +1099,9 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                'Progress from the first saved measurement in this period.',
+                progress.startingWeightKg == null
+                    ? 'Progress toward your configured goal.'
+                    : 'Progress from starting weight ${formatWeight(progress.startingWeightKg!, unit: _weightUnit)}.',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),

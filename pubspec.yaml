@@ -63,9 +63,6 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  assets:
-    - config/supabase.local.json
-
   # Variable fonts are bundled for offline, cross-platform typography. The
   # OFL license notices are kept alongside the font assets in assets/fonts/.
   fonts:

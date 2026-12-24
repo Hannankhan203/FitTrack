@@ -12,7 +12,7 @@ enum AuthCallbackMode {
   pkce,
 }
 
-/// Supabase client settings parsed from the local JSON asset.
+/// Supabase client settings loaded from compile-time configuration defines.
 class SupabaseConfig {
   /// Explicitly registered native custom callback scheme (development/interim).
   static const authCallbackScheme = 'com.example.fittrack';
@@ -81,6 +81,8 @@ class SupabaseConfig {
 
   const SupabaseConfig.invalidConfigurationSchema({
     this.hasLegacyRedirectField = false,
+    this.isWeb = kIsWeb,
+    this.isReleaseMode = kReleaseMode,
   }) : url = '',
        publishableKey = '',
        siteUrl = '',
@@ -89,8 +91,6 @@ class SupabaseConfig {
        localWebCallbackUrl = '',
        mobileAppCallbackUrl = '',
        authCallbackMode = defaultAuthCallbackMode,
-       isWeb = kIsWeb,
-       isReleaseMode = kReleaseMode,
        configurationFailure = SupabaseConfigurationFailure.invalidSchema;
 
   final String url;
@@ -122,7 +122,7 @@ class SupabaseConfig {
   /// True when the deprecated `REDIRECT_URL` field was present in JSON config.
   final bool hasLegacyRedirectField;
 
-  /// Non-field failures while loading or decoding the local JSON asset.
+  /// Non-field failures while loading compile-time Supabase configuration.
   final SupabaseConfigurationFailure? configurationFailure;
 
   /// Resolved signup redirect URI for the active platform and build mode.
@@ -257,13 +257,13 @@ class SupabaseConfig {
     if (configurationFailure != null) {
       issues.add(switch (configurationFailure!) {
         SupabaseConfigurationFailure.assetUnavailable =>
-          'The config/supabase.local.json asset could not be loaded.',
+          'Supabase configuration could not be loaded.',
         SupabaseConfigurationFailure.malformedJson =>
-          'config/supabase.local.json is not valid JSON.',
+          'Supabase configuration is not valid JSON.',
         SupabaseConfigurationFailure.invalidSchema =>
           hasLegacyRedirectField
-              ? 'config/supabase.local.json contains the deprecated REDIRECT_URL field. Replace it with WEB_AUTH_CALLBACK_URL, LOCAL_WEB_CALLBACK_URL, and/or MOBILE_APP_CALLBACK_URL.'
-              : 'config/supabase.local.json has an unsupported JSON structure or field type.',
+              ? 'Supabase configuration contains the deprecated REDIRECT_URL field. Replace it with WEB_AUTH_CALLBACK_URL, LOCAL_WEB_CALLBACK_URL, and/or MOBILE_APP_CALLBACK_URL.'
+              : 'Supabase configuration has an unsupported structure or field type.',
       });
       return List.unmodifiable(issues);
     }
@@ -282,6 +282,17 @@ class SupabaseConfig {
     }
 
     final trimmedSiteUrl = siteUrl.trim();
+    final trimmedWebCallback = webAuthCallbackUrl.trim();
+    final trimmedLocalWeb = localWebCallbackUrl.trim();
+    final trimmedMobileCallback = mobileAppCallbackUrl.trim();
+    final allowOmittedNativeReleaseSiteUrl =
+        !isWeb &&
+        isReleaseMode &&
+        trimmedWebCallback.isEmpty &&
+        trimmedLocalWeb.isEmpty &&
+        trimmedMobileCallback.isNotEmpty &&
+        isValidMobileAppCallbackUri(trimmedMobileCallback);
+
     final siteUrlValid =
         trimmedSiteUrl.isNotEmpty &&
         !_isPlaceholder(trimmedSiteUrl) &&
@@ -289,7 +300,9 @@ class SupabaseConfig {
           trimmedSiteUrl,
           allowLoopbackHttp: allowLoopbackHttp,
         );
-    if (requireSiteUrl && trimmedSiteUrl.isEmpty) {
+    if (requireSiteUrl &&
+        trimmedSiteUrl.isEmpty &&
+        !allowOmittedNativeReleaseSiteUrl) {
       issues.add('SITE_URL is missing.');
     } else if (trimmedSiteUrl.isNotEmpty && !siteUrlValid) {
       issues.add(
@@ -313,7 +326,6 @@ class SupabaseConfig {
       );
     }
 
-    final trimmedWebCallback = webAuthCallbackUrl.trim();
     if (trimmedWebCallback.isNotEmpty) {
       if (_isPlaceholder(trimmedWebCallback) ||
           !isValidProductionWebCallbackUri(trimmedWebCallback)) {
@@ -331,7 +343,6 @@ class SupabaseConfig {
       }
     }
 
-    final trimmedLocalWeb = localWebCallbackUrl.trim();
     if (trimmedLocalWeb.isNotEmpty) {
       if (isReleaseMode) {
         issues.add(
@@ -345,7 +356,6 @@ class SupabaseConfig {
       }
     }
 
-    final trimmedMobileCallback = mobileAppCallbackUrl.trim();
     if (trimmedMobileCallback.isNotEmpty) {
       if (_isPlaceholder(trimmedMobileCallback) ||
           !isValidMobileAppCallbackUri(trimmedMobileCallback)) {

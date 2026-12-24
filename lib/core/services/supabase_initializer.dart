@@ -64,6 +64,27 @@ class SupabaseInitializer {
     };
   }
 
+  /// Builds Supabase Auth client options with explicit PKCE flow, secure
+  /// session/PKCE storage, and FitTrack's validated callback URI predicate.
+  static FlutterAuthClientOptions buildAuthClientOptions(
+    SupabaseConfig config, {
+    required LocalStorage localStorage,
+    required GotrueAsyncStorage pkceAsyncStorage,
+    AuthCallbackDeduplicator? deduplicator,
+    void Function(AuthCallbackInspection inspection)? onInspection,
+  }) {
+    return FlutterAuthClientOptions(
+      authFlowType: AuthFlowType.pkce,
+      localStorage: localStorage,
+      pkceAsyncStorage: pkceAsyncStorage,
+      detectSessionInUriPredicate: buildDetectSessionInUriPredicate(
+        config,
+        deduplicator: deduplicator,
+        onInspection: onInspection,
+      ),
+    );
+  }
+
   Future<SupabaseInitializationResult> initialize(
     SupabaseConfig config, {
     SupabaseClientFactory? clientFactory,
@@ -176,7 +197,7 @@ class SupabaseInitializer {
             (issue) => issue.startsWith('SUPABASE_PUBLISHABLE_KEY'),
           ) =>
         SupabaseSetupErrorKind.invalidPublishableKey,
-      _ when config.siteUrl.trim().isEmpty && config.requireSiteUrl =>
+      _ when issues.contains('SITE_URL is missing.') =>
         SupabaseSetupErrorKind.missingSiteUrl,
       _ when issues.any((issue) => issue.startsWith('SITE_URL')) =>
         SupabaseSetupErrorKind.invalidSiteUrl,
@@ -220,14 +241,12 @@ class SupabaseInitializer {
       // Supabase SDK debug logs may include request or auth error details.
       // Keep diagnostics limited to FitTrack's sanitized setup errors.
       debug: false,
-      authOptions: FlutterAuthClientOptions(
+      authOptions: buildAuthClientOptions(
+        config,
         localStorage: secureAuthStorage,
         pkceAsyncStorage: secureAuthStorage,
-        detectSessionInUriPredicate: buildDetectSessionInUriPredicate(
-          config,
-          deduplicator: deduplicator,
-          onInspection: onInspection,
-        ),
+        deduplicator: deduplicator,
+        onInspection: onInspection,
       ),
     );
     return Supabase.instance.client;

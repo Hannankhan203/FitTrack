@@ -10,6 +10,7 @@ import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../domain/weight_goal.dart';
+import '../domain/weight_goal_baseline.dart';
 import '../domain/weight_history_analytics.dart';
 
 enum WeightGoalContextStatus { toward, away, unchanged, neutral, unavailable }
@@ -31,6 +32,10 @@ class WeightProgressSummaryCard extends StatelessWidget {
     required this.onRetry,
     required this.onOpenHistory,
     required this.onManageGoal,
+    this.goalBaselineKg,
+    this.goalBaselineSource,
+    this.goalBaselineUnavailable = false,
+    this.goalInsufficientHistory = false,
     super.key,
   });
 
@@ -49,16 +54,24 @@ class WeightProgressSummaryCard extends StatelessWidget {
   final VoidCallback onRetry;
   final VoidCallback onOpenHistory;
   final VoidCallback? onManageGoal;
+  final double? goalBaselineKg;
+  final WeightGoalBaselineSource? goalBaselineSource;
+  final bool goalBaselineUnavailable;
+  final bool goalInsufficientHistory;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final progress = WeightGoalProgress.calculate(
-      goal: goal,
-      analytics: analytics ?? WeightHistoryAnalytics.calculate(const []),
-      latestWeightKg: latestWeightKg,
-    );
+    final progress = goalBaselineUnavailable
+        ? null
+        : WeightGoalProgress.calculate(
+            goal: goal,
+            analytics: analytics ?? WeightHistoryAnalytics.calculate(const []),
+            latestWeightKg: latestWeightKg,
+            baselineWeightKg: goalBaselineKg,
+            insufficientMeasurements: goalInsufficientHistory,
+          );
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -330,8 +343,10 @@ class WeightProgressSummaryCard extends StatelessWidget {
             if (progress.fraction != null && !progress.isComplete) ...[
               const SizedBox(height: AppSpacing.sm),
               Semantics(
-                label:
-                    'Progress from the first saved measurement in the selected $rangeLabel period toward the chosen weight target (distinct from long-term goal completion since your target date): ${(progress.fraction! * 100).round()} percent.',
+                label: _progressAttributionLabel(
+                  progress,
+                  percent: (progress.fraction! * 100).round(),
+                ),
                 child: LinearProgressIndicator(
                   key: const Key('progress_weight_goal_indicator'),
                   value: progress.fraction,
@@ -339,18 +354,21 @@ class WeightProgressSummaryCard extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                'Progress from the first saved measurement in the selected $rangeLabel period (distinct from long-term goal completion since your target date).',
+                _progressAttributionLabel(progress),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colors.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ],
           ] else ...[
             const SizedBox(height: AppSpacing.xs / 2),
             Text(
-              latestWeightKg == null
+              goalBaselineUnavailable
+                  ? 'Starting weight is unavailable; target progress cannot be calculated until a valid baseline is known.'
+                  : latestWeightKg == null
                   ? 'Target progress is unavailable until a saved measurement exists.'
-                  : 'Latest weight is available, but progress for this period cannot be calculated.',
+                  : 'Log another weight measurement to track progress toward your target.',
               key: const Key('progress_weight_goal_progress_unavailable'),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
@@ -452,10 +470,29 @@ class WeightProgressSummaryCard extends StatelessWidget {
     );
   }
 
+  String _progressAttributionLabel(
+    WeightGoalProgress progress, {
+    int? percent,
+  }) {
+    final start = progress.startingWeightKg;
+    final fromProfile =
+        goalBaselineSource == WeightGoalBaselineSource.profileCurrentWeight ||
+        goalBaselineSource ==
+            WeightGoalBaselineSource.fitnessTargetsCurrentWeight;
+    final prefix = start == null
+        ? 'Progress toward your chosen weight target'
+        : fromProfile
+        ? 'Progress from starting weight ${start.toStringAsFixed(2)} kg (from profile weight)'
+        : 'Progress from starting weight ${start.toStringAsFixed(2)} kg';
+    return percent == null ? '$prefix.' : '$prefix: $percent percent.';
+  }
+
   String _changeText(WeightHistoryAnalytics value) {
     final change = value.changeKg;
     final percent = value.changePercent;
-    if (change == null) return 'Unavailable';
+    if (change == null) {
+      return value.measurementCount == 1 ? 'Needs 2+ entries' : 'Unavailable';
+    }
     return '${change > 0 ? '+' : ''}${change.toStringAsFixed(2)} kg'
         '${percent == null ? '' : ' · ${percent > 0 ? '+' : ''}${percent.toStringAsFixed(1)}%'}';
   }

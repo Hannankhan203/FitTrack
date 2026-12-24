@@ -1189,6 +1189,121 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'displays profile-derived 96.7 -> 90 -> 80 goal completion, missing baseline, and single-record states accurately',
+    (tester) async {
+      final today = DateTime.now();
+      final date = DateTime.utc(today.year, today.month, today.day);
+      final goal = WeightGoal(
+        id: '123e4567-e89b-42d3-a456-426614174001',
+        ownerUserId: _owner,
+        targetWeightKg: 80,
+        goalCreatedOn: date.subtract(const Duration(days: 5)),
+        createdAt: _audit,
+        updatedAt: _audit,
+      );
+
+      // Case 1: Profile current weight (96.7) + single post-goal weight record (90) -> 80 target (~40%).
+      final profileTracking = WeightGoalTrackingAnalytics.calculate(
+        goal: goal,
+        records: [_weight(1, date, 90)],
+        profileWeightKg: 96.7,
+        now: date,
+      );
+      await tester.pumpWidget(
+        _app(
+          weight: WeightGoalSourceSnapshot(
+            loading: false,
+            historyUnavailable: false,
+            goalUnavailable: false,
+            goalConfigured: true,
+            latestRecordedKg: profileTracking.latestRecordedKg,
+            goalCreatedOn: goal.goalCreatedOn,
+            analytics: profileTracking,
+            onRetry: () {},
+            onManage: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Goal: 80.00 kg · Latest: 90.00 kg'), findsOneWidget);
+      expect(find.text('Start: 96.70 kg · Remaining: 10.00 kg'), findsOneWidget);
+      expect(find.text('Moved toward target: +6.70 kg'), findsOneWidget);
+      expect(find.text('40% · Loss goal'), findsOneWidget);
+      expect(find.text('Baseline source: saved profile weight'), findsOneWidget);
+      expect(
+        find.byKey(const Key('goal_completion_weight_insufficient')),
+        findsNothing,
+      );
+
+      // Case 2: Single record on goalDate without profile/earlier record never says "No change (0.00 kg)".
+      final singleRecordTracking = WeightGoalTrackingAnalytics.calculate(
+        goal: goal,
+        records: [_weight(1, goal.goalCreatedOn, 90)],
+        now: date,
+      );
+      await tester.pumpWidget(
+        _app(
+          weight: WeightGoalSourceSnapshot(
+            loading: false,
+            historyUnavailable: false,
+            goalUnavailable: false,
+            goalConfigured: true,
+            latestRecordedKg: singleRecordTracking.latestRecordedKg,
+            goalCreatedOn: goal.goalCreatedOn,
+            analytics: singleRecordTracking,
+            onRetry: () {},
+            onManage: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('goal_completion_weight_insufficient')),
+        findsOneWidget,
+      );
+      expect(find.text('No change from start (0.00 kg)'), findsNothing);
+      expect(find.text('0% · Loss goal'), findsNothing);
+
+      // Case 3: Missing baseline shows baselineUnavailable notice and hides false progress.
+      final missingBaselineTracking = WeightGoalTrackingAnalytics.calculate(
+        goal: goal,
+        records: [_weight(1, date, 90)],
+        now: date,
+      );
+      await tester.pumpWidget(
+        _app(
+          weight: WeightGoalSourceSnapshot(
+            loading: false,
+            historyUnavailable: false,
+            goalUnavailable: false,
+            goalConfigured: true,
+            latestRecordedKg: missingBaselineTracking.latestRecordedKg,
+            goalCreatedOn: goal.goalCreatedOn,
+            analytics: missingBaselineTracking,
+            onRetry: () {},
+            onManage: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('goal_completion_weight_baseline_unavailable')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Starting weight is unavailable; log a weight or set your current weight in Profile to track progress.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('goal_completion_weight_indicator')),
+        findsNothing,
+      );
+    },
+  );
 }
 
 Widget _app({

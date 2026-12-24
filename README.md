@@ -11,27 +11,38 @@ FitTrack is a Flutter application for personal fitness, workout, and nutrition t
 
 ## Local Supabase configuration
 
-FitTrack loads `config/supabase.local.json` as its single Supabase configuration source before initializing Supabase. The ignored file supports these string fields:
+FitTrack loads Supabase client settings from Dart compile-time defines supplied via `--dart-define-from-file` before initializing Supabase. The legacy bundled `config/supabase.local.json` asset has been removed from `pubspec.yaml` and is no longer read by the application.
 
+Two redacted templates are tracked under `config/`:
+- `config/supabase.chrome.local.json.example` — copy to Git-ignored `config/supabase.chrome.local.json` for local Chrome development (`SITE_URL` and `LOCAL_WEB_CALLBACK_URL` on `http://localhost:5000`, `AUTH_CALLBACK_MODE`: `pkce`).
+- `config/supabase.android.release.json.example` — copy to Git-ignored `config/supabase.android.release.json` for Android release builds (`MOBILE_APP_CALLBACK_URL`: `com.example.fittrack://auth-callback`, `AUTH_CALLBACK_MODE`: `pkce`, omitting Chrome dev URLs and `SITE_URL`).
+
+Supported string fields:
 - `SUPABASE_URL` (required) — HTTPS project root URL (loopback HTTP allowed only in non-release builds)
 - `SUPABASE_PUBLISHABLE_KEY` (required) — public `sb_publishable_...` client key
-- `SITE_URL` (required) — canonical HTTPS Auth site origin (loopback HTTP allowed only in non-release builds)
+- `SITE_URL` (required except native release builds with empty `WEB_AUTH_CALLBACK_URL`, empty `LOCAL_WEB_CALLBACK_URL`, and valid registered `MOBILE_APP_CALLBACK_URL`) — canonical HTTPS Auth site origin (loopback HTTP allowed only in non-release builds)
 - `WEB_AUTH_CALLBACK_URL` (required for release Web builds) — deployed HTTPS callback URL matching the `SITE_URL` origin (e.g. `https://<WEB_ORIGIN>/auth/callback`)
 - `LOCAL_WEB_CALLBACK_URL` (optional, non-release only) — fixed loopback HTTP callback URL for local Flutter Web development (rejected in release builds)
 - `MOBILE_APP_CALLBACK_URL` (optional) — FitTrack's explicitly registered native callback URI (`com.example.fittrack://auth-callback` during interim development)
-- `AUTH_CALLBACK_MODE` (optional, defaults to `pkce`) — only `pkce` is enabled in this build
+- `AUTH_CALLBACK_MODE` (optional, defaults to `pkce`) — only `pkce` is enabled in this build, and `SupabaseInitializer` explicitly configures `FlutterAuthClientOptions(authFlowType: AuthFlowType.pkce, ...)`
 
-The legacy `REDIRECT_URL` field is deprecated and rejected with a sanitized configuration error so it cannot silently control runtime redirects. The JSON file is ignored by Git. The Supabase Flutter SDK does not accept a separate `siteUrl` initialization option.
+The legacy `REDIRECT_URL` field is deprecated and rejected with a sanitized configuration error so it cannot silently control runtime redirects. The profile files are ignored by Git. The Supabase Flutter SDK does not accept a separate `siteUrl` initialization option.
 
-Flutter assets are bundled into the application and are inspectable by users. Use only the public publishable client key; never place a Supabase Secret key, service-role key, database password, or other privileged value in this JSON. The root `.env` / `.env.example` file is **not** read by application startup.
+Compile-time defines are embedded into the compiled application and are inspectable by users—never treat them as secret storage. Use only the public publishable client key; never place a Supabase Secret key, service-role key, database password, or other privileged value in these profiles. The root `.env` / `.env.example` file is **not** read by application startup.
 
-For local Flutter Web development, run Chrome on the fixed port configured in `LOCAL_WEB_CALLBACK_URL`:
+For local Flutter Web development, run Chrome on port `5000` with the Chrome profile:
 
 ```powershell
-C:\flutter\bin\flutter.bat --suppress-analytics run -d chrome --web-port=<LOCAL_WEB_PORT>
+flutter run -d chrome --web-port=5000 --dart-define-from-file=config/supabase.chrome.local.json
 ```
 
-Startup awaits JSON asset loading and validation before `Supabase.initialize`, repository construction, and the authentication gate. Missing assets, malformed JSON, unsupported fields/types, missing required values, and invalid URL/key/site/callback values produce sanitized setup messages. Signup and password recovery both resolve explicit platform-appropriate redirects and fail closed if unavailable; callback detection validates scheme, host, normalized port, normalized path, and recognized auth parameters while ignoring Flutter hash routes (`/#/route`).
+For signed Android release builds, supply the Android release profile explicitly:
+
+```powershell
+flutter build apk --release --dart-define-from-file=config/supabase.android.release.json
+```
+
+Startup awaits compile-time configuration loading and validation before `Supabase.initialize`, repository construction, and the authentication gate. Missing defines, unsupported keys, missing required values, and invalid URL/key/site/callback values produce sanitized setup messages. Signup and password recovery both resolve explicit platform-appropriate redirects and fail closed if unavailable; callback detection validates scheme, host, normalized port, normalized path, and recognized auth parameters while ignoring Flutter hash routes (`/#/route`).
 
 Account deletion requires migration 014 and deployment of the trusted `delete-account` Edge Function; never put a service-role key in the Flutter client.
 

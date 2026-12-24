@@ -1,4 +1,5 @@
 import '../../weight/domain/weight_goal.dart';
+import '../../weight/domain/weight_goal_baseline.dart';
 import '../../weight/domain/weight_record.dart';
 
 enum DailyProgressGoalMetric {
@@ -147,8 +148,9 @@ final class DailyGoalCompletionAnalytics {
 
 enum WeightGoalDirection { gain, loss, undetermined }
 
-/// Long-term goal progress is based on the first saved measurement on or
-/// after the configured goal date and the latest saved measurement.
+/// Long-term goal progress is based on the resolved goal starting baseline
+/// (snapshot -> actual measurement on or before goal date -> profile current
+/// weight fallback) and a distinct comparison measurement.
 final class WeightGoalTrackingAnalytics {
   const WeightGoalTrackingAnalytics({
     required this.targetKg,
@@ -162,24 +164,34 @@ final class WeightGoalTrackingAnalytics {
     required this.targetReached,
     required this.baselineUnavailable,
     required this.isPartial,
+    this.baselineSource,
+    this.snapshotSource,
+    this.insufficientMeasurementHistory = false,
   });
 
   factory WeightGoalTrackingAnalytics.calculate({
     required WeightGoal? goal,
     required Iterable<WeightRecord> records,
+    double? profileWeightKg,
+    double? fitnessTargetsWeightKg,
     bool isPartial = false,
     DateTime? now,
   }) {
-    final today = _calendarDate(now ?? DateTime.now());
+    final resolution = resolveWeightGoalBaseline(
+      goal: goal,
+      records: records,
+      profileWeightKg: profileWeightKg,
+      fitnessTargetsWeightKg: fitnessTargetsWeightKg,
+      isPartial: isPartial,
+      now: now,
+    );
+    final latestRecorded = resolution.latestRecordedRecord?.weightKg;
     if (goal == null) {
-      final latest =
-          records.where((record) => !record.measuredOn.isAfter(today)).toList()
-            ..sort(_compareWeightChronological);
       return WeightGoalTrackingAnalytics(
         targetKg: null,
         startingKg: null,
-        latestKg: latest.isEmpty ? null : latest.last.weightKg,
-        latestRecordedKg: latest.isEmpty ? null : latest.last.weightKg,
+        latestKg: latestRecorded,
+        latestRecordedKg: latestRecorded,
         direction: WeightGoalDirection.undetermined,
         amountAchievedKg: null,
         remainingKg: null,
@@ -187,26 +199,16 @@ final class WeightGoalTrackingAnalytics {
         targetReached: false,
         baselineUnavailable: false,
         isPartial: isPartial,
+        baselineSource: null,
+        snapshotSource: null,
+        insufficientMeasurementHistory: false,
       );
     }
-    final unique = <String, WeightRecord>{};
-    for (final record in records) {
-      if (!record.measuredOn.isAfter(today)) {
-        unique.putIfAbsent(record.id, () => record);
-      }
-    }
-    final all = unique.values.toList()..sort(_compareWeightChronological);
-    final goalDate = _calendarDate(goal.goalCreatedOn);
-    final baselineUnknown =
-        isPartial && (all.isEmpty || all.first.measuredOn.isAfter(goalDate));
-    final goalRecords = all
-        .where((record) => !record.measuredOn.isBefore(goalDate))
-        .toList();
-    final start = baselineUnknown || goalRecords.isEmpty
-        ? null
-        : goalRecords.first.weightKg;
-    final latest = goalRecords.isEmpty ? null : goalRecords.last.weightKg;
-    final latestRecorded = all.isEmpty ? null : all.last.weightKg;
+
+    final baselineUnknown = resolution.baselineUnavailable;
+    final insufficient = resolution.insufficientMeasurementHistory;
+    final start = resolution.startingWeightKg;
+    final latest = resolution.latestComparisonRecord?.weightKg;
     final target = goal.targetWeightKg;
     final delta = start == null ? null : target - start;
     final direction = delta == null || delta.abs() < .005
@@ -216,11 +218,18 @@ final class WeightGoalTrackingAnalytics {
         : WeightGoalDirection.loss;
     final reached =
         !baselineUnknown &&
+        !insufficient &&
         latest != null &&
         ((latest - target).abs() < .005 ||
             (direction == WeightGoalDirection.gain && latest >= target) ||
             (direction == WeightGoalDirection.loss && latest <= target));
-    final achieved = start == null || latest == null || delta == null
+    final achieved =
+        baselineUnknown ||
+            insufficient ||
+            start == null ||
+            latest == null ||
+            delta == null ||
+            delta.abs() < .005
         ? null
         : (latest - start) * (delta > 0 ? 1 : -1);
     final remaining = baselineUnknown || latest == null
@@ -229,7 +238,12 @@ final class WeightGoalTrackingAnalytics {
         ? 0.0
         : (target - latest).abs();
     final fraction =
-        start == null || latest == null || delta == null || delta.abs() < .005
+        baselineUnknown ||
+            insufficient ||
+            start == null ||
+            latest == null ||
+            delta == null ||
+            delta.abs() < .005
         ? null
         : reached
         ? 1.0
@@ -246,6 +260,9 @@ final class WeightGoalTrackingAnalytics {
       targetReached: reached,
       baselineUnavailable: baselineUnknown,
       isPartial: isPartial,
+      baselineSource: resolution.source,
+      snapshotSource: resolution.snapshotSource,
+      insufficientMeasurementHistory: insufficient,
     );
   }
 
@@ -260,13 +277,9 @@ final class WeightGoalTrackingAnalytics {
   final bool targetReached;
   final bool baselineUnavailable;
   final bool isPartial;
-}
-
-int _compareWeightChronological(WeightRecord a, WeightRecord b) {
-  final date = a.measuredOn.compareTo(b.measuredOn);
-  if (date != 0) return date;
-  final created = a.createdAt.compareTo(b.createdAt);
-  return created != 0 ? created : a.id.compareTo(b.id);
+  final WeightGoalBaselineSource? baselineSource;
+  final WeightGoalStartingWeightSource? snapshotSource;
+  final bool insufficientMeasurementHistory;
 }
 
 DateTime _calendarDate(DateTime value) =>

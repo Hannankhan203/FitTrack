@@ -36,9 +36,7 @@ void main() {
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       await fittrack_entry.startFitTrack(
-        environmentLoader: SupabaseEnvironmentLoader(
-          bundle: _UnavailableConfigurationBundle(),
-        ),
+        environmentLoader: SupabaseEnvironmentLoader(environment: const {}),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
@@ -918,12 +916,6 @@ double _contrast(Color first, Color second) {
       ? secondLuminance
       : firstLuminance;
   return (brighter + 0.05) / (darker + 0.05);
-}
-
-class _UnavailableConfigurationBundle extends CachingAssetBundle {
-  @override
-  Future<ByteData> load(String key) =>
-      Future<ByteData>.error(StateError('configuration unavailable'));
 }
 
 Future<void> _pumpAuthenticated(WidgetTester tester) async {

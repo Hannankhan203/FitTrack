@@ -1,0 +1,6 @@
+{
+  "SUPABASE_URL": "https://YOUR_PROJECT_REF.supabase.co",
+  "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_REPLACE_WITH_YOUR_KEY",
+  "MOBILE_APP_CALLBACK_URL": "com.example.fittrack://auth-callback",
+  "AUTH_CALLBACK_MODE": "pkce"
+}

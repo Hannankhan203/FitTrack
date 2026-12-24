@@ -50,6 +50,10 @@ app.*.map.json
 
 .env
 config/supabase.local.json
+/config/supabase.chrome.local.json
+/config/supabase.android.release.json
+config/supabase.*.local.json
+config/supabase.*.release.json
 /tools/supabase/.supabase-home/
 
 # Local Supabase CLI binaries and temporary project metadata

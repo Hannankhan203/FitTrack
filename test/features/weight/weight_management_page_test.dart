@@ -1011,6 +1011,133 @@ void main() {
         await tester.tap(find.byKey(const Key('weight_goal_save')));
         await tester.pumpAndSettle();
         expect(goals.goal?.targetWeightKg, 68);
+        expect(goals.goal?.startingWeightKg, isNull);
+        expect(goals.goal?.startingWeightSource, isNull);
+      },
+    );
+
+    testWidgets(
+      'captures starting baseline snapshot using weight_record <= goalDate before profile weight and preserves existing snapshot on edit',
+      (tester) async {
+        // Case 1: Empty weight_records + saved profile current weight (96.7 kg).
+        final profiles = FakeProfileRepositories(
+          existingFitnessProfile: FitnessProfile(
+            userId: _owner,
+            currentWeightKg: 96.7,
+            preferredWeightUnit: WeightUnit.kg,
+            activityLevel: ActivityLevel.moderatelyActive,
+            experienceLevel: FitnessExperience.beginner,
+            goalCategory: FitnessGoalCategory.loseWeight,
+          ),
+        );
+        final profileFallbackGoals = _FakeGoals();
+        await tester.pumpWidget(
+          _themedApp(
+            ProfileRepositoryScope(
+              repositories: profiles.bundle,
+              child: WeightGoalFormPage(
+                repository: profileFallbackGoals,
+                recordsRepository: _FakeRecords(),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('96.7 kg'), findsOneWidget);
+        expect(
+          find.textContaining('From saved profile current weight'),
+          findsOneWidget,
+        );
+        await tester.enterText(
+          find.byKey(const Key('weight_goal_target')),
+          '80',
+        );
+        await tester.ensureVisible(find.byKey(const Key('weight_goal_save')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('weight_goal_save')));
+        await tester.pumpAndSettle();
+
+        expect(profileFallbackGoals.goal?.targetWeightKg, 80);
+        expect(profileFallbackGoals.goal?.startingWeightKg, 96.7);
+        expect(
+          profileFallbackGoals.goal?.startingWeightSource,
+          WeightGoalStartingWeightSource.profileCurrentWeight,
+        );
+
+        // Case 2: Pre-goal weight_record <= goalDate overrides profile weight (98 kg > 96.7 kg).
+        final recordsWithPreGoal = _FakeRecords()
+          ..values.add(_record(kg: 98.0, day: _today));
+        final recordPriorityGoals = _FakeGoals();
+        await tester.pumpWidget(_themedApp(const SizedBox.shrink()));
+        await tester.pumpWidget(
+          _themedApp(
+            ProfileRepositoryScope(
+              repositories: profiles.bundle,
+              child: WeightGoalFormPage(
+                repository: recordPriorityGoals,
+                recordsRepository: recordsWithPreGoal,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('weight_goal_target')),
+          '80',
+        );
+        await tester.ensureVisible(find.byKey(const Key('weight_goal_save')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('weight_goal_save')));
+        await tester.pumpAndSettle();
+
+        expect(recordPriorityGoals.goal?.startingWeightKg, 98.0);
+        expect(
+          recordPriorityGoals.goal?.startingWeightSource,
+          WeightGoalStartingWeightSource.weightRecord,
+        );
+
+        // Case 3: Editing a goal with an existing starting snapshot preserves it.
+        final existingWithSnapshot = WeightGoal(
+          id: '123e4567-e89b-42d3-a456-426614174201',
+          ownerUserId: _owner,
+          targetWeightKg: 80,
+          goalCreatedOn: _today.subtract(const Duration(days: 3)),
+          startingWeightKg: 96.7,
+          startingWeightSource:
+              WeightGoalStartingWeightSource.profileCurrentWeight,
+          createdAt: _now,
+          updatedAt: _now,
+        );
+        final editGoals = _FakeGoals()..goal = existingWithSnapshot;
+        final editRecords = _FakeRecords()
+          ..values.add(_record(kg: 90.0, day: _today));
+        await tester.pumpWidget(_themedApp(const SizedBox.shrink()));
+        await tester.pumpWidget(
+          _themedApp(
+            WeightGoalFormPage(
+              repository: editGoals,
+              recordsRepository: editRecords,
+              goal: existingWithSnapshot,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('weight_goal_target')),
+          '78',
+        );
+        await tester.ensureVisible(find.byKey(const Key('weight_goal_save')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('weight_goal_save')));
+        await tester.pumpAndSettle();
+
+        expect(editGoals.goal?.targetWeightKg, 78);
+        expect(editGoals.goal?.startingWeightKg, 96.7);
+        expect(
+          editGoals.goal?.startingWeightSource,
+          WeightGoalStartingWeightSource.profileCurrentWeight,
+        );
       },
     );
 
@@ -2328,6 +2455,8 @@ class _FakeGoals implements WeightGoalRepository {
       ownerUserId: _owner,
       targetWeightKg: draft.targetWeightKg,
       goalCreatedOn: draft.goalCreatedOn,
+      startingWeightKg: draft.startingWeightKg,
+      startingWeightSource: draft.startingWeightSource,
       createdAt: _now,
       updatedAt: _now,
     );
@@ -2349,6 +2478,8 @@ class _FakeGoals implements WeightGoalRepository {
       ownerUserId: _owner,
       targetWeightKg: draft.targetWeightKg,
       goalCreatedOn: draft.goalCreatedOn,
+      startingWeightKg: draft.startingWeightKg,
+      startingWeightSource: draft.startingWeightSource,
       createdAt: goal!.createdAt,
       updatedAt: _now.add(const Duration(minutes: 1)),
     );

@@ -242,6 +242,8 @@ const _tableColumns = <String, Map<String, String>>{
     'owner_user_id': 'uuid',
     'target_weight_kg': 'numeric(6, 2)',
     'goal_created_on': 'date',
+    'starting_weight_kg': 'numeric(6, 2)',
+    'starting_weight_source': 'text',
     'created_at': 'timestamptz',
     'updated_at': 'timestamptz',
   },
@@ -525,6 +527,7 @@ const _nullableColumns = <String, Set<String>>{
     'daily_fat_g',
   },
   'progress_photos': {'image_width', 'image_height', 'note'},
+  'weight_goals': {'starting_weight_kg', 'starting_weight_source'},
   'account_deletion_operations': {
     'owner_user_id',
     'last_error_code',
@@ -594,6 +597,7 @@ const _orderedMigrationFiles = <String>[
   '202612230024_release_backend_hardening.sql',
   '202612240025_fix_workout_set_compaction_cascade.sql',
   '202612240026_fix_workout_set_compaction_definer.sql',
+  '202612240027_weight_goal_baseline_snapshot.sql',
 ];
 
 void main() {
@@ -613,7 +617,7 @@ void main() {
   };
 
   test('ordered source migrations and all application tables stay inventoried', () {
-    expect(migrationFiles, hasLength(26));
+    expect(migrationFiles, hasLength(27));
     expect(migrationByName.keys.toList(), _orderedMigrationFiles);
     expect(_tableColumns, hasLength(21));
     for (final table in _tableColumns.keys) {
@@ -2308,6 +2312,44 @@ void main() {
       contains('if pg_trigger_depth() > 1 then return old; end if;'),
     );
     expect(migration025, isNot(contains('security definer')));
+  });
+
+  test('weight goal baseline snapshot migration is additive, nullable, and non-backfilling', () {
+    final snapshotMigration =
+        migrationByName['202612240027_weight_goal_baseline_snapshot.sql']!;
+
+    expect(
+      snapshotMigration,
+      contains('add column if not exists starting_weight_kg numeric(6, 2)'),
+    );
+    expect(
+      snapshotMigration,
+      contains('add column if not exists starting_weight_source text'),
+    );
+    expect(
+      snapshotMigration,
+      contains('add constraint weight_goals_starting_range'),
+    );
+    expect(
+      snapshotMigration,
+      contains('add constraint weight_goals_starting_source_check'),
+    );
+    expect(
+      snapshotMigration,
+      contains('add constraint weight_goals_starting_consistency_check'),
+    );
+    for (final source in const [
+      "'weight_record'",
+      "'profile_current_weight'",
+      "'fitness_targets_current_weight'",
+    ]) {
+      expect(snapshotMigration, contains(source), reason: source);
+    }
+    expect(snapshotMigration, isNot(contains('not null')));
+    expect(snapshotMigration, isNot(contains('update public.weight_goals')));
+    expect(snapshotMigration, isNot(contains('insert into public.weight_records')));
+    expect(snapshotMigration, isNot(contains('grant ')));
+    expect(snapshotMigration, isNot(contains('create policy')));
   });
 }
 

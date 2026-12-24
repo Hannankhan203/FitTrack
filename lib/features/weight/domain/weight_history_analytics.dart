@@ -88,13 +88,16 @@ final class WeightHistoryAnalytics {
     final values = chronological.map((r) => r.weightKg).toList();
     final first = values.first;
     final latest = values.last;
-    final change = latest - first;
+    final hasPeriodComparison = values.length >= 2;
+    final change = hasPeriodComparison ? latest - first : null;
     return WeightHistoryAnalytics(
       recordsChronological: List.unmodifiable(chronological),
       startingWeightKg: first,
       latestWeightKg: latest,
       changeKg: change,
-      changePercent: first > 0 ? change / first * 100 : null,
+      changePercent: hasPeriodComparison && first > 0
+          ? change! / first * 100
+          : null,
       highestWeightKg: values.reduce((a, b) => a > b ? a : b),
       lowestWeightKg: values.reduce((a, b) => a < b ? a : b),
       averageWeightKg: values.reduce((a, b) => a + b) / values.length,
@@ -111,6 +114,7 @@ final class WeightGoalProgress {
     required this.differenceKg,
     required this.fraction,
     required this.isComplete,
+    this.startingWeightKg,
   });
 
   final double latestWeightKg;
@@ -118,30 +122,57 @@ final class WeightGoalProgress {
   final double differenceKg;
   final double? fraction;
   final bool isComplete;
+  final double? startingWeightKg;
 
   static WeightGoalProgress? calculate({
     required WeightGoal? goal,
     required WeightHistoryAnalytics analytics,
     required double? latestWeightKg,
+    double? baselineWeightKg,
+    bool insufficientMeasurements = false,
   }) {
     if (goal == null || latestWeightKg == null || !latestWeightKg.isFinite) {
       return null;
     }
     final target = goal.targetWeightKg;
     final difference = latestWeightKg - target;
-    final start = analytics.startingWeightKg;
-    final span = start == null ? null : target - start;
+    final double? start;
+    if (baselineWeightKg != null &&
+        baselineWeightKg.isFinite &&
+        baselineWeightKg > 0) {
+      start = baselineWeightKg;
+    } else if (goal.startingWeightKg != null &&
+        !insufficientMeasurements &&
+        analytics.measurementCount >= 1) {
+      start = goal.startingWeightKg;
+    } else if (analytics.measurementCount >= 2) {
+      start = analytics.startingWeightKg;
+    } else {
+      start = null;
+    }
+    if (insufficientMeasurements || start == null) {
+      return WeightGoalProgress(
+        latestWeightKg: latestWeightKg,
+        startingWeightKg: start,
+        targetWeightKg: target,
+        differenceKg: difference,
+        fraction: null,
+        isComplete: false,
+      );
+    }
+    final span = target - start;
     final complete =
         difference.abs() < 0.005 ||
-        (span != null && span > 0 && latestWeightKg > target) ||
-        (span != null && span < 0 && latestWeightKg < target);
+        (span > 0 && latestWeightKg > target) ||
+        (span < 0 && latestWeightKg < target);
     final fraction = complete
         ? 1.0
-        : span == null || span.abs() < 0.005
+        : span.abs() < 0.005
         ? null
-        : ((latestWeightKg - start!) / span).clamp(0.0, 1.0).toDouble();
+        : ((latestWeightKg - start) / span).clamp(0.0, 1.0).toDouble();
     return WeightGoalProgress(
       latestWeightKg: latestWeightKg,
+      startingWeightKg: start,
       targetWeightKg: target,
       differenceKg: difference,
       fraction: fraction,

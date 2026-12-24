@@ -13,6 +13,8 @@ import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 
 import '../../../shared/widgets/section_header.dart';
 import '../../steps/presentation/step_formatters.dart';
+import '../../weight/domain/weight_goal.dart';
+import '../../weight/domain/weight_goal_baseline.dart';
 import '../domain/goal_completion_analytics.dart';
 import '../domain/progress_analytics_range.dart';
 
@@ -841,7 +843,7 @@ class _WeightGoalGroup extends StatelessWidget {
                   foregroundColor:
                       semanticColors?.onInfoContainer ??
                       colors.onSecondaryContainer,
-                  text: 'Starting weight unavailable in loaded history; completion cannot be verified.',
+                  text: 'Starting weight is unavailable; log a weight or set your current weight in Profile to track progress.',
                 ),
               ],
               if (distinctLatestSinceGoalKg != null)
@@ -975,6 +977,32 @@ class _WeightGoalGroup extends StatelessWidget {
                   padding: const EdgeInsets.only(top: AppSpacing.xs / 2),
                   child: Text(
                     'Direction: ${progress.direction == WeightGoalDirection.gain ? 'gain' : 'loss'}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              if (!progress.baselineUnavailable &&
+                  _isProfileBaseline(progress))
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.xs / 2),
+                  child: Text(
+                    'Baseline source: saved profile weight',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              if (!progress.baselineUnavailable &&
+                  progress.insufficientMeasurementHistory &&
+                  startingKg != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.xs),
+                  child: Text(
+                    latestRecordedKg == null
+                        ? 'Log a weight measurement to compare progress from your starting weight.'
+                        : 'Log another weight measurement to compare progress from your starting weight.',
+                    key: const Key('goal_completion_weight_insufficient'),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),
@@ -1209,5 +1237,14 @@ String _weightProgressLabel(
     WeightGoalDirection.undetermined => '$percent%',
   };
 }
+
+bool _isProfileBaseline(WeightGoalTrackingAnalytics progress) =>
+    progress.baselineSource == WeightGoalBaselineSource.profileCurrentWeight ||
+    progress.baselineSource ==
+        WeightGoalBaselineSource.fitnessTargetsCurrentWeight ||
+    progress.snapshotSource ==
+        WeightGoalStartingWeightSource.profileCurrentWeight ||
+    progress.snapshotSource ==
+        WeightGoalStartingWeightSource.fitnessTargetsCurrentWeight;
 
 String _format(double value) => formatStepAverage(value);

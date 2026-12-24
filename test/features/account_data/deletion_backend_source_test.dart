@@ -155,14 +155,13 @@ void main() {
     },
   );
 
-  test('Flutter configuration loads only supported public client settings from JSON', () {
+  test('Flutter configuration loads only supported public client settings via compile-time defines', () {
     final loader = File('lib/core/config/supabase_environment_loader.dart')
         .readAsStringSync();
-    expect(
-      loader,
-      contains("static const assetPath = 'config/supabase.local.json'"),
-    );
-    expect(loader, contains('jsonDecode(source)'));
+    expect(loader, contains('String.fromEnvironment'));
+    expect(loader, contains('bool.hasEnvironment'));
+    expect(loader, isNot(contains('config/supabase.local.json')));
+    expect(loader, isNot(contains('rootBundle')));
     expect(loader, contains("'SUPABASE_URL'"));
     expect(loader, contains("'SUPABASE_PUBLISHABLE_KEY'"));
     expect(loader, contains("'SITE_URL'"));

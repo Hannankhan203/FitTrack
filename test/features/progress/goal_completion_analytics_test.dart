@@ -1,5 +1,6 @@
 import 'package:fittrack/features/progress/domain/goal_completion_analytics.dart';
 import 'package:fittrack/features/weight/domain/weight_goal.dart';
+import 'package:fittrack/features/weight/domain/weight_goal_baseline.dart';
 import 'package:fittrack/features/weight/domain/weight_record.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -310,6 +311,185 @@ void main() {
       );
       expect(sameCreatedAt.startingKg, 80);
       expect(sameCreatedAt.latestKg, 75);
+    });
+
+    test('resolves baseline 96.7 -> 90.0 -> 80.0 with exact remaining and ~40.1% fraction', () {
+      final summary = WeightGoalTrackingAnalytics.calculate(
+        goal: _goal(80, goalDate),
+        records: [_weight(1, today, 90)],
+        profileWeightKg: 96.7,
+        now: today,
+      );
+      expect(summary.baselineUnavailable, isFalse);
+      expect(summary.insufficientMeasurementHistory, isFalse);
+      expect(summary.baselineSource, WeightGoalBaselineSource.profileCurrentWeight);
+      expect(
+        summary.snapshotSource,
+        WeightGoalStartingWeightSource.profileCurrentWeight,
+      );
+      expect(summary.startingKg, 96.7);
+      expect(summary.latestKg, 90.0);
+      expect(summary.latestRecordedKg, 90.0);
+      expect(summary.direction, WeightGoalDirection.loss);
+      expect(summary.amountAchievedKg, closeTo(6.7, 1e-9));
+      expect(summary.remainingKg, closeTo(10.0, 1e-9));
+      expect(summary.progressFraction, closeTo(6.7 / 16.7, 1e-9));
+      expect(summary.targetReached, isFalse);
+    });
+
+    test('prioritizes persisted snapshot > weight_record <= goalDate > profile > fitness targets', () {
+      final snapshotGoal = WeightGoal(
+        id: '123e4567-e89b-42d3-a456-426614174001',
+        ownerUserId: _owner,
+        targetWeightKg: 80,
+        goalCreatedOn: goalDate,
+        startingWeightKg: 100,
+        startingWeightSource: WeightGoalStartingWeightSource.weightRecord,
+        createdAt: _audit,
+        updatedAt: _audit,
+      );
+      final fromSnapshot = WeightGoalTrackingAnalytics.calculate(
+        goal: snapshotGoal,
+        records: [_weight(1, goalDate, 98), _weight(2, today, 90)],
+        profileWeightKg: 96.7,
+        fitnessTargetsWeightKg: 95.0,
+        now: today,
+      );
+      expect(fromSnapshot.baselineSource, WeightGoalBaselineSource.goalSnapshot);
+      expect(fromSnapshot.startingKg, 100);
+      expect(fromSnapshot.amountAchievedKg, 10);
+      expect(fromSnapshot.progressFraction, 0.5);
+
+      // Without snapshot, pre-goal weight_record <= goalDate overrides profile & targets.
+      final fromPreGoalRecord = WeightGoalTrackingAnalytics.calculate(
+        goal: _goal(80, goalDate),
+        records: [
+          _weight(1, goalDate.subtract(const Duration(days: 2)), 98),
+          _weight(2, today, 90),
+        ],
+        profileWeightKg: 96.7,
+        fitnessTargetsWeightKg: 95.0,
+        now: today,
+      );
+      expect(fromPreGoalRecord.baselineSource, WeightGoalBaselineSource.weightRecord);
+      expect(fromPreGoalRecord.startingKg, 98);
+      expect(fromPreGoalRecord.amountAchievedKg, 8);
+      expect(fromPreGoalRecord.progressFraction, closeTo(8 / 18, 1e-9));
+
+      // Post-goal-only record must NOT replace profile weight as baseline.
+      final fromProfile = WeightGoalTrackingAnalytics.calculate(
+        goal: _goal(80, goalDate),
+        records: [_weight(1, today, 90)],
+        profileWeightKg: 96.7,
+        fitnessTargetsWeightKg: 95.0,
+        now: today,
+      );
+      expect(fromProfile.baselineSource, WeightGoalBaselineSource.profileCurrentWeight);
+      expect(fromProfile.startingKg, 96.7);
+
+      // Fitness targets fallback when profile weight is absent.
+      final fromTargets = WeightGoalTrackingAnalytics.calculate(
+        goal: _goal(80, goalDate),
+        records: [_weight(1, today, 90)],
+        fitnessTargetsWeightKg: 95.0,
+        now: today,
+      );
+      expect(
+        fromTargets.baselineSource,
+        WeightGoalBaselineSource.fitnessTargetsCurrentWeight,
+      );
+      expect(fromTargets.startingKg, 95.0);
+      expect(fromTargets.amountAchievedKg, 5.0);
+      expect(fromTargets.progressFraction, closeTo(5.0 / 15.0, 1e-9));
+    });
+
+    test('never self-compares a single record and flags missing baseline cleanly', () {
+      // Single record on goalDate with no snapshot/profile -> baseline exists
+      // on that record, but history is insufficient (never self-compares).
+      final singleOnGoal = WeightGoalTrackingAnalytics.calculate(
+        goal: _goal(80, goalDate),
+        records: [_weight(1, goalDate, 90)],
+        profileWeightKg: 96.7,
+        now: today,
+      );
+      expect(singleOnGoal.baselineUnavailable, isFalse);
+      expect(singleOnGoal.insufficientMeasurementHistory, isTrue);
+      expect(singleOnGoal.startingKg, 90);
+      expect(singleOnGoal.amountAchievedKg, isNull);
+      expect(singleOnGoal.progressFraction, isNull);
+      expect(singleOnGoal.targetReached, isFalse);
+
+      // Single post-goal record with NO profile weight or snapshot -> baselineUnavailable.
+      final singlePostGoalNoBaseline = WeightGoalTrackingAnalytics.calculate(
+        goal: _goal(80, goalDate),
+        records: [_weight(1, today, 90)],
+        now: today,
+      );
+      expect(singlePostGoalNoBaseline.baselineUnavailable, isTrue);
+      expect(singlePostGoalNoBaseline.startingKg, isNull);
+      expect(singlePostGoalNoBaseline.amountAchievedKg, isNull);
+      expect(singlePostGoalNoBaseline.progressFraction, isNull);
+      expect(singlePostGoalNoBaseline.targetReached, isFalse);
+
+      // Snapshot or profile weight with ZERO logged measurements -> waiting for record.
+      final profileNoRecords = WeightGoalTrackingAnalytics.calculate(
+        goal: _goal(80, goalDate),
+        records: const [],
+        profileWeightKg: 96.7,
+        now: today,
+      );
+      expect(profileNoRecords.baselineUnavailable, isFalse);
+      expect(profileNoRecords.insufficientMeasurementHistory, isTrue);
+      expect(profileNoRecords.startingKg, 96.7);
+      expect(profileNoRecords.latestKg, isNull);
+      expect(profileNoRecords.progressFraction, isNull);
+
+      // Zero measurements and no baseline at all -> baselineUnavailable.
+      final emptyNoBaseline = WeightGoalTrackingAnalytics.calculate(
+        goal: _goal(80, goalDate),
+        records: const [],
+        now: today,
+      );
+      expect(emptyNoBaseline.baselineUnavailable, isTrue);
+      expect(emptyNoBaseline.startingKg, isNull);
+      expect(emptyNoBaseline.progressFraction, isNull);
+    });
+
+    test('evaluates equal start/latest, loss/gain target reached, and exceeded completion', () {
+      // Verified equal: profile/snapshot start == latest recorded measurement.
+      final equalVerified = WeightGoalTrackingAnalytics.calculate(
+        goal: _goal(80, goalDate),
+        records: [_weight(1, today, 96.7)],
+        profileWeightKg: 96.7,
+        now: today,
+      );
+      expect(equalVerified.insufficientMeasurementHistory, isFalse);
+      expect(equalVerified.amountAchievedKg, 0);
+      expect(equalVerified.remainingKg, closeTo(16.7, 1e-9));
+      expect(equalVerified.progressFraction, 0);
+      expect(equalVerified.targetReached, isFalse);
+
+      final lossReached = WeightGoalTrackingAnalytics.calculate(
+        goal: _goal(70, goalDate),
+        records: [_weight(1, goalDate, 80), _weight(2, today, 69)],
+        now: today,
+      );
+      expect(lossReached.direction, WeightGoalDirection.loss);
+      expect(lossReached.targetReached, isTrue);
+      expect(lossReached.remainingKg, 0);
+      expect(lossReached.progressFraction, 1.0);
+
+      final gainToward = WeightGoalTrackingAnalytics.calculate(
+        goal: _goal(80, goalDate),
+        records: [_weight(1, today, 75)],
+        profileWeightKg: 70,
+        now: today,
+      );
+      expect(gainToward.direction, WeightGoalDirection.gain);
+      expect(gainToward.amountAchievedKg, 5);
+      expect(gainToward.remainingKg, 5);
+      expect(gainToward.progressFraction, 0.5);
+      expect(gainToward.targetReached, isFalse);
     });
   });
 }
