@@ -35,4 +35,27 @@ Startup awaits JSON asset loading and validation before `Supabase.initialize`, r
 
 Account deletion requires migration 014 and deployment of the trusted `delete-account` Edge Function; never put a service-role key in the Flutter client.
 
+## Web authentication hosting and `/auth/callback`
+
+No Web hosting provider is configured in this repository yet (no `firebase.json`, `vercel.json`, `netlify.toml`, `wrangler.toml`, `_redirects`, or GitHub Pages workflow is present). Provider-specific rewrite rules are therefore **blocked** until a hosting provider and production HTTPS domain (`<WEB_ORIGIN>`) are selected.
+
+### Production deployment requirements (pending owner inputs)
+
+- Supply the real HTTPS origin `<WEB_ORIGIN>` (never use `localhost` in production).
+- Set `SITE_URL` to `https://<WEB_ORIGIN>` and `WEB_AUTH_CALLBACK_URL` to `https://<WEB_ORIGIN>/auth/callback` in the build/deployment configuration (do not commit secrets to Git).
+- Configure the selected hosting provider with an SPA **rewrite** (not an HTTP redirect, so origin, path, query parameters, and fragments remain intact) serving `/index.html` for `/auth/callback` and direct refreshes.
+- Do not let the rewrite swallow static assets (`/assets/*`, `/icons/*`, `/canvaskit/*`, `/main.dart.js`, `/flutter_bootstrap.js`, `/manifest.json`), API/function routes, or future `/.well-known/*` verification files.
+- Add the exact `https://<WEB_ORIGIN>/auth/callback` URL to the Supabase Dashboard Auth Redirect URL allowlist (and align the Site URL during Prompt 06).
+- Recommended HTTP response headers for `/auth/callback`: `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` (or CSP `frame-ancestors 'none'`), and `Cache-Control: no-store`.
+
+### Static cross-device fallback page
+
+`web/auth-callback-fallback.html` is a self-contained, zero-script static fallback page for browsers where Flutter cannot load (also linked from `<noscript>` in `web/index.html`). It contains no Supabase credentials, never inspects or exchanges auth parameters, never claims verification succeeded, and links back to `/`. It is intentionally **not** placed at `web/auth/callback/index.html` so static file resolution never shadows live Flutter Web PKCE callback processing on `/auth/callback`.
+
+### Local development and cross-device PKCE limitations
+
+- Keep `LOCAL_WEB_CALLBACK_URL` explicitly configured and start Chrome with the matching `--web-port=<LOCAL_WEB_PORT>`. Opening a callback targeting a different loopback port triggers Prompt 04's recoverable port-mismatch notice without attempting code exchange.
+- Same-device email verification can complete when the original browser/device still holds the PKCE verifier. Opening a verification link on another device may not complete the original PKCE exchange; users may need to return to the original device or try signing in directly.
+- Cross-device password recovery is **not supported** under the current PKCE-only build (`AUTH_CALLBACK_MODE=pkce`). A `token_hash` recovery flow has not been implemented and requires a separate architecture approval.
+
 Run `flutter pub get`, `flutter analyze`, and `flutter test` from the repository root. The source-only staging inventory and ordered runbook are in [Phase 15 Prompt 05](docs/reports/phase-15-prompt-05.md); they have not been executed against a project. See [AGENTS.md](AGENTS.md), [PROJECT_SPEC.md](PROJECT_SPEC.md), [ARCHITECTURE.md](ARCHITECTURE.md), and [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for project guidance and current scope.
