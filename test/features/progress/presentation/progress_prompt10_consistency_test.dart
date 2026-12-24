@@ -1,4 +1,5 @@
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
@@ -67,19 +68,21 @@ void main() {
 
         for (final theme in [AppTheme.light, AppTheme.dark]) {
           await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              home: Scaffold(
-                body: SingleChildScrollView(
-                  child: WeeklyProgressSection(
-                    analytics: analytics,
-                    selectedDate: DateTime(2026, 12, 9),
-                    currentWeekStart: DateTime(2026, 12, 7),
-                    loading: false,
-                    error: null,
-                    onPrevious: () {},
-                    onNext: () {},
-                    onRetry: () {},
+            _reducedMotionApp(
+              MaterialApp(
+                theme: theme,
+                home: Scaffold(
+                  body: SingleChildScrollView(
+                    child: WeeklyProgressSection(
+                      analytics: analytics,
+                      selectedDate: DateTime(2026, 12, 9),
+                      currentWeekStart: DateTime(2026, 12, 7),
+                      loading: false,
+                      error: null,
+                      onPrevious: () {},
+                      onNext: () {},
+                      onRetry: () {},
+                    ),
                   ),
                 ),
               ),
@@ -115,18 +118,20 @@ void main() {
 
         // Loading and error states expose liveRegion semantics and 48px Retry target.
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: Scaffold(
-              body: WeeklyProgressSection(
-                analytics: null,
-                selectedDate: DateTime(2026, 12, 9),
-                currentWeekStart: DateTime(2026, 12, 7),
-                loading: true,
-                error: null,
-                onPrevious: () {},
-                onNext: () {},
-                onRetry: () {},
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: WeeklyProgressSection(
+                  analytics: null,
+                  selectedDate: DateTime(2026, 12, 9),
+                  currentWeekStart: DateTime(2026, 12, 7),
+                  loading: true,
+                  error: null,
+                  onPrevious: () {},
+                  onNext: () {},
+                  onRetry: () {},
+                ),
               ),
             ),
           ),
@@ -146,18 +151,20 @@ void main() {
 
         var retries = 0;
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.dark,
-            home: Scaffold(
-              body: WeeklyProgressSection(
-                analytics: null,
-                selectedDate: DateTime(2026, 12, 9),
-                currentWeekStart: DateTime(2026, 12, 7),
-                loading: false,
-                error: 'Weekly overview unavailable',
-                onPrevious: () {},
-                onNext: () {},
-                onRetry: () => retries++,
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.dark,
+              home: Scaffold(
+                body: WeeklyProgressSection(
+                  analytics: null,
+                  selectedDate: DateTime(2026, 12, 9),
+                  currentWeekStart: DateTime(2026, 12, 7),
+                  loading: false,
+                  error: 'Weekly overview unavailable',
+                  onPrevious: () {},
+                  onNext: () {},
+                  onRetry: () => retries++,
+                ),
               ),
             ),
           ),
@@ -220,18 +227,20 @@ void main() {
       ]) {
         tester.view.physicalSize = Size(width, 900);
         await tester.pumpWidget(
-          MaterialApp(
-            theme: theme,
-            home: Builder(
-              builder: (context) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: TextScaler.linear(scale)),
-                child: Scaffold(
-                  body: ProgressPage(
-                    key: ValueKey((theme.brightness, width, scale)),
-                    repository: analyticsRepo,
-                    exercises: exercises,
-                    cardioRepository: cardioRepo,
+          _reducedMotionApp(
+            MaterialApp(
+              theme: theme,
+              home: Builder(
+                builder: (context) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: TextScaler.linear(scale)),
+                  child: Scaffold(
+                    body: ProgressPage(
+                      key: ValueKey((theme.brightness, width, scale)),
+                      repository: analyticsRepo,
+                      exercises: exercises,
+                      cardioRepository: cardioRepo,
+                    ),
                   ),
                 ),
               ),
@@ -318,70 +327,72 @@ void main() {
       final date = DateTime.utc(today.year, today.month, today.day);
       for (final theme in [AppTheme.light, AppTheme.dark]) {
         await tester.pumpWidget(
-          MaterialApp(
-            theme: theme,
-            themeAnimationDuration: Duration.zero,
-            home: Scaffold(
-              body: SingleChildScrollView(
-                child: ProgressGoalCompletionSection(
-                  range: ProgressAnalyticsRange.thirtyDays,
-                  nutrition: DailyGoalSourceSnapshot(
-                    title: 'Nutrition goals',
-                    manageLabel: 'Manage nutrition goals',
-                    loading: false,
-                    unavailable: false,
-                    targetUnavailable: false,
-                    partial: false,
-                    targets: const {
-                      DailyProgressGoalMetric.calories: 2000,
-                      DailyProgressGoalMetric.protein: null,
-                      DailyProgressGoalMetric.carbohydrates: null,
-                      DailyProgressGoalMetric.fat: null,
-                    },
-                    days: {
-                      DailyProgressGoalMetric.calories: [
-                        DailyGoalObservation(date: date, actual: 2600),
-                      ],
-                    },
-                    onRetry: () {},
-                    onManage: () {},
-                  ),
-                  hydration: DailyGoalSourceSnapshot(
-                    title: 'Hydration goal',
-                    manageLabel: 'Manage hydration goal',
-                    loading: false,
-                    unavailable: true,
-                    targetUnavailable: false,
-                    partial: false,
-                    targets: const {},
-                    days: const {},
-                    onRetry: () {},
-                    onManage: () {},
-                  ),
-                  steps: DailyGoalSourceSnapshot(
-                    title: 'Daily steps goal',
-                    manageLabel: 'Manage step goal',
-                    loading: true,
-                    unavailable: false,
-                    targetUnavailable: false,
-                    partial: false,
-                    targets: const {},
-                    days: const {},
-                    onRetry: () {},
-                    onManage: () {},
-                  ),
-                  weight: WeightGoalSourceSnapshot(
-                    loading: false,
-                    historyUnavailable: false,
-                    goalUnavailable: false,
-                    goalConfigured: false,
-                    latestRecordedKg: null,
-                    analytics: WeightGoalTrackingAnalytics.calculate(
-                      goal: null,
-                      records: const [],
+          _reducedMotionApp(
+            MaterialApp(
+              theme: theme,
+              themeAnimationDuration: Duration.zero,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: ProgressGoalCompletionSection(
+                    range: ProgressAnalyticsRange.thirtyDays,
+                    nutrition: DailyGoalSourceSnapshot(
+                      title: 'Nutrition goals',
+                      manageLabel: 'Manage nutrition goals',
+                      loading: false,
+                      unavailable: false,
+                      targetUnavailable: false,
+                      partial: false,
+                      targets: const {
+                        DailyProgressGoalMetric.calories: 2000,
+                        DailyProgressGoalMetric.protein: null,
+                        DailyProgressGoalMetric.carbohydrates: null,
+                        DailyProgressGoalMetric.fat: null,
+                      },
+                      days: {
+                        DailyProgressGoalMetric.calories: [
+                          DailyGoalObservation(date: date, actual: 2600),
+                        ],
+                      },
+                      onRetry: () {},
+                      onManage: () {},
                     ),
-                    onRetry: () {},
-                    onManage: () {},
+                    hydration: DailyGoalSourceSnapshot(
+                      title: 'Hydration goal',
+                      manageLabel: 'Manage hydration goal',
+                      loading: false,
+                      unavailable: true,
+                      targetUnavailable: false,
+                      partial: false,
+                      targets: const {},
+                      days: const {},
+                      onRetry: () {},
+                      onManage: () {},
+                    ),
+                    steps: DailyGoalSourceSnapshot(
+                      title: 'Daily steps goal',
+                      manageLabel: 'Manage step goal',
+                      loading: true,
+                      unavailable: false,
+                      targetUnavailable: false,
+                      partial: false,
+                      targets: const {},
+                      days: const {},
+                      onRetry: () {},
+                      onManage: () {},
+                    ),
+                    weight: WeightGoalSourceSnapshot(
+                      loading: false,
+                      historyUnavailable: false,
+                      goalUnavailable: false,
+                      goalConfigured: false,
+                      latestRecordedKg: null,
+                      analytics: WeightGoalTrackingAnalytics.calculate(
+                        goal: null,
+                        records: const [],
+                      ),
+                      onRetry: () {},
+                      onManage: () {},
+                    ),
                   ),
                 ),
               ),
@@ -435,14 +446,16 @@ void main() {
       try {
         for (final theme in [AppTheme.light, AppTheme.dark]) {
           await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              home: Scaffold(
-                body: SingleChildScrollView(
-                  child: ProgressActivityHistorySection(
-                    repository: _FailingHistoryRepository(),
-                    range: ProgressAnalyticsRange.thirtyDays,
-                    onOpenActivity: (_) {},
+            _reducedMotionApp(
+              MaterialApp(
+                theme: theme,
+                home: Scaffold(
+                  body: SingleChildScrollView(
+                    child: ProgressActivityHistorySection(
+                      repository: _FailingHistoryRepository(),
+                      range: ProgressAnalyticsRange.thirtyDays,
+                      onOpenActivity: (_) {},
+                    ),
                   ),
                 ),
               ),
@@ -551,3 +564,8 @@ class _FailingHistoryRepository implements ProgressActivityHistoryRepository {
     throw StateError('unavailable');
   }
 }
+
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
+);

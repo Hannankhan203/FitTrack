@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
 import 'package:fittrack/features/progress/domain/activity_history.dart';
@@ -597,21 +598,24 @@ Widget _app(
   ValueChanged<ProgressActivity>? onOpen,
   bool dark = false,
   TextScaler? textScaler,
-}) => MaterialApp(
-  theme: AppTheme.light,
-  darkTheme: AppTheme.dark,
-  themeMode: dark ? ThemeMode.dark : ThemeMode.light,
-  builder: (context, child) => MediaQuery(
-    data: MediaQuery.of(context)
-        .copyWith(textScaler: textScaler ?? MediaQuery.textScalerOf(context)),
-    child: child!,
-  ),
-  home: Scaffold(
-    body: SingleChildScrollView(
-      child: ProgressActivityHistorySection(
-        repository: repository,
-        range: range,
-        onOpenActivity: onOpen ?? (_) {},
+}) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: MaterialApp(
+    theme: AppTheme.light,
+    darkTheme: AppTheme.dark,
+    themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: textScaler ?? MediaQuery.textScalerOf(context)),
+      child: child!,
+    ),
+    home: Scaffold(
+      body: SingleChildScrollView(
+        child: ProgressActivityHistorySection(
+          repository: repository,
+          range: range,
+          onOpenActivity: onOpen ?? (_) {},
+        ),
       ),
     ),
   ),

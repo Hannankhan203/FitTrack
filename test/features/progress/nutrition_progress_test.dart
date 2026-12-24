@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';
 import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
 import 'package:fittrack/features/nutrition/domain/meal_repository.dart';
@@ -311,22 +312,26 @@ void main() {
       for (final size in const [Size(320, 800), Size(720, 800)]) {
         await tester.binding.setSurfaceSize(size);
         await tester.pumpWidget(
-          MaterialApp(
-            theme: ThemeData(
-              colorSchemeSeed: Colors.teal,
-              brightness: size.width > 500 ? Brightness.dark : Brightness.light,
-              useMaterial3: true,
-            ),
-            home: Scaffold(
-              body: SingleChildScrollView(
-                child: NutritionProgressSection(
-                  loading: false,
-                  rangeLabel: '7 days',
-                  error: null,
-                  analytics: analytics,
-                  partial: false,
-                  goalsUnavailable: false,
-                  onRetry: () {},
+          _reducedMotionApp(
+            MaterialApp(
+              theme: ThemeData(
+                colorSchemeSeed: Colors.teal,
+                brightness: size.width > 500
+                    ? Brightness.dark
+                    : Brightness.light,
+                useMaterial3: true,
+              ),
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: NutritionProgressSection(
+                    loading: false,
+                    rangeLabel: '7 days',
+                    error: null,
+                    analytics: analytics,
+                    partial: false,
+                    goalsUnavailable: false,
+                    onRetry: () {},
+                  ),
                 ),
               ),
             ),
@@ -392,21 +397,32 @@ Finder _progressScrollable() => find
     )
     .first;
 
-Widget _app(_Meals meals, _Goals goals, {double textScale = 1}) => MaterialApp(
-  theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
-  darkTheme: ThemeData(
-    colorSchemeSeed: Colors.teal,
-    brightness: Brightness.dark,
-    useMaterial3: true,
-  ),
-  home: Scaffold(
-    body: ProgressPage(mealRepository: meals, nutritionGoalsRepository: goals),
-  ),
-  builder: (context, child) => MediaQuery(
-    data: MediaQuery.of(context)
-        .copyWith(textScaler: TextScaler.linear(textScale)),
-    child: child!,
-  ),
+Widget _app(_Meals meals, _Goals goals, {double textScale = 1}) =>
+    _reducedMotionApp(
+      MaterialApp(
+        theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
+        darkTheme: ThemeData(
+          colorSchemeSeed: Colors.teal,
+          brightness: Brightness.dark,
+          useMaterial3: true,
+        ),
+        home: Scaffold(
+          body: ProgressPage(
+            mealRepository: meals,
+            nutritionGoalsRepository: goals,
+          ),
+        ),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+      ),
+    );
+
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
 );
 
 final DateTime _today = _calendar(DateTime.now());

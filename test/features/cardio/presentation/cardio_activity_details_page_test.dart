@@ -1,3 +1,4 @@
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity_repository.dart';
@@ -78,9 +79,11 @@ void main() {
     final activity = _activity(title: 'Earlier walk');
     final repository = FakeCardioActivityRepository(initial: [activity]);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        home: CardioSectionPage(repository: repository),
+      _reducedMotionApp(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: CardioSectionPage(repository: repository),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -132,9 +135,11 @@ void main() {
     final activity = _activity(title: 'Delete from history');
     final repository = FakeCardioActivityRepository(initial: [activity]);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        home: CardioSectionPage(repository: repository),
+      _reducedMotionApp(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: CardioSectionPage(repository: repository),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -180,13 +185,15 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final activity = _activity(notes: 'Long route details ' * 20);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        darkTheme: AppTheme.dark,
-        themeMode: ThemeMode.dark,
-        home: CardioActivityDetailsPage(
-          repository: FakeCardioActivityRepository(initial: [activity]),
-          activityId: activity.id,
+      _reducedMotionApp(
+        MaterialApp(
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
+          themeMode: ThemeMode.dark,
+          home: CardioActivityDetailsPage(
+            repository: FakeCardioActivityRepository(initial: [activity]),
+            activityId: activity.id,
+          ),
         ),
       ),
     );
@@ -242,23 +249,25 @@ void main() {
     final repository = _ThrowingCardioDetailsRepository(initial: [activity]);
     CardioActivityDetailsResult? poppedResult;
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        home: Scaffold(
-          body: Builder(
-            builder: (context) => TextButton(
-              onPressed: () async {
-                poppedResult = await Navigator.of(context)
-                    .push<CardioActivityDetailsResult>(
-                      MaterialPageRoute<CardioActivityDetailsResult>(
-                        builder: (_) => CardioActivityDetailsPage(
-                          repository: repository,
-                          activityId: activity.id,
+      _reducedMotionApp(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  poppedResult = await Navigator.of(context)
+                      .push<CardioActivityDetailsResult>(
+                        MaterialPageRoute<CardioActivityDetailsResult>(
+                          builder: (_) => CardioActivityDetailsPage(
+                            repository: repository,
+                            activityId: activity.id,
+                          ),
                         ),
-                      ),
-                    );
-              },
-              child: const Text('Open details'),
+                      );
+                },
+                child: const Text('Open details'),
+              ),
             ),
           ),
         ),
@@ -324,27 +333,34 @@ class _ThrowingCardioDetailsRepository extends FakeCardioActivityRepository {
   }
 }
 
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
+);
+
 Future<void> _openDetails(
   WidgetTester tester,
   FakeCardioActivityRepository repository,
   String id,
 ) async {
   await tester.pumpWidget(
-    MaterialApp(
-      theme: AppTheme.light,
-      home: Scaffold(
-        appBar: AppBar(title: const Text('History parent')),
-        body: Builder(
-          builder: (context) => TextButton(
-            onPressed: () => Navigator.of(context).push<void>(
-              MaterialPageRoute<void>(
-                builder: (_) => CardioActivityDetailsPage(
-                  repository: repository,
-                  activityId: id,
+    _reducedMotionApp(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          appBar: AppBar(title: const Text('History parent')),
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => CardioActivityDetailsPage(
+                    repository: repository,
+                    activityId: id,
+                  ),
                 ),
               ),
+              child: const Text('Open details'),
             ),
-            child: const Text('Open details'),
           ),
         ),
       ),

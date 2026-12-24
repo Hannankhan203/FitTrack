@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity_repository.dart';
@@ -13,7 +14,9 @@ void main() {
   testWidgets('shows unavailable and empty history with a create action', (
     tester,
   ) async {
-    await tester.pumpWidget(const MaterialApp(home: CardioSectionPage()));
+    await tester.pumpWidget(
+      _reducedMotionApp(const MaterialApp(home: CardioSectionPage())),
+    );
     expect(find.text('Cardio history is unavailable'), findsOneWidget);
 
     final repository = FakeCardioActivityRepository();
@@ -28,7 +31,9 @@ void main() {
     final repository = FakeCardioActivityRepository()
       ..listGate = Completer<void>();
     await tester.pumpWidget(
-      MaterialApp(home: CardioSectionPage(repository: repository)),
+      _reducedMotionApp(
+        MaterialApp(home: CardioSectionPage(repository: repository)),
+      ),
     );
     await tester.pump();
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -243,12 +248,14 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        darkTheme: AppTheme.dark,
-        themeMode: ThemeMode.dark,
-        home: CardioSectionPage(
-          repository: FakeCardioActivityRepository(initial: [_activity(0)]),
+      _reducedMotionApp(
+        MaterialApp(
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
+          themeMode: ThemeMode.dark,
+          home: CardioSectionPage(
+            repository: FakeCardioActivityRepository(initial: [_activity(0)]),
+          ),
         ),
       ),
     );
@@ -262,17 +269,24 @@ void main() {
   });
 }
 
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
+);
+
 Future<void> _open(
   WidgetTester tester,
   FakeCardioActivityRepository repository,
 ) async {
   await tester.pumpWidget(
-    MaterialApp(
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
-      home: CardioSectionPage(
-        key: ValueKey(repository),
-        repository: repository,
+    _reducedMotionApp(
+      MaterialApp(
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        home: CardioSectionPage(
+          key: ValueKey(repository),
+          repository: repository,
+        ),
       ),
     ),
   );

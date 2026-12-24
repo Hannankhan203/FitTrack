@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/progress/presentation/progress_page.dart';
 import 'package:fittrack/features/steps/domain/daily_step_record.dart';
@@ -40,11 +41,13 @@ Future<void> _pumpProgress(
   int refreshVersion = 0,
 }) async {
   await tester.pumpWidget(
-    MaterialApp(
-      home: Scaffold(
-        body: ProgressPage(
-          stepsRepository: repository,
-          refreshVersion: refreshVersion,
+    _reducedMotionApp(
+      MaterialApp(
+        home: Scaffold(
+          body: ProgressPage(
+            stepsRepository: repository,
+            refreshVersion: refreshVersion,
+          ),
         ),
       ),
     ),
@@ -59,10 +62,12 @@ void main() {
     final repository = FakeDailyStepsRepository();
     final selected = _today().subtract(const Duration(days: 42));
     await tester.pumpWidget(
-      MaterialApp(
-        home: DailyStepsHistoryPage(
-          repository: repository,
-          initialDate: selected,
+      _reducedMotionApp(
+        MaterialApp(
+          home: DailyStepsHistoryPage(
+            repository: repository,
+            initialDate: selected,
+          ),
         ),
       ),
     );
@@ -93,7 +98,13 @@ void main() {
           _record(_today().subtract(const Duration(days: 8)), 8000, 2);
     await _pumpProgress(tester, repository);
 
-    await tester.tap(find.byKey(const Key('analytics_range_sevenDays')));
+    final sevenDaysChip = find.byKey(const Key('analytics_range_sevenDays'));
+    await Scrollable.ensureVisible(
+      tester.element(sevenDaysChip),
+      alignment: 0.5,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(sevenDaysChip);
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.byKey(const Key('progress_daily_steps_section')),
@@ -146,17 +157,19 @@ void main() {
           ..records[formatStepsDate(_today())] = _record(_today(), 0, 0)
           ..records[formatStepsDate(olderDate)] = _record(olderDate, 1200, 1);
         await tester.pumpWidget(
-          MaterialApp(
-            theme: ThemeData(
-              colorSchemeSeed: Colors.blue,
-              brightness: Brightness.dark,
-              useMaterial3: true,
-            ),
-            home: Scaffold(body: ProgressPage(stepsRepository: repository)),
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: const TextScaler.linear(1.5)),
-              child: child!,
+          _reducedMotionApp(
+            MaterialApp(
+              theme: ThemeData(
+                colorSchemeSeed: Colors.blue,
+                brightness: Brightness.dark,
+                useMaterial3: true,
+              ),
+              home: Scaffold(body: ProgressPage(stepsRepository: repository)),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(1.5)),
+                child: child!,
+              ),
             ),
           ),
         );
@@ -223,7 +236,13 @@ void main() {
       );
     }
     await _pumpProgress(tester, repository);
-    await tester.tap(find.byKey(const Key('analytics_range_allHistory')));
+    final allHistoryChip = find.byKey(const Key('analytics_range_allHistory'));
+    await Scrollable.ensureVisible(
+      tester.element(allHistoryChip),
+      alignment: 0.5,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(allHistoryChip);
     await tester.pumpAndSettle();
 
     expect(repository.requestedRanges.last.$1, earliestStepsCalendarDate);
@@ -255,7 +274,13 @@ void main() {
     });
     repository.listPageOverride = (_, _) => page;
     await _pumpProgress(tester, repository);
-    await tester.tap(find.byKey(const Key('analytics_range_allHistory')));
+    final allHistoryChip = find.byKey(const Key('analytics_range_allHistory'));
+    await Scrollable.ensureVisible(
+      tester.element(allHistoryChip),
+      alignment: 0.5,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(allHistoryChip);
     await tester.pumpAndSettle();
 
     expect(repository.listCalls, 4);
@@ -327,16 +352,18 @@ void main() {
         (AppTheme.dark, 2.0),
       ]) {
         await tester.pumpWidget(
-          MaterialApp(
-            theme: theme,
-            home: Builder(
-              builder: (context) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: TextScaler.linear(scale)),
-                child: Scaffold(
-                  body: ProgressPage(
-                    key: ValueKey((theme.brightness, scale)),
-                    stepsRepository: repository,
+          _reducedMotionApp(
+            MaterialApp(
+              theme: theme,
+              home: Builder(
+                builder: (context) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: TextScaler.linear(scale)),
+                  child: Scaffold(
+                    body: ProgressPage(
+                      key: ValueKey((theme.brightness, scale)),
+                      stepsRepository: repository,
+                    ),
                   ),
                 ),
               ),
@@ -421,9 +448,11 @@ void main() {
           ..listFailure = DailyStepsFailureKind.unavailable;
 
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: Scaffold(body: ProgressPage(stepsRepository: repository)),
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(body: ProgressPage(stepsRepository: repository)),
+            ),
           ),
         );
         await tester.pump();
@@ -465,3 +494,8 @@ Finder _progressScrollable() => find
       matching: find.byType(Scrollable),
     )
     .first;
+
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
+);

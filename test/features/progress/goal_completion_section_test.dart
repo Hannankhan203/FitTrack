@@ -1,4 +1,5 @@
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/progress/domain/goal_completion_analytics.dart';
@@ -1197,57 +1198,60 @@ Widget _app({
   WeightGoalSourceSnapshot? weight,
   bool dark = false,
   double textScale = 1.0,
-}) => MaterialApp(
-  theme: AppTheme.light,
-  darkTheme: AppTheme.dark,
-  themeMode: dark ? ThemeMode.dark : ThemeMode.light,
-  builder: (context, child) => MediaQuery(
-    data: MediaQuery.of(context)
-        .copyWith(textScaler: TextScaler.linear(textScale)),
-    child: child ?? const SizedBox.shrink(),
-  ),
-  home: Scaffold(
-    body: SingleChildScrollView(
-      child: ProgressGoalCompletionSection(
-        range: ProgressAnalyticsRange.thirtyDays,
-        nutrition:
-            nutrition ??
-            _source(
-              title: 'Nutrition goals',
-              targets: const {
-                DailyProgressGoalMetric.calories: null,
-                DailyProgressGoalMetric.protein: null,
-                DailyProgressGoalMetric.carbohydrates: null,
-                DailyProgressGoalMetric.fat: null,
-              },
-            ),
-        hydration:
-            hydration ??
-            _source(
-              title: 'Hydration goal',
-              targets: const {DailyProgressGoalMetric.hydration: null},
-            ),
-        steps:
-            steps ??
-            _source(
-              title: 'Daily steps goal',
-              targets: const {DailyProgressGoalMetric.steps: null},
-            ),
-        weight:
-            weight ??
-            WeightGoalSourceSnapshot(
-              loading: false,
-              historyUnavailable: false,
-              goalUnavailable: false,
-              goalConfigured: false,
-              latestRecordedKg: null,
-              analytics: WeightGoalTrackingAnalytics.calculate(
-                goal: null,
-                records: const [],
+}) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: MaterialApp(
+    theme: AppTheme.light,
+    darkTheme: AppTheme.dark,
+    themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(textScale)),
+      child: child ?? const SizedBox.shrink(),
+    ),
+    home: Scaffold(
+      body: SingleChildScrollView(
+        child: ProgressGoalCompletionSection(
+          range: ProgressAnalyticsRange.thirtyDays,
+          nutrition:
+              nutrition ??
+              _source(
+                title: 'Nutrition goals',
+                targets: const {
+                  DailyProgressGoalMetric.calories: null,
+                  DailyProgressGoalMetric.protein: null,
+                  DailyProgressGoalMetric.carbohydrates: null,
+                  DailyProgressGoalMetric.fat: null,
+                },
               ),
-              onRetry: () {},
-              onManage: () {},
-            ),
+          hydration:
+              hydration ??
+              _source(
+                title: 'Hydration goal',
+                targets: const {DailyProgressGoalMetric.hydration: null},
+              ),
+          steps:
+              steps ??
+              _source(
+                title: 'Daily steps goal',
+                targets: const {DailyProgressGoalMetric.steps: null},
+              ),
+          weight:
+              weight ??
+              WeightGoalSourceSnapshot(
+                loading: false,
+                historyUnavailable: false,
+                goalUnavailable: false,
+                goalConfigured: false,
+                latestRecordedKg: null,
+                analytics: WeightGoalTrackingAnalytics.calculate(
+                  goal: null,
+                  records: const [],
+                ),
+                onRetry: () {},
+                onManage: () {},
+              ),
+        ),
       ),
     ),
   ),

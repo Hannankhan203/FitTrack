@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/features/home/domain/home_dashboard.dart';
 import 'package:fittrack/features/progress/domain/weekly_progress_analytics.dart';
 import 'package:fittrack/features/progress/presentation/weekly_progress_section.dart';
@@ -146,26 +147,28 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(360, 760));
     for (final brightness in [Brightness.light, Brightness.dark]) {
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(
-            colorSchemeSeed: Colors.teal,
-            brightness: brightness,
-          ),
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: WeeklyProgressSection(
-                analytics: WeeklyProgressAnalytics(
-                  current: summary,
-                  previous: null,
-                  comparisonDayCount: 7,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: ThemeData(
+              colorSchemeSeed: Colors.teal,
+              brightness: brightness,
+            ),
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: WeeklyProgressSection(
+                  analytics: WeeklyProgressAnalytics(
+                    current: summary,
+                    previous: null,
+                    comparisonDayCount: 7,
+                  ),
+                  selectedDate: DateTime(2025, 1, 8),
+                  currentWeekStart: DateTime(2025, 1, 6),
+                  loading: false,
+                  error: null,
+                  onPrevious: () => previousCount++,
+                  onNext: () => nextCount++,
+                  onRetry: () {},
                 ),
-                selectedDate: DateTime(2025, 1, 8),
-                currentWeekStart: DateTime(2025, 1, 6),
-                loading: false,
-                error: null,
-                onPrevious: () => previousCount++,
-                onNext: () => nextCount++,
-                onRetry: () {},
               ),
             ),
           ),
@@ -205,22 +208,24 @@ void main() {
         through: start.subtract(const Duration(days: 1)),
       );
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: WeeklyProgressSection(
-                analytics: WeeklyProgressAnalytics(
-                  current: current,
-                  previous: previous,
-                  comparisonDayCount: 7,
+        _reducedMotionApp(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: WeeklyProgressSection(
+                  analytics: WeeklyProgressAnalytics(
+                    current: current,
+                    previous: previous,
+                    comparisonDayCount: 7,
+                  ),
+                  selectedDate: DateTime(2025, 1, 8),
+                  currentWeekStart: start,
+                  loading: false,
+                  error: null,
+                  onPrevious: () {},
+                  onNext: () {},
+                  onRetry: () {},
                 ),
-                selectedDate: DateTime(2025, 1, 8),
-                currentWeekStart: start,
-                loading: false,
-                error: null,
-                onPrevious: () {},
-                onNext: () {},
-                onRetry: () {},
               ),
             ),
           ),
@@ -296,26 +301,28 @@ void main() {
       for (final brightness in [Brightness.light, Brightness.dark]) {
         for (final scale in [1.5, 2.0]) {
           await tester.pumpWidget(
-            MaterialApp(
-              theme: ThemeData(
-                colorSchemeSeed: Colors.teal,
-                brightness: brightness,
-              ),
-              home: Builder(
-                builder: (context) => MediaQuery(
-                  data: MediaQuery.of(context)
-                      .copyWith(textScaler: TextScaler.linear(scale)),
-                  child: Scaffold(
-                    body: SingleChildScrollView(
-                      child: WeeklyProgressSection(
-                        analytics: analytics,
-                        selectedDate: DateTime(2025, 1, 8),
-                        currentWeekStart: DateTime(2025, 1, 6),
-                        loading: false,
-                        error: null,
-                        onPrevious: () {},
-                        onNext: () {},
-                        onRetry: () {},
+            _reducedMotionApp(
+              MaterialApp(
+                theme: ThemeData(
+                  colorSchemeSeed: Colors.teal,
+                  brightness: brightness,
+                ),
+                home: Builder(
+                  builder: (context) => MediaQuery(
+                    data: MediaQuery.of(context)
+                        .copyWith(textScaler: TextScaler.linear(scale)),
+                    child: Scaffold(
+                      body: SingleChildScrollView(
+                        child: WeeklyProgressSection(
+                          analytics: analytics,
+                          selectedDate: DateTime(2025, 1, 8),
+                          currentWeekStart: DateTime(2025, 1, 6),
+                          loading: false,
+                          error: null,
+                          onPrevious: () {},
+                          onNext: () {},
+                          onRetry: () {},
+                        ),
                       ),
                     ),
                   ),
@@ -1063,21 +1070,28 @@ Widget _host(
   VoidCallback? onPrevious,
   VoidCallback? onNext,
   VoidCallback? onRetry,
-}) => MaterialApp(
-  home: Scaffold(
-    body: SingleChildScrollView(
-      child: WeeklyProgressSection(
-        analytics: analytics,
-        selectedDate: selectedDate ?? DateTime(2025, 1, 8),
-        currentWeekStart: currentWeekStart ?? DateTime(2025, 1, 6),
-        loading: loading,
-        error: error,
-        onPrevious: onPrevious ?? () {},
-        onNext: onNext ?? () {},
-        onRetry: onRetry ?? () {},
+}) => _reducedMotionApp(
+  MaterialApp(
+    home: Scaffold(
+      body: SingleChildScrollView(
+        child: WeeklyProgressSection(
+          analytics: analytics,
+          selectedDate: selectedDate ?? DateTime(2025, 1, 8),
+          currentWeekStart: currentWeekStart ?? DateTime(2025, 1, 6),
+          loading: loading,
+          error: error,
+          onPrevious: onPrevious ?? () {},
+          onNext: onNext ?? () {},
+          onRetry: onRetry ?? () {},
+        ),
       ),
     ),
   ),
+);
+
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
 );
 
 HomeDashboardWeeklySummary _summary(

@@ -746,9 +746,7 @@ void main() {
             child: PersonalDataRepositoryScope(
               repository: personalData,
               child: _reducedMotionApp(
-                MaterialApp(
-                  home: PrivacyInformationPage(onEditProfile: () {}),
-                ),
+                MaterialApp(home: PrivacyInformationPage(onEditProfile: () {})),
               ),
             ),
           ),

@@ -5,6 +5,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/app/fit_track_app.dart';
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
@@ -649,13 +650,15 @@ void main() {
       );
       addTearDown(session.dispose);
       await tester.pumpWidget(
-        FitTrackApp(
-          authRepository: auth,
-          profileRepositories: data.bundle,
-          sessionController: session,
-          appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
-          notificationPreferencesRepository:
-              FakeNotificationPreferencesRepository(),
+        _reducedMotionApp(
+          FitTrackApp(
+            authRepository: auth,
+            profileRepositories: data.bundle,
+            sessionController: session,
+            appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
+            notificationPreferencesRepository:
+                FakeNotificationPreferencesRepository(),
+          )
         ),
       );
       await _pumpSettleSafe(tester);
@@ -721,9 +724,11 @@ void main() {
                 records: records,
                 goals: _TestWeightGoals(),
               ),
-              child: MaterialApp(
-                theme: AppTheme.light,
-                home: const WeightManagementPage(),
+              child: _reducedMotionApp(
+                MaterialApp(
+                  theme: AppTheme.light,
+                  home: const WeightManagementPage(),
+                )
               ),
             ),
           ),
@@ -787,16 +792,18 @@ void main() {
       await controller.start();
       addTearDown(controller.dispose);
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: AuthRepositoryScope(
-            repository: auth,
-            sessionController: controller,
-            child: ProfileRepositoryScope(
-              repositories: bundle,
-              child: const Scaffold(body: ProfilePage()),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: AuthRepositoryScope(
+              repository: auth,
+              sessionController: controller,
+              child: ProfileRepositoryScope(
+                repositories: bundle,
+                child: const Scaffold(body: ProfilePage()),
+              ),
             ),
-          ),
+          )
         ),
       );
       await tester.pump();
@@ -839,16 +846,18 @@ void main() {
     await controller.start();
     addTearDown(controller.dispose);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        home: AuthRepositoryScope(
-          repository: auth,
-          sessionController: controller,
-          child: ProfileRepositoryScope(
-            repositories: bundle,
-            child: const Scaffold(body: ProfilePage()),
+      _reducedMotionApp(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: AuthRepositoryScope(
+            repository: auth,
+            sessionController: controller,
+            child: ProfileRepositoryScope(
+              repositories: bundle,
+              child: const Scaffold(body: ProfilePage()),
+            ),
           ),
-        ),
+        )
       ),
     );
     await tester.pumpAndSettle();
@@ -985,22 +994,24 @@ void main() {
           sessionController: controller,
           child: ProfileRepositoryScope(
             repositories: data.bundle,
-            child: MaterialApp(
-              theme: AppTheme.light,
-              home: Builder(
-                builder: (context) => Scaffold(
-                  body: Center(
-                    child: ElevatedButton(
-                      onPressed: () => Navigator.of(context).push<void>(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const ProfilePage(),
+            child: _reducedMotionApp(
+              MaterialApp(
+                theme: AppTheme.light,
+                home: Builder(
+                  builder: (context) => Scaffold(
+                    body: Center(
+                      child: ElevatedButton(
+                        onPressed: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const ProfilePage(),
+                          ),
                         ),
+                        child: const Text('Go to Profile'),
                       ),
-                      child: const Text('Go to Profile'),
                     ),
                   ),
                 ),
-              ),
+              )
             ),
           ),
         ),
@@ -1209,21 +1220,23 @@ void main() {
         final label = 'w=${c.width}, s=${c.scale}, dark=${c.dark}';
         tester.view.physicalSize = Size(c.width, 900);
         await tester.pumpWidget(
-          MaterialApp(
-            theme: c.dark ? AppTheme.dark : AppTheme.light,
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: TextScaler.linear(c.scale)),
-              child: child!,
-            ),
-            home: AuthRepositoryScope(
-              repository: auth,
-              sessionController: controller,
-              child: ProfileRepositoryScope(
-                repositories: data.bundle,
-                child: Scaffold(body: ProfilePage(key: UniqueKey())),
+          _reducedMotionApp(
+            MaterialApp(
+              theme: c.dark ? AppTheme.dark : AppTheme.light,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(c.scale)),
+                child: child!,
               ),
-            ),
+              home: AuthRepositoryScope(
+                repository: auth,
+                sessionController: controller,
+                child: ProfileRepositoryScope(
+                  repositories: data.bundle,
+                  child: Scaffold(body: ProfilePage(key: UniqueKey())),
+                ),
+              ),
+            )
           ),
         );
         await tester.pumpAndSettle();
@@ -1304,21 +1317,23 @@ void main() {
       // Edit action remains functional at narrow dark 2.0x configuration.
       tester.view.physicalSize = const Size(320, 640);
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: const TextScaler.linear(2.0)),
-            child: child!,
-          ),
-          home: AuthRepositoryScope(
-            repository: auth,
-            sessionController: controller,
-            child: ProfileRepositoryScope(
-              repositories: data.bundle,
-              child: Scaffold(body: ProfilePage(key: UniqueKey())),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.dark,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2.0)),
+              child: child!,
             ),
-          ),
+            home: AuthRepositoryScope(
+              repository: auth,
+              sessionController: controller,
+              child: ProfileRepositoryScope(
+                repositories: data.bundle,
+                child: Scaffold(body: ProfilePage(key: UniqueKey())),
+              ),
+            ),
+          )
         ),
       );
       await tester.pumpAndSettle();
@@ -1490,22 +1505,24 @@ void main() {
       addTearDown(controller.dispose);
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: AuthRepositoryScope(
-            repository: auth,
-            sessionController: controller,
-            child: ProfileRepositoryScope(
-              repositories: data.bundle,
-              child: WeightRepositoryScope(
-                repositories: WeightRepositories(
-                  records: _TestWeightRecords(),
-                  goals: _TestWeightGoals(),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: AuthRepositoryScope(
+              repository: auth,
+              sessionController: controller,
+              child: ProfileRepositoryScope(
+                repositories: data.bundle,
+                child: WeightRepositoryScope(
+                  repositories: WeightRepositories(
+                    records: _TestWeightRecords(),
+                    goals: _TestWeightGoals(),
+                  ),
+                  child: const Scaffold(body: ProfilePage()),
                 ),
-                child: const Scaffold(body: ProfilePage()),
               ),
             ),
-          ),
+          )
         ),
       );
       await tester.pumpAndSettle();
@@ -2427,22 +2444,24 @@ void main() {
       await controller.start();
       addTearDown(controller.dispose);
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: AuthRepositoryScope(
-            repository: auth,
-            sessionController: controller,
-            child: ProfileRepositoryScope(
-              repositories: bundle,
-              child: Scaffold(
-                body: ValueListenableBuilder<int>(
-                  valueListenable: refreshVersion,
-                  builder: (context, version, _) =>
-                      ProfilePage(refreshVersion: version),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: AuthRepositoryScope(
+              repository: auth,
+              sessionController: controller,
+              child: ProfileRepositoryScope(
+                repositories: bundle,
+                child: Scaffold(
+                  body: ValueListenableBuilder<int>(
+                    valueListenable: refreshVersion,
+                    builder: (context, version, _) =>
+                        ProfilePage(refreshVersion: version),
+                  ),
                 ),
               ),
             ),
-          ),
+          )
         ),
       );
       await tester.pumpAndSettle();
@@ -2454,26 +2473,28 @@ void main() {
         pendingLoad: pendingRefresh,
       );
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: AuthRepositoryScope(
-            repository: auth,
-            sessionController: controller,
-            child: ProfileRepositoryScope(
-              repositories: ProfileDataRepositories(
-                profile: refreshingRepo,
-                fitnessProfile: data.fitness,
-                fitnessTargets: data.targets,
-              ),
-              child: Scaffold(
-                body: ValueListenableBuilder<int>(
-                  valueListenable: refreshVersion,
-                  builder: (context, version, _) =>
-                      ProfilePage(refreshVersion: version),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: AuthRepositoryScope(
+              repository: auth,
+              sessionController: controller,
+              child: ProfileRepositoryScope(
+                repositories: ProfileDataRepositories(
+                  profile: refreshingRepo,
+                  fitnessProfile: data.fitness,
+                  fitnessTargets: data.targets,
+                ),
+                child: Scaffold(
+                  body: ValueListenableBuilder<int>(
+                    valueListenable: refreshVersion,
+                    builder: (context, version, _) =>
+                        ProfilePage(refreshVersion: version),
+                  ),
                 ),
               ),
             ),
-          ),
+          )
         ),
       );
       data.profile.existingProfile = existingPersonalProfile(
@@ -2530,7 +2551,7 @@ void main() {
           sessionController: controller,
           child: ProfileRepositoryScope(
             repositories: bundle,
-            child: const MaterialApp(home: Scaffold(body: ProfilePage())),
+            child: _reducedMotionApp(const MaterialApp(home: Scaffold(body: ProfilePage()))),
           ),
         ),
       );
@@ -2561,10 +2582,21 @@ void main() {
       expect(data.profile.loadCalls, 1);
 
       await tester.tap(find.byType(BackButton));
-      await _pumpSettleSafe(tester);
+      await tester.pumpAndSettle();
+      expect(find.byType(FitnessGoalsPage), findsNothing);
       expect(data.profile.loadCalls, 2);
-      expect(find.text('80 kg'), findsOneWidget);
-      expect(find.text('Gain muscle'), findsOneWidget);
+      final fitnessCard = find.ancestor(
+        of: find.text('Fitness details'),
+        matching: find.byType(AppCard),
+      );
+      expect(
+        find.descendant(of: fitnessCard, matching: find.text('80 kg')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: fitnessCard, matching: find.text('Gain muscle')),
+        findsOneWidget,
+      );
 
       await _tapEdit(tester);
       await tester.ensureVisible(find.byKey(const Key('profile_activity')));
@@ -2609,7 +2641,7 @@ void main() {
                 records: _TestWeightRecords(),
                 goals: _TestWeightGoals(),
               ),
-              child: const MaterialApp(home: Scaffold(body: ProfilePage())),
+              child: _reducedMotionApp(const MaterialApp(home: Scaffold(body: ProfilePage()))),
             ),
           ),
         ),
@@ -2766,22 +2798,24 @@ void main() {
           sessionController: controller,
           child: ProfileRepositoryScope(
             repositories: data.bundle,
-            child: MaterialApp(
-              theme: AppTheme.light,
-              home: Builder(
-                builder: (context) => Scaffold(
-                  body: Center(
-                    child: ElevatedButton(
-                      onPressed: () => Navigator.of(context).push<void>(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const ProfilePage(),
+            child: _reducedMotionApp(
+              MaterialApp(
+                theme: AppTheme.light,
+                home: Builder(
+                  builder: (context) => Scaffold(
+                    body: Center(
+                      child: ElevatedButton(
+                        onPressed: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const ProfilePage(),
+                          ),
                         ),
+                        child: const Text('Go to Profile'),
                       ),
-                      child: const Text('Go to Profile'),
                     ),
                   ),
                 ),
-              ),
+              )
             ),
           ),
         ),
@@ -2952,9 +2986,11 @@ void main() {
                 records: records,
                 goals: _TestWeightGoals(),
               ),
-              child: MaterialApp(
-                theme: AppTheme.light,
-                home: const Scaffold(body: ProfilePage()),
+              child: _reducedMotionApp(
+                MaterialApp(
+                  theme: AppTheme.light,
+                  home: const Scaffold(body: ProfilePage()),
+                )
               ),
             ),
           ),
@@ -3064,16 +3100,18 @@ void main() {
                 goals: _TestWeightGoals(),
                 authenticatedUserId: () => fakeProfileUserId,
               ),
-              child: MaterialApp(
-                theme: AppTheme.light,
-                home: WeightManagementPage(
-                  initialPersonalProfile: PersonalProfile(
-                    userId: fakeProfileUserId,
-                    fullName: 'Alex Morgan',
-                    preferredMeasurementUnit: MeasurementSystem.metric,
-                    heightCm: 180,
+              child: _reducedMotionApp(
+                MaterialApp(
+                  theme: AppTheme.light,
+                  home: WeightManagementPage(
+                    initialPersonalProfile: PersonalProfile(
+                      userId: fakeProfileUserId,
+                      fullName: 'Alex Morgan',
+                      preferredMeasurementUnit: MeasurementSystem.metric,
+                      heightCm: 180,
+                    ),
                   ),
-                ),
+                )
               ),
             ),
           ),
@@ -3158,16 +3196,18 @@ void main() {
                 goals: _TestWeightGoals(),
                 authenticatedUserId: () => fakeProfileUserId,
               ),
-              child: MaterialApp(
-                theme: AppTheme.light,
-                home: WeightManagementPage(
-                  initialPersonalProfile: PersonalProfile(
-                    userId: '123e4567-e89b-42d3-a456-426614174999',
-                    fullName: 'Other User',
-                    preferredMeasurementUnit: MeasurementSystem.metric,
-                    heightCm: 150,
+              child: _reducedMotionApp(
+                MaterialApp(
+                  theme: AppTheme.light,
+                  home: WeightManagementPage(
+                    initialPersonalProfile: PersonalProfile(
+                      userId: '123e4567-e89b-42d3-a456-426614174999',
+                      fullName: 'Other User',
+                      preferredMeasurementUnit: MeasurementSystem.metric,
+                      heightCm: 150,
+                    ),
                   ),
-                ),
+                )
               ),
             ),
           ),
@@ -3214,16 +3254,18 @@ void main() {
         );
 
       await tester.pumpWidget(
-        FitTrackApp(
-          authRepository: auth,
-          profileRepositories: data.bundle,
-          weightRepositories: WeightRepositories(
-            records: records,
-            goals: _TestWeightGoals(),
-          ),
-          appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
-          notificationPreferencesRepository:
-              FakeNotificationPreferencesRepository(),
+        _reducedMotionApp(
+          FitTrackApp(
+            authRepository: auth,
+            profileRepositories: data.bundle,
+            weightRepositories: WeightRepositories(
+              records: records,
+              goals: _TestWeightGoals(),
+            ),
+            appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
+            notificationPreferencesRepository:
+                FakeNotificationPreferencesRepository(),
+          )
         ),
       );
       await _pumpSettleSafe(tester);
@@ -3645,13 +3687,15 @@ void main() {
       });
 
       await tester.pumpWidget(
-        FitTrackApp(
-          authRepository: auth,
-          profileRepositories: data.bundle,
-          sessionController: session,
-          appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
-          notificationPreferencesRepository:
-              FakeNotificationPreferencesRepository(),
+        _reducedMotionApp(
+          FitTrackApp(
+            authRepository: auth,
+            profileRepositories: data.bundle,
+            sessionController: session,
+            appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
+            notificationPreferencesRepository:
+                FakeNotificationPreferencesRepository(),
+          )
         ),
       );
       await _pumpSettleSafe(tester);
@@ -3763,29 +3807,31 @@ Future<void> _openProfile(
   addTearDown(controller.dispose);
   final pageKey = UniqueKey();
   await tester.pumpWidget(
-    MaterialApp(
-      theme: theme ?? AppTheme.light,
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context)
-            .copyWith(textScaler: TextScaler.linear(textScale)),
-        child: child!,
-      ),
-      home: AuthRepositoryScope(
-        repository: auth,
-        sessionController: controller,
-        child: ProfileRepositoryScope(
-          repositories: data.bundle,
-          child: Scaffold(
-            body: refreshVersion == null
-                ? ProfilePage(key: pageKey)
-                : ValueListenableBuilder<int>(
-                    valueListenable: refreshVersion,
-                    builder: (context, version, _) =>
-                        ProfilePage(key: pageKey, refreshVersion: version),
-                  ),
+    _reducedMotionApp(
+      MaterialApp(
+        theme: theme ?? AppTheme.light,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+        home: AuthRepositoryScope(
+          repository: auth,
+          sessionController: controller,
+          child: ProfileRepositoryScope(
+            repositories: data.bundle,
+            child: Scaffold(
+              body: refreshVersion == null
+                  ? ProfilePage(key: pageKey)
+                  : ValueListenableBuilder<int>(
+                      valueListenable: refreshVersion,
+                      builder: (context, version, _) =>
+                          ProfilePage(key: pageKey, refreshVersion: version),
+                    ),
+            ),
           ),
         ),
-      ),
+      )
     ),
   );
   await tester.pumpAndSettle();
@@ -3947,3 +3993,8 @@ Future<void> _pumpSettleSafe(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 50));
   await tester.pump();
 }
+
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
+);

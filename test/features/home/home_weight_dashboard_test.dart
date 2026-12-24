@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
 import 'package:fittrack/features/home/presentation/home_page.dart';
@@ -76,10 +77,12 @@ void main() {
       tester,
     ) async {
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          darkTheme: AppTheme.dark,
-          home: const HomePage(),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            home: const HomePage(),
+          ),
         ),
       );
       await _pumpSettleSafe(tester);
@@ -166,21 +169,25 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(
-        MaterialApp(
-          themeMode: ThemeMode.dark,
-          theme: AppTheme.light,
-          darkTheme: AppTheme.dark,
-          home: Builder(
-            builder: (context) {
-              final repositories = _repositories(
-                _Records(latest: _record(75)),
-                _Goals(_goal(75)),
-              );
-              return WeightRepositoryScope(
-                repositories: repositories,
-                child: HomePage(dashboardRepository: _dashboard(repositories)),
-              );
-            },
+        _reducedMotionApp(
+          MaterialApp(
+            themeMode: ThemeMode.dark,
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            home: Builder(
+              builder: (context) {
+                final repositories = _repositories(
+                  _Records(latest: _record(75)),
+                  _Goals(_goal(75)),
+                );
+                return WeightRepositoryScope(
+                  repositories: repositories,
+                  child: HomePage(
+                    dashboardRepository: _dashboard(repositories),
+                  ),
+                );
+              },
+            ),
           ),
         ),
       );
@@ -197,12 +204,14 @@ void main() {
       records.pendingLatest = pending;
       final repos = _repositories(records, _Goals(null));
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          darkTheme: AppTheme.dark,
-          home: WeightRepositoryScope(
-            repositories: repos,
-            child: HomePage(dashboardRepository: _dashboard(repos)),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            home: WeightRepositoryScope(
+              repositories: repos,
+              child: HomePage(dashboardRepository: _dashboard(repos)),
+            ),
           ),
         ),
       );
@@ -215,20 +224,27 @@ void main() {
   });
 }
 
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
+);
+
 Future<void> _pumpHome(
   WidgetTester tester,
   WeightRepositories repositories, {
   int refreshVersion = 0,
 }) async {
   await tester.pumpWidget(
-    MaterialApp(
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
-      home: WeightRepositoryScope(
-        repositories: repositories,
-        child: HomePage(
-          refreshVersion: refreshVersion,
-          dashboardRepository: _dashboard(repositories),
+    _reducedMotionApp(
+      MaterialApp(
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        home: WeightRepositoryScope(
+          repositories: repositories,
+          child: HomePage(
+            refreshVersion: refreshVersion,
+            dashboardRepository: _dashboard(repositories),
+          ),
         ),
       ),
     ),

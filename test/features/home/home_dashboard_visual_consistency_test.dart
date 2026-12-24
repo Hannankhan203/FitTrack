@@ -1,4 +1,5 @@
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_brand_colors.dart';
 import 'package:fittrack/core/theme/app_iconography.dart';
 import 'package:fittrack/core/theme/app_semantic_colors.dart';
@@ -33,20 +34,22 @@ void main() {
       for (final theme in [AppTheme.light, AppTheme.dark]) {
         final brand = theme.extension<AppBrandColors>()!;
         await tester.pumpWidget(
-          MaterialApp(
-            theme: theme,
-            home: Scaffold(
-              body: SingleChildScrollView(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: HomeDashboardContent(
-                  summary: _buildSummary(),
-                  weeklySummary: _buildWeeklySummary(),
-                  onOpenWorkouts: () {},
-                  onOpenNutrition: () {},
-                  onOpenHydration: () {},
-                  onOpenSteps: () {},
-                  onOpenWeight: () {},
-                  onLogWeight: () {},
+          _reducedMotionApp(
+            MaterialApp(
+              theme: theme,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: HomeDashboardContent(
+                    summary: _buildSummary(),
+                    weeklySummary: _buildWeeklySummary(),
+                    onOpenWorkouts: () {},
+                    onOpenNutrition: () {},
+                    onOpenHydration: () {},
+                    onOpenSteps: () {},
+                    onOpenWeight: () {},
+                    onLogWeight: () {},
+                  ),
                 ),
               ),
             ),
@@ -115,24 +118,26 @@ void main() {
       for (final theme in [AppTheme.light, AppTheme.dark]) {
         final semantic = theme.extension<AppSemanticColors>()!;
         await tester.pumpWidget(
-          MaterialApp(
-            theme: theme,
-            home: Scaffold(
-              body: SingleChildScrollView(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: HomeDashboardContent(
-                  summary: _buildSummary(
-                    partialNutrition: true,
-                    hydrationMl: 2000,
-                    stepsCount: 10000,
+          _reducedMotionApp(
+            MaterialApp(
+              theme: theme,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: HomeDashboardContent(
+                    summary: _buildSummary(
+                      partialNutrition: true,
+                      hydrationMl: 2000,
+                      stepsCount: 10000,
+                    ),
+                    weeklySummary: _buildWeeklySummary(partial: true),
+                    onOpenWorkouts: () {},
+                    onOpenNutrition: () {},
+                    onOpenHydration: () {},
+                    onOpenSteps: () {},
+                    onOpenWeight: () {},
+                    onLogWeight: () {},
                   ),
-                  weeklySummary: _buildWeeklySummary(partial: true),
-                  onOpenWorkouts: () {},
-                  onOpenNutrition: () {},
-                  onOpenHydration: () {},
-                  onOpenSteps: () {},
-                  onOpenWeight: () {},
-                  onLogWeight: () {},
                 ),
               ),
             ),
@@ -240,9 +245,11 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: const Scaffold(body: HomePage()),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: const Scaffold(body: HomePage()),
+          ),
         ),
       );
       await _pumpSettleSafe(tester);
@@ -307,14 +314,16 @@ void main() {
           for (final scale in const [1.0, 2.0]) {
             tester.view.physicalSize = Size(width, 800);
             await tester.pumpWidget(
-              MaterialApp(
-                theme: theme,
-                builder: (context, child) => MediaQuery(
-                  data: MediaQuery.of(context)
-                      .copyWith(textScaler: TextScaler.linear(scale)),
-                  child: child!,
+              _reducedMotionApp(
+                MaterialApp(
+                  theme: theme,
+                  builder: (context, child) => MediaQuery(
+                    data: MediaQuery.of(context)
+                        .copyWith(textScaler: TextScaler.linear(scale)),
+                    child: child!,
+                  ),
+                  home: const Scaffold(body: HomePage()),
                 ),
-                home: const Scaffold(body: HomePage()),
               ),
             );
             await _pumpSettleSafe(tester);
@@ -353,29 +362,31 @@ void main() {
 
       for (final theme in [AppTheme.light, AppTheme.dark]) {
         await tester.pumpWidget(
-          MaterialApp(
-            theme: theme,
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: const TextScaler.linear(2.0)),
-              child: child!,
-            ),
-            home: Scaffold(
-              body: SingleChildScrollView(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: HomeDashboardContent(
-                  summary: _buildSummary(
-                    partialNutrition: true,
-                    hydrationMl: 2000,
-                    stepsCount: 10000,
+          _reducedMotionApp(
+            MaterialApp(
+              theme: theme,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
+                child: child!,
+              ),
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: HomeDashboardContent(
+                    summary: _buildSummary(
+                      partialNutrition: true,
+                      hydrationMl: 2000,
+                      stepsCount: 10000,
+                    ),
+                    weeklySummary: _buildWeeklySummary(partial: true),
+                    onOpenWorkouts: () {},
+                    onOpenNutrition: () {},
+                    onOpenHydration: () {},
+                    onOpenSteps: () {},
+                    onOpenWeight: () {},
+                    onLogWeight: () {},
                   ),
-                  weeklySummary: _buildWeeklySummary(partial: true),
-                  onOpenWorkouts: () {},
-                  onOpenNutrition: () {},
-                  onOpenHydration: () {},
-                  onOpenSteps: () {},
-                  onOpenWeight: () {},
-                  onLogWeight: () {},
                 ),
               ),
             ),
@@ -407,6 +418,11 @@ void main() {
     },
   );
 }
+
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
+);
 
 Future<void> _pumpSettleSafe(WidgetTester tester) async {
   await tester.pump();

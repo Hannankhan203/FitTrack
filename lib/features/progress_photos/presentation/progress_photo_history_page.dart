@@ -269,7 +269,7 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
         !identical(repositories, widget.repositories)) {
       return;
     }
-    if (owner == null || !_sameOwner(owner, repositories.currentUserId)) {
+    if (!_sameOwner(owner, repositories.currentUserId)) {
       _handleOwnerChange();
       return;
     }

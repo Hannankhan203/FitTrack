@@ -1,4 +1,5 @@
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_brand_colors.dart';
 import 'package:fittrack/core/theme/app_colors.dart';
 import 'package:fittrack/core/theme/app_iconography.dart';
@@ -825,14 +826,17 @@ Widget _wrap({
   required ThemeData theme,
   required Widget child,
   double textScale = 1.0,
-}) => MaterialApp(
-  theme: theme,
-  builder: (context, inner) => MediaQuery(
-    data: MediaQuery.of(context)
-        .copyWith(textScaler: TextScaler.linear(textScale)),
-    child: inner!,
+}) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: MaterialApp(
+    theme: theme,
+    builder: (context, inner) => MediaQuery(
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(textScale)),
+      child: inner!,
+    ),
+    home: child,
   ),
-  home: child,
 );
 
 Color? _panelDecorationColor(WidgetTester tester, Finder descendant) {
