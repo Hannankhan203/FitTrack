@@ -592,6 +592,7 @@ const _orderedMigrationFiles = <String>[
   '202612200022_workout_load_and_duration_provenance.sql',
   '202612200023_workout_canonical_mass_normalization.sql',
   '202612230024_release_backend_hardening.sql',
+  '202612240025_fix_workout_set_compaction_cascade.sql',
 ];
 
 void main() {
@@ -611,7 +612,7 @@ void main() {
   };
 
   test('ordered source migrations and all application tables stay inventoried', () {
-    expect(migrationFiles, hasLength(24));
+    expect(migrationFiles, hasLength(25));
     expect(migrationByName.keys.toList(), _orderedMigrationFiles);
     expect(_tableColumns, hasLength(21));
     for (final table in _tableColumns.keys) {
@@ -2116,6 +2117,101 @@ void main() {
         .length;
     expect(definerCount, greaterThan(0));
     expect(pinnedDefinerCount, definerCount);
+  });
+
+  test('migration 025 guards workout set compaction against nested cascade triggers', () {
+    final migration025 =
+        migrationByName['202612240025_fix_workout_set_compaction_cascade.sql']!;
+    final migration004 = migrationByName['202612080004_workout_foundation.sql']!;
+    final migration024 =
+        migrationByName['202612230024_release_backend_hardening.sql']!;
+
+    // Migration 025 redefines only the trigger function as SECURITY INVOKER.
+    expect(
+      migration025,
+      contains(
+        'create or replace function public.fittrack_compact_workout_set_numbers() '
+        'returns trigger language plpgsql set search_path = pg_catalog, public as \$\$',
+      ),
+    );
+    expect(migration025, isNot(contains('security definer')));
+    expect(migration025, isNot(contains('grant ')));
+    expect(migration025, isNot(contains('revoke ')));
+    expect(migration025, isNot(contains('drop trigger')));
+    expect(migration025, isNot(contains('create trigger')));
+    expect(migration025, isNot(contains('alter table')));
+    expect(migration025, isNot(contains('create policy')));
+
+    // The cascade depth guard runs strictly before any SELECT or UPDATE.
+    const guard = 'if pg_trigger_depth() > 1 then return old; end if;';
+    final guardIndex = migration025.indexOf(guard);
+    final selectIndex = migration025.indexOf(
+      'select 1 from public.workout_session_exercises',
+    );
+    final firstUpdateIndex = migration025.indexOf('update public.workout_sets');
+    expect(guardIndex, greaterThanOrEqualTo(0));
+    expect(selectIndex, greaterThan(guardIndex));
+    expect(firstUpdateIndex, greaterThan(selectIndex));
+
+    // Preserve the unfinished-session condition and two-stage compaction math.
+    expect(
+      migration025,
+      contains(
+        "if exists (select 1 from public.workout_session_exercises e "
+        "join public.workout_sessions s on s.id = e.session_id and s.owner_user_id = e.owner_user_id "
+        "where e.id = old.session_exercise_id and e.owner_user_id = old.owner_user_id "
+        "and s.status = 'unfinished') then",
+      ),
+    );
+    expect(
+      migration025,
+      contains(
+        'update public.workout_sets set set_number = set_number + 1000000 '
+        'where session_exercise_id = old.session_exercise_id and owner_user_id = old.owner_user_id '
+        'and set_number > old.set_number;',
+      ),
+    );
+    expect(
+      migration025,
+      contains(
+        'update public.workout_sets set set_number = set_number - 1000001 '
+        'where session_exercise_id = old.session_exercise_id and owner_user_id = old.owner_user_id '
+        'and set_number > 1000000 + old.set_number;',
+      ),
+    );
+    expect(migration025, contains('end if; return old; end; \$\$;'));
+
+    // Original migration 004 stays unmodified and retains the trigger binding.
+    expect(
+      migration004,
+      contains(
+        'create trigger workout_sets_compact_after_delete after delete on public.workout_sets '
+        'for each row execute function public.fittrack_compact_workout_set_numbers();',
+      ),
+    );
+    expect(migration004, isNot(contains('pg_trigger_depth')));
+
+    // Normal/cascade RPC source contracts remain intact.
+    expect(
+      migration004,
+      contains(
+        'delete from public.workout_sets where id = p_set_id and owner_user_id = current_owner;',
+      ),
+    );
+    expect(
+      migration004,
+      contains(
+        'delete from public.workout_session_exercises where id = p_exercise_id '
+        'and session_id = p_session_id and owner_user_id = current_owner;',
+      ),
+    );
+    expect(
+      migration024,
+      contains(
+        'delete from public.workout_sessions where id = p_session_id '
+        "and owner_user_id = current_owner and status = 'completed' and is_manual_log;",
+      ),
+    );
   });
 }
 
