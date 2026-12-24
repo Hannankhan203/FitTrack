@@ -1950,8 +1950,7 @@ void main() {
         contains(
           "pg_has_role( (select oid from pg_roles where rolname = 'authenticated'), a.grantee, 'member' )",
         ),
-        reason:
-            'Default ACL inspection must check inherited authenticated membership.',
+        reason: 'Default ACL inspection must check inherited authenticated membership.',
       );
       expect(aclEntriesBody, contains('as inherited_by_checked_role'));
 
@@ -1971,8 +1970,7 @@ void main() {
         contains(
           "when grantee_oid = 0 or grantee in ('anon', 'authenticated', 'service_role') or inherited_by_checked_role then 'warning'",
         ),
-        reason:
-            'raw_entries must flag PUBLIC, anon, authenticated, service_role, and inherited grants.',
+        reason: 'raw_entries must flag PUBLIC, anon, authenticated, service_role, and inherited grants.',
       );
 
       final emptyScopeStart = normalizedPreflight.indexOf(
@@ -2122,7 +2120,8 @@ void main() {
   test('migration 025 guards workout set compaction against nested cascade triggers', () {
     final migration025 =
         migrationByName['202612240025_fix_workout_set_compaction_cascade.sql']!;
-    final migration004 = migrationByName['202612080004_workout_foundation.sql']!;
+    final migration004 =
+        migrationByName['202612080004_workout_foundation.sql']!;
     final migration024 =
         migrationByName['202612230024_release_backend_hardening.sql']!;
 
