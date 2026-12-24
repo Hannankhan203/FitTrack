@@ -270,8 +270,11 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
 
-        final records = _FakeWeightRepo([_record(0, 72), _record(5, 76)])
-          ..goal = _goal(70);
+        final records = _FakeWeightRepo([
+          _record(0, 72),
+          _record(5, 76),
+          _record(7, 77),
+        ])..goal = _goal(70);
 
         for (final theme in [AppTheme.light, AppTheme.dark]) {
           await tester.pumpWidget(
@@ -383,7 +386,36 @@ class _FakeWeightRepo implements WeightRecordRepository {
     DateTime? beforeDate,
     String? beforeId,
     int limit = 30,
-  }) async => WeightSuccess(List.unmodifiable(values));
+  }) async {
+    DateTime dayOnly(DateTime d) => DateTime.utc(d.year, d.month, d.day);
+
+    final fromDay = from == null ? null : dayOnly(from);
+    final throughDay = through == null ? null : dayOnly(through);
+    final beforeDay = beforeDate == null ? null : dayOnly(beforeDate);
+
+    final sorted = List<WeightRecord>.from(values)
+      ..sort((a, b) {
+        final byDate = dayOnly(b.measuredOn).compareTo(dayOnly(a.measuredOn));
+        return byDate != 0 ? byDate : b.id.compareTo(a.id);
+      });
+
+    final filtered = sorted.where((record) {
+      final day = dayOnly(record.measuredOn);
+      if (fromDay != null && day.isBefore(fromDay)) return false;
+      if (throughDay != null && day.isAfter(throughDay)) return false;
+      if (beforeDay != null) {
+        if (day.isAfter(beforeDay)) return false;
+        if (day == beforeDay &&
+            beforeId != null &&
+            record.id.compareTo(beforeId) >= 0) {
+          return false;
+        }
+      }
+      return true;
+    });
+
+    return WeightSuccess(List.unmodifiable(filtered.take(limit)));
+  }
 
   @override
   Future<WeightResult<WeightRecord>> update(

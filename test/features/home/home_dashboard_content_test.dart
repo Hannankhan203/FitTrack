@@ -493,7 +493,13 @@ void main() {
           .data,
       '0 of 1 evaluable daily goals achieved · 1 awaiting today’s data · Some data unavailable',
     );
-    expect(find.textContaining('Some data unavailable'), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const Key('home_progress_snapshot_summary')))
+          .data,
+      'Today: 0 of 1 evaluable daily goals achieved · 1 awaiting today’s data · Some data unavailable',
+    );
+    expect(find.textContaining('Some data unavailable'), findsNWidgets(2));
     expect(find.byKey(const Key('home_daily_goals_partial')), findsOneWidget);
     expect(
       find.byKey(const Key('home_daily_goal_progress_calories')),
@@ -642,10 +648,9 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       final daily = Completer<DailyStepsResult<DailyStepRecord?>>();
-      final weekly = Completer<DailyStepsResult<List<DailyStepRecord>>>();
       final repository = HomeDashboardRepository(
         currentUserId: () => _owner,
-        steps: _GatedSteps(daily, weeklyPending: weekly),
+        steps: _GatedSteps(daily),
       );
       await tester.pumpWidget(
         MaterialApp(
@@ -664,10 +669,11 @@ void main() {
         find.byWidgetPredicate(
           (widget) =>
               widget is LinearProgressIndicator &&
-              widget.semanticsLabel == 'Loading weekly activity',
+              widget.semanticsLabel == 'Loading dashboard',
         ),
         findsOneWidget,
       );
+      expect(find.text('Progress & weekly trends'), findsOneWidget);
       final listFinder = find.byKey(const Key('home_dashboard_scroll_view'));
       expect(find.byType(SingleChildScrollView), findsOneWidget);
       expect(find.byType(ListView), findsNothing);
@@ -688,26 +694,17 @@ void main() {
       expect(offsetBeforeDaily, greaterThan(100));
 
       daily.complete(const DailyStepsSuccess(null));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      await _pumpSettleSafe(tester);
       expect(find.text('Daily overview'), findsOneWidget);
       expect(
         find.byKey(const Key('home_dashboard_loading_content')),
         findsNothing,
       );
       expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is LinearProgressIndicator &&
-              widget.semanticsLabel == 'Loading weekly activity',
-        ),
+        find.byKey(const Key('home_progress_snapshot_card')),
         findsOneWidget,
       );
-      expect(controller.offset, closeTo(offsetBeforeDaily, 1));
-
-      weekly.complete(const DailyStepsSuccess(<DailyStepRecord>[]));
-      await _pumpSettleSafe(tester);
-      expect(find.text('Steps by day'), findsOneWidget);
+      expect(find.text('Progress & weekly trends'), findsOneWidget);
       expect(controller.offset, closeTo(offsetBeforeDaily, 1));
       expect(tester.takeException(), isNull);
 
@@ -3297,13 +3294,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      const titles = [
-        'Workout activity',
-        'Nutrition',
-        'Hydration',
-        'Daily steps',
-        'Weight management',
-      ];
+      const titles = ['Workout activity', 'Nutrition', 'Weight management'];
       const widths = <double>[320, 360, 375, 430, 768, 840, 1280];
 
       for (final theme in [AppTheme.light, AppTheme.dark]) {
@@ -3342,7 +3333,9 @@ void main() {
             expect(finder, findsOneWidget, reason: '$title ($reason)');
             offsets.add(tester.getTopLeft(finder).dy);
           }
-          expect(offsets[4], greaterThan(offsets[3]), reason: reason);
+          expect(offsets[2], greaterThan(offsets[1]), reason: reason);
+          expect(find.text('Hydration'), findsNothing, reason: reason);
+          expect(find.text('Daily steps'), findsNothing, reason: reason);
           expect(find.text('Daily Steps'), findsNothing, reason: reason);
           expect(find.text('Weight Management'), findsNothing, reason: reason);
 

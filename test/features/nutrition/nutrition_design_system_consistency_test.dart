@@ -131,22 +131,53 @@ void main() {
           expect({caloriesColor, proteinColor, carbsColor, fatColor}.length, 4);
 
           // Over-target indicator legend renders alongside recorded intake and
-          // target marks on all four charts and never uses error red.
-          for (final slug in const [
-            'daily_calories',
-            'daily_protein',
-            'daily_carbohydrates',
-            'daily_fat',
-          ]) {
+          // target marks for the active metric chart and never uses error red.
+          Future<void> expectActiveLegend(String slug) async {
+            final legendFinder = find.byKey(
+              Key('progress_nutrition_legend_$slug'),
+            );
+            expect(legendFinder, findsOneWidget);
             expect(
               find.descendant(
-                of: find.byKey(Key('progress_nutrition_legend_$slug')),
+                of: legendFinder,
                 matching: find.byType(CustomPaint),
               ),
               findsNWidgets(3),
             );
+            expect(
+              find.descendant(
+                of: legendFinder,
+                matching: find.text('Above target'),
+              ),
+              findsOneWidget,
+            );
+            final chartFinder = find.byKey(
+              Key('progress_nutrition_chart_$slug'),
+            );
+            expect(chartFinder, findsOneWidget);
+            expect(
+              tester.widget<Semantics>(chartFinder).properties.label,
+              contains('above target'),
+            );
           }
-          expect(find.text('Above target'), findsNWidgets(4));
+
+          await expectActiveLegend('daily_calories');
+
+          for (final metric in const [
+            ('protein', 'daily_protein'),
+            ('carbohydrates', 'daily_carbohydrates'),
+            ('fat', 'daily_fat'),
+          ]) {
+            final toggle = find.byKey(
+              Key('progress_nutrition_metric_${metric.$1}'),
+            );
+            await tester.ensureVisible(toggle);
+            await tester.pumpAndSettle();
+            await tester.tap(toggle);
+            await tester.pumpAndSettle();
+            await expectActiveLegend(metric.$2);
+          }
+
           expect(caloriesColor, isNot(equals(theme.colorScheme.error)));
           expect(tester.takeException(), isNull);
         },

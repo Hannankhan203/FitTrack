@@ -1040,15 +1040,13 @@ void main() {
                 recordsRepository: _FakeRecords(),
               ),
             ),
+            key: const ValueKey('goal_baseline_profile_fallback'),
           ),
         );
         await tester.pumpAndSettle();
 
         expect(find.textContaining('96.7 kg'), findsOneWidget);
-        expect(
-          find.text('Starting baseline (from Profile)'),
-          findsOneWidget,
-        );
+        expect(find.text('Starting baseline (from Profile)'), findsOneWidget);
         expect(
           find.textContaining('Using your saved profile weight'),
           findsOneWidget,
@@ -1057,6 +1055,7 @@ void main() {
           find.byKey(const Key('weight_goal_target')),
           '80',
         );
+        await tester.pump();
         await tester.ensureVisible(find.byKey(const Key('weight_goal_save')));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('weight_goal_save')));
@@ -1073,7 +1072,6 @@ void main() {
         final recordsWithPreGoal = _FakeRecords()
           ..values.add(_record(kg: 98.0, day: _today));
         final recordPriorityGoals = _FakeGoals();
-        await tester.pumpWidget(_themedApp(const SizedBox.shrink()));
         await tester.pumpWidget(
           _themedApp(
             ProfileRepositoryScope(
@@ -1083,6 +1081,7 @@ void main() {
                 recordsRepository: recordsWithPreGoal,
               ),
             ),
+            key: const ValueKey('goal_baseline_record_priority'),
           ),
         );
         await tester.pumpAndSettle();
@@ -1090,6 +1089,7 @@ void main() {
           find.byKey(const Key('weight_goal_target')),
           '80',
         );
+        await tester.pump();
         await tester.ensureVisible(find.byKey(const Key('weight_goal_save')));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('weight_goal_save')));
@@ -1116,7 +1116,6 @@ void main() {
         final editGoals = _FakeGoals()..goal = existingWithSnapshot;
         final editRecords = _FakeRecords()
           ..values.add(_record(kg: 90.0, day: _today));
-        await tester.pumpWidget(_themedApp(const SizedBox.shrink()));
         await tester.pumpWidget(
           _themedApp(
             WeightGoalFormPage(
@@ -1124,6 +1123,7 @@ void main() {
               recordsRepository: editRecords,
               goal: existingWithSnapshot,
             ),
+            key: const ValueKey('goal_baseline_edit_preserve'),
           ),
         );
         await tester.pumpAndSettle();
@@ -1131,6 +1131,7 @@ void main() {
           find.byKey(const Key('weight_goal_target')),
           '78',
         );
+        await tester.pump();
         await tester.ensureVisible(find.byKey(const Key('weight_goal_save')));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('weight_goal_save')));
@@ -2202,18 +2203,23 @@ Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
   child: app,
 );
 
-Widget _themedApp(Widget home, {ThemeData? theme, double textScale = 1.0}) =>
-    _reducedMotionApp(
-      MaterialApp(
-        theme: theme ?? AppTheme.light,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: TextScaler.linear(textScale)),
-          child: child!,
-        ),
-        home: home,
-      ),
-    );
+Widget _themedApp(
+  Widget home, {
+  Key? key,
+  ThemeData? theme,
+  double textScale = 1.0,
+}) => _reducedMotionApp(
+  MaterialApp(
+    key: key,
+    theme: theme ?? AppTheme.light,
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(textScale)),
+      child: child!,
+    ),
+    home: home,
+  ),
+);
 
 Future<void> _pumpPage(
   WidgetTester tester,

@@ -477,7 +477,7 @@ void main() {
         findsNothing,
       );
       expect(
-        find.text('Completed weighted sets · total external kg × reps'),
+        find.text('Completed weighted sets · total external kg × reps by week'),
         findsOneWidget,
       );
       expect(find.textContaining('zero-mass'), findsNothing);
@@ -506,6 +506,7 @@ void main() {
       expect(selector.enableFilter, isTrue);
       await tester.pumpAndSettle();
       expect(find.text(exercise.name), findsWidgets);
+      expect(find.text('${exercise.name} performance trend'), findsOneWidget);
       expect(find.textContaining('Estimated 1RM · Epley:'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('trend in .* with')), findsWidgets);
       final pointLabels = tester
@@ -516,7 +517,17 @@ void main() {
       expect(
         pointLabels.any(
           (label) =>
-              label.contains('December 1, 2026') && label.contains('kg × reps'),
+              label.contains('December 1, 2026') && label.contains('63.3 kg'),
+        ),
+        isTrue,
+      );
+      expect(
+        pointLabels.any(
+          (label) =>
+              label.contains(
+                'Completed weighted-set volume (weekly timeline)',
+              ) &&
+              label.contains('Nov 30–Dec 6: 400 kg × reps'),
         ),
         isTrue,
       );
@@ -2535,15 +2546,29 @@ void main() {
           );
           await _scrollProgressUntil(tester, chart);
           await tester.pumpAndSettle();
-          expect(tester.getSemantics(chart).label, contains('1 entry'));
-          expect(
-            tester.getSemantics(chart).label,
-            isNot(contains('1 entries')),
-          );
+          final chartLabel = tester.getSemantics(chart).label;
+          expect(chartLabel, contains('Daily hydration history (30 days)'));
+          expect(chartLabel, contains('2,100 ml, current goal met'));
+          expect(chartLabel, contains('1,250 ml, current goal not met'));
+          expect(chartLabel, contains('Dashed target line at 2,000 ml'));
 
           final dayRow = find.byKey(Key('progress_hydration_day_$todayKey'));
           await _scrollProgressUntil(tester, dayRow);
           await tester.pumpAndSettle();
+          expect(
+            find.descendant(
+              of: dayRow,
+              matching: find.textContaining('1 entry'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: dayRow,
+              matching: find.textContaining('1 entries'),
+            ),
+            findsNothing,
+          );
           expect(tester.getSize(dayRow).height, greaterThanOrEqualTo(48));
           expect(tester.takeException(), isNull);
         }
@@ -2887,7 +2912,7 @@ void main() {
       );
       expect(find.textContaining('zero-mass'), findsNothing);
       expect(
-        find.text('Completed weighted sets · total external kg × reps'),
+        find.text('Completed weighted sets · total external kg × reps by week'),
         findsOneWidget,
       );
       expect(find.text('2 of 5'), findsOneWidget);

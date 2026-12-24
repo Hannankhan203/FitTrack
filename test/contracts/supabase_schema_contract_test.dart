@@ -2320,11 +2320,10 @@ void main() {
 
     expect(
       snapshotMigration,
-      contains('add column if not exists starting_weight_kg numeric(6, 2)'),
-    );
-    expect(
-      snapshotMigration,
-      contains('add column if not exists starting_weight_source text'),
+      contains(
+        'add column if not exists starting_weight_kg numeric(6, 2), '
+        'add column if not exists starting_weight_source text;',
+      ),
     );
     expect(
       snapshotMigration,
@@ -2332,11 +2331,33 @@ void main() {
     );
     expect(
       snapshotMigration,
+      contains(
+        'starting_weight_kg is null or ( starting_weight_kg > 0 and starting_weight_kg <= 1000',
+      ),
+    );
+    expect(
+      snapshotMigration,
       contains('add constraint weight_goals_starting_source_check'),
     );
     expect(
       snapshotMigration,
+      contains('starting_weight_source is null or starting_weight_source in'),
+    );
+    expect(
+      snapshotMigration,
       contains('add constraint weight_goals_starting_consistency_check'),
+    );
+    expect(
+      snapshotMigration,
+      contains(
+        '(starting_weight_kg is null and starting_weight_source is null)',
+      ),
+    );
+    expect(
+      snapshotMigration,
+      contains(
+        '(starting_weight_kg is not null and starting_weight_source is not null)',
+      ),
     );
     for (final source in const [
       "'weight_record'",
@@ -2345,7 +2366,17 @@ void main() {
     ]) {
       expect(snapshotMigration, contains(source), reason: source);
     }
-    expect(snapshotMigration, isNot(contains('not null')));
+    expect(
+      RegExp(
+        r'\badd column(?:\s+if not exists)?\s+starting_weight_(?:kg|source)\b[^,;]*\bnot null\b',
+      ).hasMatch(snapshotMigration),
+      isFalse,
+    );
+    expect(RegExp(r'\bset not null\b').hasMatch(snapshotMigration), isFalse);
+    expect(
+      snapshotMigration.replaceAll('is not null', ''),
+      isNot(contains('not null')),
+    );
     expect(snapshotMigration, isNot(contains('update public.weight_goals')));
     expect(
       snapshotMigration,

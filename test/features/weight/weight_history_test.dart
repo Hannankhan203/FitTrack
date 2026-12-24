@@ -508,7 +508,9 @@ void main() {
       await tester.pumpWidget(
         _reducedMotionApp(
           MaterialApp(
-            home: Scaffold(body: WeightProgressChart(records: [_record(0, 70)])),
+            home: Scaffold(
+              body: WeightProgressChart(records: [_record(0, 70)]),
+            ),
           ),
         ),
       );
@@ -1132,8 +1134,7 @@ void main() {
                       latestUnavailable: false,
                       goal: null,
                       goalContextStatus: WeightGoalContextStatus.unavailable,
-                      goalContextLabel:
-                          'Goal direction is unavailable from the saved history.',
+                      goalContextLabel: 'Goal direction is unavailable from the saved history.',
                       loading: false,
                       goalUnavailable: true,
                       error: 'Weight progress is temporarily unavailable.',
@@ -1169,8 +1170,7 @@ void main() {
                       latestUnavailable: false,
                       goal: null,
                       goalContextStatus: WeightGoalContextStatus.unavailable,
-                      goalContextLabel:
-                          'Goal direction is unavailable from the saved history.',
+                      goalContextLabel: 'Goal direction is unavailable from the saved history.',
                       loading: false,
                       goalUnavailable: true,
                       error: null,
@@ -1381,9 +1381,14 @@ void main() {
           find.textContaining('moving toward your weight-loss target'),
           findsOneWidget,
         );
-        expect(find.text('No measurable movement toward the configured target yet.'), findsNothing);
         expect(
-          find.textContaining('Progress from starting weight 96.70 kg (from profile weight)'),
+          find.text('No measurable movement toward the configured target yet.'),
+          findsNothing,
+        );
+        expect(
+          find.textContaining(
+            'Progress from starting weight 96.70 kg (from profile weight)',
+          ),
           findsOneWidget,
         );
         final indicator = tester.widget<LinearProgressIndicator>(
@@ -1447,7 +1452,9 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(
-          find.text('Log another measurement to compare progress toward your target.'),
+          find.text(
+            'Log another measurement to compare progress toward your target.',
+          ),
           findsOneWidget,
         );
         expect(
@@ -1490,7 +1497,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Change in period: Needs 2+ measurements'), findsOneWidget);
+        expect(
+          find.text('Change in period: Needs 2+ measurements'),
+          findsOneWidget,
+        );
         expect(find.text('Latest 90 kg · Target 80 kg'), findsOneWidget);
         expect(find.text('10 kg above your target'), findsOneWidget);
         expect(tester.takeException(), isNull);

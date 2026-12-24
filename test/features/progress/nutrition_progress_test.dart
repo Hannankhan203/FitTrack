@@ -142,9 +142,12 @@ void main() {
     );
 
     // Switching metrics updates the single chart in place with appropriate units.
-    await tester.tap(
-      find.byKey(const Key('progress_nutrition_metric_protein')),
+    final proteinToggle = find.byKey(
+      const Key('progress_nutrition_metric_protein'),
     );
+    await tester.ensureVisible(proteinToggle);
+    await tester.pumpAndSettle();
+    await tester.tap(proteinToggle);
     await tester.pumpAndSettle();
     expect(
       find.byKey(const Key('progress_nutrition_chart_daily_protein')),
@@ -169,16 +172,22 @@ void main() {
       findsNothing,
     );
 
-    await tester.tap(
-      find.byKey(const Key('progress_nutrition_metric_carbohydrates')),
+    final carbsToggle = find.byKey(
+      const Key('progress_nutrition_metric_carbohydrates'),
     );
+    await tester.ensureVisible(carbsToggle);
+    await tester.pumpAndSettle();
+    await tester.tap(carbsToggle);
     await tester.pumpAndSettle();
     expect(
       find.byKey(const Key('progress_nutrition_chart_daily_carbohydrates')),
       findsOneWidget,
     );
 
-    await tester.tap(find.byKey(const Key('progress_nutrition_metric_fat')));
+    final fatToggle = find.byKey(const Key('progress_nutrition_metric_fat'));
+    await tester.ensureVisible(fatToggle);
+    await tester.pumpAndSettle();
+    await tester.tap(fatToggle);
     await tester.pumpAndSettle();
     expect(
       find.byKey(const Key('progress_nutrition_chart_daily_fat')),

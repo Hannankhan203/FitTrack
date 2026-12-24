@@ -1,15 +1,37 @@
 import 'package:fittrack/app/presentation/app_shell.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/features/auth/domain/auth_session.dart';
+import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
+import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
 import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
 import 'package:fittrack/features/home/presentation/home_dashboard_repository_scope.dart';
 import 'package:fittrack/features/home/presentation/home_page.dart';
+import 'package:fittrack/features/hydration/presentation/hydration_repository_scope.dart';
+import 'package:fittrack/features/nutrition/data/built_in_food_catalog.dart';
+import 'package:fittrack/features/nutrition/presentation/food_repository_scope.dart';
+import 'package:fittrack/features/profile/domain/fitness_profile.dart';
+import 'package:fittrack/features/profile/domain/personal_profile.dart';
+import 'package:fittrack/features/profile/domain/profile_values.dart';
+import 'package:fittrack/features/profile/presentation/profile_repository_scope.dart';
 import 'package:fittrack/features/steps/domain/daily_step_record.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_repository.dart';
 import 'package:fittrack/features/steps/domain/step_goal.dart';
+import 'package:fittrack/features/workouts/data/exercise_repository.dart';
+import 'package:fittrack/features/workouts/presentation/exercise_repository_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../fakes/fake_auth_repository.dart';
+import '../../../fakes/fake_profile_repositories.dart';
+import '../../hydration/support/fake_hydration_repository.dart';
+
 const _owner = '123e4567-e89b-42d3-a456-426614174099';
+
+Widget _reducedMotionApp(Widget child) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: child,
+);
 
 final class _CountingStepsRepository implements DailyStepsRepository {
   int getForDateCalls = 0;
@@ -80,16 +102,19 @@ void main() {
         currentUserId: () => _owner,
         steps: steps,
       );
+      addTearDown(repository.dispose);
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: HomePage(
-              dashboardRepository: repository,
-              onOpenWorkouts: () {},
-              onOpenNutrition: () {},
-              onOpenProgress: () {},
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: HomePage(
+                dashboardRepository: repository,
+                onOpenWorkouts: () {},
+                onOpenNutrition: () {},
+                onOpenProgress: () {},
+              ),
             ),
           ),
         ),
@@ -129,21 +154,24 @@ void main() {
             currentUserId: () => _owner,
             steps: _CountingStepsRepository(),
           );
+          addTearDown(repository.dispose);
 
           await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: const TextScaler.linear(1.5)),
-                child: child!,
-              ),
-              home: Scaffold(
-                body: HomePage(
-                  dashboardRepository: repository,
-                  onOpenWorkouts: () {},
-                  onOpenNutrition: () {},
-                  onOpenProgress: () => openedProgress++,
+            _reducedMotionApp(
+              MaterialApp(
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(1.5)),
+                  child: child!,
+                ),
+                home: Scaffold(
+                  body: HomePage(
+                    dashboardRepository: repository,
+                    onOpenWorkouts: () {},
+                    onOpenNutrition: () {},
+                    onOpenProgress: () => openedProgress++,
+                  ),
                 ),
               ),
             ),
@@ -194,41 +222,97 @@ void main() {
         currentUserId: () => _owner,
         steps: steps,
       );
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+        initialUserId: _owner,
+      );
+      final session = AuthSessionController(auth);
+      await session.start();
+      final hydration = FakeHydrationRepository();
+      final profiles =
+          FakeProfileRepositories(
+              existingProfile: PersonalProfile(
+                userId: _owner,
+                fullName: 'Alex Morgan',
+                preferredMeasurementUnit: MeasurementSystem.metric,
+                heightCm: 180,
+              ),
+              existingFitnessProfile: FitnessProfile(
+                userId: _owner,
+                currentWeightKg: 75,
+                preferredWeightUnit: WeightUnit.kg,
+                activityLevel: ActivityLevel.moderatelyActive,
+                experienceLevel: FitnessExperience.beginner,
+                goalCategory: FitnessGoalCategory.maintainWeight,
+              ),
+            )
+            ..profile.ownerUserId = _owner
+            ..fitness.ownerUserId = _owner
+            ..targets.ownerUserId = _owner;
+      addTearDown(() async {
+        repository.dispose();
+        session.dispose();
+        await auth.changes.close();
+      });
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(disableAnimations: true),
-            child: child!,
-          ),
-          home: HomeDashboardRepositoryScope(
+        _reducedMotionApp(
+          HomeDashboardRepositoryScope(
             repository: repository,
-            child: const AppShell(),
+            child: HydrationRepositoryScope(
+              entries: hydration.entryRepository,
+              goals: hydration.goalRepository,
+              child: FoodRepositoryScope(
+                repository: const BuiltInFoodRepository(),
+                child: ExerciseRepositoryScope(
+                  repository: const LocalExerciseRepository(),
+                  child: ProfileRepositoryScope(
+                    repositories: profiles.bundle,
+                    child: AuthRepositoryScope(
+                      repository: auth,
+                      sessionController: session,
+                      child: MaterialApp(
+                        theme: AppTheme.light,
+                        builder: (context, child) => MediaQuery(
+                          data: MediaQuery.of(context)
+                              .copyWith(disableAnimations: true),
+                          child: child!,
+                        ),
+                        home: const AppShell(),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle();
 
       final navBarBefore = tester.widget<NavigationBar>(
         find.byKey(const Key('app_navigation_bar')),
       );
       expect(navBarBefore.selectedIndex, 0);
-      expect(steps.listCalls, 0);
+      expect(steps.getForDateCalls, 1);
+      final appShellElementBefore = tester.element(find.byType(AppShell));
+      expect(ModalRoute.of(appShellElementBefore)?.isCurrent, isTrue);
 
       final openProgress = find.byKey(const Key('home_open_progress'));
       await tester.ensureVisible(openProgress);
-      await tester.pump();
+      await tester.pumpAndSettle();
       await tester.tap(openProgress);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle();
 
       final navBarAfter = tester.widget<NavigationBar>(
         find.byKey(const Key('app_navigation_bar')),
       );
       expect(navBarAfter.selectedIndex, 3);
       expect(find.byType(AppShell), findsOneWidget);
+      final appShellElementAfter = tester.element(find.byType(AppShell));
+      expect(ModalRoute.of(appShellElementAfter)?.isCurrent, isTrue);
+      expect(Navigator.of(appShellElementAfter).canPop(), isFalse);
+      expect(find.byType(SnackBar), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

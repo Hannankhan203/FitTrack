@@ -336,7 +336,18 @@ void main() {
             'Daily activity',
             'Weight',
           ]) {
-            expect(find.text(heading), findsOneWidget);
+            expect(
+              find.descendant(
+                of: find.byWidgetPredicate(
+                  (widget) =>
+                      widget is Semantics &&
+                      widget.properties.header == true &&
+                      widget.properties.label == heading,
+                ),
+                matching: find.text(heading),
+              ),
+              findsOneWidget,
+            );
           }
           for (final metric in [
             'Active days',
@@ -350,11 +361,35 @@ void main() {
             'Protein',
             'Carbohydrates',
             'Fat',
-            'Hydration',
-            'Steps',
             '7 weigh-ins',
           ]) {
             expect(find.text(metric), findsOneWidget);
+          }
+          final scorecard = find.byKey(
+            const Key('weekly_consistency_scorecard'),
+          );
+          for (final activityTitle in ['Hydration', 'Steps']) {
+            expect(
+              find.descendant(
+                of: scorecard,
+                matching: find.text(activityTitle),
+              ),
+              findsOneWidget,
+            );
+            expect(
+              find.descendant(
+                of: find.byWidgetPredicate(
+                  (widget) =>
+                      widget is Semantics &&
+                      (widget.properties.label?.startsWith(
+                            '$activityTitle, ',
+                          ) ??
+                          false),
+                ),
+                matching: find.text(activityTitle),
+              ),
+              findsOneWidget,
+            );
           }
           expect(find.text('1,800 kcal / day'), findsOneWidget);
           expect(find.text('Total 12,600 kcal'), findsOneWidget);

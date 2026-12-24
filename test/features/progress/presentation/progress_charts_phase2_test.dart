@@ -309,6 +309,8 @@ void main() {
 
         for (final (size, theme, scale) in [
           (const Size(320, 820), AppTheme.light, 1.5),
+          (const Size(320, 820), AppTheme.light, 2.0),
+          (const Size(360, 820), AppTheme.dark, 1.5),
           (const Size(360, 820), AppTheme.dark, 2.0),
         ]) {
           await tester.binding.setSurfaceSize(size);
@@ -345,14 +347,29 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
+          final scorecard = find.byKey(
+            const Key('weekly_consistency_scorecard'),
+          );
+          expect(scorecard, findsOneWidget);
           expect(
-            find.byKey(const Key('weekly_consistency_scorecard')),
+            find.descendant(
+              of: scorecard,
+              matching: find.text('Daily consistency'),
+            ),
             findsOneWidget,
           );
-          expect(find.text('Daily consistency'), findsOneWidget);
-          expect(find.text('Goal met'), findsOneWidget);
-          expect(find.text('Below goal'), findsOneWidget);
-          expect(find.text('Not recorded'), findsOneWidget);
+          expect(
+            find.descendant(of: scorecard, matching: find.text('Goal met')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: scorecard, matching: find.text('Below goal')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: scorecard, matching: find.text('Not recorded')),
+            findsOneWidget,
+          );
           expect(tester.takeException(), isNull);
         }
       },
