@@ -574,10 +574,14 @@ void main() {
       await _pumpSettleSafe(tester);
       expect(exerciseController.isAnimating, isTrue);
 
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await _pumpSettleSafe(tester);
       expect(exerciseController.isAnimating, isFalse);
 
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await _pumpSettleSafe(tester);
       expect(exerciseController.isAnimating, isTrue);

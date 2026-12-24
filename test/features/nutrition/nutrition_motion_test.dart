@@ -150,8 +150,7 @@ class _FakeGoalsRepo implements NutritionGoalsRepository {
   Future<NutritionGoalsResult<NutritionGoals>> save(
     NutritionGoalsDraft draft, {
     DateTime? expectedUpdatedAt,
-  }) async =>
-      const NutritionGoalsFailure(NutritionGoalsFailureKind.unexpected);
+  }) async => const NutritionGoalsFailure(NutritionGoalsFailureKind.unexpected);
 }
 
 Widget _wrap({
@@ -167,9 +166,8 @@ Widget _wrap({
   return MaterialApp(
     theme: theme ?? AppTheme.light,
     builder: (context, inner) => MediaQuery(
-      data: MediaQuery.of(context).copyWith(
-        textScaler: TextScaler.linear(textScale),
-      ),
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(textScale)),
       child: inner!,
     ),
     home: Scaffold(body: body),
@@ -182,9 +180,7 @@ void main() {
     (tester) async {
       for (final theme in [AppTheme.light, AppTheme.dark]) {
         final meals = _FakeMealRepo(
-          entries: [
-            _mealEntry(index: 1, type: MealType.lunch, calories: 1200),
-          ],
+          entries: [_mealEntry(index: 1, type: MealType.lunch, calories: 1200)],
         );
         final goals = _FakeGoalsRepo(saved: _goal(calories: 2000));
         final brand = theme.extension<AppBrandColors>()!;
@@ -304,9 +300,7 @@ void main() {
     'overview calorie hero adds restrained Style A pulse sharing the hero controller only when daily goal is reached',
     (tester) async {
       final meals = _FakeMealRepo(
-        entries: [
-          _mealEntry(index: 1, type: MealType.dinner, calories: 2000),
-        ],
+        entries: [_mealEntry(index: 1, type: MealType.dinner, calories: 2000)],
       );
       final goals = _FakeGoalsRepo(saved: _goal(calories: 2000));
 
@@ -455,9 +449,7 @@ void main() {
     'respects reduced motion, app lifecycle pause/resume, visible gate, and disposes cleanly',
     (tester) async {
       final meals = _FakeMealRepo(
-        entries: [
-          _mealEntry(index: 1, type: MealType.lunch, calories: 1500),
-        ],
+        entries: [_mealEntry(index: 1, type: MealType.lunch, calories: 1500)],
       );
       final goals = _FakeGoalsRepo(saved: _goal(calories: 2000));
 
@@ -544,9 +536,7 @@ void main() {
         (const Size(720, 1600), 1.0),
       ];
       final meals = _FakeMealRepo(
-        entries: [
-          _mealEntry(index: 1, type: MealType.lunch, calories: 2000),
-        ],
+        entries: [_mealEntry(index: 1, type: MealType.lunch, calories: 2000)],
       );
       final goals = _FakeGoalsRepo(saved: _goal(calories: 2000));
 

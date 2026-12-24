@@ -378,22 +378,19 @@ void main() {
     },
   );
 
-  test(
-    'non-Exception throws from steps gateway map to unexpected',
-    () async {
-      final throwingRepo = SupabaseDailyStepsRepository(
-        _ThrowingDailyStepsGateway(),
-      );
-      expect(
-        (await throwingRepo.getForDate(_day(0)) as DailyStepsFailure).kind,
-        DailyStepsFailureKind.unexpected,
-      );
-      expect(
-        (await throwingRepo.getGoal() as DailyStepsFailure).kind,
-        DailyStepsFailureKind.unexpected,
-      );
-    },
-  );
+  test('non-Exception throws from steps gateway map to unexpected', () async {
+    final throwingRepo = SupabaseDailyStepsRepository(
+      _ThrowingDailyStepsGateway(),
+    );
+    expect(
+      (await throwingRepo.getForDate(_day(0)) as DailyStepsFailure).kind,
+      DailyStepsFailureKind.unexpected,
+    );
+    expect(
+      (await throwingRepo.getGoal() as DailyStepsFailure).kind,
+      DailyStepsFailureKind.unexpected,
+    );
+  });
 }
 
 class _ThrowingDailyStepsGateway extends FakeDailyStepsGateway {

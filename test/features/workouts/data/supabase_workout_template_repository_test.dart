@@ -604,121 +604,118 @@ void main() {
     },
   );
 
-  test('returns invalidData when a stored template row has a non-string id', () async {
-    gateway.templates[templateId] = {
-      'id': 12345,
+  test(
+    'returns invalidData when a stored template row has a non-string id',
+    () async {
+      gateway.templates[templateId] = {
+        'id': 12345,
+        'owner_user_id': user,
+        'name': 'Malformed row',
+      };
+
+      final result = await repository.getTemplate(templateId);
+
+      expect(
+        (result as WorkoutFailure<WorkoutTemplate?>).kind,
+        WorkoutFailureKind.invalidData,
+      );
+    },
+  );
+
+  test('decodeTemplateRpcRow, decodeNullableTemplateRpcRow, and mapPostgrestCode handle edge payloads and 23503 notFound', () {
+    final row = <String, dynamic>{
+      'id': templateId,
       'owner_user_id': user,
-      'name': 'Malformed row',
+      'name': 'Push Day',
     };
 
-    final result = await repository.getTemplate(templateId);
-
     expect(
-      (result as WorkoutFailure<WorkoutTemplate?>).kind,
-      WorkoutFailureKind.invalidData,
+      SupabaseWorkoutTemplateGateway.decodeTemplateRpcRow(row),
+      equals(row),
     );
+    expect(
+      SupabaseWorkoutTemplateGateway.decodeTemplateRpcRow([row]),
+      equals(row),
+    );
+    expect(
+      SupabaseWorkoutTemplateGateway.decodeNullableTemplateRpcRow(null),
+      isNull,
+    );
+    expect(
+      SupabaseWorkoutTemplateGateway.decodeNullableTemplateRpcRow([null]),
+      isNull,
+    );
+    expect(
+      SupabaseWorkoutTemplateGateway.decodeNullableTemplateRpcRow({
+        'id': null,
+        'owner_user_id': null,
+        'name': null,
+        'description': null,
+        'created_at': null,
+        'updated_at': null,
+      }),
+      isNull,
+    );
+    expect(
+      SupabaseWorkoutTemplateGateway.decodeNullableTemplateRpcRow(row),
+      equals(row),
+    );
+    expect(
+      SupabaseWorkoutTemplateGateway.mapPostgrestCode('23503'),
+      WorkoutGatewayFailureKind.notFound,
+    );
+
+    for (final bad in <Object?>[
+      <String, dynamic>{},
+      <Object?>[],
+      <Object?>[row, row],
+      'unexpected',
+      <Object?, Object?>{1: 'non-string-key'},
+    ]) {
+      expect(
+        () => SupabaseWorkoutTemplateGateway.decodeNullableTemplateRpcRow(bad),
+        throwsA(
+          isA<WorkoutGatewayException>().having(
+            (error) => error.kind,
+            'failure kind',
+            WorkoutGatewayFailureKind.invalidData,
+          ),
+        ),
+      );
+    }
   });
 
-  test(
-    'decodeTemplateRpcRow, decodeNullableTemplateRpcRow, and mapPostgrestCode handle edge payloads and 23503 notFound',
-    () {
-      final row = <String, dynamic>{
-        'id': templateId,
-        'owner_user_id': user,
-        'name': 'Push Day',
-      };
+  test('accepts mixed-case owner UUIDs and maps StateError gateway throws to unexpected', () async {
+    final ft09Gateway = _Ft09TemplateGateway()
+      ..authenticatedUserId = user.toUpperCase();
+    ft09Gateway.templates[templateId] = {
+      'id': templateId,
+      'owner_user_id': user,
+      'name': 'Lowercase Owner Plan',
+      'description': null,
+      'created_at': now,
+      'updated_at': now,
+    };
+    final ft09Repo = SupabaseWorkoutTemplateRepository.withGateway(
+      ft09Gateway,
+      const LocalExerciseRepository(),
+    );
 
-      expect(
-        SupabaseWorkoutTemplateGateway.decodeTemplateRpcRow(row),
-        equals(row),
-      );
-      expect(
-        SupabaseWorkoutTemplateGateway.decodeTemplateRpcRow([row]),
-        equals(row),
-      );
-      expect(
-        SupabaseWorkoutTemplateGateway.decodeNullableTemplateRpcRow(null),
-        isNull,
-      );
-      expect(
-        SupabaseWorkoutTemplateGateway.decodeNullableTemplateRpcRow([null]),
-        isNull,
-      );
-      expect(
-        SupabaseWorkoutTemplateGateway.decodeNullableTemplateRpcRow({
-          'id': null,
-          'owner_user_id': null,
-          'name': null,
-          'description': null,
-          'created_at': null,
-          'updated_at': null,
-        }),
-        isNull,
-      );
-      expect(
-        SupabaseWorkoutTemplateGateway.decodeNullableTemplateRpcRow(row),
-        equals(row),
-      );
-      expect(
-        SupabaseWorkoutTemplateGateway.mapPostgrestCode('23503'),
-        WorkoutGatewayFailureKind.notFound,
-      );
+    final loaded = await ft09Repo.getTemplate(templateId);
+    expect(loaded, isA<WorkoutSuccess<WorkoutTemplate?>>());
+    expect(
+      (loaded as WorkoutSuccess<WorkoutTemplate?>).value?.name,
+      'Lowercase Owner Plan',
+    );
 
-      for (final bad in <Object?>[
-        <String, dynamic>{},
-        <Object?>[],
-        <Object?>[row, row],
-        'unexpected',
-        <Object?, Object?>{1: 'non-string-key'},
-      ]) {
-        expect(
-          () => SupabaseWorkoutTemplateGateway.decodeNullableTemplateRpcRow(bad),
-          throwsA(
-            isA<WorkoutGatewayException>().having(
-              (error) => error.kind,
-              'failure kind',
-              WorkoutGatewayFailureKind.invalidData,
-            ),
-          ),
-        );
-      }
-    },
-  );
-
-  test(
-    'accepts mixed-case owner UUIDs and maps StateError gateway throws to unexpected',
-    () async {
-      final ft09Gateway = _Ft09TemplateGateway()
-        ..authenticatedUserId = user.toUpperCase();
-      ft09Gateway.templates[templateId] = {
-        'id': templateId,
-        'owner_user_id': user,
-        'name': 'Lowercase Owner Plan',
-        'description': null,
-        'created_at': now,
-        'updated_at': now,
-      };
-      final ft09Repo = SupabaseWorkoutTemplateRepository(
-        ft09Gateway,
-        const LocalExerciseRepository(),
-      );
-
-      final loaded = await ft09Repo.getTemplate(templateId);
-      expect(loaded, isA<WorkoutSuccess<WorkoutTemplate?>>());
-      expect(
-        (loaded as WorkoutSuccess<WorkoutTemplate?>).value?.name,
-        'Lowercase Owner Plan',
-      );
-
-      ft09Gateway.forcedError = StateError('boom');
-      final failed = await ft09Repo.listTemplates();
-      expect(failed, isA<WorkoutFailure<List<WorkoutTemplate>>>());
-      expect(
-        (failed as WorkoutFailure<List<WorkoutTemplate>>).kind,
-        WorkoutFailureKind.unexpected,
-      );
-    },
-  );
+    ft09Gateway.forcedError = StateError('boom');
+    final failed = await ft09Repo.listTemplates();
+    expect(failed, isA<WorkoutFailure<List<WorkoutTemplate>>>());
+    expect(
+      (failed as WorkoutFailure<List<WorkoutTemplate>>).kind,
+      WorkoutFailureKind.unexpected,
+    );
+  });
 }
 
 class _Ft09TemplateGateway extends _MemoryGateway {

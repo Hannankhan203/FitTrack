@@ -619,8 +619,8 @@ void main() {
       );
 
       final result = await repo.load(ProgressAnalyticsRange.sevenDays);
-      expect(result.isStale, isFalse);
-      expect(result.hasPartialSources, isFalse);
+      expect(result.stale, isFalse);
+      expect(result.isPartial, isFalse);
       expect(result.activities, hasLength(7));
     },
   );

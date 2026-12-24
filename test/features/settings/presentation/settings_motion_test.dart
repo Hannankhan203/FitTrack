@@ -113,9 +113,8 @@ Widget _wrapApp(
           darkTheme: AppTheme.dark,
           themeMode: themeMode,
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(textScale)),
             child: child ?? const SizedBox.shrink(),
           ),
           home: wrapped,
@@ -259,7 +258,10 @@ void main() {
 
       expect(find.byType(AmbientMotionHost), findsNothing);
       expect(
-        tester.widget<ScaleTransition>(find.byKey(_confirmPulseKey)).scale.value,
+        tester
+            .widget<ScaleTransition>(find.byKey(_confirmPulseKey))
+            .scale
+            .value,
         1.0,
       );
 
@@ -268,13 +270,19 @@ void main() {
       await tester.pump(const Duration(milliseconds: 90));
       expect(ok.appearanceRepo.stored, AppearancePreference.dark);
       expect(
-        tester.widget<ScaleTransition>(find.byKey(_confirmPulseKey)).scale.value,
+        tester
+            .widget<ScaleTransition>(find.byKey(_confirmPulseKey))
+            .scale
+            .value,
         greaterThan(1.0),
       );
 
       await tester.pump(const Duration(milliseconds: 300));
       expect(
-        tester.widget<ScaleTransition>(find.byKey(_confirmPulseKey)).scale.value,
+        tester
+            .widget<ScaleTransition>(find.byKey(_confirmPulseKey))
+            .scale
+            .value,
         1.0,
       );
 
@@ -299,7 +307,10 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 90));
       expect(
-        tester.widget<ScaleTransition>(find.byKey(_confirmPulseKey)).scale.value,
+        tester
+            .widget<ScaleTransition>(find.byKey(_confirmPulseKey))
+            .scale
+            .value,
         1.0,
       );
       expect(
@@ -314,7 +325,9 @@ void main() {
       await tester.pumpWidget(
         _wrapApp(
           const Scaffold(
-            body: AppearancePreferencePanel(key: ValueKey('appearance_reduced')),
+            body: AppearancePreferencePanel(
+              key: ValueKey('appearance_reduced'),
+            ),
           ),
           auth: reduced.auth,
           session: reduced.session,
@@ -329,7 +342,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 90));
       expect(reduced.appearanceRepo.stored, AppearancePreference.dark);
       expect(
-        tester.widget<ScaleTransition>(find.byKey(_confirmPulseKey)).scale.value,
+        tester
+            .widget<ScaleTransition>(find.byKey(_confirmPulseKey))
+            .scale
+            .value,
         1.0,
       );
     },

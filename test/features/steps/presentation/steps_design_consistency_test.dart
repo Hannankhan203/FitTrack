@@ -1,4 +1,5 @@
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_iconography.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/steps/domain/daily_step_record.dart';
@@ -35,6 +36,11 @@ DailyStepRecord _record(DateTime date, int steps, {int id = 0}) =>
       updatedAt: DateTime.utc(2026, 12, 1),
     );
 
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
+);
+
 void main() {
   group('Daily Steps design consistency', () {
     testWidgets(
@@ -56,14 +62,16 @@ void main() {
 
         for (final theme in [AppTheme.light, AppTheme.dark]) {
           await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: const TextScaler.linear(2.0)),
-                child: child!,
+            _reducedMotionApp(
+              MaterialApp(
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2.0)),
+                  child: child!,
+                ),
+                home: DailyStepsPage(repository: repo),
               ),
-              home: DailyStepsPage(repository: repo),
             ),
           );
           await tester.pumpAndSettle();
@@ -79,14 +87,16 @@ void main() {
           expect(tester.takeException(), isNull);
 
           await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: const TextScaler.linear(2.0)),
-                child: child!,
+            _reducedMotionApp(
+              MaterialApp(
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2.0)),
+                  child: child!,
+                ),
+                home: StepGoalFormPage(repository: repo),
               ),
-              home: StepGoalFormPage(repository: repo),
             ),
           );
           await tester.pumpAndSettle();
@@ -118,14 +128,16 @@ void main() {
 
           for (final theme in [AppTheme.light, AppTheme.dark]) {
             await tester.pumpWidget(
-              MaterialApp(
-                theme: theme,
-                builder: (context, child) => MediaQuery(
-                  data: MediaQuery.of(context)
-                      .copyWith(textScaler: const TextScaler.linear(2.0)),
-                  child: child!,
+              _reducedMotionApp(
+                MaterialApp(
+                  theme: theme,
+                  builder: (context, child) => MediaQuery(
+                    data: MediaQuery.of(context)
+                        .copyWith(textScaler: const TextScaler.linear(2.0)),
+                    child: child!,
+                  ),
+                  home: DailyStepsHistoryPage(repository: repo),
                 ),
-                home: DailyStepsHistoryPage(repository: repo),
               ),
             );
             await tester.pumpAndSettle();
@@ -196,11 +208,13 @@ void main() {
           final failing = FakeDailyStepsRepository()
             ..listFailure = DailyStepsFailureKind.unavailable;
           await tester.pumpWidget(
-            MaterialApp(
-              theme: AppTheme.light,
-              home: DailyStepsHistoryPage(
-                key: const ValueKey('failing_history'),
-                repository: failing,
+            _reducedMotionApp(
+              MaterialApp(
+                theme: AppTheme.light,
+                home: DailyStepsHistoryPage(
+                  key: const ValueKey('failing_history'),
+                  repository: failing,
+                ),
               ),
             ),
           );
@@ -250,16 +264,18 @@ void main() {
             ..records[formatStepsDate(today)] = zeroRecord;
 
           await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: const TextScaler.linear(2.0)),
-                child: child!,
-              ),
-              home: DailyStepsRecordFormPage(
-                repository: repo,
-                initialDate: today,
+            _reducedMotionApp(
+              MaterialApp(
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2.0)),
+                  child: child!,
+                ),
+                home: DailyStepsRecordFormPage(
+                  repository: repo,
+                  initialDate: today,
+                ),
               ),
             ),
           );
@@ -284,14 +300,19 @@ void main() {
           expect(tester.takeException(), isNull);
 
           await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: const TextScaler.linear(2.0)),
-                child: child!,
+            _reducedMotionApp(
+              MaterialApp(
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2.0)),
+                  child: child!,
+                ),
+                home: StepRecordDetailsPage(
+                  repository: repo,
+                  record: zeroRecord,
+                ),
               ),
-              home: StepRecordDetailsPage(repository: repo, record: zeroRecord),
             ),
           );
           await tester.pumpAndSettle();

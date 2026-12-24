@@ -329,7 +329,9 @@ void main() {
       await _pump(tester, signedInRepo);
       await tester.tap(find.text('Profile').last);
       await _pumpSettleSafe(tester);
-      await tester.ensureVisible(find.byKey(const Key('profile_open_settings')));
+      await tester.ensureVisible(
+        find.byKey(const Key('profile_open_settings')),
+      );
       await tester.tap(find.byKey(const Key('profile_open_settings')));
       await _pumpSettleSafe(tester);
       expect(find.byType(SettingsPage), findsOneWidget);
@@ -347,9 +349,7 @@ void main() {
   testWidgets(
     'unscoped recovery and login pages handle actions without throwing',
     (tester) async {
-      await tester.pumpWidget(
-        const MaterialApp(home: ForgotPasswordPage()),
-      );
+      await tester.pumpWidget(const MaterialApp(home: ForgotPasswordPage()));
       await tester.enterText(
         find.byKey(const Key('recovery_email')),
         'alex@example.com',
@@ -362,9 +362,7 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.pumpWidget(
-        const MaterialApp(home: PasswordUpdatePage()),
-      );
+      await tester.pumpWidget(const MaterialApp(home: PasswordUpdatePage()));
       await tester.enterText(
         find.byKey(const Key('new_password')),
         'Strongpass1',
@@ -381,9 +379,7 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.pumpWidget(
-        const MaterialApp(home: LoginPage()),
-      );
+      await tester.pumpWidget(const MaterialApp(home: LoginPage()));
       await tester.enterText(
         find.byKey(const Key('login_email')),
         'alex@example.com',

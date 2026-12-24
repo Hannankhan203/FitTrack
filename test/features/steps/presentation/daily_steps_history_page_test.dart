@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/features/steps/domain/daily_step_record.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_values.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_repository.dart';
@@ -31,12 +32,19 @@ DailyStepRecord _record(
   updatedAt: DateTime.utc(2026, 1, 1),
 );
 
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
+);
+
 Future<void> _pumpHistory(
   WidgetTester tester,
   FakeDailyStepsRepository repository,
 ) async {
   await tester.pumpWidget(
-    MaterialApp(home: DailyStepsHistoryPage(repository: repository)),
+    _reducedMotionApp(
+      MaterialApp(home: DailyStepsHistoryPage(repository: repository)),
+    ),
   );
   await tester.pumpAndSettle();
 }
@@ -186,7 +194,9 @@ void main() {
       final repository = FakeDailyStepsRepository()
         ..listFailure = DailyStepsFailureKind.unavailable;
       await tester.pumpWidget(
-        MaterialApp(home: DailyStepsHistoryPage(repository: repository)),
+        _reducedMotionApp(
+          MaterialApp(home: DailyStepsHistoryPage(repository: repository)),
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('step_history_error')), findsOneWidget);
@@ -203,7 +213,9 @@ void main() {
         final gate = Completer<void>();
         repository.listGate = gate;
         await tester.pumpWidget(
-          MaterialApp(home: DailyStepsHistoryPage(repository: repository)),
+          _reducedMotionApp(
+            MaterialApp(home: DailyStepsHistoryPage(repository: repository)),
+          ),
         );
         await tester.pump();
         expect(find.byKey(const Key('step_history_loading')), findsOneWidget);
@@ -367,13 +379,15 @@ void main() {
         repository.records[formatStepsDate(date)] = _record(date, i, id: i);
       }
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(
-            colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: ThemeData(
+              colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
+            ),
+            darkTheme: ThemeData.dark(useMaterial3: true),
+            themeMode: ThemeMode.dark,
+            home: DailyStepsHistoryPage(repository: repository),
           ),
-          darkTheme: ThemeData.dark(useMaterial3: true),
-          themeMode: ThemeMode.dark,
-          home: DailyStepsHistoryPage(repository: repository),
         ),
       );
       await tester.pumpAndSettle();
@@ -394,11 +408,13 @@ void main() {
     (tester) async {
       final repository = FakeDailyStepsRepository();
       await tester.pumpWidget(
-        MaterialApp(
-          home: DailyStepsRecordFormPage(
-            repository: repository,
-            initialDate: _today(),
-            requireExistingRecord: true,
+        _reducedMotionApp(
+          MaterialApp(
+            home: DailyStepsRecordFormPage(
+              repository: repository,
+              initialDate: _today(),
+              requireExistingRecord: true,
+            ),
           ),
         ),
       );

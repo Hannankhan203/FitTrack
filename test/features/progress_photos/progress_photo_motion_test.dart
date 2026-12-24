@@ -342,40 +342,36 @@ void main() {
     },
   );
 
-  testWidgets(
-    'upload, detail, and comparison views remain completely static',
-    (tester) async {
-      final photo = _photo(_id1, DateTime.utc(2026, 12, 2));
-      final repos = _repos([photo]);
-      final urlCache = ProgressPhotoUrlCache(
-        storage: repos.storage,
-        currentOwnerId: () => _owner,
-      );
+  testWidgets('upload, detail, and comparison views remain completely static', (
+    tester,
+  ) async {
+    final photo = _photo(_id1, DateTime.utc(2026, 12, 2));
+    final repos = _repos([photo]);
+    final urlCache = ProgressPhotoUrlCache(
+      storage: repos.storage,
+      currentOwnerId: () => _owner,
+    );
 
-      for (final page in [
-        ProgressPhotoUploadPage(
-          repositories: repos,
-          picker: const _FakePicker(),
-        ),
-        ProgressPhotoDetailPage(
-          photoId: _id1,
-          repositories: repos,
-          urlCache: urlCache,
-        ),
-        ProgressPhotoComparisonPage(
-          repositories: repos,
-          urlCache: urlCache,
-          fromDate: null,
-          throughDate: null,
-        ),
-      ]) {
-        await tester.pumpWidget(_wrapApp(page));
-        await _pumpSettleSafe(tester);
-        expect(find.byType(AmbientMotionHost), findsNothing);
-        expect(find.byType(FitTrackAmbientBackdrop), findsNothing);
-      }
-    },
-  );
+    for (final page in [
+      ProgressPhotoUploadPage(repositories: repos, picker: const _FakePicker()),
+      ProgressPhotoDetailPage(
+        photoId: _id1,
+        repositories: repos,
+        urlCache: urlCache,
+      ),
+      ProgressPhotoComparisonPage(
+        repositories: repos,
+        urlCache: urlCache,
+        fromDate: null,
+        throughDate: null,
+      ),
+    ]) {
+      await tester.pumpWidget(_wrapApp(page));
+      await _pumpSettleSafe(tester);
+      expect(find.byType(AmbientMotionHost), findsNothing);
+      expect(find.byType(FitTrackAmbientBackdrop), findsNothing);
+    }
+  });
 
   testWidgets(
     'Goal completion retains single non-duplicated host distinguishing incomplete vs completed goals',

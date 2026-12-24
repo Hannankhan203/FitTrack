@@ -12,7 +12,9 @@ import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/feature_surface.dart';
+
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+
 import '../../../shared/widgets/section_header.dart';
 import '../../../shared/widgets/timeline_row.dart';
 import '../../cardio/domain/cardio_activity.dart';
@@ -884,9 +886,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     final repository = widget.sessions;
     if (_saving || repository == null) return;
     final validForm = _formKey.currentState?.validate() ?? false;
-    if (!validForm ||
-        _exercise == null ||
-        _categoryId == null) {
+    if (!validForm || _exercise == null || _categoryId == null) {
       if (_exercise == null || _categoryId == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Choose an exercise to continue.')),
@@ -2023,10 +2023,7 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      Icons.info_outline,
-                      color: semantic.onInfoContainer,
-                    ),
+                    Icon(Icons.info_outline, color: semantic.onInfoContainer),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(
@@ -2657,7 +2654,8 @@ class _WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
 
   Widget _buildLoggingHeaderWithMotion(ThemeData theme) {
     final isDark = theme.brightness == Brightness.dark;
-    final brand = theme.extension<AppBrandColors>() ??
+    final brand =
+        theme.extension<AppBrandColors>() ??
         (isDark ? AppBrandColors.dark : AppBrandColors.light);
     return AmbientMotionHost(
       key: const Key('workout_logging_motion_host'),
@@ -3452,9 +3450,8 @@ class _DailyBars extends StatelessWidget {
                   color: colors.onSurfaceVariant,
                 ),
               );
-              final valueStyle = DefaultTextStyle.of(
-                context,
-              ).style.merge(AppTypography.metricSmall(theme.brightness));
+              final valueStyle = DefaultTextStyle.of(context).style
+                  .merge(AppTypography.metricSmall(theme.brightness));
               final textScaler = MediaQuery.textScalerOf(context);
               final textDirection = Directionality.of(context);
               return Semantics(

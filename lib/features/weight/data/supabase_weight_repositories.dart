@@ -226,7 +226,8 @@ class SupabaseWeightRecordRepository implements WeightRecordRepository {
     return record;
   }
 
-  bool _sameUser(String owner) => _sameUuid(_gateway.authenticatedUserId, owner);
+  bool _sameUser(String owner) =>
+      _sameUuid(_gateway.authenticatedUserId, owner);
   bool _sameUuid(Object? left, String right) =>
       left is String && left.toLowerCase() == right.toLowerCase();
   String? _validOwner(String? id) => id != null && _isUuid(id) ? id : null;

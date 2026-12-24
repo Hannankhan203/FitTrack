@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/shared/widgets/app_card.dart';
 import 'package:fittrack/shared/widgets/section_header.dart';
@@ -47,10 +48,12 @@ void main() {
       final records = _FakeRecords();
       final goals = _FakeGoals();
       await tester.pumpWidget(
-        MaterialApp(
-          home: WeightRepositoryScope(
-            repositories: WeightRepositories(records: records, goals: goals),
-            child: const HomePage(),
+        _reducedMotionApp(
+          MaterialApp(
+            home: WeightRepositoryScope(
+              repositories: WeightRepositories(records: records, goals: goals),
+              child: const HomePage(),
+            ),
           ),
         ),
       );
@@ -180,11 +183,13 @@ void main() {
       tester,
     ) async {
       await tester.pumpWidget(
-        MaterialApp(
-          home: WeightManagementPage(
-            repositories: WeightRepositories(
-              records: _FakeRecords(),
-              goals: _FakeGoals(),
+        _reducedMotionApp(
+          MaterialApp(
+            home: WeightManagementPage(
+              repositories: WeightRepositories(
+                records: _FakeRecords(),
+                goals: _FakeGoals(),
+              ),
             ),
           ),
         ),
@@ -216,7 +221,9 @@ void main() {
     testWidgets('missing repository scope shows a safe unavailable state', (
       tester,
     ) async {
-      await tester.pumpWidget(const MaterialApp(home: WeightManagementPage()));
+      await tester.pumpWidget(
+        _reducedMotionApp(const MaterialApp(home: WeightManagementPage())),
+      );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('weight_load_error')), findsOneWidget);
       expect(find.byKey(const Key('weight_retry_load')), findsOneWidget);
@@ -254,15 +261,17 @@ void main() {
         ),
       );
       await tester.pumpWidget(
-        MaterialApp(
-          home: WeightRepositoryScope(
-            repositories: WeightRepositories(
-              records: records,
-              goals: _FakeGoals(),
-            ),
-            child: ProfileRepositoryScope(
-              repositories: legacy.bundle,
-              child: const WeightManagementPage(),
+        _reducedMotionApp(
+          MaterialApp(
+            home: WeightRepositoryScope(
+              repositories: WeightRepositories(
+                records: records,
+                goals: _FakeGoals(),
+              ),
+              child: ProfileRepositoryScope(
+                repositories: legacy.bundle,
+                child: const WeightManagementPage(),
+              ),
             ),
           ),
         ),
@@ -695,7 +704,9 @@ void main() {
                   ..values.add(_record(kg: 75, day: _today)),
                 goals: _FakeGoals(),
               ),
-              child: const MaterialApp(home: WeightManagementPage()),
+              child: _reducedMotionApp(
+                const MaterialApp(home: WeightManagementPage()),
+              ),
             ),
           ),
         ),
@@ -751,9 +762,11 @@ void main() {
                     ..values.add(_record(kg: 75, day: _today)),
                   goals: _FakeGoals(),
                 ),
-                child: MaterialApp(
-                  home: WeightManagementPage(
-                    onOpenProfile: () => openProfileCalls++,
+                child: _reducedMotionApp(
+                  MaterialApp(
+                    home: WeightManagementPage(
+                      onOpenProfile: () => openProfileCalls++,
+                    ),
                   ),
                 ),
               ),
@@ -780,7 +793,9 @@ void main() {
       tester,
     ) async {
       await tester.pumpWidget(
-        const MaterialApp(home: Scaffold(body: BmiRangeIndicator(bmi: 55))),
+        _reducedMotionApp(
+          const MaterialApp(home: Scaffold(body: BmiRangeIndicator(bmi: 55))),
+        ),
       );
       expect(
         tester.getSemantics(find.byKey(const Key('bmi_range_semantics'))).label,
@@ -791,12 +806,14 @@ void main() {
         findsOneWidget,
       );
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(
-            colorSchemeSeed: Colors.teal,
-            brightness: Brightness.dark,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: ThemeData(
+              colorSchemeSeed: Colors.teal,
+              brightness: Brightness.dark,
+            ),
+            home: const Scaffold(body: BmiRangeIndicator(bmi: 22.3)),
           ),
-          home: const Scaffold(body: BmiRangeIndicator(bmi: 22.3)),
         ),
       );
       await tester.pumpAndSettle();
@@ -816,15 +833,17 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(
-            colorSchemeSeed: Colors.teal,
-            brightness: Brightness.dark,
-          ),
-          home: WeightManagementPage(
-            repositories: WeightRepositories(
-              records: _FakeRecords()..values.add(_record(day: _today)),
-              goals: _FakeGoals(),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: ThemeData(
+              colorSchemeSeed: Colors.teal,
+              brightness: Brightness.dark,
+            ),
+            home: WeightManagementPage(
+              repositories: WeightRepositories(
+                records: _FakeRecords()..values.add(_record(day: _today)),
+                goals: _FakeGoals(),
+              ),
             ),
           ),
         ),
@@ -2047,15 +2066,22 @@ void main() {
   });
 }
 
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
+);
+
 Widget _themedApp(Widget home, {ThemeData? theme, double textScale = 1.0}) =>
-    MaterialApp(
-      theme: theme ?? AppTheme.light,
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context)
-            .copyWith(textScaler: TextScaler.linear(textScale)),
-        child: child!,
+    _reducedMotionApp(
+      MaterialApp(
+        theme: theme ?? AppTheme.light,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+        home: home,
       ),
-      home: home,
     );
 
 Future<void> _pumpPage(
@@ -2064,12 +2090,14 @@ Future<void> _pumpPage(
   _FakeGoals goals,
 ) async {
   await tester.pumpWidget(
-    MaterialApp(
-      home: WeightManagementPage(
-        repositories: WeightRepositories(
-          records: records,
-          goals: goals,
-          authenticatedUserId: () => records.activeOwner,
+    _reducedMotionApp(
+      MaterialApp(
+        home: WeightManagementPage(
+          repositories: WeightRepositories(
+            records: records,
+            goals: goals,
+            authenticatedUserId: () => records.activeOwner,
+          ),
         ),
       ),
     ),
@@ -2088,15 +2116,17 @@ Future<FakeProfileRepositories> _pumpPageWithProfile(
     existingFitnessProfile: existingFitnessProfile(),
   )..profile.loadOverride = profileLoadOverride;
   await tester.pumpWidget(
-    MaterialApp(
-      home: ProfileRepositoryScope(
-        repositories: profiles.bundle,
-        child: WeightRepositoryScope(
-          repositories: WeightRepositories(
-            records: records,
-            goals: _FakeGoals(),
+    _reducedMotionApp(
+      MaterialApp(
+        home: ProfileRepositoryScope(
+          repositories: profiles.bundle,
+          child: WeightRepositoryScope(
+            repositories: WeightRepositories(
+              records: records,
+              goals: _FakeGoals(),
+            ),
+            child: const WeightManagementPage(),
           ),
-          child: const WeightManagementPage(),
         ),
       ),
     ),

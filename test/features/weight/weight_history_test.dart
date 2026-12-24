@@ -1,4 +1,5 @@
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/features/progress/presentation/progress_page.dart';
 import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
@@ -417,12 +418,14 @@ void main() {
         ),
       );
       await tester.pumpWidget(
-        MaterialApp(
-          home: ProfileRepositoryScope(
-            repositories: profiles.bundle,
-            child: WeightHistoryPage(
-              repositories: repo.bundle,
-              initialRange: WeightHistoryRange.allHistory,
+        _reducedMotionApp(
+          MaterialApp(
+            home: ProfileRepositoryScope(
+              repositories: profiles.bundle,
+              child: WeightHistoryPage(
+                repositories: repo.bundle,
+                initialRange: WeightHistoryRange.allHistory,
+              ),
             ),
           ),
         ),
@@ -452,8 +455,10 @@ void main() {
       tester,
     ) async {
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(body: WeightProgressChart(records: [_record(0, 70)])),
+        _reducedMotionApp(
+          MaterialApp(
+            home: Scaffold(body: WeightProgressChart(records: [_record(0, 70)])),
+          ),
         ),
       );
       expect(
@@ -462,8 +467,10 @@ void main() {
       );
       expect(find.textContaining('70.00 kg'), findsOneWidget);
       await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(body: WeightProgressChart(records: [])),
+        _reducedMotionApp(
+          const MaterialApp(
+            home: Scaffold(body: WeightProgressChart(records: [])),
+          ),
         ),
       );
       expect(find.text('No measurements in this period.'), findsOneWidget);
@@ -477,16 +484,18 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
         await tester.pumpWidget(
-          MaterialApp(
-            theme: ThemeData(
-              brightness: Brightness.dark,
-              colorSchemeSeed: Colors.teal,
-            ),
-            home: MediaQuery(
-              data: MediaQueryData(textScaler: TextScaler.linear(1.5)),
-              child: Scaffold(
-                body: WeightProgressChart(
-                  records: [_record(10, 82), _record(0, 75)],
+          _reducedMotionApp(
+            MaterialApp(
+              theme: ThemeData(
+                brightness: Brightness.dark,
+                colorSchemeSeed: Colors.teal,
+              ),
+              home: MediaQuery(
+                data: MediaQueryData(textScaler: TextScaler.linear(1.5)),
+                child: Scaffold(
+                  body: WeightProgressChart(
+                    records: [_record(10, 82), _record(0, 75)],
+                  ),
                 ),
               ),
             ),
@@ -513,10 +522,12 @@ void main() {
     testWidgets('Weight Management links to history and back', (tester) async {
       final repo = _FakeWeightRecords([_record(0, 75)]);
       await tester.pumpWidget(
-        MaterialApp(
-          home: WeightRepositoryScope(
-            repositories: repo.bundle,
-            child: const WeightManagementPage(),
+        _reducedMotionApp(
+          MaterialApp(
+            home: WeightRepositoryScope(
+              repositories: repo.bundle,
+              child: const WeightManagementPage(),
+            ),
           ),
         ),
       );
@@ -547,11 +558,13 @@ void main() {
         final repo = _FakeWeightRecords([_record(0, 75), _record(2, 80)])
           ..goal = _goal(70, date: goalDate);
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: WeightRepositoryScope(
-              repositories: repo.bundle,
-              child: const Scaffold(body: ProgressPage()),
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: WeightRepositoryScope(
+                repositories: repo.bundle,
+                child: const Scaffold(body: ProgressPage()),
+              ),
             ),
           ),
         );
@@ -606,10 +619,12 @@ void main() {
     testWidgets('Progress distinguishes an unset weight goal', (tester) async {
       final repo = _FakeWeightRecords([]);
       await tester.pumpWidget(
-        MaterialApp(
-          home: WeightRepositoryScope(
-            repositories: repo.bundle,
-            child: const Scaffold(body: ProgressPage()),
+        _reducedMotionApp(
+          MaterialApp(
+            home: WeightRepositoryScope(
+              repositories: repo.bundle,
+              child: const Scaffold(body: ProgressPage()),
+            ),
           ),
         ),
       );
@@ -625,10 +640,12 @@ void main() {
       final older = _today.subtract(const Duration(days: 60));
       final repo = _FakeWeightRecords([_record(61, 76, date: older)]);
       await tester.pumpWidget(
-        MaterialApp(
-          home: WeightRepositoryScope(
-            repositories: repo.bundle,
-            child: const Scaffold(body: ProgressPage()),
+        _reducedMotionApp(
+          MaterialApp(
+            home: WeightRepositoryScope(
+              repositories: repo.bundle,
+              child: const Scaffold(body: ProgressPage()),
+            ),
           ),
         ),
       );
@@ -654,10 +671,12 @@ void main() {
     ) async {
       final repo = _FakeWeightRecords([_record(0, 75), _record(2, 80)]);
       await tester.pumpWidget(
-        MaterialApp(
-          home: WeightRepositoryScope(
-            repositories: repo.bundle,
-            child: const Scaffold(body: ProgressPage()),
+        _reducedMotionApp(
+          MaterialApp(
+            home: WeightRepositoryScope(
+              repositories: repo.bundle,
+              child: const Scaffold(body: ProgressPage()),
+            ),
           ),
         ),
       );
@@ -678,10 +697,12 @@ void main() {
         _record(3, 80, date: goalDate),
       ])..goal = _goal(90, date: goalDate);
       await tester.pumpWidget(
-        MaterialApp(
-          home: WeightRepositoryScope(
-            repositories: repo.bundle,
-            child: const Scaffold(body: ProgressPage()),
+        _reducedMotionApp(
+          MaterialApp(
+            home: WeightRepositoryScope(
+              repositories: repo.bundle,
+              child: const Scaffold(body: ProgressPage()),
+            ),
           ),
         ),
       );
@@ -704,10 +725,12 @@ void main() {
         _record(3, 80, date: goalDate),
       ])..goal = _goal(90, date: goalDate);
       await tester.pumpWidget(
-        MaterialApp(
-          home: WeightRepositoryScope(
-            repositories: repo.bundle,
-            child: const Scaffold(body: ProgressPage()),
+        _reducedMotionApp(
+          MaterialApp(
+            home: WeightRepositoryScope(
+              repositories: repo.bundle,
+              child: const Scaffold(body: ProgressPage()),
+            ),
           ),
         ),
       );
@@ -725,10 +748,12 @@ void main() {
       final repo = _FakeWeightRecords([_record(0, 75)])
         ..goalFailure = WeightFailureKind.unavailable;
       await tester.pumpWidget(
-        MaterialApp(
-          home: WeightRepositoryScope(
-            repositories: repo.bundle,
-            child: const Scaffold(body: ProgressPage()),
+        _reducedMotionApp(
+          MaterialApp(
+            home: WeightRepositoryScope(
+              repositories: repo.bundle,
+              child: const Scaffold(body: ProgressPage()),
+            ),
           ),
         ),
       );
@@ -765,11 +790,13 @@ void main() {
           _record(3, 80, date: goalDate),
         ])..goal = _goal(90, date: goalDate);
         await tester.pumpWidget(
-          MaterialApp(
-            theme: theme,
-            home: WeightRepositoryScope(
-              repositories: repo.bundle,
-              child: const Scaffold(body: ProgressPage()),
+          _reducedMotionApp(
+            MaterialApp(
+              theme: theme,
+              home: WeightRepositoryScope(
+                repositories: repo.bundle,
+                child: const Scaffold(body: ProgressPage()),
+              ),
             ),
           ),
         );
@@ -799,13 +826,15 @@ void main() {
         _record(3, 80, date: goalDate),
       ])..goal = _goal(90, date: goalDate);
       await tester.pumpWidget(
-        MediaQuery(
-          data: MediaQueryData(textScaler: TextScaler.linear(1.5)),
-          child: MaterialApp(
-            theme: AppTheme.dark,
-            home: WeightRepositoryScope(
-              repositories: repo.bundle,
-              child: const Scaffold(body: ProgressPage()),
+        _reducedMotionApp(
+          MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(1.5)),
+            child: MaterialApp(
+              theme: AppTheme.dark,
+              home: WeightRepositoryScope(
+                repositories: repo.bundle,
+                child: const Scaffold(body: ProgressPage()),
+              ),
             ),
           ),
         ),
@@ -824,13 +853,15 @@ void main() {
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(
-        MediaQuery(
-          data: MediaQueryData(textScaler: TextScaler.linear(1.5)),
-          child: MaterialApp(
-            theme: AppTheme.light,
-            home: WeightHistoryPage(
-              repositories: repo.bundle,
-              initialRange: WeightHistoryRange.allHistory,
+        _reducedMotionApp(
+          MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(1.5)),
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: WeightHistoryPage(
+                repositories: repo.bundle,
+                initialRange: WeightHistoryRange.allHistory,
+              ),
             ),
           ),
         ),
@@ -857,33 +888,35 @@ void main() {
           (AppTheme.dark, 2.0),
         ]) {
           await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              home: Builder(
-                builder: (context) => MediaQuery(
-                  data: MediaQuery.of(context)
-                      .copyWith(textScaler: TextScaler.linear(scale)),
-                  child: Scaffold(
-                    body: SingleChildScrollView(
-                      child: WeightProgressSummaryCard(
-                        rangeLabel: '30 days',
-                        analytics: analytics,
-                        latestWeightKg: 75,
-                        latestMeasuredOn: _today,
-                        latestOutsideRange: false,
-                        latestUnavailable: false,
-                        goal: _goal(
-                          70,
-                          date: _today.subtract(const Duration(days: 5)),
+            _reducedMotionApp(
+              MaterialApp(
+                theme: theme,
+                home: Builder(
+                  builder: (context) => MediaQuery(
+                    data: MediaQuery.of(context)
+                        .copyWith(textScaler: TextScaler.linear(scale)),
+                    child: Scaffold(
+                      body: SingleChildScrollView(
+                        child: WeightProgressSummaryCard(
+                          rangeLabel: '30 days',
+                          analytics: analytics,
+                          latestWeightKg: 75,
+                          latestMeasuredOn: _today,
+                          latestOutsideRange: false,
+                          latestUnavailable: false,
+                          goal: _goal(
+                            70,
+                            date: _today.subtract(const Duration(days: 5)),
+                          ),
+                          goalContextStatus: WeightGoalContextStatus.toward,
+                          goalContextLabel: 'Saved measurements since this goal began are moving toward your weight-loss target.',
+                          loading: false,
+                          goalUnavailable: false,
+                          error: null,
+                          onRetry: () {},
+                          onOpenHistory: () {},
+                          onManageGoal: () {},
                         ),
-                        goalContextStatus: WeightGoalContextStatus.toward,
-                        goalContextLabel: 'Saved measurements since this goal began are moving toward your weight-loss target.',
-                        loading: false,
-                        goalUnavailable: false,
-                        error: null,
-                        onRetry: () {},
-                        onOpenHistory: () {},
-                        onManageGoal: () {},
                       ),
                     ),
                   ),
@@ -938,26 +971,28 @@ void main() {
         try {
           // Loading state with semantics label and placeholder.
           await tester.pumpWidget(
-            MaterialApp(
-              theme: AppTheme.light,
-              home: Scaffold(
-                body: SingleChildScrollView(
-                  child: WeightProgressSummaryCard(
-                    rangeLabel: '30 days',
-                    analytics: null,
-                    latestWeightKg: null,
-                    latestMeasuredOn: null,
-                    latestOutsideRange: false,
-                    latestUnavailable: false,
-                    goal: null,
-                    goalContextStatus: WeightGoalContextStatus.neutral,
-                    goalContextLabel: 'Weight movement is shown neutrally because no target is set.',
-                    loading: true,
-                    goalUnavailable: false,
-                    error: null,
-                    onRetry: () {},
-                    onOpenHistory: () {},
-                    onManageGoal: () {},
+            _reducedMotionApp(
+              MaterialApp(
+                theme: AppTheme.light,
+                home: Scaffold(
+                  body: SingleChildScrollView(
+                    child: WeightProgressSummaryCard(
+                      rangeLabel: '30 days',
+                      analytics: null,
+                      latestWeightKg: null,
+                      latestMeasuredOn: null,
+                      latestOutsideRange: false,
+                      latestUnavailable: false,
+                      goal: null,
+                      goalContextStatus: WeightGoalContextStatus.neutral,
+                      goalContextLabel: 'Weight movement is shown neutrally because no target is set.',
+                      loading: true,
+                      goalUnavailable: false,
+                      error: null,
+                      onRetry: () {},
+                      onOpenHistory: () {},
+                      onManageGoal: () {},
+                    ),
                   ),
                 ),
               ),
@@ -975,25 +1010,27 @@ void main() {
 
           // Unset goal CTA target height >= 48 px and plain-theme away uses tertiaryContainer.
           await tester.pumpWidget(
-            MaterialApp(
-              home: Scaffold(
-                body: SingleChildScrollView(
-                  child: WeightProgressSummaryCard(
-                    rangeLabel: '30 days',
-                    analytics: WeightHistoryAnalytics.calculate(const []),
-                    latestWeightKg: null,
-                    latestMeasuredOn: null,
-                    latestOutsideRange: false,
-                    latestUnavailable: false,
-                    goal: null,
-                    goalContextStatus: WeightGoalContextStatus.away,
-                    goalContextLabel: 'Saved measurements since this goal began are moving away from your configured target.',
-                    loading: false,
-                    goalUnavailable: false,
-                    error: null,
-                    onRetry: () {},
-                    onOpenHistory: () {},
-                    onManageGoal: () {},
+            _reducedMotionApp(
+              MaterialApp(
+                home: Scaffold(
+                  body: SingleChildScrollView(
+                    child: WeightProgressSummaryCard(
+                      rangeLabel: '30 days',
+                      analytics: WeightHistoryAnalytics.calculate(const []),
+                      latestWeightKg: null,
+                      latestMeasuredOn: null,
+                      latestOutsideRange: false,
+                      latestUnavailable: false,
+                      goal: null,
+                      goalContextStatus: WeightGoalContextStatus.away,
+                      goalContextLabel: 'Saved measurements since this goal began are moving away from your configured target.',
+                      loading: false,
+                      goalUnavailable: false,
+                      error: null,
+                      onRetry: () {},
+                      onOpenHistory: () {},
+                      onManageGoal: () {},
+                    ),
                   ),
                 ),
               ),
@@ -1030,27 +1067,29 @@ void main() {
 
           // Error retry target height >= 48 px.
           await tester.pumpWidget(
-            MaterialApp(
-              theme: AppTheme.light,
-              home: Scaffold(
-                body: SingleChildScrollView(
-                  child: WeightProgressSummaryCard(
-                    rangeLabel: '30 days',
-                    analytics: null,
-                    latestWeightKg: null,
-                    latestMeasuredOn: null,
-                    latestOutsideRange: false,
-                    latestUnavailable: false,
-                    goal: null,
-                    goalContextStatus: WeightGoalContextStatus.unavailable,
-                    goalContextLabel:
-                        'Goal direction is unavailable from the saved history.',
-                    loading: false,
-                    goalUnavailable: true,
-                    error: 'Weight progress is temporarily unavailable.',
-                    onRetry: () {},
-                    onOpenHistory: () {},
-                    onManageGoal: () {},
+            _reducedMotionApp(
+              MaterialApp(
+                theme: AppTheme.light,
+                home: Scaffold(
+                  body: SingleChildScrollView(
+                    child: WeightProgressSummaryCard(
+                      rangeLabel: '30 days',
+                      analytics: null,
+                      latestWeightKg: null,
+                      latestMeasuredOn: null,
+                      latestOutsideRange: false,
+                      latestUnavailable: false,
+                      goal: null,
+                      goalContextStatus: WeightGoalContextStatus.unavailable,
+                      goalContextLabel:
+                          'Goal direction is unavailable from the saved history.',
+                      loading: false,
+                      goalUnavailable: true,
+                      error: 'Weight progress is temporarily unavailable.',
+                      onRetry: () {},
+                      onOpenHistory: () {},
+                      onManageGoal: () {},
+                    ),
                   ),
                 ),
               ),
@@ -1065,27 +1104,29 @@ void main() {
 
           // Goal retry target height >= 48 px.
           await tester.pumpWidget(
-            MaterialApp(
-              theme: AppTheme.light,
-              home: Scaffold(
-                body: SingleChildScrollView(
-                  child: WeightProgressSummaryCard(
-                    rangeLabel: '30 days',
-                    analytics: WeightHistoryAnalytics.calculate(const []),
-                    latestWeightKg: null,
-                    latestMeasuredOn: null,
-                    latestOutsideRange: false,
-                    latestUnavailable: false,
-                    goal: null,
-                    goalContextStatus: WeightGoalContextStatus.unavailable,
-                    goalContextLabel:
-                        'Goal direction is unavailable from the saved history.',
-                    loading: false,
-                    goalUnavailable: true,
-                    error: null,
-                    onRetry: () {},
-                    onOpenHistory: () {},
-                    onManageGoal: () {},
+            _reducedMotionApp(
+              MaterialApp(
+                theme: AppTheme.light,
+                home: Scaffold(
+                  body: SingleChildScrollView(
+                    child: WeightProgressSummaryCard(
+                      rangeLabel: '30 days',
+                      analytics: WeightHistoryAnalytics.calculate(const []),
+                      latestWeightKg: null,
+                      latestMeasuredOn: null,
+                      latestOutsideRange: false,
+                      latestUnavailable: false,
+                      goal: null,
+                      goalContextStatus: WeightGoalContextStatus.unavailable,
+                      goalContextLabel:
+                          'Goal direction is unavailable from the saved history.',
+                      loading: false,
+                      goalUnavailable: true,
+                      error: null,
+                      onRetry: () {},
+                      onOpenHistory: () {},
+                      onManageGoal: () {},
+                    ),
                   ),
                 ),
               ),
@@ -1121,11 +1162,13 @@ void main() {
         ])..goal = _goal(70, date: _today.subtract(const Duration(days: 3)));
 
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: WeightHistoryPage(
-              repositories: repo.bundle,
-              initialRange: WeightHistoryRange.thirtyDays,
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: WeightHistoryPage(
+                repositories: repo.bundle,
+                initialRange: WeightHistoryRange.thirtyDays,
+              ),
             ),
           ),
         );
@@ -1149,16 +1192,18 @@ void main() {
         tester.view.physicalSize = const Size(320, 760);
         for (final theme in [AppTheme.light, AppTheme.dark]) {
           await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: const TextScaler.linear(2.0)),
-                child: child!,
-              ),
-              home: WeightHistoryPage(
-                repositories: repo.bundle,
-                initialRange: WeightHistoryRange.allHistory,
+            _reducedMotionApp(
+              MaterialApp(
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2.0)),
+                  child: child!,
+                ),
+                home: WeightHistoryPage(
+                  repositories: repo.bundle,
+                  initialRange: WeightHistoryRange.allHistory,
+                ),
               ),
             ),
           );
@@ -1193,13 +1238,15 @@ void main() {
         );
 
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: ProfileRepositoryScope(
-              repositories: profiles.bundle,
-              child: WeightHistoryPage(
-                repositories: repo.bundle,
-                initialRange: WeightHistoryRange.thirtyDays,
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: ProfileRepositoryScope(
+                repositories: profiles.bundle,
+                child: WeightHistoryPage(
+                  repositories: repo.bundle,
+                  initialRange: WeightHistoryRange.thirtyDays,
+                ),
               ),
             ),
           ),
@@ -1246,16 +1293,23 @@ void main() {
   });
 }
 
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
+);
+
 Future<void> _pumpHistory(
   WidgetTester tester,
   _FakeWeightRecords repo, {
   WeightHistoryRange initialRange = WeightHistoryRange.thirtyDays,
 }) async {
   await tester.pumpWidget(
-    MaterialApp(
-      home: WeightHistoryPage(
-        repositories: repo.bundle,
-        initialRange: initialRange,
+    _reducedMotionApp(
+      MaterialApp(
+        home: WeightHistoryPage(
+          repositories: repo.bundle,
+          initialRange: initialRange,
+        ),
       ),
     ),
   );

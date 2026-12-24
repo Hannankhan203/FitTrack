@@ -12,8 +12,10 @@ import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
 import '../../../shared/widgets/feature_surface.dart';
+
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 import 'package:fittrack/core/motion/fit_track_energy_pulse.dart';
+
 import '../../../shared/widgets/section_header.dart';
 import '../../steps/domain/daily_steps_values.dart';
 import '../domain/daily_nutrition_summary.dart';
@@ -105,7 +107,9 @@ class _DailyNutritionDashboardPageState
       try {
         return await _loadAllMeals(date);
       } on Object {
-        return const MealRepositoryFailure(MealRepositoryFailureKind.unexpected);
+        return const MealRepositoryFailure(
+          MealRepositoryFailureKind.unexpected,
+        );
       }
     }
 
@@ -125,7 +129,10 @@ class _DailyNutritionDashboardPageState
       }
     }
 
-    final results = await Future.wait<Object>([loadMealsSafe(), loadGoalsSafe()]);
+    final results = await Future.wait<Object>([
+      loadMealsSafe(),
+      loadGoalsSafe(),
+    ]);
     // FutureBuilder also guards inactive futures; this generation documents
     // and enforces that a stale date load is never adopted by this State.
     if (!mounted || generation != _generation) {
@@ -976,143 +983,145 @@ class _CaloriesProgressCard extends StatelessWidget {
                       ),
                     ],
                   );
-              final badge = hasTarget
-                  ? _NutritionBadge(
-                      label: '$percentageText% of goal',
-                      icon: isOverTarget
-                          ? Icons.warning_amber_rounded
-                          : isGoalReached
-                          ? Icons.check_circle_outline
-                          : null,
-                      color: isOverTarget
-                          ? semantic.warningContainer
-                          : isGoalReached
-                          ? semantic.successContainer
-                          : theme.colorScheme.primaryContainer,
-                      foreground: isOverTarget
-                          ? semantic.onWarningContainer
-                          : isGoalReached
-                          ? semantic.onSuccessContainer
-                          : theme.colorScheme.onPrimaryContainer,
-                    )
-                  : null;
-              if (badge == null) return title;
-              if (constraints.maxWidth < 440 || textScale >= 1.3) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    title,
-                    const SizedBox(height: AppSpacing.sm),
-                    badge,
-                  ],
-                );
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: title),
-                  const SizedBox(width: AppSpacing.sm),
-                  Flexible(child: badge),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: AppSpacing.md),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final stackMetricAndStatus =
-                  constraints.maxWidth < 520 || textScale >= 1.4;
-              final metric = Text.rich(
-                TextSpan(
-                  style: AppTypography.metricLarge(theme.brightness),
-                  children: [
-                    TextSpan(text: amount),
+                  final badge = hasTarget
+                      ? _NutritionBadge(
+                          label: '$percentageText% of goal',
+                          icon: isOverTarget
+                              ? Icons.warning_amber_rounded
+                              : isGoalReached
+                              ? Icons.check_circle_outline
+                              : null,
+                          color: isOverTarget
+                              ? semantic.warningContainer
+                              : isGoalReached
+                              ? semantic.successContainer
+                              : theme.colorScheme.primaryContainer,
+                          foreground: isOverTarget
+                              ? semantic.onWarningContainer
+                              : isGoalReached
+                              ? semantic.onSuccessContainer
+                              : theme.colorScheme.onPrimaryContainer,
+                        )
+                      : null;
+                  if (badge == null) return title;
+                  if (constraints.maxWidth < 440 || textScale >= 1.3) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        title,
+                        const SizedBox(height: AppSpacing.sm),
+                        badge,
+                      ],
+                    );
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: title),
+                      const SizedBox(width: AppSpacing.sm),
+                      Flexible(child: badge),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: AppSpacing.md),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final stackMetricAndStatus =
+                      constraints.maxWidth < 520 || textScale >= 1.4;
+                  final metric = Text.rich(
                     TextSpan(
-                      text: hasTarget ? ' / $targetAmount kcal' : ' kcal',
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
+                      style: AppTypography.metricLarge(theme.brightness),
+                      children: [
+                        TextSpan(text: amount),
+                        TextSpan(
+                          text: hasTarget ? ' / $targetAmount kcal' : ' kcal',
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                    key: const ValueKey('nutrition_calories_value'),
+                  );
+                  final goalStatus = Column(
+                    key: const ValueKey('nutrition_calories_goal_status'),
+                    crossAxisAlignment: stackMetricAndStatus
+                        ? CrossAxisAlignment.start
+                        : CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        targetLabel,
+                        textAlign: stackMetricAndStatus
+                            ? TextAlign.start
+                            : TextAlign.end,
+                        style: theme.textTheme.labelLarge,
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        status,
+                        textAlign: stackMetricAndStatus
+                            ? TextAlign.start
+                            : TextAlign.end,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: statusColor,
+                          fontWeight: isOverTarget || isGoalReached
+                              ? FontWeight.w600
+                              : null,
+                        ),
+                      ),
+                    ],
+                  );
+                  if (stackMetricAndStatus) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        metric,
+                        const SizedBox(height: AppSpacing.sm),
+                        goalStatus,
+                      ],
+                    );
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(child: metric),
+                      const SizedBox(width: AppSpacing.md),
+                      Flexible(child: goalStatus),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Semantics(
+                container: true,
+                label: progressSemanticsLabel,
+                child: ExcludeSemantics(
+                  child: !hasTarget
+                      ? Container(
+                          height: 10,
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(AppRadii.pill),
+                          ),
+                        )
+                      : ClipRRect(
+                          borderRadius: BorderRadius.circular(AppRadii.pill),
+                          child: LinearProgressIndicator(
+                            key: const ValueKey(
+                              'nutrition_calories_progress_bar',
+                            ),
+                            value: progress.visualProgress,
+                            minHeight: 10,
+                            color: barColor,
+                            backgroundColor:
+                                theme.colorScheme.surfaceContainerHighest,
+                          ),
+                        ),
                 ),
-                key: const ValueKey('nutrition_calories_value'),
-              );
-              final goalStatus = Column(
-                key: const ValueKey('nutrition_calories_goal_status'),
-                crossAxisAlignment: stackMetricAndStatus
-                    ? CrossAxisAlignment.start
-                    : CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    targetLabel,
-                    textAlign: stackMetricAndStatus
-                        ? TextAlign.start
-                        : TextAlign.end,
-                    style: theme.textTheme.labelLarge,
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    status,
-                    textAlign: stackMetricAndStatus
-                        ? TextAlign.start
-                        : TextAlign.end,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: statusColor,
-                      fontWeight: isOverTarget || isGoalReached
-                          ? FontWeight.w600
-                          : null,
-                    ),
-                  ),
-                ],
-              );
-              if (stackMetricAndStatus) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    metric,
-                    const SizedBox(height: AppSpacing.sm),
-                    goalStatus,
-                  ],
-                );
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(child: metric),
-                  const SizedBox(width: AppSpacing.md),
-                  Flexible(child: goalStatus),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Semantics(
-            container: true,
-            label: progressSemanticsLabel,
-            child: ExcludeSemantics(
-              child: !hasTarget
-                  ? Container(
-                      height: 10,
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(AppRadii.pill),
-                      ),
-                    )
-                  : ClipRRect(
-                      borderRadius: BorderRadius.circular(AppRadii.pill),
-                      child: LinearProgressIndicator(
-                        key: const ValueKey('nutrition_calories_progress_bar'),
-                        value: progress.visualProgress,
-                        minHeight: 10,
-                        color: barColor,
-                        backgroundColor:
-                            theme.colorScheme.surfaceContainerHighest,
-                      ),
-                    ),
-            ),
-          ),
-        ],
+              ),
+            ],
           ),
         ),
       ),

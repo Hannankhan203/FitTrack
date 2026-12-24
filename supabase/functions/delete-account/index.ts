@@ -1,14 +1,31 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.121.0';
 
-const cors = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, apikey, content-type',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-};
-const json = (body: Record<string, unknown>, status = 200) =>
+const allowedOrigins = (Deno.env.get('ALLOWED_ORIGINS') ?? '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter((origin) => origin.length > 0);
+
+function corsHeadersFor(request: Request): Record<string, string> {
+  const origin = request.headers.get('Origin');
+  const headers: Record<string, string> = {
+    'Access-Control-Allow-Headers': 'authorization, apikey, content-type',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Vary': 'Origin',
+  };
+  if (origin && allowedOrigins.includes(origin)) {
+    headers['Access-Control-Allow-Origin'] = origin;
+  }
+  return headers;
+}
+
+const jsonFor = (
+  request: Request,
+  body: Record<string, unknown>,
+  status = 200,
+) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { ...cors, 'Content-Type': 'application/json' },
+    headers: { ...corsHeadersFor(request), 'Content-Type': 'application/json' },
   });
 
 function safeErrorCode(error: unknown): string {
@@ -54,7 +71,11 @@ const tables = [
 ] as const;
 
 Deno.serve(async (request) => {
-  if (request.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  const json = (body: Record<string, unknown>, status = 200) =>
+    jsonFor(request, body, status);
+  if (request.method === 'OPTIONS') {
+    return new Response('ok', { headers: corsHeadersFor(request) });
+  }
   if (request.method === 'GET') {
     // Operation UUIDs are random, contain no user data, and reveal status only.
     // This permits recovery of the final response if Auth deletion succeeded
@@ -89,9 +110,9 @@ Deno.serve(async (request) => {
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
   const authorization = request.headers.get('Authorization') ?? '';
-  const token = authorization.replace(/^Bearer\s+/i, '');
-  if (!token || !recentAuthentication(token)) {
-    return json({ error: 'recent_authentication_required' }, 401);
+  const token = authorization.replace(/^Bearer\s+/i, '').trim();
+  if (!token) {
+    return json({ error: 'unauthorized' }, 401);
   }
 
   let body: Record<string, unknown>;
@@ -114,12 +135,16 @@ Deno.serve(async (request) => {
     return json({ error: 'service_unavailable' }, 503);
   }
 
+  // Verify token signature and validity with Supabase Auth before inspecting claims.
   const verifier = createClient(url, anonKey, {
     global: { headers: { Authorization: `Bearer ${token}` } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const { data: verified, error: verifyError } = await verifier.auth.getUser(token);
   if (verifyError || !verified.user) return json({ error: 'unauthorized' }, 401);
+  if (!recentAuthentication(token)) {
+    return json({ error: 'recent_authentication_required' }, 401);
+  }
   const ownerId = verified.user.id;
   const admin = createClient(url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },

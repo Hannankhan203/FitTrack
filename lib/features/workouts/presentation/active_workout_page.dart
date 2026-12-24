@@ -11,7 +11,9 @@ import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
+
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+
 import '../../../shared/widgets/section_header.dart';
 import '../domain/exercise.dart';
 import '../domain/exercise_repository.dart';
@@ -105,7 +107,9 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
         case WorkoutSuccess<WorkoutSession?>(:final value):
           _session = value!;
       }
-      final result = await widget.sessionRepository.sessionExercises(_session.id);
+      final result = await widget.sessionRepository.sessionExercises(
+        _session.id,
+      );
       if (!mounted) return;
       switch (result) {
         case WorkoutFailure<List<WorkoutSessionExercise>>(:final kind):
@@ -568,7 +572,8 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
                             child: AmbientMotionHost(
                               key: const Key('active_workout_motion_host'),
                               visible: widget.visible,
-                              enabled: _active ||
+                              enabled:
+                                  _active ||
                                   _session.status ==
                                       WorkoutSessionStatus.completed,
                               duration: FitTrackMotion.ambientPulse,
@@ -587,7 +592,8 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
                                 intensity: _active ? 0.68 : 0.36,
                                 opacity: _active ? 0.20 : 0.12,
                                 visible: widget.visible,
-                                enabled: _active ||
+                                enabled:
+                                    _active ||
                                     _session.status ==
                                         WorkoutSessionStatus.completed,
                                 padding: const EdgeInsets.all(AppSpacing.md),

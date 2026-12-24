@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/hydration/domain/hydration_entry.dart';
@@ -18,40 +19,49 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_hydration_repository.dart';
 
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
+);
+
 Widget _themedApp(
   FakeHydrationRepository repository, {
   ThemeMode mode = ThemeMode.light,
   double textScale = 1.0,
-}) => MaterialApp(
-  theme: AppTheme.light,
-  darkTheme: AppTheme.dark,
-  themeMode: mode,
-  builder: (context, child) => MediaQuery(
-    data: MediaQuery.of(context)
-        .copyWith(textScaler: TextScaler.linear(textScale)),
-    child: child!,
-  ),
-  home: HydrationPage(
-    entryRepository: repository.entryRepository,
-    goalRepository: repository.goalRepository,
+}) => _reducedMotionApp(
+  MaterialApp(
+    theme: AppTheme.light,
+    darkTheme: AppTheme.dark,
+    themeMode: mode,
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(textScale)),
+      child: child!,
+    ),
+    home: HydrationPage(
+      entryRepository: repository.entryRepository,
+      goalRepository: repository.goalRepository,
+    ),
   ),
 );
 
 Widget _app(
   FakeHydrationRepository repository, {
   ThemeMode mode = ThemeMode.light,
-}) => MaterialApp(
-  theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal)),
-  darkTheme: ThemeData(
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: Colors.teal,
-      brightness: Brightness.dark,
+}) => _reducedMotionApp(
+  MaterialApp(
+    theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal)),
+    darkTheme: ThemeData(
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: Colors.teal,
+        brightness: Brightness.dark,
+      ),
     ),
-  ),
-  themeMode: mode,
-  home: HydrationPage(
-    entryRepository: repository.entryRepository,
-    goalRepository: repository.goalRepository,
+    themeMode: mode,
+    home: HydrationPage(
+      entryRepository: repository.entryRepository,
+      goalRepository: repository.goalRepository,
+    ),
   ),
 );
 
@@ -574,14 +584,16 @@ void main() {
 
   testWidgets('Home opens hydration in the existing shell', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        darkTheme: AppTheme.dark,
-        home: HydrationRepositoryScope(
-          entries: repository.entryRepository,
-          goals: repository.goalRepository,
-          child: Scaffold(
-            body: HomePage(dashboardRepository: _homeDashboard(repository)),
+      _reducedMotionApp(
+        MaterialApp(
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
+          home: HydrationRepositoryScope(
+            entries: repository.entryRepository,
+            goals: repository.goalRepository,
+            child: Scaffold(
+              body: HomePage(dashboardRepository: _homeDashboard(repository)),
+            ),
           ),
         ),
       ),
@@ -637,14 +649,16 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        darkTheme: AppTheme.dark,
-        home: HydrationRepositoryScope(
-          entries: repository.entryRepository,
-          goals: repository.goalRepository,
-          child: Scaffold(
-            body: HomePage(dashboardRepository: _homeDashboard(repository)),
+      _reducedMotionApp(
+        MaterialApp(
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
+          home: HydrationRepositoryScope(
+            entries: repository.entryRepository,
+            goals: repository.goalRepository,
+            child: Scaffold(
+              body: HomePage(dashboardRepository: _homeDashboard(repository)),
+            ),
           ),
         ),
       ),
@@ -1112,11 +1126,13 @@ void main() {
     (tester) async {
       // Load throw shows explicit load error card instead of hanging spinner.
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: HydrationPage(
-            entryRepository: _ThrowingHydrationEntries(throwOnRead: true),
-            goalRepository: _ThrowingHydrationGoals(throwOnRead: true),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: HydrationPage(
+              entryRepository: _ThrowingHydrationEntries(throwOnRead: true),
+              goalRepository: _ThrowingHydrationGoals(throwOnRead: true),
+            ),
           ),
         ),
       );
@@ -1129,11 +1145,13 @@ void main() {
         const SizedBox.shrink(),
       );
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: HydrationPage(
-            entryRepository: _ThrowingHydrationEntries(throwOnWrite: true),
-            goalRepository: _ThrowingHydrationGoals(throwOnWrite: true),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: HydrationPage(
+              entryRepository: _ThrowingHydrationEntries(throwOnWrite: true),
+              goalRepository: _ThrowingHydrationGoals(throwOnWrite: true),
+            ),
           ),
         ),
       );

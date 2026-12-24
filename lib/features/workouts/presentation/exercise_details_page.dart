@@ -7,7 +7,9 @@ import '../../../core/motion/ambient_ticker_controller.dart';
 import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_iconography.dart';
+
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+
 import '../domain/exercise.dart';
 import '../domain/exercise_category.dart';
 import '../domain/exercise_repository.dart';
@@ -33,6 +35,8 @@ class ExerciseDetailsPage extends StatefulWidget {
 
 class _ExerciseDetailsPageState extends State<ExerciseDetailsPage> {
   bool _started = false;
+  int _requestToken = 0;
+  ExerciseRepository? _repository;
   bool _loading = true;
   bool _canRetry = false;
   bool _deleting = false;
@@ -43,44 +47,71 @@ class _ExerciseDetailsPageState extends State<ExerciseDetailsPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_started) {
+    final repository = ExerciseRepositoryScope.of(context);
+    if (!_started || !identical(_repository, repository)) {
+      _started = true;
+      _repository = repository;
+      _loadExercise();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant ExerciseDetailsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.exerciseId != widget.exerciseId) {
       _started = true;
       _loadExercise();
     }
   }
 
   Future<void> _loadExercise() async {
-    if (!_validExerciseId(widget.exerciseId)) {
+    final requestToken = ++_requestToken;
+    final requestedId = widget.exerciseId;
+    if (!_validExerciseId(requestedId)) {
       setState(() {
+        _exercise = null;
         _loading = false;
+        _canRetry = false;
+        _deleting = false;
         _errorTitle = 'Exercise not available';
         _errorMessage = 'This exercise identifier is invalid.';
       });
       return;
     }
+    final repository = _repository ?? ExerciseRepositoryScope.of(context);
+    _repository = repository;
     setState(() {
+      _exercise = null;
       _loading = true;
       _canRetry = false;
+      _deleting = false;
       _errorTitle = null;
       _errorMessage = null;
     });
     try {
-      final result = await ExerciseRepositoryScope.of(context)
-          .getExerciseById(widget.exerciseId);
-      if (!mounted) return;
+      final result = await repository.getExerciseById(requestedId);
+      if (!mounted ||
+          requestToken != _requestToken ||
+          widget.exerciseId != requestedId) {
+        return;
+      }
       switch (result) {
         case ExerciseRepositorySuccess<Exercise?>(:final value):
           if (value == null) {
             setState(() {
+              _exercise = null;
               _loading = false;
+              _canRetry = false;
               _errorTitle = 'Exercise not found';
               _errorMessage = 'This exercise is not in the available library.';
             });
             return;
           }
-          if (value.id != widget.exerciseId) {
+          if (value.id != requestedId) {
             setState(() {
+              _exercise = null;
               _loading = false;
+              _canRetry = false;
               _errorTitle = 'Exercise not available';
               _errorMessage = 'The requested exercise could not be verified.';
             });
@@ -89,9 +120,13 @@ class _ExerciseDetailsPageState extends State<ExerciseDetailsPage> {
           setState(() {
             _exercise = value;
             _loading = false;
+            _canRetry = false;
+            _errorTitle = null;
+            _errorMessage = null;
           });
         case ExerciseRepositoryFailure<Exercise?>(:final kind):
           setState(() {
+            _exercise = null;
             _loading = false;
             _canRetry = kind != ExerciseRepositoryFailureKind.unauthenticated;
             _errorTitle = 'Exercise details unavailable';
@@ -112,8 +147,13 @@ class _ExerciseDetailsPageState extends State<ExerciseDetailsPage> {
           });
       }
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted ||
+          requestToken != _requestToken ||
+          widget.exerciseId != requestedId) {
+        return;
+      }
       setState(() {
+        _exercise = null;
         _loading = false;
         _canRetry = true;
         _errorTitle = 'Exercise details unavailable';
@@ -310,7 +350,8 @@ class _ExerciseDetailsContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final brand = theme.extension<AppBrandColors>() ??
+    final brand =
+        theme.extension<AppBrandColors>() ??
         (isDark ? AppBrandColors.dark : AppBrandColors.light);
     return SingleChildScrollView(
       key: const Key('exercise_details_scroll'),
@@ -340,9 +381,7 @@ class _ExerciseDetailsContent extends StatelessWidget {
                     theme.colorScheme.secondary.withValues(
                       alpha: isDark ? 0.20 : 0.10,
                     ),
-                    brand.electricLime.withValues(
-                      alpha: isDark ? 0.12 : 0.06,
-                    ),
+                    brand.electricLime.withValues(alpha: isDark ? 0.12 : 0.06),
                   ],
                   accentColor: theme.colorScheme.primary,
                   secondaryAccentColor: theme.colorScheme.secondary,

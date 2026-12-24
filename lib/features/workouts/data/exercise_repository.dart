@@ -53,6 +53,9 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
   ) async {
     final builtIn = getBuiltInExerciseById(exerciseId);
     if (builtIn != null) return domain.ExerciseRepositorySuccess(builtIn);
+    if (!_uuid.hasMatch(exerciseId)) {
+      return const domain.ExerciseRepositorySuccess(null);
+    }
     final customResult = await getCustomExercises();
     return switch (customResult) {
       domain.ExerciseRepositoryFailure(:final kind) =>

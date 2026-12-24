@@ -56,10 +56,10 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
     text: widget.existing != null
         ? _formatInitialGrams(widget.existing!.quantityGrams)
         : (widget.initialQuantityGrams != null &&
-                widget.initialQuantityGrams!.isFinite &&
-                widget.initialQuantityGrams! > 0
-            ? _formatInitialGrams(widget.initialQuantityGrams!)
-            : '100'),
+                  widget.initialQuantityGrams!.isFinite &&
+                  widget.initialQuantityGrams! > 0
+              ? _formatInitialGrams(widget.initialQuantityGrams!)
+              : '100'),
   );
   late MealRepository? _mealRepository;
   FoodItem? _selected;

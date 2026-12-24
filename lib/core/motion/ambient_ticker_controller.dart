@@ -212,10 +212,10 @@ class AmbientTickerController with WidgetsBindingObserver {
     }
     _desiredRunning = false;
     _pausedManually = false;
+    _syncTickerState();
     if (resetToStatic) {
       _controller?.value = _staticProgress;
     }
-    _syncTickerState();
   }
 
   /// Updates one or more runtime parameters in a single synchronization pass.
@@ -577,7 +577,10 @@ class _AmbientMotionHostState extends State<AmbientMotionHost>
     final content = AmbientMotionScope(
       controller: _controller,
       child: widget.builder != null
-          ? widget.builder!(context, _controller.progress)
+          ? Builder(
+              builder: (innerContext) =>
+                  widget.builder!(innerContext, _controller.progress),
+            )
           : widget.child!,
     );
     if (!widget.isolateRepaint) {

@@ -46,13 +46,14 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
     final controller = AuthRepositoryScope.maybeControllerOf(context);
     if (controller == null) {
       setState(
-        () => _message =
-            'We could not send the reset request. Please try again.',
+        () =>
+            _message = 'We could not send the reset request. Please try again.',
       );
       return;
     }
-    final recoveryRedirectUri =
-        AuthRepositoryScope.maybeRecoveryRedirectUriOf(context);
+    final recoveryRedirectUri = AuthRepositoryScope.maybeRecoveryRedirectUriOf(
+      context,
+    );
     setState(() {
       _busy = true;
       _message = null;

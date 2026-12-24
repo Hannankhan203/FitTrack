@@ -1,4 +1,5 @@
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_iconography.dart';
 import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
@@ -32,6 +33,11 @@ final _now = DateTime.now();
 final _today = DateTime.utc(_now.year, _now.month, _now.day);
 final _audit = DateTime.utc(2026, 12, 1);
 
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
+);
+
 WeightRecord _record(int index, double kg) => WeightRecord(
   id: '123e4567-e89b-42d3-a456-${(200000000000 + index).toString()}',
   ownerUserId: _owner,
@@ -62,17 +68,19 @@ void main() {
 
         for (final theme in [AppTheme.light, AppTheme.dark]) {
           await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: const TextScaler.linear(2.0)),
-                child: child!,
-              ),
-              home: const Scaffold(
-                body: SingleChildScrollView(
-                  padding: EdgeInsets.all(AppSpacing.md),
-                  child: BmiRangeIndicator(bmi: 55),
+            _reducedMotionApp(
+              MaterialApp(
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2.0)),
+                  child: child!,
+                ),
+                home: const Scaffold(
+                  body: SingleChildScrollView(
+                    padding: EdgeInsets.all(AppSpacing.md),
+                    child: BmiRangeIndicator(bmi: 55),
+                  ),
                 ),
               ),
             ),
@@ -122,19 +130,21 @@ void main() {
 
         for (final theme in [AppTheme.light, AppTheme.dark]) {
           await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: const TextScaler.linear(2.0)),
-                child: child!,
-              ),
-              home: Scaffold(
-                body: SingleChildScrollView(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: WeightProgressChart(
-                    records: records,
-                    unit: WeightUnit.lb,
+            _reducedMotionApp(
+              MaterialApp(
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2.0)),
+                  child: child!,
+                ),
+                home: Scaffold(
+                  body: SingleChildScrollView(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    child: WeightProgressChart(
+                      records: records,
+                      unit: WeightUnit.lb,
+                    ),
                   ),
                 ),
               ),
@@ -190,21 +200,23 @@ void main() {
 
         for (final theme in [AppTheme.light, AppTheme.dark]) {
           await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: const TextScaler.linear(2.0)),
-                child: child!,
-              ),
-              home: AuthRepositoryScope(
-                repository: auth,
-                sessionController: session,
-                child: ProfileRepositoryScope(
-                  repositories: profile.bundle,
-                  child: WeightRepositoryScope(
-                    repositories: records.bundle,
-                    child: const WeightManagementPage(),
+            _reducedMotionApp(
+              MaterialApp(
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2.0)),
+                  child: child!,
+                ),
+                home: AuthRepositoryScope(
+                  repository: auth,
+                  sessionController: session,
+                  child: ProfileRepositoryScope(
+                    repositories: profile.bundle,
+                    child: WeightRepositoryScope(
+                      repositories: records.bundle,
+                      child: const WeightManagementPage(),
+                    ),
                   ),
                 ),
               ),
@@ -263,16 +275,18 @@ void main() {
 
         for (final theme in [AppTheme.light, AppTheme.dark]) {
           await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: const TextScaler.linear(2.0)),
-                child: child!,
-              ),
-              home: WeightHistoryPage(
-                repositories: records.bundle,
-                initialRange: WeightHistoryRange.thirtyDays,
+            _reducedMotionApp(
+              MaterialApp(
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2.0)),
+                  child: child!,
+                ),
+                home: WeightHistoryPage(
+                  repositories: records.bundle,
+                  initialRange: WeightHistoryRange.thirtyDays,
+                ),
               ),
             ),
           );
@@ -287,16 +301,18 @@ void main() {
           expect(tester.takeException(), isNull);
 
           await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: const TextScaler.linear(2.0)),
-                child: child!,
-              ),
-              home: WeightRecordFormPage(
-                repository: records,
-                record: records.values.first,
+            _reducedMotionApp(
+              MaterialApp(
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2.0)),
+                  child: child!,
+                ),
+                home: WeightRecordFormPage(
+                  repository: records,
+                  record: records.values.first,
+                ),
               ),
             ),
           );
@@ -304,17 +320,19 @@ void main() {
           expect(tester.takeException(), isNull);
 
           await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: const TextScaler.linear(2.0)),
-                child: child!,
-              ),
-              home: WeightGoalFormPage(
-                repository: records.goalRepo,
-                goal: records.goal,
-                latestWeight: records.values.first,
+            _reducedMotionApp(
+              MaterialApp(
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2.0)),
+                  child: child!,
+                ),
+                home: WeightGoalFormPage(
+                  repository: records.goalRepo,
+                  goal: records.goal,
+                  latestWeight: records.values.first,
+                ),
               ),
             ),
           );

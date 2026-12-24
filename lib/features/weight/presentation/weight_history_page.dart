@@ -8,7 +8,9 @@ import '../../../core/theme/app_semantic_colors.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
+
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+
 import '../../../shared/widgets/section_header.dart';
 import '../../profile/domain/fitness_profile.dart';
 import '../../profile/domain/personal_profile.dart';
@@ -320,9 +322,10 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
       return false;
     }
     if (result is WeightFailure<List<WeightRecord>>) {
+      final message = _failureMessage(result.kind, 'older measurements');
       setState(() {
         _loadingMore = false;
-        _pageError = _failureMessage(result.kind, 'older measurements');
+        _pageError = message;
       });
       return false;
     }

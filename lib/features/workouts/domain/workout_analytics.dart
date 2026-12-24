@@ -431,9 +431,11 @@ class WorkoutAnalyticsCalculator {
         ? keys.last
         : _bucket(end.subtract(const Duration(microseconds: 1)), daily);
     final daysPerBucket = daily ? 1 : 7;
-    final calendarDays = DateTime.utc(last.year, last.month, last.day)
-        .difference(DateTime.utc(current.year, current.month, current.day))
-        .inDays;
+    final calendarDays = DateTime.utc(
+      last.year,
+      last.month,
+      last.day,
+    ).difference(DateTime.utc(current.year, current.month, current.day)).inDays;
     final totalBuckets = calendarDays < 0
         ? 0
         : (calendarDays ~/ daysPerBucket) + 1;

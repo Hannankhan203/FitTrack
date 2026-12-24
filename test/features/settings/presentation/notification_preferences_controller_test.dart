@@ -73,23 +73,26 @@ void main() {
     );
   });
 
-  test('coalesces concurrent load calls into a single repository read', () async {
-    final read = Completer<Set<NotificationPreference>>();
-    final repository = FakeNotificationPreferencesRepository()
-      ..loadCompleter = read;
-    final controller = NotificationPreferencesController(repository);
-    addTearDown(controller.dispose);
+  test(
+    'coalesces concurrent load calls into a single repository read',
+    () async {
+      final read = Completer<Set<NotificationPreference>>();
+      final repository = FakeNotificationPreferencesRepository()
+        ..loadCompleter = read;
+      final controller = NotificationPreferencesController(repository);
+      addTearDown(controller.dispose);
 
-    final first = controller.load();
-    final second = controller.load();
-    expect(repository.loadCalls, 1);
+      final first = controller.load();
+      final second = controller.load();
+      expect(repository.loadCalls, 1);
 
-    read.complete({NotificationPreference.workout});
-    await Future.wait([first, second]);
+      read.complete({NotificationPreference.workout});
+      await Future.wait([first, second]);
 
-    expect(controller.initialized, isTrue);
-    expect(controller.isEnabled(NotificationPreference.workout), isTrue);
-    await controller.load();
-    expect(repository.loadCalls, 1);
-  });
+      expect(controller.initialized, isTrue);
+      expect(controller.isEnabled(NotificationPreference.workout), isTrue);
+      await controller.load();
+      expect(repository.loadCalls, 1);
+    },
+  );
 }

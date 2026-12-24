@@ -7,6 +7,7 @@ import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
 import '../../../shared/widgets/fit_track_logo_mark.dart';
+
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 
 /// Shared, responsive FitTrack identity used by the authentication screens.
@@ -40,9 +41,7 @@ class AuthBrandHeader extends StatelessWidget {
     final surfaces =
         theme.extension<AppSurfaceColors>() ??
         (isDark ? AppSurfaceColors.dark : AppSurfaceColors.light);
-    final logoSize = compact
-        ? AppSizes.compactIconWell
-        : AppSizes.buttonHeight;
+    final logoSize = compact ? AppSizes.compactIconWell : AppSizes.buttonHeight;
     final verticalPadding = compact
         ? AppSpacing.sm + AppSpacing.xs
         : AppSpacing.md;

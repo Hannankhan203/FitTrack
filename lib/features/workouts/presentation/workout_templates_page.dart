@@ -12,7 +12,9 @@ import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
 import '../../../shared/widgets/destination_empty_state.dart';
+
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+
 import '../../../shared/widgets/timeline_row.dart';
 import '../domain/exercise.dart';
 import '../domain/exercise_repository.dart';
@@ -230,7 +232,8 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
 
   Widget _buildTemplatesHeaderWithMotion(ThemeData theme) {
     final isDark = theme.brightness == Brightness.dark;
-    final brand = theme.extension<AppBrandColors>() ??
+    final brand =
+        theme.extension<AppBrandColors>() ??
         (isDark ? AppBrandColors.dark : AppBrandColors.light);
     final gradientColors = isDark
         ? [

@@ -54,18 +54,20 @@ Widget _wrapHydration(
   return MaterialApp(
     theme: theme ?? AppTheme.light,
     builder: (context, inner) => MediaQuery(
-      data: MediaQuery.of(context).copyWith(
-        textScaler: TextScaler.linear(textScale),
-      ),
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(textScale)),
       child: inner!,
     ),
     home: page,
   );
 }
 
-HydrationEntry _entry({required String id, required int amountMl}) =>
+String _entryUuid(int index) =>
+    '123e4567-e89b-42d3-a456-${(400000000000 + index).toString()}';
+
+HydrationEntry _entry({String? id, int index = 1, required int amountMl}) =>
     HydrationEntry(
-      id: id,
+      id: id ?? _entryUuid(index),
       userId: hydrationUiOwner,
       amountMl: amountMl,
       consumedDate: DateTime.utc(_today().year, _today().month, _today().day),
@@ -86,9 +88,10 @@ void main() {
     'HydrationPage summary uses water-inspired Style E + Style A ripples (no heart-rate rings) sharing one controller in light and dark themes',
     (tester) async {
       for (final theme in [AppTheme.light, AppTheme.dark]) {
+        final entryId = _entryUuid(1);
         final repo = FakeHydrationRepository()
           ..goal = _goal(targetMl: 2000)
-          ..records.add(_entry(id: 'water-1', amountMl: 750));
+          ..records.add(_entry(id: entryId, amountMl: 750));
 
         await tester.pumpWidget(_wrapHydration(repo, theme: theme));
         await _pumpSettleSafe(tester);
@@ -99,10 +102,7 @@ void main() {
         );
         expect(backdrop.primaryStyle, FitTrackAmbientStyle.animatedGradient);
         expect(backdrop.secondaryStyle, FitTrackAmbientStyle.energyPulse);
-        expect(
-          find.byType(FitTrackHeartRateRings),
-          findsNothing,
-        );
+        expect(find.byType(FitTrackHeartRateRings), findsNothing);
 
         final controller = _controllerOf(tester, backdropKey);
         final gradient = tester.widget<FitTrackAnimatedGradient>(
@@ -126,7 +126,10 @@ void main() {
           summaryCard.color,
           AppColors.dataBlueContainerOf(theme.brightness),
         );
-        expect(find.text('750 ml'), findsOneWidget);
+        expect(
+          tester.widget<Text>(find.byKey(const Key('hydration_total'))).data,
+          '750 ml',
+        );
         expect(find.text('750 of 2000 ml goal'), findsOneWidget);
         expect(find.text('1250 ml remaining'), findsOneWidget);
 
@@ -155,7 +158,7 @@ void main() {
         // Add-water form and entries remain static without ambient hosts.
         expect(
           find.descendant(
-            of: find.byKey(const Key('hydration_entry_water-1')),
+            of: find.byKey(Key('hydration_entry_$entryId')),
             matching: find.byType(AmbientMotionHost),
           ),
           findsNothing,
@@ -170,7 +173,7 @@ void main() {
     (tester) async {
       final repo = FakeHydrationRepository()
         ..goal = _goal(targetMl: 2000)
-        ..records.add(_entry(id: 'water-1', amountMl: 2250));
+        ..records.add(_entry(id: _entryUuid(1), amountMl: 2250));
 
       await tester.pumpWidget(_wrapHydration(repo, theme: AppTheme.light));
       await _pumpSettleSafe(tester);
@@ -179,7 +182,10 @@ void main() {
         find.byKey(const Key('hydration_summary_motion_backdrop')),
       );
       expect(backdrop.accentColor, AppSemanticColors.light.success);
-      expect(find.text('2250 ml'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('hydration_total'))).data,
+        '2250 ml',
+      );
       expect(find.byKey(const Key('hydration_goal_achieved')), findsOneWidget);
     },
   );
@@ -189,7 +195,7 @@ void main() {
     (tester) async {
       final repo = FakeHydrationRepository()
         ..goal = _goal(targetMl: 2000)
-        ..records.add(_entry(id: 'water-1', amountMl: 500));
+        ..records.add(_entry(id: _entryUuid(1), amountMl: 500));
 
       await tester.pumpWidget(
         _wrapHydration(
@@ -208,12 +214,21 @@ void main() {
       );
 
       // Select preset and log water through static controls.
-      await tester.tap(find.byKey(const Key('hydration_preset_250')));
+      final preset250 = find.byKey(const Key('hydration_preset_250'));
+      await tester.ensureVisible(preset250);
       await tester.pump();
-      await tester.tap(find.byKey(const Key('hydration_add_entry')));
+      await tester.tap(preset250);
+      await tester.pump();
+      final addEntry = find.byKey(const Key('hydration_add_entry'));
+      await tester.ensureVisible(addEntry);
+      await tester.pump();
+      await tester.tap(addEntry);
       await _pumpSettleSafe(tester);
 
-      expect(find.text('750 ml'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('hydration_total'))).data,
+        '750 ml',
+      );
       expect(find.text('1250 ml remaining'), findsOneWidget);
       expect(controller.isAnimating, isFalse);
     },
@@ -224,7 +239,7 @@ void main() {
     (tester) async {
       final repo = FakeHydrationRepository()
         ..goal = _goal(targetMl: 2000)
-        ..records.add(_entry(id: 'water-1', amountMl: 600));
+        ..records.add(_entry(id: _entryUuid(1), amountMl: 600));
 
       await tester.pumpWidget(_wrapHydration(repo, visible: false));
       await _pumpSettleSafe(tester);
@@ -237,10 +252,14 @@ void main() {
       expect(identical(_controllerOf(tester, backdropKey), controller), isTrue);
       expect(controller.isAnimating, isTrue);
 
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.pump();
       expect(controller.isAnimating, isFalse);
 
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
       expect(controller.isAnimating, isTrue);
@@ -275,7 +294,7 @@ void main() {
       ];
       final repo = FakeHydrationRepository()
         ..goal = _goal(targetMl: 2000)
-        ..records.add(_entry(id: 'water-1', amountMl: 1200));
+        ..records.add(_entry(id: _entryUuid(1), amountMl: 1200));
 
       for (final (size, scale) in viewports) {
         tester.view.physicalSize = size;

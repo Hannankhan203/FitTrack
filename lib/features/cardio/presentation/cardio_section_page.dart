@@ -8,7 +8,9 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_surface_colors.dart';
 import '../../../shared/widgets/app_card.dart';
+
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+
 import '../../../shared/widgets/section_header.dart';
 import '../domain/cardio_activity.dart';
 import '../domain/cardio_activity_repository.dart';
@@ -316,7 +318,8 @@ class _CardioSectionPageState extends State<CardioSectionPage> {
 
   Widget _buildCardioHeaderWithMotion(ThemeData theme) {
     final isDark = theme.brightness == Brightness.dark;
-    final brand = theme.extension<AppBrandColors>() ??
+    final brand =
+        theme.extension<AppBrandColors>() ??
         (isDark ? AppBrandColors.dark : AppBrandColors.light);
     final colors = theme.colorScheme;
     final gradientColors = isDark
@@ -342,8 +345,9 @@ class _CardioSectionPageState extends State<CardioSectionPage> {
         secondaryStyle: FitTrackAmbientStyle.flowingLines,
         gradientColors: gradientColors,
         accentColor: isDark ? brand.electricLime : AppColors.dataBlue,
-        secondaryAccentColor:
-            isDark ? AppColors.darkDataBlue : brand.electricLime,
+        secondaryAccentColor: isDark
+            ? AppColors.darkDataBlue
+            : brand.electricLime,
         intensity: isDark ? 0.60 : 0.54,
         opacity: isDark ? 0.14 : 0.11,
         visible: widget.visible,

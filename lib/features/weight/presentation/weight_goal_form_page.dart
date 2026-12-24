@@ -286,9 +286,10 @@ class _WeightGoalFormPageState extends State<WeightGoalFormPage> {
     }
     if (!mounted) return;
     if (result is WeightFailure<WeightGoal>) {
+      final message = _message(result.kind);
       setState(() {
         _saving = false;
-        _saveError = _message(result.kind);
+        _saveError = message;
       });
       return;
     }

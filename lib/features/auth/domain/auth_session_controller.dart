@@ -173,9 +173,13 @@ class AuthSessionController extends ChangeNotifier {
         result.session ??
             AuthSession(AuthSessionStatus.authenticated, userId: userId),
       );
-    } else if (result case AuthOperationFailed(
-      failure: AuthFailure(kind: AuthFailureKind.recoverySessionUnavailable),
-    ) when revision == _eventRevision) {
+    } else if (result
+        case AuthOperationFailed(
+          failure: AuthFailure(
+            kind: AuthFailureKind.recoverySessionUnavailable,
+          ),
+        )
+        when revision == _eventRevision) {
       _apply(const AuthSession(AuthSessionStatus.recoveryUnavailable));
     }
     return result;

@@ -185,76 +185,73 @@ void main() {
     );
   });
 
-  test('save returns invalidData when existing updated_at is not a string', () async {
-    final gateway = _FakeGoalsGateway()
-      ..authenticatedUserId = _owner
-      ..row = {
-        'user_id': _owner,
-        'daily_calories_kcal': 2000,
-        'daily_protein_g': null,
-        'daily_carbohydrates_g': null,
-        'daily_fat_g': null,
-        'created_at': DateTime.utc(2026, 5, 1, 9).toIso8601String(),
-        'updated_at': 12345,
-      };
-    final repository = SupabaseNutritionGoalsRepository(gateway);
-    final result = await repository.save(
-      NutritionGoalsDraft(dailyCaloriesKcal: 2100),
-    );
-    expect(
-      (result as NutritionGoalsFailure<NutritionGoals>).kind,
-      NutritionGoalsFailureKind.invalidData,
-    );
-    expect(gateway.writes, 0);
-  });
-
   test(
-    'accepts mixed-case owner UUIDs, maps ProfileValidationException to invalidData, and maps StateError to unexpected',
+    'save returns invalidData when existing updated_at is not a string',
     () async {
-      final nowIso = DateTime.utc(2026, 5, 1, 9).toIso8601String();
       final gateway = _FakeGoalsGateway()
-        ..authenticatedUserId = _owner.toUpperCase()
-        ..returnForeignRow = true
+        ..authenticatedUserId = _owner
         ..row = {
           'user_id': _owner,
           'daily_calories_kcal': 2000,
-          'daily_protein_g': 150,
+          'daily_protein_g': null,
           'daily_carbohydrates_g': null,
           'daily_fat_g': null,
-          'created_at': nowIso,
-          'updated_at': nowIso,
+          'created_at': DateTime.utc(2026, 5, 1, 9).toIso8601String(),
+          'updated_at': 12345,
         };
       final repository = SupabaseNutritionGoalsRepository(gateway);
-
-      final loaded = await repository.loadCurrent();
-      expect(loaded, isA<NutritionGoalsSuccess<NutritionGoals?>>());
-      expect(
-        (loaded as NutritionGoalsSuccess<NutritionGoals?>)
-            .value
-            ?.dailyCaloriesKcal,
-        2000,
+      final result = await repository.save(
+        NutritionGoalsDraft(dailyCaloriesKcal: 2100),
       );
-
-      gateway.row = {
-        ...gateway.row!,
-        'user_id': 'not-a-valid-uuid',
-      };
-      final invalidRow = await repository.loadCurrent();
-      expect(invalidRow, isA<NutritionGoalsFailure<NutritionGoals?>>());
       expect(
-        (invalidRow as NutritionGoalsFailure<NutritionGoals?>).kind,
+        (result as NutritionGoalsFailure<NutritionGoals>).kind,
         NutritionGoalsFailureKind.invalidData,
       );
-
-      gateway.rawFailure = StateError('unexpected nutrition error');
-      final errorResult = await repository.loadCurrent();
-      expect(errorResult, isA<NutritionGoalsFailure<NutritionGoals?>>());
-      expect(
-        (errorResult as NutritionGoalsFailure<NutritionGoals?>).kind,
-        NutritionGoalsFailureKind.unexpected,
-      );
+      expect(gateway.writes, 0);
     },
   );
+
+  test('accepts mixed-case owner UUIDs, maps ProfileValidationException to invalidData, and maps StateError to unexpected', () async {
+    final nowIso = DateTime.utc(2026, 5, 1, 9).toIso8601String();
+    final gateway = _FakeGoalsGateway()
+      ..authenticatedUserId = _owner.toUpperCase()
+      ..returnForeignRow = true
+      ..row = {
+        'user_id': _owner,
+        'daily_calories_kcal': 2000,
+        'daily_protein_g': 150,
+        'daily_carbohydrates_g': null,
+        'daily_fat_g': null,
+        'created_at': nowIso,
+        'updated_at': nowIso,
+      };
+    final repository = SupabaseNutritionGoalsRepository(gateway);
+
+    final loaded = await repository.loadCurrent();
+    expect(loaded, isA<NutritionGoalsSuccess<NutritionGoals?>>());
+    expect(
+      (loaded as NutritionGoalsSuccess<NutritionGoals?>)
+          .value
+          ?.dailyCaloriesKcal,
+      2000,
+    );
+
+    gateway.row = {...gateway.row!, 'user_id': 'not-a-valid-uuid'};
+    final invalidRow = await repository.loadCurrent();
+    expect(invalidRow, isA<NutritionGoalsFailure<NutritionGoals?>>());
+    expect(
+      (invalidRow as NutritionGoalsFailure<NutritionGoals?>).kind,
+      NutritionGoalsFailureKind.invalidData,
+    );
+
+    gateway.rawFailure = StateError('unexpected nutrition error');
+    final errorResult = await repository.loadCurrent();
+    expect(errorResult, isA<NutritionGoalsFailure<NutritionGoals?>>());
+    expect(
+      (errorResult as NutritionGoalsFailure<NutritionGoals?>).kind,
+      NutritionGoalsFailureKind.unexpected,
+    );
+  });
 
   group('Daily nutrition goals UX polish', () {
     testWidgets(

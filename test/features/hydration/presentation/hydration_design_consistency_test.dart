@@ -1,4 +1,5 @@
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_colors.dart';
 import 'package:fittrack/core/theme/app_iconography.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
@@ -13,6 +14,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_hydration_repository.dart';
+
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
+);
 
 void main() {
   group('Hydration design consistency', () {
@@ -47,16 +53,18 @@ void main() {
             );
 
           await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: const TextScaler.linear(2.0)),
-                child: child!,
-              ),
-              home: HydrationPage(
-                entryRepository: repo.entryRepository,
-                goalRepository: repo.goalRepository,
+            _reducedMotionApp(
+              MaterialApp(
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2.0)),
+                  child: child!,
+                ),
+                home: HydrationPage(
+                  entryRepository: repo.entryRepository,
+                  goalRepository: repo.goalRepository,
+                ),
               ),
             ),
           );
@@ -133,16 +141,18 @@ void main() {
               );
 
             await tester.pumpWidget(
-              MaterialApp(
-                theme: theme,
-                builder: (context, child) => MediaQuery(
-                  data: MediaQuery.of(context)
-                      .copyWith(textScaler: const TextScaler.linear(2.0)),
-                  child: child!,
-                ),
-                home: HydrationHistoryPage(
-                  repository: repo.entryRepository,
-                  goalRepository: repo.goalRepository,
+              _reducedMotionApp(
+                MaterialApp(
+                  theme: theme,
+                  builder: (context, child) => MediaQuery(
+                    data: MediaQuery.of(context)
+                        .copyWith(textScaler: const TextScaler.linear(2.0)),
+                    child: child!,
+                  ),
+                  home: HydrationHistoryPage(
+                    repository: repo.entryRepository,
+                    goalRepository: repo.goalRepository,
+                  ),
                 ),
               ),
             );

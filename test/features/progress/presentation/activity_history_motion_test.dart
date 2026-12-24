@@ -229,7 +229,10 @@ void main() {
         ),
       );
       await _pumpSettleSafe(tester);
-      expect(identical(_controllerOf(tester, _backdropKey), controller), isTrue);
+      expect(
+        identical(_controllerOf(tester, _backdropKey), controller),
+        isTrue,
+      );
       expect(controller.isAnimating, isFalse);
 
       await tester.pumpWidget(

@@ -9,7 +9,9 @@ import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
+
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+
 import '../domain/cardio_activity.dart';
 import '../domain/cardio_activity_repository.dart';
 import 'cardio_activity_form_page.dart';
@@ -280,7 +282,9 @@ class _CardioActivityDetailsPageState extends State<CardioActivityDetailsPage> {
                                   borderRadius: BorderRadius.circular(
                                     AppRadii.card,
                                   ),
-                                  padding: const EdgeInsets.all(AppSpacing.card),
+                                  padding: const EdgeInsets.all(
+                                    AppSpacing.card,
+                                  ),
                                   child: Row(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,

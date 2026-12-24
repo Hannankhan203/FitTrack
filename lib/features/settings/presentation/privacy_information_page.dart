@@ -4,7 +4,9 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../core/motion/ambient_ticker_controller.dart';
 import '../../../core/motion/fit_track_motion.dart';
 import '../../../shared/widgets/app_card.dart';
+
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+
 import '../../../shared/widgets/section_header.dart';
 import '../../account_data/domain/account_data_repository.dart';
 import '../../account_data/presentation/personal_data_page.dart';

@@ -1037,7 +1037,15 @@ void main() {
         ]) {
           expect(stepsSemantics, contains(weekday));
         }
-        for (final shortLabel in const ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']) {
+        for (final shortLabel in const [
+          'Mo',
+          'Tu',
+          'We',
+          'Th',
+          'Fr',
+          'Sa',
+          'Su',
+        ]) {
           expect(find.text(shortLabel), findsOneWidget);
         }
         expect(tester.takeException(), isNull);

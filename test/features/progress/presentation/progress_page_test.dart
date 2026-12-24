@@ -18,6 +18,7 @@ import 'package:fittrack/features/cardio/domain/cardio_analytics.dart';
 import 'package:fittrack/features/cardio/presentation/cardio_activity_details_page.dart';
 import 'package:fittrack/features/cardio/presentation/cardio_section_page.dart';
 import 'package:fittrack/features/cardio/presentation/cardio_repository_scope.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/core/theme/app_typography.dart';
@@ -27,7 +28,9 @@ import 'package:fittrack/features/hydration/domain/hydration_repository.dart';
 import 'package:fittrack/features/hydration/presentation/hydration_page.dart';
 import 'package:fittrack/features/hydration/presentation/hydration_repository_scope.dart';
 import 'package:fittrack/features/steps/domain/daily_step_record.dart';
+import 'package:fittrack/features/steps/domain/daily_steps_repository.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_values.dart';
+import 'package:fittrack/features/steps/domain/step_goal.dart';
 
 import '../../hydration/support/fake_hydration_repository.dart';
 import '../../steps/support/fake_daily_steps_repository.dart';
@@ -170,7 +173,9 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: ProgressPage())),
+      _reducedMotionApp(
+        const MaterialApp(home: Scaffold(body: ProgressPage())),
+      ),
     );
     await tester.pumpAndSettle();
     await _jumpToProgressSection(tester, 'Workouts');
@@ -200,14 +205,16 @@ void main() {
       ),
     ]);
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: AuthRepositoryScope(
-            repository: authRepository,
-            sessionController: controller,
-            child: ProgressPage(
-              repository: workoutRepository,
-              exercises: exercises,
+      _reducedMotionApp(
+        MaterialApp(
+          home: Scaffold(
+            body: AuthRepositoryScope(
+              repository: authRepository,
+              sessionController: controller,
+              child: ProgressPage(
+                repository: workoutRepository,
+                exercises: exercises,
+              ),
             ),
           ),
         ),
@@ -259,12 +266,14 @@ void main() {
     hydration.historyPageOverride = (_, _, _) => page;
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: HydrationRepositoryScope(
-            entries: hydration.entryRepository,
-            goals: hydration.goalRepository,
-            child: ProgressPage(),
+      _reducedMotionApp(
+        MaterialApp(
+          home: Scaffold(
+            body: HydrationRepositoryScope(
+              entries: hydration.entryRepository,
+              goals: hydration.goalRepository,
+              child: ProgressPage(),
+            ),
           ),
         ),
       ),
@@ -314,12 +323,14 @@ void main() {
         ),
       );
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: HydrationRepositoryScope(
-              entries: hydration.entryRepository,
-              goals: hydration.goalRepository,
-              child: ProgressPage(),
+        _reducedMotionApp(
+          MaterialApp(
+            home: Scaffold(
+              body: HydrationRepositoryScope(
+                entries: hydration.entryRepository,
+                goals: hydration.goalRepository,
+                child: ProgressPage(),
+              ),
             ),
           ),
         ),
@@ -379,14 +390,16 @@ void main() {
 
       for (final theme in [AppTheme.light, AppTheme.dark]) {
         await tester.pumpWidget(
-          MaterialApp(
-            theme: theme,
-            home: Scaffold(
-              body: HydrationRepositoryScope(
-                entries: hydration.entryRepository,
-                goals: hydration.goalRepository,
-                child: ProgressPage(
-                  key: ValueKey('progress_prompt5_${theme.brightness}'),
+          _reducedMotionApp(
+            MaterialApp(
+              theme: theme,
+              home: Scaffold(
+                body: HydrationRepositoryScope(
+                  entries: hydration.entryRepository,
+                  goals: hydration.goalRepository,
+                  child: ProgressPage(
+                    key: ValueKey('progress_prompt5_${theme.brightness}'),
+                  ),
                 ),
               ),
             ),
@@ -419,10 +432,7 @@ void main() {
             .first;
         final swatchPaint = tester.widget<CustomPaint>(
           find
-              .descendant(
-                of: belowGoalWrap,
-                matching: find.byType(CustomPaint),
-              )
+              .descendant(of: belowGoalWrap, matching: find.byType(CustomPaint))
               .first,
         );
         final dynamic painter = swatchPaint.painter;
@@ -440,9 +450,11 @@ void main() {
     (tester) async {
       final repository = _Analytics([_record(exercise)]);
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ProgressPage(repository: repository, exercises: exercises),
+        _reducedMotionApp(
+          MaterialApp(
+            home: Scaffold(
+              body: ProgressPage(repository: repository, exercises: exercises),
+            ),
           ),
         ),
       );
@@ -519,9 +531,11 @@ void main() {
   testWidgets('partial workout pages are labeled in Progress', (tester) async {
     final repository = _Analytics([_record(exercise)])..isPartial = true;
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ProgressPage(repository: repository, exercises: exercises),
+      _reducedMotionApp(
+        MaterialApp(
+          home: Scaffold(
+            body: ProgressPage(repository: repository, exercises: exercises),
+          ),
         ),
       ),
     );
@@ -535,9 +549,11 @@ void main() {
     (tester) async {
       final repository = _Analytics([_record(exercise)]);
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ProgressPage(repository: repository, exercises: exercises),
+        _reducedMotionApp(
+          MaterialApp(
+            home: Scaffold(
+              body: ProgressPage(repository: repository, exercises: exercises),
+            ),
           ),
         ),
       );
@@ -565,9 +581,11 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final repository = _Analytics(const [])..fail = true;
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ProgressPage(repository: repository, exercises: exercises),
+      _reducedMotionApp(
+        MaterialApp(
+          home: Scaffold(
+            body: ProgressPage(repository: repository, exercises: exercises),
+          ),
         ),
       ),
     );
@@ -593,9 +611,11 @@ void main() {
   ) async {
     final repository = _Analytics(const [])..throwOnAnalytics = true;
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ProgressPage(repository: repository, exercises: exercises),
+      _reducedMotionApp(
+        MaterialApp(
+          home: Scaffold(
+            body: ProgressPage(repository: repository, exercises: exercises),
+          ),
         ),
       ),
     );
@@ -614,11 +634,13 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ProgressPage(
-              repository: _Analytics(const []),
-              exercises: exercises,
+        _reducedMotionApp(
+          MaterialApp(
+            home: Scaffold(
+              body: ProgressPage(
+                repository: _Analytics(const []),
+                exercises: exercises,
+              ),
             ),
           ),
         ),
@@ -694,14 +716,16 @@ void main() {
       try {
         final hydration = FakeHydrationRepository();
         await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: HydrationRepositoryScope(
-                entries: hydration.entryRepository,
-                goals: hydration.goalRepository,
-                child: ProgressPage(
-                  repository: _Analytics(const []),
-                  exercises: exercises,
+          _reducedMotionApp(
+            MaterialApp(
+              home: Scaffold(
+                body: HydrationRepositoryScope(
+                  entries: hydration.entryRepository,
+                  goals: hydration.goalRepository,
+                  child: ProgressPage(
+                    repository: _Analytics(const []),
+                    exercises: exercises,
+                  ),
                 ),
               ),
             ),
@@ -798,15 +822,17 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (context) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: const TextScaler.linear(2)),
-            child: Scaffold(
-              body: ProgressPage(
-                repository: _Analytics(const []),
-                exercises: exercises,
+      _reducedMotionApp(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2)),
+              child: Scaffold(
+                body: ProgressPage(
+                  repository: _Analytics(const []),
+                  exercises: exercises,
+                ),
               ),
             ),
           ),
@@ -839,10 +865,15 @@ void main() {
         ThemeData.dark(useMaterial3: true),
       ]) {
         await tester.pumpWidget(
-          MaterialApp(
-            theme: theme,
-            home: Scaffold(
-              body: ProgressPage(repository: repository, exercises: exercises),
+          _reducedMotionApp(
+            MaterialApp(
+              theme: theme,
+              home: Scaffold(
+                body: ProgressPage(
+                  repository: repository,
+                  exercises: exercises,
+                ),
+              ),
             ),
           ),
         );
@@ -871,20 +902,22 @@ void main() {
     final repository = _Analytics([_record(exercise)]);
     for (final brightness in [Brightness.light, Brightness.dark]) {
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(
-            useMaterial3: true,
-            colorSchemeSeed: Colors.teal,
-            brightness: brightness,
-          ),
-          home: Builder(
-            builder: (context) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: const TextScaler.linear(1.5)),
-              child: Scaffold(
-                body: ProgressPage(
-                  repository: repository,
-                  exercises: exercises,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: ThemeData(
+              useMaterial3: true,
+              colorSchemeSeed: Colors.teal,
+              brightness: brightness,
+            ),
+            home: Builder(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(1.5)),
+                child: Scaffold(
+                  body: ProgressPage(
+                    repository: repository,
+                    exercises: exercises,
+                  ),
                 ),
               ),
             ),
@@ -893,15 +926,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('progress_analytics_list')), findsOneWidget);
-      await tester.scrollUntilVisible(
+      await _scrollProgressUntil(
+        tester,
         find.byKey(const Key('progress_nutrition_section')),
-        300,
-        scrollable: find
-            .descendant(
-              of: find.byKey(const Key('progress_analytics_list')),
-              matching: find.byType(Scrollable),
-            )
-            .first,
       );
       expect(
         find.byKey(const Key('progress_nutrition_section')),
@@ -936,28 +963,24 @@ void main() {
               ),
             ]);
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: CardioRepositoryScope(
-              repository: cardio,
-              child: ProgressPage(
-                repository: _Analytics([_record(exercise)]),
-                exercises: exercises,
+        _reducedMotionApp(
+          MaterialApp(
+            home: Scaffold(
+              body: CardioRepositoryScope(
+                repository: cardio,
+                child: ProgressPage(
+                  repository: _Analytics([_record(exercise)]),
+                  exercises: exercises,
+                ),
               ),
             ),
           ),
         ),
       );
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
+      await _scrollProgressUntil(
+        tester,
         find.byKey(const Key('cardio_progress_heading')),
-        400,
-        scrollable: find
-            .descendant(
-              of: find.byKey(const Key('progress_analytics_list')),
-              matching: find.byType(Scrollable),
-            )
-            .first,
       );
       expect(find.text('Cardio progress'), findsOneWidget);
       expect(
@@ -1005,24 +1028,25 @@ void main() {
       final cardio = FakeCardioActivityRepository()
         ..analyticsFailure = CardioFailureKind.unavailable;
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData.dark(useMaterial3: true),
-          home: Scaffold(
-            body: CardioRepositoryScope(
-              repository: cardio,
-              child: ProgressPage(
-                repository: _Analytics(const []),
-                exercises: exercises,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: ThemeData.dark(useMaterial3: true),
+            home: Scaffold(
+              body: CardioRepositoryScope(
+                repository: cardio,
+                child: ProgressPage(
+                  repository: _Analytics(const []),
+                  exercises: exercises,
+                ),
               ),
             ),
           ),
         ),
       );
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
+      await _scrollProgressUntil(
+        tester,
         find.byKey(const Key('cardio_progress_error')),
-        400,
-        scrollable: _progressScrollable(tester),
       );
       expect(find.textContaining('temporarily unavailable'), findsOneWidget);
       final errorHistoryButton = find.byKey(
@@ -1040,10 +1064,9 @@ void main() {
         tester.getSize(errorHistoryButton).height,
         greaterThanOrEqualTo(48),
       );
-      await tester.scrollUntilVisible(
+      await _scrollProgressUntil(
+        tester,
         find.byKey(const Key('retry_cardio_progress')),
-        400,
-        scrollable: _progressScrollable(tester),
       );
       await tester.ensureVisible(
         find.byKey(const Key('retry_cardio_progress')),
@@ -1070,11 +1093,7 @@ void main() {
       final emptyHistoryButton = find.byKey(
         const Key('open_cardio_history_empty'),
       );
-      await tester.scrollUntilVisible(
-        emptyHistoryButton,
-        400,
-        scrollable: _progressScrollable(tester),
-      );
+      await _scrollProgressUntil(tester, emptyHistoryButton);
       await tester.ensureVisible(emptyHistoryButton);
       await tester.pumpAndSettle();
       expect(
@@ -1102,13 +1121,15 @@ void main() {
     final second = Completer<CardioResult<CardioAnalytics>>();
     cardio.analyticsResponses.addAll([first, second]);
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: CardioRepositoryScope(
-            repository: cardio,
-            child: ProgressPage(
-              repository: _Analytics(const []),
-              exercises: exercises,
+      _reducedMotionApp(
+        MaterialApp(
+          home: Scaffold(
+            body: CardioRepositoryScope(
+              repository: cardio,
+              child: ProgressPage(
+                repository: _Analytics(const []),
+                exercises: exercises,
+              ),
             ),
           ),
         ),
@@ -1118,6 +1139,7 @@ void main() {
     await _scrollProgressUntil(
       tester,
       find.byKey(const Key('analytics_range_ninetyDays')),
+      settle: false,
     );
     await tester.tap(find.byKey(const Key('analytics_range_ninetyDays')));
     await tester.pump();
@@ -1161,14 +1183,16 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: CardioRepositoryScope(
-              repository: cardio,
-              child: ProgressPage(
-                repository: _Analytics(const []),
-                exercises: exercises,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: CardioRepositoryScope(
+                repository: cardio,
+                child: ProgressPage(
+                  repository: _Analytics(const []),
+                  exercises: exercises,
+                ),
               ),
             ),
           ),
@@ -1288,18 +1312,20 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark,
-          home: Builder(
-            builder: (context) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: const TextScaler.linear(1.5)),
-              child: Scaffold(
-                body: CardioRepositoryScope(
-                  repository: cardio,
-                  child: ProgressPage(
-                    repository: _Analytics(const []),
-                    exercises: exercises,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.dark,
+            home: Builder(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(1.5)),
+                child: Scaffold(
+                  body: CardioRepositoryScope(
+                    repository: cardio,
+                    child: ProgressPage(
+                      repository: _Analytics(const []),
+                      exercises: exercises,
+                    ),
                   ),
                 ),
               ),
@@ -1361,13 +1387,15 @@ void main() {
         );
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: CardioRepositoryScope(
-              repository: cardio,
-              child: ProgressPage(
-                repository: _Analytics(const []),
-                exercises: exercises,
+        _reducedMotionApp(
+          MaterialApp(
+            home: Scaffold(
+              body: CardioRepositoryScope(
+                repository: cardio,
+                child: ProgressPage(
+                  repository: _Analytics(const []),
+                  exercises: exercises,
+                ),
               ),
             ),
           ),
@@ -1554,14 +1582,16 @@ void main() {
         ]);
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: CardioRepositoryScope(
-              repository: cardio,
-              child: ProgressPage(
-                repository: _Analytics(const []),
-                exercises: exercises,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: CardioRepositoryScope(
+                repository: cardio,
+                child: ProgressPage(
+                  repository: _Analytics(const []),
+                  exercises: exercises,
+                ),
               ),
             ),
           ),
@@ -1714,14 +1744,16 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: CardioRepositoryScope(
-              repository: cardio,
-              child: ProgressPage(
-                repository: _Analytics(const []),
-                exercises: exercises,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: CardioRepositoryScope(
+                repository: cardio,
+                child: ProgressPage(
+                  repository: _Analytics(const []),
+                  exercises: exercises,
+                ),
               ),
             ),
           ),
@@ -1774,18 +1806,20 @@ void main() {
 
       // At 320 px and 1.5x text scale, metrics fall back to a single column without clipping.
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark,
-          home: Builder(
-            builder: (context) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: const TextScaler.linear(1.5)),
-              child: Scaffold(
-                body: CardioRepositoryScope(
-                  repository: cardio,
-                  child: ProgressPage(
-                    repository: _Analytics(const []),
-                    exercises: exercises,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.dark,
+            home: Builder(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(1.5)),
+                child: Scaffold(
+                  body: CardioRepositoryScope(
+                    repository: cardio,
+                    child: ProgressPage(
+                      repository: _Analytics(const []),
+                      exercises: exercises,
+                    ),
                   ),
                 ),
               ),
@@ -1866,14 +1900,16 @@ void main() {
         ]);
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: CardioRepositoryScope(
-              repository: cardio,
-              child: ProgressPage(
-                repository: _Analytics(const []),
-                exercises: exercises,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: CardioRepositoryScope(
+                repository: cardio,
+                child: ProgressPage(
+                  repository: _Analytics(const []),
+                  exercises: exercises,
+                ),
               ),
             ),
           ),
@@ -2054,14 +2090,16 @@ void main() {
         ..listFailure = CardioFailureKind.unavailable;
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: CardioRepositoryScope(
-              repository: cardio,
-              child: ProgressPage(
-                repository: _Analytics(const []),
-                exercises: exercises,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: CardioRepositoryScope(
+                repository: cardio,
+                child: ProgressPage(
+                  repository: _Analytics(const []),
+                  exercises: exercises,
+                ),
               ),
             ),
           ),
@@ -2125,18 +2163,20 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark,
-          home: Builder(
-            builder: (context) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: const TextScaler.linear(1.5)),
-              child: Scaffold(
-                body: CardioRepositoryScope(
-                  repository: cardio,
-                  child: ProgressPage(
-                    repository: _Analytics(const []),
-                    exercises: exercises,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.dark,
+            home: Builder(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(1.5)),
+                child: Scaffold(
+                  body: CardioRepositoryScope(
+                    repository: cardio,
+                    child: ProgressPage(
+                      repository: _Analytics(const []),
+                      exercises: exercises,
+                    ),
                   ),
                 ),
               ),
@@ -2177,12 +2217,14 @@ void main() {
   ) async {
     final repository = HomeDashboardRepository(currentUserId: () => owner);
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ProgressPage(
-            repository: _Analytics(const []),
-            exercises: exercises,
-            weeklyRepository: repository,
+      _reducedMotionApp(
+        MaterialApp(
+          home: Scaffold(
+            body: ProgressPage(
+              repository: _Analytics(const []),
+              exercises: exercises,
+              weeklyRepository: repository,
+            ),
           ),
         ),
       ),
@@ -2222,9 +2264,14 @@ void main() {
       try {
         final repository = _Analytics([_record(exercise)]);
         await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: ProgressPage(repository: repository, exercises: exercises),
+          _reducedMotionApp(
+            MaterialApp(
+              home: Scaffold(
+                body: ProgressPage(
+                  repository: repository,
+                  exercises: exercises,
+                ),
+              ),
             ),
           ),
         );
@@ -2390,21 +2437,23 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       for (final brightness in [Brightness.light, Brightness.dark]) {
         await tester.pumpWidget(
-          MaterialApp(
-            theme: ThemeData(
-              useMaterial3: true,
-              colorSchemeSeed: Colors.teal,
-              brightness: brightness,
-            ),
-            home: Builder(
-              builder: (context) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: const TextScaler.linear(2)),
-                child: Scaffold(
-                  body: ProgressPage(
-                    key: ValueKey(brightness),
-                    repository: _Analytics(const []),
-                    exercises: exercises,
+          _reducedMotionApp(
+            MaterialApp(
+              theme: ThemeData(
+                useMaterial3: true,
+                colorSchemeSeed: Colors.teal,
+                brightness: brightness,
+              ),
+              home: Builder(
+                builder: (context) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2)),
+                  child: Scaffold(
+                    body: ProgressPage(
+                      key: ValueKey(brightness),
+                      repository: _Analytics(const []),
+                      exercises: exercises,
+                    ),
                   ),
                 ),
               ),
@@ -2502,19 +2551,21 @@ void main() {
           (AppTheme.dark, 2.0),
         ]) {
           await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              home: Builder(
-                builder: (context) => MediaQuery(
-                  data: MediaQuery.of(context)
-                      .copyWith(textScaler: TextScaler.linear(scale)),
-                  child: Scaffold(
-                    body: HydrationRepositoryScope(
-                      entries: hydration.entryRepository,
-                      goals: hydration.goalRepository,
-                      child: ProgressPage(
-                        key: ValueKey(('combined', theme.brightness, scale)),
-                        stepsRepository: stepsRepo,
+            _reducedMotionApp(
+              MaterialApp(
+                theme: theme,
+                home: Builder(
+                  builder: (context) => MediaQuery(
+                    data: MediaQuery.of(context)
+                        .copyWith(textScaler: TextScaler.linear(scale)),
+                    child: Scaffold(
+                      body: HydrationRepositoryScope(
+                        entries: hydration.entryRepository,
+                        goals: hydration.goalRepository,
+                        child: ProgressPage(
+                          key: ValueKey(('combined', theme.brightness, scale)),
+                          stepsRepository: stepsRepo,
+                        ),
                       ),
                     ),
                   ),
@@ -2622,13 +2673,15 @@ void main() {
     (tester) async {
       final hydration = FakeHydrationRepository();
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: HydrationRepositoryScope(
-              entries: hydration.entryRepository,
-              goals: hydration.goalRepository,
-              child: const ProgressPage(),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: HydrationRepositoryScope(
+                entries: hydration.entryRepository,
+                goals: hydration.goalRepository,
+                child: const ProgressPage(),
+              ),
             ),
           ),
         ),
@@ -2649,13 +2702,15 @@ void main() {
 
       hydration.readGoalFailure = HydrationFailureKind.unavailable;
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark,
-          home: Scaffold(
-            body: HydrationRepositoryScope(
-              entries: hydration.entryRepository,
-              goals: hydration.goalRepository,
-              child: const ProgressPage(key: ValueKey('goal-unavailable')),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.dark,
+            home: Scaffold(
+              body: HydrationRepositoryScope(
+                entries: hydration.entryRepository,
+                goals: hydration.goalRepository,
+                child: const ProgressPage(key: ValueKey('goal-unavailable')),
+              ),
             ),
           ),
         ),
@@ -2686,13 +2741,15 @@ void main() {
         );
 
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: Scaffold(
-              body: HydrationRepositoryScope(
-                entries: gatedEntries,
-                goals: hydration.goalRepository,
-                child: const ProgressPage(),
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: HydrationRepositoryScope(
+                  entries: gatedEntries,
+                  goals: hydration.goalRepository,
+                  child: const ProgressPage(),
+                ),
               ),
             ),
           ),
@@ -2701,11 +2758,7 @@ void main() {
         final loadingIndicator = find.byKey(
           const Key('progress_hydration_loading'),
         );
-        await tester.scrollUntilVisible(
-          loadingIndicator,
-          250,
-          scrollable: _progressScrollable(tester),
-        );
+        await _scrollProgressUntil(tester, loadingIndicator, settle: false);
 
         expect(loadingIndicator, findsOneWidget);
         expect(
@@ -2884,9 +2937,11 @@ void main() {
       ]);
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ProgressPage(repository: repository, exercises: exercises),
+        _reducedMotionApp(
+          MaterialApp(
+            home: Scaffold(
+              body: ProgressPage(repository: repository, exercises: exercises),
+            ),
           ),
         ),
       );
@@ -3053,15 +3108,17 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: AuthRepositoryScope(
-              repository: authRepository,
-              sessionController: controller,
-              child: CardioRepositoryScope(
-                repository: cardio,
-                child: const ProgressPage(),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: AuthRepositoryScope(
+                repository: authRepository,
+                sessionController: controller,
+                child: CardioRepositoryScope(
+                  repository: cardio,
+                  child: const ProgressPage(),
+                ),
               ),
             ),
           ),
@@ -3117,15 +3174,17 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: AuthRepositoryScope(
-              repository: authRepository,
-              sessionController: controller,
-              child: CardioRepositoryScope(
-                repository: cardio,
-                child: const ProgressPage(),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: AuthRepositoryScope(
+                repository: authRepository,
+                sessionController: controller,
+                child: CardioRepositoryScope(
+                  repository: cardio,
+                  child: const ProgressPage(),
+                ),
               ),
             ),
           ),
@@ -3186,19 +3245,24 @@ void main() {
       };
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: AuthRepositoryScope(
-              repository: authRepository,
-              sessionController: controller,
-              child: WorkoutRepositoryScope(
-                repositories: WorkoutRepositories(
-                  templates: _ActivityTemplates(),
-                  sessions: workouts,
-                  sets: _ActivitySets(exerciseSets),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: AuthRepositoryScope(
+                repository: authRepository,
+                sessionController: controller,
+                child: WorkoutRepositoryScope(
+                  repositories: WorkoutRepositories(
+                    templates: _ActivityTemplates(),
+                    sessions: workouts,
+                    sets: _ActivitySets(exerciseSets),
+                  ),
+                  child: ProgressPage(
+                    repository: workouts,
+                    exercises: exercises,
+                  ),
                 ),
-                child: ProgressPage(repository: workouts, exercises: exercises),
               ),
             ),
           ),
@@ -3265,14 +3329,16 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: AuthRepositoryScope(
-              repository: authRepository,
-              sessionController: controller,
-              child: ProgressPage(
-                mealRepository: _ActivityMeals(owner, [meal]),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: AuthRepositoryScope(
+                repository: authRepository,
+                sessionController: controller,
+                child: ProgressPage(
+                  mealRepository: _ActivityMeals(owner, [meal]),
+                ),
               ),
             ),
           ),
@@ -3349,10 +3415,12 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: ProgressPage(weightRepositories: weightRepositories),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: ProgressPage(weightRepositories: weightRepositories),
+            ),
           ),
         ),
       );
@@ -3426,13 +3494,15 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: AuthRepositoryScope(
-              repository: authRepository,
-              sessionController: controller,
-              child: ProgressPage(weightRepositories: weightRepositories),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: AuthRepositoryScope(
+                repository: authRepository,
+                sessionController: controller,
+                child: ProgressPage(weightRepositories: weightRepositories),
+              ),
             ),
           ),
         ),
@@ -3467,9 +3537,11 @@ void main() {
     'goal completion hides retry buttons when source repositories are null',
     (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: const Scaffold(body: ProgressPage()),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: const Scaffold(body: ProgressPage()),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -3519,15 +3591,17 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: AuthRepositoryScope(
-              repository: authRepository,
-              sessionController: controller,
-              child: ProgressPhotoRepositoryScope(
-                repositories: photoRepos,
-                child: const ProgressPage(),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: AuthRepositoryScope(
+                repository: authRepository,
+                sessionController: controller,
+                child: ProgressPhotoRepositoryScope(
+                  repositories: photoRepos,
+                  child: const ProgressPage(),
+                ),
               ),
             ),
           ),
@@ -3595,15 +3669,17 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: AuthRepositoryScope(
-              repository: authRepository,
-              sessionController: controller,
-              child: ProgressPhotoRepositoryScope(
-                repositories: photoRepos,
-                child: const ProgressPage(),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: AuthRepositoryScope(
+                repository: authRepository,
+                sessionController: controller,
+                child: ProgressPhotoRepositoryScope(
+                  repositories: photoRepos,
+                  child: const ProgressPage(),
+                ),
               ),
             ),
           ),
@@ -3681,15 +3757,17 @@ void main() {
         authenticatedUserId: () => controller.userId,
       );
 
-      Widget harness(ProgressPhotoRepositories? repos) => MaterialApp(
-        theme: AppTheme.light,
-        home: Scaffold(
-          body: AuthRepositoryScope(
-            repository: authRepository,
-            sessionController: controller,
-            child: ProgressPhotoRepositoryScope(
-              repositories: repos,
-              child: const ProgressPage(),
+      Widget harness(ProgressPhotoRepositories? repos) => _reducedMotionApp(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: AuthRepositoryScope(
+              repository: authRepository,
+              sessionController: controller,
+              child: ProgressPhotoRepositoryScope(
+                repositories: repos,
+                child: const ProgressPage(),
+              ),
             ),
           ),
         ),
@@ -3739,6 +3817,7 @@ void main() {
           _cardio(
             '123e4567-e89b-42d3-a456-426614174970',
             CardioActivityType.running,
+            ownerUserId: owner,
             date: midday,
           ),
         );
@@ -3748,14 +3827,16 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: CardioRepositoryScope(
-              repository: cardio,
-              child: ProgressPage(
-                repository: _Analytics(const []),
-                weeklyRepository: weeklyRepo,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: CardioRepositoryScope(
+                repository: cardio,
+                child: ProgressPage(
+                  repository: _Analytics(const []),
+                  weeklyRepository: weeklyRepo,
+                ),
               ),
             ),
           ),
@@ -3788,14 +3869,16 @@ void main() {
     'throwing steps and hydration repositories clear loading cleanly',
     (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: ProgressPage(
-              repository: _Analytics(const []),
-              stepsRepository: _ThrowingStepsRepository(),
-              hydrationRepository: _ThrowingHydrationEntryRepository(),
-              hydrationGoalRepository: _ThrowingHydrationGoalRepository(),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: ProgressPage(
+                repository: _Analytics(const []),
+                stepsRepository: _ThrowingStepsRepository(),
+                hydrationRepository: _ThrowingHydrationEntryRepository(),
+                hydrationGoalRepository: _ThrowingHydrationGoalRepository(),
+              ),
             ),
           ),
         ),
@@ -3836,15 +3919,17 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: AuthRepositoryScope(
-              repository: authRepository,
-              sessionController: controller,
-              child: ProgressPhotoRepositoryScope(
-                repositories: photoRepos,
-                child: const ProgressPage(visible: false),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: AuthRepositoryScope(
+                repository: authRepository,
+                sessionController: controller,
+                child: ProgressPhotoRepositoryScope(
+                  repositories: photoRepos,
+                  child: const ProgressPage(visible: false),
+                ),
               ),
             ),
           ),
@@ -3861,7 +3946,10 @@ void main() {
 
       final photosFinder = find.byType(ProgressPhotoSection);
       await _scrollProgressUntil(tester, photosFinder);
-      expect(tester.widget<ProgressPhotoSection>(photosFinder).visible, isFalse);
+      expect(
+        tester.widget<ProgressPhotoSection>(photosFinder).visible,
+        isFalse,
+      );
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -4257,19 +4345,44 @@ class _ThrowingHydrationGoalRepository implements HydrationGoalRepository {
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Finder _progressScrollable(WidgetTester tester) => find
-    .descendant(
-      of: find.byKey(const Key('progress_analytics_list')),
-      matching: find.byType(Scrollable),
-    )
-    .first;
-
-Future<void> _scrollProgressUntil(WidgetTester tester, Finder target) async {
-  await tester.scrollUntilVisible(
-    target,
-    300,
-    scrollable: _progressScrollable(tester),
-  );
+Future<void> _scrollProgressUntil(
+  WidgetTester tester,
+  Finder target, {
+  bool settle = true,
+}) async {
+  final elements = target.evaluate();
+  if (elements.isEmpty) {
+    throw TestFailure('Could not find $target inside progress_analytics_list.');
+  }
+  final targetElement = elements.first;
+  final targetObject = targetElement.renderObject;
+  if (targetObject == null) {
+    throw TestFailure(
+      'Target $target does not have an attached RenderObject to reveal.',
+    );
+  }
+  var revealObject = targetObject;
+  var scrolled = false;
+  targetElement.visitAncestorElements((ancestor) {
+    if (ancestor is StatefulElement && ancestor.state is ScrollableState) {
+      final scrollableState = ancestor.state as ScrollableState;
+      scrollableState.position.ensureVisible(revealObject, alignment: 0.5);
+      final scrollableObject = ancestor.renderObject;
+      if (scrollableObject != null) {
+        revealObject = scrollableObject;
+      }
+      scrolled = true;
+    }
+    return true;
+  });
+  if (!scrolled) {
+    throw TestFailure('Target $target is not inside any Scrollable ancestor.');
+  }
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+  }
 }
 
 Future<void> _jumpToProgressSection(WidgetTester tester, String label) async {
@@ -4311,13 +4424,14 @@ CardioAnalytics _summary(int count) => CardioAnalytics(
 CardioActivity _cardio(
   String id,
   CardioActivityType type, {
+  String ownerUserId = cardioTestOwner,
   DateTime? date,
   int durationSeconds = 600,
   double? distance,
   int? calories,
 }) => CardioActivity(
   id: id,
-  ownerUserId: cardioTestOwner,
+  ownerUserId: ownerUserId,
   activityType: type,
   activityAt: date ?? DateTime.utc(2026, 12, 7, 10),
   durationSeconds: durationSeconds,
@@ -4325,6 +4439,11 @@ CardioActivity _cardio(
   caloriesBurnedKcal: calories,
   createdAt: DateTime.utc(2026, 12, 7, 11),
   updatedAt: DateTime.utc(2026, 12, 7, 11),
+);
+
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
 );
 
 Future<void> _pumpSettleSafe(WidgetTester tester) async {

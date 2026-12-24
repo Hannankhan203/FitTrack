@@ -35,7 +35,13 @@ AmbientTickerController _controllerOf(WidgetTester tester, Key backdropKey) =>
       tester.element(find.byKey(backdropKey)),
     )!;
 
-Future<({FakeAuthRepository auth, AuthSessionController session, FakeProfileRepositories data})>
+Future<
+  ({
+    FakeAuthRepository auth,
+    AuthSessionController session,
+    FakeProfileRepositories data,
+  })
+>
 _createFixtures({
   String fullName = 'Jordan Rivera',
   String email = 'jordan@example.com',
@@ -75,9 +81,8 @@ Widget _wrapProfile({
     darkTheme: AppTheme.dark,
     themeMode: themeMode,
     builder: (context, child) => MediaQuery(
-      data: MediaQuery.of(
-        context,
-      ).copyWith(textScaler: TextScaler.linear(textScale)),
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(textScale)),
       child: child ?? const SizedBox.shrink(),
     ),
     home: AuthRepositoryScope(
@@ -117,7 +122,10 @@ void main() {
       final headerBackdrop = tester.widget<FitTrackAmbientBackdrop>(
         find.byKey(_headerBackdropKey),
       );
-      expect(headerBackdrop.primaryStyle, FitTrackAmbientStyle.animatedGradient);
+      expect(
+        headerBackdrop.primaryStyle,
+        FitTrackAmbientStyle.animatedGradient,
+      );
       expect(headerBackdrop.secondaryStyle, FitTrackAmbientStyle.flowingLines);
 
       final haloController = _controllerOf(tester, _haloBackdropKey);
@@ -446,7 +454,10 @@ void main() {
           await _pumpSettleSafe(tester);
           expect(tester.takeException(), isNull);
           expect(find.byType(AmbientMotionHost), findsNWidgets(2));
-          expect(find.byKey(const Key('profile_header_avatar')), findsOneWidget);
+          expect(
+            find.byKey(const Key('profile_header_avatar')),
+            findsOneWidget,
+          );
         }
       }
     },

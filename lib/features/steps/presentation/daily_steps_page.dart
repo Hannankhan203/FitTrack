@@ -9,7 +9,9 @@ import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
+
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+
 import '../../../shared/widgets/section_header.dart';
 import '../domain/daily_step_record.dart';
 import '../domain/daily_steps_repository.dart';
@@ -22,11 +24,7 @@ import 'step_formatters.dart';
 import 'step_goal_form_page.dart';
 
 class DailyStepsPage extends StatefulWidget {
-  const DailyStepsPage({
-    this.repository,
-    this.visible = true,
-    super.key,
-  });
+  const DailyStepsPage({this.repository, this.visible = true, super.key});
 
   final DailyStepsRepository? repository;
   final bool visible;
@@ -314,7 +312,9 @@ class _SummaryCard extends StatelessWidget {
               secondaryStyle: progress.goalReached
                   ? FitTrackAmbientStyle.energyPulse
                   : null,
-              accentColor: progress.goalReached ? achievedColor : colors.primary,
+              accentColor: progress.goalReached
+                  ? achievedColor
+                  : colors.primary,
               intensity: progress.goalReached ? 0.42 : 0.32,
               opacity: isDark ? 0.14 : 0.08,
               borderRadius: BorderRadius.circular(AppRadii.control),

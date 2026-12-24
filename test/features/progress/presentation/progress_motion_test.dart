@@ -266,7 +266,10 @@ void main() {
           matching: find.byType(Container),
         );
         expect(iconWell, findsOneWidget);
-        expect(tester.getSize(iconWell), const Size(AppSpacing.xl, AppSpacing.xl));
+        expect(
+          tester.getSize(iconWell),
+          const Size(AppSpacing.xl, AppSpacing.xl),
+        );
 
         // Decorative layers remain pointer- and semantics-transparent.
         for (final key in const [
@@ -352,7 +355,10 @@ void main() {
         ),
         findsNothing,
       );
-      expect(find.byKey(const Key('weekly_comparison_context')), findsOneWidget);
+      expect(
+        find.byKey(const Key('weekly_comparison_context')),
+        findsOneWidget,
+      );
 
       // Week navigation remains interactive through the backdrop stack.
       await tester.tap(find.byTooltip('Previous week'));
@@ -434,8 +440,14 @@ void main() {
         ),
         findsNothing,
       );
-      expect(find.byKey(const Key('goal_completion_daily_group')), findsOneWidget);
-      expect(find.byKey(const Key('goal_completion_weight_group')), findsOneWidget);
+      expect(
+        find.byKey(const Key('goal_completion_daily_group')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('goal_completion_weight_group')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );

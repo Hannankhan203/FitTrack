@@ -86,7 +86,9 @@ void main() {
           updatedAt: DateTime.utc(2026, 12, 1),
         );
 
-      await tester.pumpWidget(_wrapApp(DailyStepsPage(repository: pendingRepo)));
+      await tester.pumpWidget(
+        _wrapApp(DailyStepsPage(repository: pendingRepo)),
+      );
       await _pumpSettleSafe(tester);
 
       expect(find.byType(AmbientMotionHost), findsOneWidget);
@@ -177,7 +179,9 @@ void main() {
         ..records[formatStepsDate(today.subtract(const Duration(days: 1)))] =
             _stepRecord(today.subtract(const Duration(days: 1)), 9100, id: 2);
 
-      await tester.pumpWidget(_wrapApp(DailyStepsHistoryPage(repository: repo)));
+      await tester.pumpWidget(
+        _wrapApp(DailyStepsHistoryPage(repository: repo)),
+      );
       await _pumpSettleSafe(tester);
 
       expect(find.byType(AmbientMotionHost), findsOneWidget);
@@ -203,7 +207,9 @@ void main() {
         find.descendant(
           of: find.byKey(_historyBackdropKey),
           matching: find.byKey(
-            const Key('step_history_count_123e4567-e89b-42d3-a456-400000000001'),
+            const Key(
+              'step_history_count_123e4567-e89b-42d3-a456-400000000001',
+            ),
           ),
         ),
         findsNothing,

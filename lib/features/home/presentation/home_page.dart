@@ -10,7 +10,9 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
+
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+
 import '../../auth/domain/auth_session.dart';
 import '../../auth/domain/auth_session_controller.dart';
 import '../../auth/presentation/auth_repository_scope.dart';
@@ -518,9 +520,8 @@ class _HomePageState extends State<HomePage> {
                             ),
                           );
                           if (compact) {
-                            final scaledBody = MediaQuery.textScalerOf(
-                              context,
-                            ).scale(14);
+                            final scaledBody = MediaQuery.textScalerOf(context)
+                                .scale(14);
                             if (scaledBody >= 22) {
                               return Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -557,66 +558,66 @@ class _HomePageState extends State<HomePage> {
                         },
                       ),
                     ),
-                if (_loading && summary != null) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  const LinearProgressIndicator(
-                    key: Key('home_dashboard_refreshing'),
-                    semanticsLabel: 'Refreshing dashboard',
-                  ),
-                ],
-                const SizedBox(height: AppSpacing.md),
-                if (_loading && summary == null)
-                  const HomeDashboardLoadingContent(
-                    key: Key('home_dashboard_loading_content'),
-                  )
-                else if (summary == null)
-                  _DashboardErrorState(
-                    message:
-                        _loadError ??
-                        'Today’s dashboard could not be loaded. Try again.',
-                    onRetry: _loadDashboard,
-                    onOpenWorkouts:
-                        widget.onOpenWorkouts ??
-                        () => _showUnavailableFeature('Workouts'),
-                    onOpenNutrition:
-                        widget.onOpenNutrition ??
-                        () => _showUnavailableFeature('Nutrition'),
-                    onOpenHydration: _openHydration,
-                    onOpenSteps: _openSteps,
-                    onOpenWeight: _openWeight,
-                  )
-                else
-                  HomeDashboardContent(
-                    summary: summary,
-                    weeklySummary: _weeklySummary,
-                    weeklyLoading: _weeklyLoading,
-                    onRetryWeekly: _loadWeekly,
-                    onOpenWorkouts:
-                        widget.onOpenWorkouts ??
-                        () => _showUnavailableFeature('Workouts'),
-                    onOpenNutrition:
-                        widget.onOpenNutrition ??
-                        () => _showUnavailableFeature('Nutrition'),
-                    onOpenHydration: _openHydration,
-                    onOpenSteps: _openSteps,
-                    onOpenWeight: _openWeight,
-                    onLogWeight: _logWeight,
-                  ),
-                if (_loadError != null && summary != null) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  _DashboardInlineError(
-                    message: _loadError!,
-                    onRetry: _loadDashboard,
-                  ),
-                ],
-                const SizedBox(height: AppSpacing.xl),
-              ],
+                    if (_loading && summary != null) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      const LinearProgressIndicator(
+                        key: Key('home_dashboard_refreshing'),
+                        semanticsLabel: 'Refreshing dashboard',
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.md),
+                    if (_loading && summary == null)
+                      const HomeDashboardLoadingContent(
+                        key: Key('home_dashboard_loading_content'),
+                      )
+                    else if (summary == null)
+                      _DashboardErrorState(
+                        message:
+                            _loadError ??
+                            'Today’s dashboard could not be loaded. Try again.',
+                        onRetry: _loadDashboard,
+                        onOpenWorkouts:
+                            widget.onOpenWorkouts ??
+                            () => _showUnavailableFeature('Workouts'),
+                        onOpenNutrition:
+                            widget.onOpenNutrition ??
+                            () => _showUnavailableFeature('Nutrition'),
+                        onOpenHydration: _openHydration,
+                        onOpenSteps: _openSteps,
+                        onOpenWeight: _openWeight,
+                      )
+                    else
+                      HomeDashboardContent(
+                        summary: summary,
+                        weeklySummary: _weeklySummary,
+                        weeklyLoading: _weeklyLoading,
+                        onRetryWeekly: _loadWeekly,
+                        onOpenWorkouts:
+                            widget.onOpenWorkouts ??
+                            () => _showUnavailableFeature('Workouts'),
+                        onOpenNutrition:
+                            widget.onOpenNutrition ??
+                            () => _showUnavailableFeature('Nutrition'),
+                        onOpenHydration: _openHydration,
+                        onOpenSteps: _openSteps,
+                        onOpenWeight: _openWeight,
+                        onLogWeight: _logWeight,
+                      ),
+                    if (_loadError != null && summary != null) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      _DashboardInlineError(
+                        message: _loadError!,
+                        onRetry: _loadDashboard,
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.xl),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
       ),
-    ),
-    ),
     );
   }
 

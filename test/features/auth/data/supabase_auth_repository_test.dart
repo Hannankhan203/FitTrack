@@ -721,10 +721,10 @@ void main() {
         RegistrationFailureKind.unexpected,
       );
       expect(
-        ((await repository.signInWithPassword('a@b.com', 'pass'))
-                as AuthOperationFailed)
-            .failure
-            .kind,
+        ((await repository.signInWithPassword(
+          'a@b.com',
+          'pass',
+        )) as AuthOperationFailed).failure.kind,
         AuthFailureKind.unexpected,
       );
       expect(
@@ -733,28 +733,24 @@ void main() {
       );
       expect(
         ((await repository.sendPasswordRecovery(
-                  'a@b.com',
-                  'test-app://callback/reset',
-                ))
-                as AuthOperationFailed)
-            .failure
-            .kind,
+          'a@b.com',
+          'test-app://callback/reset',
+        )) as AuthOperationFailed).failure.kind,
         AuthFailureKind.unexpected,
       );
 
       events.add(AuthSessionStatus.passwordRecovery);
       await Future<void>.delayed(Duration.zero);
       expect(
-        ((await repository.updatePassword('Strongpass1'))
-                as AuthOperationFailed)
-            .failure
-            .kind,
+        ((await repository.updatePassword(
+          'Strongpass1',
+        )) as AuthOperationFailed).failure.kind,
         AuthFailureKind.unexpected,
       );
       expect(
-        ((await repository.updateDisplayName('Alex')) as AuthOperationFailed)
-            .failure
-            .kind,
+        ((await repository.updateDisplayName(
+          'Alex',
+        )) as AuthOperationFailed).failure.kind,
         AuthFailureKind.accountUnavailable,
       );
 

@@ -254,7 +254,9 @@ void main() {
                 SizedBox.shrink(
                   child: FitTrackFloatingParticles(progress: progress),
                 ),
-                SizedBox.shrink(child: FitTrackFlowingLines(progress: progress)),
+                SizedBox.shrink(
+                  child: FitTrackFlowingLines(progress: progress),
+                ),
                 SizedBox.shrink(
                   child: FitTrackHeartRateRings(progress: progress),
                 ),

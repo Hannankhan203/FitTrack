@@ -12,7 +12,9 @@ import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
+
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+
 import '../../../shared/widgets/section_header.dart';
 import '../../home/domain/home_dashboard.dart';
 import '../../home/domain/home_dashboard_repository.dart';
@@ -1283,7 +1285,8 @@ class _ProgressPageState extends State<ProgressPage> {
             ) ||
             (latestRecord != null &&
                 !_ownerMatches(latestRecord.ownerUserId, owner)) ||
-            (goalValue != null && !_ownerMatches(goalValue.ownerUserId, owner)));
+            (goalValue != null &&
+                !_ownerMatches(goalValue.ownerUserId, owner)));
     if (ownershipMismatch) {
       setState(() {
         _weightAnalytics = null;
@@ -1602,7 +1605,8 @@ class _ProgressPageState extends State<ProgressPage> {
       }
       final page = (result as HydrationSuccess<List<HydrationEntry>>).value;
       if (page.isEmpty) break;
-      if (owner != null && page.any((row) => !_ownerMatches(row.userId, owner))) {
+      if (owner != null &&
+          page.any((row) => !_ownerMatches(row.userId, owner))) {
         setState(() {
           _hydrationSummary = null;
           _hydrationGoal = null;
@@ -2679,8 +2683,7 @@ class _ProgressPageState extends State<ProgressPage> {
                                 child: SectionHeader(
                                   key: const Key('long_term_progress_heading'),
                                   title: 'Long-term progress',
-                                  subtitle:
-                                      'Explore your fitness trends across different time ranges.',
+                                  subtitle: 'Explore your fitness trends across different time ranges.',
                                   leading: ExcludeSemantics(
                                     child: Container(
                                       width: AppSpacing.xl,

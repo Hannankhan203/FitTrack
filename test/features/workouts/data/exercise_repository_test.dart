@@ -53,6 +53,24 @@ void main() {
         ),
       );
       expect(
+        await repository.getExerciseById('missing_exercise'),
+        isA<ExerciseRepositorySuccess<Exercise?>>().having(
+          (result) => result.value,
+          'exercise',
+          isNull,
+        ),
+      );
+      expect(
+        await repository.getExerciseById(
+          '223e4567-e89b-42d3-a456-426614174001',
+        ),
+        isA<ExerciseRepositoryFailure<Exercise?>>().having(
+          (result) => result.kind,
+          'kind',
+          ExerciseRepositoryFailureKind.unavailable,
+        ),
+      );
+      expect(
         await repository.getCustomExercises(),
         isA<ExerciseRepositoryFailure<List<Exercise>>>().having(
           (result) => result.kind,
@@ -383,23 +401,26 @@ void main() {
     );
   });
 
-  test('rejects duplicate names even when stored name has surrounding whitespace', () async {
-    final gateway = _FakeCustomExerciseGateway(_userId)
-      ..rows = [
-        {..._customRow(_userId), 'name': '  My Cable Press  '},
-      ];
-    final repository = LocalExerciseRepository(customGateway: gateway);
+  test(
+    'rejects duplicate names even when stored name has surrounding whitespace',
+    () async {
+      final gateway = _FakeCustomExerciseGateway(_userId)
+        ..rows = [
+          {..._customRow(_userId), 'name': '  My Cable Press  '},
+        ];
+      final repository = LocalExerciseRepository(customGateway: gateway);
 
-    final duplicate = await repository.createCustomExercise(
-      _draft(name: 'my cable press'),
-    );
+      final duplicate = await repository.createCustomExercise(
+        _draft(name: 'my cable press'),
+      );
 
-    expect(
-      (duplicate as ExerciseRepositoryFailure<Exercise>).kind,
-      ExerciseRepositoryFailureKind.duplicateName,
-    );
-    expect(gateway.insertCount, 0);
-  });
+      expect(
+        (duplicate as ExerciseRepositoryFailure<Exercise>).kind,
+        ExerciseRepositoryFailureKind.duplicateName,
+      );
+      expect(gateway.insertCount, 0);
+    },
+  );
 }
 
 Map<String, dynamic> _customRow(String owner) => {

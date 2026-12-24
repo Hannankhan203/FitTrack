@@ -145,8 +145,7 @@ class _ProgressPhotoComparisonPageState
     final seen = <String>{};
     return List.unmodifiable(
       photos.where(
-        (photo) =>
-            _sameOwner(photo.ownerUserId, owner) && seen.add(photo.id),
+        (photo) => _sameOwner(photo.ownerUserId, owner) && seen.add(photo.id),
       ),
     );
   }
@@ -220,7 +219,8 @@ class _ProgressPhotoComparisonPageState
       }
       setState(() {
         _loading = false;
-        _error = 'Progress photos are temporarily unavailable. Retry to reload.';
+        _error =
+            'Progress photos are temporarily unavailable. Retry to reload.';
       });
       return;
     }
@@ -293,7 +293,8 @@ class _ProgressPhotoComparisonPageState
       }
       setState(() {
         _loadingMore = false;
-        _error = 'Progress photos are temporarily unavailable. Retry to reload.';
+        _error =
+            'Progress photos are temporarily unavailable. Retry to reload.';
       });
       return;
     }

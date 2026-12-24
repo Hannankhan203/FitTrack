@@ -11,7 +11,9 @@ import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
+
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+
 import '../../home/domain/home_dashboard.dart';
 import '../domain/weekly_progress_analytics.dart';
 
@@ -1397,14 +1399,20 @@ class _WeeklyWeightPointStrip extends StatelessWidget {
                             style: theme.textTheme.labelSmall?.copyWith(
                               color:
                                   _isSameDay(
-                                    _addCalendarDays(_calendarDate(startDate), i),
+                                    _addCalendarDays(
+                                      _calendarDate(startDate),
+                                      i,
+                                    ),
                                     periodEndDate,
                                   )
                                   ? colors.primary
                                   : colors.onSurfaceVariant,
                               fontWeight:
                                   _isSameDay(
-                                    _addCalendarDays(_calendarDate(startDate), i),
+                                    _addCalendarDays(
+                                      _calendarDate(startDate),
+                                      i,
+                                    ),
                                     periodEndDate,
                                   )
                                   ? FontWeight.w700

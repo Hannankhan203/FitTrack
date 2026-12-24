@@ -46,10 +46,7 @@ class SupabaseMealRepository implements MealRepository {
     if (result case MealRepositoryFailure<MealDataRow>(:final kind)) {
       return _failure(kind);
     }
-    return _decode(
-      (result as MealRepositorySuccess<MealDataRow>).value,
-      owner,
-    );
+    return _decode((result as MealRepositorySuccess<MealDataRow>).value, owner);
   }
 
   @override

@@ -6,7 +6,9 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../core/motion/ambient_ticker_controller.dart';
 import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_iconography.dart';
+
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+
 import '../domain/progress_photo.dart';
 import '../domain/progress_photo_repository.dart';
 import '../domain/progress_photo_values.dart';
@@ -178,7 +180,8 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
       }
       setState(() {
         _loading = false;
-        _error = 'Progress photos are temporarily unavailable. Retry to reload.';
+        _error =
+            'Progress photos are temporarily unavailable. Retry to reload.';
       });
       return;
     }
@@ -227,6 +230,10 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
     final request = _request;
     final repositories = widget.repositories;
     final owner = _owner;
+    if (owner == null || !_sameOwner(owner, repositories.currentUserId)) {
+      _handleOwnerChange();
+      return;
+    }
     final cursorDate = _nextDate!;
     final cursorId = _nextId!;
     setState(() {
@@ -252,7 +259,8 @@ class _ProgressPhotoHistoryPageState extends State<ProgressPhotoHistoryPage> {
       }
       setState(() {
         _loadingMore = false;
-        _error = 'Progress photos are temporarily unavailable. Retry to reload.';
+        _error =
+            'Progress photos are temporarily unavailable. Retry to reload.';
       });
       return;
     }

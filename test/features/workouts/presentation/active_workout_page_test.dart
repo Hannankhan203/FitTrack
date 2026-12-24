@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
 import 'package:fittrack/features/workouts/domain/exercise.dart';
@@ -447,6 +448,11 @@ WorkoutSessionExercise _fixtureExercise(
   targetWeightKg: 20,
 );
 
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
+);
+
 Future<void> _pumpActive(
   WidgetTester tester, {
   required WorkoutSession session,
@@ -460,16 +466,18 @@ Future<void> _pumpActive(
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(
-    MaterialApp(
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
-      ),
-      darkTheme: ThemeData.dark(useMaterial3: true),
-      home: ActiveWorkoutPage(
-        session: session,
-        sessionRepository: sessions,
-        setRepository: sets,
-        exerciseRepository: exercises,
+    _reducedMotionApp(
+      MaterialApp(
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
+        ),
+        darkTheme: ThemeData.dark(useMaterial3: true),
+        home: ActiveWorkoutPage(
+          session: session,
+          sessionRepository: sessions,
+          setRepository: sets,
+          exerciseRepository: exercises,
+        ),
       ),
     ),
   );
@@ -676,17 +684,19 @@ void main() {
     final sessions = _SessionRepository(template: template);
     final sets = _SetRepository();
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: WorkoutRepositoryScope(
-            repositories: WorkoutRepositories(
-              templates: _Templates([template]),
-              sessions: sessions,
-              sets: sets,
-            ),
-            child: const ExerciseRepositoryScope(
-              repository: LocalExerciseRepository(),
-              child: WorkoutTemplatesPage(onLibraryPressed: _noop),
+      _reducedMotionApp(
+        MaterialApp(
+          home: Scaffold(
+            body: WorkoutRepositoryScope(
+              repositories: WorkoutRepositories(
+                templates: _Templates([template]),
+                sessions: sessions,
+                sets: sets,
+              ),
+              child: const ExerciseRepositoryScope(
+                repository: LocalExerciseRepository(),
+                child: WorkoutTemplatesPage(onLibraryPressed: _noop),
+              ),
             ),
           ),
         ),
@@ -845,13 +855,15 @@ void main() {
           ],
         };
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          darkTheme: AppTheme.dark,
-          home: WorkoutHistoryPage(
-            sessions: sessions,
-            sets: sets,
-            exercises: repository,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            home: WorkoutHistoryPage(
+              sessions: sessions,
+              sets: sets,
+              exercises: repository,
+            ),
           ),
         ),
       );
@@ -899,13 +911,15 @@ void main() {
         ),
       );
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          darkTheme: AppTheme.dark,
-          home: WorkoutHistoryPage(
-            sessions: sessions,
-            sets: _SetRepository(),
-            exercises: const LocalExerciseRepository(),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            home: WorkoutHistoryPage(
+              sessions: sessions,
+              sets: _SetRepository(),
+              exercises: const LocalExerciseRepository(),
+            ),
           ),
         ),
       );
@@ -936,19 +950,21 @@ void main() {
       ),
     );
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        darkTheme: AppTheme.dark,
-        themeMode: ThemeMode.dark,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: const TextScaler.linear(2)),
-          child: child!,
-        ),
-        home: WorkoutHistoryPage(
-          sessions: sessions,
-          sets: _SetRepository(),
-          exercises: const LocalExerciseRepository(),
+      _reducedMotionApp(
+        MaterialApp(
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
+          themeMode: ThemeMode.dark,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: WorkoutHistoryPage(
+            sessions: sessions,
+            sets: _SetRepository(),
+            exercises: const LocalExerciseRepository(),
+          ),
         ),
       ),
     );
@@ -1013,13 +1029,15 @@ void main() {
         };
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          darkTheme: AppTheme.dark,
-          home: WorkoutHistoryPage(
-            sessions: sessions,
-            sets: sets,
-            exercises: const LocalExerciseRepository(),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            home: WorkoutHistoryPage(
+              sessions: sessions,
+              sets: sets,
+              exercises: const LocalExerciseRepository(),
+            ),
           ),
         ),
       );
@@ -1345,12 +1363,14 @@ void main() {
         };
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: WorkoutHistoryPage(
-            sessions: sessions,
-            sets: sets,
-            exercises: repository,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: WorkoutHistoryPage(
+              sessions: sessions,
+              sets: sets,
+              exercises: repository,
+            ),
           ),
         ),
       );
@@ -1415,13 +1435,15 @@ void main() {
         };
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: WorkoutSessionDetailsPage(
-            sessionId: sessionId,
-            sessions: sessions,
-            sets: sets,
-            exercises: exercises,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: WorkoutSessionDetailsPage(
+              sessionId: sessionId,
+              sessions: sessions,
+              sets: sets,
+              exercises: exercises,
+            ),
           ),
         ),
       );

@@ -287,6 +287,9 @@ class _ExportPanelState extends State<_ExportPanel> {
         if (!mounted ||
             widget.currentOwner() != widget.ownerId ||
             widget.currentGeneration() != widget.generation) {
+          unawaited(
+            sharing.then<void>((_) {}, onError: (Object _, StackTrace _) {}),
+          );
           return;
         }
         setState(() {

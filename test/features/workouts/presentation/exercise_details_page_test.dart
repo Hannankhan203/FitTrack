@@ -649,6 +649,34 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('reloads when exerciseId changes in place', (tester) async {
+    Future<void> pumpExercise(String id) async {
+      await tester.pumpWidget(
+        ExerciseRepositoryScope(
+          repository: const LocalExerciseRepository(),
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: ExerciseDetailsPage(exerciseId: id),
+          ),
+        ),
+      );
+      await _pumpSettleSafe(tester);
+    }
+
+    await pumpExercise('barbell_bench_press');
+    expect(find.text('Barbell Bench Press'), findsOneWidget);
+
+    await pumpExercise('barbell_curl');
+    expect(find.text('Barbell Curl'), findsOneWidget);
+    expect(find.text('Barbell Bench Press'), findsNothing);
+
+    await pumpExercise('missing_exercise');
+    expect(find.text('Exercise not found'), findsOneWidget);
+
+    await pumpExercise('not a valid id');
+    expect(find.text('This exercise identifier is invalid.'), findsOneWidget);
+  });
 }
 
 Future<void> _openDetails(

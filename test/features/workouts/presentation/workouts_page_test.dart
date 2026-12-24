@@ -8,6 +8,7 @@ import 'package:fittrack/features/cardio/domain/cardio_activity_repository.dart'
 import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
 import 'package:fittrack/features/home/presentation/home_dashboard_repository_scope.dart';
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
 import 'package:fittrack/features/workouts/data/custom_exercise_gateway.dart';
@@ -940,9 +941,11 @@ void main() {
           repository: FakeCardioActivityRepository(),
           child: ExerciseRepositoryScope(
             repository: const LocalExerciseRepository(),
-            child: MaterialApp(
-              theme: AppTheme.light,
-              home: Scaffold(body: WorkoutsPage()),
+            child: _reducedMotionApp(
+              MaterialApp(
+                theme: AppTheme.light,
+                home: Scaffold(body: WorkoutsPage()),
+              ),
             ),
           ),
         ),
@@ -2407,9 +2410,11 @@ void main() {
           valueListenable: refreshVersion,
           builder: (context, version, _) => ExerciseRepositoryScope(
             repository: repository,
-            child: MaterialApp(
-              theme: AppTheme.light,
-              home: Scaffold(body: WorkoutsPage(refreshVersion: version)),
+            child: _reducedMotionApp(
+              MaterialApp(
+                theme: AppTheme.light,
+                home: Scaffold(body: WorkoutsPage(refreshVersion: version)),
+              ),
             ),
           ),
         ),
@@ -4774,9 +4779,11 @@ void main() {
                 templates: templates,
                 sessions: sessions,
               ),
-              child: MaterialApp(
-                theme: AppTheme.light,
-                home: const Scaffold(body: WorkoutsPage()),
+              child: _reducedMotionApp(
+                MaterialApp(
+                  theme: AppTheme.light,
+                  home: const Scaffold(body: WorkoutsPage()),
+                ),
               ),
             ),
           ),
@@ -4918,9 +4925,11 @@ void main() {
                 templates: templates,
                 sessions: sessions,
               ),
-              child: MaterialApp(
-                theme: AppTheme.light,
-                home: Scaffold(body: WorkoutsPage(refreshVersion: version)),
+              child: _reducedMotionApp(
+                MaterialApp(
+                  theme: AppTheme.light,
+                  home: Scaffold(body: WorkoutsPage(refreshVersion: version)),
+                ),
               ),
             ),
           ),
@@ -5045,9 +5054,11 @@ void main() {
               templates: templates,
               sessions: sessions,
             ),
-            child: MaterialApp(
-              theme: AppTheme.light,
-              home: const Scaffold(body: WorkoutsPage()),
+            child: _reducedMotionApp(
+              MaterialApp(
+                theme: AppTheme.light,
+                home: const Scaffold(body: WorkoutsPage()),
+              ),
             ),
           ),
         ),
@@ -5208,9 +5219,11 @@ void main() {
               templates: templates,
               sessions: sessions,
             ),
-            child: MaterialApp(
-              theme: AppTheme.light,
-              home: const Scaffold(body: WorkoutsPage()),
+            child: _reducedMotionApp(
+              MaterialApp(
+                theme: AppTheme.light,
+                home: const Scaffold(body: WorkoutsPage()),
+              ),
             ),
           ),
         ),
@@ -5333,14 +5346,16 @@ void main() {
                 templates: templates,
                 sessions: sessions,
               ),
-              child: MaterialApp(
-                theme: AppTheme.light,
-                builder: (context, child) => MediaQuery(
-                  data: MediaQuery.of(context)
-                      .copyWith(textScaler: TextScaler.linear(scale)),
-                  child: child!,
+              child: _reducedMotionApp(
+                MaterialApp(
+                  theme: AppTheme.light,
+                  builder: (context, child) => MediaQuery(
+                    data: MediaQuery.of(context)
+                        .copyWith(textScaler: TextScaler.linear(scale)),
+                    child: child!,
+                  ),
+                  home: const Scaffold(body: WorkoutsPage()),
                 ),
-                home: const Scaffold(body: WorkoutsPage()),
               ),
             ),
           ),
@@ -5476,11 +5491,13 @@ void main() {
               templates: _UnusedTemplateRepository(),
               sessions: _UnifiedWorkoutLogRepository(),
             ),
-            child: MaterialApp(
-              theme: AppTheme.light,
-              home: Scaffold(
-                appBar: AppBar(title: const Text('FitTrack')),
-                body: const WorkoutsPage(),
+            child: _reducedMotionApp(
+              MaterialApp(
+                theme: AppTheme.light,
+                home: Scaffold(
+                  appBar: AppBar(title: const Text('FitTrack')),
+                  body: const WorkoutsPage(),
+                ),
               ),
             ),
           ),
@@ -5815,7 +5832,8 @@ void main() {
   testWidgets('inline cardio submission disables repeat save while pending', (
     tester,
   ) async {
-    final cardio = FakeCardioActivityRepository()..createGate = Completer<void>();
+    final cardio = FakeCardioActivityRepository()
+      ..createGate = Completer<void>();
     await _open(tester, cardio: cardio);
     await _openManualStrengthLogger(tester);
     await _switchLogMode(tester, 'Cardio');
@@ -6157,6 +6175,11 @@ void _expectSwitcherSegmentSemantics(
   expect(semanticsData.hasAction(SemanticsAction.tap), isTrue);
 }
 
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
+);
+
 Future<void> _open(
   WidgetTester tester, {
   Future<void> Function(Exercise)? onExerciseSelected,
@@ -6183,17 +6206,19 @@ Future<void> _open(
                 ),
           child: HomeDashboardRepositoryScope(
             repository: dashboard,
-            child: MaterialApp(
-              theme: AppTheme.light,
-              darkTheme: AppTheme.dark,
-              themeMode: themeMode,
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: TextScaler.linear(textScale)),
-                child: child!,
-              ),
-              home: Scaffold(
-                body: WorkoutsPage(onExerciseSelected: onExerciseSelected),
+            child: _reducedMotionApp(
+              MaterialApp(
+                theme: AppTheme.light,
+                darkTheme: AppTheme.dark,
+                themeMode: themeMode,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: TextScaler.linear(textScale)),
+                  child: child!,
+                ),
+                home: Scaffold(
+                  body: WorkoutsPage(onExerciseSelected: onExerciseSelected),
+                ),
               ),
             ),
           ),

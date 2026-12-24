@@ -152,8 +152,7 @@ class SupabaseCardioActivityRepository implements CardioActivityRepository {
         limit > 100 ||
         (from != null && through != null && !from.isBefore(through)) ||
         (before != null &&
-            (!_sameUuid(before.ownerUserId, userId) ||
-                !_isUuid(before.id)))) {
+            (!_sameUuid(before.ownerUserId, userId) || !_isUuid(before.id)))) {
       return _failure(
         before != null && !_sameUuid(before.ownerUserId, userId)
             ? CardioFailureKind.ownershipMismatch

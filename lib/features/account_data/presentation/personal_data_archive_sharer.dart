@@ -6,6 +6,11 @@ import 'package:share_plus/share_plus.dart';
 import '../data/supabase_personal_data_repository.dart';
 
 typedef PersonalArchiveShare = Future<ShareResultStatus> Function(File file);
+typedef PersonalArchiveWrite = Future<void> Function(
+  File file,
+  Uint8List bytes,
+);
+typedef PersonalArchiveExists = Future<bool> Function(File file);
 typedef PersonalArchiveDelete = Future<void> Function(File file);
 
 enum PersonalArchiveShareOutcome { shared, dismissed }
@@ -20,15 +25,22 @@ class PersonalDataArchiveSharer {
   PersonalDataArchiveSharer({
     Directory? temporaryDirectory,
     PersonalArchiveShare? share,
+    PersonalArchiveWrite? writeFile,
+    PersonalArchiveExists? fileExists,
     PersonalArchiveDelete? deleteFile,
   }) : _temporaryDirectory = temporaryDirectory ?? Directory.systemTemp,
        _share = share ?? _shareWithSystem,
+       _writeFile = writeFile ?? _writeArchiveFile,
+       _fileExists = fileExists ?? _archiveFileExists,
        _deleteFile = deleteFile ?? _deleteArchiveFile;
 
   final Directory _temporaryDirectory;
   final PersonalArchiveShare _share;
+  final PersonalArchiveWrite _writeFile;
+  final PersonalArchiveExists _fileExists;
   final PersonalArchiveDelete _deleteFile;
   File? _activeFile;
+  Future<void>? _cleanupInFlight;
 
   Future<PersonalArchiveShareOutcome> shareArchive(
     List<int> archiveBytes,
@@ -44,7 +56,7 @@ class PersonalDataArchiveSharer {
     final privateBytes = Uint8List.fromList(archiveBytes);
     try {
       try {
-        await file.writeAsBytes(privateBytes, flush: true);
+        await _writeFile(file, privateBytes);
       } finally {
         privateBytes.fillRange(0, privateBytes.length, 0);
       }
@@ -58,17 +70,33 @@ class PersonalDataArchiveSharer {
     }
   }
 
-  Future<void> cleanup() async {
+  Future<void> cleanup() {
+    final inFlight = _cleanupInFlight;
+    if (inFlight != null) return inFlight;
     final file = _activeFile;
-    if (file == null) return;
+    if (file == null) return Future<void>.value();
+    final future = _performCleanup(file);
+    _cleanupInFlight = future;
+    return future;
+  }
+
+  Future<void> _performCleanup(File file) async {
     try {
-      if (await file.exists()) await _deleteFile(file);
+      if (await _fileExists(file)) await _deleteFile(file);
       _activeFile = null;
     } on Object {
       throw const PersonalArchiveCleanupFailure();
+    } finally {
+      _cleanupInFlight = null;
     }
   }
 }
+
+Future<void> _writeArchiveFile(File file, Uint8List bytes) async {
+  await file.writeAsBytes(bytes, flush: true);
+}
+
+Future<bool> _archiveFileExists(File file) => file.exists();
 
 Future<void> _deleteArchiveFile(File file) async {
   await file.delete();

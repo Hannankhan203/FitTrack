@@ -397,11 +397,9 @@ void main() {
     test(
       'goal update rejects session change before fallback getCurrent lookup',
       () async {
-        final created =
-            (await goals.create(
-                  WeightGoalDraft(targetWeightKg: 68.5, goalCreatedOn: _date(-2)),
-                ))
-                as WeightSuccess<WeightGoal>;
+        final created = (await goals.create(
+          WeightGoalDraft(targetWeightKg: 68.5, goalCreatedOn: _date(-2)),
+        )) as WeightSuccess<WeightGoal>;
         gateway.onUpdateGoalNull = () =>
             gateway.authenticatedUserId = secondOwnerId;
 

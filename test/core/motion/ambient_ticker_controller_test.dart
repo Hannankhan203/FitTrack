@@ -62,6 +62,7 @@ void main() {
                 reverse: true,
               );
             },
+            onDispose: () => controller.dispose(),
           ),
         );
 
@@ -79,7 +80,10 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
         final afterForwardTick = controller.value;
-        expect(afterForwardTick, greaterThan(FitTrackMotion.reducedMotionStaticProgress));
+        expect(
+          afterForwardTick,
+          greaterThan(FitTrackMotion.reducedMotionStaticProgress),
+        );
 
         await tester.pump(const Duration(milliseconds: 500));
         final afterPeak = controller.value;
@@ -101,6 +105,7 @@ void main() {
 
         controller.resume();
         expect(controller.isAnimating, isTrue);
+        await tester.pump();
         await tester.pump(const Duration(milliseconds: 200));
         expect(controller.value, isNot(pausedValue));
 
@@ -115,7 +120,8 @@ void main() {
 
         controller.dispose();
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pumpAndSettle();
+        await tester.pump();
+        expect(tester.binding.hasScheduledFrame, isFalse);
       },
     );
 
@@ -123,6 +129,35 @@ void main() {
       'pauses and resumes cleanly across AppLifecycleState transitions',
       (tester) async {
         late AmbientTickerController controller;
+        addTearDown(() {
+          switch (tester.binding.lifecycleState) {
+            case AppLifecycleState.paused:
+              tester.binding.handleAppLifecycleStateChanged(
+                AppLifecycleState.hidden,
+              );
+              tester.binding.handleAppLifecycleStateChanged(
+                AppLifecycleState.inactive,
+              );
+              tester.binding.handleAppLifecycleStateChanged(
+                AppLifecycleState.resumed,
+              );
+            case AppLifecycleState.hidden:
+              tester.binding.handleAppLifecycleStateChanged(
+                AppLifecycleState.inactive,
+              );
+              tester.binding.handleAppLifecycleStateChanged(
+                AppLifecycleState.resumed,
+              );
+            case AppLifecycleState.inactive:
+              tester.binding.handleAppLifecycleStateChanged(
+                AppLifecycleState.resumed,
+              );
+            case AppLifecycleState.detached:
+            case AppLifecycleState.resumed:
+            case null:
+              break;
+          }
+        });
 
         await tester.pumpWidget(
           _SingleTickerHarness(
@@ -132,6 +167,7 @@ void main() {
                 duration: const Duration(milliseconds: 1000),
               )..start();
             },
+            onDispose: () => controller.dispose(),
           ),
         );
 
@@ -142,22 +178,49 @@ void main() {
           AppLifecycleState.inactive,
           AppLifecycleState.hidden,
           AppLifecycleState.paused,
-          AppLifecycleState.detached,
         ]) {
           tester.binding.handleAppLifecycleStateChanged(inactiveState);
+          await tester.pump();
           expect(controller.isAppForeground, isFalse);
           expect(controller.isAnimating, isFalse);
         }
 
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        for (final resumeState in const [
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(resumeState);
+        }
+        await tester.pump();
+        expect(controller.isAppForeground, isTrue);
+        expect(controller.isAnimating, isTrue);
+        final resumedValue = controller.value;
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(controller.value, isNot(resumedValue));
+
+        controller.didChangeAppLifecycleState(AppLifecycleState.detached);
+        expect(controller.isAppForeground, isFalse);
+        expect(controller.isAnimating, isFalse);
+        controller.didChangeAppLifecycleState(AppLifecycleState.resumed);
+        await tester.pump();
         expect(controller.isAppForeground, isTrue);
         expect(controller.isAnimating, isTrue);
 
         // Must stay paused on resume if hidden or reduced motion is active.
         controller.setVisible(false);
         expect(controller.isAnimating, isFalse);
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        for (final state in const [
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+        }
+        await tester.pump();
         expect(controller.isAnimating, isFalse);
 
         controller.setVisible(true);
@@ -165,13 +228,23 @@ void main() {
 
         controller.pause();
         expect(controller.isAnimating, isFalse);
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        for (final state in const [
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+        }
+        await tester.pump();
         expect(controller.isAnimating, isFalse);
 
         controller.dispose();
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pumpAndSettle();
+        await tester.pump();
+        expect(tester.binding.hasScheduledFrame, isFalse);
       },
     );
 
@@ -188,6 +261,7 @@ void main() {
                 duration: const Duration(milliseconds: 800),
               )..start();
             },
+            onDispose: () => controller.dispose(),
           ),
         );
 
@@ -205,7 +279,8 @@ void main() {
 
         controller.dispose();
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pumpAndSettle();
+        await tester.pump();
+        expect(tester.binding.hasScheduledFrame, isFalse);
       },
     );
   });
@@ -231,10 +306,10 @@ void main() {
                 enabled: enabled,
                 duration: const Duration(milliseconds: 1000),
                 builder: (context, progress) {
-                  scopedController = AmbientMotionScope.maybeControllerOf(context);
-                  return CustomPaint(
-                    painter: _StubPainter(progress),
+                  scopedController = AmbientMotionScope.maybeControllerOf(
+                    context,
                   );
+                  return CustomPaint(painter: _StubPainter(progress));
                 },
               ),
             ),
@@ -250,7 +325,10 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 250));
         final animatedValue = scopedController!.value;
-        expect(animatedValue, isNot(FitTrackMotion.reducedMotionStaticProgress));
+        expect(
+          animatedValue,
+          isNot(FitTrackMotion.reducedMotionStaticProgress),
+        );
 
         // Toggling MediaQuery.disableAnimations stops motion at static fallback.
         await tester.pumpWidget(
@@ -280,7 +358,8 @@ void main() {
         // Disposing while TickerMode is disabled cleans up with zero assertions.
         await tester.pumpWidget(const SizedBox.shrink());
         expect(scopedController!.isDisposed, isTrue);
-        await tester.pumpAndSettle();
+        await tester.pump();
+        expect(tester.binding.hasScheduledFrame, isFalse);
       },
     );
 
@@ -306,9 +385,7 @@ void main() {
                       sharedB = AmbientMotionScope.maybeProgressOf(
                         innerContext,
                       );
-                      return CustomPaint(
-                        painter: _StubPainter(sharedB!),
-                      );
+                      return CustomPaint(painter: _StubPainter(sharedB!));
                     },
                   );
                 },
@@ -329,16 +406,18 @@ void main() {
         expect(listenerCalls, greaterThanOrEqualTo(2));
 
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pumpAndSettle();
+        await tester.pump();
+        expect(tester.binding.hasScheduledFrame, isFalse);
       },
     );
   });
 }
 
 class _SingleTickerHarness extends StatefulWidget {
-  const _SingleTickerHarness({required this.onReady});
+  const _SingleTickerHarness({required this.onReady, this.onDispose});
 
   final ValueChanged<TickerProvider> onReady;
+  final VoidCallback? onDispose;
 
   @override
   State<_SingleTickerHarness> createState() => _SingleTickerHarnessState();
@@ -350,6 +429,12 @@ class _SingleTickerHarnessState extends State<_SingleTickerHarness>
   void initState() {
     super.initState();
     widget.onReady(this);
+  }
+
+  @override
+  void dispose() {
+    widget.onDispose?.call();
+    super.dispose();
   }
 
   @override

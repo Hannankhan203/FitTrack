@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_brand_colors.dart';
 import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
@@ -225,11 +226,16 @@ Widget _wrapApp({
   required ThemeData theme,
   required Widget home,
   double textScale = 1.0,
-}) => MaterialApp(
-  theme: theme,
-  home: MediaQuery(
-    data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
-    child: home,
+}) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: MaterialApp(
+    theme: theme,
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(textScale)),
+      child: child!,
+    ),
+    home: home,
   ),
 );
 
@@ -276,7 +282,9 @@ void main() {
             exercises: [sampleExercise()],
           );
           final sets = _FakeWorkoutSetRepository(
-            setsByExercise: {_exerciseRowId: [sampleSet()]},
+            setsByExercise: {
+              _exerciseRowId: [sampleSet()],
+            },
           );
 
           await tester.pumpWidget(
@@ -346,7 +354,9 @@ void main() {
           exercises: [sampleExercise()],
         );
         final sets = _FakeWorkoutSetRepository(
-          setsByExercise: {_exerciseRowId: [sampleSet()]},
+          setsByExercise: {
+            _exerciseRowId: [sampleSet()],
+          },
         );
 
         await tester.pumpWidget(
@@ -389,7 +399,9 @@ void main() {
 
         final errorCards = tester
             .widgetList<AppCard>(find.byType(AppCard))
-            .where((card) => card.color == AppTheme.dark.colorScheme.errorContainer);
+            .where(
+              (card) => card.color == AppTheme.dark.colorScheme.errorContainer,
+            );
         expect(errorCards, isNotEmpty);
         expect(find.text('Retry'), findsOneWidget);
       },
@@ -411,7 +423,9 @@ void main() {
           exercises: [sampleExercise()],
         );
         final sets = _FakeWorkoutSetRepository(
-          setsByExercise: {_exerciseRowId: [sampleSet()]},
+          setsByExercise: {
+            _exerciseRowId: [sampleSet()],
+          },
         );
 
         await tester.pumpWidget(
@@ -429,7 +443,10 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
-        expect(find.byKey(const Key('active_workout_status_header')), findsOneWidget);
+        expect(
+          find.byKey(const Key('active_workout_status_header')),
+          findsOneWidget,
+        );
       },
     );
   });
@@ -453,7 +470,9 @@ void main() {
             exercises: [sampleExercise()],
           );
           final sets = _FakeWorkoutSetRepository(
-            setsByExercise: {_exerciseRowId: [sampleSet()]},
+            setsByExercise: {
+              _exerciseRowId: [sampleSet()],
+            },
           );
 
           await tester.pumpWidget(
@@ -525,7 +544,9 @@ void main() {
         expect(tester.takeException(), isNull);
         final errorCards = tester
             .widgetList<AppCard>(find.byType(AppCard))
-            .where((card) => card.color == AppTheme.light.colorScheme.errorContainer);
+            .where(
+              (card) => card.color == AppTheme.light.colorScheme.errorContainer,
+            );
         expect(errorCards, isNotEmpty);
       },
     );
@@ -548,7 +569,13 @@ void main() {
           ownerId: _ownerId,
           name: 'Morning Lift',
           startedAt: DateTime(today.year, today.month, today.day, 8).toUtc(),
-          completedAt: DateTime(today.year, today.month, today.day, 8, 30).toUtc(),
+          completedAt: DateTime(
+            today.year,
+            today.month,
+            today.day,
+            8,
+            30,
+          ).toUtc(),
           recordedDurationSeconds: 1800,
           durationSource: WorkoutDurationSource.userEntered,
           status: WorkoutSessionStatus.completed,
@@ -558,7 +585,9 @@ void main() {
           exercises: [sampleExercise()],
         );
         final sets = _FakeWorkoutSetRepository(
-          setsByExercise: {_exerciseRowId: [sampleSet()]},
+          setsByExercise: {
+            _exerciseRowId: [sampleSet()],
+          },
         );
         final dashboard = HomeDashboardRepository(
           currentUserId: () => _ownerId,
@@ -658,7 +687,13 @@ void main() {
           ownerId: _ownerId,
           name: 'Morning Lift',
           startedAt: DateTime(today.year, today.month, today.day, 8).toUtc(),
-          completedAt: DateTime(today.year, today.month, today.day, 8, 30).toUtc(),
+          completedAt: DateTime(
+            today.year,
+            today.month,
+            today.day,
+            8,
+            30,
+          ).toUtc(),
           recordedDurationSeconds: 1800,
           durationSource: WorkoutDurationSource.userEntered,
           status: WorkoutSessionStatus.completed,
@@ -668,7 +703,9 @@ void main() {
           exercises: [sampleExercise()],
         );
         final sets = _FakeWorkoutSetRepository(
-          setsByExercise: {_exerciseRowId: [sampleSet()]},
+          setsByExercise: {
+            _exerciseRowId: [sampleSet()],
+          },
         );
         final dashboard = HomeDashboardRepository(
           currentUserId: () => _ownerId,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/workouts/data/custom_exercise_gateway.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
@@ -163,6 +164,11 @@ WorkoutTemplate _seed(Exercise exercise) => WorkoutTemplate(
   ],
 );
 
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
+);
+
 Future<void> _pump(
   WidgetTester tester,
   _TemplateRepository repository, {
@@ -171,23 +177,25 @@ Future<void> _pump(
   double textScale = 1,
 }) async {
   await tester.pumpWidget(
-    MaterialApp(
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context)
-            .copyWith(textScaler: TextScaler.linear(textScale)),
-        child: child!,
-      ),
-      home: Scaffold(
-        body: WorkoutRepositoryScope(
-          repositories: WorkoutRepositories(
-            templates: repository,
-            sessions: sessions,
-          ),
-          child: ExerciseRepositoryScope(
-            repository: exercises ?? const LocalExerciseRepository(),
-            child: const WorkoutsPage(),
+    _reducedMotionApp(
+      MaterialApp(
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: WorkoutRepositoryScope(
+            repositories: WorkoutRepositories(
+              templates: repository,
+              sessions: sessions,
+            ),
+            child: ExerciseRepositoryScope(
+              repository: exercises ?? const LocalExerciseRepository(),
+              child: const WorkoutsPage(),
+            ),
           ),
         ),
       ),
@@ -697,14 +705,16 @@ void main() {
     await _openTemplates(tester);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.dark,
-        home: Scaffold(
-          body: WorkoutRepositoryScope(
-            repositories: WorkoutRepositories(templates: repository),
-            child: const ExerciseRepositoryScope(
-              repository: LocalExerciseRepository(),
-              child: WorkoutTemplatesPage(onLibraryPressed: _noop),
+      _reducedMotionApp(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: Scaffold(
+            body: WorkoutRepositoryScope(
+              repositories: WorkoutRepositories(templates: repository),
+              child: const ExerciseRepositoryScope(
+                repository: LocalExerciseRepository(),
+                child: WorkoutTemplatesPage(onLibraryPressed: _noop),
+              ),
             ),
           ),
         ),
@@ -1728,16 +1738,18 @@ void main() {
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark,
-          home: Scaffold(
-            body: WorkoutRepositoryScope(
-              repositories: WorkoutRepositories(templates: repository),
-              child: ExerciseRepositoryScope(
-                repository: const LocalExerciseRepository(),
-                child: WorkoutTemplatesPage(
-                  onLibraryPressed: _noop,
-                  onLogTemplate: (_) {},
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.dark,
+            home: Scaffold(
+              body: WorkoutRepositoryScope(
+                repositories: WorkoutRepositories(templates: repository),
+                child: ExerciseRepositoryScope(
+                  repository: const LocalExerciseRepository(),
+                  child: WorkoutTemplatesPage(
+                    onLibraryPressed: _noop,
+                    onLogTemplate: (_) {},
+                  ),
                 ),
               ),
             ),
@@ -1859,17 +1871,19 @@ void main() {
 
       for (final scale in const [1.5, 2.0]) {
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: TextScaler.linear(scale)),
-              child: child!,
-            ),
-            home: WorkoutTemplateEditorPage(
-              repository: repository,
-              exerciseRepository: library,
-              template: _seed(bench),
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(scale)),
+                child: child!,
+              ),
+              home: WorkoutTemplateEditorPage(
+                repository: repository,
+                exerciseRepository: library,
+                template: _seed(bench),
+              ),
             ),
           ),
         );
@@ -1904,11 +1918,13 @@ void main() {
       final repository = _TemplateRepository();
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: WorkoutTemplateEditorPage(
-            repository: repository,
-            exerciseRepository: library,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: WorkoutTemplateEditorPage(
+              repository: repository,
+              exerciseRepository: library,
+            ),
           ),
         ),
       );
@@ -2016,11 +2032,13 @@ void main() {
       tester.view.physicalSize = const Size(360, 800);
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: WorkoutTemplateEditorPage(
-            repository: repository,
-            exerciseRepository: library,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: WorkoutTemplateEditorPage(
+              repository: repository,
+              exerciseRepository: library,
+            ),
           ),
         ),
       );
@@ -2160,12 +2178,16 @@ void main() {
       final repository = _TemplateRepository()..values = [template];
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: WorkoutTemplateEditorPage(
-            repository: repository,
-            exerciseRepository: LocalExerciseRepository(customGateway: gateway),
-            template: template,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: WorkoutTemplateEditorPage(
+              repository: repository,
+              exerciseRepository: LocalExerciseRepository(
+                customGateway: gateway,
+              ),
+              template: template,
+            ),
           ),
         ),
       );
@@ -2252,14 +2274,16 @@ void main() {
       final repository = _TemplateRepository()..values = [template];
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: WorkoutTemplateEditorPage(
-            repository: repository,
-            exerciseRepository: LocalExerciseRepository(
-              customGateway: _FakeTemplateCustomGateway(),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: WorkoutTemplateEditorPage(
+              repository: repository,
+              exerciseRepository: LocalExerciseRepository(
+                customGateway: _FakeTemplateCustomGateway(),
+              ),
+              template: template,
             ),
-            template: template,
           ),
         ),
       );
@@ -2328,13 +2352,15 @@ void main() {
       final repository = _TemplateRepository()..values = [cardioTemplate];
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark,
-          home: WorkoutTemplateEditorPage(
-            repository: repository,
-            exerciseRepository: library,
-            template: cardioTemplate,
-            duplicate: true,
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.dark,
+            home: WorkoutTemplateEditorPage(
+              repository: repository,
+              exerciseRepository: library,
+              template: cardioTemplate,
+              duplicate: true,
+            ),
           ),
         ),
       );

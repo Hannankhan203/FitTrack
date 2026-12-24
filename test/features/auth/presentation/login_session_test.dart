@@ -149,8 +149,12 @@ void main() {
       await tester.tap(find.byKey(const Key('login_create_account')));
       await _pumpSettleSafe(tester);
       expect(find.byType(SignUpPage), findsOneWidget);
-      await tester.ensureVisible(find.text('Sign in'));
-      await tester.tap(find.text('Sign in'));
+      final signInButton = find.descendant(
+        of: find.byType(SignUpPage),
+        matching: find.widgetWithText(TextButton, 'Sign in'),
+      );
+      await tester.ensureVisible(signInButton);
+      await tester.tap(signInButton);
       await _pumpSettleSafe(tester);
       expect(find.byType(LoginPage), findsOneWidget);
     },
@@ -394,6 +398,8 @@ Future<void> _pump(WidgetTester tester, FakeAuthRepository repo) async {
 
 Future<void> _pumpSettleSafe(WidgetTester tester) async {
   await tester.pump();
-  await tester.pump(const Duration(milliseconds: 350));
+  for (var i = 0; i < 16; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
   await tester.pump();
 }

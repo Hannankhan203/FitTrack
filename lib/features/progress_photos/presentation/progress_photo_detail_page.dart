@@ -140,7 +140,8 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
         _url = null;
         _loading = false;
         _canRetry = true;
-        _error = 'Photo details are temporarily unavailable. Retry to load them.';
+        _error =
+            'Photo details are temporarily unavailable. Retry to load them.';
       });
       return;
     }
@@ -296,8 +297,7 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
       }
       setState(() {
         _busy = false;
-        _error =
-            'Photo details could not be saved. Your changes are still available; retry.';
+        _error = 'Photo details could not be saved. Your changes are still available; retry.';
       });
       return;
     }
@@ -404,8 +404,7 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
       }
       setState(() {
         _busy = false;
-        _error =
-            'The photo could not be deleted. It is still available; retry when ready.';
+        _error = 'The photo could not be deleted. It is still available; retry when ready.';
       });
       return;
     }

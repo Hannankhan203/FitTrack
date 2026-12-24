@@ -567,6 +567,33 @@ const _rpcSignatures = <String, String>{
       'p_load_value numeric,p_load_unit text,p_load_basis text',
 };
 
+const _orderedMigrationFiles = <String>[
+  '202612080001_profile_foundation.sql',
+  '202612080002_exercise_library.sql',
+  '202612080003_custom_exercise_unique_names.sql',
+  '202612080004_workout_foundation.sql',
+  '202612080005_cardio_activities.sql',
+  '202612080006_cardio_progress_analytics.sql',
+  '202612080007_daily_steps.sql',
+  '202612090008_food_catalog.sql',
+  '202612090009_meal_logging.sql',
+  '202612090010_nutrition_daily_goals.sql',
+  '202612090011_hydration_tracking.sql',
+  '202612090012_weight_management.sql',
+  '202612090013_progress_photos.sql',
+  '202612100014_account_deletion_operations.sql',
+  '202612110015_account_table_public_grant_hardening.sql',
+  '202612140016_authenticated_table_privilege_hardening.sql',
+  '202612150017_manual_workout_logging.sql',
+  '202612150018_workout_template_batch_manual_logging.sql',
+  '202612190019_cardio_exercise_references.sql',
+  '202612190020_cardio_builtin_exercise_validation.sql',
+  '202612190021_cardio_optional_exercise_fields.sql',
+  '202612200022_workout_load_and_duration_provenance.sql',
+  '202612200023_workout_canonical_mass_normalization.sql',
+  '202612230024_release_backend_hardening.sql',
+];
+
 void main() {
   final migrationFiles =
       Directory('supabase/migrations')
@@ -584,7 +611,8 @@ void main() {
   };
 
   test('ordered source migrations and all application tables stay inventoried', () {
-    expect(migrationFiles, hasLength(23));
+    expect(migrationFiles, hasLength(24));
+    expect(migrationByName.keys.toList(), _orderedMigrationFiles);
     expect(_tableColumns, hasLength(21));
     for (final table in _tableColumns.keys) {
       expect(
@@ -1391,6 +1419,122 @@ void main() {
     }
   });
 
+  test('release backend hardening migration restores goal privileges, manual freeze guards, and non-cardio RPC validation', () {
+    final hardening024 =
+        migrationByName['202612230024_release_backend_hardening.sql']!;
+
+    // FT11-SQL-01: goal table privileges stay SELECT/INSERT/UPDATE without DELETE.
+    for (final goalTable in [
+      'nutrition_daily_goals',
+      'hydration_daily_goals',
+      'weight_goals',
+    ]) {
+      expect(
+        hardening024,
+        contains(
+          'revoke delete on table public.$goalTable from authenticated;',
+        ),
+        reason: '$goalTable must revoke DELETE from authenticated',
+      );
+      expect(
+        hardening024,
+        contains(
+          'grant select, insert, update on table public.$goalTable to authenticated;',
+        ),
+        reason:
+            '$goalTable must preserve SELECT/INSERT/UPDATE for authenticated',
+      );
+    }
+    expect(hardening024, contains(r'do $goal_privilege_postcondition$'));
+    expect(
+      hardening024,
+      contains("expected_privilege := privilege_name <> 'delete';"),
+    );
+
+    // FT09-SQL-02: built-in cardio exclusion helper stays synced and hardened.
+    expect(
+      hardening024,
+      contains(
+        'create or replace function public.fittrack_is_builtin_cardio_exercise( p_exercise_id text )',
+      ),
+    );
+    expect(
+      hardening024,
+      contains('immutable strict set search_path = pg_catalog'),
+    );
+    for (final cardioId in [
+      'treadmill_brisk_walk',
+      'stationary_bike',
+      'rowing_machine',
+      'jump_rope',
+    ]) {
+      expect(hardening024, contains("'$cardioId'"), reason: cardioId);
+    }
+    expect(
+      hardening024,
+      contains(
+        'revoke all on function public.fittrack_is_builtin_cardio_exercise(text) from public, anon;',
+      ),
+    );
+    expect(
+      hardening024,
+      contains(
+        'grant execute on function public.fittrack_is_builtin_cardio_exercise(text) to authenticated;',
+      ),
+    );
+
+    // FT09-SQL-01 & FT09-SQL-02: deletion-freeze guards & cardio exclusions in RPCs.
+    expect(
+      hardening024,
+      contains('if public.fittrack_account_deletion_in_progress() then'),
+    );
+    expect(hardening024, contains("c.exercise_type <> 'cardio'"));
+    expect(
+      hardening024,
+      contains('public.fittrack_is_builtin_cardio_exercise('),
+    );
+    for (final revokedV1 in [
+      'fittrack_log_manual_strength_exercise',
+      'fittrack_log_manual_strength_template',
+    ]) {
+      expect(
+        hardening024,
+        contains('create or replace function public.$revokedV1('),
+      );
+      expect(
+        hardening024,
+        contains('revoke all on function public.$revokedV1('),
+      );
+      expect(hardening024, contains('from public, anon, authenticated;'));
+    }
+    for (final activeRpc in [
+      'fittrack_delete_manual_strength_exercise',
+      'fittrack_log_manual_strength_exercise_v2',
+      'fittrack_log_manual_strength_template_v2',
+      'fittrack_replace_workout_template_exercises',
+      'fittrack_update_workout_template',
+      'fittrack_start_workout_session',
+      'fittrack_add_workout_session_exercise',
+      'fittrack_add_workout_session_exercise_v2',
+    ]) {
+      expect(
+        hardening024,
+        contains('create or replace function public.$activeRpc('),
+        reason: '$activeRpc must be hardened in migration 024',
+      );
+      expect(
+        hardening024,
+        contains('revoke all on function public.$activeRpc('),
+        reason: '$activeRpc must revoke public/anon execute',
+      );
+      expect(
+        hardening024,
+        contains('grant execute on function public.$activeRpc('),
+        reason: '$activeRpc must grant execute to authenticated',
+      );
+    }
+  });
+
   test('owner RLS, grants, indexes, and private Storage stay aligned', () {
     for (final table in _tableColumns.keys.where(
       (table) => table != 'account_deletion_operations',
@@ -1861,35 +2005,33 @@ void main() {
     );
   });
 
-  test(
-    'every application RPC revokes public/anon execute and security definer functions pin search_path',
-    () {
-      for (final fn in [
-        ..._rpcSignatures.keys,
-        'fittrack_account_deletion_in_progress',
-      ]) {
-        final revokeStart = migrationSql.lastIndexOf(
-          'revoke all on function public.$fn(',
-        );
-        expect(revokeStart, greaterThanOrEqualTo(0), reason: '$fn revoke');
-        final revokeEnd = migrationSql.indexOf(';', revokeStart);
-        expect(
-          migrationSql.substring(revokeStart, revokeEnd),
-          contains('from public, anon'),
-          reason: '$fn must revoke public and anon execute',
-        );
-      }
+  test('every application RPC revokes public/anon execute and security definer functions pin search_path', () {
+    for (final fn in [
+      ..._rpcSignatures.keys,
+      'fittrack_account_deletion_in_progress',
+      'fittrack_is_builtin_cardio_exercise',
+    ]) {
+      final revokeStart = migrationSql.lastIndexOf(
+        'revoke all on function public.$fn(',
+      );
+      expect(revokeStart, greaterThanOrEqualTo(0), reason: '$fn revoke');
+      final revokeEnd = migrationSql.indexOf(';', revokeStart);
+      expect(
+        migrationSql.substring(revokeStart, revokeEnd),
+        contains('from public, anon'),
+        reason: '$fn must revoke public and anon execute',
+      );
+    }
 
-      final definerCount = RegExp(
-        r'\bsecurity definer\b',
-      ).allMatches(migrationSql).length;
-      final pinnedDefinerCount = RegExp(
-        r'\bsecurity definer set search_path = ',
-      ).allMatches(migrationSql).length;
-      expect(definerCount, greaterThan(0));
-      expect(pinnedDefinerCount, definerCount);
-    },
-  );
+    final definerCount = RegExp(r'\bsecurity definer\b')
+        .allMatches(migrationSql)
+        .length;
+    final pinnedDefinerCount = RegExp(r'\bsecurity definer set search_path = ')
+        .allMatches(migrationSql)
+        .length;
+    expect(definerCount, greaterThan(0));
+    expect(pinnedDefinerCount, definerCount);
+  });
 }
 
 String _normalizeSql(String sql) => sql

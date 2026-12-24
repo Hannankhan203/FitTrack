@@ -96,4 +96,39 @@ void main() {
       expect(await directory.list().isEmpty, isTrue);
     },
   );
+
+  test('concurrent cleanup calls coalesce into a single delete', () async {
+    final sharingStarted = Completer<void>();
+    final finishShare = Completer<ShareResultStatus>();
+    final deleteStarted = Completer<void>();
+    final finishDelete = Completer<void>();
+    var deleteCalls = 0;
+    final sharer = PersonalDataArchiveSharer(
+      temporaryDirectory: directory,
+      share: (_) {
+        sharingStarted.complete();
+        return finishShare.future;
+      },
+      deleteFile: (file) async {
+        deleteCalls++;
+        deleteStarted.complete();
+        await finishDelete.future;
+        await file.delete();
+      },
+    );
+
+    final sharing = sharer.shareArchive(Uint8List.fromList([1, 2, 3]));
+    await sharingStarted.future;
+
+    final firstCleanup = sharer.cleanup();
+    await deleteStarted.future;
+    final secondCleanup = sharer.cleanup();
+    finishDelete.complete();
+    await Future.wait([firstCleanup, secondCleanup]);
+
+    finishShare.complete(ShareResultStatus.success);
+    await sharing;
+    expect(deleteCalls, 1);
+    expect(await directory.list().isEmpty, isTrue);
+  });
 }

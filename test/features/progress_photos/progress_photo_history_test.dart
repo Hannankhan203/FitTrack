@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/progress_photos/domain/progress_photo.dart';
 import 'package:fittrack/features/progress_photos/domain/progress_photo_comparison.dart';
@@ -207,13 +208,15 @@ void main() {
   ) async {
     for (final brightness in [Brightness.light, Brightness.dark]) {
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(
-            colorSchemeSeed: Colors.teal,
-            brightness: brightness,
-          ),
-          home: ProgressPhotoComparisonPage(
-            repositories: _repositories(_Metadata([])),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: ThemeData(
+              colorSchemeSeed: Colors.teal,
+              brightness: brightness,
+            ),
+            home: ProgressPhotoComparisonPage(
+              repositories: _repositories(_Metadata([])),
+            ),
           ),
         ),
       );
@@ -530,13 +533,15 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     for (final brightness in [Brightness.light, Brightness.dark]) {
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeData(
-            colorSchemeSeed: Colors.teal,
-            brightness: brightness,
-          ),
-          home: ProgressPhotoHistoryPage(
-            repositories: _repositories(_Metadata([])),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: ThemeData(
+              colorSchemeSeed: Colors.teal,
+              brightness: brightness,
+            ),
+            home: ProgressPhotoHistoryPage(
+              repositories: _repositories(_Metadata([])),
+            ),
           ),
         ),
       );
@@ -1046,12 +1051,14 @@ void main() {
       final gate = Completer<ProgressPhotoResult<ProgressPhotoPage>>();
       final metadata = _Metadata([])..firstPageGate = gate;
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: ProgressPhotoSection(
-                repositories: _repositories(metadata),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: ProgressPhotoSection(
+                  repositories: _repositories(metadata),
+                ),
               ),
             ),
           ),
@@ -1088,13 +1095,15 @@ void main() {
       // Unavailable state is distinct from empty and supports >=48x48 Retry.
       metadata.failure = true;
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark,
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: ProgressPhotoSection(
-                key: const ValueKey('error_section'),
-                repositories: _repositories(metadata),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.dark,
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: ProgressPhotoSection(
+                  key: const ValueKey('error_section'),
+                  repositories: _repositories(metadata),
+                ),
               ),
             ),
           ),
@@ -1133,13 +1142,15 @@ void main() {
       // Adding a distinct capture date shows Compare and meets 48x48 target.
       metadata.photos.add(_photo(_id3, DateTime.utc(2026, 12, 3)));
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: ProgressPhotoSection(
-                key: const ValueKey('populated_compare_section'),
-                repositories: _repositories(metadata),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: ProgressPhotoSection(
+                  key: const ValueKey('populated_compare_section'),
+                  repositories: _repositories(metadata),
+                ),
               ),
             ),
           ),
@@ -1175,10 +1186,12 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: ProgressPhotoSection(repositories: repositories),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: ProgressPhotoSection(repositories: repositories),
+            ),
           ),
         ),
       );
@@ -1198,9 +1211,11 @@ void main() {
       }
 
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: ProgressPhotoHistoryPage(repositories: repositories),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: ProgressPhotoHistoryPage(repositories: repositories),
+          ),
         ),
       );
       await tester.pump();
@@ -1245,14 +1260,16 @@ void main() {
         for (final scale in [1.0, 1.5, 2.0]) {
           for (final theme in [AppTheme.light, AppTheme.dark]) {
             await tester.pumpWidget(
-              MaterialApp(
-                theme: theme,
-                home: MediaQuery(
-                  data: MediaQueryData(
-                    size: Size(width, 900),
-                    textScaler: TextScaler.linear(scale),
+              _reducedMotionApp(
+                MaterialApp(
+                  theme: theme,
+                  home: MediaQuery(
+                    data: MediaQueryData(
+                      size: Size(width, 900),
+                      textScaler: TextScaler.linear(scale),
+                    ),
+                    child: ProgressPhotoHistoryPage(repositories: repositories),
                   ),
-                  child: ProgressPhotoHistoryPage(repositories: repositories),
                 ),
               ),
             );
@@ -1288,10 +1305,12 @@ void main() {
       // Empty gallery renders accessible Add action.
       tester.view.physicalSize = const Size(320, 800);
       await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: ProgressPhotoHistoryPage(
-            repositories: _repositories(_Metadata([])),
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: ProgressPhotoHistoryPage(
+              repositories: _repositories(_Metadata([])),
+            ),
           ),
         ),
       );
@@ -1328,14 +1347,18 @@ void main() {
       for (final scale in [1.0, 1.5, 2.0]) {
         for (final theme in [AppTheme.light, AppTheme.dark]) {
           await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              home: MediaQuery(
-                data: MediaQueryData(
-                  size: const Size(320, 900),
-                  textScaler: TextScaler.linear(scale),
+            _reducedMotionApp(
+              MaterialApp(
+                theme: theme,
+                home: MediaQuery(
+                  data: MediaQueryData(
+                    size: const Size(320, 900),
+                    textScaler: TextScaler.linear(scale),
+                  ),
+                  child: ProgressPhotoComparisonPage(
+                    repositories: repositories,
+                  ),
                 ),
-                child: ProgressPhotoComparisonPage(repositories: repositories),
               ),
             ),
           );
@@ -1373,19 +1396,21 @@ void main() {
       for (final scale in [1.0, 1.5, 2.0]) {
         for (final theme in [AppTheme.light, AppTheme.dark]) {
           await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              home: MediaQuery(
-                data: MediaQueryData(
-                  size: const Size(320, 900),
-                  textScaler: TextScaler.linear(scale),
-                ),
-                child: ProgressPhotoDetailPage(
-                  photoId: _id2,
-                  repositories: repositories,
-                  urlCache: ProgressPhotoUrlCache(
-                    storage: repositories.storage,
-                    currentOwnerId: () => _owner,
+            _reducedMotionApp(
+              MaterialApp(
+                theme: theme,
+                home: MediaQuery(
+                  data: MediaQueryData(
+                    size: const Size(320, 900),
+                    textScaler: TextScaler.linear(scale),
+                  ),
+                  child: ProgressPhotoDetailPage(
+                    photoId: _id2,
+                    repositories: repositories,
+                    urlCache: ProgressPhotoUrlCache(
+                      storage: repositories.storage,
+                      currentOwnerId: () => _owner,
+                    ),
                   ),
                 ),
               ),
@@ -1433,8 +1458,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('progress_photo_section_error')), findsOneWidget);
-      expect(find.byKey(const Key('progress_photo_section_loading')), findsNothing);
+      expect(
+        find.byKey(const Key('progress_photo_section_error')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('progress_photo_section_loading')),
+        findsNothing,
+      );
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(
@@ -1534,7 +1565,12 @@ void main() {
   );
 }
 
-Widget _app(Widget child) => MaterialApp(home: child);
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
+);
+
+Widget _app(Widget child) => _reducedMotionApp(MaterialApp(home: child));
 
 ProgressPhotoRepositories _repositories(_Metadata metadata) =>
     ProgressPhotoRepositories(

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/progress_photos/domain/progress_photo.dart';
 import 'package:fittrack/features/progress_photos/domain/progress_photo_repository.dart';
@@ -403,16 +404,18 @@ void main() {
       for (final scale in [1.0, 1.5, 2.0]) {
         for (final theme in [AppTheme.light, AppTheme.dark]) {
           await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              home: MediaQuery(
-                data: MediaQueryData(
-                  size: const Size(320, 800),
-                  textScaler: TextScaler.linear(scale),
-                ),
-                child: ProgressPhotoUploadPage(
-                  repositories: repositories,
-                  picker: const _Picker(ProgressPhotoPickCancelled()),
+            _reducedMotionApp(
+              MaterialApp(
+                theme: theme,
+                home: MediaQuery(
+                  data: MediaQueryData(
+                    size: const Size(320, 800),
+                    textScaler: TextScaler.linear(scale),
+                  ),
+                  child: ProgressPhotoUploadPage(
+                    repositories: repositories,
+                    picker: const _Picker(ProgressPhotoPickCancelled()),
+                  ),
                 ),
               ),
             ),
@@ -496,19 +499,26 @@ Future<Finder> _scrollDetailToText(WidgetTester tester, String text) async {
   return target;
 }
 
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
+);
+
 Widget _app(
   ProgressPhotoPicker picker, {
   _Repository? repository,
   _Storage? storage,
   _PhotoSession? session,
-}) => MaterialApp(
-  home: ProgressPhotoUploadPage(
-    repositories: ProgressPhotoRepositories(
-      metadata: repository ?? _Repository(),
-      storage: storage ?? _Storage(),
-      authenticatedUserId: () => session?.userId ?? _owner,
+}) => _reducedMotionApp(
+  MaterialApp(
+    home: ProgressPhotoUploadPage(
+      repositories: ProgressPhotoRepositories(
+        metadata: repository ?? _Repository(),
+        storage: storage ?? _Storage(),
+        authenticatedUserId: () => session?.userId ?? _owner,
+      ),
+      picker: picker,
     ),
-    picker: picker,
   ),
 );
 
@@ -720,15 +730,17 @@ Widget _managementApp(
   _Repository repository,
   _Storage storage, {
   ProgressPhotoPicker? picker,
-}) => MaterialApp(
-  home: ProgressPhotoHistoryPage(
-    repositories: ProgressPhotoRepositories(
-      metadata: repository,
-      storage: storage,
-      authenticatedUserId: () => session.userId,
-      authenticatedUserChanges: session.changes.stream,
+}) => _reducedMotionApp(
+  MaterialApp(
+    home: ProgressPhotoHistoryPage(
+      repositories: ProgressPhotoRepositories(
+        metadata: repository,
+        storage: storage,
+        authenticatedUserId: () => session.userId,
+        authenticatedUserChanges: session.changes.stream,
+      ),
+      picker: picker,
     ),
-    picker: picker,
   ),
 );
 

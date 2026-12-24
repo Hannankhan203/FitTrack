@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/app/fit_track_app.dart';
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/features/account_data/domain/account_data_repository.dart';
 import 'package:fittrack/features/account_data/domain/personal_data_export.dart';
 import 'package:fittrack/features/account_data/presentation/personal_data_repository_scope.dart';
@@ -129,9 +130,11 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       for (final theme in [ThemeData(), ThemeData.dark()]) {
         await tester.pumpWidget(
-          MaterialApp(
-            theme: theme,
-            home: PrivacyInformationPage(onEditProfile: () {}),
+          _reducedMotionApp(
+            MaterialApp(
+              theme: theme,
+              home: PrivacyInformationPage(onEditProfile: () {}),
+            ),
           ),
         );
         await tester.pumpAndSettle();
@@ -150,14 +153,16 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ThemeData.dark(),
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: const TextScaler.linear(2)),
-          child: child!,
+      _reducedMotionApp(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: PrivacyInformationPage(onEditProfile: () {}),
         ),
-        home: PrivacyInformationPage(onEditProfile: () {}),
       ),
     );
     await tester.pumpAndSettle();
@@ -183,7 +188,9 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(
-        MaterialApp(home: PrivacyInformationPage(onEditProfile: () {})),
+        _reducedMotionApp(
+          MaterialApp(home: PrivacyInformationPage(onEditProfile: () {})),
+        ),
       );
       await tester.pumpAndSettle();
 
@@ -260,10 +267,10 @@ void main() {
       find.byKey(const Key('settings_fitness_targets')),
     );
     await tester.tap(find.byKey(const Key('settings_fitness_targets')));
-    await _pumpSettleSafe(tester);
+    await tester.pumpAndSettle();
     expect(find.byType(FitnessGoalsPage), findsOneWidget);
     await tester.pageBack();
-    await _pumpSettleSafe(tester);
+    await tester.pumpAndSettle();
 
     await tester.ensureVisible(
       find.byKey(const Key('settings_nutrition_goals')),
@@ -609,7 +616,9 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
-        MaterialApp(home: PrivacyInformationPage(onEditProfile: () {})),
+        _reducedMotionApp(
+          MaterialApp(home: PrivacyInformationPage(onEditProfile: () {})),
+        ),
       );
       await tester.pumpAndSettle();
 
@@ -736,8 +745,10 @@ void main() {
             repositories: profiles.bundle,
             child: PersonalDataRepositoryScope(
               repository: personalData,
-              child: MaterialApp(
-                home: PrivacyInformationPage(onEditProfile: () {}),
+              child: _reducedMotionApp(
+                MaterialApp(
+                  home: PrivacyInformationPage(onEditProfile: () {}),
+                ),
               ),
             ),
           ),
@@ -853,13 +864,15 @@ Future<_SettingsHarness> _openSettings(
     notifications,
   );
   await tester.pumpWidget(
-    FitTrackApp(
-      authRepository: auth,
-      profileRepositories: profiles.bundle,
-      weightRepositories: weightRepositories,
-      sessionController: session,
-      appearancePreferenceRepository: appearance,
-      notificationPreferencesRepository: notifications,
+    _reducedMotionApp(
+      FitTrackApp(
+        authRepository: auth,
+        profileRepositories: profiles.bundle,
+        weightRepositories: weightRepositories,
+        sessionController: session,
+        appearancePreferenceRepository: appearance,
+        notificationPreferencesRepository: notifications,
+      ),
     ),
   );
   await _pumpSettleSafe(tester);
@@ -975,6 +988,11 @@ class _StubPersonalDataRepository implements PersonalDataRepository {
     required String operationId,
   }) async => const AccountDeletionFailure('Unavailable.');
 }
+
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
+);
 
 Future<void> _pumpSettleSafe(WidgetTester tester) async {
   await tester.pump();

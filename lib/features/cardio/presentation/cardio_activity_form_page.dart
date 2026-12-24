@@ -272,15 +272,18 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
         activityAt: _activityAt.toUtc(),
         durationSeconds: duration,
         distanceKm: distanceText.isEmpty ? null : double.parse(distanceText),
-        caloriesBurnedKcal:
-            caloriesText.isEmpty ? null : int.parse(caloriesText),
+        caloriesBurnedKcal: caloriesText.isEmpty
+            ? null
+            : int.parse(caloriesText),
         title: _title.text,
         notes: _notes.text,
         exerciseReference: _exerciseReference,
         exerciseNameSnapshot: _exerciseNameSnapshot,
       );
     } on Object {
-      setState(() => _pageError = 'Check the entered cardio values and try again.');
+      setState(
+        () => _pageError = 'Check the entered cardio values and try again.',
+      );
       return;
     }
     setState(() => _saving = true);

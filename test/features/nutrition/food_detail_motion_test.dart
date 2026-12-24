@@ -53,9 +53,8 @@ Widget _wrapApp(
     darkTheme: AppTheme.dark,
     themeMode: themeMode,
     builder: (context, inner) => MediaQuery(
-      data: MediaQuery.of(context).copyWith(
-        textScaler: TextScaler.linear(textScale),
-      ),
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(textScale)),
       child: inner ?? const SizedBox.shrink(),
     ),
     home: wrapped,
@@ -112,8 +111,7 @@ class _FakeGoalsRepo implements NutritionGoalsRepository {
   Future<NutritionGoalsResult<NutritionGoals>> save(
     NutritionGoalsDraft draft, {
     DateTime? expectedUpdatedAt,
-  }) async =>
-      const NutritionGoalsFailure(NutritionGoalsFailureKind.unexpected);
+  }) async => const NutritionGoalsFailure(NutritionGoalsFailureKind.unexpected);
 }
 
 void main() {
@@ -343,7 +341,10 @@ void main() {
         _wrapApp(NutritionGoalsPage(repository: _FakeGoalsRepo())),
       );
       await _pumpSettleSafe(tester);
-      expect(find.byKey(const Key('nutrition_goals_form_content')), findsOneWidget);
+      expect(
+        find.byKey(const Key('nutrition_goals_form_content')),
+        findsOneWidget,
+      );
       expect(find.byType(AmbientMotionHost), findsNothing);
       expect(find.byType(FitTrackAmbientBackdrop), findsNothing);
 
@@ -361,7 +362,10 @@ void main() {
         _wrapApp(StepRecordDetailsPage(repository: stepsRepo, record: record)),
       );
       await _pumpSettleSafe(tester);
-      expect(find.byKey(const Key('step_record_details_count')), findsOneWidget);
+      expect(
+        find.byKey(const Key('step_record_details_count')),
+        findsOneWidget,
+      );
       expect(find.byType(AmbientMotionHost), findsNothing);
       expect(find.byType(FitTrackAmbientBackdrop), findsNothing);
     },

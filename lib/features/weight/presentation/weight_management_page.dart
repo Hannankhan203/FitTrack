@@ -9,7 +9,9 @@ import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
+
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+
 import '../../../shared/widgets/section_header.dart';
 import '../../profile/domain/fitness_profile.dart';
 import '../../profile/domain/personal_profile.dart';
@@ -373,7 +375,8 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
     }
     setState(() => _loadingMore = false);
     if (result is WeightFailure<List<WeightRecord>>) {
-      setState(() => _historyError = _message(result.kind, subject: 'history'));
+      final message = _message(result.kind, subject: 'history');
+      setState(() => _historyError = message);
       return;
     }
     final page = (result as WeightSuccess<List<WeightRecord>>).value;
@@ -536,9 +539,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
       await _load();
       if (mounted) {
         _showMessage(
-          _loadError == null
-              ? 'Measurement deleted.'
-              : 'Measurement deleted, but the latest list could not be reloaded.',
+          _loadError == null ? 'Measurement deleted.' : 'Measurement deleted, but the latest list could not be reloaded.',
         );
       }
     } on Object {

@@ -12,7 +12,9 @@ import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
+
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
+
 import '../domain/meal_entry.dart';
 import '../domain/meal_repository.dart';
 import '../domain/food_item.dart';
@@ -218,7 +220,9 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
     try {
       result = await repo.delete(entry.id, expectedUpdatedAt: entry.updatedAt);
     } on Object {
-      result = const MealRepositoryFailure(MealRepositoryFailureKind.unexpected);
+      result = const MealRepositoryFailure(
+        MealRepositoryFailureKind.unexpected,
+      );
     } finally {
       _deletingEntryIds.remove(entry.id);
     }
@@ -1275,63 +1279,63 @@ class _PopulatedDaySummaryCard extends StatelessWidget {
               padding: const EdgeInsets.all(AppSpacing.md),
               visible: visible,
               child: LayoutBuilder(
-            builder: (context, constraints) {
-              final icon = Icon(
-                Icons.analytics_outlined,
-                color: colors.primary,
-                size: AppIconSizes.navigation,
-              );
-              final countWidth = _measureWidth(
-                entryLabel,
-                countStyle,
-                textDirection,
-                textScaler,
-              );
-              final caloriesWidth = _measureWidth(
-                caloriesLabel,
-                caloriesStyle,
-                textDirection,
-                textScaler,
-              );
-              final requiredInlineWidth =
-                  AppIconSizes.navigation +
-                  AppSpacing.sm +
-                  AppSpacing.xs +
-                  countWidth +
-                  AppSpacing.sm +
-                  caloriesWidth;
-              if (requiredInlineWidth > constraints.maxWidth) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+                builder: (context, constraints) {
+                  final icon = Icon(
+                    Icons.analytics_outlined,
+                    color: colors.primary,
+                    size: AppIconSizes.navigation,
+                  );
+                  final countWidth = _measureWidth(
+                    entryLabel,
+                    countStyle,
+                    textDirection,
+                    textScaler,
+                  );
+                  final caloriesWidth = _measureWidth(
+                    caloriesLabel,
+                    caloriesStyle,
+                    textDirection,
+                    textScaler,
+                  );
+                  final requiredInlineWidth =
+                      AppIconSizes.navigation +
+                      AppSpacing.sm +
+                      AppSpacing.xs +
+                      countWidth +
+                      AppSpacing.sm +
+                      caloriesWidth;
+                  if (requiredInlineWidth > constraints.maxWidth) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        icon,
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(child: countText),
+                        Row(
+                          children: [
+                            icon,
+                            const SizedBox(width: AppSpacing.sm),
+                            Expanded(child: countText),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(
+                            start: AppIconSizes.navigation + AppSpacing.sm,
+                          ),
+                          child: caloriesText,
+                        ),
                       ],
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(
-                        start: AppIconSizes.navigation + AppSpacing.sm,
-                      ),
-                      child: caloriesText,
-                    ),
-                  ],
-                );
-              }
-              return Row(
-                children: [
-                  icon,
-                  const SizedBox(width: AppSpacing.sm + AppSpacing.xs),
-                  Expanded(child: countText),
-                  const SizedBox(width: AppSpacing.sm),
-                  caloriesText,
-                ],
-              );
-            },
-          ),
+                    );
+                  }
+                  return Row(
+                    children: [
+                      icon,
+                      const SizedBox(width: AppSpacing.sm + AppSpacing.xs),
+                      Expanded(child: countText),
+                      const SizedBox(width: AppSpacing.sm),
+                      caloriesText,
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ),

@@ -304,7 +304,8 @@ void main() {
         'owner_user_id': ownerId,
         'capture_date': 12345,
       });
-      final result = await SupabaseProgressPhotoRepository(gateway).get(photoId);
+      final result = await SupabaseProgressPhotoRepository(gateway)
+          .get(photoId);
       expect(
         result,
         isA<ProgressPhotoFailure<ProgressPhoto?>>().having(
@@ -318,14 +319,13 @@ void main() {
     test(
       'gateway error after account switch maps to ownershipMismatch',
       () async {
-        final gateway = _MetadataGateway()
-          ..userId = ownerId
-          ..beforeSelect = () async {
-            gateway.userId = otherOwnerId;
-            throw const ProgressPhotoGatewayException(
-              ProgressPhotoGatewayFailureKind.permissionDenied,
-            );
-          };
+        final gateway = _MetadataGateway()..userId = ownerId;
+        gateway.beforeSelect = () async {
+          gateway.userId = otherOwnerId;
+          throw const ProgressPhotoGatewayException(
+            ProgressPhotoGatewayFailureKind.permissionDenied,
+          );
+        };
         final result = await SupabaseProgressPhotoRepository(gateway)
             .get(photoId);
         expect(
@@ -520,42 +520,33 @@ void main() {
   });
 
   group('case-insensitive owner checks and Error resilience', () {
-    test(
-      'metadata and storage repositories accept uppercase auth user ID for lowercase rows',
-      () async {
-        final gateway = _MetadataGateway()..userId = ownerId.toUpperCase();
-        final metadata = SupabaseProgressPhotoRepository(gateway);
-        final created = await metadata.create(_draft());
-        expect(created, isA<ProgressPhotoSuccess<ProgressPhoto>>());
-        final photo = (created as ProgressPhotoSuccess<ProgressPhoto>).value;
-        expect(photo.ownerUserId, ownerId);
+    test('metadata and storage repositories accept uppercase auth user ID for lowercase rows', () async {
+      final gateway = _MetadataGateway()..userId = ownerId.toUpperCase();
+      final metadata = SupabaseProgressPhotoRepository(gateway);
+      final created = await metadata.create(_draft());
+      expect(created, isA<ProgressPhotoSuccess<ProgressPhoto>>());
+      final photo = (created as ProgressPhotoSuccess<ProgressPhoto>).value;
+      expect(photo.ownerUserId, ownerId);
 
-        final objectGateway = _ObjectGateway()..userId = ownerId.toUpperCase();
-        final storage = SupabaseProgressPhotoStorageRepository(objectGateway);
-        final signed = await storage.signedViewUrl(photo);
-        expect(signed, isA<ProgressPhotoStorageSuccess<String>>());
-      },
-    );
+      final objectGateway = _ObjectGateway()..userId = ownerId.toUpperCase();
+      final storage = SupabaseProgressPhotoStorageRepository(objectGateway);
+      final signed = await storage.signedViewUrl(photo);
+      expect(signed, isA<ProgressPhotoStorageSuccess<String>>());
+    });
 
-    test(
-      'ProgressPhotoUrlCache matches mixed-case owners and recovers when storage throws an Error',
-      () async {
-        final storage = _ThrowingUrlStorage();
-        final cache = ProgressPhotoUrlCache(
-          storage: storage,
-          currentOwnerId: () => ownerId.toUpperCase(),
-        );
-        final photo = _photo();
+    test('ProgressPhotoUrlCache matches mixed-case owners and recovers when storage throws an Error', () async {
+      final storage = _ThrowingUrlStorage();
+      final cache = ProgressPhotoUrlCache(
+        storage: storage,
+        currentOwnerId: () => ownerId.toUpperCase(),
+      );
+      final photo = _photo();
 
-        expect(await cache.urlFor(photo), isNull);
+      expect(await cache.urlFor(photo), isNull);
 
-        storage.throwError = false;
-        expect(
-          await cache.urlFor(photo),
-          'https://storage.example/recovered',
-        );
-      },
-    );
+      storage.throwError = false;
+      expect(await cache.urlFor(photo), 'https://storage.example/recovered');
+    });
   });
 }
 

@@ -32,7 +32,9 @@ import '../../../fakes/fake_profile_repositories.dart';
 const _onboardingHeaderHostKey = Key('onboarding_header_motion_host');
 const _onboardingHeaderBackdropKey = Key('onboarding_header_motion_backdrop');
 const _onboardingCompleteHostKey = Key('onboarding_complete_motion_host');
-const _onboardingCompleteBackdropKey = Key('onboarding_complete_motion_backdrop');
+const _onboardingCompleteBackdropKey = Key(
+  'onboarding_complete_motion_backdrop',
+);
 const _goalsIntroHostKey = Key('fitness_goals_intro_motion_host');
 const _goalsIntroBackdropKey = Key('fitness_goals_intro_motion_backdrop');
 
@@ -63,9 +65,8 @@ Widget _wrapApp(
     darkTheme: AppTheme.dark,
     themeMode: themeMode,
     builder: (context, inner) => MediaQuery(
-      data: MediaQuery.of(context).copyWith(
-        textScaler: TextScaler.linear(textScale),
-      ),
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(textScale)),
       child: inner ?? const SizedBox.shrink(),
     ),
     home: content,
@@ -92,10 +93,7 @@ Widget _wrapGoals({
 }
 
 Future<void> _advanceWizardToSavedState(WidgetTester tester) async {
-  await tester.enterText(
-    find.byKey(const ValueKey('full-name')),
-    'Sam Taylor',
-  );
+  await tester.enterText(find.byKey(const ValueKey('full-name')), 'Sam Taylor');
   await tester.tap(find.text('Continue'));
   await _pumpSettleSafe(tester);
 
@@ -165,8 +163,14 @@ void main() {
           matching: find.byType(FitTrackFlowingLines),
         ),
       );
-      expect(identical(headerGradient.progress, headerController.progress), isTrue);
-      expect(identical(headerLines.progress, headerController.progress), isTrue);
+      expect(
+        identical(headerGradient.progress, headerController.progress),
+        isTrue,
+      );
+      expect(
+        identical(headerLines.progress, headerController.progress),
+        isTrue,
+      );
       expect(headerController.isAnimating, isTrue);
 
       expect(
@@ -331,7 +335,10 @@ void main() {
       );
       await _pumpSettleSafe(tester);
       expect(
-        identical(_controllerOf(tester, _onboardingHeaderBackdropKey), controller),
+        identical(
+          _controllerOf(tester, _onboardingHeaderBackdropKey),
+          controller,
+        ),
         isTrue,
       );
       expect(controller.isAnimating, isFalse);
@@ -428,10 +435,7 @@ void main() {
       final introBackdrop = tester.widget<FitTrackAmbientBackdrop>(
         find.byKey(_goalsIntroBackdropKey),
       );
-      expect(
-        introBackdrop.primaryStyle,
-        FitTrackAmbientStyle.animatedGradient,
-      );
+      expect(introBackdrop.primaryStyle, FitTrackAmbientStyle.animatedGradient);
       expect(introBackdrop.secondaryStyle, isNull);
       expect(find.byType(FitTrackEnergyPulse), findsNothing);
       expect(find.byType(FitTrackHeartRateRings), findsNothing);
@@ -474,16 +478,10 @@ void main() {
       final savedBackdrop = tester.widget<FitTrackAmbientBackdrop>(
         find.byKey(_goalsIntroBackdropKey),
       );
-      expect(
-        savedBackdrop.primaryStyle,
-        FitTrackAmbientStyle.animatedGradient,
-      );
+      expect(savedBackdrop.primaryStyle, FitTrackAmbientStyle.animatedGradient);
       expect(savedBackdrop.secondaryStyle, FitTrackAmbientStyle.energyPulse);
 
-      final afterSaveController = _controllerOf(
-        tester,
-        _goalsIntroBackdropKey,
-      );
+      final afterSaveController = _controllerOf(tester, _goalsIntroBackdropKey);
       expect(identical(afterSaveController, controller), isTrue);
       final gradient = tester.widget<FitTrackAnimatedGradient>(
         find.descendant(

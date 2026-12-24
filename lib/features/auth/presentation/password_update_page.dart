@@ -49,8 +49,7 @@ class _PasswordUpdatePageState extends State<PasswordUpdatePage> {
     final controller = AuthRepositoryScope.maybeControllerOf(context);
     if (controller == null) {
       setState(
-        () => _error =
-            'We could not update your password. Request a new reset link and try again.',
+        () => _error = 'We could not update your password. Request a new reset link and try again.',
       );
       return;
     }
@@ -86,7 +85,8 @@ class _PasswordUpdatePageState extends State<PasswordUpdatePage> {
     final controller = AuthRepositoryScope.maybeControllerOf(context);
     if (controller == null) {
       setState(
-        () => _error = 'We could not leave password recovery. Please try again.',
+        () =>
+            _error = 'We could not leave password recovery. Please try again.',
       );
       return;
     }

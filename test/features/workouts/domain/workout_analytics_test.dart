@@ -581,7 +581,9 @@ void main() {
     );
     expect(daily.volume, hasLength(30));
     expect(
-      daily.volume.every((point) => point.date.hour == 0 && point.date.minute == 0),
+      daily.volume.every(
+        (point) => point.date.hour == 0 && point.date.minute == 0,
+      ),
       isTrue,
     );
     expect(daily.volume.fold(0.0, (sum, point) => sum + point.value), 300);
@@ -623,7 +625,9 @@ void main() {
       allHistory: false,
     );
     expect(
-      weekly.volume.every((point) => point.date.hour == 0 && point.date.minute == 0),
+      weekly.volume.every(
+        (point) => point.date.hour == 0 && point.date.minute == 0,
+      ),
       isTrue,
     );
     expect(weekly.volume.fold(0.0, (sum, point) => sum + point.value), 3650);

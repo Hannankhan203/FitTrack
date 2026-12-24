@@ -1,0 +1,15 @@
+# Copy this file to android/key.properties (already ignored by android/.gitignore)
+# and fill in your real release signing values locally. Never commit real credentials
+# or keystore files.
+#
+# Alternatively, set these environment variables in your build session:
+#   FITTRACK_KEYSTORE_PATH
+#   FITTRACK_KEYSTORE_PASSWORD
+#   FITTRACK_KEY_ALIAS
+#   FITTRACK_KEY_PASSWORD
+#
+# storeFile is resolved relative to the android/ directory unless an absolute path is used.
+storeFile=path/to/fittrack-release.jks
+storePassword=REPLACE_WITH_STORE_PASSWORD
+keyAlias=REPLACE_WITH_KEY_ALIAS
+keyPassword=REPLACE_WITH_KEY_PASSWORD

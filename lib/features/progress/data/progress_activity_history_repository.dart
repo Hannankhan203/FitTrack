@@ -655,6 +655,4 @@ String _describeMeal(MealEntry row) {
 }
 
 bool _sameOwner(String? left, String? right) =>
-    left != null &&
-    right != null &&
-    left.toLowerCase() == right.toLowerCase();
+    left != null && right != null && left.toLowerCase() == right.toLowerCase();

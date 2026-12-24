@@ -219,7 +219,8 @@ class _WeightRecordFormPageState extends State<WeightRecordFormPage> {
     if (!mounted) return;
     setState(() => _saving = false);
     if (result is WeightFailure<WeightRecord>) {
-      setState(() => _saveError = _message(result.kind));
+      final message = _message(result.kind);
+      setState(() => _saveError = message);
       return;
     }
     Navigator.of(context).pop(true);

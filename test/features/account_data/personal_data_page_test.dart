@@ -836,19 +836,26 @@ void main() {
   testWidgets(
     'export handles unmodifiable archiveBytes and recovers cleanly when export throws an Error',
     (tester) async {
-      final directory = await Directory.systemTemp.createTemp(
-        'fittrack_export_page_test_',
-      );
-      addTearDown(() async {
-        if (await directory.exists()) await directory.delete(recursive: true);
-      });
+      final files = <String, List<int>>{};
+      final writtenArchives = <List<int>>[];
       final auth = _AuthRepository();
       final session = AuthSessionController(auth);
       await session.start();
       final data = _DataRepository();
       final sharer = PersonalDataArchiveSharer(
-        temporaryDirectory: directory,
-        share: (_) async => ShareResultStatus.success,
+        temporaryDirectory: Directory('fittrack_export_page_test'),
+        writeFile: (file, bytes) async {
+          writtenArchives.add(List<int>.of(bytes));
+          files[file.path] = List<int>.of(bytes);
+        },
+        fileExists: (file) async => files.containsKey(file.path),
+        deleteFile: (file) async {
+          files.remove(file.path);
+        },
+        share: (file) async {
+          expect(files.containsKey(file.path), isTrue);
+          return ShareResultStatus.success;
+        },
       );
 
       await tester.pumpWidget(
@@ -866,10 +873,11 @@ void main() {
       await tester.tap(find.byKey(const Key('personal_data_export')));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(
-        find.byKey(const Key('personal_data_export_error')),
-        findsNothing,
-      );
+      expect(writtenArchives, [
+        const [80, 75, 3, 4],
+      ]);
+      expect(files, isEmpty);
+      expect(find.byKey(const Key('personal_data_export_error')), findsNothing);
       expect(
         tester
             .widget<Text>(find.byKey(const Key('personal_data_export_status')))

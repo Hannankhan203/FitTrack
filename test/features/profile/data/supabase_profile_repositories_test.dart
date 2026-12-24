@@ -275,40 +275,37 @@ void main() {
     },
   );
 
-  test(
-    'rejects a foreign-owner row returned by load or save',
-    () async {
-      final foreignRow = <String, dynamic>{
-        'user_id': _otherUserId,
-        'full_name': 'Other User',
-        'preferred_measurement_unit': 'metric',
-        'created_at': '2026-12-08T00:00:00.000Z',
-        'updated_at': '2026-12-08T00:00:00.000Z',
-      };
-      final gateway = _FakeProfileTableGateway(_userId)
-        ..recordTable = 'profiles'
-        ..record = foreignRow
-        ..returnForeignOwnerRows = true;
-      final repository = SupabaseProfileRepository.withGateway(gateway);
+  test('rejects a foreign-owner row returned by load or save', () async {
+    final foreignRow = <String, dynamic>{
+      'user_id': _otherUserId,
+      'full_name': 'Other User',
+      'preferred_measurement_unit': 'metric',
+      'created_at': '2026-12-08T00:00:00.000Z',
+      'updated_at': '2026-12-08T00:00:00.000Z',
+    };
+    final gateway = _FakeProfileTableGateway(_userId)
+      ..recordTable = 'profiles'
+      ..record = foreignRow
+      ..returnForeignOwnerRows = true;
+    final repository = SupabaseProfileRepository.withGateway(gateway);
 
-      final loaded = await repository.loadCurrentProfile();
-      expect(
-        (loaded as ProfileDataFailure<PersonalProfile?>).kind,
-        ProfileFailureKind.ownershipMismatch,
-      );
+    final loaded = await repository.loadCurrentProfile();
+    expect(
+      (loaded as ProfileDataFailure<PersonalProfile?>).kind,
+      ProfileFailureKind.ownershipMismatch,
+    );
 
-      final profile = PersonalProfile(
-        userId: _userId,
-        fullName: 'Alex Morgan',
-        preferredMeasurementUnit: MeasurementSystem.metric,
-      );
-      final saved = await repository.saveProfile(profile);
-      expect(
-        (saved as ProfileDataFailure<PersonalProfile>).kind,
-        ProfileFailureKind.ownershipMismatch,
-      );
-    },
-  );
+    final profile = PersonalProfile(
+      userId: _userId,
+      fullName: 'Alex Morgan',
+      preferredMeasurementUnit: MeasurementSystem.metric,
+    );
+    final saved = await repository.saveProfile(profile);
+    expect(
+      (saved as ProfileDataFailure<PersonalProfile>).kind,
+      ProfileFailureKind.ownershipMismatch,
+    );
+  });
 
   test(
     'maps unexpected non-Exception throws from the gateway to unexpected',
@@ -354,10 +351,7 @@ void main() {
         SupabaseProfileTableGateway.isSameOwner(_userId, _otherUserId),
         isFalse,
       );
-      expect(
-        SupabaseProfileTableGateway.isSameOwner(null, _userId),
-        isFalse,
-      );
+      expect(SupabaseProfileTableGateway.isSameOwner(null, _userId), isFalse);
 
       final gateway = _FakeProfileTableGateway(_userId.toUpperCase())
         ..returnForeignOwnerRows = true

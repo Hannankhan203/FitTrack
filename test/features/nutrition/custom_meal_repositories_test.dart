@@ -259,55 +259,55 @@ void main() {
     );
   });
 
-  test(
-    'searchCustom reports ownershipMismatch when account switches mid-load or on gateway error',
-    () async {
-      final switchedGateway = _CustomGateway()
-        ..authenticatedUserIdValue = owner
-        ..switchUserOnSelect = otherOwner;
-      final switchedRepo = SupabaseCustomFoodRepository(switchedGateway);
-      final midLoadResult = await switchedRepo.searchCustom();
-      expect(
-        midLoadResult,
-        isA<CustomFoodFailure<List<FoodItem>>>().having(
-          (failure) => failure.kind,
-          'kind',
-          CustomFoodFailureKind.ownershipMismatch,
-        ),
-      );
+  test('searchCustom reports ownershipMismatch when account switches mid-load or on gateway error', () async {
+    final switchedGateway = _CustomGateway()
+      ..authenticatedUserIdValue = owner
+      ..switchUserOnSelect = otherOwner;
+    final switchedRepo = SupabaseCustomFoodRepository(switchedGateway);
+    final midLoadResult = await switchedRepo.searchCustom();
+    expect(
+      midLoadResult,
+      isA<CustomFoodFailure<List<FoodItem>>>().having(
+        (failure) => failure.kind,
+        'kind',
+        CustomFoodFailureKind.ownershipMismatch,
+      ),
+    );
 
-      final errorGateway = _CustomGateway()
-        ..authenticatedUserIdValue = owner
-        ..switchUserOnSelect = otherOwner
-        ..failWith = const CustomFoodGatewayException(
-          CustomFoodFailureKind.permissionDenied,
-        );
-      final errorRepo = SupabaseCustomFoodRepository(errorGateway);
-      final errorResult = await errorRepo.searchCustom();
+    final errorGateway = _CustomGateway()
+      ..authenticatedUserIdValue = owner
+      ..switchUserOnSelect = otherOwner
+      ..failWith = const CustomFoodGatewayException(
+        CustomFoodFailureKind.permissionDenied,
+      );
+    final errorRepo = SupabaseCustomFoodRepository(errorGateway);
+    final errorResult = await errorRepo.searchCustom();
+    expect(
+      errorResult,
+      isA<CustomFoodFailure<List<FoodItem>>>().having(
+        (failure) => failure.kind,
+        'kind',
+        CustomFoodFailureKind.ownershipMismatch,
+      ),
+    );
+  });
+
+  test(
+    'custom food decode rejects non-string provenance fields cleanly',
+    () async {
+      final gateway = _CustomGateway()..authenticatedUserIdValue = owner;
+      final repo = SupabaseCustomFoodRepository(gateway);
+      await repo.createCustom(_draft(name: 'Malformed provenance food'));
+      gateway.rows.single['source_name'] = null;
+      final freshRepo = SupabaseCustomFoodRepository(gateway);
+      final result = await freshRepo.searchCustom();
+      expect(result, isA<CustomFoodFailure<List<FoodItem>>>());
       expect(
-        errorResult,
-        isA<CustomFoodFailure<List<FoodItem>>>().having(
-          (failure) => failure.kind,
-          'kind',
-          CustomFoodFailureKind.ownershipMismatch,
-        ),
+        (result as CustomFoodFailure<List<FoodItem>>).kind,
+        CustomFoodFailureKind.invalidData,
       );
     },
   );
-
-  test('custom food decode rejects non-string provenance fields cleanly', () async {
-    final gateway = _CustomGateway()..authenticatedUserIdValue = owner;
-    final repo = SupabaseCustomFoodRepository(gateway);
-    await repo.createCustom(_draft(name: 'Malformed provenance food'));
-    gateway.rows.single['source_name'] = null;
-    final freshRepo = SupabaseCustomFoodRepository(gateway);
-    final result = await freshRepo.searchCustom();
-    expect(result, isA<CustomFoodFailure<List<FoodItem>>>());
-    expect(
-      (result as CustomFoodFailure<List<FoodItem>>).kind,
-      CustomFoodFailureKind.invalidData,
-    );
-  });
 
   test(
     'meal draft calculates a quantity-specific immutable nutrient snapshot',
@@ -424,85 +424,78 @@ void main() {
     );
   });
 
-  test(
-    'custom food and meal repositories accept mixed-case owner UUIDs and map Errors and malformed rows cleanly',
-    () async {
-      final customGateway = _CustomGateway()..authenticatedUserIdValue = owner;
-      final customRepo = SupabaseCustomFoodRepository(customGateway);
-      await customRepo.createCustom(_draft(name: 'Case Check Food'));
+  test('custom food and meal repositories accept mixed-case owner UUIDs and map Errors and malformed rows cleanly', () async {
+    final customGateway = _CustomGateway()..authenticatedUserIdValue = owner;
+    final customRepo = SupabaseCustomFoodRepository(customGateway);
+    await customRepo.createCustom(_draft(name: 'Case Check Food'));
 
-      customGateway.authenticatedUserIdValue = owner.toUpperCase();
-      final mixedSearch = await customRepo.searchCustom();
-      expect(mixedSearch, isA<CustomFoodSuccess<List<FoodItem>>>());
-      final mixedFood =
-          (mixedSearch as CustomFoodSuccess<List<FoodItem>>).value.single;
-      expect(customRepo.canManage(mixedFood), isTrue);
+    customGateway.authenticatedUserIdValue = owner.toUpperCase();
+    final mixedSearch = await customRepo.searchCustom();
+    expect(mixedSearch, isA<CustomFoodSuccess<List<FoodItem>>>());
+    final mixedFood =
+        (mixedSearch as CustomFoodSuccess<List<FoodItem>>).value.single;
+    expect(customRepo.canManage(mixedFood), isTrue);
 
-      final malformedCustomGateway = _CustomGateway()
-        ..authenticatedUserIdValue = owner
-        ..rows.add({
-          ...customGateway.rows.single,
-          'servings': 'not-a-list',
-        });
-      final malformedCustomResult =
-          await SupabaseCustomFoodRepository(
-            malformedCustomGateway,
-          ).searchCustom();
-      expect(
-        (malformedCustomResult as CustomFoodFailure<List<FoodItem>>).kind,
-        CustomFoodFailureKind.invalidData,
-      );
+    final malformedCustomGateway = _CustomGateway()
+      ..authenticatedUserIdValue = owner
+      ..rows.add({...customGateway.rows.single, 'servings': 'not-a-list'});
+    final malformedCustomResult = await SupabaseCustomFoodRepository(
+      malformedCustomGateway,
+    ).searchCustom();
+    expect(
+      (malformedCustomResult as CustomFoodFailure<List<FoodItem>>).kind,
+      CustomFoodFailureKind.invalidData,
+    );
 
-      customGateway.failWith = StateError('custom error');
-      final customErrorResult = await customRepo.createCustom(_draft());
-      expect(
-        (customErrorResult as CustomFoodFailure<FoodItem>).kind,
-        CustomFoodFailureKind.unexpected,
-      );
+    customGateway.failWith = StateError('custom error');
+    final customErrorResult = await customRepo.createCustom(_draft());
+    expect(
+      (customErrorResult as CustomFoodFailure<FoodItem>).kind,
+      CustomFoodFailureKind.unexpected,
+    );
 
-      final mealGateway = _MealGateway()..authenticatedUserIdValue = owner;
-      final mealRepo = SupabaseMealRepository(mealGateway);
-      final food = builtInFoodCatalog.firstWhere((item) => item.id == 'banana');
-      final date = DateTime(2026, 12, 9);
-      await mealRepo.add(
-        MealEntryDraft(
-          food: food,
-          mealType: MealType.breakfast,
-          calendarDate: date,
-          quantityGrams: 100,
-        ),
-      );
+    final mealGateway = _MealGateway()..authenticatedUserIdValue = owner;
+    final mealRepo = SupabaseMealRepository(mealGateway);
+    final food = builtInFoodCatalog.firstWhere((item) => item.id == 'banana');
+    final date = DateTime(2026, 12, 9);
+    await mealRepo.add(
+      MealEntryDraft(
+        food: food,
+        mealType: MealType.breakfast,
+        calendarDate: date,
+        quantityGrams: 100,
+      ),
+    );
 
-      mealGateway.authenticatedUserIdValue = owner.toUpperCase();
-      final mixedMeals = await mealRepo.listForDate(date);
-      expect(mixedMeals, isA<MealRepositorySuccess<List<MealEntry>>>());
-      expect(
-        (mixedMeals as MealRepositorySuccess<List<MealEntry>>).value,
-        hasLength(1),
-      );
+    mealGateway.authenticatedUserIdValue = owner.toUpperCase();
+    final mixedMeals = await mealRepo.listForDate(date);
+    expect(mixedMeals, isA<MealRepositorySuccess<List<MealEntry>>>());
+    expect(
+      (mixedMeals as MealRepositorySuccess<List<MealEntry>>).value,
+      hasLength(1),
+    );
 
-      mealGateway.rows.single['calories_kcal'] = 'not-a-number';
-      final malformedMeal = await mealRepo.listForDate(date);
-      expect(
-        (malformedMeal as MealRepositoryFailure<List<MealEntry>>).kind,
-        MealRepositoryFailureKind.invalidData,
-      );
+    mealGateway.rows.single['calories_kcal'] = 'not-a-number';
+    final malformedMeal = await mealRepo.listForDate(date);
+    expect(
+      (malformedMeal as MealRepositoryFailure<List<MealEntry>>).kind,
+      MealRepositoryFailureKind.invalidData,
+    );
 
-      mealGateway.failWith = StateError('meal error');
-      final mealErrorResult = await mealRepo.add(
-        MealEntryDraft(
-          food: food,
-          mealType: MealType.lunch,
-          calendarDate: date,
-          quantityGrams: 100,
-        ),
-      );
-      expect(
-        (mealErrorResult as MealRepositoryFailure<MealEntry>).kind,
-        MealRepositoryFailureKind.unexpected,
-      );
-    },
-  );
+    mealGateway.failWith = StateError('meal error');
+    final mealErrorResult = await mealRepo.add(
+      MealEntryDraft(
+        food: food,
+        mealType: MealType.lunch,
+        calendarDate: date,
+        quantityGrams: 100,
+      ),
+    );
+    expect(
+      (mealErrorResult as MealRepositoryFailure<MealEntry>).kind,
+      MealRepositoryFailureKind.unexpected,
+    );
+  });
 }
 
 CustomFoodDraft _draft({
@@ -544,21 +537,22 @@ class _CustomGateway implements CustomFoodGateway {
     }
     if (failWith case final error?) throw error;
     if (failReads) throw Exception('test read failure');
-    final owned = rows
-        .where(
-          (r) =>
-              (r['owner_user_id'] as String?)?.toLowerCase() ==
-              ownerId.toLowerCase(),
-        )
-        .toList()
-      ..sort((a, b) {
-        final byName = (a['english_name'] as String).compareTo(
-          b['english_name'] as String,
-        );
-        return byName == 0
-            ? (a['food_id'] as String).compareTo(b['food_id'] as String)
-            : byName;
-      });
+    final owned =
+        rows
+            .where(
+              (r) =>
+                  (r['owner_user_id'] as String?)?.toLowerCase() ==
+                  ownerId.toLowerCase(),
+            )
+            .toList()
+          ..sort((a, b) {
+            final byName = (a['english_name'] as String).compareTo(
+              b['english_name'] as String,
+            );
+            return byName == 0
+                ? (a['food_id'] as String).compareTo(b['food_id'] as String)
+                : byName;
+          });
     return owned.skip(offset).take(limit).toList();
   }
 
@@ -664,6 +658,7 @@ class _MealGateway implements MealGateway {
         .take(limit)
         .toList();
   }
+
   @override
   Future<List<MealDataRow>> selectHistory(
     String ownerId, {

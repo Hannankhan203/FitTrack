@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_iconography.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/progress_photos/domain/progress_photo.dart';
@@ -32,10 +33,12 @@ void main() {
         final loadingRepo = _Metadata([])..firstPageGate = gate;
 
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: Scaffold(
-              body: ProgressPhotoSection(repositories: _repos(loadingRepo)),
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: ProgressPhotoSection(repositories: _repos(loadingRepo)),
+              ),
             ),
           ),
         );
@@ -59,13 +62,15 @@ void main() {
         for (final theme in [AppTheme.light, AppTheme.dark]) {
           final failingRepo = _Metadata([])..failure = true;
           await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              home: Scaffold(
-                body: SingleChildScrollView(
-                  child: ProgressPhotoSection(
-                    key: ValueKey(theme.brightness),
-                    repositories: _repos(failingRepo),
+            _reducedMotionApp(
+              MaterialApp(
+                theme: theme,
+                home: Scaffold(
+                  body: SingleChildScrollView(
+                    child: ProgressPhotoSection(
+                      key: ValueKey(theme.brightness),
+                      repositories: _repos(failingRepo),
+                    ),
                   ),
                 ),
               ),
@@ -108,15 +113,17 @@ void main() {
 
       for (final theme in [AppTheme.light, AppTheme.dark]) {
         await tester.pumpWidget(
-          MaterialApp(
-            theme: theme,
-            home: Builder(
-              builder: (context) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: const TextScaler.linear(2.0)),
-                child: ProgressPhotoUploadPage(
-                  repositories: _repos(_Metadata([])),
-                  picker: const _Picker(ProgressPhotoPickCancelled()),
+          _reducedMotionApp(
+            MaterialApp(
+              theme: theme,
+              home: Builder(
+                builder: (context) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2.0)),
+                  child: ProgressPhotoUploadPage(
+                    repositories: _repos(_Metadata([])),
+                    picker: const _Picker(ProgressPhotoPickCancelled()),
+                  ),
                 ),
               ),
             ),
@@ -138,17 +145,19 @@ void main() {
 
         // Check permission denied banner with errorContainer when denial occurs.
         await tester.pumpWidget(
-          MaterialApp(
-            theme: theme,
-            home: Builder(
-              builder: (context) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: const TextScaler.linear(2.0)),
-                child: ProgressPhotoUploadPage(
-                  key: ValueKey(('denied', theme.brightness)),
-                  repositories: _repos(_Metadata([])),
-                  picker: const _Picker(
-                    ProgressPhotoPickDenied(permanentlyDenied: true),
+          _reducedMotionApp(
+            MaterialApp(
+              theme: theme,
+              home: Builder(
+                builder: (context) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2.0)),
+                  child: ProgressPhotoUploadPage(
+                    key: ValueKey(('denied', theme.brightness)),
+                    repositories: _repos(_Metadata([])),
+                    picker: const _Picker(
+                      ProgressPhotoPickDenied(permanentlyDenied: true),
+                    ),
                   ),
                 ),
               ),
@@ -188,9 +197,11 @@ void main() {
       for (final theme in [AppTheme.light, AppTheme.dark]) {
         final metadata = _Metadata([])..failure = true;
         await tester.pumpWidget(
-          MaterialApp(
-            theme: theme,
-            home: ProgressPhotoHistoryPage(repositories: _repos(metadata)),
+          _reducedMotionApp(
+            MaterialApp(
+              theme: theme,
+              home: ProgressPhotoHistoryPage(repositories: _repos(metadata)),
+            ),
           ),
         );
         await tester.pumpAndSettle();
@@ -236,18 +247,20 @@ void main() {
           authenticatedUserId: () => _owner,
         );
         await tester.pumpWidget(
-          MaterialApp(
-            theme: theme,
-            home: Builder(
-              builder: (context) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: const TextScaler.linear(2.0)),
-                child: ProgressPhotoDetailPage(
-                  photoId: _id1,
-                  repositories: repos,
-                  urlCache: ProgressPhotoUrlCache(
-                    storage: storage,
-                    currentOwnerId: () => _owner,
+          _reducedMotionApp(
+            MaterialApp(
+              theme: theme,
+              home: Builder(
+                builder: (context) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2.0)),
+                  child: ProgressPhotoDetailPage(
+                    photoId: _id1,
+                    repositories: repos,
+                    urlCache: ProgressPhotoUrlCache(
+                      storage: storage,
+                      currentOwnerId: () => _owner,
+                    ),
                   ),
                 ),
               ),
@@ -301,9 +314,11 @@ void main() {
           _photo(_id2, DateTime.utc(2026, 12, 2)),
         ]);
         await tester.pumpWidget(
-          MaterialApp(
-            theme: theme,
-            home: ProgressPhotoComparisonPage(repositories: _repos(metadata)),
+          _reducedMotionApp(
+            MaterialApp(
+              theme: theme,
+              home: ProgressPhotoComparisonPage(repositories: _repos(metadata)),
+            ),
           ),
         );
         await tester.pumpAndSettle();
@@ -343,6 +358,11 @@ void main() {
     },
   );
 }
+
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
+);
 
 Future<Finder> _showUploadControl(WidgetTester tester, Key key) async {
   await tester.pumpAndSettle();

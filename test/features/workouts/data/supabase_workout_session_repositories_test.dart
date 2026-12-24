@@ -1508,349 +1508,323 @@ void main() {
     expect(gateway.lastFinishDurationSeconds, 1500);
   });
 
-  test(
-    'decodeManualExerciseRpcRow accepts single object and one-element array responses',
-    () {
-      final row = <String, dynamic>{
-        'id': sessionId,
-        'owner_user_id': user,
-        'workout_name': 'Barbell Bench Press',
-        'status': 'completed',
-        'is_manual_log': true,
-      };
+  test('decodeManualExerciseRpcRow accepts single object and one-element array responses', () {
+    final row = <String, dynamic>{
+      'id': sessionId,
+      'owner_user_id': user,
+      'workout_name': 'Barbell Bench Press',
+      'status': 'completed',
+      'is_manual_log': true,
+    };
 
-      expect(
-        SupabaseWorkoutSessionGateway.decodeManualExerciseRpcRow(row),
-        equals(row),
-      );
-      expect(
-        SupabaseWorkoutSessionGateway.decodeManualExerciseRpcRow([row]),
-        equals(row),
-      );
-    },
-  );
-
-  test(
-    'decodeManualExerciseRpcRow rejects empty, multi-element, null, and malformed payloads with invalidData',
-    () {
-      final row = <String, dynamic>{'id': sessionId, 'owner_user_id': user};
-      final invalidPayloads = <Object?>[
-        null,
-        const <Object?>[],
-        <Object?>[row, row],
-        'unexpected',
-        42,
-        const <Object?>[null],
-        const <Object?>['unexpected'],
-        <Object?, Object?>{1: 'non-string-key'},
-        <Object?>[
-          <Object?, Object?>{1: 'non-string-key'},
-        ],
-      ];
-
-      for (final payload in invalidPayloads) {
-        expect(
-          () => SupabaseWorkoutSessionGateway.decodeManualExerciseRpcRow(
-            payload,
-          ),
-          throwsA(
-            isA<WorkoutGatewayException>().having(
-              (error) => error.kind,
-              'failure kind',
-              WorkoutGatewayFailureKind.invalidData,
-            ),
-          ),
-        );
-      }
-    },
-  );
-
-  test('mapPostgrestCode maps known SQL errors and keeps PGRST202 unavailable', () {
     expect(
-      SupabaseWorkoutSessionGateway.mapPostgrestCode('42501'),
-      WorkoutGatewayFailureKind.permissionDenied,
+      SupabaseWorkoutSessionGateway.decodeManualExerciseRpcRow(row),
+      equals(row),
     );
     expect(
-      SupabaseWorkoutSessionGateway.mapPostgrestCode('23505'),
-      WorkoutGatewayFailureKind.conflict,
-    );
-    expect(
-      SupabaseWorkoutSessionGateway.mapPostgrestCode('23503'),
-      WorkoutGatewayFailureKind.notFound,
-    );
-    expect(
-      SupabaseWorkoutSessionGateway.mapPostgrestCode('22P02'),
-      WorkoutGatewayFailureKind.invalidData,
-    );
-    expect(
-      SupabaseWorkoutSessionGateway.mapPostgrestCode('23514'),
-      WorkoutGatewayFailureKind.invalidData,
-    );
-    expect(
-      SupabaseWorkoutSessionGateway.mapPostgrestCode('PGRST202'),
-      WorkoutGatewayFailureKind.unavailable,
-    );
-    expect(
-      SupabaseWorkoutSessionGateway.mapPostgrestCode('57014'),
-      WorkoutGatewayFailureKind.unavailable,
-    );
-    expect(
-      SupabaseWorkoutSessionGateway.mapPostgrestCode(null),
-      WorkoutGatewayFailureKind.unavailable,
+      SupabaseWorkoutSessionGateway.decodeManualExerciseRpcRow([row]),
+      equals(row),
     );
   });
 
-  test(
-    'manual Barbell Bench Press 3-set save sends exact v2 RPC fields and handles failures without retrying',
-    () async {
-      final draft = WorkoutManualExerciseDraft(
-        exercise: WorkoutExerciseReference(
-          exerciseId: 'barbell_bench_press',
-          isCustom: false,
+  test('decodeManualExerciseRpcRow rejects empty, multi-element, null, and malformed payloads with invalidData', () {
+    final row = <String, dynamic>{'id': sessionId, 'owner_user_id': user};
+    final invalidPayloads = <Object?>[
+      null,
+      const <Object?>[],
+      <Object?>[row, row],
+      'unexpected',
+      42,
+      const <Object?>[null],
+      const <Object?>['unexpected'],
+      <Object?, Object?>{1: 'non-string-key'},
+      <Object?>[
+        <Object?, Object?>{1: 'non-string-key'},
+      ],
+    ];
+
+    for (final payload in invalidPayloads) {
+      expect(
+        () => SupabaseWorkoutSessionGateway.decodeManualExerciseRpcRow(payload),
+        throwsA(
+          isA<WorkoutGatewayException>().having(
+            (error) => error.kind,
+            'failure kind',
+            WorkoutGatewayFailureKind.invalidData,
+          ),
         ),
-        exerciseName: 'Barbell Bench Press',
-        recordedDurationSeconds: 221,
-        durationSource: WorkoutDurationSource.estimated,
-        sets: [
-          WorkoutSetDraft.mass(
-            repetitions: 8,
-            value: 42.5,
-            unit: WorkoutLoadUnit.kg,
-            basis: WorkoutLoadBasis.total,
-            isCompleted: true,
-          ),
-          WorkoutSetDraft.mass(
-            repetitions: 9,
-            value: 42.5,
-            unit: WorkoutLoadUnit.kg,
-            basis: WorkoutLoadBasis.total,
-            isCompleted: true,
-          ),
-          WorkoutSetDraft.mass(
-            repetitions: 10,
-            value: 42.5,
-            unit: WorkoutLoadUnit.kg,
-            basis: WorkoutLoadBasis.total,
-            isCompleted: true,
-          ),
-        ],
       );
-
-      final success = await sessions.logManualExercise(draft);
-      expect(success, isA<WorkoutSuccess<WorkoutSession>>());
-      expect(gateway.logManualCalls, 1);
-      expect(gateway.lastLogManualValues, {
-        'exercise_id': 'barbell_bench_press',
-        'exercise_source': 'built_in',
-        'exercise_owner_id': null,
-        'exercise_name': 'Barbell Bench Press',
-        'recorded_duration_seconds': 221,
-        'duration_source': 'estimated',
-      });
-      expect(gateway.lastLogManualSets, hasLength(3));
-      expect(gateway.lastLogManualSets.map((row) => row['set_number']), [
-        1,
-        2,
-        3,
-      ]);
-      expect(gateway.lastLogManualSets.map((row) => row['repetitions']), [
-        8,
-        9,
-        10,
-      ]);
-      for (final row in gateway.lastLogManualSets) {
-        expect(row['weight_kg'], 42.5);
-        expect(row['load_type'], 'mass');
-        expect(row['load_value'], 42.5);
-        expect(row['load_unit'], 'kg');
-        expect(row['load_basis'], 'total');
-        expect(row['is_completed'], isTrue);
-        expect(row.containsKey('notes'), isTrue);
-      }
-
-      gateway.forcedLogManualFailure = WorkoutGatewayFailureKind.invalidData;
-      final malformedFailure = await sessions.logManualExercise(draft);
-      expect(malformedFailure, isA<WorkoutFailure<WorkoutSession>>());
-      expect(
-        (malformedFailure as WorkoutFailure<WorkoutSession>).kind,
-        WorkoutFailureKind.invalidData,
-      );
-      expect(gateway.logManualCalls, 2);
-      expect(gateway.sessions, hasLength(1));
-
-      gateway.forcedLogManualFailure = WorkoutGatewayFailureKind.unavailable;
-      final unavailableFailure = await sessions.logManualExercise(draft);
-      expect(unavailableFailure, isA<WorkoutFailure<WorkoutSession>>());
-      expect(
-        (unavailableFailure as WorkoutFailure<WorkoutSession>).kind,
-        WorkoutFailureKind.unavailable,
-      );
-      expect(gateway.logManualCalls, 3);
-      expect(gateway.sessions, hasLength(1));
-    },
-  );
+    }
+  });
 
   test(
-    'decodeSingleRpcRow and decodeRpcRowList validate single and list RPC shapes',
+    'mapPostgrestCode maps known SQL errors and keeps PGRST202 unavailable',
     () {
-      final row = <String, dynamic>{
-        'id': sessionId,
-        'owner_user_id': user,
-        'workout_name': 'Upper A',
-        'status': 'unfinished',
-      };
+      expect(
+        SupabaseWorkoutSessionGateway.mapPostgrestCode('42501'),
+        WorkoutGatewayFailureKind.permissionDenied,
+      );
+      expect(
+        SupabaseWorkoutSessionGateway.mapPostgrestCode('23505'),
+        WorkoutGatewayFailureKind.conflict,
+      );
+      expect(
+        SupabaseWorkoutSessionGateway.mapPostgrestCode('23503'),
+        WorkoutGatewayFailureKind.notFound,
+      );
+      expect(
+        SupabaseWorkoutSessionGateway.mapPostgrestCode('22P02'),
+        WorkoutGatewayFailureKind.invalidData,
+      );
+      expect(
+        SupabaseWorkoutSessionGateway.mapPostgrestCode('23514'),
+        WorkoutGatewayFailureKind.invalidData,
+      );
+      expect(
+        SupabaseWorkoutSessionGateway.mapPostgrestCode('PGRST202'),
+        WorkoutGatewayFailureKind.unavailable,
+      );
+      expect(
+        SupabaseWorkoutSessionGateway.mapPostgrestCode('57014'),
+        WorkoutGatewayFailureKind.unavailable,
+      );
+      expect(
+        SupabaseWorkoutSessionGateway.mapPostgrestCode(null),
+        WorkoutGatewayFailureKind.unavailable,
+      );
+    },
+  );
 
-      expect(
-        SupabaseWorkoutSessionGateway.decodeSingleRpcRow(row),
-        equals(row),
-      );
-      expect(
-        SupabaseWorkoutSessionGateway.decodeSingleRpcRow([row]),
-        equals(row),
-      );
-      expect(
-        SupabaseWorkoutSessionGateway.decodeRpcRowList(const <Object?>[]),
-        isEmpty,
-      );
-      expect(
-        SupabaseWorkoutSessionGateway.decodeRpcRowList([row]),
-        equals([row]),
-      );
+  test('manual Barbell Bench Press 3-set save sends exact v2 RPC fields and handles failures without retrying', () async {
+    final draft = WorkoutManualExerciseDraft(
+      exercise: WorkoutExerciseReference(
+        exerciseId: 'barbell_bench_press',
+        isCustom: false,
+      ),
+      exerciseName: 'Barbell Bench Press',
+      recordedDurationSeconds: 221,
+      durationSource: WorkoutDurationSource.estimated,
+      sets: [
+        WorkoutSetDraft.mass(
+          repetitions: 8,
+          value: 42.5,
+          unit: WorkoutLoadUnit.kg,
+          basis: WorkoutLoadBasis.total,
+          isCompleted: true,
+        ),
+        WorkoutSetDraft.mass(
+          repetitions: 9,
+          value: 42.5,
+          unit: WorkoutLoadUnit.kg,
+          basis: WorkoutLoadBasis.total,
+          isCompleted: true,
+        ),
+        WorkoutSetDraft.mass(
+          repetitions: 10,
+          value: 42.5,
+          unit: WorkoutLoadUnit.kg,
+          basis: WorkoutLoadBasis.total,
+          isCompleted: true,
+        ),
+      ],
+    );
 
-      for (final badList in <Object?>[
-        null,
-        row,
-        'bad',
-        [null],
-        ['bad'],
-        [
-          <Object?, Object?>{1: 'bad-key'},
-        ],
-      ]) {
-        expect(
-          () => SupabaseWorkoutSessionGateway.decodeRpcRowList(badList),
-          throwsA(
-            isA<WorkoutGatewayException>().having(
-              (error) => error.kind,
-              'failure kind',
-              WorkoutGatewayFailureKind.invalidData,
-            ),
+    final success = await sessions.logManualExercise(draft);
+    expect(success, isA<WorkoutSuccess<WorkoutSession>>());
+    expect(gateway.logManualCalls, 1);
+    expect(gateway.lastLogManualValues, {
+      'exercise_id': 'barbell_bench_press',
+      'exercise_source': 'built_in',
+      'exercise_owner_id': null,
+      'exercise_name': 'Barbell Bench Press',
+      'recorded_duration_seconds': 221,
+      'duration_source': 'estimated',
+    });
+    expect(gateway.lastLogManualSets, hasLength(3));
+    expect(gateway.lastLogManualSets.map((row) => row['set_number']), [
+      1,
+      2,
+      3,
+    ]);
+    expect(gateway.lastLogManualSets.map((row) => row['repetitions']), [
+      8,
+      9,
+      10,
+    ]);
+    for (final row in gateway.lastLogManualSets) {
+      expect(row['weight_kg'], 42.5);
+      expect(row['load_type'], 'mass');
+      expect(row['load_value'], 42.5);
+      expect(row['load_unit'], 'kg');
+      expect(row['load_basis'], 'total');
+      expect(row['is_completed'], isTrue);
+      expect(row.containsKey('notes'), isTrue);
+    }
+
+    gateway.forcedLogManualFailure = WorkoutGatewayFailureKind.invalidData;
+    final malformedFailure = await sessions.logManualExercise(draft);
+    expect(malformedFailure, isA<WorkoutFailure<WorkoutSession>>());
+    expect(
+      (malformedFailure as WorkoutFailure<WorkoutSession>).kind,
+      WorkoutFailureKind.invalidData,
+    );
+    expect(gateway.logManualCalls, 2);
+    expect(gateway.sessions, hasLength(1));
+
+    gateway.forcedLogManualFailure = WorkoutGatewayFailureKind.unavailable;
+    final unavailableFailure = await sessions.logManualExercise(draft);
+    expect(unavailableFailure, isA<WorkoutFailure<WorkoutSession>>());
+    expect(
+      (unavailableFailure as WorkoutFailure<WorkoutSession>).kind,
+      WorkoutFailureKind.unavailable,
+    );
+    expect(gateway.logManualCalls, 3);
+    expect(gateway.sessions, hasLength(1));
+  });
+
+  test('decodeSingleRpcRow and decodeRpcRowList validate single and list RPC shapes', () {
+    final row = <String, dynamic>{
+      'id': sessionId,
+      'owner_user_id': user,
+      'workout_name': 'Upper A',
+      'status': 'unfinished',
+    };
+
+    expect(SupabaseWorkoutSessionGateway.decodeSingleRpcRow(row), equals(row));
+    expect(
+      SupabaseWorkoutSessionGateway.decodeSingleRpcRow([row]),
+      equals(row),
+    );
+    expect(
+      SupabaseWorkoutSessionGateway.decodeRpcRowList(const <Object?>[]),
+      isEmpty,
+    );
+    expect(
+      SupabaseWorkoutSessionGateway.decodeRpcRowList([row]),
+      equals([row]),
+    );
+
+    for (final badList in <Object?>[
+      null,
+      row,
+      'bad',
+      [null],
+      ['bad'],
+      [
+        <Object?, Object?>{1: 'bad-key'},
+      ],
+    ]) {
+      expect(
+        () => SupabaseWorkoutSessionGateway.decodeRpcRowList(badList),
+        throwsA(
+          isA<WorkoutGatewayException>().having(
+            (error) => error.kind,
+            'failure kind',
+            WorkoutGatewayFailureKind.invalidData,
           ),
-        );
-      }
-    },
-  );
-
-  test(
-    'accepts lowercase database owner UUIDs with uppercase auth session and maps StateError to unexpected',
-    () async {
-      final contractGateway = _Ft09SessionGateway()
-        ..authenticatedUserId = user.toUpperCase();
-      contractGateway.sessions[sessionId] = contractGateway._sessionRow(
-        id: sessionId,
-        owner: user,
-        name: 'Lowercase Owner Session',
+        ),
       );
-      final contractSessions = SupabaseWorkoutSessionRepository(
-        contractGateway,
-        const LocalExerciseRepository(),
-        getTemplate: (_) async => const WorkoutSuccess(null),
-      );
+    }
+  });
 
-      final active = await contractSessions.activeSession();
-      expect(active, isA<WorkoutSuccess<WorkoutSession?>>());
-      expect(
-        (active as WorkoutSuccess<WorkoutSession?>).value?.id,
-        sessionId,
-      );
+  test('accepts lowercase database owner UUIDs with uppercase auth session and maps StateError to unexpected', () async {
+    final contractGateway = _Ft09SessionGateway()
+      ..authenticatedUserId = user.toUpperCase();
+    contractGateway.sessions[sessionId] = contractGateway._sessionRow(
+      id: sessionId,
+      owner: user,
+      name: 'Lowercase Owner Session',
+    );
+    final contractSessions = SupabaseWorkoutSessionRepository(
+      contractGateway,
+      const LocalExerciseRepository(),
+      getTemplate: (_) async => const WorkoutSuccess(null),
+    );
 
-      contractGateway.forcedError = StateError('boom');
-      final failed = await contractSessions.startSession();
-      expect(failed, isA<WorkoutFailure<WorkoutSession>>());
-      expect(
-        (failed as WorkoutFailure<WorkoutSession>).kind,
+    final active = await contractSessions.activeSession();
+    expect(active, isA<WorkoutSuccess<WorkoutSession?>>());
+    expect((active as WorkoutSuccess<WorkoutSession?>).value?.id, sessionId);
+
+    contractGateway.forcedError = StateError('boom');
+    final failed = await contractSessions.startSession();
+    expect(failed, isA<WorkoutFailure<WorkoutSession>>());
+    expect(
+      (failed as WorkoutFailure<WorkoutSession>).kind,
+      WorkoutFailureKind.unexpected,
+    );
+  });
+
+  test('startSession maps thrown template lookup errors and _finish rejects mismatched returned status', () async {
+    final contractGateway = _Ft09SessionGateway();
+    final throwingTemplateRepo = SupabaseWorkoutSessionRepository(
+      contractGateway,
+      const LocalExerciseRepository(),
+      getTemplate: (_) async => throw StateError('template lookup crashed'),
+    );
+    final startResult = await throwingTemplateRepo.startSession(
+      templateId: templateId,
+    );
+    expect(
+      startResult,
+      isA<WorkoutFailure<WorkoutSession>>().having(
+        (failure) => failure.kind,
+        'kind',
         WorkoutFailureKind.unexpected,
-      );
-    },
-  );
+      ),
+    );
 
-  test(
-    'startSession maps thrown template lookup errors and _finish rejects mismatched returned status',
-    () async {
-      final contractGateway = _Ft09SessionGateway();
-      final throwingTemplateRepo = SupabaseWorkoutSessionRepository(
-        contractGateway,
-        const LocalExerciseRepository(),
-        getTemplate: (_) async => throw StateError('template lookup crashed'),
-      );
-      final startResult = await throwingTemplateRepo.startSession(
-        templateId: templateId,
-      );
-      expect(
-        startResult,
-        isA<WorkoutFailure<WorkoutSession>>().having(
-          (failure) => failure.kind,
-          'kind',
-          WorkoutFailureKind.unexpected,
-        ),
-      );
+    final session =
+        (await throwingTemplateRepo.startSession()
+                as WorkoutSuccess<WorkoutSession>)
+            .value;
+    contractGateway.forcedFinishStatus = 'abandoned';
+    final finishResult = await throwingTemplateRepo.completeSession(session.id);
+    expect(
+      finishResult,
+      isA<WorkoutFailure<WorkoutSession>>().having(
+        (failure) => failure.kind,
+        'kind',
+        WorkoutFailureKind.invalidData,
+      ),
+    );
+  });
 
-      final session =
-          (await throwingTemplateRepo.startSession()
-                  as WorkoutSuccess<WorkoutSession>)
-              .value;
-      contractGateway.forcedFinishStatus = 'abandoned';
-      final finishResult = await throwingTemplateRepo.completeSession(session.id);
-      expect(
-        finishResult,
-        isA<WorkoutFailure<WorkoutSession>>().having(
-          (failure) => failure.kind,
-          'kind',
-          WorkoutFailureKind.invalidData,
-        ),
-      );
-    },
-  );
+  test('malformed nested payload maps to invalidData and gateway failure after account switch maps to ownershipMismatch', () async {
+    final contractGateway = _Ft09SessionGateway();
+    final repo = SupabaseWorkoutSessionRepository(
+      contractGateway,
+      const LocalExerciseRepository(),
+      getTemplate: (_) async => const WorkoutSuccess(null),
+    );
+    contractGateway.analyticsRows = [
+      {
+        'session_record': 'not-a-map',
+        'exercise_record': null,
+        'set_record': null,
+        'category_id': null,
+      },
+    ];
+    final badAnalytics = await repo.analytics();
+    expect(
+      badAnalytics,
+      isA<WorkoutFailure<WorkoutAnalyticsData>>().having(
+        (failure) => failure.kind,
+        'kind',
+        WorkoutFailureKind.invalidData,
+      ),
+    );
 
-  test(
-    'malformed nested payload maps to invalidData and gateway failure after account switch maps to ownershipMismatch',
-    () async {
-      final contractGateway = _Ft09SessionGateway();
-      final repo = SupabaseWorkoutSessionRepository(
-        contractGateway,
-        const LocalExerciseRepository(),
-        getTemplate: (_) async => const WorkoutSuccess(null),
-      );
-      contractGateway.analyticsRows = [
-        {
-          'session_record': 'not-a-map',
-          'exercise_record': null,
-          'set_record': null,
-          'category_id': null,
-        },
-      ];
-      final badAnalytics = await repo.analytics();
-      expect(
-        badAnalytics,
-        isA<WorkoutFailure<WorkoutAnalyticsData>>().having(
-          (failure) => failure.kind,
-          'kind',
-          WorkoutFailureKind.invalidData,
-        ),
-      );
-
-      contractGateway.switchUserOnStartError = otherUser;
-      final switchedStart = await repo.startSession();
-      expect(
-        switchedStart,
-        isA<WorkoutFailure<WorkoutSession>>().having(
-          (failure) => failure.kind,
-          'kind',
-          WorkoutFailureKind.ownershipMismatch,
-        ),
-      );
-    },
-  );
+    contractGateway.switchUserOnStartError = otherUser;
+    final switchedStart = await repo.startSession();
+    expect(
+      switchedStart,
+      isA<WorkoutFailure<WorkoutSession>>().having(
+        (failure) => failure.kind,
+        'kind',
+        WorkoutFailureKind.ownershipMismatch,
+      ),
+    );
+  });
 }
 
 class _Ft09SessionGateway extends _Gateway {

@@ -60,8 +60,10 @@ class _FakeWeightRecordRepo implements WeightRecordRepository {
   WeightGoal? goal;
   late final _FakeWeightGoalRepo goalRepo = _FakeWeightGoalRepo(this);
 
-  WeightRepositories get bundle =>
-      WeightRepositories(records: this, goals: goalRepo);
+  late final WeightRepositories bundle = WeightRepositories(
+    records: this,
+    goals: goalRepo,
+  );
 
   @override
   Future<WeightResult<WeightRecord>> create(WeightRecordDraft draft) async =>
@@ -145,10 +147,10 @@ void main() {
   testWidgets(
     'WeightManagementPage applies Style E only when target not met and shares Style A pulse when target reached',
     (tester) async {
-      final pendingRepo = _FakeWeightRecordRepo(
-        [_record(0, 74.0), _record(2, 75.0)],
-        goal: _goal(70.0),
-      );
+      final pendingRepo = _FakeWeightRecordRepo([
+        _record(0, 74.0),
+        _record(2, 75.0),
+      ], goal: _goal(70.0));
       await tester.pumpWidget(
         _wrapApp(WeightManagementPage(repositories: pendingRepo.bundle)),
       );
@@ -165,7 +167,7 @@ void main() {
       );
       expect(pendingBackdrop.secondaryStyle, isNull);
       expect(find.byType(FitTrackEnergyPulse), findsNothing);
-      expect(find.text('74.00 kg'), findsWidgets);
+      expect(find.text('74 kg'), findsWidgets);
 
       // Weight value and entry controls remain static outside the backdrop.
       expect(
@@ -200,10 +202,10 @@ void main() {
       );
 
       // Achieved target adds Style A energy pulse sharing the single controller.
-      final achievedRepo = _FakeWeightRecordRepo(
-        [_record(0, 70.0), _record(2, 72.0)],
-        goal: _goal(70.0),
-      );
+      final achievedRepo = _FakeWeightRecordRepo([
+        _record(0, 70.0),
+        _record(2, 72.0),
+      ], goal: _goal(70.0));
       await tester.pumpWidget(
         _wrapApp(
           WeightManagementPage(
@@ -241,10 +243,10 @@ void main() {
   testWidgets(
     'WeightHistoryPage uses Style E on Period summary header while keeping chart and range filters static and interactive',
     (tester) async {
-      final repo = _FakeWeightRecordRepo(
-        [_record(0, 73.5), _record(4, 75.0)],
-        goal: _goal(70.0),
-      );
+      final repo = _FakeWeightRecordRepo([
+        _record(0, 73.5),
+        _record(4, 75.0),
+      ], goal: _goal(70.0));
       await tester.pumpWidget(
         _wrapApp(
           WeightHistoryPage(
@@ -271,7 +273,9 @@ void main() {
         findsNothing,
       );
 
-      final ninetyDays = find.byKey(const Key('weight_history_range_ninetyDays'));
+      final ninetyDays = find.byKey(
+        const Key('weight_history_range_ninetyDays'),
+      );
       await tester.ensureVisible(ninetyDays);
       await tester.tap(ninetyDays);
       await _pumpSettleSafe(tester);
@@ -283,10 +287,10 @@ void main() {
   testWidgets(
     'reduced motion, visible gate, app lifecycle, opaque route, and disposal work on WeightManagementPage',
     (tester) async {
-      final repo = _FakeWeightRecordRepo(
-        [_record(0, 70.0), _record(2, 72.0)],
-        goal: _goal(70.0),
-      );
+      final repo = _FakeWeightRecordRepo([
+        _record(0, 70.0),
+        _record(2, 72.0),
+      ], goal: _goal(70.0));
 
       // Reduced motion holds static progress.
       await tester.pumpWidget(
@@ -375,10 +379,10 @@ void main() {
     (tester) async {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      final repo = _FakeWeightRecordRepo(
-        [_record(0, 72.5), _record(3, 74.0)],
-        goal: _goal(70.0),
-      );
+      final repo = _FakeWeightRecordRepo([
+        _record(0, 72.5),
+        _record(3, 74.0),
+      ], goal: _goal(70.0));
       const viewports = [
         (size: Size(320, 640), scale: 2.0),
         (size: Size(412, 915), scale: 1.0),

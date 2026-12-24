@@ -55,10 +55,7 @@ WorkoutSession _buildSession({
 );
 
 class _FakeSessionRepository implements WorkoutSessionRepository {
-  _FakeSessionRepository({
-    required this.session,
-    this.exercises = const [],
-  });
+  _FakeSessionRepository({required this.session, this.exercises = const []});
 
   WorkoutSession session;
   final List<WorkoutSessionExercise> exercises;
@@ -400,6 +397,36 @@ void main() {
     testWidgets(
       'elapsed timer runs independently of ambient motion, respects reduced motion/visibility/lifecycle, and disposes cleanly',
       (tester) async {
+        addTearDown(() {
+          switch (tester.binding.lifecycleState) {
+            case AppLifecycleState.paused:
+              tester.binding.handleAppLifecycleStateChanged(
+                AppLifecycleState.hidden,
+              );
+              tester.binding.handleAppLifecycleStateChanged(
+                AppLifecycleState.inactive,
+              );
+              tester.binding.handleAppLifecycleStateChanged(
+                AppLifecycleState.resumed,
+              );
+            case AppLifecycleState.hidden:
+              tester.binding.handleAppLifecycleStateChanged(
+                AppLifecycleState.inactive,
+              );
+              tester.binding.handleAppLifecycleStateChanged(
+                AppLifecycleState.resumed,
+              );
+            case AppLifecycleState.inactive:
+              tester.binding.handleAppLifecycleStateChanged(
+                AppLifecycleState.resumed,
+              );
+            case AppLifecycleState.detached:
+            case AppLifecycleState.resumed:
+            case null:
+              break;
+          }
+        });
+
         final session = _buildSession(
           startedAt: DateTime.now().toUtc().subtract(
             const Duration(seconds: 65),
@@ -498,9 +525,17 @@ void main() {
         expect(controller.isAnimating, isTrue);
 
         // App lifecycle pause/resume.
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
         await tester.pump();
         expect(controller.isAnimating, isFalse);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
         );

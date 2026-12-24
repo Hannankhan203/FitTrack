@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/home/presentation/home_page.dart';
 import 'package:fittrack/features/steps/domain/daily_step_record.dart';
@@ -57,20 +58,27 @@ class _ThrowingStepsRepository extends FakeDailyStepsRepository {
   }
 }
 
+Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
+  config: const FitTrackMotionConfig(reducedMotion: true),
+  child: app,
+);
+
 Widget _themedApp(
   Widget child, {
   ThemeMode mode = ThemeMode.light,
   double textScale = 1.0,
-}) => MaterialApp(
-  theme: AppTheme.light,
-  darkTheme: AppTheme.dark,
-  themeMode: mode,
-  builder: (context, inner) => MediaQuery(
-    data: MediaQuery.of(context)
-        .copyWith(textScaler: TextScaler.linear(textScale)),
-    child: inner!,
+}) => _reducedMotionApp(
+  MaterialApp(
+    theme: AppTheme.light,
+    darkTheme: AppTheme.dark,
+    themeMode: mode,
+    builder: (context, inner) => MediaQuery(
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(textScale)),
+      child: inner!,
+    ),
+    home: child,
   ),
-  home: child,
 );
 
 DateTime _today() {
@@ -109,10 +117,12 @@ Future<void> _pumpSteps(
   FakeDailyStepsRepository repository,
 ) async {
   await tester.pumpWidget(
-    MaterialApp(
-      home: DailyStepsRepositoryScope(
-        repository: repository,
-        child: const DailyStepsPage(),
+    _reducedMotionApp(
+      MaterialApp(
+        home: DailyStepsRepositoryScope(
+          repository: repository,
+          child: const DailyStepsPage(),
+        ),
       ),
     ),
   );
@@ -214,10 +224,12 @@ void main() {
       tester,
     ) async {
       await tester.pumpWidget(
-        const MaterialApp(
-          home: DailyStepsRepositoryScope(
-            repository: null,
-            child: DailyStepsPage(),
+        _reducedMotionApp(
+          const MaterialApp(
+            home: DailyStepsRepositoryScope(
+              repository: null,
+              child: DailyStepsPage(),
+            ),
           ),
         ),
       );
@@ -244,11 +256,13 @@ void main() {
       (tester) async {
         final repository = FakeDailyStepsRepository();
         await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: DailyStepsRepositoryScope(
-                repository: repository,
-                child: const HomePage(),
+          _reducedMotionApp(
+            MaterialApp(
+              home: Scaffold(
+                body: DailyStepsRepositoryScope(
+                  repository: repository,
+                  child: const HomePage(),
+                ),
               ),
             ),
           ),
@@ -266,7 +280,9 @@ void main() {
     testWidgets(
       'Home entry safely reaches an unavailable screen without repository scope',
       (tester) async {
-        await tester.pumpWidget(const MaterialApp(home: HomePage()));
+        await tester.pumpWidget(
+          _reducedMotionApp(const MaterialApp(home: HomePage())),
+        );
         await tester.ensureVisible(
           find.byKey(const Key('home_open_daily_steps')),
         );
@@ -529,10 +545,12 @@ void main() {
       (tester) async {
         final repository = FakeDailyStepsRepository();
         await tester.pumpWidget(
-          MaterialApp(
-            home: DailyStepsRecordFormPage(
-              repository: repository,
-              initialDate: _pastDay(3),
+          _reducedMotionApp(
+            MaterialApp(
+              home: DailyStepsRecordFormPage(
+                repository: repository,
+                initialDate: _pastDay(3),
+              ),
             ),
           ),
         );
@@ -577,10 +595,12 @@ void main() {
       final repository = FakeDailyStepsRepository()
         ..saveRecordFailure = DailyStepsFailureKind.unavailable;
       await tester.pumpWidget(
-        MaterialApp(
-          home: DailyStepsRecordFormPage(
-            repository: repository,
-            initialDate: _today(),
+        _reducedMotionApp(
+          MaterialApp(
+            home: DailyStepsRecordFormPage(
+              repository: repository,
+              initialDate: _today(),
+            ),
           ),
         ),
       );
@@ -609,10 +629,12 @@ void main() {
       final gate = Completer<void>();
       repository.recordSaveGate = gate;
       await tester.pumpWidget(
-        MaterialApp(
-          home: DailyStepsRecordFormPage(
-            repository: repository,
-            initialDate: _today(),
+        _reducedMotionApp(
+          MaterialApp(
+            home: DailyStepsRecordFormPage(
+              repository: repository,
+              initialDate: _today(),
+            ),
           ),
         ),
       );
@@ -633,10 +655,12 @@ void main() {
       (tester) async {
         final repository = FakeDailyStepsRepository();
         await tester.pumpWidget(
-          MaterialApp(
-            home: DailyStepsRecordFormPage(
-              repository: repository,
-              initialDate: _today(),
+          _reducedMotionApp(
+            MaterialApp(
+              home: DailyStepsRecordFormPage(
+                repository: repository,
+                initialDate: _today(),
+              ),
             ),
           ),
         );
@@ -673,7 +697,9 @@ void main() {
     ) async {
       final repository = FakeDailyStepsRepository();
       await tester.pumpWidget(
-        MaterialApp(home: StepGoalFormPage(repository: repository)),
+        _reducedMotionApp(
+          MaterialApp(home: StepGoalFormPage(repository: repository)),
+        ),
       );
       await tester.pumpAndSettle();
       expect(
@@ -689,7 +715,9 @@ void main() {
       expect(repository.goal?.dailyTarget, 9000);
 
       await tester.pumpWidget(
-        MaterialApp(home: StepGoalFormPage(repository: repository)),
+        _reducedMotionApp(
+          MaterialApp(home: StepGoalFormPage(repository: repository)),
+        ),
       );
       await tester.pumpAndSettle();
       expect(
@@ -713,7 +741,9 @@ void main() {
       (tester) async {
         final repository = FakeDailyStepsRepository();
         await tester.pumpWidget(
-          MaterialApp(home: StepGoalFormPage(repository: repository)),
+          _reducedMotionApp(
+            MaterialApp(home: StepGoalFormPage(repository: repository)),
+          ),
         );
         await tester.pumpAndSettle();
         expect(find.textContaining('Enter 1–100,000 steps.'), findsOneWidget);
@@ -1072,20 +1102,19 @@ void main() {
       },
     );
 
-    testWidgets(
-      'DailyStepsPage recovers from a throwing getForDate call',
-      (tester) async {
-        final repository = _ThrowingStepsRepository()..throwOnGetForDate = true;
-        await _pumpSteps(tester, repository);
-        expect(find.byKey(const Key('daily_steps_error')), findsOneWidget);
-        expect(find.byKey(const Key('retry_daily_steps')), findsOneWidget);
+    testWidgets('DailyStepsPage recovers from a throwing getForDate call', (
+      tester,
+    ) async {
+      final repository = _ThrowingStepsRepository()..throwOnGetForDate = true;
+      await _pumpSteps(tester, repository);
+      expect(find.byKey(const Key('daily_steps_error')), findsOneWidget);
+      expect(find.byKey(const Key('retry_daily_steps')), findsOneWidget);
 
-        repository.throwOnGetForDate = false;
-        await tester.tap(find.byKey(const Key('retry_daily_steps')));
-        await tester.pumpAndSettle();
-        expect(find.text('Not recorded'), findsOneWidget);
-      },
-    );
+      repository.throwOnGetForDate = false;
+      await tester.tap(find.byKey(const Key('retry_daily_steps')));
+      await tester.pumpAndSettle();
+      expect(find.text('Not recorded'), findsOneWidget);
+    });
 
     testWidgets(
       'StepGoalFormPage recovers from a throwing saveGoal call and preserves input',

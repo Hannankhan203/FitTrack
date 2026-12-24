@@ -261,7 +261,8 @@ class _AuthGateState extends State<_AuthGate> {
       AuthSessionStatus.unauthenticated ||
       AuthSessionStatus.unavailable =>
         previousStatus != AuthSessionStatus.initializing,
-      AuthSessionStatus.initializing || AuthSessionStatus.authenticated => false,
+      AuthSessionStatus.initializing ||
+      AuthSessionStatus.authenticated => false,
     };
     if (shouldPop && !_popScheduled) {
       _popScheduled = true;
