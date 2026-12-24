@@ -3,6 +3,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/supabase_config.dart';
 import '../errors/supabase_setup_error.dart';
+import '../../features/auth/domain/auth_callback.dart';
+import 'auth_callback_url_cleaner.dart';
 import 'secure_auth_storage.dart';
 
 typedef SupabaseClientFactory = Future<SupabaseClient> Function(
@@ -14,9 +16,17 @@ sealed class SupabaseInitializationResult {
 }
 
 class SupabaseInitializationSuccess extends SupabaseInitializationResult {
-  const SupabaseInitializationSuccess(this.client);
+  const SupabaseInitializationSuccess(
+    this.client, {
+    this.initialCallbackNotice,
+    this.initialCallbackFlow,
+    this.initialCallbackUri,
+  });
 
   final SupabaseClient client;
+  final AuthCallbackNotice? initialCallbackNotice;
+  final AuthCallbackFlow? initialCallbackFlow;
+  final Uri? initialCallbackUri;
 }
 
 class SupabaseInitializationUnavailable extends SupabaseInitializationResult {
@@ -29,17 +39,79 @@ class SupabaseInitializationUnavailable extends SupabaseInitializationResult {
 class SupabaseInitializer {
   const SupabaseInitializer();
 
+  /// Builds the SDK callback predicate enforcing Prompt 03 matching, Prompt 04
+  /// port-mismatch rejection, PKCE-only `token_hash` blocking, and bounded
+  /// duplicate suppression.
+  static bool Function(Uri uri) buildDetectSessionInUriPredicate(
+    SupabaseConfig config, {
+    AuthCallbackDeduplicator? deduplicator,
+    void Function(AuthCallbackInspection inspection)? onInspection,
+  }) {
+    final seen = deduplicator ?? AuthCallbackDeduplicator();
+    return (Uri incoming) {
+      final inspection = AuthCallbackClassifier.inspectIncomingCallback(
+        incoming,
+        config,
+      );
+      if (!inspection.recognized) return false;
+      onInspection?.call(inspection);
+      if (!inspection.shouldAllowSdkExchange) return false;
+      final fingerprint = inspection.fingerprint;
+      if (fingerprint != null && !seen.markProcessed(fingerprint)) {
+        return false;
+      }
+      return true;
+    };
+  }
+
   Future<SupabaseInitializationResult> initialize(
     SupabaseConfig config, {
     SupabaseClientFactory? clientFactory,
+    Uri? Function()? readInitialUri,
+    AuthCallbackDeduplicator? deduplicator,
   }) async {
     if (!config.isValid) {
       return SupabaseInitializationUnavailable(_configurationError(config));
     }
 
+    final initialUri =
+        (readInitialUri ?? AuthCallbackUrlCleaner.defaultReadCurrentUri)();
+    final initialInspection = initialUri == null
+        ? const AuthCallbackInspection.ignored()
+        : AuthCallbackClassifier.inspectIncomingCallback(initialUri, config);
+
+    final callbackDeduplicator = deduplicator ?? AuthCallbackDeduplicator();
+    AuthCallbackNotice? observedNotice = initialInspection.notice;
+    AuthCallbackFlow? observedFlow = initialInspection.recognized
+        ? initialInspection.flow
+        : null;
+    Uri? callbackCleanupUri =
+        initialInspection.recognized && initialInspection.shouldCleanUrl
+        ? initialUri
+        : null;
+
     try {
-      final client = await (clientFactory ?? _initializeWithSupabase)(config);
-      return SupabaseInitializationSuccess(client);
+      final client = await (clientFactory != null
+          ? clientFactory(config)
+          : _initializeWithSupabase(
+              config,
+              deduplicator: callbackDeduplicator,
+              onInspection: (inspection) {
+                if (inspection.notice != null) {
+                  observedNotice ??= inspection.notice;
+                }
+                if (observedFlow == null ||
+                    observedFlow == AuthCallbackFlow.unknown) {
+                  observedFlow = inspection.flow;
+                }
+              },
+            ));
+      return SupabaseInitializationSuccess(
+        client,
+        initialCallbackNotice: observedNotice,
+        initialCallbackFlow: observedFlow,
+        initialCallbackUri: callbackCleanupUri,
+      );
     } on SecureAuthStorageInitializationException catch (error) {
       return SupabaseInitializationUnavailable(
         SupabaseSetupError(
@@ -53,6 +125,20 @@ class SupabaseInitializer {
         ),
       );
     } on Object catch (error) {
+      final callbackKind = AuthCallbackClassifier.classifyCallbackError(
+        error,
+        flow: observedFlow ?? AuthCallbackFlow.unknown,
+      );
+      if (callbackKind != null) {
+        final notice = AuthCallbackNotice.fromKind(callbackKind);
+        return SupabaseInitializationUnavailable(
+          SupabaseSetupError(
+            SupabaseSetupErrorKind.initializationFailed,
+            notice.message,
+            diagnosticCode: error.runtimeType.toString(),
+          ),
+        );
+      }
       return SupabaseInitializationUnavailable(
         // The SDK exception is intentionally sanitized at the boundary.
         // The exception type is useful in debug logs but never its message.
@@ -108,7 +194,11 @@ class SupabaseInitializer {
     return SupabaseSetupError(kind, issues.join(' '));
   }
 
-  Future<SupabaseClient> _initializeWithSupabase(SupabaseConfig config) async {
+  Future<SupabaseClient> _initializeWithSupabase(
+    SupabaseConfig config, {
+    required AuthCallbackDeduplicator deduplicator,
+    required void Function(AuthCallbackInspection inspection) onInspection,
+  }) async {
     final sessionKey =
         'sb-${Uri.parse(config.url).host.split('.').first}-auth-token';
     final secureAuthStorage = SecureSupabaseAuthStorage(sessionKey: sessionKey);
@@ -133,8 +223,11 @@ class SupabaseInitializer {
       authOptions: FlutterAuthClientOptions(
         localStorage: secureAuthStorage,
         pkceAsyncStorage: secureAuthStorage,
-        detectSessionInUriPredicate: (uri) =>
-            config.recognizesAuthCallback(uri),
+        detectSessionInUriPredicate: buildDetectSessionInUriPredicate(
+          config,
+          deduplicator: deduplicator,
+          onInspection: onInspection,
+        ),
       ),
     );
     return Supabase.instance.client;

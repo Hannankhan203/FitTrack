@@ -99,7 +99,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                   key: Key('recovery_success_notice'),
                   tone: AuthStatusTone.success,
                   icon: Icons.mark_email_read_outlined,
-                  message: 'If the address is eligible, password reset instructions will be sent. Check your inbox and follow the secure link.',
+                  message: 'If the address is eligible, password reset instructions will be sent. Open the secure link in this same browser or device where you requested the reset.',
                   liveRegion: true,
                 ),
                 const SizedBox(height: AppSpacing.lg),

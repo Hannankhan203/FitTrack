@@ -11,17 +11,21 @@ enum AuthStatusTone { info, success, error }
 class AuthStatusCard extends StatelessWidget {
   const AuthStatusCard({
     required this.message,
+    this.title,
     this.tone = AuthStatusTone.info,
     this.icon,
     this.messageKey,
+    this.trailing,
     this.liveRegion = false,
     super.key,
   });
 
   final String message;
+  final String? title;
   final AuthStatusTone tone;
   final IconData? icon;
   final Key? messageKey;
+  final Widget? trailing;
   final bool liveRegion;
 
   @override
@@ -72,14 +76,37 @@ class AuthStatusCard extends StatelessWidget {
             ),
             const SizedBox(width: AppSpacing.md),
             Expanded(
-              child: Text(
-                message,
-                key: messageKey,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: foregroundColor,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (title != null && title!.trim().isNotEmpty) ...[
+                    Text(
+                      title!,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: foregroundColor,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                  ],
+                  Text(
+                    message,
+                    key: messageKey,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: foregroundColor,
+                    ),
+                  ),
+                ],
               ),
             ),
+            if (trailing != null) ...[
+              const SizedBox(width: AppSpacing.xs),
+              IconTheme.merge(
+                data: IconThemeData(color: foregroundColor),
+                child: trailing!,
+              ),
+            ],
           ],
         ),
       ),

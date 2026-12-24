@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/app/fit_track_app.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/features/auth/domain/auth_callback.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/auth/presentation/forgot_password_page.dart';
@@ -389,6 +390,51 @@ void main() {
       await _pumpSettleSafe(tester);
       expect(tester.takeException(), isNull);
       expect(find.byKey(const Key('login_error_notice')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'recovery unavailable displays tailored cross-device notice and opens forgot password',
+    (tester) async {
+      final repo = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.recoveryUnavailable,
+      );
+      final controller = AuthSessionController(
+        repo,
+        initialCallbackNotice: AuthCallbackNotice.fromKind(
+          AuthCallbackKind.recoveryCrossDevice,
+        ),
+      );
+      final profiles = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      addTearDown(() {
+        controller.dispose();
+        repo.changes.close();
+      });
+
+      await tester.pumpWidget(
+        FitTrackApp(
+          authRepository: repo,
+          profileRepositories: profiles.bundle,
+          sessionController: controller,
+          appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
+        ),
+      );
+      await _pumpSettleSafe(tester);
+
+      expect(find.byType(PasswordRecoveryUnavailablePage), findsOneWidget);
+      expect(find.text('Open this link on the same device'), findsOneWidget);
+      expect(
+        find.textContaining('same browser or device where you requested'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('recovery_unavailable_request_new')));
+      await tester.pumpAndSettle();
+      expect(find.byType(ForgotPasswordPage), findsOneWidget);
+      expect(controller.callbackNotice, isNull);
     },
   );
 }

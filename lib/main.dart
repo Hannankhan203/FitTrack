@@ -7,6 +7,7 @@ import 'core/config/supabase_config.dart';
 import 'core/config/supabase_environment_loader.dart';
 import 'core/errors/app_error_handler.dart';
 import 'core/errors/supabase_setup_error.dart';
+import 'core/services/auth_callback_url_cleaner.dart';
 import 'core/services/supabase_initializer.dart';
 
 /// Starts FitTrack after installing the application's top-level error hooks.
@@ -66,6 +67,21 @@ Future<void> startFitTrack({
     _reportUnavailable(error);
   }
 
+  final callbackUrlCleaner = AuthCallbackUrlCleaner();
+  final (
+    initialCallbackNotice,
+    initialCallbackFlow,
+    initialCallbackUri,
+  ) = switch (startup) {
+    SupabaseInitializationSuccess(
+      :final initialCallbackNotice,
+      :final initialCallbackFlow,
+      :final initialCallbackUri,
+    ) =>
+      (initialCallbackNotice, initialCallbackFlow, initialCallbackUri),
+    SupabaseInitializationUnavailable() => (null, null, null),
+  };
+
   runApp(
     FitTrackApp(
       authRepository: authRepository,
@@ -86,6 +102,10 @@ Future<void> startFitTrack({
       recoveryRedirectUri: config.resolvedRecoveryRedirectUri,
       signupRedirectUri: config.resolvedSignupRedirectUri,
       authUnavailableMessage: authUnavailableMessage,
+      initialCallbackNotice: initialCallbackNotice,
+      initialCallbackFlow: initialCallbackFlow,
+      initialCallbackUri: initialCallbackUri,
+      onCleanCallbackUri: callbackUrlCleaner.cleanIfNeeded,
     ),
   );
 }

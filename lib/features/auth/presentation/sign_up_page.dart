@@ -577,7 +577,7 @@ class _RegistrationSuccess extends StatelessWidget {
               ? Icons.mark_email_read_outlined
               : Icons.check_circle_outline_rounded,
           message: needsConfirmation
-              ? 'If an account can be created, a verification email will be sent to the address you provided. Follow its instructions before signing in.'
+              ? 'If an account can be created, a verification email will be sent to the address you provided. Open the link in this same browser or device if possible before signing in.'
               : 'Your account was created and you are signed in. Continue to get started with FitTrack.',
           liveRegion: true,
         ),

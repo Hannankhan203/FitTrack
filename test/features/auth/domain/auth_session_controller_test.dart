@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:fittrack/features/auth/domain/auth_callback.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/auth/domain/auth_repository.dart';
@@ -459,6 +461,144 @@ void main() {
     final result = await updating;
     expect(result, isA<AuthOperationFailed>());
     expect(controller.status, AuthSessionStatus.passwordRecovery);
+
+    controller.dispose();
+    await events.close();
+  });
+
+  test('recoverable callback stream error does not set unavailable or destroy session', () async {
+    final events = StreamController<AuthSession>.broadcast();
+    final cleaned = <Uri>[];
+    final callbackUri = Uri.parse(
+      'https://fittrack-test.example/auth/callback?code=stale',
+    );
+    final controller = AuthSessionController(
+      _Repo(
+        events.stream,
+        const AuthSession(AuthSessionStatus.authenticated, userId: 'user-a'),
+      ),
+      initialCallbackFlow: AuthCallbackFlow.signup,
+      initialCallbackUri: callbackUri,
+      onCleanCallbackUri: (uri) {
+        cleaned.add(uri);
+        return true;
+      },
+    );
+    await controller.start();
+    expect(cleaned, [callbackUri]);
+
+    events.addError(
+      const AuthApiException(
+        'PKCE code verifier missing',
+        code: 'flow_state_not_found',
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    expect(controller.status, AuthSessionStatus.authenticated);
+    expect(controller.userId, 'user-a');
+    expect(controller.callbackNotice?.kind, AuthCallbackKind.callbackCrossDevice);
+    controller.dispose();
+    await events.close();
+  });
+
+  test('unauthenticated callback errors keep login usable and never authenticate', () async {
+    final events = StreamController<AuthSession>.broadcast();
+    final controller = AuthSessionController(
+      _Repo(
+        events.stream,
+        const AuthSession(AuthSessionStatus.unauthenticated),
+      ),
+      initialCallbackFlow: AuthCallbackFlow.signup,
+    );
+    await controller.start();
+
+    events.addError(
+      const AuthApiException('Token expired', code: 'otp_expired'),
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    expect(controller.status, AuthSessionStatus.unauthenticated);
+    expect(controller.userId, isNull);
+    expect(
+      controller.callbackNotice?.kind,
+      AuthCallbackKind.emailVerificationExpired,
+    );
+    controller.clearCallbackNotice();
+    expect(controller.callbackNotice, isNull);
+    controller.dispose();
+    await events.close();
+  });
+
+  test('same-device signup confirmation requires authoritative authenticated state', () async {
+    final events = StreamController<AuthSession>.broadcast();
+    final callOrder = <String>[];
+    final restore = Completer<AuthSession>();
+    final callbackUri = Uri.parse(
+      'https://fittrack-test.example/auth/callback?type=signup&code=ok',
+    );
+    final controller = AuthSessionController(
+      _Repo(
+        events.stream,
+        const AuthSession(AuthSessionStatus.unauthenticated),
+        restoration: restore.future.then((session) {
+          callOrder.add('restore_done');
+          return session;
+        }),
+      ),
+      initialCallbackFlow: AuthCallbackFlow.signup,
+      initialCallbackUri: callbackUri,
+      onCleanCallbackUri: (_) {
+        callOrder.add('clean_url');
+        return true;
+      },
+    );
+
+    final starting = controller.start();
+    expect(controller.callbackNotice, isNull);
+    expect(callOrder, isEmpty);
+
+    restore.complete(const AuthSession(AuthSessionStatus.unauthenticated));
+    await starting;
+    expect(controller.callbackNotice, isNull);
+    expect(callOrder, ['restore_done', 'clean_url']);
+
+    events.add(
+      const AuthSession(AuthSessionStatus.authenticated, userId: 'verified-1'),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(
+      controller.callbackNotice?.kind,
+      AuthCallbackKind.emailVerificationSucceeded,
+    );
+    expect(callOrder, ['restore_done', 'clean_url']);
+
+    controller.dispose();
+    await events.close();
+  });
+
+  test('recovery callback failure enters recoveryUnavailable and returnToLogin clears notice', () async {
+    final events = StreamController<AuthSession>.broadcast();
+    final controller = AuthSessionController(
+      _Repo(
+        events.stream,
+        const AuthSession(AuthSessionStatus.unauthenticated),
+      ),
+      initialCallbackNotice: AuthCallbackNotice.fromKind(
+        AuthCallbackKind.recoveryCrossDevice,
+      ),
+    );
+    await controller.start();
+
+    expect(controller.status, AuthSessionStatus.recoveryUnavailable);
+    expect(
+      controller.callbackNotice?.kind,
+      AuthCallbackKind.recoveryCrossDevice,
+    );
+
+    controller.returnToLogin();
+    expect(controller.status, AuthSessionStatus.unauthenticated);
+    expect(controller.callbackNotice, isNull);
 
     controller.dispose();
     await events.close();

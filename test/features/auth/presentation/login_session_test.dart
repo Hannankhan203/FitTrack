@@ -4,10 +4,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:fittrack/app/fit_track_app.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/auth/data/supabase_auth_repository.dart';
+import 'package:fittrack/features/auth/domain/auth_callback.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/auth/presentation/login_page.dart';
 import 'package:fittrack/features/auth/presentation/sign_up_page.dart';
+import 'package:fittrack/shared/widgets/app_action_button.dart';
 
 import '../../../fakes/fake_auth_repository.dart';
 import '../../../fakes/fake_profile_repositories.dart';
@@ -373,6 +375,112 @@ void main() {
       semantics.dispose();
     }
   });
+
+  testWidgets(
+    'recoverable callback notice stays dismissible without disabling login or signup',
+    (tester) async {
+      final repo = FakeAuthRepository();
+      final controller = AuthSessionController(
+        repo,
+        initialCallbackNotice: AuthCallbackNotice.fromKind(
+          AuthCallbackKind.localDevPortMismatch,
+        ),
+      );
+      final profiles = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      addTearDown(() {
+        controller.dispose();
+        repo.changes.close();
+      });
+
+      final semantics = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          FitTrackApp(
+            authRepository: repo,
+            profileRepositories: profiles.bundle,
+            sessionController: controller,
+            appearancePreferenceRepository:
+                FakeAppearancePreferenceRepository(),
+          ),
+        );
+        await _pumpSettleSafe(tester);
+
+        expect(find.byKey(const Key('login_unavailable_notice')), findsNothing);
+        final notice = find.byKey(const Key('login_callback_notice'));
+        expect(notice, findsOneWidget);
+        expect(tester.getSemantics(notice).flagsCollection.isLiveRegion, isTrue);
+        expect(find.text('Local callback address changed'), findsOneWidget);
+        expect(
+          tester
+              .widget<AppActionButton>(find.byKey(const Key('login_submit')))
+              .onPressed,
+          isNotNull,
+        );
+
+        await tester.tap(find.byKey(const Key('login_callback_notice_dismiss')));
+        await _pumpSettleSafe(tester);
+        expect(find.byKey(const Key('login_callback_notice')), findsNothing);
+
+        await tester.enterText(
+          find.byKey(const Key('login_email')),
+          'alex@example.com',
+        );
+        await tester.enterText(find.byKey(const Key('login_password')), 'secret');
+        await tester.tap(find.byKey(const Key('login_submit')));
+        await _pumpSettleSafe(tester);
+        expect(find.byType(NavigationBar), findsOneWidget);
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'authoritative signup verification displays dismissible success banner',
+    (tester) async {
+      final repo = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final controller = AuthSessionController(
+        repo,
+        initialCallbackFlow: AuthCallbackFlow.signup,
+      );
+      final profiles = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      addTearDown(() {
+        controller.dispose();
+        repo.changes.close();
+      });
+
+      await tester.pumpWidget(
+        FitTrackApp(
+          authRepository: repo,
+          profileRepositories: profiles.bundle,
+          sessionController: controller,
+          appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
+        ),
+      );
+      await _pumpSettleSafe(tester);
+
+      expect(
+        find.byKey(const Key('auth_callback_success_notice')),
+        findsOneWidget,
+      );
+      expect(find.text('Email verified'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('auth_callback_success_dismiss')));
+      await _pumpSettleSafe(tester);
+      expect(
+        find.byKey(const Key('auth_callback_success_notice')),
+        findsNothing,
+      );
+      expect(find.byType(NavigationBar), findsOneWidget);
+    },
+  );
 }
 
 Future<void> _pump(WidgetTester tester, FakeAuthRepository repo) async {

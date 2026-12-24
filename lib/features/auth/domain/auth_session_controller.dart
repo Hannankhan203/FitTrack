@@ -2,53 +2,157 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'auth_callback.dart';
 import 'auth_repository.dart';
 import 'auth_session.dart';
 
 /// Owns the application auth identity and one SDK event subscription.
 class AuthSessionController extends ChangeNotifier {
-  AuthSessionController(this._repository);
+  AuthSessionController(
+    this._repository, {
+    AuthCallbackNotice? initialCallbackNotice,
+    AuthCallbackFlow? initialCallbackFlow,
+    Uri? initialCallbackUri,
+    bool Function(Uri uri)? onCleanCallbackUri,
+  }) : _callbackNotice = initialCallbackNotice,
+       _pendingCallbackFlow = initialCallbackFlow ?? AuthCallbackFlow.unknown,
+       _pendingCleanupUri = initialCallbackUri,
+       _onCleanCallbackUri = onCleanCallbackUri;
+
   final AuthRepository? _repository;
+  final bool Function(Uri uri)? _onCleanCallbackUri;
   AuthSession _session = const AuthSession(AuthSessionStatus.initializing);
   AuthSession get session => _session;
   AuthSessionStatus get status => _session.status;
   String? get userId => _session.userId;
   int get generation => _session.generation;
   bool get signOutInProgress => _signOutInProgress;
+  AuthCallbackNotice? get callbackNotice => _callbackNotice;
 
   StreamSubscription<AuthSession>? _subscription;
   Future<void>? _startFuture;
   int _eventRevision = 0;
   bool _signOutInProgress = false;
   bool _disposed = false;
+  AuthCallbackNotice? _callbackNotice;
+  AuthCallbackFlow _pendingCallbackFlow;
+  Uri? _pendingCleanupUri;
 
   Future<void> start() => _startFuture ??= _start();
 
   Future<void> _start() async {
     final repository = _repository;
     if (repository == null) {
+      _cleanPendingCallbackUri();
       _apply(const AuthSession(AuthSessionStatus.unavailable));
       return;
     }
     _subscription = repository.authStateChanges.listen(
       _onSessionEvent,
-      onError: (Object _, StackTrace _) =>
-          _onSessionEvent(const AuthSession(AuthSessionStatus.unavailable)),
+      onError: _onSessionStreamError,
     );
     final revision = _eventRevision;
     try {
       final restored = await repository.restoreSession();
-      if (revision == _eventRevision) _apply(restored);
-    } catch (_) {
       if (revision == _eventRevision) {
-        _apply(const AuthSession(AuthSessionStatus.unavailable));
+        _apply(restored);
       }
+      _applyPreExchangeNoticeIfNeeded();
+    } catch (error) {
+      if (revision == _eventRevision) {
+        if (!reportCallbackError(error, flow: _pendingCallbackFlow)) {
+          _apply(const AuthSession(AuthSessionStatus.unavailable));
+        }
+      }
+    } finally {
+      _cleanPendingCallbackUri();
+    }
+  }
+
+  void _onSessionStreamError(Object error, StackTrace _) {
+    _eventRevision++;
+    final handled = reportCallbackError(error, flow: _pendingCallbackFlow);
+    _cleanPendingCallbackUri();
+    if (!handled) {
+      _apply(const AuthSession(AuthSessionStatus.unavailable));
     }
   }
 
   void _onSessionEvent(AuthSession incoming) {
     _eventRevision++;
     _apply(incoming);
+    _applyPreExchangeNoticeIfNeeded();
+    _cleanPendingCallbackUri();
+  }
+
+  void _applyPreExchangeNoticeIfNeeded() {
+    final notice = _callbackNotice;
+    if (notice == null || !notice.isRecoveryFailure) return;
+    if (_session.status != AuthSessionStatus.authenticated &&
+        _session.status != AuthSessionStatus.passwordRecovery &&
+        _session.status != AuthSessionStatus.recoveryUnavailable) {
+      _apply(const AuthSession(AuthSessionStatus.recoveryUnavailable));
+    }
+  }
+
+  void _cleanPendingCallbackUri() {
+    final uri = _pendingCleanupUri;
+    if (uri == null) return;
+    _pendingCleanupUri = null;
+    _onCleanCallbackUri?.call(uri);
+  }
+
+  /// Classifies [error] and records a recoverable callback notice when it
+  /// matches a known callback/PKCE/OTP error. Returns `false` for unrecognized
+  /// or infrastructure errors so callers can handle fatal failures.
+  bool reportCallbackError(
+    Object error, {
+    AuthCallbackFlow flow = AuthCallbackFlow.unknown,
+  }) {
+    final kind = AuthCallbackClassifier.classifyCallbackError(
+      error,
+      flow: flow,
+    );
+    if (kind == null) return false;
+    reportCallbackNotice(AuthCallbackNotice.fromKind(kind));
+    return true;
+  }
+
+  /// Records a sanitized recoverable callback notice without entering
+  /// [AuthSessionStatus.unavailable] or destroying an existing authenticated
+  /// session.
+  void reportCallbackNotice(AuthCallbackNotice notice) {
+    if (_disposed) return;
+    final previousNotice = _callbackNotice;
+    _callbackNotice = notice;
+    _pendingCallbackFlow = AuthCallbackFlow.unknown;
+
+    final isAuthenticated = _session.status == AuthSessionStatus.authenticated;
+    if (isAuthenticated && !notice.isSuccess) {
+      if (previousNotice != notice) notifyListeners();
+      return;
+    }
+
+    if (notice.isRecoveryFailure &&
+        _session.status != AuthSessionStatus.passwordRecovery) {
+      final changed = _session.status != AuthSessionStatus.recoveryUnavailable;
+      _apply(const AuthSession(AuthSessionStatus.recoveryUnavailable));
+      if (!changed && previousNotice != notice) notifyListeners();
+      return;
+    }
+
+    if (!notice.isSuccess && _session.status == AuthSessionStatus.initializing) {
+      _apply(const AuthSession(AuthSessionStatus.unauthenticated));
+      return;
+    }
+
+    if (previousNotice != notice) notifyListeners();
+  }
+
+  void clearCallbackNotice() {
+    if (_disposed || _callbackNotice == null) return;
+    _callbackNotice = null;
+    notifyListeners();
   }
 
   Future<AuthOperationResult> signIn(String email, String password) async {
@@ -240,6 +344,8 @@ class AuthSessionController extends ChangeNotifier {
 
   void returnToLogin() {
     if (status == AuthSessionStatus.recoveryUnavailable) {
+      _callbackNotice = null;
+      _pendingCallbackFlow = AuthCallbackFlow.unknown;
       _apply(const AuthSession(AuthSessionStatus.unauthenticated));
     }
   }
@@ -295,6 +401,22 @@ class AuthSessionController extends ChangeNotifier {
 
   void _apply(AuthSession next) {
     if (_disposed) return;
+    var noticeChanged = false;
+    if (next.status == AuthSessionStatus.authenticated &&
+        _pendingCallbackFlow == AuthCallbackFlow.signup &&
+        (_callbackNotice == null || _callbackNotice!.isSuccess)) {
+      _callbackNotice = AuthCallbackNotice.fromKind(
+        AuthCallbackKind.emailVerificationSucceeded,
+      );
+      _pendingCallbackFlow = AuthCallbackFlow.unknown;
+      noticeChanged = true;
+    } else if (next.status == AuthSessionStatus.passwordRecovery) {
+      if (_callbackNotice != null && _callbackNotice!.isRecoveryFailure) {
+        _callbackNotice = null;
+        noticeChanged = true;
+      }
+      _pendingCallbackFlow = AuthCallbackFlow.unknown;
+    }
     final identityChanged = _session.userId != next.userId;
     final generation = identityChanged
         ? _session.generation + 1
@@ -302,6 +424,7 @@ class AuthSessionController extends ChangeNotifier {
     final normalized = next.withGeneration(generation);
     if (_session.status == normalized.status &&
         _session.userId == normalized.userId) {
+      if (noticeChanged) notifyListeners();
       return;
     }
     _session = normalized;

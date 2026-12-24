@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../domain/auth_callback.dart';
 import '../domain/auth_session.dart';
 import '../domain/password_policy.dart';
 import 'auth_page_layout.dart';
 import 'auth_repository_scope.dart';
 import 'auth_status_card.dart';
+import 'forgot_password_page.dart';
 
 class PasswordUpdatePage extends StatefulWidget {
   const PasswordUpdatePage({super.key});
@@ -248,30 +250,66 @@ class _PasswordUpdatePageState extends State<PasswordUpdatePage> {
 
 class PasswordRecoveryUnavailablePage extends StatelessWidget {
   const PasswordRecoveryUnavailablePage({super.key});
+
   @override
-  Widget build(BuildContext context) => AuthPageLayout(
-    compactBrandHeader: true,
-    title: 'Reset link unavailable',
-    subtitle: 'This password reset link is invalid or has expired. Request a new link to continue.',
-    content: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const AuthStatusCard(
-          key: Key('recovery_unavailable_notice'),
-          tone: AuthStatusTone.error,
-          icon: Icons.link_off_rounded,
-          message: 'Request a new password reset link from the sign-in screen to choose a new password.',
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        AppActionButton(
-          key: const Key('recovery_unavailable_back_to_sign_in'),
-          label: 'Back to Sign in',
-          variant: AppButtonVariant.primary,
-          expand: true,
-          onPressed: () =>
-              AuthRepositoryScope.maybeControllerOf(context)?.returnToLogin(),
-        ),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final controller = AuthRepositoryScope.maybeControllerOf(context);
+    final notice = controller?.callbackNotice;
+    final recoveryNotice =
+        notice != null && notice.isRecoveryFailure ? notice : null;
+    final icon =
+        recoveryNotice?.kind == AuthCallbackKind.recoveryCrossDevice
+        ? Icons.devices_outlined
+        : Icons.link_off_rounded;
+    final title = recoveryNotice?.title ?? 'Reset link unavailable';
+    final subtitle = recoveryNotice != null
+        ? 'Request a new password reset link on this device to continue.'
+        : 'This password reset link is invalid or has expired. Request a new link to continue.';
+    final message =
+        recoveryNotice?.message ??
+        'Request a new password reset link from the sign-in screen to choose a new password.';
+
+    return AuthPageLayout(
+      compactBrandHeader: true,
+      title: title,
+      subtitle: subtitle,
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AuthStatusCard(
+            key: const Key('recovery_unavailable_notice'),
+            tone: AuthStatusTone.error,
+            icon: icon,
+            message: message,
+            liveRegion: true,
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          AppActionButton(
+            key: const Key('recovery_unavailable_back_to_sign_in'),
+            label: 'Back to Sign in',
+            variant: AppButtonVariant.primary,
+            expand: true,
+            onPressed: () => controller?.returnToLogin(),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          TextButton(
+            key: const Key('recovery_unavailable_request_new'),
+            onPressed: () {
+              final navigator = Navigator.of(context);
+              controller?.returnToLogin();
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (!navigator.mounted) return;
+                navigator.push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const ForgotPasswordPage(),
+                  ),
+                );
+              });
+            },
+            child: const Text('Request a new reset link'),
+          ),
+        ],
+      ),
+    );
+  }
 }

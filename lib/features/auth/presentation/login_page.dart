@@ -4,6 +4,7 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../settings/presentation/appearance_preference_panel.dart';
+import '../domain/auth_callback.dart';
 import '../domain/auth_session.dart';
 import 'auth_page_layout.dart';
 import 'auth_repository_scope.dart';
@@ -88,10 +89,10 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
+    final controller = AuthRepositoryScope.maybeControllerOf(context);
     final authUnavailable =
         AuthRepositoryScope.maybeOf(context) == null ||
-        AuthRepositoryScope.maybeControllerOf(context)?.status ==
-            AuthSessionStatus.unavailable;
+        controller?.status == AuthSessionStatus.unavailable;
 
     return AuthPageLayout(
       title: 'Welcome back',
@@ -104,10 +105,57 @@ class _LoginPageState extends State<LoginPage> {
             AuthStatusCard(
               key: const Key('login_unavailable_notice'),
               tone: AuthStatusTone.info,
-              message: AuthRepositoryScope.maybeUnavailableMessageOf(context) ?? 'Supabase authentication is currently unavailable. Check your Supabase configuration and try again.',
+              message:
+                  AuthRepositoryScope.maybeUnavailableMessageOf(context) ??
+                  'Supabase authentication is currently unavailable. Check your Supabase configuration and try again.',
             ),
             const SizedBox(height: AppSpacing.md),
           ],
+          if (controller != null)
+            AnimatedBuilder(
+              animation: controller,
+              builder: (context, _) {
+                final notice = controller.callbackNotice;
+                if (notice == null || notice.isSuccess) {
+                  return const SizedBox.shrink();
+                }
+                final icon = switch (notice.kind) {
+                  AuthCallbackKind.localDevPortMismatch =>
+                    Icons.swap_horiz_rounded,
+                  AuthCallbackKind.emailVerificationCrossDevice ||
+                  AuthCallbackKind.recoveryCrossDevice ||
+                  AuthCallbackKind.callbackCrossDevice =>
+                    Icons.devices_outlined,
+                  AuthCallbackKind.emailVerificationExpired ||
+                  AuthCallbackKind.emailVerificationInvalid ||
+                  AuthCallbackKind.recoveryExpired ||
+                  AuthCallbackKind.recoveryInvalid => Icons.link_off_rounded,
+                  AuthCallbackKind.emailVerificationSucceeded =>
+                    Icons.mark_email_read_outlined,
+                  AuthCallbackKind.callbackFailed =>
+                    Icons.error_outline_rounded,
+                };
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                  child: AuthStatusCard(
+                    key: const Key('login_callback_notice'),
+                    tone: notice.isCrossDeviceOrPortMismatch
+                        ? AuthStatusTone.info
+                        : AuthStatusTone.error,
+                    icon: icon,
+                    title: notice.title,
+                    message: notice.message,
+                    liveRegion: true,
+                    trailing: IconButton(
+                      key: const Key('login_callback_notice_dismiss'),
+                      tooltip: 'Dismiss notice',
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: controller.clearCallbackNotice,
+                    ),
+                  ),
+                );
+              },
+            ),
           LayoutBuilder(
             builder: (context, constraints) => AppCard(
               key: const Key('login_form_card'),

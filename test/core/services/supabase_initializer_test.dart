@@ -5,6 +5,7 @@ import 'package:fittrack/core/config/supabase_config.dart';
 import 'package:fittrack/core/errors/supabase_setup_error.dart';
 import 'package:fittrack/core/services/secure_auth_storage.dart';
 import 'package:fittrack/core/services/supabase_initializer.dart';
+import 'package:fittrack/features/auth/domain/auth_callback.dart';
 
 void main() {
   const initializer = SupabaseInitializer();
@@ -149,5 +150,74 @@ void main() {
     );
     expect(error.diagnosticCode, 'StateError');
     expect(error.message, isNot(contains('credential')));
+  });
+
+  test('predicate blocks mismatched local port, token_hash, and duplicates', () {
+    const config = SupabaseConfig(
+      url: 'https://fittrack-example.supabase.co',
+      publishableKey: 'sb_publishable_aaaaaaaaaaaaaaaaaaaaaa_bbbbbbbb',
+      siteUrl: 'http://localhost:5100',
+      localWebCallbackUrl: 'http://localhost:5100/auth/callback',
+      isWeb: true,
+      isReleaseMode: false,
+    );
+    final seen = <AuthCallbackInspection>[];
+    final predicate = SupabaseInitializer.buildDetectSessionInUriPredicate(
+      config,
+      onInspection: seen.add,
+    );
+
+    final mismatched = Uri.parse(
+      'http://localhost:5200/auth/callback?code=mismatch',
+    );
+    final tokenHash = Uri.parse(
+      'http://localhost:5100/auth/callback?token_hash=secret&type=recovery',
+    );
+    final validFirst = Uri.parse(
+      'http://localhost:5100/auth/callback?type=signup&code=valid-1',
+    );
+    final validSecond = Uri.parse(
+      'http://localhost:5100/auth/callback?type=signup&code=valid-2',
+    );
+
+    expect(predicate(mismatched), isFalse);
+    expect(predicate(tokenHash), isFalse);
+    expect(predicate(validFirst), isTrue);
+    expect(predicate(validFirst), isFalse);
+    expect(predicate(validSecond), isTrue);
+    expect(
+      seen.first.notice?.kind,
+      AuthCallbackKind.localDevPortMismatch,
+    );
+  });
+
+  test('initialize surfaces port mismatch notice and cleanup URI without exchange', () async {
+    const config = SupabaseConfig(
+      url: 'https://fittrack-example.supabase.co',
+      publishableKey: 'sb_publishable_aaaaaaaaaaaaaaaaaaaaaa_bbbbbbbb',
+      siteUrl: 'http://localhost:5100',
+      localWebCallbackUrl: 'http://localhost:5100/auth/callback',
+      isWeb: true,
+      isReleaseMode: false,
+    );
+    final client = SupabaseClient(config.url, config.publishableKey);
+    addTearDown(client.dispose);
+    final incoming = Uri.parse(
+      'http://localhost:5200/auth/callback?code=must-clean',
+    );
+
+    final result = await initializer.initialize(
+      config,
+      clientFactory: (_) async => client,
+      readInitialUri: () => incoming,
+    );
+
+    expect(result, isA<SupabaseInitializationSuccess>());
+    final success = result as SupabaseInitializationSuccess;
+    expect(
+      success.initialCallbackNotice?.kind,
+      AuthCallbackKind.localDevPortMismatch,
+    );
+    expect(success.initialCallbackUri, incoming);
   });
 }

@@ -20,10 +20,13 @@ import '../features/progress_photos/presentation/progress_photo_repository_scope
 import '../features/home/domain/home_dashboard_repository.dart';
 import '../features/home/presentation/home_dashboard_repository_scope.dart';
 import '../core/theme/app_theme.dart';
+import '../core/constants/app_spacing.dart';
+import '../features/auth/domain/auth_callback.dart';
 import '../features/auth/domain/auth_repository.dart';
 import '../features/auth/domain/auth_session.dart';
 import '../features/auth/domain/auth_session_controller.dart';
 import '../features/auth/presentation/auth_repository_scope.dart';
+import '../features/auth/presentation/auth_status_card.dart';
 import '../features/auth/presentation/login_page.dart';
 import '../features/auth/presentation/password_update_page.dart';
 import '../features/profile/presentation/profile_repository_scope.dart';
@@ -66,6 +69,10 @@ class FitTrackApp extends StatefulWidget {
     this.recoveryRedirectUri,
     this.signupRedirectUri,
     this.authUnavailableMessage,
+    this.initialCallbackNotice,
+    this.initialCallbackFlow,
+    this.initialCallbackUri,
+    this.onCleanCallbackUri,
     this.appearancePreferenceRepository,
     this.notificationPreferencesRepository,
     this.personalDataRepository,
@@ -89,6 +96,10 @@ class FitTrackApp extends StatefulWidget {
   final String? recoveryRedirectUri;
   final String? signupRedirectUri;
   final String? authUnavailableMessage;
+  final AuthCallbackNotice? initialCallbackNotice;
+  final AuthCallbackFlow? initialCallbackFlow;
+  final Uri? initialCallbackUri;
+  final bool Function(Uri uri)? onCleanCallbackUri;
   final AppearancePreferenceRepository? appearancePreferenceRepository;
   final NotificationPreferencesRepository? notificationPreferencesRepository;
   final PersonalDataRepository? personalDataRepository;
@@ -98,7 +109,14 @@ class FitTrackApp extends StatefulWidget {
 
 class _FitTrackAppState extends State<FitTrackApp> {
   late final AuthSessionController _controller =
-      widget.sessionController ?? AuthSessionController(widget.authRepository);
+      widget.sessionController ??
+      AuthSessionController(
+        widget.authRepository,
+        initialCallbackNotice: widget.initialCallbackNotice,
+        initialCallbackFlow: widget.initialCallbackFlow,
+        initialCallbackUri: widget.initialCallbackUri,
+        onCleanCallbackUri: widget.onCleanCallbackUri,
+      );
   late final ExerciseRepository _exerciseRepository =
       widget.exerciseRepository ?? const LocalExerciseRepository();
   late final AppearanceController _appearanceController = AppearanceController(
@@ -285,9 +303,13 @@ class _AuthGateState extends State<_AuthGate> {
           AuthSessionStatus.initializing => const Scaffold(
             body: Center(child: CircularProgressIndicator()),
           ),
-          AuthSessionStatus.authenticated => ProfileCompletionGate(
-            repositories: ProfileRepositoryScope.maybeOf(context),
-            sessionController: controller,
+          AuthSessionStatus.authenticated => _AuthenticatedWithCallbackBanner(
+            notice: controller.callbackNotice,
+            onDismissNotice: controller.clearCallbackNotice,
+            child: ProfileCompletionGate(
+              repositories: ProfileRepositoryScope.maybeOf(context),
+              sessionController: controller,
+            ),
           ),
           AuthSessionStatus.passwordRecovery => const PasswordUpdatePage(),
           AuthSessionStatus.recoveryUnavailable =>
@@ -315,6 +337,59 @@ class _AuthGateState extends State<_AuthGate> {
           ],
         );
       },
+    );
+  }
+}
+
+class _AuthenticatedWithCallbackBanner extends StatelessWidget {
+  const _AuthenticatedWithCallbackBanner({
+    required this.notice,
+    required this.onDismissNotice,
+    required this.child,
+  });
+
+  final AuthCallbackNotice? notice;
+  final VoidCallback onDismissNotice;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final activeNotice = notice;
+    if (activeNotice == null || !activeNotice.isSuccess) {
+      return child;
+    }
+    return Column(
+      children: [
+        Material(
+          color: Theme.of(context).colorScheme.surface,
+          child: SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                AppSpacing.sm,
+                AppSpacing.md,
+                AppSpacing.xs,
+              ),
+              child: AuthStatusCard(
+                key: const Key('auth_callback_success_notice'),
+                tone: AuthStatusTone.success,
+                icon: Icons.mark_email_read_outlined,
+                title: activeNotice.title,
+                message: activeNotice.message,
+                liveRegion: true,
+                trailing: IconButton(
+                  key: const Key('auth_callback_success_dismiss'),
+                  tooltip: 'Dismiss notice',
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: onDismissNotice,
+                ),
+              ),
+            ),
+          ),
+        ),
+        Expanded(child: child),
+      ],
     );
   }
 }
