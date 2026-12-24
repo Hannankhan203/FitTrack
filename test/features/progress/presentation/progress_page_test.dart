@@ -997,28 +997,23 @@ void main() {
       expect(find.text('Recorded cardio sessions · sessions'), findsOneWidget);
       expect(find.text('Recorded duration · minutes'), findsOneWidget);
       expect(cardio.listQueries.single.limit, 100);
+      expect(
+        find.byKey(const Key('cardio_history_reference_note')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('open_cardio_history_from_progress')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(
+          const Key(
+            'progress_recent_cardio_123e4567-e89b-42d3-a456-426614174101',
+          ),
+        ),
+        findsNothing,
+      );
       expect(tester.takeException(), isNull);
-      await tester.ensureVisible(
-        find.byKey(
-          const Key(
-            'progress_recent_cardio_123e4567-e89b-42d3-a456-426614174101',
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(
-          const Key(
-            'progress_recent_cardio_123e4567-e89b-42d3-a456-426614174101',
-          ),
-        ),
-      );
-      await _pumpSettleSafe(tester);
-      expect(find.byType(CardioActivityDetailsPage), findsOneWidget);
-      expect(find.text('Activity details'), findsOneWidget);
-      await tester.pageBack();
-      await _pumpSettleSafe(tester);
-      expect(find.byKey(const Key('cardio_progress_heading')), findsOneWidget);
     },
   );
 
@@ -1937,108 +1932,18 @@ void main() {
       );
       expect(tester.getSize(historyButton).height, greaterThanOrEqualTo(48));
 
-      final runRow = find.byKey(
-        const Key(
-          'progress_recent_cardio_123e4567-e89b-42d3-a456-426614174401',
-        ),
-      );
-      final swimRow = find.byKey(
-        const Key(
-          'progress_recent_cardio_123e4567-e89b-42d3-a456-426614174402',
-        ),
-      );
-      final bikeRow = find.byKey(
-        const Key(
-          'progress_recent_cardio_123e4567-e89b-42d3-a456-426614174403',
-        ),
-      );
-      final hikeRow = find.byKey(
-        const Key(
-          'progress_recent_cardio_123e4567-e89b-42d3-a456-426614174404',
-        ),
-      );
-
-      // Distinct activity-specific icons and trailing chevrons.
       expect(
-        find.descendant(
-          of: runRow,
-          matching: find.byIcon(Icons.directions_run_rounded),
-        ),
+        find.byKey(const Key('cardio_history_reference_note')),
         findsOneWidget,
       );
       expect(
-        find.descendant(of: swimRow, matching: find.byIcon(Icons.pool_rounded)),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: bikeRow,
-          matching: find.byIcon(Icons.pedal_bike_rounded),
+        find.byKey(
+          const Key(
+            'progress_recent_cardio_123e4567-e89b-42d3-a456-426614174401',
+          ),
         ),
-        findsOneWidget,
+        findsNothing,
       );
-      expect(
-        find.descendant(
-          of: hikeRow,
-          matching: find.byIcon(Icons.hiking_rounded),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: runRow, matching: find.byIcon(Icons.chevron_right)),
-        findsOneWidget,
-      );
-
-      // Localized dates, sub-minute/sub-hour durations, consistent distance, and manual calories.
-      final localizations = MaterialLocalizations.of(tester.element(runRow));
-      final runSubtitle = tester
-          .widget<Text>(
-            find.descendant(of: runRow, matching: find.byType(Text)).last,
-          )
-          .data!;
-      expect(
-        runSubtitle,
-        contains(localizations.formatMediumDate(dayOne.toLocal())),
-      );
-      expect(
-        runSubtitle,
-        isNot(contains('${dayOne.year}-${dayOne.month}-${dayOne.day}')),
-      );
-      expect(runSubtitle, contains('45s'));
-      expect(runSubtitle, contains('1.20 km'));
-      expect(runSubtitle, isNot(contains('1.2 km')));
-      expect(runSubtitle, contains('80 kcal manually recorded'));
-
-      final swimSubtitle = tester
-          .widget<Text>(
-            find.descendant(of: swimRow, matching: find.byType(Text)).last,
-          )
-          .data!;
-      expect(
-        swimSubtitle,
-        contains(localizations.formatMediumDate(dayTwo.toLocal())),
-      );
-      expect(swimSubtitle, contains('30m'));
-      expect(swimSubtitle, contains('1.25 km'));
-      expect(swimSubtitle, isNot(contains('kcal')));
-
-      // Explicit zeroes differ cleanly from missing values.
-      final bikeSubtitle = tester
-          .widget<Text>(
-            find.descendant(of: bikeRow, matching: find.byType(Text)).last,
-          )
-          .data!;
-      expect(bikeSubtitle, contains('0 km'));
-      expect(bikeSubtitle, contains('0 kcal manually recorded'));
-
-      final hikeSubtitle = tester
-          .widget<Text>(
-            find.descendant(of: hikeRow, matching: find.byType(Text)).last,
-          )
-          .data!;
-      expect(hikeSubtitle, contains('1h 0m'));
-      expect(hikeSubtitle, isNot(contains('km')));
-      expect(hikeSubtitle, isNot(contains('kcal')));
 
       // Spacing between Cardio progress and Activity history section is >= 16 px.
       final activityHistory = find.byKey(
@@ -2059,15 +1964,6 @@ void main() {
       expect(find.byType(CardioSectionPage), findsOneWidget);
       await tester.pageBack();
       await _pumpSettleSafe(tester);
-
-      // Tapping a Recent cardio row opens CardioActivityDetailsPage for that activity.
-      await _scrollProgressUntil(tester, swimRow);
-      await tester.ensureVisible(swimRow);
-      await tester.pumpAndSettle();
-      await tester.tap(swimRow);
-      await _pumpSettleSafe(tester);
-      expect(find.byType(CardioActivityDetailsPage), findsOneWidget);
-      expect(find.text('Swimming'), findsWidgets);
       expect(tester.takeException(), isNull);
     },
   );
@@ -2124,7 +2020,9 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text('Recent cardio activities could not be loaded right now.'),
+        find.text(
+          'Some cardio records could not be loaded. Open Cardio history or check Activity history below.',
+        ),
         findsOneWidget,
       );
       expect(find.text('No recent activities in this range.'), findsNothing);
@@ -2201,11 +2099,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.byKey(
-          const Key(
-            'progress_recent_cardio_123e4567-e89b-42d3-a456-426614174406',
-          ),
-        ),
+        find.byKey(const Key('cardio_history_reference_note')),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);

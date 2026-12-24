@@ -38,6 +38,7 @@ class HomePage extends StatefulWidget {
     this.timerFactory,
     this.onOpenWorkouts,
     this.onOpenNutrition,
+    this.onOpenProgress,
     super.key,
   });
 
@@ -48,6 +49,7 @@ class HomePage extends StatefulWidget {
   final Timer Function(Duration, void Function())? timerFactory;
   final VoidCallback? onOpenWorkouts;
   final VoidCallback? onOpenNutrition;
+  final VoidCallback? onOpenProgress;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -60,15 +62,12 @@ class _HomePageState extends State<HomePage> {
   AuthSessionController? _sessionController;
   StreamSubscription<String?>? _ownerSubscription;
   HomeDashboardDailySummary? _summary;
-  HomeDashboardWeeklySummary? _weeklySummary;
-  bool _weeklyLoading = true;
   String? _displayName;
   String? _loadError;
   String? _knownOwner;
   bool _loading = true;
   bool _repositoryInitialized = false;
   int _loadRevision = 0;
-  int _weeklyRevision = 0;
   int _profileRevision = 0;
   DateTime? _lastDailyRequestDate;
   DateTime? _automaticBoundaryRefreshAt;
@@ -122,14 +121,12 @@ class _HomePageState extends State<HomePage> {
       _repository = repository;
       _knownOwner = repository?.currentUserId();
       _summary = null;
-      _weeklySummary = null;
       _loadError = null;
       _loading = true;
       _ownerSubscription = repository?.authenticatedUserChanges?.listen(
         (_) => _checkAccountIdentity(),
       );
       unawaited(_loadDashboard());
-      unawaited(_loadWeekly());
     }
 
     final controller = AuthRepositoryScope.maybeControllerOf(context);
@@ -158,7 +155,6 @@ class _HomePageState extends State<HomePage> {
           (_) => _checkAccountIdentity(),
         );
         _summary = null;
-        _weeklySummary = null;
       }
       final boundaryRefreshJustRan =
           !repositoryChanged &&
@@ -166,7 +162,6 @@ class _HomePageState extends State<HomePage> {
           _consumeRecentBoundaryRefresh();
       if (!boundaryRefreshJustRan) {
         unawaited(_loadDashboard());
-        unawaited(_loadWeekly());
       }
       if (repositoryChanged) {
         _automaticBoundaryRefreshAt = null;
@@ -193,7 +188,6 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     _loadRevision++;
-    _weeklyRevision++;
     _profileRevision++;
     _dateBoundaryTimer?.cancel();
     _scrollController.dispose();
@@ -206,18 +200,15 @@ class _HomePageState extends State<HomePage> {
     if (owner == _knownOwner) return;
     _knownOwner = owner;
     _loadRevision++;
-    _weeklyRevision++;
     _profileRevision++;
     setState(() {
       _summary = null;
-      _weeklySummary = null;
       _displayName = null;
       _loadError = null;
       _loading = true;
     });
     _loadDisplayName();
     unawaited(_loadDashboard());
-    unawaited(_loadWeekly());
   }
 
   Future<void> _loadDisplayName() async {
@@ -302,45 +293,8 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _loadWeekly() async {
-    final repository = _repository;
-    if (repository == null) return;
-    final revision = ++_weeklyRevision;
-    final owner = repository.currentUserId();
-    setState(() => _weeklyLoading = true);
-    final HomeDashboardWeeklyLoadResult result;
-    try {
-      result = await repository.loadWeekly(_now());
-    } on Object {
-      if (!mounted || revision != _weeklyRevision) return;
-      setState(() {
-        _weeklySummary = null;
-        _weeklyLoading = false;
-      });
-      return;
-    }
-    if (!mounted ||
-        revision != _weeklyRevision ||
-        repository.currentUserId() != owner) {
-      return;
-    }
-    switch (result) {
-      case HomeDashboardWeeklyLoaded(:final summary):
-        setState(() {
-          _weeklySummary = summary;
-          _weeklyLoading = false;
-        });
-      case HomeDashboardWeeklyFailure():
-      case HomeDashboardWeeklySuperseded():
-        setState(() {
-          _weeklySummary = null;
-          _weeklyLoading = false;
-        });
-    }
-  }
-
   Future<void> _refreshOverview() async {
-    await Future.wait([_loadDashboard(), _loadWeekly()]);
+    await _loadDashboard();
   }
 
   Future<void> _openHydration() async {
@@ -585,13 +539,13 @@ class _HomePageState extends State<HomePage> {
                         onOpenHydration: _openHydration,
                         onOpenSteps: _openSteps,
                         onOpenWeight: _openWeight,
+                        onOpenProgress:
+                            widget.onOpenProgress ??
+                            () => _showUnavailableFeature('Progress'),
                       )
                     else
                       HomeDashboardContent(
                         summary: summary,
-                        weeklySummary: _weeklySummary,
-                        weeklyLoading: _weeklyLoading,
-                        onRetryWeekly: _loadWeekly,
                         onOpenWorkouts:
                             widget.onOpenWorkouts ??
                             () => _showUnavailableFeature('Workouts'),
@@ -602,6 +556,9 @@ class _HomePageState extends State<HomePage> {
                         onOpenSteps: _openSteps,
                         onOpenWeight: _openWeight,
                         onLogWeight: _logWeight,
+                        onOpenProgress:
+                            widget.onOpenProgress ??
+                            () => _showUnavailableFeature('Progress'),
                       ),
                     if (_loadError != null && summary != null) ...[
                       const SizedBox(height: AppSpacing.sm),
@@ -637,6 +594,7 @@ class _DashboardErrorState extends StatelessWidget {
     required this.onOpenHydration,
     required this.onOpenSteps,
     required this.onOpenWeight,
+    this.onOpenProgress,
   });
 
   final String message;
@@ -646,6 +604,7 @@ class _DashboardErrorState extends StatelessWidget {
   final VoidCallback onOpenHydration;
   final VoidCallback onOpenSteps;
   final VoidCallback onOpenWeight;
+  final VoidCallback? onOpenProgress;
 
   @override
   Widget build(BuildContext context) {
@@ -732,6 +691,12 @@ class _DashboardErrorState extends StatelessWidget {
                   onPressed: onOpenWeight,
                   child: const Text('Weight Management'),
                 ),
+                if (onOpenProgress != null)
+                  TextButton(
+                    key: const Key('home_open_progress'),
+                    onPressed: onOpenProgress,
+                    child: const Text('Progress'),
+                  ),
               ],
             ),
           ],

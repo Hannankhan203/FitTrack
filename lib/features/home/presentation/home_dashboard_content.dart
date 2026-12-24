@@ -27,7 +27,6 @@ import '../../steps/domain/daily_step_record.dart';
 import '../../steps/domain/step_goal.dart';
 import '../../steps/domain/step_goal_progress.dart';
 import '../domain/home_dashboard.dart';
-import 'home_dashboard_weekly_section.dart';
 
 AppSurfaceColors _dashboardSurfaces(ThemeData theme) =>
     theme.extension<AppSurfaceColors>() ??
@@ -46,28 +45,24 @@ AppSemanticColors _dashboardSemantics(ThemeData theme) =>
 class HomeDashboardContent extends StatelessWidget {
   const HomeDashboardContent({
     required this.summary,
-    this.weeklySummary,
-    this.weeklyLoading = false,
-    this.onRetryWeekly,
     required this.onOpenWorkouts,
     required this.onOpenNutrition,
     required this.onOpenHydration,
     required this.onOpenSteps,
     required this.onOpenWeight,
     required this.onLogWeight,
+    this.onOpenProgress,
     super.key,
   });
 
   final HomeDashboardDailySummary summary;
-  final HomeDashboardWeeklySummary? weeklySummary;
-  final bool weeklyLoading;
-  final VoidCallback? onRetryWeekly;
   final VoidCallback onOpenWorkouts;
   final VoidCallback onOpenNutrition;
   final VoidCallback onOpenHydration;
   final VoidCallback onOpenSteps;
   final VoidCallback onOpenWeight;
   final VoidCallback onLogWeight;
+  final VoidCallback? onOpenProgress;
 
   @override
   Widget build(BuildContext context) {
@@ -206,8 +201,6 @@ class HomeDashboardContent extends StatelessWidget {
               children: [
                 SizedBox(width: width, child: _workoutCard(context)),
                 SizedBox(width: width, child: _nutritionCard(context)),
-                SizedBox(width: width, child: _hydrationCard(context)),
-                SizedBox(width: width, child: _stepsCard(context)),
                 SizedBox(
                   key: const Key('home_weight_activity_slot'),
                   width: constraints.maxWidth,
@@ -218,10 +211,9 @@ class HomeDashboardContent extends StatelessWidget {
           },
         ),
         const SizedBox(height: AppSpacing.xl),
-        HomeDashboardWeeklySection(
-          summary: weeklySummary,
-          loading: weeklyLoading,
-          onRetry: onRetryWeekly ?? () {},
+        _ProgressSnapshotCard(
+          completion: summary.dailyGoalCompletion,
+          onOpenProgress: onOpenProgress,
         ),
       ],
     );
@@ -402,6 +394,16 @@ class HomeDashboardContent extends StatelessWidget {
           ),
         ];
       case HomeDashboardAvailable<HomeDashboardHydrationSummary>(:final value):
+        final partialNotice = value.goal is HomeDashboardAvailable &&
+                summary.hydration.isPartial
+            ? Text(
+                'Partial hydration records loaded. Displayed total may be incomplete.',
+                key: const Key('home_hydration_partial_notice'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              )
+            : null;
         switch (value.goal) {
           case HomeDashboardUnavailable<HydrationGoal?>(:final reason):
             return [
@@ -409,9 +411,20 @@ class HomeDashboardContent extends StatelessWidget {
                 'Hydration goal: ${_unavailableLabel(reason)}',
                 style: mutedStyle,
               ),
+              if (summary.hydration.isPartial)
+                Text(
+                  'Partial hydration records loaded. Displayed total may be incomplete.',
+                  key: const Key('home_hydration_partial_notice'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
             ];
           case HomeDashboardAvailable<HydrationGoal?>(value: null):
-            return [Text('Daily water goal not set.', style: mutedStyle)];
+            return [
+              Text('Daily water goal not set.', style: mutedStyle),
+              ?partialNotice,
+            ];
           case HomeDashboardAvailable<HydrationGoal?>(value: final goal?):
             final progress = HydrationGoalProgress.calculate(
               consumedMl: value.consumedMl,
@@ -447,6 +460,7 @@ class HomeDashboardContent extends StatelessWidget {
                   theme.brightness,
                 ),
               ),
+              ?partialNotice,
             ];
         }
     }
@@ -461,6 +475,25 @@ class HomeDashboardContent extends StatelessWidget {
           Text('Steps data: ${_unavailableLabel(reason)}', style: mutedStyle),
         ];
       case HomeDashboardAvailable<HomeDashboardStepsSummary>(:final value):
+        final sourceLabel = _stepSourceLabel(value.record?.source);
+        final sourceNotice = sourceLabel == null
+            ? null
+            : Text(
+                sourceLabel,
+                key: const Key('home_steps_source_label'),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              );
+        final partialNotice = summary.steps.isPartial
+            ? Text(
+                'Partial step records loaded. Displayed count may be incomplete.',
+                key: const Key('home_steps_partial_notice'),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              )
+            : null;
         switch (value.goal) {
           case HomeDashboardUnavailable<StepGoal?>(:final reason):
             return [
@@ -468,9 +501,15 @@ class HomeDashboardContent extends StatelessWidget {
                 'Steps goal: ${_unavailableLabel(reason)}',
                 style: mutedStyle,
               ),
+              ?sourceNotice,
+              ?partialNotice,
             ];
           case HomeDashboardAvailable<StepGoal?>(value: null):
-            return [Text('Daily steps goal not set.', style: mutedStyle)];
+            return [
+              Text('Daily steps goal not set.', style: mutedStyle),
+              ?sourceNotice,
+              ?partialNotice,
+            ];
           case HomeDashboardAvailable<StepGoal?>(value: final goal?):
             final recordedSteps = value.record?.stepCount;
             if (recordedSteps == null) {
@@ -480,6 +519,7 @@ class HomeDashboardContent extends StatelessWidget {
                   value:
                       '${_groupInteger(goal.dailyTarget)} step goal · Today’s steps not recorded',
                 ),
+                ?partialNotice,
               ];
             }
             final progress = StepGoalProgress.calculate(
@@ -502,6 +542,8 @@ class HomeDashboardContent extends StatelessWidget {
                 visualProgress: progress.visualProgress,
                 status: status,
               ),
+              ?sourceNotice,
+              ?partialNotice,
             ];
         }
     }
@@ -605,98 +647,6 @@ class HomeDashboardContent extends StatelessWidget {
           intake: nutrition.intake,
           partial: section.isPartial,
         ),
-      ],
-    );
-  }
-
-  Widget _hydrationCard(BuildContext context) {
-    final section = summary.hydration;
-    if (section case HomeDashboardUnavailable<HomeDashboardHydrationSummary>(
-      :final reason,
-    )) {
-      return _UnavailableCard(
-        icon: Icons.water_drop_outlined,
-        title: 'Hydration',
-        message: _unavailableLabel(reason),
-      );
-    }
-    final hydration =
-        (section as HomeDashboardAvailable<HomeDashboardHydrationSummary>)
-            .value;
-    final consumed = hydration.consumedMl;
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return _FeatureCard(
-      icon: Icons.water_drop_outlined,
-      title: 'Hydration',
-      subtitle: 'Water recorded today.',
-      children: [
-        _ActivityHighlightTile(
-          key: const Key('home_hydration_intake_metric'),
-          icon: Icons.water_drop_outlined,
-          iconColor: AppColors.dataBlueOf(theme.brightness),
-          label: 'Water consumed',
-          value: _water(consumed),
-          supportingText: consumed == 0 ? 'No water logged today.' : null,
-        ),
-        if (section.isPartial) ...[
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'Partial hydration records loaded. Displayed total may be incomplete.',
-            key: const Key('home_hydration_partial_notice'),
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: colors.onSurfaceVariant),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _stepsCard(BuildContext context) {
-    final section = summary.steps;
-    if (section case HomeDashboardUnavailable<HomeDashboardStepsSummary>(
-      :final reason,
-    )) {
-      return _UnavailableCard(
-        icon: Icons.directions_walk_outlined,
-        title: 'Daily steps',
-        message: _unavailableLabel(reason),
-      );
-    }
-    final steps =
-        (section as HomeDashboardAvailable<HomeDashboardStepsSummary>).value;
-    final record = steps.record;
-    final sourceLabel = _stepSourceLabel(record?.source);
-    final colors = Theme.of(context).colorScheme;
-    return _FeatureCard(
-      icon: Icons.directions_walk_outlined,
-      title: 'Daily steps',
-      subtitle: 'Steps recorded today.',
-      children: [
-        _ActivityHighlightTile(
-          key: const Key('home_steps_recorded_metric'),
-          icon: Icons.directions_walk_outlined,
-          iconColor: colors.secondary,
-          label: 'Steps recorded',
-          value: record == null
-              ? 'Not recorded'
-              : _groupInteger(record.stepCount),
-          unit: record == null ? null : 'steps',
-          supportingText: sourceLabel,
-          supportingTextKey: sourceLabel == null
-              ? null
-              : const Key('home_steps_source_label'),
-          recorded: record != null,
-        ),
-        if (section.isPartial) ...[
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'Partial step records loaded. Displayed count may be incomplete.',
-            key: const Key('home_steps_partial_notice'),
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: colors.onSurfaceVariant),
-          ),
-        ],
       ],
     );
   }
@@ -830,12 +780,7 @@ class HomeDashboardLoadingContent extends StatelessWidget {
               spacing: AppSpacing.md,
               runSpacing: AppSpacing.md,
               children: [
-                for (final title in [
-                  'Workout activity',
-                  'Nutrition',
-                  'Hydration',
-                  'Daily steps',
-                ])
+                for (final title in ['Workout activity', 'Nutrition'])
                   SizedBox(
                     width: width,
                     child: _LoadingSection(
@@ -858,11 +803,7 @@ class HomeDashboardLoadingContent extends StatelessWidget {
           },
         ),
         const SizedBox(height: AppSpacing.xl),
-        HomeDashboardWeeklySection(
-          summary: null,
-          loading: true,
-          onRetry: () {},
-        ),
+        const _LoadingSection(title: 'Progress & weekly trends', blocks: 2),
       ],
     ),
   );
@@ -1940,106 +1881,71 @@ IconData _mealTypeIcon(MealType meal) => switch (meal) {
 double? _validMealCalories(double? value) =>
     value != null && value.isFinite && value >= 0 ? value : null;
 
-class _ActivityHighlightTile extends StatelessWidget {
-  const _ActivityHighlightTile({
-    required this.icon,
-    required this.iconColor,
-    required this.label,
-    required this.value,
-    this.unit,
-    this.supportingText,
-    this.supportingTextKey,
-    this.recorded = true,
-    super.key,
+class _ProgressSnapshotCard extends StatelessWidget {
+  const _ProgressSnapshotCard({
+    required this.completion,
+    required this.onOpenProgress,
   });
 
-  final IconData icon;
-  final Color iconColor;
-  final String label;
-  final String value;
-  final String? unit;
-  final String? supportingText;
-  final Key? supportingTextKey;
-  final bool recorded;
+  final HomeDailyGoalCompletion completion;
+  final VoidCallback? onOpenProgress;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final surfaces = _dashboardSurfaces(theme);
-    final formattedValue = unit == null ? value : '$value $unit';
-    final semantics = ['$label: $formattedValue', ?supportingText].join(', ');
-
-    return Semantics(
-      container: true,
-      label: semantics,
-      child: ExcludeSemantics(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: surfaces.raised,
-            borderRadius: BorderRadius.circular(AppRadii.control),
-            border: Border.all(
-              color: colors.outlineVariant.withValues(alpha: 0.5),
+    return AppCard(
+      key: const Key('home_progress_snapshot_card'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const _SectionIcon(icon: Icons.insights_outlined),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  'Progress & weekly trends',
+                  style: theme.textTheme.titleLarge,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Weekly consistency, multi-domain charts, goal adherence, and activity history live in Progress.',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.onSurfaceVariant,
             ),
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.sm + AppSpacing.xs),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Icon(icon, size: AppIconSizes.standard, color: iconColor),
-                    const SizedBox(width: AppSpacing.xs),
-                    Expanded(
-                      child: Text(
-                        label,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.end,
-                  spacing: AppSpacing.xs,
-                  runSpacing: 2,
-                  children: [
-                    Text(
-                      value,
-                      style: recorded
-                          ? AppTypography.metricMedium(theme.brightness)
-                          : theme.textTheme.titleSmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                    ),
-                    if (unit != null)
-                      Text(
-                        unit!,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                  ],
-                ),
-                if (supportingText != null) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    supportingText!,
-                    key: supportingTextKey,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ],
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'Today: ${_completionLabel(completion)}',
+            key: const Key('home_progress_snapshot_summary'),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.onSurface,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
-        ),
+          const SizedBox(height: AppSpacing.md),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton.tonalIcon(
+              key: const Key('home_open_progress'),
+              onPressed: onOpenProgress,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(
+                  AppSizes.minimumTapTarget,
+                  AppSizes.minimumTapTarget,
+                ),
+              ),
+              icon: const ExcludeSemantics(
+                child: Icon(Icons.insights_outlined, size: AppIconSizes.standard),
+              ),
+              label: const Text('Open Progress'),
+            ),
+          ),
+        ],
       ),
     );
   }

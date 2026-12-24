@@ -42,7 +42,6 @@ void main() {
                   padding: const EdgeInsets.all(AppSpacing.md),
                   child: HomeDashboardContent(
                     summary: _buildSummary(),
-                    weeklySummary: _buildWeeklySummary(),
                     onOpenWorkouts: () {},
                     onOpenNutrition: () {},
                     onOpenHydration: () {},
@@ -130,7 +129,6 @@ void main() {
                       hydrationMl: 2000,
                       stepsCount: 10000,
                     ),
-                    weeklySummary: _buildWeeklySummary(partial: true),
                     onOpenWorkouts: () {},
                     onOpenNutrition: () {},
                     onOpenHydration: () {},
@@ -158,14 +156,6 @@ void main() {
         expect(
           tester.widget<Text>(dailyPartialText).style?.color,
           semantic.onWarningContainer,
-        );
-
-        final weeklyPartialBox = tester.widget<DecoratedBox>(
-          find.byKey(const Key('home_weekly_partial_notice')),
-        );
-        expect(
-          (weeklyPartialBox.decoration as BoxDecoration).color,
-          semantic.warningContainer,
         );
 
         final hydrationBar = tester.widget<LinearProgressIndicator>(
@@ -379,7 +369,6 @@ void main() {
                       hydrationMl: 2000,
                       stepsCount: 10000,
                     ),
-                    weeklySummary: _buildWeeklySummary(partial: true),
                     onOpenWorkouts: () {},
                     onOpenNutrition: () {},
                     onOpenHydration: () {},

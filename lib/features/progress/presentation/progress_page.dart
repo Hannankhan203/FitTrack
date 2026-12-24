@@ -154,7 +154,6 @@ class _ProgressPageState extends State<ProgressPage> {
   Map<String, Exercise> _catalog = const {};
   bool _started = false, _loading = true;
   CardioAnalytics? _cardioSummary;
-  List<CardioActivity> _recentCardio = const [];
   bool _cardioLoading = true;
   String? _cardioError;
   CardioTrendSeries? _cardioTrends;
@@ -251,7 +250,6 @@ class _ProgressPageState extends State<ProgressPage> {
       _error = null;
       _loading = false;
       _cardioSummary = null;
-      _recentCardio = const [];
       _cardioTrends = null;
       _cardioHistoryPartial = false;
       _cardioError = null;
@@ -567,7 +565,6 @@ class _ProgressPageState extends State<ProgressPage> {
         _cardioError =
             'Cardio progress is temporarily unavailable. Please retry.';
         _cardioSummary = null;
-        _recentCardio = const [];
         _cardioTrends = null;
       });
     }
@@ -581,7 +578,6 @@ class _ProgressPageState extends State<ProgressPage> {
         _cardioLoading = false;
         _cardioError = 'Cardio progress is unavailable. Check your signed-in connection and retry.';
         _cardioSummary = null;
-        _recentCardio = const [];
       });
       return;
     }
@@ -600,7 +596,6 @@ class _ProgressPageState extends State<ProgressPage> {
         _cardioLoading = false;
         _cardioError = _cardioFailure(kind);
         _cardioSummary = null;
-        _recentCardio = const [];
         _cardioTrends = null;
         _cardioHistoryPartial = false;
       });
@@ -679,7 +674,6 @@ class _ProgressPageState extends State<ProgressPage> {
     );
     setState(() {
       _cardioSummary = (summaryResult as CardioSuccess<CardioAnalytics>).value;
-      _recentCardio = activities.take(5).toList(growable: false);
       _cardioTrends = trends;
       _cardioHistoryPartial = historyPartial;
       _cardioLoading = false;
@@ -2029,22 +2023,6 @@ class _ProgressPageState extends State<ProgressPage> {
       'Cardio progress is temporarily unavailable. Please retry.',
   };
 
-  Future<void> _openCardioDetails(CardioActivity activity) async {
-    final repository = _cardioRepository;
-    if (repository == null) return;
-    await Navigator.of(context).push<CardioActivityDetailsResult>(
-      MaterialPageRoute<CardioActivityDetailsResult>(
-        builder: (_) => CardioActivityDetailsPage(
-          repository: repository,
-          activityId: activity.id,
-        ),
-      ),
-    );
-    if (!mounted) return;
-    _invalidateWeeklyAndActivity();
-    unawaited(_loadCardio());
-  }
-
   Future<void> _openCardioHistory() async {
     final repository = _cardioRepository;
     if (repository == null) return;
@@ -2278,17 +2256,16 @@ class _ProgressPageState extends State<ProgressPage> {
       label: 'Long-term progress',
       anchor: _longTermSectionAnchor,
     ),
+    _ProgressSectionLink(
+      id: _ProgressSectionId.goalCompletion,
+      label: 'Goal completion',
+      anchor: _goalsSectionAnchor,
+    ),
     if (_weightRepositories != null)
       _ProgressSectionLink(
         id: _ProgressSectionId.weight,
         label: 'Weight',
         anchor: _weightSectionAnchor,
-      ),
-    if (_stepsRepository != null || _hydrationRepository != null)
-      _ProgressSectionLink(
-        id: _ProgressSectionId.dailyActivity,
-        label: 'Daily activity',
-        anchor: _dailyActivitySectionAnchor,
       ),
     _ProgressSectionLink(
       id: _ProgressSectionId.workouts,
@@ -2296,24 +2273,25 @@ class _ProgressPageState extends State<ProgressPage> {
       anchor: _workoutSectionAnchor,
     ),
     _ProgressSectionLink(
-      id: _ProgressSectionId.nutrition,
-      label: 'Nutrition',
-      anchor: _nutritionSectionAnchor,
-    ),
-    _ProgressSectionLink(
       id: _ProgressSectionId.cardio,
       label: 'Cardio',
       anchor: _cardioSectionAnchor,
     ),
     _ProgressSectionLink(
+      id: _ProgressSectionId.nutrition,
+      label: 'Nutrition',
+      anchor: _nutritionSectionAnchor,
+    ),
+    if (_stepsRepository != null || _hydrationRepository != null)
+      _ProgressSectionLink(
+        id: _ProgressSectionId.dailyActivity,
+        label: 'Daily activity',
+        anchor: _dailyActivitySectionAnchor,
+      ),
+    _ProgressSectionLink(
       id: _ProgressSectionId.history,
       label: 'History',
       anchor: _historySectionAnchor,
-    ),
-    _ProgressSectionLink(
-      id: _ProgressSectionId.goalCompletion,
-      label: 'Goal completion',
-      anchor: _goalsSectionAnchor,
     ),
     if (_photoRepositories != null)
       _ProgressSectionLink(
@@ -2783,6 +2761,13 @@ class _ProgressPageState extends State<ProgressPage> {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.lg),
+                    _constrainProgressWidth(
+                      KeyedSubtree(
+                        key: _goalsSectionAnchor,
+                        child: goalCompletion,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
                     if (_weightRepositories != null) ...[
                       _constrainProgressWidth(
                         KeyedSubtree(
@@ -2813,73 +2798,6 @@ class _ProgressPageState extends State<ProgressPage> {
                                 _weightGoalTracking
                                     .insufficientMeasurementHistory,
                           ),
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-                    if (_stepsRepository != null ||
-                        _hydrationRepository != null) ...[
-                      _constrainProgressWidth(
-                        KeyedSubtree(
-                          key: _dailyActivitySectionAnchor,
-                          child: SectionHeader(
-                            key: const Key('daily_activity_heading'),
-                            title: 'Daily activity',
-                            subtitle: 'Recorded steps and hydration over time.',
-                            leading: ExcludeSemantics(
-                              child: Container(
-                                width: AppSpacing.xl,
-                                height: AppSpacing.xl,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: colors.primaryContainer,
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadii.compact,
-                                  ),
-                                ),
-                                child: Icon(
-                                  Icons.directions_walk_outlined,
-                                  size: AppIconSizes.standard,
-                                  color: colors.onPrimaryContainer,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-                    if (_stepsRepository != null) ...[
-                      _constrainProgressWidth(
-                        _DailyStepProgressSection(
-                          range: _range,
-                          rangeLabel: _rangeLabels[_range]!,
-                          loading: _stepsLoading,
-                          error: _stepsError,
-                          summary: _stepsSummary,
-                          records: _stepsRecords,
-                          partial: _stepsPartial,
-                          goal: _stepsGoal,
-                          goalUnavailable: _stepsGoalUnavailable,
-                          onRetry: _loadSteps,
-                          onOpenHistory: _openStepsHistory,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-                    if (_hydrationRepository != null) ...[
-                      _constrainProgressWidth(
-                        _HydrationProgressSection(
-                          range: _range,
-                          rangeLabel: _rangeLabels[_range]!,
-                          loading: _hydrationLoading,
-                          error: _hydrationError,
-                          summary: _hydrationSummary,
-                          partial: _hydrationPartial,
-                          goal: _hydrationGoal,
-                          goalUnavailable: _hydrationGoalUnavailable,
-                          onRetry: _loadHydration,
-                          onSelectDay: _openHydrationDate,
                         ),
                       ),
                       const SizedBox(height: AppSpacing.md),
@@ -3152,6 +3070,23 @@ class _ProgressPageState extends State<ProgressPage> {
                     const SizedBox(height: AppSpacing.md),
                     _constrainProgressWidth(
                       KeyedSubtree(
+                        key: _cardioSectionAnchor,
+                        child: _CardioProgressSection(
+                          range: _range,
+                          rangeLabel: _rangeLabels[_range]!,
+                          loading: _cardioLoading,
+                          error: _cardioError,
+                          summary: _cardioSummary,
+                          trends: _cardioTrends,
+                          historyPartial: _cardioHistoryPartial,
+                          onRetry: _loadCardio,
+                          onOpenHistory: _openCardioHistory,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    _constrainProgressWidth(
+                      KeyedSubtree(
                         key: _nutritionSectionAnchor,
                         child: NutritionProgressSection(
                           loading: _nutritionLoading,
@@ -3165,26 +3100,74 @@ class _ProgressPageState extends State<ProgressPage> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.sm),
-                    _constrainProgressWidth(
-                      KeyedSubtree(
-                        key: _cardioSectionAnchor,
-                        child: _CardioProgressSection(
-                          range: _range,
-                          rangeLabel: _rangeLabels[_range]!,
-                          loading: _cardioLoading,
-                          error: _cardioError,
-                          summary: _cardioSummary,
-                          recent: _recentCardio,
-                          trends: _cardioTrends,
-                          historyPartial: _cardioHistoryPartial,
-                          onRetry: _loadCardio,
-                          onOpenActivity: _openCardioDetails,
-                          onOpenHistory: _openCardioHistory,
+                    const SizedBox(height: AppSpacing.md),
+                    if (_stepsRepository != null ||
+                        _hydrationRepository != null) ...[
+                      _constrainProgressWidth(
+                        KeyedSubtree(
+                          key: _dailyActivitySectionAnchor,
+                          child: SectionHeader(
+                            key: const Key('daily_activity_heading'),
+                            title: 'Daily activity',
+                            subtitle: 'Recorded steps and hydration over time.',
+                            leading: ExcludeSemantics(
+                              child: Container(
+                                width: AppSpacing.xl,
+                                height: AppSpacing.xl,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: colors.primaryContainer,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadii.compact,
+                                  ),
+                                ),
+                                child: Icon(
+                                  Icons.directions_walk_outlined,
+                                  size: AppIconSizes.standard,
+                                  color: colors.onPrimaryContainer,
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    if (_stepsRepository != null) ...[
+                      _constrainProgressWidth(
+                        _DailyStepProgressSection(
+                          range: _range,
+                          rangeLabel: _rangeLabels[_range]!,
+                          loading: _stepsLoading,
+                          error: _stepsError,
+                          summary: _stepsSummary,
+                          records: _stepsRecords,
+                          partial: _stepsPartial,
+                          goal: _stepsGoal,
+                          goalUnavailable: _stepsGoalUnavailable,
+                          onRetry: _loadSteps,
+                          onOpenHistory: _openStepsHistory,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    if (_hydrationRepository != null) ...[
+                      _constrainProgressWidth(
+                        _HydrationProgressSection(
+                          range: _range,
+                          rangeLabel: _rangeLabels[_range]!,
+                          loading: _hydrationLoading,
+                          error: _hydrationError,
+                          summary: _hydrationSummary,
+                          partial: _hydrationPartial,
+                          goal: _hydrationGoal,
+                          goalUnavailable: _hydrationGoalUnavailable,
+                          onRetry: _loadHydration,
+                          onSelectDay: _openHydrationDate,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
                     _constrainProgressWidth(
                       KeyedSubtree(
                         key: _historySectionAnchor,
@@ -3199,12 +3182,6 @@ class _ProgressPageState extends State<ProgressPage> {
                           refreshVersion: _activityRefreshVersion,
                           visible: widget.visible,
                         ),
-                      ),
-                    ),
-                    _constrainProgressWidth(
-                      KeyedSubtree(
-                        key: _goalsSectionAnchor,
-                        child: goalCompletion,
                       ),
                     ),
                     if (ProgressPhotoRepositoryScope.maybeOf(context)
@@ -3428,13 +3405,13 @@ class _ProgressPageState extends State<ProgressPage> {
 enum _ProgressSectionId {
   weekly,
   longTerm,
-  weight,
-  dailyActivity,
-  workouts,
-  nutrition,
-  cardio,
-  history,
   goalCompletion,
+  weight,
+  workouts,
+  cardio,
+  nutrition,
+  dailyActivity,
+  history,
   photos,
 }
 
@@ -4383,11 +4360,9 @@ class _CardioProgressSection extends StatelessWidget {
     required this.loading,
     required this.error,
     required this.summary,
-    required this.recent,
     required this.trends,
     required this.historyPartial,
     required this.onRetry,
-    required this.onOpenActivity,
     required this.onOpenHistory,
   });
 
@@ -4396,11 +4371,9 @@ class _CardioProgressSection extends StatelessWidget {
   final bool loading;
   final String? error;
   final CardioAnalytics? summary;
-  final List<CardioActivity> recent;
   final CardioTrendSeries? trends;
   final bool historyPartial;
   final VoidCallback onRetry;
-  final ValueChanged<CardioActivity> onOpenActivity;
   final VoidCallback onOpenHistory;
 
   @override
@@ -4686,7 +4659,7 @@ class _CardioProgressSection extends StatelessWidget {
                   spacing: AppSpacing.sm,
                   runSpacing: AppSpacing.xs,
                   children: [
-                    Text('Recent cardio', style: theme.textTheme.titleLarge),
+                    Text('Cardio sessions', style: theme.textTheme.titleLarge),
                     TextButton(
                       key: const Key('open_cardio_history_from_progress'),
                       style: TextButton.styleFrom(
@@ -4700,34 +4673,18 @@ class _CardioProgressSection extends StatelessWidget {
                     ),
                   ],
                 ),
-                if (recent.isNotEmpty)
-                  for (var index = 0; index < recent.length; index++) ...[
-                    if (index > 0)
-                      Divider(
-                        height: 1,
-                        thickness: 1,
-                        color: colors.outlineVariant.withValues(alpha: 0.55),
-                      ),
-                    _RecentCardioRow(
-                      activity: recent[index],
-                      onTap: () => onOpenActivity(recent[index]),
-                    ),
-                  ]
-                else
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.xs),
-                    child: Text(
-                      historyPartial
-                          ? 'Recent cardio activities could not be loaded right now.'
-                          : 'No recent activities in this range.',
-                      key: historyPartial
-                          ? const Key('cardio_recent_partial_empty')
-                          : const Key('cardio_recent_empty'),
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  historyPartial
+                      ? 'Some cardio records could not be loaded. Open Cardio history or check Activity history below.'
+                      : 'Recent cardio sessions are shown in Activity history below.',
+                  key: historyPartial
+                      ? const Key('cardio_recent_partial_empty')
+                      : const Key('cardio_history_reference_note'),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
                   ),
+                ),
               ],
             ),
           ),
@@ -4898,95 +4855,6 @@ class _CardioActivityTypeRow extends StatelessWidget {
     );
   }
 }
-
-class _RecentCardioRow extends StatelessWidget {
-  const _RecentCardioRow({required this.activity, required this.onTap});
-
-  final CardioActivity activity;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final localizations = MaterialLocalizations.of(context);
-    final localDate = activity.activityAt.toLocal();
-    final dateLabel = localizations.formatMediumDate(localDate);
-    final durationLabel = _cardioDuration(activity.durationSeconds);
-    final distanceLabel = activity.distanceKm == null
-        ? null
-        : _formatCardioDistance(activity.distanceKm!);
-    final caloriesLabel = activity.caloriesBurnedKcal == null
-        ? null
-        : '${activity.caloriesBurnedKcal} kcal manually recorded';
-    final metadataLine = <String>[
-      ...activity.displayMetadataTags,
-      dateLabel,
-      durationLabel,
-      ?distanceLabel,
-      ?caloriesLabel,
-    ].join(' · ');
-    final semanticLabel = <String>[
-      activity.displayTitle,
-      ...activity.displayMetadataTags,
-      localizations.formatFullDate(localDate),
-      durationLabel,
-      ?distanceLabel,
-      ?caloriesLabel,
-      'Open activity details',
-    ].join(', ');
-
-    return Semantics(
-      button: true,
-      label: semanticLabel,
-      child: ListTile(
-        key: Key('progress_recent_cardio_${activity.id}'),
-        contentPadding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-        leading: ExcludeSemantics(
-          child: Icon(
-            _cardioActivityIcon(activity.activityType),
-            size: AppIconSizes.standard,
-            color: theme.colorScheme.primary,
-          ),
-        ),
-        title: Text(
-          activity.displayTitle,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: Text(
-          metadataLine,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-        trailing: ExcludeSemantics(
-          child: Icon(
-            Icons.chevron_right,
-            size: AppIconSizes.standard,
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        onTap: onTap,
-      ),
-    );
-  }
-}
-
-IconData _cardioActivityIcon(CardioActivityType type) => switch (type) {
-  CardioActivityType.running => Icons.directions_run_rounded,
-  CardioActivityType.treadmill => Icons.directions_run_outlined,
-  CardioActivityType.walking => Icons.directions_walk_rounded,
-  CardioActivityType.outdoorCycling => Icons.pedal_bike_rounded,
-  CardioActivityType.stationaryCycling => Icons.directions_bike_rounded,
-  CardioActivityType.swimming => Icons.pool_rounded,
-  CardioActivityType.elliptical => Icons.directions_run_outlined,
-  CardioActivityType.rowing => Icons.rowing_rounded,
-  CardioActivityType.hiking => Icons.hiking_rounded,
-  CardioActivityType.stairClimbing => Icons.stairs_rounded,
-  CardioActivityType.jumpRope => Icons.sports_gymnastics_rounded,
-  CardioActivityType.other => Icons.favorite_outline_rounded,
-};
 
 String _formatCardioDistance(num value) =>
     '${value == 0 ? '0' : value.toDouble().toStringAsFixed(2)} km';

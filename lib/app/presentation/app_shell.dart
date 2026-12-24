@@ -99,6 +99,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         dashboardRepository: HomeDashboardRepositoryScope.maybeOf(context),
         onOpenWorkouts: () => _selectDestination(1),
         onOpenNutrition: () => _selectDestination(2),
+        onOpenProgress: () => _selectDestination(3),
       ),
       WorkoutsPage(
         visible: _selectedIndex == 1,
