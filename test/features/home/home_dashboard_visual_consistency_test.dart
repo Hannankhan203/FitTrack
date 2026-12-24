@@ -7,7 +7,6 @@ import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/cardio/domain/cardio_analytics.dart';
 import 'package:fittrack/features/home/domain/home_dashboard.dart';
 import 'package:fittrack/features/home/presentation/home_dashboard_content.dart';
-import 'package:fittrack/features/home/presentation/home_dashboard_weekly_section.dart';
 import 'package:fittrack/features/home/presentation/home_page.dart';
 import 'package:fittrack/features/hydration/domain/hydration_goal.dart';
 import 'package:fittrack/features/nutrition/domain/daily_nutrition_summary.dart';
@@ -185,49 +184,7 @@ void main() {
   );
 
   testWidgets(
-    'Weekly charts apply tabular numerals to daily values, weight axis ticks, and range text',
-    (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: SingleChildScrollView(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: HomeDashboardWeeklySection(
-                summary: _buildWeeklySummary(),
-                loading: false,
-                onRetry: () {},
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final stepsDayValue = tester.widget<Text>(
-        find.descendant(
-          of: find.byKey(const Key('weekly_chart_steps_day_0')),
-          matching: find.text('7,000'),
-        ),
-      );
-      expect(
-        stepsDayValue.style?.fontFeatures,
-        contains(const FontFeature.tabularFigures()),
-      );
-
-      final rangeText = tester.widget<Text>(
-        find.byKey(const Key('weekly_weight_chart_range')),
-      );
-      expect(
-        rangeText.style?.fontFeatures,
-        contains(const FontFeature.tabularFigures()),
-      );
-      expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets(
-    'HomePage desktop brand well, error state retry, and weekly unavailable retry preserve actions and semantics',
+    'HomePage desktop brand well and error state retry preserve actions and semantics',
     (tester) async {
       tester.view.physicalSize = const Size(1024, 900);
       tester.view.devicePixelRatio = 1;
@@ -264,29 +221,6 @@ void main() {
         tester.getSize(retryButton).height,
         greaterThanOrEqualTo(AppSizes.minimumTapTarget),
       );
-
-      var weeklyRetried = false;
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark,
-          home: Scaffold(
-            body: SingleChildScrollView(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: HomeDashboardWeeklySection(
-                summary: null,
-                loading: false,
-                onRetry: () => weeklyRetried = true,
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final weeklyRetry = find.byKey(const Key('home_weekly_retry'));
-      expect(weeklyRetry, findsOneWidget);
-      await tester.tap(weeklyRetry);
-      expect(weeklyRetried, isTrue);
       expect(tester.takeException(), isNull);
     },
   );
@@ -540,64 +474,4 @@ HomeDashboardDailySummary _buildSummary({
   );
 }
 
-HomeDashboardWeeklySummary _buildWeeklySummary({bool partial = false}) {
-  final from = DateTime.utc(2026, 12, 14);
-  return HomeDashboardWeeklySummary(
-    from: from,
-    through: from.add(const Duration(days: 2)),
-    partial: partial,
-    days: [
-      HomeDashboardWeeklyDay(
-        date: from,
-        completedStrengthWorkouts: 1,
-        cardioActivities: 0,
-        workoutDurationSeconds: 2700,
-        consumedCaloriesKcal: 1900,
-        nutritionEntries: 3,
-        proteinG: 120,
-        carbohydratesG: 210,
-        fatG: 60,
-        hydrationMl: 2000,
-        steps: 7000,
-        weightMeasurements: 1,
-        firstWeightKg: 72.5,
-        latestWeightKg: 72.5,
-        minimumWeightKg: 72.5,
-        maximumWeightKg: 72.5,
-      ),
-      HomeDashboardWeeklyDay(
-        date: from.add(const Duration(days: 1)),
-        completedStrengthWorkouts: 0,
-        cardioActivities: 1,
-        workoutDurationSeconds: 1800,
-        consumedCaloriesKcal: 1800,
-        nutritionEntries: 2,
-        proteinG: 110,
-        carbohydratesG: 190,
-        fatG: 55,
-        hydrationMl: 1800,
-        steps: 8500,
-      ),
-      HomeDashboardWeeklyDay(
-        date: from.add(const Duration(days: 2)),
-        completedStrengthWorkouts: 1,
-        cardioActivities: 1,
-        workoutDurationSeconds: 3600,
-        consumedCaloriesKcal: 2050,
-        nutritionEntries: 3,
-        proteinG: 130,
-        carbohydratesG: 220,
-        fatG: 65,
-        hydrationMl: 2100,
-        steps: 10200,
-        weightMeasurements: 1,
-        firstWeightKg: 72.1,
-        latestWeightKg: 72.1,
-        minimumWeightKg: 72.1,
-        maximumWeightKg: 72.1,
-      ),
-    ],
-    hydrationGoalMl: 2000,
-    stepsGoal: 10000,
-  );
-}
+

@@ -1,5 +1,7 @@
+import 'package:fittrack/app/presentation/app_shell.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
+import 'package:fittrack/features/home/presentation/home_dashboard_repository_scope.dart';
 import 'package:fittrack/features/home/presentation/home_page.dart';
 import 'package:fittrack/features/steps/domain/daily_step_record.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_repository.dart';
@@ -185,6 +187,58 @@ void main() {
           expect(tester.takeException(), isNull);
         }
       }
+    },
+  );
+
+  testWidgets(
+    'AppShell Open Progress button selects the Progress destination without pushing a route',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 840);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final steps = _CountingStepsRepository();
+      final repository = HomeDashboardRepository(
+        currentUserId: () => _owner,
+        steps: steps,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
+          home: HomeDashboardRepositoryScope(
+            repository: repository,
+            child: const AppShell(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      final navBarBefore = tester.widget<NavigationBar>(
+        find.byKey(const Key('app_navigation_bar')),
+      );
+      expect(navBarBefore.selectedIndex, 0);
+      expect(steps.listCalls, 0);
+
+      final openProgress = find.byKey(const Key('home_open_progress'));
+      await tester.ensureVisible(openProgress);
+      await tester.pump();
+      await tester.tap(openProgress);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      final navBarAfter = tester.widget<NavigationBar>(
+        find.byKey(const Key('app_navigation_bar')),
+      );
+      expect(navBarAfter.selectedIndex, 3);
+      expect(find.byType(AppShell), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 }
