@@ -135,6 +135,10 @@ void main() {
         find.byKey(const Key('home_progress_snapshot_card')),
         findsOneWidget,
       );
+      expect(
+        find.byKey(const Key('home_progress_snapshot_summary')),
+        findsNothing,
+      );
       expect(tester.takeException(), isNull);
     },
   );

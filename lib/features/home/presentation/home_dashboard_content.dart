@@ -23,6 +23,7 @@ import '../../hydration/domain/hydration_values.dart';
 import '../../nutrition/domain/daily_nutrition_summary.dart';
 import '../../nutrition/domain/meal_entry.dart';
 import '../../nutrition/domain/nutrition_goals.dart';
+import '../../progress/domain/goal_completion_analytics.dart';
 import '../../steps/domain/daily_step_record.dart';
 import '../../steps/domain/step_goal.dart';
 import '../../steps/domain/step_goal_progress.dart';
@@ -52,6 +53,8 @@ class HomeDashboardContent extends StatelessWidget {
     required this.onOpenWeight,
     required this.onLogWeight,
     this.onOpenProgress,
+    this.onManageNutritionGoals,
+    this.onManageStepsGoal,
     super.key,
   });
 
@@ -63,6 +66,8 @@ class HomeDashboardContent extends StatelessWidget {
   final VoidCallback onOpenWeight;
   final VoidCallback onLogWeight;
   final VoidCallback? onOpenProgress;
+  final VoidCallback? onManageNutritionGoals;
+  final VoidCallback? onManageStepsGoal;
 
   @override
   Widget build(BuildContext context) {
@@ -211,10 +216,7 @@ class HomeDashboardContent extends StatelessWidget {
           },
         ),
         const SizedBox(height: AppSpacing.xl),
-        _ProgressSnapshotCard(
-          completion: summary.dailyGoalCompletion,
-          onOpenProgress: onOpenProgress,
-        ),
+        _ProgressSnapshotCard(onOpenProgress: onOpenProgress),
       ],
     );
   }
@@ -336,7 +338,7 @@ class HomeDashboardContent extends StatelessWidget {
           title: 'Calories and macronutrients',
           icon: Icons.restaurant_outlined,
           children: nutritionChildren,
-          onManage: onOpenNutrition,
+          onManage: onManageNutritionGoals ?? onOpenNutrition,
           actionLabel: 'Manage nutrition goals',
           actionKey: const Key('home_manage_nutrition_goals'),
         ),
@@ -356,8 +358,8 @@ class HomeDashboardContent extends StatelessWidget {
           title: 'Steps',
           icon: Icons.directions_walk_outlined,
           children: stepsChildren,
-          onManage: onOpenSteps,
-          actionLabel: 'Manage steps goal',
+          onManage: onManageStepsGoal ?? onOpenSteps,
+          actionLabel: 'Manage step goal',
           actionKey: const Key('home_manage_steps_goal'),
         ),
       ],
@@ -916,6 +918,7 @@ class _NutritionGoalsSection extends StatelessWidget {
               if (goals.dailyProteinG != null)
                 _NutritionMacroGoalData(
                   keyName: 'protein',
+                  metric: DailyProgressGoalMetric.protein,
                   displayLabel: 'Protein',
                   semanticsLabel: 'Protein',
                   actual: value.intake.proteinG,
@@ -925,6 +928,7 @@ class _NutritionGoalsSection extends StatelessWidget {
               if (goals.dailyCarbohydratesG != null)
                 _NutritionMacroGoalData(
                   keyName: 'carbohydrates',
+                  metric: DailyProgressGoalMetric.carbohydrates,
                   displayLabel: 'Carbs',
                   semanticsLabel: 'Carbohydrates',
                   actual: value.intake.carbohydratesG,
@@ -936,6 +940,7 @@ class _NutritionGoalsSection extends StatelessWidget {
               if (goals.dailyFatG != null)
                 _NutritionMacroGoalData(
                   keyName: 'fat',
+                  metric: DailyProgressGoalMetric.fat,
                   displayLabel: 'Fat',
                   semanticsLabel: 'Fat',
                   actual: value.intake.fatG,
@@ -1008,23 +1013,39 @@ class _NutritionCaloriesGoalBlock extends StatelessWidget {
     final surfaces = _dashboardSurfaces(theme);
     final semantic = _dashboardSemantics(theme);
     final isDark = theme.brightness == Brightness.dark;
+    const metric = DailyProgressGoalMetric.calories;
     final progress = NutritionProgress(consumed: actual, target: target);
     final progressAvailable = !partial && recorded;
     final actualText = recorded ? '${_number(actual)} kcal' : 'Not recorded';
     final targetText = '${_number(target)} kcal';
-    final semantics = progressAvailable
-        ? 'Calories: $actualText of $targetText, ${_percentage(progress.percentage!)} percent'
-        : 'Calories: $actualText of $targetText; progress unavailable';
     final overColor = isDark ? colors.tertiary : AppColors.deepCoral;
-    final isExactGoal =
-        progressAvailable && progress.isComplete && !progress.isOverTarget;
+    final isOverTarget = progressAvailable && progress.isOverTarget;
+    final isMet =
+        progressAvailable && metric.isMet(actual: actual, target: target);
+    final isZeroLogged = progressAvailable && actual == 0;
+    final statusSuffix = !progressAvailable
+        ? ''
+        : isOverTarget
+        ? ', over target'
+        : isMet
+        ? ', within target'
+        : isZeroLogged
+        ? ', zero logged'
+        : '';
+    final semantics = progressAvailable
+        ? 'Calories: $actualText of $targetText, ${_percentage(progress.percentage!)} percent$statusSuffix'
+        : 'Calories: $actualText of $targetText; progress unavailable';
     final statusText = !progressAvailable
         ? null
-        : progress.isOverTarget
-        ? '${_number(actual - target)} kcal over goal'
-        : progress.isComplete
-        ? 'Goal reached'
-        : '${_number(progress.remaining!)} kcal remaining';
+        : isOverTarget
+        ? '${_number(actual - target)} kcal over target'
+        : isMet
+        ? actual < target
+              ? '${_number(target - actual)} kcal left · Within target'
+              : 'Within target'
+        : isZeroLogged
+        ? '0 logged · ${_number(target)} kcal target'
+        : '${_number(progress.remaining!)} kcal left';
 
     return Semantics(
       container: true,
@@ -1086,9 +1107,9 @@ class _NutritionCaloriesGoalBlock extends StatelessWidget {
                   value: progress.visualProgress,
                   minHeight: 8,
                   borderRadius: BorderRadius.circular(AppRadii.pill),
-                  color: progress.isOverTarget
+                  color: isOverTarget
                       ? overColor
-                      : isExactGoal
+                      : isMet
                       ? semantic.success
                       : colors.primary,
                   backgroundColor: colors.surfaceContainerHighest,
@@ -1099,20 +1120,39 @@ class _NutritionCaloriesGoalBlock extends StatelessWidget {
                   semanticsValue: _percentage(progress.visualProgress * 100),
                 ),
                 const SizedBox(height: AppSpacing.xs),
-                Text(
-                  '${_percentage(progress.percentage!)}% · $statusText',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: progress.isOverTarget
-                        ? overColor
-                        : isExactGoal
-                        ? semantic.success
-                        : colors.onSurfaceVariant,
-                    fontWeight: progress.isOverTarget || isExactGoal
-                        ? FontWeight.w600
-                        : FontWeight.w400,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                if (isOverTarget)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ExcludeSemantics(
+                        child: Icon(
+                          Icons.info_outline,
+                          size: AppIconSizes.small,
+                          color: overColor,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      Flexible(
+                        child: Text(
+                          '${_percentage(progress.percentage!)}% · $statusText',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: overColor,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ],
+                  )
+                else
+                  Text(
+                    '${_percentage(progress.percentage!)}% · $statusText',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: isMet ? semantic.success : colors.onSurfaceVariant,
+                      fontWeight: isMet ? FontWeight.w600 : FontWeight.w400,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
-                ),
               ],
             ],
           ),
@@ -1125,6 +1165,7 @@ class _NutritionCaloriesGoalBlock extends StatelessWidget {
 class _NutritionMacroGoalData {
   const _NutritionMacroGoalData({
     required this.keyName,
+    required this.metric,
     required this.displayLabel,
     required this.semanticsLabel,
     required this.actual,
@@ -1133,6 +1174,7 @@ class _NutritionMacroGoalData {
   });
 
   final String keyName;
+  final DailyProgressGoalMetric metric;
   final String displayLabel;
   final String semanticsLabel;
   final double actual;
@@ -1212,19 +1254,48 @@ class _NutritionMacroGoalItem extends StatelessWidget {
       target: data.target,
     );
     final progressAvailable = !partial && recorded;
+    final isUpperBound = data.metric.isAtOrBelowTarget;
+    final isMet =
+        progressAvailable &&
+        data.metric.isMet(actual: data.actual, target: data.target);
+    final isUpperOverTarget =
+        progressAvailable && isUpperBound && progress.isOverTarget;
+    final isZeroUpperLogged =
+        progressAvailable && isUpperBound && data.actual == 0;
+    final isMinimumOverTarget =
+        progressAvailable && !isUpperBound && progress.isOverTarget;
     final actualText = recorded ? '${_number(data.actual)} g' : 'Not recorded';
     final targetText = '${_number(data.target)} g';
+    final statusSuffix = !progressAvailable
+        ? ''
+        : isUpperOverTarget
+        ? ', over target'
+        : isUpperBound && isMet
+        ? ', within target'
+        : isZeroUpperLogged
+        ? ', zero logged'
+        : isMinimumOverTarget
+        ? ', over goal'
+        : !isUpperBound && isMet
+        ? ', goal reached'
+        : '';
     final semantics = progressAvailable
-        ? '${data.semanticsLabel}: $actualText of $targetText, ${_percentage(progress.percentage!)} percent'
+        ? '${data.semanticsLabel}: $actualText of $targetText, ${_percentage(progress.percentage!)} percent$statusSuffix'
         : '${data.semanticsLabel}: $actualText of $targetText; progress unavailable';
     final overColor = isDark ? colors.tertiary : AppColors.deepCoral;
-    final isExactGoal =
-        progressAvailable && progress.isComplete && !progress.isOverTarget;
     final statusText = !progressAvailable
         ? null
-        : progress.isOverTarget
+        : isUpperBound
+        ? isUpperOverTarget
+              ? '${_number(data.actual - data.target)} g over target'
+              : isZeroUpperLogged
+              ? '0 logged'
+              : isMet
+              ? 'Within target'
+              : '${_number(progress.remaining!)} g left'
+        : isMinimumOverTarget
         ? '${_number(data.actual - data.target)} g over goal'
-        : progress.isComplete
+        : isMet
         ? 'Goal reached'
         : '${_number(progress.remaining!)} g left';
 
@@ -1272,7 +1343,11 @@ class _NutritionMacroGoalItem extends StatelessWidget {
                   value: progress.visualProgress,
                   minHeight: 6,
                   borderRadius: BorderRadius.circular(AppRadii.pill),
-                  color: progress.isOverTarget ? overColor : data.color,
+                  color: isUpperOverTarget
+                      ? overColor
+                      : isMet
+                      ? semantic.success
+                      : data.color,
                   backgroundColor: colors.surfaceContainerHighest,
                   semanticsLabel: '${data.semanticsLabel} progress',
                   // Flutter's progress semantics value is numeric and bounded
@@ -1281,20 +1356,39 @@ class _NutritionMacroGoalItem extends StatelessWidget {
                   semanticsValue: _percentage(progress.visualProgress * 100),
                 ),
                 const SizedBox(height: AppSpacing.xs),
-                Text(
-                  statusText!,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: progress.isOverTarget
-                        ? overColor
-                        : isExactGoal
-                        ? semantic.success
-                        : colors.onSurfaceVariant,
-                    fontWeight: progress.isOverTarget || isExactGoal
-                        ? FontWeight.w600
-                        : FontWeight.w400,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                if (isUpperOverTarget)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ExcludeSemantics(
+                        child: Icon(
+                          Icons.info_outline,
+                          size: AppIconSizes.small,
+                          color: overColor,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      Flexible(
+                        child: Text(
+                          statusText!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: overColor,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ],
+                  )
+                else
+                  Text(
+                    statusText!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: isMet ? semantic.success : colors.onSurfaceVariant,
+                      fontWeight: isMet ? FontWeight.w600 : FontWeight.w400,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
-                ),
               ],
             ],
           ),
@@ -1882,12 +1976,8 @@ double? _validMealCalories(double? value) =>
     value != null && value.isFinite && value >= 0 ? value : null;
 
 class _ProgressSnapshotCard extends StatelessWidget {
-  const _ProgressSnapshotCard({
-    required this.completion,
-    required this.onOpenProgress,
-  });
+  const _ProgressSnapshotCard({required this.onOpenProgress});
 
-  final HomeDailyGoalCompletion completion;
   final VoidCallback? onOpenProgress;
 
   @override
@@ -1916,15 +2006,6 @@ class _ProgressSnapshotCard extends StatelessWidget {
             'Weekly consistency, multi-domain charts, goal adherence, and activity history live in Progress.',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: colors.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'Today: ${_completionLabel(completion)}',
-            key: const Key('home_progress_snapshot_summary'),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: colors.onSurface,
-              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
           const SizedBox(height: AppSpacing.md),

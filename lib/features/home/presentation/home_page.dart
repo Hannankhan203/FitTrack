@@ -18,8 +18,11 @@ import '../../auth/domain/auth_session_controller.dart';
 import '../../auth/presentation/auth_repository_scope.dart';
 import '../../hydration/presentation/hydration_page.dart';
 import '../../hydration/presentation/hydration_repository_scope.dart';
+import '../../nutrition/presentation/food_repository_scope.dart';
+import '../../nutrition/presentation/nutrition_goals_page.dart';
 import '../../steps/presentation/daily_steps_page.dart';
 import '../../steps/presentation/daily_steps_repository_scope.dart';
+import '../../steps/presentation/step_goal_form_page.dart';
 import '../../weight/presentation/weight_management_page.dart';
 import '../../weight/presentation/weight_record_form_page.dart';
 import '../../weight/presentation/weight_repository_scope.dart';
@@ -297,6 +300,39 @@ class _HomePageState extends State<HomePage> {
     await _loadDashboard();
   }
 
+  Future<void> _manageNutritionGoals() async {
+    final repository = FoodRepositoryScope.goalsOf(context);
+    if (repository == null) {
+      final onOpenNutrition = widget.onOpenNutrition;
+      if (onOpenNutrition != null) {
+        onOpenNutrition();
+      } else {
+        _showUnavailableFeature('Nutrition');
+      }
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => NutritionGoalsPage(repository: repository),
+      ),
+    );
+    if (mounted) await _refreshOverview();
+  }
+
+  Future<void> _manageStepsGoal() async {
+    final repository = DailyStepsRepositoryScope.maybeOf(context);
+    if (repository == null) {
+      await _openSteps();
+      return;
+    }
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => StepGoalFormPage(repository: repository),
+      ),
+    );
+    if (mounted) await _refreshOverview();
+  }
+
   Future<void> _openHydration() async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
@@ -559,6 +595,8 @@ class _HomePageState extends State<HomePage> {
                         onOpenProgress:
                             widget.onOpenProgress ??
                             () => _showUnavailableFeature('Progress'),
+                        onManageNutritionGoals: _manageNutritionGoals,
+                        onManageStepsGoal: _manageStepsGoal,
                       ),
                     if (_loadError != null && summary != null) ...[
                       const SizedBox(height: AppSpacing.sm),
