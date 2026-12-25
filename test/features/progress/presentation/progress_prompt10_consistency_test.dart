@@ -28,7 +28,7 @@ const _owner = '123e4567-e89b-42d3-a456-426614174000';
 
 void main() {
   testWidgets(
-    'WeeklyProgressSection uses theme tertiary macro color, AppCard, and liveRegion in light and dark themes',
+    'WeeklyProgressSection uses theme tertiary nutrition accent, compact snapshot grid, AppCard, and liveRegion in light and dark themes',
     (tester) async {
       final semanticsHandle = tester.ensureSemantics();
       try {
@@ -91,15 +91,44 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(find.byType(AppCard), findsOneWidget);
-          final fatDot = find.byWidgetPredicate(
+          final nutritionDot = find.byWidgetPredicate(
             (widget) =>
-                widget is DecoratedBox &&
+                widget is Container &&
                 widget.decoration is BoxDecoration &&
                 (widget.decoration as BoxDecoration).shape == BoxShape.circle &&
                 (widget.decoration as BoxDecoration).color ==
                     theme.colorScheme.tertiary,
           );
-          expect(fatDot, findsWidgets);
+          expect(nutritionDot, findsWidgets);
+
+          final snapshotGrid = find.byKey(const Key('weekly_snapshot_grid'));
+          expect(snapshotGrid, findsOneWidget);
+          for (final tileKey in const [
+            Key('weekly_snapshot_training'),
+            Key('weekly_snapshot_nutrition'),
+            Key('weekly_snapshot_steps'),
+            Key('weekly_snapshot_hydration'),
+          ]) {
+            expect(
+              find.descendant(of: snapshotGrid, matching: find.byKey(tileKey)),
+              findsOneWidget,
+            );
+          }
+          expect(
+            find.descendant(of: snapshotGrid, matching: find.text('Weight')),
+            findsNothing,
+          );
+          expect(find.textContaining(RegExp(r'Protein \d+%')), findsNothing);
+          expect(find.textContaining(RegExp(r'Carbs \d+%')), findsNothing);
+          expect(find.textContaining(RegExp(r'Fat \d+%')), findsNothing);
+
+          final nutritionIcon = tester.widget<Icon>(
+            find.descendant(
+              of: find.byKey(const Key('weekly_snapshot_nutrition')),
+              matching: find.byIcon(Icons.restaurant_outlined),
+            ),
+          );
+          expect(nutritionIcon.color, theme.colorScheme.tertiary);
 
           final rangeText = tester.widget<Text>(
             find

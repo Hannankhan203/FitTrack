@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
@@ -201,15 +199,9 @@ class WeeklyProgressSection extends StatelessWidget {
             ],
             const SizedBox(height: AppSpacing.md),
             _WeeklyConsistencyScorecard(analytics: data),
-            const _GroupDivider(),
-            _TrainingGroup(analytics: data),
-            const _GroupDivider(),
-            _NutritionGroup(analytics: data),
-            const _GroupDivider(),
-            _DailyActivityGroup(analytics: data),
-            const _GroupDivider(),
-            _WeightGroup(analytics: data),
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: AppSpacing.sm),
+            _WeeklySnapshotGrid(analytics: data),
+            const SizedBox(height: AppSpacing.sm),
             DecoratedBox(
               decoration: BoxDecoration(
                 color: surfaces?.raised ?? colors.surfaceContainerLow,
@@ -234,7 +226,7 @@ class WeeklyProgressSection extends StatelessWidget {
                     const SizedBox(height: AppSpacing.xs),
                     Text(
                       'Comparisons use the same weekdays from the preceding week. '
-                      'Nutrition history uses saved meal snapshots; historical goal values are not available.',
+                      'Calorie comparisons use weekly totals across matching recorded days.',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
@@ -250,255 +242,56 @@ class WeeklyProgressSection extends StatelessWidget {
   }
 }
 
-class _GroupDivider extends StatelessWidget {
-  const _GroupDivider();
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
-    child: Divider(
-      height: 1,
-      thickness: 1,
-      color: Theme.of(context).colorScheme.outlineVariant
-          .withValues(alpha: 0.55),
-    ),
-  );
-}
-
-class _GroupHeader extends StatelessWidget {
-  const _GroupHeader({
-    required this.title,
-    required this.icon,
-    required this.accentColor,
-    this.trailing,
-  });
-
-  final String title;
-  final IconData icon;
-  final Color accentColor;
-  final String? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        ExcludeSemantics(
-          child: Container(
-            width: AppSpacing.xl,
-            height: AppSpacing.xl,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: accentColor.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(AppRadii.compact),
-            ),
-            child: Icon(icon, size: AppIconSizes.standard, color: accentColor),
-          ),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: Semantics(
-            container: true,
-            header: true,
-            label: title,
-            child: ExcludeSemantics(
-              child: Text(
-                title,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ),
-        ),
-        if (trailing != null) ...[
-          const SizedBox(width: AppSpacing.sm),
-          Flexible(
-            child: Text(
-              trailing!,
-              textAlign: TextAlign.end,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _TrainingGroup extends StatelessWidget {
-  const _TrainingGroup({required this.analytics});
+class _WeeklySnapshotGrid extends StatelessWidget {
+  const _WeeklySnapshotGrid({required this.analytics});
 
   final WeeklyProgressAnalytics analytics;
 
   @override
   Widget build(BuildContext context) {
-    final accent = _accentColor(context, AppIconRole.workout);
     final summary = analytics.current;
+    final trainingAccent = _accentColor(context, AppIconRole.workout);
+    final nutritionAccent = _accentColor(context, AppIconRole.nutrition);
+    final stepsAccent = _accentColor(context, AppIconRole.progress);
+    final hydrationAccent = _accentColor(context, AppIconRole.activity);
 
-    final strengthWorkouts = analytics.metric(
-      WeeklyProgressMetricKind.strengthWorkouts,
-    );
-    final cardioSessions = analytics.metric(
-      WeeklyProgressMetricKind.cardioSessions,
-    );
     final strengthDuration = analytics.metric(
       WeeklyProgressMetricKind.strengthDuration,
     );
     final cardioDuration = analytics.metric(
       WeeklyProgressMetricKind.cardioDuration,
     );
-    final cardioDistance = analytics.metric(
-      WeeklyProgressMetricKind.cardioDistance,
-    );
-
-    final bothSourcesAvailable =
+    final bothTrainingSourcesAvailable =
         summary.workoutsAvailable && summary.cardioAvailable;
+    final trainingPartial = summary.workoutsPartial || summary.cardioPartial;
     final totalDurationSeconds = summary.workoutDurationSeconds;
-    final activeDays = summary.activeDays;
-    final activeDaysDisplay = !bothSourcesAvailable && activeDays == null
-        ? _StatDisplay.unavailable()
-        : activeDays == null
-        ? _StatDisplay.missing(
-            partial: summary.workoutsPartial || summary.cardioPartial,
-          )
-        : _StatDisplay.value(
-            '${_groupInteger(activeDays)} / ${summary.days.length} days',
-          );
-
-    final totalDurationDisplay = totalDurationSeconds == null
-        ? (!bothSourcesAvailable
+    final durationDisplay = totalDurationSeconds == null
+        ? (!bothTrainingSourcesAvailable
               ? _StatDisplay.unavailable()
-              : _StatDisplay.missing(
-                  partial: summary.workoutsPartial || summary.cardioPartial,
-                ))
+              : _StatDisplay.missing(partial: trainingPartial))
         : _StatDisplay.value(_formatDurationSeconds(totalDurationSeconds));
-    final totalDurationSupport =
-        totalDurationSeconds != null &&
-            (summary.workoutsPartial || summary.cardioPartial)
-        ? 'Partial combined duration'
-        : (!bothSourcesAvailable && totalDurationSeconds != null)
-        ? 'One workout source unavailable'
-        : 'Strength + cardio';
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _GroupHeader(
-          title: 'Training',
-          icon: Icons.fitness_center_outlined,
-          accentColor: accent,
-        ),
-        const SizedBox(height: AppSpacing.md),
-        _ResponsiveColumns(
-          minColumnWidth: 160,
-          maxColumns: 2,
-          children: [
-            _StatBlock(
-              label: 'Active days',
-              display: activeDaysDisplay,
-              prominent: true,
-              supportingText: bothSourcesAvailable
-                  ? 'Days with strength or cardio'
-                  : 'Limited by unavailable source',
-            ),
-            _StatBlock(
-              label: 'Total duration',
-              display: totalDurationDisplay,
-              prominent: true,
-              supportingText: totalDurationSupport,
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        _ResponsiveColumns(
-          minColumnWidth: 145,
-          maxColumns: 2,
-          children: [
-            _StatBlock(
-              label: 'Strength workouts',
-              display: _countDisplay(strengthWorkouts, 'workout', 'workouts'),
-              supportingText: _comparisonText(
-                strengthWorkouts,
-                'workout',
-                pluralUnit: 'workouts',
-                integer: true,
-              ),
-              partial: strengthWorkouts.partial,
-            ),
-            _StatBlock(
-              label: 'Cardio sessions',
-              display: _countDisplay(cardioSessions, 'session', 'sessions'),
-              supportingText: _comparisonText(
-                cardioSessions,
-                'session',
-                pluralUnit: 'sessions',
-                integer: true,
-              ),
-              partial: cardioSessions.partial,
-            ),
-            _StatBlock(
-              label: 'Strength duration',
-              display: _durationDisplay(strengthDuration),
-              supportingText: _durationComparisonText(strengthDuration),
-              partial: strengthDuration.partial,
-            ),
-            _StatBlock(
-              label: 'Cardio duration',
-              display: _durationDisplay(cardioDuration),
-              supportingText: _durationComparisonText(cardioDuration),
-              partial: cardioDuration.partial,
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Builder(
-          builder: (context) {
-            final distanceComparison = _comparisonText(cardioDistance, 'km');
-            final distanceDetailParts = <String>[
-              if (cardioDistance.currentRecordedDays > 0)
-                '${_groupInteger(cardioDistance.currentRecordedDays)} distance ${cardioDistance.currentRecordedDays == 1 ? 'day' : 'days'}',
-              ?distanceComparison,
-            ];
-            return _InlineSupportingRow(
-              icon: Icons.route_outlined,
-              label: 'Cardio distance',
-              display: _distanceDisplay(cardioDistance),
-              detail: distanceDetailParts.isEmpty
-                  ? null
-                  : distanceDetailParts.join(' · '),
-            );
-          },
-        ),
-      ],
+    final activeDays = summary.activeDays;
+    final activeDaysText = activeDays != null
+        ? '${_groupInteger(activeDays)} / ${summary.days.length} active days'
+        : !bothTrainingSourcesAvailable
+        ? 'Active days unavailable'
+        : trainingPartial
+        ? 'No confirmed active days'
+        : 'No active days recorded';
+    final durationComparisonMetric = _trainingDurationComparisonMetric(
+      analytics,
+      strengthDuration,
+      cardioDuration,
     );
-  }
-}
-
-class _NutritionGroup extends StatelessWidget {
-  const _NutritionGroup({required this.analytics});
-
-  final WeeklyProgressAnalytics analytics;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = _accentColor(context, AppIconRole.nutrition);
-    final summary = analytics.current;
+    final trainingComparisonText = durationComparisonMetric == null
+        ? null
+        : _durationComparisonText(durationComparisonMetric);
+    final trainingSupportText =
+        totalDurationSeconds != null && !bothTrainingSourcesAvailable
+        ? '$activeDaysText · One source unavailable'
+        : activeDaysText;
 
     final calories = analytics.metric(WeeklyProgressMetricKind.calories);
-    final protein = analytics.metric(WeeklyProgressMetricKind.protein);
-    final carbs = analytics.metric(WeeklyProgressMetricKind.carbohydrates);
-    final fat = analytics.metric(WeeklyProgressMetricKind.fat);
-
-    final recordedDays = summary.nutritionRecordedDays;
-    final coverageText = !summary.nutritionAvailable
-        ? 'Unavailable'
-        : '$recordedDays nutrition ${recordedDays == 1 ? 'day' : 'days'} recorded${summary.nutritionPartial ? ' · partial' : ''}';
-
     final caloriesAvg = _averagePerRecordedDay(calories);
     final caloriesDisplay = !calories.available
         ? _StatDisplay.unavailable()
@@ -507,108 +300,13 @@ class _NutritionGroup extends StatelessWidget {
         : _StatDisplay.value(
             '${_groupInteger(caloriesAvg.round())} kcal / day',
           );
-
-    final macroTotalsAvailable =
-        summary.nutritionAvailable &&
-        !summary.nutritionPartial &&
-        summary.proteinG != null &&
-        summary.carbohydratesG != null &&
-        summary.fatG != null;
-    final macroCaloriesTotal = macroTotalsAvailable
-        ? (summary.proteinG! * 4) +
-              (summary.carbohydratesG! * 4) +
-              (summary.fatG! * 9)
-        : 0.0;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _GroupHeader(
-          title: 'Nutrition',
-          icon: Icons.restaurant_outlined,
-          accentColor: accent,
-          trailing: coverageText,
-        ),
-        const SizedBox(height: AppSpacing.md),
-        _StatBlock(
-          label: 'Average daily calories',
-          display: caloriesDisplay,
-          prominent: true,
-          supportingText: () {
-            final comparison = _comparisonText(calories, 'kcal', integer: true);
-            if (calories.currentTotal == null) return comparison;
-            return [
-              'Total ${_groupInteger(calories.currentTotal!.round())} kcal',
-              ?comparison,
-            ].join(' · ');
-          }(),
-          partial: calories.partial,
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        _ResponsiveColumns(
-          minColumnWidth: 140,
-          maxColumns: 3,
-          children: [
-            _macroTile('Protein', protein),
-            _macroTile('Carbohydrates', carbs),
-            _macroTile('Fat', fat),
-          ],
-        ),
-        if (macroTotalsAvailable && macroCaloriesTotal > 0) ...[
-          const SizedBox(height: AppSpacing.sm),
-          _MacroSplitBar(
-            proteinKcal: summary.proteinG! * 4,
-            carbsKcal: summary.carbohydratesG! * 4,
-            fatKcal: summary.fatG! * 9,
-          ),
-        ],
-      ],
+    final caloriesComparisonText = _comparisonText(
+      calories,
+      'kcal',
+      integer: true,
     );
-  }
-
-  Widget _macroTile(String label, WeeklyProgressMetric metric) {
-    final avg = _averagePerRecordedDay(metric);
-    final display = !metric.available
-        ? _StatDisplay.unavailable()
-        : avg == null
-        ? _StatDisplay.missing(partial: metric.partial)
-        : _StatDisplay.value('${_formatDecimal(avg)} g/day');
-    final comparison = _comparisonText(metric, 'g');
-    final support = metric.currentTotal == null
-        ? comparison
-        : [
-            'Total ${_formatDecimal(metric.currentTotal!.toDouble())} g',
-            ?comparison,
-          ].join(' · ');
-    return _StatBlock(
-      label: label,
-      display: display,
-      supportingText: support,
-      partial: metric.partial,
-    );
-  }
-}
-
-class _DailyActivityGroup extends StatelessWidget {
-  const _DailyActivityGroup({required this.analytics});
-
-  final WeeklyProgressAnalytics analytics;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final surfaces = theme.extension<AppSurfaceColors>();
-    final stepsAccent = _accentColor(context, AppIconRole.progress);
-    final hydrationAccent = _accentColor(context, AppIconRole.activity);
-    final summary = analytics.current;
 
     final steps = analytics.metric(WeeklyProgressMetricKind.steps);
-    final hydration = analytics.metric(WeeklyProgressMetricKind.hydration);
-
-    final stepsAvg = _averagePerRecordedDay(steps);
-    final hydrationAvg = _averagePerRecordedDay(hydration);
-
     final stepsDisplay = !steps.available
         ? _StatDisplay.unavailable()
         : steps.currentTotal == null
@@ -616,369 +314,250 @@ class _DailyActivityGroup extends StatelessWidget {
         : _StatDisplay.value(
             '${_groupInteger(steps.currentTotal!.round())} steps',
           );
+    final stepsComparisonText = _comparisonText(
+      steps,
+      'step',
+      pluralUnit: 'steps',
+      integer: true,
+    );
+
+    final hydration = analytics.metric(WeeklyProgressMetricKind.hydration);
     final hydrationDisplay = !hydration.available
         ? _StatDisplay.unavailable()
         : hydration.currentTotal == null
         ? _StatDisplay.missing(partial: hydration.partial)
         : _StatDisplay.value(_water(hydration.currentTotal!.round()));
+    final hydrationComparisonText = _hydrationComparisonText(hydration);
 
-    final stepsGoalLabel =
-        summary.stepsGoalAvailable && summary.stepsGoal != null
-        ? 'Goal hit: ${summary.stepsGoalAchievedDays}/${summary.stepsGoalEvaluableDays} days'
-        : null;
-    final hydrationGoalLabel =
-        summary.hydrationGoalAvailable && summary.hydrationGoalMl != null
-        ? 'Goal hit: ${summary.hydrationGoalAchievedDays}/${summary.hydrationGoalEvaluableDays} days'
-        : null;
+    final tiles = <Widget>[
+      _WeeklySnapshotTile(
+        key: const Key('weekly_snapshot_training'),
+        label: 'Training',
+        icon: Icons.fitness_center_outlined,
+        accentColor: trainingAccent,
+        display: durationDisplay,
+        supportingText: trainingSupportText,
+        comparisonText: trainingComparisonText,
+        partial: trainingPartial,
+      ),
+      _WeeklySnapshotTile(
+        key: const Key('weekly_snapshot_nutrition'),
+        label: 'Nutrition',
+        icon: Icons.restaurant_outlined,
+        accentColor: nutritionAccent,
+        display: caloriesDisplay,
+        comparisonText: caloriesComparisonText,
+        partial: calories.partial,
+      ),
+      _WeeklySnapshotTile(
+        key: const Key('weekly_snapshot_steps'),
+        label: 'Steps',
+        icon: Icons.directions_walk_rounded,
+        accentColor: stepsAccent,
+        display: stepsDisplay,
+        comparisonText: stepsComparisonText,
+        partial: steps.partial,
+      ),
+      _WeeklySnapshotTile(
+        key: const Key('weekly_snapshot_hydration'),
+        label: 'Hydration',
+        icon: Icons.water_drop_outlined,
+        accentColor: hydrationAccent,
+        display: hydrationDisplay,
+        comparisonText: hydrationComparisonText,
+        partial: hydration.partial,
+      ),
+    ];
 
-    final bestStepsLabel =
-        summary.bestSteps != null && summary.bestStepsDay != null
-        ? 'Best: ${_groupInteger(summary.bestSteps!)} steps (${_localizedShortDate(context, summary.bestStepsDay!)})'
-        : null;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _GroupHeader(
-          title: 'Daily activity',
-          icon: Icons.directions_walk_outlined,
-          accentColor: hydrationAccent,
-        ),
-        const SizedBox(height: AppSpacing.md),
-        _ResponsiveColumns(
-          minColumnWidth: 250,
-          maxColumns: 2,
+    return LayoutBuilder(
+      key: const Key('weekly_snapshot_grid'),
+      builder: (context, constraints) {
+        const gap = AppSpacing.sm;
+        final textScale = MediaQuery.textScalerOf(context)
+            .scale(1)
+            .clamp(1.0, 2.0);
+        final effectiveMin = 132.0 * (textScale >= 1.4 ? 1.45 : 1.0);
+        final minTwoColWidth = effectiveMin * 2 + gap;
+        final columns = (constraints.maxWidth >= 600 && textScale <= 1.25)
+            ? 4
+            : (constraints.maxWidth >= minTwoColWidth ? 2 : 1);
+        final width = (constraints.maxWidth - (columns - 1) * gap) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
           children: [
-            _ActivityPanel(
-              title: 'Steps',
-              icon: Icons.directions_walk_rounded,
-              accentColor: stepsAccent,
-              surfaceColor: surfaces?.raised ?? colors.surfaceContainer,
-              display: stepsDisplay,
-              averageText: stepsAvg == null
-                  ? null
-                  : 'Avg ${_groupInteger(stepsAvg.round())} / recorded day',
-              coverageText: !summary.stepsAvailable
-                  ? null
-                  : '${summary.stepsRecordedDays} step ${summary.stepsRecordedDays == 1 ? 'day' : 'days'} recorded',
-              comparisonText: _comparisonText(
-                steps,
-                'step',
-                pluralUnit: 'steps',
-                integer: true,
-              ),
-              goalText: stepsGoalLabel,
-              bestText: bestStepsLabel,
-              partial: steps.partial,
-            ),
-            _ActivityPanel(
-              title: 'Hydration',
-              icon: Icons.water_drop_outlined,
-              accentColor: hydrationAccent,
-              surfaceColor: surfaces?.raised ?? colors.surfaceContainer,
-              display: hydrationDisplay,
-              averageText: hydrationAvg == null
-                  ? null
-                  : 'Avg ${_water(hydrationAvg.round())} / recorded day',
-              coverageText: !summary.hydrationAvailable
-                  ? null
-                  : '${summary.hydrationRecordedDays} water ${summary.hydrationRecordedDays == 1 ? 'day' : 'days'} recorded',
-              comparisonText: _hydrationComparisonText(hydration),
-              goalText: hydrationGoalLabel,
-              bestText: null,
-              partial: hydration.partial,
-            ),
+            for (final tile in tiles) SizedBox(width: width, child: tile),
           ],
-        ),
-      ],
+        );
+      },
     );
   }
 }
 
-class _ActivityPanel extends StatelessWidget {
-  const _ActivityPanel({
-    required this.title,
+class _WeeklySnapshotTile extends StatelessWidget {
+  const _WeeklySnapshotTile({
+    required this.label,
     required this.icon,
     required this.accentColor,
-    required this.surfaceColor,
     required this.display,
-    required this.averageText,
-    required this.coverageText,
-    required this.comparisonText,
-    required this.goalText,
-    required this.bestText,
-    required this.partial,
+    this.supportingText,
+    this.comparisonText,
+    this.partial = false,
+    super.key,
   });
 
-  final String title;
+  final String label;
   final IconData icon;
   final Color accentColor;
-  final Color surfaceColor;
   final _StatDisplay display;
-  final String? averageText;
-  final String? coverageText;
+  final String? supportingText;
   final String? comparisonText;
-  final String? goalText;
-  final String? bestText;
   final bool partial;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
     final semanticLabel = [
-      title,
+      label,
       display.text,
-      ?averageText,
-      ?coverageText,
-      ?goalText,
-      ?bestText,
+      ?supportingText,
       ?comparisonText,
       if (partial) 'Partial subtotal',
     ].join(', ');
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: surfaceColor,
-        borderRadius: BorderRadius.circular(AppRadii.control),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Semantics(
-              container: true,
-              label: semanticLabel,
-              child: ExcludeSemantics(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    return Semantics(
+      container: true,
+      label: semanticLabel,
+      child: ExcludeSemantics(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: surfaces?.raised ?? colors.surfaceContainer,
+            borderRadius: BorderRadius.circular(AppRadii.control),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.sm + AppSpacing.xs),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        Icon(
-                          icon,
-                          size: AppIconSizes.standard,
-                          color: accentColor,
+                    Icon(icon, size: AppIconSizes.small, color: accentColor),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
                         ),
-                        const SizedBox(width: AppSpacing.xs),
-                        Expanded(
-                          child: Text(title, style: theme.textTheme.labelLarge),
-                        ),
-                        if (goalText != null)
-                          Flexible(
-                            child: Text(
-                              goalText!,
-                              textAlign: TextAlign.end,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: accentColor,
-                              ),
-                            ),
-                          ),
-                      ],
+                      ),
                     ),
-                    const SizedBox(height: AppSpacing.xs),
-                    _ValueText(display: display, prominent: true),
-                    if (averageText != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        averageText!,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurface,
-                        ),
-                      ),
-                    ],
-                    if (coverageText != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        coverageText!,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                    if (bestText != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        bestText!,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                    if (comparisonText != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        comparisonText!,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                    if (partial) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        'Partial subtotal',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color:
-                              theme
-                                  .extension<AppSemanticColors>()
-                                  ?.onWarningContainer ??
-                              colors.onTertiaryContainer,
-                        ),
-                      ),
-                    ],
                   ],
                 ),
-              ),
+                const SizedBox(height: AppSpacing.xs),
+                _ValueText(display: display),
+                if (supportingText != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    supportingText!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+                if (comparisonText != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    comparisonText!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+                if (partial) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    'Partial subtotal',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color:
+                          theme
+                              .extension<AppSemanticColors>()
+                              ?.onWarningContainer ??
+                          colors.onTertiaryContainer,
+                    ),
+                  ),
+                ],
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _WeightGroup extends StatelessWidget {
-  const _WeightGroup({required this.analytics});
+WeeklyProgressMetric? _trainingDurationComparisonMetric(
+  WeeklyProgressAnalytics analytics,
+  WeeklyProgressMetric strength,
+  WeeklyProgressMetric cardio,
+) {
+  final current = analytics.current;
+  final previous = analytics.previous;
+  if (previous == null) return null;
+  final bothSourcesComplete =
+      current.workoutsAvailable &&
+      !current.workoutsPartial &&
+      current.cardioAvailable &&
+      !current.cardioPartial &&
+      previous.workoutsAvailable &&
+      !previous.workoutsPartial &&
+      previous.cardioAvailable &&
+      !previous.cardioPartial;
+  if (!bothSourcesComplete) return null;
 
-  final WeeklyProgressAnalytics analytics;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final surfaces = theme.extension<AppSurfaceColors>();
-    final accent = _accentColor(context, AppIconRole.progress);
-    final summary = analytics.current;
-
-    final count = summary.weightMeasurements;
-    final trailingCount = !summary.weightAvailable
-        ? 'Unavailable'
-        : count == null
-        ? 'Not recorded'
-        : count == 0
-        ? '0 weigh-ins'
-        : '${_groupInteger(count)} ${count == 1 ? 'weigh-in' : 'weigh-ins'}';
-
-    final first = summary.firstWeightKg;
-    final latest = summary.latestWeightKg;
-    final minKg = summary.minimumWeightKg;
-    final maxKg = summary.maximumWeightKg;
-    final netChange = summary.netWeightChangeKg;
-
-    final progressionDisplay = !summary.weightAvailable
-        ? _StatDisplay.unavailable()
-        : (count == null || count == 0 || first == null || latest == null)
-        ? _StatDisplay.missing(
-            partial: summary.weightPartial,
-            emptyLabel: 'No weight measurements recorded this week',
-          )
-        : _StatDisplay.value(
-            count == 1
-                ? '${latest.toStringAsFixed(1)} kg'
-                : '${first.toStringAsFixed(1)} kg → ${latest.toStringAsFixed(1)} kg',
-          );
-
-    final netChangeLabel = (count != null && count >= 2 && netChange != null)
-        ? (netChange.abs() < 0.05
-              ? 'Change: 0 kg'
-              : 'Change: ${netChange > 0 ? '+' : '-'}${netChange.abs().toStringAsFixed(1)} kg')
-        : null;
-
-    final rangeLabel = (minKg != null && maxKg != null)
-        ? ((maxKg - minKg).abs() < 0.05
-              ? 'Range: ${minKg.toStringAsFixed(1)} kg'
-              : 'Range: ${minKg.toStringAsFixed(1)}–${maxKg.toStringAsFixed(1)} kg')
-        : null;
-
-    final semanticLabel = [
-      'Weight',
-      trailingCount,
-      progressionDisplay.text,
-      ?netChangeLabel,
-      ?rangeLabel,
-    ].join(', ');
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _GroupHeader(
-          title: 'Weight',
-          icon: Icons.monitor_weight_outlined,
-          accentColor: accent,
-          trailing: trailingCount,
-        ),
-        const SizedBox(height: AppSpacing.md),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: surfaces?.raised ?? colors.surfaceContainer,
-            borderRadius: BorderRadius.circular(AppRadii.control),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Semantics(
-                  container: true,
-                  label: semanticLabel,
-                  child: ExcludeSemantics(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Wrap(
-                          spacing: AppSpacing.sm,
-                          runSpacing: AppSpacing.xs,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            _ValueText(
-                              display: progressionDisplay,
-                              prominent: true,
-                            ),
-                            if (netChangeLabel != null)
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: colors.surfaceContainerHighest,
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadii.pill,
-                                  ),
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: AppSpacing.sm,
-                                    vertical: AppSpacing.xs / 2,
-                                  ),
-                                  child: Text(
-                                    netChangeLabel,
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: colors.onSurface,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                        if (rangeLabel != null) ...[
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(
-                            rangeLabel,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
+  final strengthDelta = strength.delta;
+  final cardioDelta = cardio.delta;
+  final strengthCurrent = strength.currentTotal;
+  final strengthPrevious = strength.previousTotal;
+  final cardioCurrent = cardio.currentTotal;
+  final cardioPrevious = cardio.previousTotal;
+  if (strengthDelta != null &&
+      cardioDelta != null &&
+      strengthCurrent != null &&
+      strengthPrevious != null &&
+      cardioCurrent != null &&
+      cardioPrevious != null) {
+    final currentTotal = strengthCurrent + cardioCurrent;
+    final previousTotal = strengthPrevious + cardioPrevious;
+    final delta = strengthDelta + cardioDelta;
+    return WeeklyProgressMetric(
+      currentTotal: currentTotal,
+      currentRecordedDays: 0,
+      previousTotal: previousTotal,
+      previousRecordedDays: 0,
+      delta: delta,
+      percentChange: previousTotal == 0 ? null : delta / previousTotal * 100,
+      available: true,
+      partial: false,
     );
   }
+  if (strengthDelta != null &&
+      cardioCurrent == null &&
+      cardioPrevious == null) {
+    return strength;
+  }
+  if (cardioDelta != null &&
+      strengthCurrent == null &&
+      strengthPrevious == null) {
+    return cardio;
+  }
+  return null;
 }
 
 class _WeeklyConsistencyScorecard extends StatelessWidget {
@@ -1509,146 +1088,6 @@ String _consistencyCellSemantic(
   };
 }
 
-class _MacroSplitBar extends StatelessWidget {
-  const _MacroSplitBar({
-    required this.proteinKcal,
-    required this.carbsKcal,
-    required this.fatKcal,
-  });
-
-  final double proteinKcal;
-  final double carbsKcal;
-  final double fatKcal;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final total = proteinKcal + carbsKcal + fatKcal;
-    if (total <= 0) return const SizedBox.shrink();
-
-    final pPct = (proteinKcal / total * 100).round();
-    final cPct = (carbsKcal / total * 100).round();
-    final fPct = (100 - pPct - cPct).clamp(0, 100);
-
-    final pColor = colors.primary;
-    final cColor = colors.secondary;
-    final fColor = colors.tertiary;
-
-    return Semantics(
-      container: true,
-      label:
-          'Logged macro distribution by estimated calories: Protein $pPct%, Carbohydrates $cPct%, Fat $fPct%',
-      child: ExcludeSemantics(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadii.pill),
-              child: SizedBox(
-                height: 8,
-                child: Row(
-                  children: [
-                    if (proteinKcal > 0)
-                      Expanded(
-                        flex: math.max(1, (proteinKcal * 10).round()),
-                        child: ColoredBox(color: pColor),
-                      ),
-                    if (carbsKcal > 0)
-                      Expanded(
-                        flex: math.max(1, (carbsKcal * 10).round()),
-                        child: ColoredBox(color: cColor),
-                      ),
-                    if (fatKcal > 0)
-                      Expanded(
-                        flex: math.max(1, (fatKcal * 10).round()),
-                        child: ColoredBox(color: fColor),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Wrap(
-              spacing: AppSpacing.md,
-              runSpacing: AppSpacing.xs / 2,
-              children: [
-                _LegendDot(color: pColor, label: 'Protein $pPct%'),
-                _LegendDot(color: cColor, label: 'Carbs $cPct%'),
-                _LegendDot(color: fColor, label: 'Fat $fPct%'),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _LegendDot extends StatelessWidget {
-  const _LegendDot({required this.color, required this.label});
-
-  final Color color;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Container(
-        width: 8,
-        height: 8,
-        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-      ),
-      const SizedBox(width: AppSpacing.xs),
-      Flexible(
-        child: Text(
-          label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-      ),
-    ],
-  );
-}
-
-class _ResponsiveColumns extends StatelessWidget {
-  const _ResponsiveColumns({
-    required this.minColumnWidth,
-    required this.maxColumns,
-    required this.children,
-  });
-
-  final double minColumnWidth;
-  final int maxColumns;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      const gap = AppSpacing.sm;
-      final textScale = MediaQuery.textScalerOf(context)
-          .scale(1)
-          .clamp(1.0, 2.0);
-      final effectiveMin = minColumnWidth * (textScale >= 1.4 ? 1.35 : 1.0);
-      final columns = (constraints.maxWidth / effectiveMin).floor().clamp(
-        1,
-        math.min(maxColumns, children.length),
-      );
-      final width = (constraints.maxWidth - (columns - 1) * gap) / columns;
-      return Wrap(
-        spacing: gap,
-        runSpacing: gap,
-        children: [
-          for (final child in children) SizedBox(width: width, child: child),
-        ],
-      );
-    },
-  );
-}
-
 enum _StatKind { value, missing, unavailable }
 
 class _StatDisplay {
@@ -1657,11 +1096,8 @@ class _StatDisplay {
   factory _StatDisplay.value(String text) =>
       _StatDisplay._(text, _StatKind.value);
 
-  factory _StatDisplay.missing({
-    required bool partial,
-    String emptyLabel = 'Not recorded',
-  }) => _StatDisplay._(
-    partial ? 'No confirmed records' : emptyLabel,
+  factory _StatDisplay.missing({required bool partial}) => _StatDisplay._(
+    partial ? 'No confirmed records' : 'Not recorded',
     _StatKind.missing,
   );
 
@@ -1673,10 +1109,9 @@ class _StatDisplay {
 }
 
 class _ValueText extends StatelessWidget {
-  const _ValueText({required this.display, this.prominent = false});
+  const _ValueText({required this.display});
 
   final _StatDisplay display;
-  final bool prominent;
 
   @override
   Widget build(BuildContext context) {
@@ -1685,177 +1120,13 @@ class _ValueText extends StatelessWidget {
     if (display.kind == _StatKind.value) {
       return Text(
         display.text,
-        style: prominent
-            ? AppTypography.metricMedium(theme.brightness)
-            : AppTypography.metricCompact(theme.brightness),
+        style: AppTypography.metricCompact(theme.brightness),
       );
     }
     return Text(
       display.text,
-      style:
-          (prominent ? theme.textTheme.titleMedium : theme.textTheme.titleSmall)
-              ?.copyWith(color: colors.onSurfaceVariant),
-    );
-  }
-}
-
-class _StatBlock extends StatelessWidget {
-  const _StatBlock({
-    required this.label,
-    required this.display,
-    this.supportingText,
-    this.prominent = false,
-    this.partial = false,
-  });
-
-  final String label;
-  final _StatDisplay display;
-  final String? supportingText;
-  final bool prominent;
-  final bool partial;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final surfaces = theme.extension<AppSurfaceColors>();
-    final semanticLabel = [
-      label,
-      display.text,
-      ?supportingText,
-      if (partial) 'Partial subtotal',
-    ].join(', ');
-
-    return Semantics(
-      container: true,
-      label: semanticLabel,
-      child: ExcludeSemantics(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: surfaces?.raised ?? colors.surfaceContainer,
-            borderRadius: BorderRadius.circular(AppRadii.control),
-          ),
-          child: Padding(
-            padding: EdgeInsets.all(
-              prominent ? AppSpacing.md : AppSpacing.sm + AppSpacing.xs,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                _ValueText(display: display, prominent: prominent),
-                if (supportingText != null) ...[
-                  const SizedBox(height: AppSpacing.xs / 2),
-                  Text(
-                    supportingText!,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-                if (partial) ...[
-                  const SizedBox(height: AppSpacing.xs / 2),
-                  Text(
-                    'Partial subtotal',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color:
-                          theme
-                              .extension<AppSemanticColors>()
-                              ?.onWarningContainer ??
-                          colors.onTertiaryContainer,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _InlineSupportingRow extends StatelessWidget {
-  const _InlineSupportingRow({
-    required this.icon,
-    required this.label,
-    required this.display,
-    this.detail,
-  });
-
-  final IconData icon;
-  final String label;
-  final _StatDisplay display;
-  final String? detail;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final surfaces = theme.extension<AppSurfaceColors>();
-    return Semantics(
-      container: true,
-      label: [label, display.text, ?detail].join(', '),
-      child: ExcludeSemantics(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: surfaces?.raised ?? colors.surfaceContainer,
-            borderRadius: BorderRadius.circular(AppRadii.control),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.sm + AppSpacing.xs,
-              vertical: AppSpacing.sm,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  icon,
-                  size: AppIconSizes.standard,
-                  color: colors.onSurfaceVariant,
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        spacing: AppSpacing.sm,
-                        runSpacing: AppSpacing.xs / 2,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            label,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                          _ValueText(display: display),
-                        ],
-                      ),
-                      if (detail != null) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          detail!,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+      style: theme.textTheme.titleSmall?.copyWith(
+        color: colors.onSurfaceVariant,
       ),
     );
   }
@@ -2074,41 +1345,6 @@ Color _accentColor(BuildContext context, AppIconRole role) {
   };
 }
 
-_StatDisplay _countDisplay(
-  WeeklyProgressMetric metric,
-  String singular,
-  String plural,
-) {
-  if (!metric.available) return _StatDisplay.unavailable();
-  if (metric.currentTotal == null) {
-    return _StatDisplay.missing(partial: metric.partial);
-  }
-  final count = metric.currentTotal!.round();
-  return _StatDisplay.value(
-    '${_groupInteger(count)} ${count == 1 ? singular : plural}',
-  );
-}
-
-_StatDisplay _durationDisplay(WeeklyProgressMetric metric) {
-  if (!metric.available) return _StatDisplay.unavailable();
-  if (metric.currentTotal == null) {
-    return _StatDisplay.missing(partial: metric.partial);
-  }
-  return _StatDisplay.value(
-    _formatDurationSeconds(metric.currentTotal!.round()),
-  );
-}
-
-_StatDisplay _distanceDisplay(WeeklyProgressMetric metric) {
-  if (!metric.available) return _StatDisplay.unavailable();
-  if (metric.currentTotal == null) {
-    return _StatDisplay.missing(partial: metric.partial);
-  }
-  return _StatDisplay.value(
-    '${_formatDecimal(metric.currentTotal!.toDouble(), maxDecimals: 2)} km',
-  );
-}
-
 double? _averagePerRecordedDay(WeeklyProgressMetric metric) {
   if (!metric.available ||
       metric.currentTotal == null ||
@@ -2229,9 +1465,6 @@ bool _isSameDay(DateTime a, DateTime b) =>
 
 String _localizedDate(BuildContext context, DateTime value) =>
     MaterialLocalizations.of(context).formatMediumDate(_calendarDate(value));
-
-String _localizedShortDate(BuildContext context, DateTime value) =>
-    MaterialLocalizations.of(context).formatShortDate(_calendarDate(value));
 
 String _weekdayShort(int index) =>
     const ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'][index];

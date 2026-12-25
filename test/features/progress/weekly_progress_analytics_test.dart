@@ -259,7 +259,7 @@ void main() {
   );
 
   testWidgets(
-    'all weekly measures are grouped and adapt to narrow enlarged layouts',
+    'compact weekly snapshot renders four metrics, keeps five consistency rows, and adapts at 320px 2.0x',
     (tester) async {
       tester.view.physicalSize = const Size(320, 760);
       tester.view.devicePixelRatio = 1;
@@ -330,26 +330,106 @@ void main() {
               ),
             ),
           );
-          for (final heading in [
+          final scorecard = find.byKey(
+            const Key('weekly_consistency_scorecard'),
+          );
+          for (final rowTitle in [
+            'Training',
+            'Nutrition',
+            'Steps',
+            'Hydration',
+            'Weight',
+          ]) {
+            expect(
+              find.descendant(of: scorecard, matching: find.text(rowTitle)),
+              findsOneWidget,
+            );
+          }
+
+          final snapshotGrid = find.byKey(const Key('weekly_snapshot_grid'));
+          final trainingTile = find.byKey(
+            const Key('weekly_snapshot_training'),
+          );
+          final nutritionTile = find.byKey(
+            const Key('weekly_snapshot_nutrition'),
+          );
+          final stepsTile = find.byKey(const Key('weekly_snapshot_steps'));
+          final hydrationTile = find.byKey(
+            const Key('weekly_snapshot_hydration'),
+          );
+
+          expect(snapshotGrid, findsOneWidget);
+          expect(
+            find.descendant(of: trainingTile, matching: find.text('Training')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: trainingTile, matching: find.text('5h 50m')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: trainingTile,
+              matching: find.text('7 / 7 active days'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: nutritionTile,
+              matching: find.text('Nutrition'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: nutritionTile,
+              matching: find.text('1,800 kcal / day'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: stepsTile, matching: find.text('Steps')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: stepsTile, matching: find.text('56,000 steps')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: hydrationTile,
+              matching: find.text('Hydration'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: hydrationTile, matching: find.text('10.5 L')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: snapshotGrid, matching: find.text('Weight')),
+            findsNothing,
+          );
+
+          for (final removedHeading in [
             'Training',
             'Nutrition',
             'Daily activity',
             'Weight',
           ]) {
             expect(
-              find.descendant(
-                of: find.byWidgetPredicate(
-                  (widget) =>
-                      widget is Semantics &&
-                      widget.properties.header == true &&
-                      widget.properties.label == heading,
-                ),
-                matching: find.text(heading),
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is Semantics &&
+                    widget.properties.header == true &&
+                    widget.properties.label == removedHeading,
               ),
-              findsOneWidget,
+              findsNothing,
             );
           }
-          for (final metric in [
+
+          for (final removedText in [
             'Active days',
             'Total duration',
             'Strength workouts',
@@ -361,50 +441,24 @@ void main() {
             'Protein',
             'Carbohydrates',
             'Fat',
+            'Daily activity',
             '7 weigh-ins',
+            'Total 12,600 kcal',
+            'Total 700 g',
+            'Total 1,400 g',
+            'Total 420 g',
+            '70.0 kg → 69.5 kg',
+            'Change: -0.5 kg',
+            'Range: 69.5–70.0 kg',
           ]) {
-            expect(find.text(metric), findsOneWidget);
+            expect(find.text(removedText), findsNothing);
           }
-          final scorecard = find.byKey(
-            const Key('weekly_consistency_scorecard'),
-          );
-          for (final activityTitle in ['Hydration', 'Steps']) {
-            expect(
-              find.descendant(
-                of: scorecard,
-                matching: find.text(activityTitle),
-              ),
-              findsOneWidget,
-            );
-            expect(
-              find.descendant(
-                of: find.byWidgetPredicate(
-                  (widget) =>
-                      widget is Semantics &&
-                      (widget.properties.label?.startsWith(
-                            '$activityTitle, ',
-                          ) ??
-                          false),
-                ),
-                matching: find.text(activityTitle),
-              ),
-              findsOneWidget,
-            );
-          }
-          expect(find.text('1,800 kcal / day'), findsOneWidget);
-          expect(find.text('Total 12,600 kcal'), findsOneWidget);
-          expect(find.text('Total 700 g'), findsOneWidget);
-          expect(find.text('Total 1,400 g'), findsOneWidget);
-          expect(find.text('Total 420 g'), findsOneWidget);
-          expect(find.text('70.0 kg → 69.5 kg'), findsOneWidget);
-          expect(find.text('Change: -0.5 kg'), findsOneWidget);
-          expect(find.text('Range: 69.5–70.0 kg'), findsOneWidget);
+          expect(find.textContaining('Goal hit:'), findsNothing);
+          expect(find.textContaining('Best:'), findsNothing);
           expect(find.textContaining('kg latest'), findsNothing);
           expect(find.textContaining('records'), findsNothing);
           expect(find.textContaining('No complete comparison'), findsNothing);
           expect(find.textContaining('Comparison unavailable'), findsNothing);
-          expect(find.textContaining('56,000 steps'), findsOneWidget);
-          expect(find.textContaining('10.5 L'), findsOneWidget);
           expect(tester.takeException(), isNull);
         }
       }
@@ -412,9 +466,10 @@ void main() {
   );
 
   testWidgets(
-    'training formats human-readable durations and handles missing duration',
+    'training snapshot formats combined duration and distinguishes missing vs unavailable sources',
     (tester) async {
       final start = DateTime.utc(2025, 1, 6);
+      final trainingTile = find.byKey(const Key('weekly_snapshot_training'));
       final summary = HomeDashboardWeeklySummary(
         from: start,
         through: start.add(const Duration(days: 6)),
@@ -424,8 +479,8 @@ void main() {
             completedStrengthWorkouts: 1,
             cardioActivities: 1,
             workoutDurationSeconds: 7500, // 2h 5m
-            strengthDurationSeconds: 29, // 29s
-            cardioDurationSeconds: 0, // 0 min
+            strengthDurationSeconds: 29,
+            cardioDurationSeconds: 0,
           ),
           for (var i = 1; i < 7; i++)
             HomeDashboardWeeklyDay(
@@ -446,10 +501,19 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('1 / 7 days'), findsOneWidget);
-      expect(find.text('2h 5m'), findsOneWidget);
-      expect(find.text('29s'), findsOneWidget);
-      expect(find.text('0 min'), findsOneWidget);
+      expect(
+        find.descendant(of: trainingTile, matching: find.text('2h 5m')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: trainingTile,
+          matching: find.text('1 / 7 active days'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('29s'), findsNothing);
+      expect(find.text('0 min'), findsNothing);
       expect(tester.takeException(), isNull);
 
       final missingDuration = HomeDashboardWeeklySummary(
@@ -474,15 +538,94 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Not recorded'), findsWidgets);
+      expect(
+        find.descendant(of: trainingTile, matching: find.text('Not recorded')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: trainingTile,
+          matching: find.text('7 / 7 active days'),
+        ),
+        findsOneWidget,
+      );
+
+      final unavailableSource = HomeDashboardWeeklySummary(
+        from: start,
+        through: start.add(const Duration(days: 6)),
+        cardioAvailable: false,
+        days: [
+          for (var i = 0; i < 7; i++)
+            HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
+        ],
+      );
+      await tester.pumpWidget(
+        _host(
+          WeeklyProgressAnalytics(
+            current: unavailableSource,
+            previous: null,
+            comparisonDayCount: 7,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: trainingTile, matching: find.text('Unavailable')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: trainingTile,
+          matching: find.text('Active days unavailable'),
+        ),
+        findsOneWidget,
+      );
+
+      final partialSourceDuration = HomeDashboardWeeklySummary(
+        from: start,
+        through: start.add(const Duration(days: 6)),
+        cardioAvailable: false,
+        days: [
+          HomeDashboardWeeklyDay(
+            date: start,
+            completedStrengthWorkouts: 1,
+            workoutDurationSeconds: 1800,
+            strengthDurationSeconds: 1800,
+          ),
+          for (var i = 1; i < 7; i++)
+            HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
+        ],
+      );
+      await tester.pumpWidget(
+        _host(
+          WeeklyProgressAnalytics(
+            current: partialSourceDuration,
+            previous: null,
+            comparisonDayCount: 7,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: trainingTile, matching: find.text('30 min')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: trainingTile,
+          matching: find.text('1 / 7 active days · One source unavailable'),
+        ),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'nutrition shows single coverage label and omits macro bar when incomplete',
+    'nutrition snapshot shows average daily calories without macro split bar and preserves unavailable states',
     (tester) async {
       final start = DateTime.utc(2025, 1, 6);
+      final nutritionTile = find.byKey(const Key('weekly_snapshot_nutrition'));
       final complete = HomeDashboardWeeklySummary(
         from: start,
         through: start.add(const Duration(days: 6)),
@@ -518,30 +661,31 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('2 nutrition days recorded'), findsOneWidget);
-      expect(find.text('1,800 kcal / day'), findsOneWidget);
-      expect(find.textContaining('Protein '), findsOneWidget);
+      expect(
+        find.descendant(
+          of: nutritionTile,
+          matching: find.text('1,800 kcal / day'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('2 nutrition days recorded'), findsNothing);
+      expect(find.textContaining(RegExp(r'Protein \d+%')), findsNothing);
+      expect(find.textContaining(RegExp(r'Carbs \d+%')), findsNothing);
+      expect(find.textContaining(RegExp(r'Fat \d+%')), findsNothing);
 
-      final missingMacro = HomeDashboardWeeklySummary(
+      final unavailable = HomeDashboardWeeklySummary(
         from: start,
         through: start.add(const Duration(days: 6)),
+        nutritionAvailable: false,
         days: [
-          HomeDashboardWeeklyDay(
-            date: start,
-            nutritionEntries: 1,
-            consumedCaloriesKcal: 1800,
-            proteinG: 100,
-            carbohydratesG: 200,
-            fatG: null,
-          ),
-          for (var i = 1; i < 7; i++)
+          for (var i = 0; i < 7; i++)
             HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
         ],
       );
       await tester.pumpWidget(
         _host(
           WeeklyProgressAnalytics(
-            current: missingMacro,
+            current: unavailable,
             previous: null,
             comparisonDayCount: 7,
           ),
@@ -549,18 +693,20 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('1 nutrition day recorded'), findsOneWidget);
-      expect(find.textContaining(RegExp(r'Protein \d+%')), findsNothing);
-      expect(find.textContaining(RegExp(r'Carbs \d+%')), findsNothing);
-      expect(find.textContaining(RegExp(r'Fat \d+%')), findsNothing);
+      expect(
+        find.descendant(of: nutritionTile, matching: find.text('Unavailable')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'daily activity uses distinct icons, formats ml/L, and guards goals',
+    'steps and hydration snapshot tiles use distinct icons, format ml/L, and omit goal lines',
     (tester) async {
       final start = DateTime.utc(2025, 1, 6);
+      final stepsTile = find.byKey(const Key('weekly_snapshot_steps'));
+      final hydrationTile = find.byKey(const Key('weekly_snapshot_hydration'));
       final withGoals = HomeDashboardWeeklySummary(
         from: start,
         through: start.add(const Duration(days: 6)),
@@ -583,20 +729,34 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byIcon(Icons.directions_walk_rounded), findsOneWidget);
-      expect(find.byIcon(Icons.water_drop_outlined), findsOneWidget);
-      expect(find.text('9,000 steps'), findsOneWidget);
-      expect(find.text('750 ml'), findsOneWidget);
-      expect(find.text('Goal hit: 1/1 days'), findsOneWidget);
-      expect(find.text('Goal hit: 0/1 days'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: stepsTile,
+          matching: find.byIcon(Icons.directions_walk_rounded),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: hydrationTile,
+          matching: find.byIcon(Icons.water_drop_outlined),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: stepsTile, matching: find.text('9,000 steps')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: hydrationTile, matching: find.text('750 ml')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Goal hit:'), findsNothing);
+      expect(find.textContaining('Best:'), findsNothing);
 
-      final unavailableGoals = HomeDashboardWeeklySummary(
+      final liters = HomeDashboardWeeklySummary(
         from: start,
         through: start.add(const Duration(days: 6)),
-        stepsGoal: 8000,
-        hydrationGoalMl: 2000,
-        stepsGoalAvailable: false,
-        hydrationGoalAvailable: false,
         days: [
           HomeDashboardWeeklyDay(date: start, steps: 9000, hydrationMl: 1500),
           for (var i = 1; i < 7; i++)
@@ -606,7 +766,7 @@ void main() {
       await tester.pumpWidget(
         _host(
           WeeklyProgressAnalytics(
-            current: unavailableGoals,
+            current: liters,
             previous: null,
             comparisonDayCount: 7,
           ),
@@ -614,14 +774,46 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('1.5 L'), findsOneWidget);
-      expect(find.textContaining('Goal hit:'), findsNothing);
+      expect(
+        find.descendant(of: hydrationTile, matching: find.text('1.5 L')),
+        findsOneWidget,
+      );
+
+      final unavailable = HomeDashboardWeeklySummary(
+        from: start,
+        through: start.add(const Duration(days: 6)),
+        stepsAvailable: false,
+        hydrationAvailable: false,
+        days: [
+          for (var i = 0; i < 7; i++)
+            HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
+        ],
+      );
+      await tester.pumpWidget(
+        _host(
+          WeeklyProgressAnalytics(
+            current: unavailable,
+            previous: null,
+            comparisonDayCount: 7,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(of: stepsTile, matching: find.text('Unavailable')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: hydrationTile, matching: find.text('Unavailable')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'weight uses neutral progression, avoids duplicate counts, and handles single weigh-in',
+    'weight stays in Daily consistency and is not duplicated in the snapshot',
     (tester) async {
       final start = DateTime.utc(2025, 1, 6);
       final multi = HomeDashboardWeeklySummary(
@@ -660,62 +852,27 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('2 weigh-ins'), findsOneWidget);
-      expect(find.text('70.0 kg → 69.5 kg'), findsOneWidget);
-      expect(find.text('Change: -0.5 kg'), findsOneWidget);
-      expect(find.text('Range: 69.5–70.0 kg'), findsOneWidget);
+      final scorecard = find.byKey(const Key('weekly_consistency_scorecard'));
+      final snapshotGrid = find.byKey(const Key('weekly_snapshot_grid'));
+      expect(
+        find.descendant(of: scorecard, matching: find.text('Weight')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: snapshotGrid, matching: find.text('Weight')),
+        findsNothing,
+      );
+      expect(find.text('2 weigh-ins'), findsNothing);
+      expect(find.text('70.0 kg → 69.5 kg'), findsNothing);
+      expect(find.text('Change: -0.5 kg'), findsNothing);
+      expect(find.text('Range: 69.5–70.0 kg'), findsNothing);
       expect(find.textContaining('kg latest'), findsNothing);
       expect(find.textContaining('records'), findsNothing);
-      final changeBox = tester.widget<DecoratedBox>(
-        find
-            .ancestor(
-              of: find.text('Change: -0.5 kg'),
-              matching: find.byType(DecoratedBox),
-            )
-            .first,
-      );
-      final decoration = changeBox.decoration as BoxDecoration;
-      final theme = Theme.of(tester.element(find.text('Change: -0.5 kg')));
-      expect(decoration.color, theme.colorScheme.surfaceContainerHighest);
-      expect(decoration.color, isNot(theme.colorScheme.errorContainer));
 
       final weightSemantics = tester
           .getSemantics(find.bySemanticsLabel(RegExp('Daily recorded weight')))
           .label;
       expect(weightSemantics, contains('Tuesday: not measured'));
-
-      final single = HomeDashboardWeeklySummary(
-        from: start,
-        through: start.add(const Duration(days: 6)),
-        days: [
-          HomeDashboardWeeklyDay(
-            date: start,
-            weightMeasurements: 1,
-            firstWeightKg: 70.0,
-            latestWeightKg: 70.0,
-            minimumWeightKg: 70.0,
-            maximumWeightKg: 70.0,
-          ),
-          for (var i = 1; i < 7; i++)
-            HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
-        ],
-      );
-      await tester.pumpWidget(
-        _host(
-          WeeklyProgressAnalytics(
-            current: single,
-            previous: null,
-            comparisonDayCount: 7,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('1 weigh-in'), findsOneWidget);
-      expect(find.text('70.0 kg'), findsOneWidget);
-      expect(find.textContaining('Change:'), findsNothing);
-      expect(find.textContaining('kg latest'), findsNothing);
-      expect(find.textContaining('records'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -755,6 +912,7 @@ void main() {
       ),
       through: start.add(const Duration(days: 6)),
       stepsPartial: true,
+      nutritionAvailable: false,
       partial: true,
     );
     await tester.pumpWidget(
@@ -769,6 +927,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('weekly_progress_partial')), findsOneWidget);
     expect(find.text('Steps data is partial for this week.'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('weekly_snapshot_steps')),
+        matching: find.text('Partial subtotal'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('weekly_snapshot_nutrition')),
+        matching: find.text('Unavailable'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('weekly_snapshot_hydration')),
+        matching: find.text('Not recorded'),
+      ),
+      findsOneWidget,
+    );
     expect(
       tester.getSemantics(find.bySemanticsLabel(RegExp('Daily steps'))).label,
       contains('Tuesday: not fully loaded'),
@@ -841,14 +1020,90 @@ void main() {
     },
   );
 
+  testWidgets('historical week navigation updates compact snapshot values', (
+    tester,
+  ) async {
+    final currentWeekStart = DateTime.utc(2025, 1, 6);
+    final previousWeekStart = DateTime.utc(2024, 12, 30);
+    final currentSummary = HomeDashboardWeeklySummary(
+      from: currentWeekStart,
+      through: currentWeekStart.add(const Duration(days: 6)),
+      days: [
+        for (var i = 0; i < 7; i++)
+          HomeDashboardWeeklyDay(
+            date: currentWeekStart.add(Duration(days: i)),
+            completedStrengthWorkouts: 1,
+            workoutDurationSeconds: 1800,
+            strengthDurationSeconds: 1800,
+            consumedCaloriesKcal: 2100,
+            steps: 2000,
+            hydrationMl: 2000,
+          ),
+      ],
+    );
+    final previousSummary = HomeDashboardWeeklySummary(
+      from: previousWeekStart,
+      through: previousWeekStart.add(const Duration(days: 6)),
+      days: [
+        for (var i = 0; i < 7; i++)
+          HomeDashboardWeeklyDay(
+            date: previousWeekStart.add(Duration(days: i)),
+            completedStrengthWorkouts: i < 3 ? 1 : 0,
+            workoutDurationSeconds: i < 3 ? 900 : 0,
+            strengthDurationSeconds: i < 3 ? 900 : 0,
+            consumedCaloriesKcal: 1700,
+            steps: 1000,
+            hydrationMl: 1000,
+          ),
+      ],
+    );
+
+    var showingPrevious = false;
+    await tester.pumpWidget(
+      StatefulBuilder(
+        builder: (context, setState) => _host(
+          WeeklyProgressAnalytics(
+            current: showingPrevious ? previousSummary : currentSummary,
+            previous: null,
+            comparisonDayCount: 7,
+          ),
+          selectedDate: showingPrevious
+              ? DateTime(2024, 12, 30)
+              : DateTime(2025, 1, 8),
+          currentWeekStart: DateTime(2025, 1, 6),
+          onPrevious: () => setState(() => showingPrevious = true),
+          onNext: () => setState(() => showingPrevious = false),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('3h 30m'), findsOneWidget);
+    expect(find.text('2,100 kcal / day'), findsOneWidget);
+    expect(find.text('14,000 steps'), findsOneWidget);
+    expect(find.text('14 L'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Previous week'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('45 min'), findsOneWidget);
+    expect(find.text('3 / 7 active days'), findsOneWidget);
+    expect(find.text('1,700 kcal / day'), findsOneWidget);
+    expect(find.text('7,000 steps'), findsOneWidget);
+    expect(find.text('7 L'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
-    'training, hydration, nutrition, and weight render concise comparisons and omit missing baselines',
+    'compact snapshot renders concise comparisons, combines training deltas, and omits incomplete baselines',
     (tester) async {
       final start = DateTime.utc(2025, 1, 6);
       final prevStart = start.subtract(const Duration(days: 7));
+      final trainingTile = find.byKey(const Key('weekly_snapshot_training'));
+      final nutritionTile = find.byKey(const Key('weekly_snapshot_nutrition'));
+      final hydrationTile = find.byKey(const Key('weekly_snapshot_hydration'));
 
-      // Zero baseline for workouts, cardio sessions, duration, hydration (>= 1 L),
-      // plus weight with shifted weigh-in days across weeks.
+      // Zero baseline for duration and hydration (>= 1 L), plus mismatched nutrition coverage.
       final zeroBaselineCurrent = HomeDashboardWeeklySummary(
         from: start,
         through: start.add(const Duration(days: 6)),
@@ -925,27 +1180,57 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('+1 workout vs last wk'), findsOneWidget);
-      expect(find.text('+1 session vs last wk'), findsOneWidget);
-      expect(find.text('+30 min vs last wk'), findsOneWidget);
-      expect(find.text('+1.5 L vs last wk'), findsOneWidget);
-      // Mismatched nutrition coverage omits comparison while keeping daily avg + weekly total.
-      expect(find.text('1,800 kcal / day'), findsOneWidget);
-      expect(find.text('Total 1,800 kcal'), findsOneWidget);
-      expect(find.text('Total 90 g'), findsOneWidget);
-      // Weight keeps count, progression, change, range, and drops latest/record comparison.
-      expect(find.text('2 weigh-ins'), findsOneWidget);
-      expect(find.text('70.0 kg → 69.5 kg'), findsOneWidget);
-      expect(find.text('Change: -0.5 kg'), findsOneWidget);
-      expect(find.text('Range: 69.5–70.0 kg'), findsOneWidget);
-      expect(find.textContaining('kg latest'), findsNothing);
-      expect(find.textContaining('records'), findsNothing);
+      expect(
+        find.descendant(
+          of: trainingTile,
+          matching: find.text('+30 min vs last wk'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: hydrationTile,
+          matching: find.text('+1.5 L vs last wk'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('+1 workout vs last wk'), findsNothing);
+      expect(find.text('+1 session vs last wk'), findsNothing);
+      // Mismatched nutrition coverage omits comparison while keeping daily avg.
+      expect(
+        find.descendant(
+          of: nutritionTile,
+          matching: find.text('1,800 kcal / day'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: nutritionTile,
+          matching: find.textContaining('vs last wk'),
+        ),
+        findsNothing,
+      );
+      expect(find.text('Total 1,800 kcal'), findsNothing);
+      expect(find.text('Total 90 g'), findsNothing);
+      // Weight is not duplicated inside the snapshot.
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('weekly_snapshot_grid')),
+          matching: find.text('Weight'),
+        ),
+        findsNothing,
+      );
+      expect(find.text('2 weigh-ins'), findsNothing);
+      expect(find.text('70.0 kg → 69.5 kg'), findsNothing);
+      expect(find.text('Change: -0.5 kg'), findsNothing);
+      expect(find.text('Range: 69.5–70.0 kg'), findsNothing);
       expect(find.textContaining('No complete comparison'), findsNothing);
       expect(find.textContaining('Comparison unavailable'), findsNothing);
       expect(find.textContaining('Previous total was 0'), findsNothing);
       expect(find.textContaining('percentage unavailable'), findsNothing);
 
-      // Nonzero baselines: plural/singular workouts, ml hydration delta, and nutrition %.
+      // Nonzero baselines: strength-only duration, ml hydration delta, and nutrition %.
       final nonzeroCurrent = HomeDashboardWeeklySummary(
         from: start,
         through: start.add(const Duration(days: 6)),
@@ -954,6 +1239,7 @@ void main() {
             date: start,
             completedStrengthWorkouts: 4,
             cardioActivities: 1,
+            workoutDurationSeconds: 2700,
             strengthDurationSeconds: 2700,
             hydrationMl: 500,
             consumedCaloriesKcal: 2000,
@@ -980,6 +1266,7 @@ void main() {
             date: prevStart,
             completedStrengthWorkouts: 2,
             cardioActivities: 2,
+            workoutDurationSeconds: 1800,
             strengthDurationSeconds: 1800,
             hydrationMl: 1000,
             consumedCaloriesKcal: 1500,
@@ -1012,22 +1299,143 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('+2 workouts vs last wk (+100%)'), findsOneWidget);
-      expect(find.text('-1 session vs last wk (-50%)'), findsOneWidget);
-      expect(find.text('+15 min vs last wk (+50%)'), findsOneWidget);
-      expect(find.text('-500 ml vs last wk (-50%)'), findsOneWidget);
-      expect(find.text('1,800 kcal / day'), findsOneWidget);
       expect(
-        find.text('Total 3,600 kcal · +600 kcal vs last wk (+20%)'),
+        find.descendant(
+          of: trainingTile,
+          matching: find.text('+15 min vs last wk (+50%)'),
+        ),
         findsOneWidget,
       );
-      expect(find.text('100 g/day'), findsOneWidget);
       expect(
-        find.text('Total 200 g · +40 g vs last wk (+25%)'),
+        find.descendant(
+          of: hydrationTile,
+          matching: find.text('-500 ml vs last wk (-50%)'),
+        ),
         findsOneWidget,
       );
+      expect(
+        find.descendant(
+          of: nutritionTile,
+          matching: find.text('1,800 kcal / day'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: nutritionTile,
+          matching: find.text('+600 kcal vs last wk (+20%)'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('+2 workouts vs last wk (+100%)'), findsNothing);
+      expect(find.text('-1 session vs last wk (-50%)'), findsNothing);
+      expect(find.text('Total 3,600 kcal'), findsNothing);
+      expect(find.text('100 g/day'), findsNothing);
       expect(
         find.byKey(const Key('weekly_comparison_context')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Comparisons use the same weekdays from the preceding week. '
+          'Calorie comparisons use weekly totals across matching recorded days.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('saved meal snapshots'), findsNothing);
+      expect(find.textContaining('historical goal values'), findsNothing);
+
+      // Combined strength + cardio durations sum their deltas when both sources are complete.
+      final combinedCurrent = HomeDashboardWeeklySummary(
+        from: start,
+        through: start.add(const Duration(days: 6)),
+        days: [
+          HomeDashboardWeeklyDay(
+            date: start,
+            completedStrengthWorkouts: 1,
+            cardioActivities: 1,
+            workoutDurationSeconds: 3000,
+            strengthDurationSeconds: 1800,
+            cardioDurationSeconds: 1200,
+          ),
+          for (var i = 1; i < 7; i++)
+            HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
+        ],
+      );
+      final combinedPrevious = HomeDashboardWeeklySummary(
+        from: prevStart,
+        through: prevStart.add(const Duration(days: 6)),
+        days: [
+          HomeDashboardWeeklyDay(
+            date: prevStart,
+            completedStrengthWorkouts: 1,
+            cardioActivities: 1,
+            workoutDurationSeconds: 1800,
+            strengthDurationSeconds: 1200,
+            cardioDurationSeconds: 600,
+          ),
+          for (var i = 1; i < 7; i++)
+            HomeDashboardWeeklyDay(date: prevStart.add(Duration(days: i))),
+        ],
+      );
+
+      await tester.pumpWidget(
+        _host(
+          WeeklyProgressAnalytics(
+            current: combinedCurrent,
+            previous: combinedPrevious,
+            comparisonDayCount: 7,
+          ),
+          selectedDate: DateTime(2025, 1, 8),
+          currentWeekStart: start,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(of: trainingTile, matching: find.text('50 min')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: trainingTile,
+          matching: find.text('+20 min vs last wk (+67%)'),
+        ),
+        findsOneWidget,
+      );
+
+      // Partial cardio source withholds the combined training comparison delta.
+      final partialCardioCurrent = HomeDashboardWeeklySummary(
+        from: start,
+        through: start.add(const Duration(days: 6)),
+        cardioPartial: true,
+        days: combinedCurrent.days,
+      );
+      await tester.pumpWidget(
+        _host(
+          WeeklyProgressAnalytics(
+            current: partialCardioCurrent,
+            previous: combinedPrevious,
+            comparisonDayCount: 7,
+          ),
+          selectedDate: DateTime(2025, 1, 8),
+          currentWeekStart: start,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: trainingTile,
+          matching: find.textContaining('vs last wk'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: trainingTile,
+          matching: find.text('Partial subtotal'),
+        ),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
@@ -1134,12 +1542,14 @@ HomeDashboardWeeklySummary _summary(
   List<HomeDashboardWeeklyDay> days, {
   required DateTime through,
   bool stepsPartial = false,
+  bool nutritionAvailable = true,
   bool partial = false,
 }) => HomeDashboardWeeklySummary(
   from: from,
   through: through,
   days: days,
   stepsPartial: stepsPartial,
+  nutritionAvailable: nutritionAvailable,
   partial: partial,
 );
 
