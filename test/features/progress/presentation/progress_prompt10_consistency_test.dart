@@ -350,7 +350,7 @@ void main() {
   );
 
   testWidgets(
-    'ProgressGoalCompletionSection exposes over-target icon cue, semantic warning notice, and null bar color',
+    'ProgressGoalCompletionSection counts above-target day as met with neutral over-target note and keeps semantic warning notice for unavailable source',
     (tester) async {
       final today = DateTime.now();
       final date = DateTime.utc(today.year, today.month, today.day);
@@ -436,7 +436,7 @@ void main() {
         expect(
           find.descendant(
             of: caloriesRow,
-            matching: find.text('0 of 1 day met'),
+            matching: find.text('1 of 1 day met'),
           ),
           findsOneWidget,
         );
@@ -444,15 +444,26 @@ void main() {
           find.descendant(
             of: caloriesRow,
             matching: find.text(
-              '0 met · 1 exceeded · 29 unrecorded (3% of 30 days)',
+              '1 met · 0 not met · 29 unrecorded (3% of 30 days)',
             ),
           ),
           findsOneWidget,
         );
+        final overTarget = tester.widget<Text>(
+          find.descendant(
+            of: caloriesRow,
+            matching: find.byKey(
+              const Key('goal_completion_calories_over_target'),
+            ),
+          ),
+        );
+        expect(overTarget.data, '1 day over target');
+        expect(overTarget.style?.color, theme.colorScheme.onSurfaceVariant);
         expect(
           find.byKey(const Key('goal_completion_threshold_notice')),
-          findsOneWidget,
+          findsNothing,
         );
+        expect(find.byIcon(Icons.arrow_upward_rounded), findsNothing);
 
         final warningBg = theme
             .extension<AppSemanticColors>()

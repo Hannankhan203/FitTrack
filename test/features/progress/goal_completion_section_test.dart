@@ -81,7 +81,7 @@ void main() {
           expect(
             find.descendant(
               of: caloriesRow,
-              matching: find.text('Target: ≤ 1,900 kcal'),
+              matching: find.text('Target: ≥ 1,900 kcal'),
             ),
             findsOneWidget,
           );
@@ -103,7 +103,7 @@ void main() {
             find.descendant(
               of: caloriesRow,
               matching: find.text(
-                '0 met · 1 within limit · 6 unrecorded (14% of 7 days)',
+                '0 met · 1 not met · 6 unrecorded (14% of 7 days)',
               ),
             ),
             findsOneWidget,
@@ -113,7 +113,7 @@ void main() {
             const Key('goal_completion_calories_day_indicators'),
           );
           expect(dayStrip, findsOneWidget);
-          // 611/1900 kcal is within limit (not met): no green check icon and no close icon.
+          // 611/1900 kcal is below target (not met): close icon, no green check icon.
           expect(
             find.descendant(
               of: dayStrip,
@@ -126,22 +126,33 @@ void main() {
               of: dayStrip,
               matching: find.byIcon(Icons.horizontal_rule_rounded),
             ),
-            findsOneWidget,
+            findsNothing,
           );
           expect(
             find.descendant(
               of: dayStrip,
               matching: find.byIcon(Icons.close_rounded),
             ),
-            findsNothing,
+            findsOneWidget,
           );
-          // Legend exposes Within limit when an upper-limit metric has a within-limit day.
+          // Legend exposes only Met, Not met, and Unrecorded (no obsolete upper-limit labels).
           expect(
             find.descendant(
               of: find.byKey(const Key('goal_completion_legend')),
               matching: find.text('Within limit'),
             ),
-            findsOneWidget,
+            findsNothing,
+          );
+          expect(
+            find.descendant(
+              of: find.byKey(const Key('goal_completion_legend')),
+              matching: find.text('Exceeded'),
+            ),
+            findsNothing,
+          );
+          expect(
+            find.byKey(const Key('goal_completion_threshold_notice')),
+            findsNothing,
           );
           // Accessible per-day labels distinguish recorded vs unrecorded dates.
           expect(
@@ -153,7 +164,7 @@ void main() {
             findsOneWidget,
           );
           expect(
-            find.bySemanticsLabel('Calories, Dec 24: Within limit'),
+            find.bySemanticsLabel('Calories, Dec 24: Not met'),
             findsOneWidget,
           );
 
@@ -203,7 +214,7 @@ void main() {
   );
 
   testWidgets(
-    'one missed day and six unrecorded days uses missed indicator and non-celebratory treatment',
+    'one above-target day and six unrecorded days counts as met with neutral independent over-target note',
     (tester) async {
       final today = DateTime.utc(2026, 12, 24);
       final semanticsHandle = tester.ensureSemantics();
@@ -233,14 +244,14 @@ void main() {
         expect(
           find.descendant(
             of: caloriesRow,
-            matching: find.text('0 of 1 day met'),
+            matching: find.text('1 of 1 day met'),
           ),
           findsOneWidget,
         );
         expect(
           find.descendant(
             of: caloriesRow,
-            matching: find.text('0% of recorded days'),
+            matching: find.text('100% of recorded days'),
           ),
           findsOneWidget,
         );
@@ -248,11 +259,20 @@ void main() {
           find.descendant(
             of: caloriesRow,
             matching: find.text(
-              '0 met · 1 exceeded · 6 unrecorded (14% of 7 days)',
+              '1 met · 0 not met · 6 unrecorded (14% of 7 days)',
             ),
           ),
           findsOneWidget,
         );
+        final overTarget = tester.widget<Text>(
+          find.descendant(
+            of: caloriesRow,
+            matching: find.byKey(
+              const Key('goal_completion_calories_over_target'),
+            ),
+          ),
+        );
+        expect(overTarget.data, '1 day over target');
         final strip = find.byKey(
           const Key('goal_completion_calories_day_indicators'),
         );
@@ -261,18 +281,22 @@ void main() {
             of: strip,
             matching: find.byIcon(Icons.arrow_upward_rounded),
           ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(of: strip, matching: find.byIcon(Icons.check_rounded)),
           findsNothing,
         );
         expect(
-          find.bySemanticsLabel('Calories, Dec 24: Exceeded'),
+          find.descendant(of: strip, matching: find.byIcon(Icons.check_rounded)),
+          findsOneWidget,
+        );
+        expect(
+          find.bySemanticsLabel('Calories, Dec 24: Met'),
           findsOneWidget,
         );
         expect(
           find.bySemanticsLabel('Calories, Dec 19: Unrecorded'),
+          findsOneWidget,
+        );
+        expect(
+          find.bySemanticsLabel(RegExp(r'1 day over target')),
           findsOneWidget,
         );
         expect(find.byType(LinearProgressIndicator), findsNothing);
@@ -582,15 +606,16 @@ void main() {
           find.byKey(const Key('goal_completion_calories_window_bar')),
           findsOneWidget,
         );
-        expect(find.text('12 of 18 days met'), findsOneWidget);
-        expect(find.text('67% of recorded days'), findsOneWidget);
+        expect(find.text('18 of 18 days met'), findsOneWidget);
+        expect(find.text('100% of recorded days'), findsOneWidget);
         expect(
-          find.text('12 met · 6 exceeded · 12 unrecorded (60% of 30 days)'),
+          find.text('18 met · 0 not met · 12 unrecorded (60% of 30 days)'),
           findsOneWidget,
         );
+        expect(find.text('6 days over target'), findsOneWidget);
         expect(
           find.bySemanticsLabel(
-            'Calories, 30-day window: 12 met, 6 exceeded, 12 unrecorded.',
+            'Calories, 30-day window: 18 met, 0 not met, 12 unrecorded.',
           ),
           findsOneWidget,
         );
@@ -726,15 +751,19 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // 0 met, 1 exceeded, 29 unrecorded: met, within_limit, and not_met segments omitted.
+        // 1 met (over target), 0 not met, 29 unrecorded: not_met segment omitted.
         final caloriesTrack = tester
             .getSize(
               find.byKey(const Key('goal_completion_calories_window_track')),
             )
             .width;
         expect(
-          find.byKey(const Key('goal_completion_calories_window_met')),
-          findsNothing,
+          tester
+              .getSize(
+                find.byKey(const Key('goal_completion_calories_window_met')),
+              )
+              .width,
+          closeTo(caloriesTrack * (1 / 30), 0.05),
         );
         expect(
           find.byKey(const Key('goal_completion_calories_window_within_limit')),
@@ -745,14 +774,8 @@ void main() {
           findsNothing,
         );
         expect(
-          tester
-              .getSize(
-                find.byKey(
-                  const Key('goal_completion_calories_window_exceeded'),
-                ),
-              )
-              .width,
-          closeTo(caloriesTrack * (1 / 30), 0.05),
+          find.byKey(const Key('goal_completion_calories_window_exceeded')),
+          findsNothing,
         );
         expect(
           tester
@@ -765,8 +788,15 @@ void main() {
           closeTo(caloriesTrack * (29 / 30), 0.05),
         );
         expect(
+          find.descendant(
+            of: find.byKey(const Key('goal_completion_calories')),
+            matching: find.text('1 day over target'),
+          ),
+          findsOneWidget,
+        );
+        expect(
           find.bySemanticsLabel(
-            'Calories, 30-day window: 0 met, 1 exceeded, 29 unrecorded.',
+            'Calories, 30-day window: 1 met, 0 not met, 29 unrecorded.',
           ),
           findsOneWidget,
         );
@@ -1475,7 +1505,7 @@ void main() {
   });
 
   testWidgets(
-    '7-day indicators distinguish met, within limit, exceeded, zero intake (not met), and unrecorded across narrow widths, 200% text scale, and both themes',
+    '7-day indicators unify met (at and above target) and not met (below and zero intake) across narrow widths, 200% text scale, and both themes',
     (tester) async {
       final today = DateTime.utc(2026, 12, 25);
       final semanticsHandle = tester.ensureSemantics();
@@ -1499,14 +1529,14 @@ void main() {
                   },
                   days: {
                     DailyProgressGoalMetric.calories: [
-                      // Dec 25: 611/1900 -> Within limit
+                      // Dec 25: 611/1900 -> Not met
                       DailyGoalObservation(date: today, actual: 611),
-                      // Dec 24: 1900/1900 -> Met (limit reached)
+                      // Dec 24: 1900/1900 -> Met
                       DailyGoalObservation(
                         date: today.subtract(const Duration(days: 1)),
                         actual: 1900,
                       ),
-                      // Dec 23: 2100/1900 -> Exceeded
+                      // Dec 23: 2100/1900 -> Met (and counted independently in over target)
                       DailyGoalObservation(
                         date: today.subtract(const Duration(days: 2)),
                         actual: 2100,
@@ -1525,7 +1555,7 @@ void main() {
                         date: today.subtract(const Duration(days: 1)),
                         actual: 150,
                       ),
-                      // Dec 23: 180/150 -> Met
+                      // Dec 23: 180/150 -> Met (and counted independently in over target)
                       DailyGoalObservation(
                         date: today.subtract(const Duration(days: 2)),
                         actual: 180,
@@ -1543,7 +1573,7 @@ void main() {
             expect(
               find.descendant(
                 of: caloriesRow,
-                matching: find.text('1 of 4 days met'),
+                matching: find.text('2 of 4 days met'),
               ),
               findsOneWidget,
             );
@@ -1551,8 +1581,15 @@ void main() {
               find.descendant(
                 of: caloriesRow,
                 matching: find.text(
-                  '1 met · 1 within limit · 1 not met · 1 exceeded · 3 unrecorded (57% of 7 days)',
+                  '2 met · 2 not met · 3 unrecorded (57% of 7 days)',
                 ),
+              ),
+              findsOneWidget,
+            );
+            expect(
+              find.descendant(
+                of: caloriesRow,
+                matching: find.text('1 day over target'),
               ),
               findsOneWidget,
             );
@@ -1564,31 +1601,31 @@ void main() {
                 of: caloriesStrip,
                 matching: find.byIcon(Icons.check_rounded),
               ),
-              findsOneWidget,
-            );
-            expect(
-              find.descendant(
-                of: caloriesStrip,
-                matching: find.byIcon(Icons.horizontal_rule_rounded),
-              ),
-              findsOneWidget,
+              findsNWidgets(2),
             );
             expect(
               find.descendant(
                 of: caloriesStrip,
                 matching: find.byIcon(Icons.close_rounded),
               ),
-              findsOneWidget,
+              findsNWidgets(2),
+            );
+            expect(
+              find.descendant(
+                of: caloriesStrip,
+                matching: find.byIcon(Icons.horizontal_rule_rounded),
+              ),
+              findsNothing,
             );
             expect(
               find.descendant(
                 of: caloriesStrip,
                 matching: find.byIcon(Icons.arrow_upward_rounded),
               ),
-              findsOneWidget,
+              findsNothing,
             );
             expect(
-              find.bySemanticsLabel('Calories, Dec 25: Within limit'),
+              find.bySemanticsLabel('Calories, Dec 25: Not met'),
               findsOneWidget,
             );
             expect(
@@ -1596,7 +1633,7 @@ void main() {
               findsOneWidget,
             );
             expect(
-              find.bySemanticsLabel('Calories, Dec 23: Exceeded'),
+              find.bySemanticsLabel('Calories, Dec 23: Met'),
               findsOneWidget,
             );
             expect(
@@ -1620,6 +1657,13 @@ void main() {
               findsOneWidget,
             );
             expect(
+              find.descendant(
+                of: find.byKey(const Key('goal_completion_protein')),
+                matching: find.text('1 day over target'),
+              ),
+              findsOneWidget,
+            );
+            expect(
               tester.takeException(),
               isNull,
               reason: 'width=$width dark=$dark',
@@ -1633,148 +1677,305 @@ void main() {
   );
 
   testWidgets(
-    '30-day breakdown bar keeps all five nutrition status segments proportional without overflow',
+    '30-day breakdown bar keeps met, not met, and unrecorded segments strictly proportional without double-counting over-target days',
     (tester) async {
       final today = DateTime.utc(2026, 12, 25);
       final semanticsHandle = tester.ensureSemantics();
       addTearDown(() => tester.binding.setSurfaceSize(null));
       try {
-        for (final (range, windowDays, met, within, notMet, exceeded) in [
-          (GoalCompletionRange.thirtyDays, 30, 3, 6, 4, 2),
-        ]) {
-          final unrecorded = windowDays - met - within - notMet - exceeded;
-          final observations = <DailyGoalObservation>[];
-          var offset = 0;
-          for (var i = 0; i < met; i++, offset++) {
-            observations.add(
-              DailyGoalObservation(
-                date: today.subtract(Duration(days: offset)),
-                actual: 1900,
-              ),
-            );
-          }
-          for (var i = 0; i < within; i++, offset++) {
-            observations.add(
-              DailyGoalObservation(
-                date: today.subtract(Duration(days: offset)),
-                actual: 611,
-              ),
-            );
-          }
-          for (var i = 0; i < notMet; i++, offset++) {
-            observations.add(
-              DailyGoalObservation(
-                date: today.subtract(Duration(days: offset)),
-                actual: 0,
-              ),
-            );
-          }
-          for (var i = 0; i < exceeded; i++, offset++) {
-            observations.add(
-              DailyGoalObservation(
-                date: today.subtract(Duration(days: offset)),
-                actual: 2200,
-              ),
-            );
-          }
+        const windowDays = 30;
+        const exactMet = 3;
+        const belowPositive = 6;
+        const zeroIntake = 4;
+        const overTarget = 2;
+        const met = exactMet + overTarget;
+        const notMet = belowPositive + zeroIntake;
+        const unrecorded = windowDays - met - notMet;
+        final observations = <DailyGoalObservation>[];
+        var offset = 0;
+        for (var i = 0; i < exactMet; i++, offset++) {
+          observations.add(
+            DailyGoalObservation(
+              date: today.subtract(Duration(days: offset)),
+              actual: 1900,
+            ),
+          );
+        }
+        for (var i = 0; i < belowPositive; i++, offset++) {
+          observations.add(
+            DailyGoalObservation(
+              date: today.subtract(Duration(days: offset)),
+              actual: 611,
+            ),
+          );
+        }
+        for (var i = 0; i < zeroIntake; i++, offset++) {
+          observations.add(
+            DailyGoalObservation(
+              date: today.subtract(Duration(days: offset)),
+              actual: 0,
+            ),
+          );
+        }
+        for (var i = 0; i < overTarget; i++, offset++) {
+          observations.add(
+            DailyGoalObservation(
+              date: today.subtract(Duration(days: offset)),
+              actual: 2200,
+            ),
+          );
+        }
 
-          for (final dark in [false, true]) {
-            await tester.binding.setSurfaceSize(const Size(320, 960));
-            await tester.pumpWidget(
-              _app(
-                range: range,
-                now: today,
-                dark: dark,
-                textScale: 2.0,
-                nutrition: _nutrition(
-                  targets: const {
-                    DailyProgressGoalMetric.calories: 1900,
-                    DailyProgressGoalMetric.protein: null,
-                    DailyProgressGoalMetric.carbohydrates: null,
-                    DailyProgressGoalMetric.fat: null,
-                  },
-                  days: {DailyProgressGoalMetric.calories: observations},
+        for (final dark in [false, true]) {
+          await tester.binding.setSurfaceSize(const Size(320, 960));
+          await tester.pumpWidget(
+            _app(
+              range: GoalCompletionRange.thirtyDays,
+              now: today,
+              dark: dark,
+              textScale: 2.0,
+              nutrition: _nutrition(
+                targets: const {
+                  DailyProgressGoalMetric.calories: 1900,
+                  DailyProgressGoalMetric.protein: null,
+                  DailyProgressGoalMetric.carbohydrates: null,
+                  DailyProgressGoalMetric.fat: null,
+                },
+                days: {DailyProgressGoalMetric.calories: observations},
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final trackWidth = tester
+              .getSize(
+                find.byKey(const Key('goal_completion_calories_window_track')),
+              )
+              .width;
+          final metWidth = tester
+              .getSize(
+                find.byKey(const Key('goal_completion_calories_window_met')),
+              )
+              .width;
+          final notMetWidth = tester
+              .getSize(
+                find.byKey(
+                  const Key('goal_completion_calories_window_not_met'),
                 ),
+              )
+              .width;
+          final unrecordedWidth = tester
+              .getSize(
+                find.byKey(
+                  const Key('goal_completion_calories_window_unrecorded'),
+                ),
+              )
+              .width;
+
+          expect(metWidth, closeTo(trackWidth * (met / windowDays), 0.1));
+          expect(
+            notMetWidth,
+            closeTo(trackWidth * (notMet / windowDays), 0.1),
+          );
+          expect(
+            unrecordedWidth,
+            closeTo(trackWidth * (unrecorded / windowDays), 0.1),
+          );
+          expect(
+            metWidth + notMetWidth + unrecordedWidth,
+            closeTo(trackWidth, 0.1),
+          );
+          expect(
+            find.byKey(const Key('goal_completion_calories_window_within_limit')),
+            findsNothing,
+          );
+          expect(
+            find.byKey(const Key('goal_completion_calories_window_exceeded')),
+            findsNothing,
+          );
+          expect(
+            find.descendant(
+              of: find.byKey(const Key('goal_completion_calories')),
+              matching: find.text('2 days over target'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.bySemanticsLabel(
+              'Calories, $windowDays-day window: $met met, $notMet not met, $unrecorded unrecorded.',
+            ),
+            findsOneWidget,
+          );
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: 'windowDays=$windowDays dark=$dark',
+          );
+        }
+      } finally {
+        semanticsHandle.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'all five nutrition metrics follow unified below/at/above/zero rules with neutral over-target counts while Steps stays unchanged',
+    (tester) async {
+      final today = DateTime.utc(2026, 12, 24);
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        for (final dark in [false, true]) {
+          final theme = dark ? AppTheme.dark : AppTheme.light;
+          await tester.pumpWidget(
+            _app(
+              range: GoalCompletionRange.sevenDays,
+              now: today,
+              dark: dark,
+              nutrition: _nutrition(
+                targets: const {
+                  DailyProgressGoalMetric.calories: 2000,
+                  DailyProgressGoalMetric.protein: 120,
+                  DailyProgressGoalMetric.carbohydrates: 250,
+                  DailyProgressGoalMetric.fat: 70,
+                },
+                days: {
+                  for (final entry in const [
+                    (DailyProgressGoalMetric.calories, 2000.0),
+                    (DailyProgressGoalMetric.protein, 120.0),
+                    (DailyProgressGoalMetric.carbohydrates, 250.0),
+                    (DailyProgressGoalMetric.fat, 70.0),
+                  ])
+                    entry.$1: [
+                      // Below target
+                      DailyGoalObservation(date: today, actual: entry.$2 * 0.5),
+                      // Zero intake (recorded, NOT met)
+                      DailyGoalObservation(
+                        date: today.subtract(const Duration(days: 1)),
+                        actual: 0,
+                      ),
+                      // Exact target (Met, NOT over target)
+                      DailyGoalObservation(
+                        date: today.subtract(const Duration(days: 2)),
+                        actual: entry.$2,
+                      ),
+                      // Above target (Met AND over target independently)
+                      DailyGoalObservation(
+                        date: today.subtract(const Duration(days: 3)),
+                        actual: entry.$2 * 1.2,
+                      ),
+                    ],
+                },
               ),
-            );
-            await tester.pumpAndSettle();
+              hydration: _source(
+                title: 'Hydration goal',
+                targets: const {DailyProgressGoalMetric.hydration: 2000},
+                days: {
+                  DailyProgressGoalMetric.hydration: [
+                    DailyGoalObservation(date: today, actual: 1000),
+                    DailyGoalObservation(
+                      date: today.subtract(const Duration(days: 1)),
+                      actual: 0,
+                    ),
+                    DailyGoalObservation(
+                      date: today.subtract(const Duration(days: 2)),
+                      actual: 2000,
+                    ),
+                    DailyGoalObservation(
+                      date: today.subtract(const Duration(days: 3)),
+                      actual: 2500,
+                    ),
+                  ],
+                },
+              ),
+              steps: _source(
+                title: 'Daily steps goal',
+                targets: const {DailyProgressGoalMetric.steps: 10000},
+                days: {
+                  DailyProgressGoalMetric.steps: [
+                    DailyGoalObservation(date: today, actual: 12000),
+                    DailyGoalObservation(
+                      date: today.subtract(const Duration(days: 1)),
+                      actual: 5000,
+                    ),
+                  ],
+                },
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
 
-            final trackWidth = tester
-                .getSize(
-                  find.byKey(const Key('goal_completion_calories_window_track')),
-                )
-                .width;
-            final metWidth = tester
-                .getSize(
-                  find.byKey(const Key('goal_completion_calories_window_met')),
-                )
-                .width;
-            final withinWidth = tester
-                .getSize(
-                  find.byKey(
-                    const Key('goal_completion_calories_window_within_limit'),
-                  ),
-                )
-                .width;
-            final notMetWidth = tester
-                .getSize(
-                  find.byKey(
-                    const Key('goal_completion_calories_window_not_met'),
-                  ),
-                )
-                .width;
-            final exceededWidth = tester
-                .getSize(
-                  find.byKey(
-                    const Key('goal_completion_calories_window_exceeded'),
-                  ),
-                )
-                .width;
-            final unrecordedWidth = tester
-                .getSize(
-                  find.byKey(
-                    const Key('goal_completion_calories_window_unrecorded'),
-                  ),
-                )
-                .width;
-
-            expect(metWidth, closeTo(trackWidth * (met / windowDays), 0.1));
+          for (final metric in const [
+            DailyProgressGoalMetric.calories,
+            DailyProgressGoalMetric.protein,
+            DailyProgressGoalMetric.carbohydrates,
+            DailyProgressGoalMetric.fat,
+            DailyProgressGoalMetric.hydration,
+          ]) {
+            final row = find.byKey(Key('goal_completion_${metric.name}'));
             expect(
-              withinWidth,
-              closeTo(trackWidth * (within / windowDays), 0.1),
+              find.descendant(of: row, matching: find.text('2 of 4 days met')),
+              findsOneWidget,
+              reason: '${metric.name} dark=$dark',
             );
             expect(
-              notMetWidth,
-              closeTo(trackWidth * (notMet / windowDays), 0.1),
-            );
-            expect(
-              exceededWidth,
-              closeTo(trackWidth * (exceeded / windowDays), 0.1),
-            );
-            expect(
-              unrecordedWidth,
-              closeTo(trackWidth * (unrecorded / windowDays), 0.1),
-            );
-            expect(
-              metWidth +
-                  withinWidth +
-                  notMetWidth +
-                  exceededWidth +
-                  unrecordedWidth,
-              closeTo(trackWidth, 0.1),
-            );
-            expect(
-              find.bySemanticsLabel(
-                'Calories, $windowDays-day window: $met met, $within within limit, $notMet not met, $exceeded exceeded, $unrecorded unrecorded.',
+              find.descendant(
+                of: row,
+                matching: find.text('50% of recorded days'),
               ),
               findsOneWidget,
             );
             expect(
-              tester.takeException(),
-              isNull,
-              reason: 'windowDays=$windowDays dark=$dark',
+              find.descendant(
+                of: row,
+                matching: find.text(
+                  '2 met · 2 not met · 3 unrecorded (57% of 7 days)',
+                ),
+              ),
+              findsOneWidget,
+            );
+            final overTarget = tester.widget<Text>(
+              find.descendant(
+                of: row,
+                matching: find.byKey(
+                  Key('goal_completion_${metric.name}_over_target'),
+                ),
+              ),
+            );
+            expect(overTarget.data, '1 day over target');
+            expect(overTarget.style?.color, theme.colorScheme.onSurfaceVariant);
+            expect(
+              overTarget.style?.color,
+              isNot(theme.colorScheme.error),
             );
           }
+
+          // Steps retains its existing behavior without nutrition over-target detail text.
+          final stepsRow = find.byKey(const Key('goal_completion_steps'));
+          expect(
+            find.descendant(
+              of: stepsRow,
+              matching: find.text('1 of 2 days met'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const Key('goal_completion_steps_over_target')),
+            findsNothing,
+          );
+
+          // No obsolete upper-limit terminology appears anywhere in the section or semantics.
+          expect(find.textContaining('Within limit'), findsNothing);
+          expect(find.textContaining('within limit'), findsNothing);
+          expect(find.textContaining('Exceeded'), findsNothing);
+          expect(find.textContaining('exceeded'), findsNothing);
+          expect(find.textContaining('Target: ≤'), findsNothing);
+          expect(
+            find.byKey(const Key('goal_completion_threshold_notice')),
+            findsNothing,
+          );
+          expect(find.byIcon(Icons.arrow_upward_rounded), findsNothing);
+          expect(find.byIcon(Icons.horizontal_rule_rounded), findsNothing);
+          expect(tester.takeException(), isNull, reason: 'dark=$dark');
         }
       } finally {
         semanticsHandle.dispose();

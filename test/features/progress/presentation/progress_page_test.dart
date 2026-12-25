@@ -4712,7 +4712,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const Key('goal_completion_calories')),
-          matching: find.text('Target: ≤ 1,700 kcal'),
+          matching: find.text('Target: ≥ 1,700 kcal'),
         ),
         findsOneWidget,
       );
@@ -5618,7 +5618,7 @@ void main() {
         find.descendant(
           of: find.byKey(const Key('goal_completion_calories')),
           matching: find.text(
-            '0 met · 2 within limit · 28 unrecorded (7% of 30 days)',
+            '0 met · 2 not met · 28 unrecorded (7% of 30 days)',
           ),
         ),
         findsOneWidget,
