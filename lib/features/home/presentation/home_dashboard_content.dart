@@ -433,29 +433,52 @@ class HomeDashboardContent extends StatelessWidget {
               targetMl: goal.targetMl,
             );
             final targetMl = goal.targetMl;
-            final status = progress.isAchieved
-                ? progress.exceededMl == 0
-                      ? 'Goal reached'
-                      : '${_water(progress.exceededMl!)} over goal'
+            final recorded = value.consumedMl > 0;
+            final goalStatus = recorded
+                ? DailyProgressGoalMetric.hydration.evaluate(
+                    actual: value.consumedMl.toDouble(),
+                    target: targetMl.toDouble(),
+                  )
+                : DailyProgressGoalStatus.unavailable;
+            final isMet = goalStatus.isAchieved;
+            final isOverTarget =
+                recorded && isMet && (progress.exceededMl ?? 0) > 0;
+            final status = !recorded
+                ? 'No water logged today'
+                : isMet
+                ? 'Met'
+                : 'Not met';
+            final statusDetail = !recorded
+                ? null
+                : isOverTarget
+                ? '${_water(progress.exceededMl!)} over target'
+                : isMet
+                ? null
                 : '${_water(progress.remainingMl!)} remaining';
+            final statusSemanticsSuffix = !recorded
+                ? null
+                : isOverTarget
+                ? 'met, ${_water(progress.exceededMl!)} over target'
+                : isMet
+                ? 'met'
+                : 'not met, ${_water(progress.remainingMl!)} remaining';
             return [
               _GoalProgressRow(
                 key: const Key('home_daily_goal_hydration'),
                 label: 'Water',
-                actualText: value.consumedMl == 0
+                actualText: !recorded
                     ? 'Not recorded'
                     : _water(value.consumedMl),
                 targetText: _water(targetMl),
-                achievedPercent: value.consumedMl == 0
-                    ? null
-                    : progress.achievedPercent!,
+                achievedPercent: !recorded ? null : progress.achievedPercent!,
                 visualProgress: progress.visualProgress,
-                progressAvailable: value.consumedMl > 0,
+                progressAvailable: recorded,
                 unavailableMessage:
                     'Progress unavailable: no water logged today.',
-                status: value.consumedMl == 0
-                    ? 'No water logged today'
-                    : status,
+                status: status,
+                statusDetail: statusDetail,
+                statusSemanticsSuffix: statusSemanticsSuffix,
+                isMet: !recorded ? null : isMet,
                 accentColor: AppColors.dataBlueOf(theme.brightness),
                 badgeColor: AppColors.dataBlueContainerOf(theme.brightness),
                 badgeForeground: AppColors.onDataBlueContainerOf(
@@ -1012,49 +1035,55 @@ class _NutritionCaloriesGoalBlock extends StatelessWidget {
     final colors = theme.colorScheme;
     final surfaces = _dashboardSurfaces(theme);
     final semantic = _dashboardSemantics(theme);
-    final isDark = theme.brightness == Brightness.dark;
     const metric = DailyProgressGoalMetric.calories;
     final progress = NutritionProgress(
       consumed: actual,
       target: target,
       metric: metric,
     );
-    final progressAvailable = !partial && recorded;
-    final goalStatus = progressAvailable
-        ? progress.status!
+    final goalStatus = !partial && recorded
+        ? (progress.status ?? DailyProgressGoalStatus.unavailable)
         : DailyProgressGoalStatus.unavailable;
+    final progressAvailable =
+        goalStatus != DailyProgressGoalStatus.unavailable;
     final actualText = recorded ? '${_number(actual)} kcal' : 'Not recorded';
     final targetText = '${_number(target)} kcal';
-    final overColor = isDark ? colors.tertiary : AppColors.deepCoral;
-    final isOverTarget = goalStatus.isExceeded;
-    final isMet = goalStatus.isAchieved;
-    final isWithinLimit = goalStatus == DailyProgressGoalStatus.withinLimit;
-    final isZeroLogged = goalStatus == DailyProgressGoalStatus.notAchieved;
+    final isMet = progressAvailable && goalStatus.isAchieved;
+    final isOverTarget = progressAvailable && isMet && progress.isOverTarget;
+    final isZeroLogged = progressAvailable && actual == 0;
+    final percentageText = progressAvailable
+        ? _goalPercentage(progress.percentage!, isMet: isMet)
+        : null;
+    final excessText = isOverTarget ? _goalDelta(actual - target, 'kcal') : null;
+    final remainingText = progressAvailable && !isMet
+        ? _goalDelta(progress.remaining ?? target, 'kcal')
+        : null;
     final statusSuffix = !progressAvailable
         ? ''
         : isOverTarget
-        ? ', exceeded limit'
+        ? ', met, $excessText over target'
         : isMet
-        ? ', limit reached'
-        : isWithinLimit
-        ? ', within limit, not yet achieved'
+        ? ', met'
         : isZeroLogged
-        ? ', zero logged, not achieved'
-        : '';
+        ? ', zero logged, not met, $remainingText remaining'
+        : ', not met, $remainingText remaining';
     final semantics = progressAvailable
-        ? 'Calories: $actualText of $targetText, ${_percentage(progress.percentage!)} percent$statusSuffix'
+        ? 'Calories: $actualText of $targetText, $percentageText percent$statusSuffix'
         : 'Calories: $actualText of $targetText; progress unavailable';
-    final statusText = !progressAvailable
+    final statusLabel = !progressAvailable
+        ? null
+        : isMet
+        ? 'Met'
+        : 'Not met';
+    final statusDetail = !progressAvailable
         ? null
         : isOverTarget
-        ? '${_number(actual - target)} kcal exceeded'
+        ? '$excessText over target'
         : isMet
-        ? 'Limit reached'
-        : isWithinLimit
-        ? '${_number(progress.remaining!)} kcal left · Within limit'
+        ? null
         : isZeroLogged
-        ? '0 logged · ${_number(target)} kcal target'
-        : '${_number(progress.remaining!)} kcal left';
+        ? '0 logged · $remainingText remaining'
+        : '$remainingText remaining';
 
     return Semantics(
       container: true,
@@ -1116,36 +1145,35 @@ class _NutritionCaloriesGoalBlock extends StatelessWidget {
                   value: progress.visualProgress,
                   minHeight: 8,
                   borderRadius: BorderRadius.circular(AppRadii.pill),
-                  color: isOverTarget
-                      ? overColor
-                      : isMet
-                      ? semantic.success
-                      : colors.primary,
+                  color: isMet ? semantic.success : colors.primary,
                   backgroundColor: colors.surfaceContainerHighest,
                   semanticsLabel: 'Calories progress',
                   // Flutter's progress semantics value is numeric and bounded
                   // to the indicator range; the unclamped percentage and actual
                   // amount are available in the parent semantics label.
-                  semanticsValue: _percentage(progress.visualProgress * 100),
+                  semanticsValue: _goalPercentage(
+                    progress.visualProgress * 100,
+                    isMet: isMet,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
-                if (isOverTarget)
+                if (isMet)
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       ExcludeSemantics(
                         child: Icon(
-                          Icons.info_outline,
+                          Icons.check_circle_outline,
                           size: AppIconSizes.small,
-                          color: overColor,
+                          color: semantic.success,
                         ),
                       ),
                       const SizedBox(width: AppSpacing.xs),
                       Flexible(
                         child: Text(
-                          '${_percentage(progress.percentage!)}% · $statusText',
+                          '$percentageText% · $statusLabel',
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: overColor,
+                            color: semantic.success,
                             fontWeight: FontWeight.w600,
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
@@ -1155,13 +1183,23 @@ class _NutritionCaloriesGoalBlock extends StatelessWidget {
                   )
                 else
                   Text(
-                    '${_percentage(progress.percentage!)}% · $statusText',
+                    '$percentageText% · $statusLabel',
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: isMet ? semantic.success : colors.onSurfaceVariant,
-                      fontWeight: isMet ? FontWeight.w600 : FontWeight.w400,
+                      color: colors.onSurfaceVariant,
+                      fontWeight: FontWeight.w400,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
+                if (statusDetail != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    statusDetail,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
               ],
             ],
           ),
@@ -1257,63 +1295,56 @@ class _NutritionMacroGoalItem extends StatelessWidget {
     final colors = theme.colorScheme;
     final surfaces = _dashboardSurfaces(theme);
     final semantic = _dashboardSemantics(theme);
-    final isDark = theme.brightness == Brightness.dark;
     final progress = NutritionProgress(
       consumed: data.actual,
       target: data.target,
       metric: data.metric,
     );
-    final progressAvailable = !partial && recorded;
-    final isUpperBound = data.metric.isAtOrBelowTarget;
-    final goalStatus = progressAvailable
-        ? progress.status!
+    final goalStatus = !partial && recorded
+        ? (progress.status ?? DailyProgressGoalStatus.unavailable)
         : DailyProgressGoalStatus.unavailable;
-    final isMet = goalStatus.isAchieved;
-    final isUpperWithinLimit =
-        isUpperBound && goalStatus == DailyProgressGoalStatus.withinLimit;
-    final isUpperOverTarget = isUpperBound && goalStatus.isExceeded;
-    final isZeroUpperLogged =
-        isUpperBound && goalStatus == DailyProgressGoalStatus.notAchieved;
-    final isMinimumOverTarget =
-        progressAvailable && !isUpperBound && progress.isOverTarget;
+    final progressAvailable =
+        goalStatus != DailyProgressGoalStatus.unavailable;
+    final isMet = progressAvailable && goalStatus.isAchieved;
+    final isOverTarget = progressAvailable && isMet && progress.isOverTarget;
+    final isZeroLogged = progressAvailable && data.actual == 0;
     final actualText = recorded ? '${_number(data.actual)} g' : 'Not recorded';
     final targetText = '${_number(data.target)} g';
+    final percentageText = progressAvailable
+        ? _goalPercentage(progress.percentage!, isMet: isMet)
+        : null;
+    final excessText = isOverTarget
+        ? _goalDelta(data.actual - data.target, 'g')
+        : null;
+    final remainingText = progressAvailable && !isMet
+        ? _goalDelta(progress.remaining ?? data.target, 'g')
+        : null;
     final statusSuffix = !progressAvailable
         ? ''
-        : isUpperOverTarget
-        ? ', exceeded limit'
-        : isUpperBound && isMet
-        ? ', limit reached'
-        : isUpperWithinLimit
-        ? ', within limit, not yet achieved'
-        : isZeroUpperLogged
-        ? ', zero logged, not achieved'
-        : isMinimumOverTarget
-        ? ', over goal'
-        : !isUpperBound && isMet
-        ? ', goal reached'
-        : '';
-    final semantics = progressAvailable
-        ? '${data.semanticsLabel}: $actualText of $targetText, ${_percentage(progress.percentage!)} percent$statusSuffix'
-        : '${data.semanticsLabel}: $actualText of $targetText; progress unavailable';
-    final overColor = isDark ? colors.tertiary : AppColors.deepCoral;
-    final statusText = !progressAvailable
-        ? null
-        : isUpperBound
-        ? isUpperOverTarget
-              ? '${_number(data.actual - data.target)} g exceeded'
-              : isZeroUpperLogged
-              ? '0 logged'
-              : isMet
-              ? 'Limit reached'
-              : isUpperWithinLimit
-              ? 'Within limit'
-              : '${_number(progress.remaining!)} g left'
-        : isMinimumOverTarget
-        ? '${_number(data.actual - data.target)} g over goal'
+        : isOverTarget
+        ? ', met, $excessText over target'
         : isMet
-        ? 'Goal reached'
-        : '${_number(progress.remaining!)} g left';
+        ? ', met'
+        : isZeroLogged
+        ? ', zero logged, not met, $remainingText remaining'
+        : ', not met, $remainingText remaining';
+    final semantics = progressAvailable
+        ? '${data.semanticsLabel}: $actualText of $targetText, $percentageText percent$statusSuffix'
+        : '${data.semanticsLabel}: $actualText of $targetText; progress unavailable';
+    final statusLabel = !progressAvailable
+        ? null
+        : isMet
+        ? 'Met'
+        : 'Not met';
+    final statusDetail = !progressAvailable
+        ? null
+        : isOverTarget
+        ? '$excessText over target'
+        : isMet
+        ? null
+        : isZeroLogged
+        ? '0 logged · $remainingText remaining'
+        : '$remainingText remaining';
 
     return Semantics(
       container: true,
@@ -1359,36 +1390,35 @@ class _NutritionMacroGoalItem extends StatelessWidget {
                   value: progress.visualProgress,
                   minHeight: 6,
                   borderRadius: BorderRadius.circular(AppRadii.pill),
-                  color: isUpperOverTarget
-                      ? overColor
-                      : !isUpperBound && isMet
-                      ? semantic.success
-                      : data.color,
+                  color: isMet ? semantic.success : data.color,
                   backgroundColor: colors.surfaceContainerHighest,
                   semanticsLabel: '${data.semanticsLabel} progress',
                   // Flutter's progress semantics value is numeric and bounded
                   // to the indicator range; the unclamped percentage and actual
                   // amount are available in the parent semantics label.
-                  semanticsValue: _percentage(progress.visualProgress * 100),
+                  semanticsValue: _goalPercentage(
+                    progress.visualProgress * 100,
+                    isMet: isMet,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
-                if (isUpperOverTarget)
+                if (isMet)
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       ExcludeSemantics(
                         child: Icon(
-                          Icons.info_outline,
+                          Icons.check_circle_outline,
                           size: AppIconSizes.small,
-                          color: overColor,
+                          color: semantic.success,
                         ),
                       ),
                       const SizedBox(width: AppSpacing.xs),
                       Flexible(
                         child: Text(
-                          statusText!,
+                          statusLabel!,
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: overColor,
+                            color: semantic.success,
                             fontWeight: FontWeight.w600,
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
@@ -1398,13 +1428,23 @@ class _NutritionMacroGoalItem extends StatelessWidget {
                   )
                 else
                   Text(
-                    statusText!,
+                    statusLabel!,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: isMet ? semantic.success : colors.onSurfaceVariant,
-                      fontWeight: isMet ? FontWeight.w600 : FontWeight.w400,
+                      color: colors.onSurfaceVariant,
+                      fontWeight: FontWeight.w400,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
+                if (statusDetail != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    statusDetail,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
               ],
             ],
           ),
@@ -1422,6 +1462,9 @@ class _GoalProgressRow extends StatelessWidget {
     required this.achievedPercent,
     required this.visualProgress,
     required this.status,
+    this.statusDetail,
+    this.statusSemanticsSuffix,
+    this.isMet,
     this.progressAvailable = true,
     this.unavailableMessage =
         'Progress unavailable: intake data is incomplete.',
@@ -1437,6 +1480,9 @@ class _GoalProgressRow extends StatelessWidget {
   final double? achievedPercent;
   final double visualProgress;
   final String status;
+  final String? statusDetail;
+  final String? statusSemanticsSuffix;
+  final bool? isMet;
   final bool progressAvailable;
   final String unavailableMessage;
   final Color? accentColor;
@@ -1449,10 +1495,18 @@ class _GoalProgressRow extends StatelessWidget {
     final colors = theme.colorScheme;
     final semantic = _dashboardSemantics(theme);
     final percent = achievedPercent;
-    final isAchieved = percent != null && percent >= 100;
+    final isAchieved = isMet ?? (percent != null && percent >= 100);
+    final formattedPercent = percent == null
+        ? null
+        : isMet == null
+        ? _percentage(percent)
+        : _goalPercentage(percent, isMet: isAchieved);
     final semantics = percent == null
         ? '$label: $actualText of $targetText; progress unavailable'
-        : '$label: $actualText of $targetText, ${_percentage(percent)} percent';
+        : statusSemanticsSuffix == null
+        ? '$label: $actualText of $targetText, $formattedPercent percent'
+        : '$label: $actualText of $targetText, $formattedPercent percent, $statusSemanticsSuffix';
+    final useUnifiedStatus = isMet != null;
     return Semantics(
       container: true,
       label: semantics,
@@ -1481,9 +1535,7 @@ class _GoalProgressRow extends StatelessWidget {
                     vertical: AppSpacing.xs,
                   ),
                   child: Text(
-                    percent == null
-                        ? 'Not available'
-                        : '${_percentage(percent)}%',
+                    percent == null ? 'Not available' : '$formattedPercent%',
                     style: theme.textTheme.labelLarge?.copyWith(
                       color: percent == null
                           ? colors.onSurface
@@ -1523,7 +1575,9 @@ class _GoalProgressRow extends StatelessWidget {
               // Flutter's progress semantics value is numeric and bounded
               // to the indicator range; the unclamped percentage and actual
               // amount are available in the parent semantics label.
-              semanticsValue: _percentage(visualProgress * 100),
+              semanticsValue: isMet == null
+                  ? _percentage(visualProgress * 100)
+                  : _goalPercentage(visualProgress * 100, isMet: isAchieved),
             )
           else
             Text(
@@ -1533,14 +1587,49 @@ class _GoalProgressRow extends StatelessWidget {
               ),
             ),
           const SizedBox(height: AppSpacing.xs),
-          Text(
-            status,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: isAchieved ? semantic.success : colors.onSurfaceVariant,
-              fontWeight: isAchieved ? FontWeight.w600 : FontWeight.w400,
-              fontFeatures: const [FontFeature.tabularFigures()],
+          if (useUnifiedStatus && isAchieved)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ExcludeSemantics(
+                  child: Icon(
+                    Icons.check_circle_outline,
+                    size: AppIconSizes.small,
+                    color: semantic.success,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                Flexible(
+                  child: Text(
+                    status,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: semantic.success,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            )
+          else
+            Text(
+              status,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: isAchieved ? semantic.success : colors.onSurfaceVariant,
+                fontWeight: isAchieved ? FontWeight.w600 : FontWeight.w400,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
-          ),
+          if (statusDetail != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              statusDetail!,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -3211,10 +3300,26 @@ String _number(num value) {
   return '${_groupInteger(int.parse(parts[0]))}.${parts[1]}';
 }
 
+String _goalDelta(double rawDelta, String unit) {
+  final formatted = _number(rawDelta);
+  if (formatted == '0' || formatted == '0.0') {
+    return '<0.1 $unit';
+  }
+  return '$formatted $unit';
+}
+
 String _percentage(double value) {
   if (!value.isFinite) return 'Unavailable';
   if (value >= 1000000000) return value.toStringAsPrecision(3);
   return _number(value);
+}
+
+String _goalPercentage(double value, {required bool isMet}) {
+  final formatted = _percentage(value);
+  if (!isMet && (formatted == '100' || formatted == '100.0')) {
+    return '99.9';
+  }
+  return formatted;
 }
 
 String _completionLabel(HomeDailyGoalCompletion completion) {

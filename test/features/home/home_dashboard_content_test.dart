@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/motion/fit_track_energy_pulse.dart';
 import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_colors.dart';
 import 'package:fittrack/core/theme/app_semantic_colors.dart';
@@ -18,9 +19,12 @@ import 'package:fittrack/features/home/presentation/home_page.dart';
 import 'package:fittrack/features/hydration/domain/hydration_goal.dart';
 import 'package:fittrack/features/nutrition/data/built_in_food_catalog.dart';
 import 'package:fittrack/features/nutrition/domain/daily_nutrition_summary.dart';
+import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';
 import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
+import 'package:fittrack/features/nutrition/domain/meal_repository.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals_repository.dart';
+import 'package:fittrack/features/nutrition/presentation/daily_nutrition_dashboard_page.dart';
 import 'package:fittrack/features/nutrition/presentation/food_repository_scope.dart';
 import 'package:fittrack/features/nutrition/presentation/nutrition_goals_page.dart';
 import 'package:fittrack/features/profile/domain/fitness_targets.dart';
@@ -100,7 +104,14 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const Key('home_daily_goal_calories')),
-        matching: find.text('31.0% · 1,379.5 kcal left · Within limit'),
+        matching: find.text('31.0% · Not met'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('home_daily_goal_calories')),
+        matching: find.text('1,379.5 kcal remaining'),
       ),
       findsOneWidget,
     );
@@ -273,22 +284,41 @@ void main() {
 
     final semantics = tester.ensureSemantics();
     try {
-      expect(find.text('50% · 500 kcal left · Within limit'), findsOneWidget);
-      final withinLimitStatus = tester.widget<Text>(
-        find.text('50% · 500 kcal left · Within limit'),
-      );
+      expect(find.text('50% · Not met'), findsOneWidget);
+      expect(find.text('500 kcal remaining'), findsOneWidget);
+      final notMetStatus = tester.widget<Text>(find.text('50% · Not met'));
       expect(
-        withinLimitStatus.style?.color,
+        notMetStatus.style?.color,
         AppTheme.light.colorScheme.onSurfaceVariant,
       );
       expect(
-        withinLimitStatus.style?.color,
+        notMetStatus.style?.color,
         isNot(AppSemanticColors.light.success),
       );
       expect(find.text('150%'), findsNWidgets(2));
-      expect(find.text('Goal reached'), findsWidgets);
-      expect(find.text('50 g exceeded'), findsOneWidget);
-      expect(find.text('1 L over goal'), findsWidgets);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home_daily_goal_protein')),
+          matching: find.text('Met'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home_daily_goal_carbohydrates')),
+          matching: find.text('Met'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('50 g over target'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home_daily_goal_hydration')),
+          matching: find.text('Met'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('1 L over target'), findsOneWidget);
       expect(find.text('5,000 steps over goal'), findsWidgets);
       expect(
         find.descendant(
@@ -306,13 +336,21 @@ void main() {
       );
       expect(
         find.bySemanticsLabel(
-          RegExp(r'Protein: 40 g of 40 g, 100 percent, goal reached'),
+          RegExp(r'Protein: 40 g of 40 g, 100 percent, met'),
         ),
         findsOneWidget,
       );
       expect(
         find.bySemanticsLabel(
-          RegExp(r'Carbohydrates: 150 g of 100 g, 150 percent, exceeded limit'),
+          RegExp(
+            r'Carbohydrates: 150 g of 100 g, 150 percent, met, 50 g over target',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel(
+          RegExp(r'Water: 3 L of 2 L, 150 percent, met, 1 L over target'),
         ),
         findsOneWidget,
       );
@@ -331,7 +369,11 @@ void main() {
       expect(caloriesIndicator.value, 0.5);
       expect(caloriesIndicator.color, isNot(AppSemanticColors.light.success));
       expect(carbsIndicator.value, 1);
+      expect(carbsIndicator.color, AppSemanticColors.light.success);
       expect(overGoalIndicator.value, 1);
+      expect(overGoalIndicator.color, AppSemanticColors.light.success);
+      expect(find.byIcon(Icons.info_outline), findsNothing);
+      expect(find.byType(FitTrackEnergyPulse), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await _pumpContent(
@@ -341,7 +383,8 @@ void main() {
           nutritionGoal: _nutritionGoal(calories: 1000),
         ),
       );
-      expect(find.text('100% · Limit reached'), findsOneWidget);
+      expect(find.text('100% · Met'), findsOneWidget);
+      expect(find.textContaining('over target'), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await _pumpContent(
@@ -351,11 +394,15 @@ void main() {
           nutritionGoal: _nutritionGoal(calories: 1000),
         ),
       );
-      expect(find.text('150% · 500 kcal exceeded'), findsOneWidget);
+      expect(find.text('150% · Met'), findsOneWidget);
+      expect(find.text('500 kcal over target'), findsOneWidget);
       final caloriesOverGoal = tester.widget<LinearProgressIndicator>(
         find.byKey(const Key('home_daily_goal_progress_calories')),
       );
       expect(caloriesOverGoal.value, 1);
+      expect(caloriesOverGoal.color, AppSemanticColors.light.success);
+      expect(find.byIcon(Icons.info_outline), findsNothing);
+      expect(find.byType(FitTrackEnergyPulse), findsNothing);
     } finally {
       semantics.dispose();
     }
@@ -397,7 +444,8 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('0% · 0 logged · 1,000 kcal target'), findsOneWidget);
+      expect(find.text('0% · Not met'), findsOneWidget);
+      expect(find.text('0 logged · 1,000 kcal remaining'), findsOneWidget);
       expect(
         tester
             .widget<LinearProgressIndicator>(
@@ -1812,10 +1860,10 @@ void main() {
         ),
       );
       expect(find.text('No meals logged today.'), findsNothing);
-      for (final (keyName, targetLabel, leftLabel) in const [
-        ('protein', 'of 120 g', '120 g left'),
-        ('carbohydrates', 'of 250 g', '0 logged'),
-        ('fat', 'of 70 g', '0 logged'),
+      for (final (keyName, targetLabel, detailLabel) in const [
+        ('protein', 'of 120 g', '0 logged · 120 g remaining'),
+        ('carbohydrates', 'of 250 g', '0 logged · 250 g remaining'),
+        ('fat', 'of 70 g', '0 logged · 70 g remaining'),
       ]) {
         final container = find.byKey(Key('home_daily_goal_$keyName'));
         expect(
@@ -1827,7 +1875,11 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.descendant(of: container, matching: find.text(leftLabel)),
+          find.descendant(of: container, matching: find.text('Not met')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: container, matching: find.text(detailLabel)),
           findsOneWidget,
         );
         expect(
@@ -1879,14 +1931,15 @@ void main() {
   );
 
   testWidgets(
-    'Daily Goals Nutrition styles over-target bars and status text in light and dark themes',
+    'Daily Goals Nutrition and Hydration style over-target goals as Met with neutral excess details in light and dark themes',
     (tester) async {
       final semantics = tester.ensureSemantics();
       try {
         for (final theme in [AppTheme.light, AppTheme.dark]) {
-          final expectedOverColor = theme.brightness == Brightness.dark
-              ? theme.colorScheme.tertiary
-              : AppColors.deepCoral;
+          final expectedSuccessColor = theme.brightness == Brightness.dark
+              ? AppSemanticColors.dark.success
+              : AppSemanticColors.light.success;
+          final expectedNeutralColor = theme.colorScheme.onSurfaceVariant;
           await tester.pumpWidget(
             MaterialApp(
               theme: theme,
@@ -1905,6 +1958,8 @@ void main() {
                         carbohydrates: 250,
                         fat: 70,
                       ),
+                      hydrationMl: 2500,
+                      hydrationGoal: _hydrationGoal(2000),
                     ),
                     onOpenWorkouts: () {},
                     onOpenNutrition: () {},
@@ -1919,89 +1974,116 @@ void main() {
           );
           await _pumpSettleSafe(tester);
 
-          final expectedSuccessColor = theme.brightness == Brightness.dark
-              ? AppSemanticColors.dark.success
-              : AppSemanticColors.light.success;
-
-          for (final (keyName, statusText) in const [
-            ('calories', '120% · 400 kcal exceeded'),
-            ('carbohydrates', '50 g exceeded'),
-            ('fat', '15 g exceeded'),
+          for (final (keyName, progressKey, statusText, detailText) in const [
+            (
+              'home_daily_goal_calories',
+              'home_daily_goal_progress_calories',
+              '120% · Met',
+              '400 kcal over target',
+            ),
+            (
+              'home_daily_goal_protein',
+              'home_daily_goal_progress_protein',
+              'Met',
+              '20 g over target',
+            ),
+            (
+              'home_daily_goal_carbohydrates',
+              'home_daily_goal_progress_carbohydrates',
+              'Met',
+              '50 g over target',
+            ),
+            (
+              'home_daily_goal_fat',
+              'home_daily_goal_progress_fat',
+              'Met',
+              '15 g over target',
+            ),
+            (
+              'home_daily_goal_hydration',
+              'home_daily_goal_progress_water',
+              'Met',
+              '500 ml over target',
+            ),
           ]) {
-            final container = find.byKey(Key('home_daily_goal_$keyName'));
+            final container = find.byKey(Key(keyName));
             final bar = tester.widget<LinearProgressIndicator>(
-              find.byKey(Key('home_daily_goal_progress_$keyName')),
+              find.byKey(Key(progressKey)),
             );
             expect(bar.value, 1, reason: '${theme.brightness.name} $keyName');
             expect(
               bar.color,
-              expectedOverColor,
-              reason: '${theme.brightness.name} $keyName',
+              expectedSuccessColor,
+              reason: '${theme.brightness.name} $keyName bar color',
             );
             final status = tester.widget<Text>(
               find.descendant(of: container, matching: find.text(statusText)),
             );
-            expect(status.style?.color, expectedOverColor);
+            expect(status.style?.color, expectedSuccessColor);
             expect(status.style?.fontWeight, FontWeight.w600);
+            final detail = tester.widget<Text>(
+              find.descendant(of: container, matching: find.text(detailText)),
+            );
+            expect(detail.style?.color, expectedNeutralColor);
+            expect(detail.style?.color, isNot(expectedSuccessColor));
+            expect(detail.style?.color, isNot(theme.colorScheme.error));
+            expect(detail.style?.color, isNot(AppColors.deepCoral));
+            expect(
+              find.descendant(
+                of: container,
+                matching: find.byIcon(Icons.check_circle_outline),
+              ),
+              findsOneWidget,
+              reason: '${theme.brightness.name} $keyName met checkmark',
+            );
             expect(
               find.descendant(
                 of: container,
                 matching: find.byIcon(Icons.info_outline),
               ),
-              findsOneWidget,
-              reason: '${theme.brightness.name} $keyName non-color cue',
+              findsNothing,
+              reason: '${theme.brightness.name} $keyName no warning icon',
             );
           }
 
-          final proteinContainer = find.byKey(
-            const Key('home_daily_goal_protein'),
-          );
-          final proteinBar = tester.widget<LinearProgressIndicator>(
-            find.byKey(const Key('home_daily_goal_progress_protein')),
-          );
-          expect(proteinBar.value, 1);
-          expect(proteinBar.color, expectedSuccessColor);
-          final proteinStatus = tester.widget<Text>(
-            find.descendant(
-              of: proteinContainer,
-              matching: find.text('20 g over goal'),
-            ),
-          );
-          expect(proteinStatus.style?.color, expectedSuccessColor);
-          expect(proteinStatus.style?.fontWeight, FontWeight.w600);
-          expect(
-            find.descendant(
-              of: proteinContainer,
-              matching: find.byIcon(Icons.info_outline),
-            ),
-            findsNothing,
-          );
-
+          expect(find.byType(FitTrackEnergyPulse), findsNothing);
           expect(
             find.bySemanticsLabel(
               RegExp(
-                r'Calories: 2,400 kcal of 2,000 kcal, 120 percent, exceeded limit',
+                r'Calories: 2,400 kcal of 2,000 kcal, 120 percent, met, 400 kcal over target',
               ),
             ),
             findsOneWidget,
           );
           expect(
             find.bySemanticsLabel(
-              RegExp(r'Protein: 140 g of 120 g, 116\.7 percent, over goal'),
-            ),
-            findsOneWidget,
-          );
-          expect(
-            find.bySemanticsLabel(
               RegExp(
-                r'Carbohydrates: 300 g of 250 g, 120 percent, exceeded limit',
+                r'Protein: 140 g of 120 g, 116\.7 percent, met, 20 g over target',
               ),
             ),
             findsOneWidget,
           );
           expect(
             find.bySemanticsLabel(
-              RegExp(r'Fat: 85 g of 70 g, 121\.4 percent, exceeded limit'),
+              RegExp(
+                r'Carbohydrates: 300 g of 250 g, 120 percent, met, 50 g over target',
+              ),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.bySemanticsLabel(
+              RegExp(
+                r'Fat: 85 g of 70 g, 121\.4 percent, met, 15 g over target',
+              ),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.bySemanticsLabel(
+              RegExp(
+                r'Water: 2\.50 L of 2 L, 125 percent, met, 500 ml over target',
+              ),
             ),
             findsOneWidget,
           );
@@ -2015,7 +2097,7 @@ void main() {
   );
 
   testWidgets(
-    'Daily Goals Nutrition parity: 611/1900 kcal is Within limit without success styling, matching Daily Nutrition',
+    'Daily Goals Nutrition parity: 611/1900 kcal is Not met without success styling, matching Daily Nutrition',
     (tester) async {
       final semantics = tester.ensureSemantics();
       try {
@@ -2023,6 +2105,7 @@ void main() {
           final expectedSuccessColor = theme.brightness == Brightness.dark
               ? AppSemanticColors.dark.success
               : AppSemanticColors.light.success;
+          final expectedNeutralColor = theme.colorScheme.onSurfaceVariant;
           await tester.pumpWidget(
             MaterialApp(
               theme: theme,
@@ -2060,11 +2143,19 @@ void main() {
           );
           final statusText = find.descendant(
             of: caloriesBlock,
-            matching: find.text('32.2% · 1,289 kcal left · Within limit'),
+            matching: find.text('32.2% · Not met'),
           );
           expect(statusText, findsOneWidget);
           final textWidget = tester.widget<Text>(statusText);
+          expect(textWidget.style?.color, expectedNeutralColor);
           expect(textWidget.style?.color, isNot(expectedSuccessColor));
+          expect(
+            find.descendant(
+              of: caloriesBlock,
+              matching: find.text('1,289 kcal remaining'),
+            ),
+            findsOneWidget,
+          );
           expect(
             find.descendant(
               of: caloriesBlock,
@@ -2075,31 +2166,64 @@ void main() {
           expect(
             find.bySemanticsLabel(
               RegExp(
-                r'Calories: 611 kcal of 1,900 kcal, 32\.2 percent, within limit, not yet achieved',
+                r'Calories: 611 kcal of 1,900 kcal, 32\.2 percent, not met, 1,289 kcal remaining',
               ),
             ),
             findsOneWidget,
           );
           expect(
             find.descendant(
-              of: find.byKey(const Key('home_daily_goal_carbohydrates')),
-              matching: find.text('Within limit'),
-            ),
-            findsOneWidget,
-          );
-          expect(
-            find.descendant(
-              of: find.byKey(const Key('home_daily_goal_fat')),
-              matching: find.text('15 g exceeded'),
+              of: find.byKey(const Key('home_daily_goal_protein')),
+              matching: find.text('Not met'),
             ),
             findsOneWidget,
           );
           expect(
             find.descendant(
               of: find.byKey(const Key('home_daily_goal_protein')),
-              matching: find.text('50 g left'),
+              matching: find.text('50 g remaining'),
             ),
             findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: find.byKey(const Key('home_daily_goal_carbohydrates')),
+              matching: find.text('Not met'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: find.byKey(const Key('home_daily_goal_carbohydrates')),
+              matching: find.text('80 g remaining'),
+            ),
+            findsOneWidget,
+          );
+          final fatBlock = find.byKey(const Key('home_daily_goal_fat'));
+          expect(
+            find.descendant(of: fatBlock, matching: find.text('Met')),
+            findsOneWidget,
+          );
+          final fatDetail = tester.widget<Text>(
+            find.descendant(
+              of: fatBlock,
+              matching: find.text('15 g over target'),
+            ),
+          );
+          expect(fatDetail.style?.color, expectedNeutralColor);
+          expect(
+            find.descendant(
+              of: fatBlock,
+              matching: find.byIcon(Icons.check_circle_outline),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: fatBlock,
+              matching: find.byIcon(Icons.info_outline),
+            ),
+            findsNothing,
           );
           expect(
             tester.takeException(),
@@ -3566,7 +3690,7 @@ void main() {
       final caloriesStatus = tester.widget<Text>(
         find.descendant(
           of: find.byKey(const Key('home_daily_goal_calories')),
-          matching: find.text('0% · 0 logged · 2,000 kcal target'),
+          matching: find.text('0% · Not met'),
         ),
       );
       expect(
@@ -3577,29 +3701,457 @@ void main() {
         caloriesStatus.style?.color,
         isNot(AppSemanticColors.light.success),
       );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home_daily_goal_calories')),
+          matching: find.text('0 logged · 2,000 kcal remaining'),
+        ),
+        findsOneWidget,
+      );
 
       final carbsStatus = tester.widget<Text>(
         find.descendant(
           of: find.byKey(const Key('home_daily_goal_carbohydrates')),
-          matching: find.text('0 logged'),
+          matching: find.text('Not met'),
         ),
       );
       expect(
         carbsStatus.style?.color,
         AppTheme.light.colorScheme.onSurfaceVariant,
       );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home_daily_goal_carbohydrates')),
+          matching: find.text('0 logged · 250 g remaining'),
+        ),
+        findsOneWidget,
+      );
 
       final fatStatus = tester.widget<Text>(
         find.descendant(
           of: find.byKey(const Key('home_daily_goal_fat')),
-          matching: find.text('0 logged'),
+          matching: find.text('Not met'),
         ),
       );
       expect(
         fatStatus.style?.color,
         AppTheme.light.colorScheme.onSurfaceVariant,
       );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home_daily_goal_fat')),
+          matching: find.text('0 logged · 70 g remaining'),
+        ),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Daily Goals preserves raw-value completion near rounding boundaries for all five nutrition metrics',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        // Just below target: must remain Not met, never 100%/100.0%, and never 0/0.0 remaining.
+        await _pumpContent(
+          tester,
+          _populatedSummary(
+            mealCount: 1,
+            calories: 1999.96,
+            protein: 119.96,
+            carbohydrates: 249.96,
+            fat: 69.96,
+            nutritionGoal: _nutritionGoal(
+              calories: 2000,
+              protein: 120,
+              carbohydrates: 250,
+              fat: 70,
+            ),
+            hydrationMl: 1999,
+            hydrationGoal: _hydrationGoal(2000),
+            stepRecord: _stepRecord(5000),
+            stepGoal: _stepGoal(10000),
+          ),
+        );
+
+        expect(
+          find.text('0 of 6 configured daily goals achieved'),
+          findsOneWidget,
+        );
+        final caloriesBlock = find.byKey(const Key('home_daily_goal_calories'));
+        expect(
+          find.descendant(
+            of: caloriesBlock,
+            matching: find.text('99.9% · Not met'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: caloriesBlock,
+            matching: find.text('<0.1 kcal remaining'),
+          ),
+          findsOneWidget,
+        );
+        for (final keyName in const [
+          'home_daily_goal_protein',
+          'home_daily_goal_carbohydrates',
+          'home_daily_goal_fat',
+        ]) {
+          final container = find.byKey(Key(keyName));
+          expect(
+            find.descendant(of: container, matching: find.text('Not met')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: container,
+              matching: find.text('<0.1 g remaining'),
+            ),
+            findsOneWidget,
+          );
+        }
+        final hydrationBlock = find.byKey(
+          const Key('home_daily_goal_hydration'),
+        );
+        expect(
+          find.descendant(of: hydrationBlock, matching: find.text('99.9%')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: hydrationBlock, matching: find.text('Not met')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: hydrationBlock,
+            matching: find.text('1 ml remaining'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('100%'), findsNothing);
+        expect(find.text('100.0%'), findsNothing);
+        expect(find.text('0 kcal remaining'), findsNothing);
+        expect(find.text('0.0 g remaining'), findsNothing);
+        expect(find.byIcon(Icons.check_circle_outline), findsNothing);
+
+        // Just above target: must be Met with neutral <0.1 over target (never 0/0.0 over target).
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _pumpContent(
+          tester,
+          _populatedSummary(
+            mealCount: 1,
+            calories: 2000.04,
+            protein: 120.04,
+            carbohydrates: 250.04,
+            fat: 70.04,
+            nutritionGoal: _nutritionGoal(
+              calories: 2000,
+              protein: 120,
+              carbohydrates: 250,
+              fat: 70,
+            ),
+            hydrationMl: 2001,
+            hydrationGoal: _hydrationGoal(2000),
+            stepRecord: _stepRecord(10000),
+            stepGoal: _stepGoal(10000),
+          ),
+        );
+
+        expect(
+          find.text('6 of 6 configured daily goals achieved'),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('home_daily_goal_calories')),
+            matching: find.text('100.0% · Met'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('home_daily_goal_calories')),
+            matching: find.text('<0.1 kcal over target'),
+          ),
+          findsOneWidget,
+        );
+        for (final keyName in const [
+          'home_daily_goal_protein',
+          'home_daily_goal_carbohydrates',
+          'home_daily_goal_fat',
+        ]) {
+          final container = find.byKey(Key(keyName));
+          expect(
+            find.descendant(of: container, matching: find.text('Met')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: container,
+              matching: find.text('<0.1 g over target'),
+            ),
+            findsOneWidget,
+          );
+        }
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('home_daily_goal_hydration')),
+            matching: find.text('1 ml over target'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('0 kcal over target'), findsNothing);
+        expect(find.text('0.0 g over target'), findsNothing);
+        expect(find.byIcon(Icons.info_outline), findsNothing);
+        expect(find.byType(FitTrackEnergyPulse), findsNothing);
+
+        // Within floating-point epsilon below target: exact Met with no over-target label.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _pumpContent(
+          tester,
+          _populatedSummary(
+            mealCount: 1,
+            calories: 2000 - (kGoalComparisonEpsilon / 2),
+            protein: 120 - (kGoalComparisonEpsilon / 2),
+            carbohydrates: 250 - (kGoalComparisonEpsilon / 2),
+            fat: 70 - (kGoalComparisonEpsilon / 2),
+            nutritionGoal: _nutritionGoal(
+              calories: 2000,
+              protein: 120,
+              carbohydrates: 250,
+              fat: 70,
+            ),
+            hydrationMl: 2000,
+            hydrationGoal: _hydrationGoal(2000),
+            stepRecord: _stepRecord(10000),
+            stepGoal: _stepGoal(10000),
+          ),
+        );
+
+        expect(
+          find.text('6 of 6 configured daily goals achieved'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('over target'), findsNothing);
+        expect(find.textContaining('remaining'), findsNothing);
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'Missing hydration with positive target awaits data and is distinct from recorded zero nutrition intake',
+    (tester) async {
+      await _pumpContent(
+        tester,
+        _populatedSummary(
+          mealCount: 1,
+          calories: 0,
+          protein: 0,
+          carbohydrates: 0,
+          fat: 0,
+          nutritionGoal: _nutritionGoal(
+            calories: 2000,
+            protein: 120,
+            carbohydrates: 250,
+            fat: 70,
+          ),
+          hydrationMl: 0,
+          hydrationGoal: _hydrationGoal(2000),
+          stepRecord: _stepRecord(5000),
+          stepGoal: _stepGoal(10000),
+        ),
+      );
+
+      expect(
+        find.text('0 of 5 evaluable daily goals achieved · 1 awaiting today’s data'),
+        findsOneWidget,
+      );
+      final hydrationBlock = find.byKey(const Key('home_daily_goal_hydration'));
+      expect(
+        find.descendant(
+          of: hydrationBlock,
+          matching: find.text('Not recorded'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: hydrationBlock,
+          matching: find.text('No water logged today'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: hydrationBlock, matching: find.text('Met')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: hydrationBlock,
+          matching: find.byIcon(Icons.check_circle_outline),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home_daily_goal_calories')),
+          matching: find.text('0 logged · 2,000 kcal remaining'),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Home Dashboard and Daily Nutrition Dashboard agree on Met/Not met outcomes across identical inputs',
+    (tester) async {
+      tester.view.physicalSize = const Size(1024, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final date = DateTime.utc(_today.year, _today.month, _today.day);
+      final goal = _nutritionGoal(
+        calories: 2000,
+        protein: 120,
+        carbohydrates: 250,
+        fat: 70,
+      );
+      const scenarios = [
+        (
+          name: 'below_and_zero',
+          calories: 0.0,
+          protein: 80.0,
+          carbs: 199.9,
+          fat: 50.0,
+          expected: [false, false, false, false],
+        ),
+        (
+          name: 'rounding_just_below',
+          calories: 1999.96,
+          protein: 119.96,
+          carbs: 249.96,
+          fat: 69.96,
+          expected: [false, false, false, false],
+        ),
+        (
+          name: 'exact_target',
+          calories: 2000.0,
+          protein: 120.0,
+          carbs: 250.0,
+          fat: 70.0,
+          expected: [true, true, true, true],
+        ),
+        (
+          name: 'mixed_at_and_above',
+          calories: 2400.0,
+          protein: 120.0,
+          carbs: 250.04,
+          fat: 69.5,
+          expected: [true, true, true, false],
+        ),
+      ];
+
+      for (final scenario in scenarios) {
+        final meal = MealEntry(
+          id: _id1,
+          ownerUserId: _owner,
+          foodId: 'test-food',
+          foodName: 'Test meal',
+          mealType: MealType.lunch,
+          calendarDate: date,
+          quantityGrams: 100,
+          nutrition: FoodNutrition(
+            caloriesKcal: scenario.calories,
+            proteinG: scenario.protein,
+            carbohydratesG: scenario.carbs,
+            fatG: scenario.fat,
+          ),
+          createdAt: _now.subtract(const Duration(minutes: 5)),
+          updatedAt: _now,
+        );
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _pumpContent(
+          tester,
+          _populatedSummary(
+            mealCount: 1,
+            calories: scenario.calories,
+            protein: scenario.protein,
+            carbohydrates: scenario.carbs,
+            fat: scenario.fat,
+            nutritionGoal: goal,
+          ),
+        );
+
+        const homeKeys = [
+          'home_daily_goal_calories',
+          'home_daily_goal_protein',
+          'home_daily_goal_carbohydrates',
+          'home_daily_goal_fat',
+        ];
+        final homeMet = [
+          for (final keyName in homeKeys)
+            find
+                .descendant(
+                  of: find.byKey(Key(keyName)),
+                  matching: find.byIcon(Icons.check_circle_outline),
+                )
+                .evaluate()
+                .isNotEmpty,
+        ];
+        expect(homeMet, scenario.expected, reason: 'Home ${scenario.name}');
+        expect(find.byIcon(Icons.info_outline), findsNothing);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(
+          FitTrackMotionScope(
+            config: const FitTrackMotionConfig(reducedMotion: true),
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: DailyNutritionDashboardPage(
+                  date: date,
+                  onDateChanged: (_) {},
+                  mealRepository: _FakeMealRepository([meal]),
+                  goalsRepository: _FakeNutritionGoalsRepository(goal),
+                  onViewMeals: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await _pumpSettleSafe(tester);
+
+        const nutritionKeys = [
+          'nutrition_calories_goal_status',
+          'nutrition_macro_tile_protein',
+          'nutrition_macro_tile_carbohydrates',
+          'nutrition_macro_tile_fat',
+        ];
+        final nutritionMet = [
+          for (final keyName in nutritionKeys)
+            find
+                .descendant(
+                  of: find.byKey(ValueKey(keyName)),
+                  matching: find.byIcon(Icons.check_circle_outline),
+                )
+                .evaluate()
+                .isNotEmpty,
+        ];
+        expect(
+          nutritionMet,
+          homeMet,
+          reason: 'Parity ${scenario.name}',
+        );
+        expect(find.byIcon(Icons.info_outline), findsNothing);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 
@@ -3988,16 +4540,78 @@ class _CountingSteps implements DailyStepsRepository {
 }
 
 class _FakeNutritionGoalsRepository implements NutritionGoalsRepository {
+  _FakeNutritionGoalsRepository([this._goal]);
+
+  final NutritionGoals? _goal;
+
   @override
   String? get currentUserId => _owner;
 
   @override
   Future<NutritionGoalsResult<NutritionGoals?>> loadCurrent() async =>
-      const NutritionGoalsSuccess(null);
+      NutritionGoalsSuccess(_goal);
 
   @override
   Future<NutritionGoalsResult<NutritionGoals>> save(
     NutritionGoalsDraft draft, {
+    DateTime? expectedUpdatedAt,
+  }) => throw UnimplementedError();
+}
+
+class _FakeMealRepository implements MealRepository {
+  _FakeMealRepository(this._entries);
+
+  final List<MealEntry> _entries;
+
+  @override
+  String? get currentUserId => _owner;
+
+  @override
+  Future<MealRepositoryResult<List<MealEntry>>> listForDate(
+    DateTime date, {
+    MealType? mealType,
+    int limit = 100,
+  }) async => MealRepositorySuccess(
+    mealType == null
+        ? _entries
+        : _entries.where((entry) => entry.mealType == mealType).toList(),
+  );
+
+  @override
+  Future<MealRepositoryResult<MealEntry>> add(MealEntryDraft draft) =>
+      throw UnimplementedError();
+
+  @override
+  Future<MealRepositoryResult<void>> delete(
+    String id, {
+    DateTime? expectedUpdatedAt,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<MealRepositoryResult<List<MealEntry>>> listHistory({
+    required DateTime from,
+    required DateTime through,
+    MealType? mealType,
+    MealEntry? before,
+    int limit = 30,
+  }) async => MealRepositorySuccess(
+    before != null
+        ? const <MealEntry>[]
+        : _entries
+              .where(
+                (entry) =>
+                    !entry.calendarDate.isBefore(from) &&
+                    !entry.calendarDate.isAfter(through) &&
+                    (mealType == null || entry.mealType == mealType),
+              )
+              .take(limit)
+              .toList(),
+  );
+
+  @override
+  Future<MealRepositoryResult<MealEntry>> update(
+    String id,
+    MealEntryDraft draft, {
     DateTime? expectedUpdatedAt,
   }) => throw UnimplementedError();
 }
