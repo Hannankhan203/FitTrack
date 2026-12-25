@@ -511,10 +511,7 @@ void main() {
 
       for (final metric in ['calories', 'carbohydrates', 'fat']) {
         final row = find.byKey(Key('goal_completion_$metric'));
-        expect(
-          find.descendant(of: row, matching: find.text('100%')),
-          findsOneWidget,
-        );
+        expect(find.descendant(of: row, matching: find.text('100%')), findsOneWidget);
         expect(
           find.descendant(
             of: row,
@@ -570,10 +567,108 @@ void main() {
       );
       expect(
         tester
-            .widget<Text>(find.byKey(const Key('progress_nutrition_goal_fat')))
+            .widget<Text>(
+              find.byKey(const Key('progress_nutrition_goal_fat')),
+            )
             .data,
         'Fat avg 2.9 / 50 g (6%) · 1/1 within target',
       );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'meal history failure preserves configured nutrition goals in Goal Completion and retry restores full state',
+    (tester) async {
+      final meals = _Meals(_ownerA, [
+        _entry(1, _today, 1450),
+      ])..failAll = true;
+      final goals = _Goals(
+        _ownerA,
+        NutritionGoals(
+          userId: _ownerA,
+          dailyCaloriesKcal: 1900,
+          dailyProteinG: 160,
+          dailyCarbohydratesG: 200,
+          dailyFatG: 60,
+          createdAt: _today.toUtc(),
+          updatedAt: _today.toUtc(),
+        ),
+      );
+      await tester.pumpWidget(_app(meals, goals));
+      await tester.pumpAndSettle();
+
+      final goalSection = find.byKey(const Key('progress_goal_completion'));
+      expect(
+        find.descendant(
+          of: goalSection,
+          matching: find.text('Calories: target 1,900 kcal'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: goalSection,
+          matching: find.text('Protein: target 160 g'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: goalSection,
+          matching: find.textContaining('target unavailable.'),
+        ),
+        findsNothing,
+      );
+
+      meals.failAll = false;
+      final retryButton = find
+          .descendant(of: goalSection, matching: find.text('Retry'))
+          .first;
+      await tester.ensureVisible(retryButton);
+      await tester.tap(retryButton);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('goal_completion_calories')),
+          matching: find.text('100%'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('goal_completion_calories')),
+          matching: find.text('1 of 1 recorded day within target'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('goal_completion_protein')),
+          matching: find.text('0 of 1 recorded day on target'),
+        ),
+        findsOneWidget,
+      );
+      expect(meals.listCalls, 2);
+
+      // Goal failure with intact meals keeps intake metrics while flagging target unavailability.
+      goals.failLoad = true;
+      await tester.tap(find.byKey(const Key('analytics_range_sevenDays')));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: goalSection,
+          matching: find.text('Target unavailable; completion is not assessed.'),
+        ),
+        findsOneWidget,
+      );
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('progress_nutrition_section')),
+        400,
+        scrollable: _progressScrollable(),
+      );
+      expect(find.text('1450 kcal'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -674,6 +769,8 @@ class _Meals implements MealRepository {
   final List<MealEntry> entries;
   Completer<MealRepositoryResult<List<MealEntry>>>? pending;
   bool failOnContinuation = false;
+  bool failAll = false;
+  int listCalls = 0;
 
   @override
   Future<MealRepositoryResult<List<MealEntry>>> listHistory({
@@ -683,7 +780,11 @@ class _Meals implements MealRepository {
     MealEntry? before,
     int limit = 30,
   }) async {
+    listCalls++;
     if (pending != null) return pending!.future;
+    if (failAll) {
+      return const MealRepositoryFailure(MealRepositoryFailureKind.unavailable);
+    }
     if (failOnContinuation) {
       if (from.year != 1) return const MealRepositorySuccess(<MealEntry>[]);
       if (before != null) {
@@ -727,9 +828,11 @@ class _Goals implements NutritionGoalsRepository {
   @override
   final String? currentUserId;
   final NutritionGoals? value;
+  bool failLoad = false;
   @override
-  Future<NutritionGoalsResult<NutritionGoals?>> loadCurrent() async =>
-      NutritionGoalsSuccess(value);
+  Future<NutritionGoalsResult<NutritionGoals?>> loadCurrent() async => failLoad
+      ? const NutritionGoalsFailure(NutritionGoalsFailureKind.unavailable)
+      : NutritionGoalsSuccess(value);
   @override
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

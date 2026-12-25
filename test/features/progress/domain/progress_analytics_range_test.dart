@@ -80,4 +80,34 @@ void main() {
       }
     },
   );
+
+  test(
+    'analyticsBounds leaves allHistory lower bound open while keeping fixed windows bounded',
+    () {
+      final now = DateTime(2026, 12, 10, 23, 45);
+      final sevenDay = ProgressAnalyticsRange.sevenDays.analyticsBounds(
+        now: now,
+      );
+      expect(sevenDay.from, DateTime.utc(2026, 12, 4));
+      expect(sevenDay.through, DateTime.utc(2026, 12, 10));
+
+      final thirtyDay = ProgressAnalyticsRange.thirtyDays.analyticsBounds(
+        now: now,
+      );
+      expect(thirtyDay.from, DateTime.utc(2026, 11, 11));
+      expect(thirtyDay.through, DateTime.utc(2026, 12, 10));
+
+      final ninetyDay = ProgressAnalyticsRange.ninetyDays.analyticsBounds(
+        now: now,
+      );
+      expect(ninetyDay.from, DateTime.utc(2026, 9, 12));
+      expect(ninetyDay.through, DateTime.utc(2026, 12, 10));
+
+      final allHistory = ProgressAnalyticsRange.allHistory.analyticsBounds(
+        now: now,
+      );
+      expect(allHistory.from, isNull);
+      expect(allHistory.through, DateTime.utc(2026, 12, 10));
+    },
+  );
 }

@@ -73,7 +73,7 @@ final class DailyGoalCompletionAnalytics {
     required DailyProgressGoalMetric metric,
     required double? target,
     required Iterable<DailyGoalObservation> observations,
-    required DateTime from,
+    DateTime? from,
     required DateTime through,
     bool isPartial = false,
     DateTime? now,
@@ -81,29 +81,31 @@ final class DailyGoalCompletionAnalytics {
     if (target != null && (!target.isFinite || target <= 0)) {
       throw ArgumentError.value(target, 'target');
     }
-    final start = _calendarDate(from);
+    final start = from == null ? null : _calendarDate(from);
     final today = _calendarDate(now ?? DateTime.now());
     final requestedEnd = _calendarDate(through);
-    if (start.isAfter(requestedEnd)) {
+    if (start != null && start.isAfter(requestedEnd)) {
       throw ArgumentError('The goal completion range is invalid.');
     }
     final end = requestedEnd.isAfter(today) ? today : requestedEnd;
-    final windowDays = end.isBefore(start)
-        ? 0
-        : end.difference(start).inDays + 1;
+    final int? windowDays = start == null
+        ? null
+        : (end.isBefore(start) ? 0 : end.difference(start).inDays + 1);
     final byDate = <DateTime, DailyGoalObservation>{};
     for (final observation in observations) {
-      if (observation.date.isBefore(start) || observation.date.isAfter(end)) {
+      if ((start != null && observation.date.isBefore(start)) ||
+          observation.date.isAfter(end)) {
         continue;
       }
       byDate.putIfAbsent(observation.date, () => observation);
     }
     final days = byDate.values.toList()
       ..sort((a, b) => a.date.compareTo(b.date));
-    final unrecordedDays = windowDays > days.length
-        ? windowDays - days.length
-        : 0;
-    final loggingCoverage = !isPartial && windowDays > 0
+    final int? unrecordedDays = windowDays == null
+        ? null
+        : (windowDays > days.length ? windowDays - days.length : 0);
+    final double? loggingCoverage =
+        !isPartial && windowDays != null && windowDays > 0
         ? days.length / windowDays
         : null;
     final latest = days.isEmpty ? null : days.last;
@@ -182,8 +184,8 @@ final class DailyGoalCompletionAnalytics {
 
   final double? target;
   final int eligibleDays;
-  final int windowDays;
-  final int unrecordedDays;
+  final int? windowDays;
+  final int? unrecordedDays;
   final int? completedDays;
   final double? completionRate;
   final double? loggingCoverage;
@@ -211,6 +213,7 @@ final class WeightGoalTrackingAnalytics {
     required this.targetReached,
     required this.baselineUnavailable,
     required this.isPartial,
+    this.historyUnavailable = false,
     this.baselineSource,
     this.snapshotSource,
     this.baselineRecordDate,
@@ -223,6 +226,7 @@ final class WeightGoalTrackingAnalytics {
     double? profileWeightKg,
     double? fitnessTargetsWeightKg,
     bool isPartial = false,
+    bool historyUnavailable = false,
     DateTime? now,
   }) {
     final resolution = resolveWeightGoalBaseline(
@@ -247,6 +251,28 @@ final class WeightGoalTrackingAnalytics {
         targetReached: false,
         baselineUnavailable: false,
         isPartial: isPartial,
+        historyUnavailable: historyUnavailable,
+        baselineSource: null,
+        snapshotSource: null,
+        baselineRecordDate: null,
+        insufficientMeasurementHistory: false,
+      );
+    }
+
+    if (historyUnavailable) {
+      return WeightGoalTrackingAnalytics(
+        targetKg: goal.targetWeightKg,
+        startingKg: null,
+        latestKg: null,
+        latestRecordedKg: latestRecorded,
+        direction: WeightGoalDirection.undetermined,
+        amountAchievedKg: null,
+        remainingKg: null,
+        progressFraction: null,
+        targetReached: false,
+        baselineUnavailable: true,
+        isPartial: isPartial,
+        historyUnavailable: true,
         baselineSource: null,
         snapshotSource: null,
         baselineRecordDate: null,
@@ -327,6 +353,7 @@ final class WeightGoalTrackingAnalytics {
   final bool targetReached;
   final bool baselineUnavailable;
   final bool isPartial;
+  final bool historyUnavailable;
   final WeightGoalBaselineSource? baselineSource;
   final WeightGoalStartingWeightSource? snapshotSource;
   final DateTime? baselineRecordDate;

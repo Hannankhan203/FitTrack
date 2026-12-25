@@ -40,6 +40,18 @@ import '../../cardio/support/fake_cardio_activity_repository.dart';
 import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';
 import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
 import 'package:fittrack/features/nutrition/domain/meal_repository.dart';
+import 'package:fittrack/features/nutrition/domain/nutrition_goals.dart';
+import 'package:fittrack/features/nutrition/domain/nutrition_goals_repository.dart';
+import 'package:fittrack/features/profile/domain/fitness_profile.dart';
+import 'package:fittrack/features/profile/domain/fitness_profile_repository.dart';
+import 'package:fittrack/features/profile/domain/fitness_targets.dart';
+import 'package:fittrack/features/profile/domain/fitness_targets_repository.dart';
+import 'package:fittrack/features/profile/domain/personal_profile.dart';
+import 'package:fittrack/features/profile/domain/profile_data_repositories.dart';
+import 'package:fittrack/features/profile/domain/profile_data_result.dart';
+import 'package:fittrack/features/profile/domain/profile_repository.dart';
+import 'package:fittrack/features/profile/domain/profile_values.dart';
+import 'package:fittrack/features/profile/presentation/profile_repository_scope.dart';
 import 'package:fittrack/features/weight/domain/weight_goal.dart';
 import 'package:fittrack/features/weight/domain/weight_record.dart';
 import 'package:fittrack/features/weight/domain/weight_repository.dart';
@@ -4378,6 +4390,513 @@ void main() {
       await events.close();
     },
   );
+
+  testWidgets(
+    'hydration history failure preserves configured goal, null goal, and goal failure states in Goal Completion',
+    (tester) async {
+      final now = DateTime(2026, 12, 10, 12);
+      final today = DateTime.utc(2026, 12, 10);
+      final hydration = FakeHydrationRepository()
+        ..goal = HydrationGoal(
+          userId: hydrationUiOwner,
+          targetMl: 2000,
+          createdAt: today,
+          updatedAt: today,
+        )
+        ..records.add(
+          HydrationEntry(
+            id: '123e4567-e89b-42d3-a456-426614174801',
+            userId: hydrationUiOwner,
+            amountMl: 2200,
+            consumedDate: today,
+            consumedAt: today.add(const Duration(hours: 10)),
+            createdAt: today,
+            updatedAt: today,
+          ),
+        )
+        ..readHistoryFailure = HydrationFailureKind.unavailable;
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: ProgressPage(
+                clock: () => now,
+                hydrationRepository: hydration.entryRepository,
+                hydrationGoalRepository: hydration.goalRepository,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final section = find.byKey(const Key('progress_goal_completion'));
+      expect(
+        find.descendant(
+          of: section,
+          matching: find.text('Hydration: target 2 L'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: section,
+          matching: find.text('Hydration: not configured.'),
+        ),
+        findsNothing,
+      );
+
+      // Missing goal + history failure still reports not configured.
+      hydration.goal = null;
+      final hydrationRetry = find
+          .descendant(of: section, matching: find.text('Retry'))
+          .first;
+      await _scrollProgressUntil(tester, hydrationRetry);
+      await tester.tap(hydrationRetry);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: section,
+          matching: find.text('Hydration: not configured.'),
+        ),
+        findsOneWidget,
+      );
+
+      // Goal failure + history failure reports target unavailable.
+      hydration.readGoalFailure = HydrationFailureKind.unavailable;
+      final retryAfterGoalClear = find
+          .descendant(of: section, matching: find.text('Retry'))
+          .first;
+      await _scrollProgressUntil(tester, retryAfterGoalClear);
+      await tester.tap(retryAfterGoalClear);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: section,
+          matching: find.text('Hydration: target unavailable.'),
+        ),
+        findsOneWidget,
+      );
+
+      // Recovery restores adherence and goal completion.
+      hydration
+        ..readGoalFailure = null
+        ..readHistoryFailure = null
+        ..goal = HydrationGoal(
+          userId: hydrationUiOwner,
+          targetMl: 2000,
+          createdAt: today,
+          updatedAt: today,
+        );
+      final recoveryRetry = find
+          .descendant(of: section, matching: find.text('Retry'))
+          .first;
+      await _scrollProgressUntil(tester, recoveryRetry);
+      await tester.tap(recoveryRetry);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('goal_completion_hydration')),
+          matching: find.text('1 of 1 recorded day on target'),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'sign-out clears goal completion user data and shows unauthenticated state until next sign-in',
+    (tester) async {
+      final now = DateTime(2026, 12, 10, 12);
+      final today = DateTime.utc(2026, 12, 10);
+      const userB = '123e4567-e89b-42d3-a456-426614174999';
+      final events = StreamController<AuthSession>.broadcast();
+      final authRepository = _ProgressAuthRepository(
+        events.stream,
+        initialUserId: hydrationUiOwner,
+      );
+      final controller = AuthSessionController(authRepository);
+      await controller.start();
+
+      final meals = _GoalCompletionMealRepository(
+        ownerProvider: () => controller.userId,
+        entries: [
+          MealEntry(
+            id: '123e4567-e89b-42d3-a456-426614174810',
+            ownerUserId: hydrationUiOwner,
+            foodId: 'oats',
+            foodName: 'Oats',
+            mealType: MealType.breakfast,
+            calendarDate: today,
+            quantityGrams: 100,
+            nutrition: const FoodNutrition(
+              caloriesKcal: 1800,
+              proteinG: 160,
+              carbohydratesG: 180,
+              fatG: 45,
+            ),
+            createdAt: today,
+            updatedAt: today,
+          ),
+          MealEntry(
+            id: '123e4567-e89b-42d3-a456-426614174811',
+            ownerUserId: userB,
+            foodId: 'rice',
+            foodName: 'Rice',
+            mealType: MealType.lunch,
+            calendarDate: today,
+            quantityGrams: 100,
+            nutrition: const FoodNutrition(
+              caloriesKcal: 1500,
+              proteinG: 90,
+              carbohydratesG: 190,
+              fatG: 40,
+            ),
+            createdAt: today,
+            updatedAt: today,
+          ),
+        ],
+      );
+      final nutritionGoals = _GoalCompletionNutritionGoalsRepository(
+        ownerProvider: () => controller.userId,
+        goalsByOwner: {
+          hydrationUiOwner: NutritionGoals(
+            userId: hydrationUiOwner,
+            dailyCaloriesKcal: 2000,
+            dailyProteinG: 150,
+            dailyCarbohydratesG: 200,
+            dailyFatG: 50,
+            createdAt: today,
+            updatedAt: today,
+          ),
+          userB: NutritionGoals(
+            userId: userB,
+            dailyCaloriesKcal: 1700,
+            dailyProteinG: 120,
+            dailyCarbohydratesG: 180,
+            dailyFatG: 45,
+            createdAt: today,
+            updatedAt: today,
+          ),
+        },
+      );
+      final hydration = FakeHydrationRepository()
+        ..goal = HydrationGoal(
+          userId: hydrationUiOwner,
+          targetMl: 2000,
+          createdAt: today,
+          updatedAt: today,
+        )
+        ..records.add(
+          HydrationEntry(
+            id: '123e4567-e89b-42d3-a456-426614174812',
+            userId: hydrationUiOwner,
+            amountMl: 2000,
+            consumedDate: today,
+            consumedAt: today.add(const Duration(hours: 9)),
+            createdAt: today,
+            updatedAt: today,
+          ),
+        );
+      final steps = FakeDailyStepsRepository(now: now)
+        ..goal = StepGoal(
+          userId: hydrationUiOwner,
+          dailyTarget: 8000,
+          createdAt: today,
+          updatedAt: today,
+        )
+        ..records[formatStepsDate(today)] = DailyStepRecord(
+          id: '123e4567-e89b-42d3-a456-426614174813',
+          ownerUserId: hydrationUiOwner,
+          calendarDate: today,
+          stepCount: 8500,
+          source: StepRecordingSource.manual,
+          createdAt: today,
+          updatedAt: today,
+        );
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: AuthRepositoryScope(
+                repository: authRepository,
+                sessionController: controller,
+                child: ProgressPage(
+                  clock: () => now,
+                  mealRepository: meals,
+                  nutritionGoalsRepository: nutritionGoals,
+                  hydrationRepository: hydration.entryRepository,
+                  hydrationGoalRepository: hydration.goalRepository,
+                  stepsRepository: steps,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final goalSection = find.byKey(const Key('progress_goal_completion'));
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('goal_completion_calories')),
+          matching: find.text('1 of 1 recorded day within target'),
+        ),
+        findsOneWidget,
+      );
+
+      events.add(const AuthSession(AuthSessionStatus.unauthenticated));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: goalSection,
+          matching: find.text('Sign in to view goal completion.'),
+        ),
+        findsNWidgets(3),
+      );
+      expect(
+        find.descendant(of: goalSection, matching: find.text('No recorded days')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: goalSection,
+          matching: find.text('Target unavailable'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: goalSection,
+          matching: find.textContaining('0 of 30 days'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: goalSection, matching: find.text('Retry')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: goalSection,
+          matching: find.text('Manage nutrition goals'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: goalSection,
+          matching: find.text('Manage hydration goal'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: goalSection,
+          matching: find.text('Manage step goal'),
+        ),
+        findsNothing,
+      );
+
+      // Re-signing in as userB loads userB's nutrition targets instead of stale userA targets.
+      events.add(const AuthSession(AuthSessionStatus.authenticated, userId: userB));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('goal_completion_calories')),
+          matching: find.text('Target: ≤ 1,700 kcal'),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+      await events.close();
+    },
+  );
+
+  testWidgets(
+    'weight all-history failure suppresses profile fallback while keeping selected-range snapshot and retry recovery',
+    (tester) async {
+      final now = DateTime(2026, 12, 10, 12);
+      final today = DateTime.utc(2026, 12, 10);
+      final goalStart = today.subtract(const Duration(days: 60));
+      final goal = WeightGoal(
+        id: '123e4567-e89b-42d3-a456-426614174820',
+        ownerUserId: owner,
+        targetWeightKg: 70,
+        goalCreatedOn: goalStart,
+        createdAt: goalStart,
+        updatedAt: goalStart,
+      );
+      final records = _GoalTestWeightRecords(
+        records: [
+          WeightRecord(
+            id: '123e4567-e89b-42d3-a456-426614174821',
+            ownerUserId: owner,
+            weightKg: 80,
+            measuredOn: goalStart,
+            createdAt: goalStart,
+            updatedAt: goalStart,
+          ),
+          WeightRecord(
+            id: '123e4567-e89b-42d3-a456-426614174822',
+            ownerUserId: owner,
+            weightKg: 75,
+            measuredOn: today,
+            createdAt: today,
+            updatedAt: today,
+          ),
+        ],
+        failAllHistory: true,
+      );
+      final weightRepos = WeightRepositories(
+        records: records,
+        goals: _GoalTestWeightGoals(goal),
+        authenticatedUserId: () => owner,
+      );
+      final profileRepos = ProfileDataRepositories(
+        profile: _GoalTestProfileRepo(owner),
+        fitnessProfile: _GoalTestFitnessProfileRepo(
+          owner,
+          FitnessProfile(
+            userId: owner,
+            currentWeightKg: 84,
+            preferredWeightUnit: WeightUnit.kg,
+            createdAt: goalStart,
+            updatedAt: goalStart,
+          ),
+        ),
+        fitnessTargets: _GoalTestFitnessTargetsRepo(owner),
+      );
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: ProfileRepositoryScope(
+                repositories: profileRepos,
+                child: ProgressPage(
+                  clock: () => now,
+                  weightRepositories: weightRepos,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _scrollProgressUntil(
+        tester,
+        find.byType(WeightProgressSummaryCard),
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('progress_weight_snapshot')),
+          matching: find.text('75.00 kg'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Chosen target: 70.00 kg'), findsOneWidget);
+      expect(
+        find.byKey(const Key('progress_weight_goal_history_unavailable')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('progress_weight_goal_start')), findsNothing);
+      expect(find.textContaining('84.00'), findsNothing);
+      expect(find.textContaining('Log a weight measurement'), findsNothing);
+      expect(
+        find.text('Goal direction is unavailable from the saved history.'),
+        findsOneWidget,
+      );
+
+      records.failAllHistory = false;
+      final retry = find.byKey(const Key('progress_weight_goal_history_retry'));
+      await _scrollProgressUntil(tester, retry);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Start: 80.00 kg'), findsOneWidget);
+      expect(find.text('5.00 kg above your target'), findsOneWidget);
+      expect(find.text('50% · Loss goal'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'clock snapshot stays consistent across allHistory and refreshes across midnight without shifting range',
+    (tester) async {
+      var currentClock = DateTime(2026, 12, 10, 23, 55);
+      final day1 = DateTime.utc(2026, 12, 10);
+      final steps = FakeDailyStepsRepository(now: currentClock)
+        ..goal = StepGoal(
+          userId: fakeStepsOwner,
+          dailyTarget: 8000,
+          createdAt: day1,
+          updatedAt: day1,
+        )
+        ..records[formatStepsDate(day1)] = DailyStepRecord(
+          id: '123e4567-e89b-42d3-a456-426614174830',
+          ownerUserId: fakeStepsOwner,
+          calendarDate: day1,
+          stepCount: 9000,
+          source: StepRecordingSource.manual,
+          createdAt: day1,
+          updatedAt: day1,
+        );
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: ProgressPage(
+                clock: () => currentClock,
+                stepsRepository: steps,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final allHistoryRange = find.byKey(
+        const Key('analytics_range_allHistory'),
+      );
+      await _scrollProgressUntil(tester, allHistoryRange);
+      await tester.tap(allHistoryRange);
+      await tester.pumpAndSettle();
+
+      final stepsRow = find.byKey(const Key('goal_completion_steps'));
+      expect(
+        find.descendant(
+          of: stepsRow,
+          matching: find.text('Logging coverage: 1 day recorded'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('740'), findsNothing);
+      expect(steps.requestedRanges.last.$2, DateTime.utc(2026, 12, 10));
+
+      currentClock = DateTime(2026, 12, 11, 0, 5);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(steps.requestedRanges.last.$2, DateTime.utc(2026, 12, 11));
+      expect(find.text('All history vs current targets'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 ProgressPhoto _progressTestPhoto(String id, String ownerId, DateTime date) =>
@@ -4482,10 +5001,12 @@ class _GoalTestWeightRecords implements WeightRecordRepository {
   _GoalTestWeightRecords({
     required this.records,
     this.failRangedHistory = false,
+    this.failAllHistory = false,
   });
 
   final List<WeightRecord> records;
   final bool failRangedHistory;
+  bool failAllHistory;
 
   @override
   Future<WeightResult<List<WeightRecord>>> listHistory({
@@ -4495,6 +5016,10 @@ class _GoalTestWeightRecords implements WeightRecordRepository {
     String? beforeId,
     int limit = 30,
   }) async {
+    final isAllHistory = from == null || from == DateTime.utc(1);
+    if (isAllHistory && failAllHistory) {
+      return const WeightFailure(WeightFailureKind.unavailable);
+    }
     final isRanged = from != null && from != DateTime.utc(1);
     if (isRanged && failRangedHistory) {
       return const WeightFailure(WeightFailureKind.unavailable);
@@ -4872,4 +5397,118 @@ Future<void> _pumpSettleSafe(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 350));
   await tester.pump(const Duration(milliseconds: 50));
   await tester.pump();
+}
+
+class _GoalCompletionMealRepository implements MealRepository {
+  _GoalCompletionMealRepository({
+    required this.ownerProvider,
+    required this.entries,
+  });
+
+  final String? Function() ownerProvider;
+  final List<MealEntry> entries;
+
+  @override
+  String? get currentUserId => ownerProvider();
+
+  @override
+  Future<MealRepositoryResult<List<MealEntry>>> listHistory({
+    required DateTime from,
+    required DateTime through,
+    MealType? mealType,
+    MealEntry? before,
+    int limit = 30,
+  }) async {
+    final activeOwner = currentUserId;
+    if (activeOwner == null) {
+      return const MealRepositoryFailure(
+        MealRepositoryFailureKind.unauthenticated,
+      );
+    }
+    final rows = entries
+        .where(
+          (entry) =>
+              entry.ownerUserId == activeOwner &&
+              !entry.calendarDate.isBefore(from) &&
+              !entry.calendarDate.isAfter(through) &&
+              before == null,
+        )
+        .take(limit)
+        .toList();
+    return MealRepositorySuccess(rows);
+  }
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _GoalCompletionNutritionGoalsRepository
+    implements NutritionGoalsRepository {
+  _GoalCompletionNutritionGoalsRepository({
+    required this.ownerProvider,
+    required this.goalsByOwner,
+  });
+
+  final String? Function() ownerProvider;
+  final Map<String, NutritionGoals> goalsByOwner;
+
+  @override
+  String? get currentUserId => ownerProvider();
+
+  @override
+  Future<NutritionGoalsResult<NutritionGoals?>> loadCurrent() async {
+    final activeOwner = currentUserId;
+    if (activeOwner == null) {
+      return const NutritionGoalsFailure(
+        NutritionGoalsFailureKind.unauthenticated,
+      );
+    }
+    return NutritionGoalsSuccess(goalsByOwner[activeOwner]);
+  }
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _GoalTestProfileRepo implements ProfileRepository {
+  _GoalTestProfileRepo(this.currentUserId);
+
+  @override
+  final String? currentUserId;
+
+  @override
+  Future<ProfileDataResult<PersonalProfile?>> loadCurrentProfile() async =>
+      const ProfileDataSuccess(null);
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _GoalTestFitnessProfileRepo implements FitnessProfileRepository {
+  _GoalTestFitnessProfileRepo(this.currentUserId, this.profile);
+
+  @override
+  final String? currentUserId;
+  final FitnessProfile? profile;
+
+  @override
+  Future<ProfileDataResult<FitnessProfile?>>
+  loadCurrentFitnessProfile() async => ProfileDataSuccess(profile);
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _GoalTestFitnessTargetsRepo implements FitnessTargetsRepository {
+  _GoalTestFitnessTargetsRepo(this.currentUserId);
+
+  @override
+  final String? currentUserId;
+
+  @override
+  Future<ProfileDataResult<FitnessTargets?>>
+  loadCurrentFitnessTargets() async => const ProfileDataSuccess(null);
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

@@ -45,6 +45,7 @@ class WeightProgressSummaryCard extends StatelessWidget {
     this.goalProgressFraction,
     this.goalTargetReached,
     this.goalIsPartial = false,
+    this.goalHistoryUnavailable = false,
     super.key,
   });
 
@@ -75,12 +76,16 @@ class WeightProgressSummaryCard extends StatelessWidget {
   final double? goalProgressFraction;
   final bool? goalTargetReached;
   final bool goalIsPartial;
+  final bool goalHistoryUnavailable;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final progress = goalBaselineUnavailable || goalInsufficientHistory
+    final progress =
+        goalHistoryUnavailable ||
+            goalBaselineUnavailable ||
+            goalInsufficientHistory
         ? null
         : WeightGoalProgress.calculate(
             goal: goal,
@@ -123,9 +128,7 @@ class WeightProgressSummaryCard extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             const _WeightLoadingPlaceholder(),
-          ] else if (error != null &&
-              latestWeightKg == null &&
-              goal == null) ...[
+          ] else if (error != null && latestWeightKg == null && goal == null) ...[
             _errorRetryPanel(context, error!),
           ] else ...[
             _latestSnapshot(context),
@@ -277,6 +280,7 @@ class WeightProgressSummaryCard extends StatelessWidget {
         : localizations.formatMediumDate(goal!.goalCreatedOn);
     final completedColor = semantic?.success ?? colors.primary;
     final canAssessProgress =
+        !goalHistoryUnavailable &&
         !goalBaselineUnavailable &&
         !goalInsufficientHistory &&
         progress != null;
@@ -361,12 +365,43 @@ class WeightProgressSummaryCard extends StatelessWidget {
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
-          if (goalIsPartial) ...[
+          if (goalHistoryUnavailable) ...[
+            const SizedBox(height: AppSpacing.xs),
+            _MessagePanel(
+              key: const Key('progress_weight_goal_history_unavailable'),
+              icon: Icons.cloud_off_outlined,
+              message:
+                  'Saved weight history is unavailable; goal progress cannot be verified.',
+              color: semantic?.warningContainer ?? colors.tertiaryContainer,
+              foreground:
+                  semantic?.onWarningContainer ?? colors.onTertiaryContainer,
+            ),
+            if (error == null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  key: const Key('progress_weight_goal_history_retry'),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(
+                      AppSizes.minimumTapTarget,
+                      AppSizes.minimumTapTarget,
+                    ),
+                  ),
+                  onPressed: onRetry,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Retry weight history'),
+                ),
+              ),
+            ],
+          ] else ...[
+            if (goalIsPartial) ...[
             const SizedBox(height: AppSpacing.xs),
             _MessagePanel(
               key: const Key('progress_weight_goal_partial'),
               icon: Icons.incomplete_circle,
-              message: 'Weight history is partial; start weight and direction may be unavailable.',
+              message:
+                  'Weight history is partial; start weight and direction may be unavailable.',
               color: semantic?.warningContainer ?? colors.tertiaryContainer,
               foreground:
                   semantic?.onWarningContainer ?? colors.onTertiaryContainer,
@@ -457,7 +492,10 @@ class WeightProgressSummaryCard extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                _progressLabelWithDirection(effectiveFraction, effectiveIsGain),
+                _progressLabelWithDirection(
+                  effectiveFraction,
+                  effectiveIsGain,
+                ),
                 key: const Key('progress_weight_goal_progress_label'),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: isComplete ? completedColor : colors.onSurfaceVariant,
@@ -516,6 +554,7 @@ class WeightProgressSummaryCard extends StatelessWidget {
                 color: colors.onSurfaceVariant,
               ),
             ),
+          ],
           ],
         ],
         const SizedBox(height: AppSpacing.sm),
@@ -576,7 +615,10 @@ class WeightProgressSummaryCard extends StatelessWidget {
             key: const Key('progress_weight_inline_chart'),
             records: value.recordsChronological,
             targetWeightKg: goal?.targetWeightKg,
-            baselineWeightKg: goalBaselineUnavailable ? null : goalBaselineKg,
+            baselineWeightKg:
+                goalHistoryUnavailable || goalBaselineUnavailable
+                ? null
+                : goalBaselineKg,
             baselineLabel: _baselineLegendLabel(),
             chartHeight: 172,
           ),

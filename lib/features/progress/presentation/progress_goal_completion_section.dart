@@ -28,6 +28,7 @@ final class DailyGoalSourceSnapshot {
     required Map<DailyProgressGoalMetric, Iterable<DailyGoalObservation>> days,
     required this.onRetry,
     required this.onManage,
+    this.unauthenticated = false,
   }) : targets = Map.unmodifiable(targets),
        days = Map.unmodifiable({
          for (final entry in days.entries)
@@ -37,6 +38,7 @@ final class DailyGoalSourceSnapshot {
   final String title;
   final String manageLabel;
   final bool loading;
+  final bool unauthenticated;
   final bool unavailable;
   final bool targetUnavailable;
   final bool partial;
@@ -77,7 +79,9 @@ class ProgressGoalCompletionSection extends StatelessWidget {
     final semanticColors = theme.extension<AppSemanticColors>();
     final isDark = theme.brightness == Brightness.dark;
     final effectiveNow = now ?? DateTime.now();
-    final bounds = dateRange ?? range.calendarBounds(now: effectiveNow);
+    final ({DateTime? from, DateTime through}) bounds = dateRange != null
+        ? (from: dateRange!.from, through: dateRange!.through)
+        : range.analyticsBounds(now: effectiveNow);
     final groupDividerColor = colors.outlineVariant.withValues(alpha: 0.55);
     final dailyContainerColor = isDark
         ? (surfaces?.raised ?? colors.surfaceContainer).withValues(alpha: 0.65)
@@ -204,7 +208,7 @@ class _DailyGoalGroup extends StatelessWidget {
   final ProgressAnalyticsRange range;
   final DailyGoalSourceSnapshot source;
   final DateTime now;
-  final DateTime from;
+  final DateTime? from;
   final DateTime through;
   final List<DailyProgressGoalMetric> metrics;
 
@@ -214,11 +218,11 @@ class _DailyGoalGroup extends StatelessWidget {
     final colors = theme.colorScheme;
     final semanticColors = theme.extension<AppSemanticColors>();
     final rowDividerColor = colors.outlineVariant.withValues(alpha: 0.45);
-    final retryAction = source.onRetry;
-    final manageAction = source.onManage;
+    final retryAction = source.unauthenticated ? null : source.onRetry;
+    final manageAction = source.unauthenticated ? null : source.onManage;
 
     final summaries = <DailyProgressGoalMetric, DailyGoalCompletionAnalytics>{
-      if (!source.loading && !source.unavailable)
+      if (!source.loading && !source.unauthenticated && !source.unavailable)
         for (final metric in metrics)
           metric: DailyGoalCompletionAnalytics.calculate(
             metric: metric,
@@ -243,7 +247,7 @@ class _DailyGoalGroup extends StatelessWidget {
       children: [
         _GroupHeader(
           title: source.title,
-          action: !source.loading && manageAction != null
+          action: !source.loading && !source.unauthenticated && manageAction != null
               ? _GoalActionButton(
                   icon: Icons.tune,
                   label: source.manageLabel,
@@ -266,6 +270,16 @@ class _DailyGoalGroup extends StatelessWidget {
                 ),
               ),
             ),
+          )
+        else if (source.unauthenticated)
+          _GoalNotice(
+            key: Key('goal_completion_unauthenticated_${metrics.first.name}'),
+            icon: Icons.person_outline,
+            iconColor: colors.onSurfaceVariant,
+            backgroundColor: colors.surfaceContainerHighest,
+            foregroundColor: colors.onSurfaceVariant,
+            liveRegion: true,
+            text: 'Sign in to view goal completion.',
           )
         else if (source.unavailable) ...[
           _GoalNotice(
@@ -374,7 +388,7 @@ class _DailyGoalRow extends StatelessWidget {
     final hasValidTarget = !targetUnavailable && _isValidTarget(rawTarget);
     final target = hasValidTarget ? rawTarget : null;
     final latest = summary.latest;
-    final isFixedWindow = range.dayCount != null;
+    final isFixedWindow = summary.windowDays != null;
     final isUpperBound = metric.isAtOrBelowTarget;
     final completionRate = hasValidTarget ? summary.completionRate : null;
     final adherencePercent = completionRate == null
@@ -445,19 +459,21 @@ class _DailyGoalRow extends StatelessWidget {
       coverageText = null;
     } else if (hasEmptyClippedWindow) {
       coverageText = 'No eligible days in this range';
-    } else if (isFixedWindow) {
+    } else if (isFixedWindow && summary.windowDays != null) {
+      final windowDays = summary.windowDays!;
+      final unrecordedDays = summary.unrecordedDays ?? 0;
       if (source.partial) {
         coverageText =
-            'Logging coverage: at least ${summary.eligibleDays} of ${summary.windowDays} days recorded · partial history';
+            'Logging coverage: at least ${summary.eligibleDays} of $windowDays days recorded · partial history';
       } else {
         final coveragePercent = summary.loggingCoverage == null
             ? null
             : (summary.loggingCoverage! * 100).round();
         final coverageBase = coveragePercent == null
-            ? 'Logging coverage: ${summary.eligibleDays} of ${summary.windowDays} days'
-            : 'Logging coverage: ${summary.eligibleDays} of ${summary.windowDays} days ($coveragePercent%)';
-        coverageText = summary.unrecordedDays > 0
-            ? '$coverageBase · ${summary.unrecordedDays} unrecorded (excluded)'
+            ? 'Logging coverage: ${summary.eligibleDays} of $windowDays days'
+            : 'Logging coverage: ${summary.eligibleDays} of $windowDays days ($coveragePercent%)';
+        coverageText = unrecordedDays > 0
+            ? '$coverageBase · $unrecordedDays unrecorded (excluded)'
             : coverageBase;
       }
     } else if (summary.eligibleDays > 0) {

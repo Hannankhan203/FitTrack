@@ -1649,7 +1649,8 @@ void main() {
                     latestUnavailable: false,
                     goal: goal,
                     goalContextStatus: WeightGoalContextStatus.neutral,
-                    goalContextLabel: 'Log another measurement to compare progress toward your target.',
+                    goalContextLabel:
+                        'Log another measurement to compare progress toward your target.',
                     loading: false,
                     goalUnavailable: false,
                     error: null,
@@ -1685,7 +1686,10 @@ void main() {
         );
         expect(find.text('Start: 82.00 kg'), findsOneWidget);
         expect(find.text('Loss goal'), findsOneWidget);
-        expect(find.textContaining('(before goal date)'), findsOneWidget);
+        expect(
+          find.textContaining('(before goal date)'),
+          findsOneWidget,
+        );
 
         // Case 2: Profile-weight fallback remains distinguishable from measurement baseline.
         await tester.pumpWidget(
@@ -1825,6 +1829,101 @@ void main() {
         expect(find.text('Long-term weight goal'), findsNothing);
         expect(find.text('Moved toward target: +5.00 kg'), findsOneWidget);
         expect(find.text('50% · Loss goal'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'WeightProgressSummaryCard discloses goalHistoryUnavailable without falling back or prompting to log',
+      (tester) async {
+        final goalDate = _today.subtract(const Duration(days: 7));
+        var retryTapped = false;
+        Widget buildCard({String? error}) => _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: WeightProgressSummaryCard(
+                  rangeLabel: '30 days',
+                  analytics: WeightHistoryAnalytics.calculate([
+                    _record(1, 75, date: _today),
+                  ]),
+                  latestWeightKg: 75,
+                  latestMeasuredOn: _today,
+                  latestOutsideRange: false,
+                  latestUnavailable: false,
+                  goal: _goal(70, date: goalDate),
+                  goalContextStatus: WeightGoalContextStatus.unavailable,
+                  goalContextLabel:
+                      'Goal direction is unavailable from the saved history.',
+                  loading: false,
+                  goalUnavailable: false,
+                  goalHistoryUnavailable: true,
+                  error: error,
+                  onRetry: () => retryTapped = true,
+                  onOpenHistory: () {},
+                  onManageGoal: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.pumpWidget(buildCard());
+        await tester.pumpAndSettle();
+
+        expect(find.text('Chosen target: 70.00 kg'), findsOneWidget);
+        expect(
+          find.byKey(const Key('progress_weight_goal_history_unavailable')),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            'Saved weight history is unavailable; goal progress cannot be verified.',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('progress_weight_goal_start')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('progress_weight_goal_difference')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('progress_weight_goal_indicator')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('progress_weight_goal_progress_unavailable')),
+          findsNothing,
+        );
+        expect(find.textContaining('Log a weight measurement'), findsNothing);
+        expect(find.textContaining('Log another measurement'), findsNothing);
+
+        final retryButton = find.byKey(
+          const Key('progress_weight_goal_history_retry'),
+        );
+        expect(retryButton, findsOneWidget);
+        await tester.tap(retryButton);
+        expect(retryTapped, isTrue);
+
+        // When selected-range weight history also failed, suppress duplicate retry button.
+        await tester.pumpWidget(
+          buildCard(
+            error: 'Weight progress is temporarily unavailable. Please retry.',
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('progress_weight_goal_history_unavailable')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('progress_weight_goal_history_retry')),
+          findsNothing,
+        );
         expect(tester.takeException(), isNull);
       },
     );

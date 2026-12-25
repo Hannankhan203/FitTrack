@@ -33,6 +33,18 @@ extension ProgressAnalyticsRangeValues on ProgressAnalyticsRange {
     );
   }
 
+  /// Date-only analytics bounds where fixed windows define an inclusive start
+  /// date and [ProgressAnalyticsRange.allHistory] leaves the lower bound open.
+  ({DateTime? from, DateTime through}) analyticsBounds({DateTime? now}) {
+    final local = now ?? DateTime.now();
+    final today = DateTime.utc(local.year, local.month, local.day);
+    final days = dayCount;
+    return (
+      from: days == null ? null : today.subtract(Duration(days: days - 1)),
+      through: today,
+    );
+  }
+
   /// Timestamp bounds use local midnights and an exclusive next-day end.
   /// All-history requests leave the lower bound open, matching existing
   /// repository contracts.

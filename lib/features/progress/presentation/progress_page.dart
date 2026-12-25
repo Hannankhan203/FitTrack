@@ -108,6 +108,7 @@ class ProgressPage extends StatefulWidget {
     this.nutritionGoalsRepository,
     this.weeklyRepository,
     this.visible = true,
+    this.clock,
     super.key,
   });
   final int refreshVersion;
@@ -122,11 +123,13 @@ class ProgressPage extends StatefulWidget {
   final NutritionGoalsRepository? nutritionGoalsRepository;
   final HomeDashboardRepository? weeklyRepository;
   final bool visible;
+  final DateTime Function()? clock;
   @override
   State<ProgressPage> createState() => _ProgressPageState();
 }
 
-class _ProgressPageState extends State<ProgressPage> {
+class _ProgressPageState extends State<ProgressPage>
+    with WidgetsBindingObserver {
   final _progressScrollController = ScrollController();
   final _pinnedNavigationKey = GlobalKey();
   final _weeklySectionAnchor = GlobalKey();
@@ -164,12 +167,15 @@ class _ProgressPageState extends State<ProgressPage> {
   bool _stepsLoading = true;
   bool _stepsPartial = false;
   bool _stepsGoalUnavailable = false;
+  bool _stepsUnauthenticated = false;
   String? _stepsError;
   int _workoutRequest = 0, _cardioRequest = 0, _stepsRequest = 0;
+  late DateTime _snapshotNow;
+  DateTime? _scheduledRolloverDate;
   HomeDashboardRepository? _weeklyRepository;
   bool _ownsWeeklyRepository = false;
   WeeklyProgressAnalytics? _weeklyAnalytics;
-  DateTime _weeklySelectedDate = DateTime.now();
+  late DateTime _weeklySelectedDate;
   bool _weeklyLoading = true;
   String? _weeklyError;
   String? _weeklyOwner;
@@ -181,7 +187,9 @@ class _ProgressPageState extends State<ProgressPage> {
   HydrationPeriodAnalytics? _hydrationSummary;
   HydrationGoal? _hydrationGoal;
   String? _hydrationError;
+  String? _hydrationOwner;
   bool _hydrationLoading = false, _hydrationGoalUnavailable = false;
+  bool _hydrationUnauthenticated = false;
   bool _hydrationPartial = false;
   int _hydrationRequest = 0;
   WeightRepositories? _weightRepositories;
@@ -206,6 +214,7 @@ class _ProgressPageState extends State<ProgressPage> {
   bool _nutritionLoading = true;
   bool _nutritionPartial = false;
   bool _nutritionGoalsUnavailable = false;
+  bool _nutritionUnauthenticated = false;
   int _nutritionRequest = 0;
   WeightGoalTrackingAnalytics _weightGoalTracking =
       const WeightGoalTrackingAnalytics(
@@ -230,10 +239,70 @@ class _ProgressPageState extends State<ProgressPage> {
   int _activityRefreshVersion = 0;
   int _photoRefreshVersion = 0;
 
+  DateTime _currentTime() => (widget.clock ?? DateTime.now)();
+
+  DateTime _calendarDate(DateTime value) =>
+      DateTime.utc(value.year, value.month, value.day);
+
+  bool get _isSessionSignedOut =>
+      _sessionController?.status == AuthSessionStatus.unauthenticated;
+
+  DateTime _resolveSnapshotNowForCycle({required bool captureFresh}) {
+    final current = _currentTime();
+    if (captureFresh) {
+      _snapshotNow = current;
+      _scheduledRolloverDate = null;
+      return current;
+    }
+    return _snapshotNow;
+  }
+
+  ({DateTime from, DateTime through}) _calendarBoundsFor(DateTime now) =>
+      _range.calendarBounds(
+        now: now,
+        earliestDate: earliestStepsCalendarDate,
+      );
+
+  bool _refreshIfCalendarDateRolledOver() {
+    if (!mounted || !_started) return false;
+    final current = _currentTime();
+    final currentDay = _calendarDate(current);
+    if (currentDay == _calendarDate(_snapshotNow)) return false;
+    if (_scheduledRolloverDate == currentDay) return true;
+    _scheduledRolloverDate = currentDay;
+    unawaited(_refreshAll());
+    return true;
+  }
+
+  void _scheduleMidnightRolloverCheckIfNeeded() {
+    if (!_started) return;
+    final current = _currentTime();
+    final currentDay = _calendarDate(current);
+    if (currentDay == _calendarDate(_snapshotNow)) return;
+    if (_scheduledRolloverDate == currentDay) return;
+    _scheduledRolloverDate = currentDay;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(_refreshAll());
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshIfCalendarDateRolledOver();
+    }
+  }
+
   void _handleSessionStatusChanged({bool reloadAuthenticated = false}) {
     final status = _sessionController?.status;
     _activityPhotoUrls?.clear();
     if (status == AuthSessionStatus.authenticated && !reloadAuthenticated) {
+      setState(() {
+        _stepsUnauthenticated = false;
+        _hydrationUnauthenticated = false;
+        _nutritionUnauthenticated = false;
+      });
       unawaited(_refreshAll());
       return;
     }
@@ -258,13 +327,17 @@ class _ProgressPageState extends State<ProgressPage> {
       _stepsRecords = const [];
       _stepsGoal = null;
       _stepsPartial = false;
+      final signedOut = status == AuthSessionStatus.unauthenticated;
       final unavailableAfterReset = status != AuthSessionStatus.authenticated;
       _stepsGoalUnavailable = unavailableAfterReset;
+      _stepsUnauthenticated = signedOut;
       _stepsError = null;
       _stepsLoading = false;
       _hydrationSummary = null;
       _hydrationGoal = null;
+      _hydrationOwner = null;
       _hydrationGoalUnavailable = unavailableAfterReset;
+      _hydrationUnauthenticated = signedOut;
       _hydrationError = null;
       _hydrationPartial = false;
       _hydrationLoading = false;
@@ -288,6 +361,7 @@ class _ProgressPageState extends State<ProgressPage> {
       _nutritionOwner = null;
       _nutritionPartial = false;
       _nutritionGoalsUnavailable = unavailableAfterReset;
+      _nutritionUnauthenticated = signedOut;
       _nutritionLoading = false;
       _weeklyAnalytics = null;
       _weeklyCache.clear();
@@ -308,6 +382,9 @@ class _ProgressPageState extends State<ProgressPage> {
   @override
   void initState() {
     super.initState();
+    _snapshotNow = _currentTime();
+    _weeklySelectedDate = _snapshotNow;
+    WidgetsBinding.instance.addObserver(this);
     _progressScrollController.addListener(_handleProgressScroll);
   }
 
@@ -316,6 +393,8 @@ class _ProgressPageState extends State<ProgressPage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.refreshVersion != widget.refreshVersion) {
       unawaited(_refreshAll());
+    } else if (oldWidget.clock != widget.clock) {
+      _refreshIfCalendarDateRolledOver();
     }
   }
 
@@ -383,12 +462,13 @@ class _ProgressPageState extends State<ProgressPage> {
     _weeklyOwnerSubscription = _weeklyRepository?.authenticatedUserChanges
         ?.listen(_handleWeeklyOwnerChanged);
     _syncPhotoRepositories(livePhotos, notify: false);
-    _load();
-    _loadCardio();
-    _loadSteps();
-    _loadHydration();
-    _loadWeight();
-    _loadNutrition();
+    final snapshotNow = _resolveSnapshotNowForCycle(captureFresh: true);
+    _load(snapshotNow: snapshotNow);
+    _loadCardio(snapshotNow: snapshotNow);
+    _loadSteps(snapshotNow: snapshotNow);
+    _loadHydration(snapshotNow: snapshotNow);
+    _loadWeight(snapshotNow: snapshotNow);
+    _loadNutrition(snapshotNow: snapshotNow);
     _loadWeeklyProgress();
   }
 
@@ -448,6 +528,7 @@ class _ProgressPageState extends State<ProgressPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _sessionController?.removeListener(_handleSessionStatusChanged);
     unawaited(_weeklyOwnerSubscription?.cancel());
     unawaited(_photoOwnerSubscription?.cancel());
@@ -468,15 +549,17 @@ class _ProgressPageState extends State<ProgressPage> {
     super.dispose();
   }
 
-  (DateTime?, DateTime?) _bounds() {
-    final bounds = _range.timestampBounds();
+  (DateTime?, DateTime?) _bounds([DateTime? now]) {
+    final bounds = _range.timestampBounds(now: now ?? _snapshotNow);
     return (bounds.from, bounds.through);
   }
 
-  Future<void> _load() async {
+  Future<void> _load({DateTime? snapshotNow}) async {
+    if (snapshotNow == null && _refreshIfCalendarDateRolledOver()) return;
+    final effectiveNow = snapshotNow ?? _snapshotNow;
     final expectedRequest = _workoutRequest + 1;
     try {
-      await _loadSafely();
+      await _loadSafely(snapshotNow: effectiveNow);
     } on Object {
       if (!mounted || _workoutRequest != expectedRequest) return;
       setState(() {
@@ -486,7 +569,7 @@ class _ProgressPageState extends State<ProgressPage> {
     }
   }
 
-  Future<void> _loadSafely() async {
+  Future<void> _loadSafely({required DateTime snapshotNow}) async {
     final request = ++_workoutRequest;
     final repository = _repository;
     if (repository == null) {
@@ -503,7 +586,7 @@ class _ProgressPageState extends State<ProgressPage> {
       _loading = true;
       _error = null;
     });
-    final (from, through) = _bounds();
+    final (from, through) = _bounds(snapshotNow);
     final result = await repository.analytics(from: from, through: through);
     if (!mounted || request != _workoutRequest) return;
     if (result case WorkoutFailure<WorkoutAnalyticsData>(:final kind)) {
@@ -522,8 +605,8 @@ class _ProgressPageState extends State<ProgressPage> {
         (records
                 .map((r) => r.session.startedAt)
                 .reduceOrNull((a, b) => a.isBefore(b) ? a : b) ??
-            DateTime.now().subtract(const Duration(days: 30)));
-    final end = through ?? DateTime.now().add(const Duration(days: 1));
+            snapshotNow.subtract(const Duration(days: 30)));
+    final end = through ?? snapshotNow.add(const Duration(days: 1));
     final summary = const WorkoutAnalyticsCalculator().calculate(
       records,
       periodStart: start,
@@ -554,10 +637,12 @@ class _ProgressPageState extends State<ProgressPage> {
     });
   }
 
-  Future<void> _loadCardio() async {
+  Future<void> _loadCardio({DateTime? snapshotNow}) async {
+    if (snapshotNow == null && _refreshIfCalendarDateRolledOver()) return;
+    final effectiveNow = snapshotNow ?? _snapshotNow;
     final expectedRequest = _cardioRequest + 1;
     try {
-      await _loadCardioSafely();
+      await _loadCardioSafely(snapshotNow: effectiveNow);
     } on Object {
       if (!mounted || _cardioRequest != expectedRequest) return;
       setState(() {
@@ -570,7 +655,7 @@ class _ProgressPageState extends State<ProgressPage> {
     }
   }
 
-  Future<void> _loadCardioSafely() async {
+  Future<void> _loadCardioSafely({required DateTime snapshotNow}) async {
     final request = ++_cardioRequest;
     final repository = _cardioRepository;
     if (repository == null) {
@@ -585,7 +670,7 @@ class _ProgressPageState extends State<ProgressPage> {
       _cardioLoading = true;
       _cardioError = null;
     });
-    final (from, through) = _bounds();
+    final (from, through) = _bounds(snapshotNow);
     final summaryResult = await repository.analytics(
       from: from,
       through: through,
@@ -682,15 +767,16 @@ class _ProgressPageState extends State<ProgressPage> {
   }
 
   Future<void> _refreshAll() async {
+    final snapshotNow = _resolveSnapshotNowForCycle(captureFresh: true);
     if (mounted) setState(() => _activityRefreshVersion++);
     _weeklyCache.clear();
     await Future.wait<void>([
-      _load(),
-      _loadCardio(),
-      _loadSteps(),
-      _loadHydration(),
-      _loadWeight(),
-      _loadNutrition(),
+      _load(snapshotNow: snapshotNow),
+      _loadCardio(snapshotNow: snapshotNow),
+      _loadSteps(snapshotNow: snapshotNow),
+      _loadHydration(snapshotNow: snapshotNow),
+      _loadWeight(snapshotNow: snapshotNow),
+      _loadNutrition(snapshotNow: snapshotNow),
       _loadWeeklyProgress(),
     ]);
   }
@@ -753,7 +839,7 @@ class _ProgressPageState extends State<ProgressPage> {
       });
       return;
     }
-    final todayBounds = WeeklyProgressAnalytics.bounds(DateTime.now());
+    final todayBounds = WeeklyProgressAnalytics.bounds(_currentTime());
     final cachedCurrent = _weeklyCache[currentKey];
     final staleCurrentWeekRollover =
         cachedCurrent != null &&
@@ -884,7 +970,7 @@ class _ProgressPageState extends State<ProgressPage> {
       _weeklySelectedDate.month,
       _weeklySelectedDate.day + days,
     );
-    final now = DateTime.now();
+    final now = _currentTime();
     final currentWeek = DateTime(
       now.year,
       now.month,
@@ -900,23 +986,78 @@ class _ProgressPageState extends State<ProgressPage> {
     unawaited(_loadWeeklyProgress());
   }
 
-  Future<void> _loadNutrition() async {
+  Future<void> _loadNutrition({DateTime? snapshotNow}) async {
+    if (snapshotNow == null && _refreshIfCalendarDateRolledOver()) return;
+    final effectiveNow = snapshotNow ?? _snapshotNow;
     final expectedRequest = _nutritionRequest + 1;
     try {
-      await _loadNutritionSafely();
+      await _loadNutritionSafely(snapshotNow: effectiveNow);
     } on Object {
       if (!mounted || _nutritionRequest != expectedRequest) return;
       setState(() {
         _nutritionLoading = false;
         _nutritionError =
             'Nutrition history is temporarily unavailable. Please retry.';
-        _nutritionGoalsUnavailable = true;
       });
     }
   }
 
-  Future<void> _loadNutritionSafely() async {
+  Future<({NutritionGoals? goals, bool unavailable, bool unauthenticated})>
+  _readNutritionGoals(String owner) async {
+    final goalsRepository = _nutritionGoalsRepository;
+    if (goalsRepository == null) {
+      return (goals: null, unavailable: true, unauthenticated: false);
+    }
+    if (!_ownerMatches(goalsRepository.currentUserId, owner)) {
+      return (
+        goals: null,
+        unavailable: true,
+        unauthenticated: goalsRepository.currentUserId == null,
+      );
+    }
+    NutritionGoalsResult<NutritionGoals?> result;
+    try {
+      result = await goalsRepository.loadCurrent();
+    } on Object {
+      result = const NutritionGoalsFailure(
+        NutritionGoalsFailureKind.unexpected,
+      );
+    }
+    if (!_ownerMatches(goalsRepository.currentUserId, owner)) {
+      return (
+        goals: null,
+        unavailable: true,
+        unauthenticated: goalsRepository.currentUserId == null,
+      );
+    }
+    return switch (result) {
+      NutritionGoalsSuccess<NutritionGoals?>(:final value) =>
+        value == null || _ownerMatches(value.userId, owner)
+            ? (goals: value, unavailable: false, unauthenticated: false)
+            : (goals: null, unavailable: true, unauthenticated: false),
+      NutritionGoalsFailure<NutritionGoals?>(:final kind) => (
+        goals: null,
+        unavailable: true,
+        unauthenticated: kind == NutritionGoalsFailureKind.unauthenticated,
+      ),
+    };
+  }
+
+  Future<void> _loadNutritionSafely({required DateTime snapshotNow}) async {
     final request = ++_nutritionRequest;
+    if (_isSessionSignedOut) {
+      setState(() {
+        _nutritionAnalytics = null;
+        _nutritionGoals = null;
+        _nutritionLoading = false;
+        _nutritionPartial = false;
+        _nutritionGoalsUnavailable = true;
+        _nutritionUnauthenticated = true;
+        _nutritionOwner = null;
+        _nutritionError = 'Sign in to view nutrition trends.';
+      });
+      return;
+    }
     final repository = _mealRepository;
     if (repository == null) {
       setState(() {
@@ -925,12 +1066,13 @@ class _ProgressPageState extends State<ProgressPage> {
         _nutritionLoading = false;
         _nutritionPartial = false;
         _nutritionGoalsUnavailable = true;
+        _nutritionUnauthenticated = false;
         _nutritionError = 'Nutrition history is unavailable.';
       });
       return;
     }
     final owner = repository.currentUserId;
-    final bounds = _range.calendarBounds();
+    final bounds = _calendarBoundsFor(snapshotNow);
     setState(() {
       if (_nutritionOwner != owner) {
         _nutritionAnalytics = null;
@@ -941,18 +1083,23 @@ class _ProgressPageState extends State<ProgressPage> {
       }
       _nutritionOwner = owner;
       _nutritionLoading = true;
+      _nutritionUnauthenticated = false;
       _nutritionError = null;
     });
     if (owner == null) {
       setState(() {
+        _nutritionAnalytics = null;
         _nutritionGoals = null;
         _nutritionLoading = false;
+        _nutritionPartial = false;
         _nutritionGoalsUnavailable = true;
+        _nutritionUnauthenticated = true;
         _nutritionError = 'Sign in to view nutrition trends.';
       });
       return;
     }
 
+    final goalsFuture = _readNutritionGoals(owner);
     const pageSize = 100;
     const maxPages = 100;
     final entries = <MealEntry>[];
@@ -975,12 +1122,34 @@ class _ProgressPageState extends State<ProgressPage> {
       }
       if (result case MealRepositoryFailure<List<MealEntry>>(:final kind)) {
         if (entries.isEmpty) {
+          final isAuthFailure =
+              kind == MealRepositoryFailureKind.unauthenticated;
+          final isOwnershipFailure =
+              kind == MealRepositoryFailureKind.ownershipMismatch;
+          if (isAuthFailure || isOwnershipFailure) {
+            setState(() {
+              _nutritionLoading = false;
+              _nutritionError = _mealFailure(kind);
+              _nutritionAnalytics = null;
+              _nutritionGoals = null;
+              _nutritionGoalsUnavailable = true;
+              _nutritionUnauthenticated = isAuthFailure;
+            });
+            return;
+          }
+          final goalState = await goalsFuture;
+          if (!mounted || request != _nutritionRequest) return;
+          if (!_ownerMatches(repository.currentUserId, owner)) {
+            _clearNutritionForOwnerChange();
+            return;
+          }
           setState(() {
             _nutritionLoading = false;
             _nutritionError = _mealFailure(kind);
             _nutritionAnalytics = null;
-            _nutritionGoals = null;
-            _nutritionGoalsUnavailable = true;
+            _nutritionGoals = goalState.unavailable ? null : goalState.goals;
+            _nutritionGoalsUnavailable = goalState.unavailable;
+            _nutritionUnauthenticated = false;
           });
           return;
         }
@@ -996,12 +1165,33 @@ class _ProgressPageState extends State<ProgressPage> {
             entry.calendarDate.isAfter(bounds.through),
       )) {
         if (entries.isEmpty) {
+          final hasOwnershipMismatch = page.any(
+            (entry) => !_ownerMatches(entry.ownerUserId, owner),
+          );
+          if (hasOwnershipMismatch) {
+            setState(() {
+              _nutritionLoading = false;
+              _nutritionError = 'Nutrition history could not be verified.';
+              _nutritionAnalytics = null;
+              _nutritionGoals = null;
+              _nutritionGoalsUnavailable = true;
+              _nutritionUnauthenticated = false;
+            });
+            return;
+          }
+          final goalState = await goalsFuture;
+          if (!mounted || request != _nutritionRequest) return;
+          if (!_ownerMatches(repository.currentUserId, owner)) {
+            _clearNutritionForOwnerChange();
+            return;
+          }
           setState(() {
             _nutritionLoading = false;
             _nutritionError = 'Nutrition history could not be verified.';
             _nutritionAnalytics = null;
-            _nutritionGoals = null;
-            _nutritionGoalsUnavailable = true;
+            _nutritionGoals = goalState.unavailable ? null : goalState.goals;
+            _nutritionGoalsUnavailable = goalState.unavailable;
+            _nutritionUnauthenticated = false;
           });
           return;
         }
@@ -1021,12 +1211,19 @@ class _ProgressPageState extends State<ProgressPage> {
               page.isNotEmpty &&
               _compareMealHistory(cursor, page.first) <= 0)) {
         if (entries.isEmpty) {
+          final goalState = await goalsFuture;
+          if (!mounted || request != _nutritionRequest) return;
+          if (!_ownerMatches(repository.currentUserId, owner)) {
+            _clearNutritionForOwnerChange();
+            return;
+          }
           setState(() {
             _nutritionLoading = false;
             _nutritionError = 'Nutrition history could not be verified.';
             _nutritionAnalytics = null;
-            _nutritionGoals = null;
-            _nutritionGoalsUnavailable = true;
+            _nutritionGoals = goalState.unavailable ? null : goalState.goals;
+            _nutritionGoalsUnavailable = goalState.unavailable;
+            _nutritionUnauthenticated = false;
           });
           return;
         }
@@ -1048,43 +1245,20 @@ class _ProgressPageState extends State<ProgressPage> {
       if (pageNumber == maxPages - 1) partial = true;
     }
 
-    NutritionGoals? goals;
-    var goalsUnavailable = false;
-    final goalsRepository = _nutritionGoalsRepository;
-    if (goalsRepository == null ||
-        !_ownerMatches(goalsRepository.currentUserId, owner)) {
-      goalsUnavailable = true;
-    } else {
-      NutritionGoalsResult<NutritionGoals?> result;
-      try {
-        result = await goalsRepository.loadCurrent();
-      } on Object {
-        result = const NutritionGoalsFailure(
-          NutritionGoalsFailureKind.unexpected,
-        );
-      }
-      if (!mounted || request != _nutritionRequest) return;
-      if (!_ownerMatches(repository.currentUserId, owner) ||
-          !_ownerMatches(goalsRepository.currentUserId, owner)) {
-        _clearNutritionForOwnerChange();
-        return;
-      }
-      if (result case NutritionGoalsSuccess<NutritionGoals?>(:final value)) {
-        if (value == null || _ownerMatches(value.userId, owner)) {
-          goals = value;
-        } else {
-          goalsUnavailable = true;
-        }
-      } else {
-        goalsUnavailable = true;
-      }
+    final goalState = await goalsFuture;
+    if (!mounted || request != _nutritionRequest) return;
+    if (!_ownerMatches(repository.currentUserId, owner)) {
+      _clearNutritionForOwnerChange();
+      return;
     }
+    final goals = goalState.unavailable ? null : goalState.goals;
     final analytics = NutritionRangeAnalytics.calculate(
       entries: entries,
       from: bounds.from,
       through: bounds.through,
       currentGoals: goals,
       isPartial: partial,
+      now: snapshotNow,
     );
     if (!mounted || request != _nutritionRequest) return;
     if (!_ownerMatches(repository.currentUserId, owner)) {
@@ -1093,9 +1267,10 @@ class _ProgressPageState extends State<ProgressPage> {
     }
     setState(() {
       _nutritionAnalytics = analytics;
-      _nutritionGoals = goalsUnavailable ? null : goals;
+      _nutritionGoals = goals;
       _nutritionPartial = partial;
-      _nutritionGoalsUnavailable = goalsUnavailable;
+      _nutritionGoalsUnavailable = goalState.unavailable;
+      _nutritionUnauthenticated = false;
       _nutritionLoading = false;
       _nutritionError = failed && entries.isEmpty
           ? 'Nutrition history is unavailable.'
@@ -1112,6 +1287,7 @@ class _ProgressPageState extends State<ProgressPage> {
       _nutritionLoading = false;
       _nutritionPartial = false;
       _nutritionGoalsUnavailable = true;
+      _nutritionUnauthenticated = _isSessionSignedOut;
       _nutritionError = 'Nutrition history changed accounts. Retry to reload.';
     });
   }
@@ -1209,14 +1385,16 @@ class _ProgressPageState extends State<ProgressPage> {
   bool get _latestWeightOutsideSelectedRange {
     final measuredOn = _latestWeightMeasuredOn;
     if (measuredOn == null) return false;
-    final (from, through) = _weightRange.bounds();
+    final (from, through) = _weightRange.bounds(now: _snapshotNow);
     return measuredOn.isBefore(from) || measuredOn.isAfter(through);
   }
 
-  Future<void> _loadWeight() async {
+  Future<void> _loadWeight({DateTime? snapshotNow}) async {
+    if (snapshotNow == null && _refreshIfCalendarDateRolledOver()) return;
+    final effectiveNow = snapshotNow ?? _snapshotNow;
     final expectedRequest = _weightRequest + 1;
     try {
-      await _loadWeightSafely();
+      await _loadWeightSafely(snapshotNow: effectiveNow);
     } on Object {
       if (!mounted || _weightRequest != expectedRequest) return;
       setState(() {
@@ -1238,7 +1416,7 @@ class _ProgressPageState extends State<ProgressPage> {
     }
   }
 
-  Future<void> _loadWeightSafely() async {
+  Future<void> _loadWeightSafely({required DateTime snapshotNow}) async {
     final repositories = _weightRepositories;
     if (repositories == null) {
       setState(() {
@@ -1254,6 +1432,25 @@ class _ProgressPageState extends State<ProgressPage> {
         _weightGoalUnavailable = false;
         _latestWeightUnavailable = false;
         _weightLoading = false;
+      });
+      return;
+    }
+    if (_isSessionSignedOut) {
+      setState(() {
+        _weightAnalytics = null;
+        _weightGoal = null;
+        _weightGoalTracking = WeightGoalTrackingAnalytics.calculate(
+          goal: null,
+          records: const [],
+        );
+        _weightGoalHistoryUnavailable = true;
+        _latestWeightKg = null;
+        _latestWeightMeasuredOn = null;
+        _weightGoalUnavailable = true;
+        _latestWeightUnavailable = false;
+        _weightLoading = false;
+        _weightError = null;
+        _weightOwner = null;
       });
       return;
     }
@@ -1282,6 +1479,7 @@ class _ProgressPageState extends State<ProgressPage> {
       loadWeightHistoryAnalytics(
         repository: repositories.records,
         range: _weightRange,
+        now: snapshotNow,
       ),
       _readWeightGoal(repositories.goals),
     ]);
@@ -1379,6 +1577,7 @@ class _ProgressPageState extends State<ProgressPage> {
         allHistory = await loadWeightHistoryAnalytics(
           repository: repositories.records,
           range: WeightHistoryRange.allHistory,
+          now: snapshotNow,
         );
       } on Object {
         allHistory = const WeightFailure(WeightFailureKind.unavailable);
@@ -1422,13 +1621,15 @@ class _ProgressPageState extends State<ProgressPage> {
     if (!mounted || request != _weightRequest) return;
     final tracking = WeightGoalTrackingAnalytics.calculate(
       goal: goalValue,
-      records: goalValue == null
+      records: goalValue == null || goalHistoryUnavailable
           ? analytics?.recordsChronological ??
                 (latestRecord == null ? const <WeightRecord>[] : [latestRecord])
           : goalHistory?.recordsChronological ?? const <WeightRecord>[],
       profileWeightKg: profileWeightKg,
       fitnessTargetsWeightKg: fitnessTargetsWeightKg,
       isPartial: goalHistory?.isPartial ?? false,
+      historyUnavailable: goalHistoryUnavailable,
+      now: snapshotNow,
     );
     setState(() {
       _weightAnalytics = analytics;
@@ -1577,7 +1778,7 @@ class _ProgressPageState extends State<ProgressPage> {
         builder: (_) => HydrationPage(
           entryRepository: entries,
           goalRepository: goals,
-          initialDate: DateTime.now(),
+          initialDate: _currentTime(),
         ),
       ),
     );
@@ -1599,10 +1800,12 @@ class _ProgressPageState extends State<ProgressPage> {
     unawaited(_loadSteps());
   }
 
-  Future<void> _loadHydration() async {
+  Future<void> _loadHydration({DateTime? snapshotNow}) async {
+    if (snapshotNow == null && _refreshIfCalendarDateRolledOver()) return;
+    final effectiveNow = snapshotNow ?? _snapshotNow;
     final expectedRequest = _hydrationRequest + 1;
     try {
-      await _loadHydrationSafely();
+      await _loadHydrationSafely(snapshotNow: effectiveNow);
     } on Object {
       if (!mounted || _hydrationRequest != expectedRequest) return;
       setState(() {
@@ -1617,8 +1820,21 @@ class _ProgressPageState extends State<ProgressPage> {
     }
   }
 
-  Future<void> _loadHydrationSafely() async {
+  Future<void> _loadHydrationSafely({required DateTime snapshotNow}) async {
     final request = ++_hydrationRequest;
+    if (_isSessionSignedOut) {
+      setState(() {
+        _hydrationSummary = null;
+        _hydrationGoal = null;
+        _hydrationOwner = null;
+        _hydrationGoalUnavailable = true;
+        _hydrationUnauthenticated = true;
+        _hydrationPartial = false;
+        _hydrationLoading = false;
+        _hydrationError = null;
+      });
+      return;
+    }
     final owner = _currentActivityOwner();
     final repo = _hydrationRepository;
     if (repo == null) {
@@ -1626,6 +1842,7 @@ class _ProgressPageState extends State<ProgressPage> {
         _hydrationSummary = null;
         _hydrationGoal = null;
         _hydrationGoalUnavailable = true;
+        _hydrationUnauthenticated = false;
         _hydrationPartial = false;
         _hydrationLoading = false;
         _hydrationError = 'Hydration progress is unavailable.';
@@ -1633,7 +1850,14 @@ class _ProgressPageState extends State<ProgressPage> {
       return;
     }
     setState(() {
+      if (!_ownerMatches(owner, _hydrationOwner)) {
+        _hydrationSummary = null;
+        _hydrationGoal = null;
+        _hydrationGoalUnavailable = false;
+      }
+      _hydrationOwner = owner;
       _hydrationLoading = true;
+      _hydrationUnauthenticated = false;
       _hydrationError = null;
       _hydrationPartial = false;
     });
@@ -1650,6 +1874,21 @@ class _ProgressPageState extends State<ProgressPage> {
       });
       return;
     }
+    if (goalResult
+        case HydrationFailure<HydrationGoal?>(
+          kind: HydrationFailureKind.unauthenticated,
+        )) {
+      setState(() {
+        _hydrationSummary = null;
+        _hydrationGoal = null;
+        _hydrationGoalUnavailable = true;
+        _hydrationUnauthenticated = true;
+        _hydrationPartial = false;
+        _hydrationLoading = false;
+        _hydrationError = 'Sign in again to view hydration progress.';
+      });
+      return;
+    }
     var goal = goalResult is HydrationSuccess<HydrationGoal?>
         ? goalResult.value
         : null;
@@ -1658,13 +1897,9 @@ class _ProgressPageState extends State<ProgressPage> {
       goal = null;
       goalUnavailable = true;
     }
-    final now = DateTime.now();
-    final today = hydrationCalendarDate(now);
-    final bounds = _range.calendarBounds(
-      now: now,
-      earliestDate: DateTime.utc(1),
-    );
+    final bounds = _calendarBoundsFor(snapshotNow);
     final from = bounds.from;
+    final today = bounds.through;
     final rows = <HydrationEntry>[];
     final seenIds = <String>{};
     DateTime? beforeDate;
@@ -1694,19 +1929,26 @@ class _ProgressPageState extends State<ProgressPage> {
         });
         return;
       }
-      if (result is HydrationFailure<List<HydrationEntry>>) {
+      if (result case HydrationFailure<List<HydrationEntry>>(:final kind)) {
         if (pagesRead > 0) {
           partial = true;
           break;
         }
+        final isAuthFailure = kind == HydrationFailureKind.unauthenticated;
+        final isOwnershipFailure =
+            kind == HydrationFailureKind.ownershipMismatch;
         setState(() {
           _hydrationSummary = null;
-          _hydrationGoal = null;
+          _hydrationGoal = isAuthFailure || isOwnershipFailure ? null : goal;
           _hydrationPartial = false;
           _hydrationLoading = false;
-          _hydrationError =
-              'Hydration progress is temporarily unavailable. Please retry.';
-          _hydrationGoalUnavailable = goalUnavailable;
+          _hydrationUnauthenticated = isAuthFailure;
+          _hydrationError = isAuthFailure
+              ? 'Sign in again to view hydration progress.'
+              : 'Hydration progress is temporarily unavailable. Please retry.';
+          _hydrationGoalUnavailable = isAuthFailure || isOwnershipFailure
+              ? true
+              : goalUnavailable;
         });
         return;
       }
@@ -1763,6 +2005,7 @@ class _ProgressPageState extends State<ProgressPage> {
       _hydrationSummary = summary;
       _hydrationGoal = goal;
       _hydrationGoalUnavailable = goalUnavailable;
+      _hydrationUnauthenticated = false;
       _hydrationPartial = partial;
       _hydrationLoading = false;
       _hydrationError = null;
@@ -1816,17 +2059,17 @@ class _ProgressPageState extends State<ProgressPage> {
     unawaited(_loadHydration());
   }
 
-  (DateTime, DateTime) _stepBounds() {
-    final bounds = _range.calendarBounds(
-      earliestDate: earliestStepsCalendarDate,
-    );
+  (DateTime, DateTime) _stepBounds([DateTime? now]) {
+    final bounds = _calendarBoundsFor(now ?? _snapshotNow);
     return (bounds.from, bounds.through);
   }
 
-  Future<void> _loadSteps() async {
+  Future<void> _loadSteps({DateTime? snapshotNow}) async {
+    if (snapshotNow == null && _refreshIfCalendarDateRolledOver()) return;
+    final effectiveNow = snapshotNow ?? _snapshotNow;
     final expectedRequest = _stepsRequest + 1;
     try {
-      await _loadStepsSafely();
+      await _loadStepsSafely(snapshotNow: effectiveNow);
     } on Object {
       if (!mounted || _stepsRequest != expectedRequest) return;
       setState(() {
@@ -1842,8 +2085,21 @@ class _ProgressPageState extends State<ProgressPage> {
     }
   }
 
-  Future<void> _loadStepsSafely() async {
+  Future<void> _loadStepsSafely({required DateTime snapshotNow}) async {
     final request = ++_stepsRequest;
+    if (_isSessionSignedOut) {
+      setState(() {
+        _stepsSummary = null;
+        _stepsRecords = const [];
+        _stepsGoal = null;
+        _stepsGoalUnavailable = true;
+        _stepsUnauthenticated = true;
+        _stepsPartial = false;
+        _stepsLoading = false;
+        _stepsError = null;
+      });
+      return;
+    }
     final owner = _currentActivityOwner();
     final repository = _stepsRepository;
     if (repository == null) {
@@ -1854,14 +2110,16 @@ class _ProgressPageState extends State<ProgressPage> {
         _stepsRecords = const [];
         _stepsGoal = null;
         _stepsGoalUnavailable = true;
+        _stepsUnauthenticated = false;
       });
       return;
     }
-    final (from, through) = _stepBounds();
+    final (from, through) = _stepBounds(snapshotNow);
     setState(() {
       _stepsLoading = true;
       _stepsError = null;
       _stepsGoalUnavailable = false;
+      _stepsUnauthenticated = false;
       _stepsPartial = false;
       _stepsRecords = const [];
     });
@@ -1875,6 +2133,22 @@ class _ProgressPageState extends State<ProgressPage> {
         _stepsLoading = false;
         _stepsError = 'Step history changed accounts. Retry to reload.';
         _stepsGoalUnavailable = false;
+      });
+      return;
+    }
+    if (goalResult
+        case DailyStepsFailure<StepGoal?>(
+          kind: DailyStepsFailureKind.unauthenticated,
+        )) {
+      setState(() {
+        _stepsSummary = null;
+        _stepsRecords = const [];
+        _stepsGoal = null;
+        _stepsGoalUnavailable = true;
+        _stepsUnauthenticated = true;
+        _stepsPartial = false;
+        _stepsLoading = false;
+        _stepsError = _stepsFailure(DailyStepsFailureKind.unauthenticated);
       });
       return;
     }
@@ -1926,14 +2200,20 @@ class _ProgressPageState extends State<ProgressPage> {
           partial = true;
           break;
         }
+        final isAuthFailure = kind == DailyStepsFailureKind.unauthenticated;
+        final isOwnershipFailure =
+            kind == DailyStepsFailureKind.ownershipMismatch;
         setState(() {
           _stepsSummary = null;
           _stepsRecords = const [];
           _stepsPartial = false;
           _stepsLoading = false;
+          _stepsUnauthenticated = isAuthFailure;
           _stepsError = _stepsFailure(kind);
-          _stepsGoal = goal;
-          _stepsGoalUnavailable = goalUnavailable;
+          _stepsGoal = isAuthFailure || isOwnershipFailure ? null : goal;
+          _stepsGoalUnavailable = isAuthFailure || isOwnershipFailure
+              ? true
+              : goalUnavailable;
         });
         return;
       }
@@ -1994,6 +2274,7 @@ class _ProgressPageState extends State<ProgressPage> {
       _stepsRecords = List.unmodifiable(allRecords);
       _stepsGoal = goal;
       _stepsGoalUnavailable = goalUnavailable;
+      _stepsUnauthenticated = false;
       _stepsPartial = partial;
       _stepsLoading = false;
       _stepsError = null;
@@ -2505,38 +2786,49 @@ class _ProgressPageState extends State<ProgressPage> {
 
   void _selectRange(ProgressAnalyticsRange range) {
     if (_range == range) return;
+    final snapshotNow = _resolveSnapshotNowForCycle(captureFresh: true);
     setState(() => _range = range);
-    _load();
-    _loadCardio();
-    _loadSteps();
-    _loadHydration();
-    _loadWeight();
-    _loadNutrition();
+    _load(snapshotNow: snapshotNow);
+    _loadCardio(snapshotNow: snapshotNow);
+    _loadSteps(snapshotNow: snapshotNow);
+    _loadHydration(snapshotNow: snapshotNow);
+    _loadWeight(snapshotNow: snapshotNow);
+    _loadNutrition(snapshotNow: snapshotNow);
     _scheduleActiveSectionUpdate();
   }
 
   @override
   Widget build(BuildContext context) {
+    _scheduleMidnightRolloverCheckIfNeeded();
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     final horizontalPadding = _progressHorizontalPadding(context);
     final summary = _summary;
-    final today = DateTime.now();
+    final today = _snapshotNow;
     final todayStart = DateTime(today.year, today.month, today.day);
     final currentWeekStart = DateTime(
       todayStart.year,
       todayStart.month,
       todayStart.day - (todayStart.weekday - 1),
     );
+    final signedOut = _isSessionSignedOut;
+    final nutritionUnauthenticated = signedOut || _nutritionUnauthenticated;
+    final hydrationUnauthenticated = signedOut || _hydrationUnauthenticated;
+    final stepsUnauthenticated = signedOut || _stepsUnauthenticated;
     final goalCompletion = ProgressGoalCompletionSection(
       key: const Key('progress_goal_completion_section'),
       range: _range,
       visible: widget.visible,
+      now: _snapshotNow,
+      dateRange: _range == ProgressAnalyticsRange.allHistory
+          ? null
+          : _calendarBoundsFor(_snapshotNow),
       nutrition: DailyGoalSourceSnapshot(
         title: 'Nutrition goals',
         manageLabel: 'Manage nutrition goals',
         loading: _nutritionLoading,
+        unauthenticated: nutritionUnauthenticated,
         unavailable: _mealRepository == null || _nutritionError != null,
         targetUnavailable:
             _nutritionGoalsUnavailable || _nutritionGoalsRepository == null,
@@ -2569,8 +2861,10 @@ class _ProgressPageState extends State<ProgressPage> {
                 ),
             ],
         },
-        onRetry: _mealRepository == null ? null : _loadNutrition,
-        onManage: _nutritionGoalsRepository == null
+        onRetry: nutritionUnauthenticated || _mealRepository == null
+            ? null
+            : _loadNutrition,
+        onManage: nutritionUnauthenticated || _nutritionGoalsRepository == null
             ? null
             : _manageNutritionGoals,
       ),
@@ -2578,6 +2872,7 @@ class _ProgressPageState extends State<ProgressPage> {
         title: 'Hydration goal',
         manageLabel: 'Manage hydration goal',
         loading: _hydrationLoading,
+        unauthenticated: hydrationUnauthenticated,
         unavailable: _hydrationRepository == null || _hydrationError != null,
         targetUnavailable:
             _hydrationGoalUnavailable || _hydrationGoalRepository == null,
@@ -2595,9 +2890,13 @@ class _ProgressPageState extends State<ProgressPage> {
               ),
           ],
         },
-        onRetry: _hydrationRepository == null ? null : _loadHydration,
+        onRetry: hydrationUnauthenticated || _hydrationRepository == null
+            ? null
+            : _loadHydration,
         onManage:
-            _hydrationRepository == null || _hydrationGoalRepository == null
+            hydrationUnauthenticated ||
+                _hydrationRepository == null ||
+                _hydrationGoalRepository == null
             ? null
             : _manageHydrationGoal,
       ),
@@ -2605,6 +2904,7 @@ class _ProgressPageState extends State<ProgressPage> {
         title: 'Daily steps goal',
         manageLabel: 'Manage step goal',
         loading: _stepsLoading,
+        unauthenticated: stepsUnauthenticated,
         unavailable: _stepsRepository == null || _stepsError != null,
         targetUnavailable: _stepsGoalUnavailable || _stepsRepository == null,
         partial: _stepsPartial,
@@ -2620,8 +2920,12 @@ class _ProgressPageState extends State<ProgressPage> {
               ),
           ],
         },
-        onRetry: _stepsRepository == null ? null : _loadSteps,
-        onManage: _stepsRepository == null ? null : _manageStepsGoal,
+        onRetry: stepsUnauthenticated || _stepsRepository == null
+            ? null
+            : _loadSteps,
+        onManage: stepsUnauthenticated || _stepsRepository == null
+            ? null
+            : _manageStepsGoal,
       ),
     );
     final sectionLinks = _buildSectionLinks();
@@ -2847,6 +3151,8 @@ class _ProgressPageState extends State<ProgressPage> {
                             goalTargetReached:
                                 _weightGoalTracking.targetReached,
                             goalIsPartial: _weightGoalTracking.isPartial,
+                            goalHistoryUnavailable:
+                                _weightGoalHistoryUnavailable,
                           ),
                         ),
                       ),
