@@ -16,7 +16,6 @@ import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../steps/presentation/step_formatters.dart';
 import '../domain/goal_completion_analytics.dart';
-import '../domain/progress_analytics_range.dart';
 
 final class DailyGoalSourceSnapshot {
   DailyGoalSourceSnapshot({
@@ -53,10 +52,11 @@ final class DailyGoalSourceSnapshot {
 /// Read-only historical adherence summary; goal edits stay in feature screens.
 class ProgressGoalCompletionSection extends StatelessWidget {
   const ProgressGoalCompletionSection({
-    required this.range,
+    this.range = GoalCompletionRange.sevenDays,
     required this.nutrition,
     required this.hydration,
     required this.steps,
+    this.onRangeChanged,
     this.visible = true,
     this.highlightAchievement = false,
     this.now,
@@ -64,10 +64,11 @@ class ProgressGoalCompletionSection extends StatelessWidget {
     super.key,
   });
 
-  final ProgressAnalyticsRange range;
+  final GoalCompletionRange range;
   final DailyGoalSourceSnapshot nutrition;
   final DailyGoalSourceSnapshot hydration;
   final DailyGoalSourceSnapshot steps;
+  final ValueChanged<GoalCompletionRange>? onRangeChanged;
   final bool visible;
   final bool highlightAchievement;
   final DateTime? now;
@@ -80,11 +81,24 @@ class ProgressGoalCompletionSection extends StatelessWidget {
     final semanticColors = theme.extension<AppSemanticColors>();
     final isDark = theme.brightness == Brightness.dark;
     final effectiveNow = now ?? DateTime.now();
-    final ({DateTime? from, DateTime through}) bounds = dateRange != null
-        ? (from: dateRange!.from, through: dateRange!.through)
-        : range.analyticsBounds(now: effectiveNow);
+    final ({DateTime from, DateTime through}) bounds = () {
+      if (dateRange == null) {
+        return range.calendarBounds(now: effectiveNow);
+      }
+      final requestedFrom = _calendarDate(dateRange!.from);
+      final requestedThrough = _calendarDate(dateRange!.through);
+      final maxAllowedFrom = requestedThrough.subtract(
+        const Duration(days: GoalCompletionRange.maxDays - 1),
+      );
+      return (
+        from: requestedFrom.isBefore(maxAllowedFrom)
+            ? maxAllowedFrom
+            : requestedFrom,
+        through: requestedThrough,
+      );
+    }();
     final groupDividerColor = colors.outlineVariant.withValues(alpha: 0.45);
-    final showWindowLegend = bounds.from != null;
+    const showWindowLegend = true;
 
     final legendFlags = _collectUpperBoundLegendFlags(
       source: nutrition,
@@ -132,13 +146,16 @@ class ProgressGoalCompletionSection extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              showWindowLegend
-                  ? 'Recorded-day adherence reflects logged days only; unrecorded days are shown separately.'
-                  : 'Recorded-day adherence reflects logged days only.',
+              'Recorded-day adherence reflects logged days only; unrecorded days are shown separately.',
               key: const Key('goal_completion_overview_note'),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
               ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            _GoalCompletionRangeSelector(
+              selected: range,
+              onSelected: onRangeChanged,
             ),
             const SizedBox(height: AppSpacing.sm),
             _StatusLegend(
@@ -192,6 +209,39 @@ class ProgressGoalCompletionSection extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _GoalCompletionRangeSelector extends StatelessWidget {
+  const _GoalCompletionRangeSelector({
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final GoalCompletionRange selected;
+  final ValueChanged<GoalCompletionRange>? onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      key: const Key('goal_completion_range_selector'),
+      container: true,
+      label: 'Goal completion date range',
+      child: Wrap(
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.xs,
+        children: [
+          for (final option in GoalCompletionRange.values)
+            ChoiceChip(
+              key: Key('goal_completion_range_${option.name}'),
+              label: Text(option.label),
+              selected: selected == option,
+              materialTapTargetSize: MaterialTapTargetSize.padded,
+              onSelected: (_) => onSelected?.call(option),
+            ),
+        ],
       ),
     );
   }

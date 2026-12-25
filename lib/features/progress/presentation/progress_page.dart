@@ -152,6 +152,7 @@ class _ProgressPageState extends State<ProgressPage>
   CardioActivityRepository? _cardioRepository;
   DailyStepsRepository? _stepsRepository;
   ProgressAnalyticsRange _range = ProgressAnalyticsRange.thirtyDays;
+  GoalCompletionRange _goalCompletionRange = GoalCompletionRange.sevenDays;
   WorkoutAnalyticsSummary? _summary;
   String? _selectedIdentity, _error;
   Map<String, Exercise> _catalog = const {};
@@ -170,6 +171,14 @@ class _ProgressPageState extends State<ProgressPage>
   bool _stepsUnauthenticated = false;
   String? _stepsError;
   int _workoutRequest = 0, _cardioRequest = 0, _stepsRequest = 0;
+  List<DailyStepRecord> _goalStepsRecords = const [];
+  StepGoal? _goalStepsGoal;
+  bool _goalStepsLoading = false;
+  bool _goalStepsPartial = false;
+  bool _goalStepsGoalUnavailable = false;
+  bool _goalStepsUnauthenticated = false;
+  String? _goalStepsError;
+  int _goalStepsRequest = 0;
   late DateTime _snapshotNow;
   DateTime? _scheduledRolloverDate;
   HomeDashboardRepository? _weeklyRepository;
@@ -192,6 +201,15 @@ class _ProgressPageState extends State<ProgressPage>
   bool _hydrationUnauthenticated = false;
   bool _hydrationPartial = false;
   int _hydrationRequest = 0;
+  HydrationPeriodAnalytics? _goalHydrationSummary;
+  HydrationGoal? _goalHydrationGoal;
+  String? _goalHydrationError;
+  String? _goalHydrationOwner;
+  bool _goalHydrationLoading = false;
+  bool _goalHydrationGoalUnavailable = false;
+  bool _goalHydrationUnauthenticated = false;
+  bool _goalHydrationPartial = false;
+  int _goalHydrationRequest = 0;
   WeightRepositories? _weightRepositories;
   ProfileDataRepositories? _profileRepositories;
   WeightHistoryAnalytics? _weightAnalytics;
@@ -216,6 +234,15 @@ class _ProgressPageState extends State<ProgressPage>
   bool _nutritionGoalsUnavailable = false;
   bool _nutritionUnauthenticated = false;
   int _nutritionRequest = 0;
+  NutritionRangeAnalytics? _goalNutritionAnalytics;
+  NutritionGoals? _goalNutritionGoals;
+  String? _goalNutritionError;
+  String? _goalNutritionOwner;
+  bool _goalNutritionLoading = false;
+  bool _goalNutritionPartial = false;
+  bool _goalNutritionGoalsUnavailable = false;
+  bool _goalNutritionUnauthenticated = false;
+  int _goalNutritionRequest = 0;
   WeightGoalTrackingAnalytics _weightGoalTracking =
       const WeightGoalTrackingAnalytics(
         targetKg: null,
@@ -263,6 +290,42 @@ class _ProgressPageState extends State<ProgressPage>
         earliestDate: earliestStepsCalendarDate,
       );
 
+  bool get _goalCompletionNeedsDedicatedWindow =>
+      _range == ProgressAnalyticsRange.sevenDays &&
+      _goalCompletionRange == GoalCompletionRange.thirtyDays;
+
+  ({DateTime from, DateTime through}) _goalCompletionBoundsFor(DateTime now) =>
+      _goalCompletionRange.calendarBounds(now: now);
+
+  void _resetDedicatedGoalCompletionFields({
+    required bool unavailableAfterReset,
+    required bool signedOut,
+  }) {
+    _goalStepsRecords = const [];
+    _goalStepsGoal = null;
+    _goalStepsPartial = false;
+    _goalStepsGoalUnavailable = unavailableAfterReset;
+    _goalStepsUnauthenticated = signedOut;
+    _goalStepsError = null;
+    _goalStepsLoading = false;
+    _goalHydrationSummary = null;
+    _goalHydrationGoal = null;
+    _goalHydrationOwner = null;
+    _goalHydrationGoalUnavailable = unavailableAfterReset;
+    _goalHydrationUnauthenticated = signedOut;
+    _goalHydrationError = null;
+    _goalHydrationPartial = false;
+    _goalHydrationLoading = false;
+    _goalNutritionAnalytics = null;
+    _goalNutritionGoals = null;
+    _goalNutritionError = null;
+    _goalNutritionOwner = null;
+    _goalNutritionPartial = false;
+    _goalNutritionGoalsUnavailable = unavailableAfterReset;
+    _goalNutritionUnauthenticated = signedOut;
+    _goalNutritionLoading = false;
+  }
+
   bool _refreshIfCalendarDateRolledOver() {
     if (!mounted || !_started) return false;
     final current = _currentTime();
@@ -302,6 +365,9 @@ class _ProgressPageState extends State<ProgressPage>
         _stepsUnauthenticated = false;
         _hydrationUnauthenticated = false;
         _nutritionUnauthenticated = false;
+        _goalStepsUnauthenticated = false;
+        _goalHydrationUnauthenticated = false;
+        _goalNutritionUnauthenticated = false;
       });
       unawaited(_refreshAll());
       return;
@@ -312,6 +378,9 @@ class _ProgressPageState extends State<ProgressPage>
     _hydrationRequest++;
     _weightRequest++;
     _nutritionRequest++;
+    _goalStepsRequest++;
+    _goalHydrationRequest++;
+    _goalNutritionRequest++;
     _weeklyRequest++;
     setState(() {
       _summary = null;
@@ -363,6 +432,10 @@ class _ProgressPageState extends State<ProgressPage>
       _nutritionGoalsUnavailable = unavailableAfterReset;
       _nutritionUnauthenticated = signedOut;
       _nutritionLoading = false;
+      _resetDedicatedGoalCompletionFields(
+        unavailableAfterReset: unavailableAfterReset,
+        signedOut: signedOut,
+      );
       _weeklyAnalytics = null;
       _weeklyCache.clear();
       _weeklyError = null;
@@ -540,6 +613,9 @@ class _ProgressPageState extends State<ProgressPage>
     _hydrationRequest++;
     _weightRequest++;
     _nutritionRequest++;
+    _goalStepsRequest++;
+    _goalHydrationRequest++;
+    _goalNutritionRequest++;
     _weeklyRequest++;
     if (_ownsWeeklyRepository) _weeklyRepository?.dispose();
     _activityRefreshVersion++;
@@ -777,9 +853,18 @@ class _ProgressPageState extends State<ProgressPage>
       _loadHydration(snapshotNow: snapshotNow),
       _loadWeight(snapshotNow: snapshotNow),
       _loadNutrition(snapshotNow: snapshotNow),
+      if (_goalCompletionNeedsDedicatedWindow)
+        _loadGoalCompletionSources(snapshotNow: snapshotNow),
       _loadWeeklyProgress(),
     ]);
   }
+
+  Future<void> _loadGoalCompletionSources({required DateTime snapshotNow}) =>
+      Future.wait<void>([
+        _loadGoalNutrition(snapshotNow: snapshotNow),
+        _loadGoalHydration(snapshotNow: snapshotNow),
+        _loadGoalSteps(snapshotNow: snapshotNow),
+      ]);
 
   Future<void> _loadWeeklyProgress() =>
       _loadWeeklyProgressSafely(allowSupersededRetry: true);
@@ -1002,6 +1087,23 @@ class _ProgressPageState extends State<ProgressPage>
     }
   }
 
+  Future<void> _loadGoalNutrition({DateTime? snapshotNow}) async {
+    if (snapshotNow == null && _refreshIfCalendarDateRolledOver()) return;
+    if (!_goalCompletionNeedsDedicatedWindow) return;
+    final effectiveNow = snapshotNow ?? _snapshotNow;
+    final expectedRequest = _goalNutritionRequest + 1;
+    try {
+      await _loadGoalNutritionSafely(snapshotNow: effectiveNow);
+    } on Object {
+      if (!mounted || _goalNutritionRequest != expectedRequest) return;
+      setState(() {
+        _goalNutritionLoading = false;
+        _goalNutritionError =
+            'Nutrition history is temporarily unavailable. Please retry.';
+      });
+    }
+  }
+
   Future<({NutritionGoals? goals, bool unavailable, bool unauthenticated})>
   _readNutritionGoals(String owner) async {
     final goalsRepository = _nutritionGoalsRepository;
@@ -1045,57 +1147,225 @@ class _ProgressPageState extends State<ProgressPage>
 
   Future<void> _loadNutritionSafely({required DateTime snapshotNow}) async {
     final request = ++_nutritionRequest;
+    await _loadNutritionWindow(
+      snapshotNow: snapshotNow,
+      bounds: _calendarBoundsFor(snapshotNow),
+      isStale: () => !mounted || request != _nutritionRequest,
+      currentOwner: _nutritionOwner,
+      onSignedOut: () {
+        setState(() {
+          _nutritionAnalytics = null;
+          _nutritionGoals = null;
+          _nutritionLoading = false;
+          _nutritionPartial = false;
+          _nutritionGoalsUnavailable = true;
+          _nutritionUnauthenticated = true;
+          _nutritionOwner = null;
+          _nutritionError = 'Sign in to view nutrition trends.';
+        });
+      },
+      onMissingRepository: () {
+        setState(() {
+          _nutritionAnalytics = null;
+          _nutritionGoals = null;
+          _nutritionLoading = false;
+          _nutritionPartial = false;
+          _nutritionGoalsUnavailable = true;
+          _nutritionUnauthenticated = false;
+          _nutritionError = 'Nutrition history is unavailable.';
+        });
+      },
+      onStartLoad: (owner, ownerChanged) {
+        setState(() {
+          if (ownerChanged) {
+            _nutritionAnalytics = null;
+            _nutritionGoals = null;
+            _nutritionError = null;
+            _nutritionPartial = false;
+            _nutritionGoalsUnavailable = false;
+          }
+          _nutritionOwner = owner;
+          _nutritionLoading = true;
+          _nutritionUnauthenticated = false;
+          _nutritionError = null;
+        });
+      },
+      onOwnerNull: () {
+        setState(() {
+          _nutritionAnalytics = null;
+          _nutritionGoals = null;
+          _nutritionLoading = false;
+          _nutritionPartial = false;
+          _nutritionGoalsUnavailable = true;
+          _nutritionUnauthenticated = true;
+          _nutritionError = 'Sign in to view nutrition trends.';
+        });
+      },
+      onOwnerChanged: _clearNutritionForOwnerChange,
+      onFailure: ({
+        required error,
+        required goals,
+        required goalsUnavailable,
+        required unauthenticated,
+      }) {
+        setState(() {
+          _nutritionLoading = false;
+          _nutritionError = error;
+          _nutritionAnalytics = null;
+          _nutritionGoals = goals;
+          _nutritionGoalsUnavailable = goalsUnavailable;
+          _nutritionUnauthenticated = unauthenticated;
+        });
+      },
+      onLoaded: ({
+        required analytics,
+        required goals,
+        required partial,
+        required goalsUnavailable,
+        required error,
+      }) {
+        setState(() {
+          _nutritionAnalytics = analytics;
+          _nutritionGoals = goals;
+          _nutritionPartial = partial;
+          _nutritionGoalsUnavailable = goalsUnavailable;
+          _nutritionUnauthenticated = false;
+          _nutritionLoading = false;
+          _nutritionError = error;
+        });
+      },
+    );
+  }
+
+  Future<void> _loadGoalNutritionSafely({required DateTime snapshotNow}) async {
+    final request = ++_goalNutritionRequest;
+    await _loadNutritionWindow(
+      snapshotNow: snapshotNow,
+      bounds: _goalCompletionBoundsFor(snapshotNow),
+      isStale: () => !mounted || request != _goalNutritionRequest,
+      currentOwner: _goalNutritionOwner,
+      onSignedOut: () {
+        setState(() {
+          _goalNutritionAnalytics = null;
+          _goalNutritionGoals = null;
+          _goalNutritionLoading = false;
+          _goalNutritionPartial = false;
+          _goalNutritionGoalsUnavailable = true;
+          _goalNutritionUnauthenticated = true;
+          _goalNutritionOwner = null;
+          _goalNutritionError = 'Sign in to view nutrition trends.';
+        });
+      },
+      onMissingRepository: () {
+        setState(() {
+          _goalNutritionAnalytics = null;
+          _goalNutritionGoals = null;
+          _goalNutritionLoading = false;
+          _goalNutritionPartial = false;
+          _goalNutritionGoalsUnavailable = true;
+          _goalNutritionUnauthenticated = false;
+          _goalNutritionError = 'Nutrition history is unavailable.';
+        });
+      },
+      onStartLoad: (owner, ownerChanged) {
+        setState(() {
+          if (ownerChanged) {
+            _goalNutritionAnalytics = null;
+            _goalNutritionGoals = null;
+            _goalNutritionError = null;
+            _goalNutritionPartial = false;
+            _goalNutritionGoalsUnavailable = false;
+          }
+          _goalNutritionOwner = owner;
+          _goalNutritionLoading = true;
+          _goalNutritionUnauthenticated = false;
+          _goalNutritionError = null;
+        });
+      },
+      onOwnerNull: () {
+        setState(() {
+          _goalNutritionAnalytics = null;
+          _goalNutritionGoals = null;
+          _goalNutritionLoading = false;
+          _goalNutritionPartial = false;
+          _goalNutritionGoalsUnavailable = true;
+          _goalNutritionUnauthenticated = true;
+          _goalNutritionError = 'Sign in to view nutrition trends.';
+        });
+      },
+      onOwnerChanged: _clearGoalNutritionForOwnerChange,
+      onFailure: ({
+        required error,
+        required goals,
+        required goalsUnavailable,
+        required unauthenticated,
+      }) {
+        setState(() {
+          _goalNutritionLoading = false;
+          _goalNutritionError = error;
+          _goalNutritionAnalytics = null;
+          _goalNutritionGoals = goals;
+          _goalNutritionGoalsUnavailable = goalsUnavailable;
+          _goalNutritionUnauthenticated = unauthenticated;
+        });
+      },
+      onLoaded: ({
+        required analytics,
+        required goals,
+        required partial,
+        required goalsUnavailable,
+        required error,
+      }) {
+        setState(() {
+          _goalNutritionAnalytics = analytics;
+          _goalNutritionGoals = goals;
+          _goalNutritionPartial = partial;
+          _goalNutritionGoalsUnavailable = goalsUnavailable;
+          _goalNutritionUnauthenticated = false;
+          _goalNutritionLoading = false;
+          _goalNutritionError = error;
+        });
+      },
+    );
+  }
+
+  Future<void> _loadNutritionWindow({
+    required DateTime snapshotNow,
+    required ({DateTime from, DateTime through}) bounds,
+    required bool Function() isStale,
+    required String? currentOwner,
+    required VoidCallback onSignedOut,
+    required VoidCallback onMissingRepository,
+    required void Function(String? owner, bool ownerChanged) onStartLoad,
+    required VoidCallback onOwnerNull,
+    required VoidCallback onOwnerChanged,
+    required void Function({
+      required String error,
+      required NutritionGoals? goals,
+      required bool goalsUnavailable,
+      required bool unauthenticated,
+    }) onFailure,
+    required void Function({
+      required NutritionRangeAnalytics analytics,
+      required NutritionGoals? goals,
+      required bool partial,
+      required bool goalsUnavailable,
+      required String? error,
+    }) onLoaded,
+  }) async {
     if (_isSessionSignedOut) {
-      setState(() {
-        _nutritionAnalytics = null;
-        _nutritionGoals = null;
-        _nutritionLoading = false;
-        _nutritionPartial = false;
-        _nutritionGoalsUnavailable = true;
-        _nutritionUnauthenticated = true;
-        _nutritionOwner = null;
-        _nutritionError = 'Sign in to view nutrition trends.';
-      });
+      onSignedOut();
       return;
     }
     final repository = _mealRepository;
     if (repository == null) {
-      setState(() {
-        _nutritionAnalytics = null;
-        _nutritionGoals = null;
-        _nutritionLoading = false;
-        _nutritionPartial = false;
-        _nutritionGoalsUnavailable = true;
-        _nutritionUnauthenticated = false;
-        _nutritionError = 'Nutrition history is unavailable.';
-      });
+      onMissingRepository();
       return;
     }
     final owner = repository.currentUserId;
-    final bounds = _calendarBoundsFor(snapshotNow);
-    setState(() {
-      if (_nutritionOwner != owner) {
-        _nutritionAnalytics = null;
-        _nutritionGoals = null;
-        _nutritionError = null;
-        _nutritionPartial = false;
-        _nutritionGoalsUnavailable = false;
-      }
-      _nutritionOwner = owner;
-      _nutritionLoading = true;
-      _nutritionUnauthenticated = false;
-      _nutritionError = null;
-    });
+    onStartLoad(owner, currentOwner != owner);
     if (owner == null) {
-      setState(() {
-        _nutritionAnalytics = null;
-        _nutritionGoals = null;
-        _nutritionLoading = false;
-        _nutritionPartial = false;
-        _nutritionGoalsUnavailable = true;
-        _nutritionUnauthenticated = true;
-        _nutritionError = 'Sign in to view nutrition trends.';
-      });
+      onOwnerNull();
       return;
     }
 
@@ -1115,9 +1385,9 @@ class _ProgressPageState extends State<ProgressPage>
         before: cursor,
         limit: pageSize,
       );
-      if (!mounted || request != _nutritionRequest) return;
+      if (isStale()) return;
       if (!_ownerMatches(repository.currentUserId, owner)) {
-        _clearNutritionForOwnerChange();
+        onOwnerChanged();
         return;
       }
       if (result case MealRepositoryFailure<List<MealEntry>>(:final kind)) {
@@ -1127,30 +1397,26 @@ class _ProgressPageState extends State<ProgressPage>
           final isOwnershipFailure =
               kind == MealRepositoryFailureKind.ownershipMismatch;
           if (isAuthFailure || isOwnershipFailure) {
-            setState(() {
-              _nutritionLoading = false;
-              _nutritionError = _mealFailure(kind);
-              _nutritionAnalytics = null;
-              _nutritionGoals = null;
-              _nutritionGoalsUnavailable = true;
-              _nutritionUnauthenticated = isAuthFailure;
-            });
+            onFailure(
+              error: _mealFailure(kind),
+              goals: null,
+              goalsUnavailable: true,
+              unauthenticated: isAuthFailure,
+            );
             return;
           }
           final goalState = await goalsFuture;
-          if (!mounted || request != _nutritionRequest) return;
+          if (isStale()) return;
           if (!_ownerMatches(repository.currentUserId, owner)) {
-            _clearNutritionForOwnerChange();
+            onOwnerChanged();
             return;
           }
-          setState(() {
-            _nutritionLoading = false;
-            _nutritionError = _mealFailure(kind);
-            _nutritionAnalytics = null;
-            _nutritionGoals = goalState.unavailable ? null : goalState.goals;
-            _nutritionGoalsUnavailable = goalState.unavailable;
-            _nutritionUnauthenticated = false;
-          });
+          onFailure(
+            error: _mealFailure(kind),
+            goals: goalState.unavailable ? null : goalState.goals,
+            goalsUnavailable: goalState.unavailable,
+            unauthenticated: false,
+          );
           return;
         }
         partial = true;
@@ -1169,30 +1435,26 @@ class _ProgressPageState extends State<ProgressPage>
             (entry) => !_ownerMatches(entry.ownerUserId, owner),
           );
           if (hasOwnershipMismatch) {
-            setState(() {
-              _nutritionLoading = false;
-              _nutritionError = 'Nutrition history could not be verified.';
-              _nutritionAnalytics = null;
-              _nutritionGoals = null;
-              _nutritionGoalsUnavailable = true;
-              _nutritionUnauthenticated = false;
-            });
+            onFailure(
+              error: 'Nutrition history could not be verified.',
+              goals: null,
+              goalsUnavailable: true,
+              unauthenticated: false,
+            );
             return;
           }
           final goalState = await goalsFuture;
-          if (!mounted || request != _nutritionRequest) return;
+          if (isStale()) return;
           if (!_ownerMatches(repository.currentUserId, owner)) {
-            _clearNutritionForOwnerChange();
+            onOwnerChanged();
             return;
           }
-          setState(() {
-            _nutritionLoading = false;
-            _nutritionError = 'Nutrition history could not be verified.';
-            _nutritionAnalytics = null;
-            _nutritionGoals = goalState.unavailable ? null : goalState.goals;
-            _nutritionGoalsUnavailable = goalState.unavailable;
-            _nutritionUnauthenticated = false;
-          });
+          onFailure(
+            error: 'Nutrition history could not be verified.',
+            goals: goalState.unavailable ? null : goalState.goals,
+            goalsUnavailable: goalState.unavailable,
+            unauthenticated: false,
+          );
           return;
         }
         partial = true;
@@ -1212,19 +1474,17 @@ class _ProgressPageState extends State<ProgressPage>
               _compareMealHistory(cursor, page.first) <= 0)) {
         if (entries.isEmpty) {
           final goalState = await goalsFuture;
-          if (!mounted || request != _nutritionRequest) return;
+          if (isStale()) return;
           if (!_ownerMatches(repository.currentUserId, owner)) {
-            _clearNutritionForOwnerChange();
+            onOwnerChanged();
             return;
           }
-          setState(() {
-            _nutritionLoading = false;
-            _nutritionError = 'Nutrition history could not be verified.';
-            _nutritionAnalytics = null;
-            _nutritionGoals = goalState.unavailable ? null : goalState.goals;
-            _nutritionGoalsUnavailable = goalState.unavailable;
-            _nutritionUnauthenticated = false;
-          });
+          onFailure(
+            error: 'Nutrition history could not be verified.',
+            goals: goalState.unavailable ? null : goalState.goals,
+            goalsUnavailable: goalState.unavailable,
+            unauthenticated: false,
+          );
           return;
         }
         partial = true;
@@ -1246,9 +1506,9 @@ class _ProgressPageState extends State<ProgressPage>
     }
 
     final goalState = await goalsFuture;
-    if (!mounted || request != _nutritionRequest) return;
+    if (isStale()) return;
     if (!_ownerMatches(repository.currentUserId, owner)) {
-      _clearNutritionForOwnerChange();
+      onOwnerChanged();
       return;
     }
     final goals = goalState.unavailable ? null : goalState.goals;
@@ -1260,22 +1520,20 @@ class _ProgressPageState extends State<ProgressPage>
       isPartial: partial,
       now: snapshotNow,
     );
-    if (!mounted || request != _nutritionRequest) return;
+    if (isStale()) return;
     if (!_ownerMatches(repository.currentUserId, owner)) {
-      _clearNutritionForOwnerChange();
+      onOwnerChanged();
       return;
     }
-    setState(() {
-      _nutritionAnalytics = analytics;
-      _nutritionGoals = goals;
-      _nutritionPartial = partial;
-      _nutritionGoalsUnavailable = goalState.unavailable;
-      _nutritionUnauthenticated = false;
-      _nutritionLoading = false;
-      _nutritionError = failed && entries.isEmpty
+    onLoaded(
+      analytics: analytics,
+      goals: goals,
+      partial: partial,
+      goalsUnavailable: goalState.unavailable,
+      error: failed && entries.isEmpty
           ? 'Nutrition history is unavailable.'
-          : null;
-    });
+          : null,
+    );
   }
 
   void _clearNutritionForOwnerChange() {
@@ -1289,6 +1547,21 @@ class _ProgressPageState extends State<ProgressPage>
       _nutritionGoalsUnavailable = true;
       _nutritionUnauthenticated = _isSessionSignedOut;
       _nutritionError = 'Nutrition history changed accounts. Retry to reload.';
+    });
+  }
+
+  void _clearGoalNutritionForOwnerChange() {
+    if (!mounted) return;
+    setState(() {
+      _goalNutritionAnalytics = null;
+      _goalNutritionGoals = null;
+      _goalNutritionOwner = _mealRepository?.currentUserId;
+      _goalNutritionLoading = false;
+      _goalNutritionPartial = false;
+      _goalNutritionGoalsUnavailable = true;
+      _goalNutritionUnauthenticated = _isSessionSignedOut;
+      _goalNutritionError =
+          'Nutrition history changed accounts. Retry to reload.';
     });
   }
 
@@ -1767,6 +2040,9 @@ class _ProgressPageState extends State<ProgressPage>
     if (!mounted) return;
     _invalidateWeeklyAndActivity();
     unawaited(_loadNutrition());
+    if (_goalCompletionNeedsDedicatedWindow) {
+      unawaited(_loadGoalNutrition());
+    }
   }
 
   Future<void> _manageHydrationGoal() async {
@@ -1786,6 +2062,9 @@ class _ProgressPageState extends State<ProgressPage>
     }
     _invalidateWeeklyAndActivity();
     unawaited(_loadHydration());
+    if (_goalCompletionNeedsDedicatedWindow) {
+      unawaited(_loadGoalHydration());
+    }
   }
 
   Future<void> _manageStepsGoal() async {
@@ -1799,6 +2078,9 @@ class _ProgressPageState extends State<ProgressPage>
     if (!mounted) return;
     _invalidateWeeklyAndActivity();
     unawaited(_loadSteps());
+    if (_goalCompletionNeedsDedicatedWindow) {
+      unawaited(_loadGoalSteps());
+    }
   }
 
   Future<void> _loadHydration({DateTime? snapshotNow}) async {
@@ -1821,74 +2103,236 @@ class _ProgressPageState extends State<ProgressPage>
     }
   }
 
+  Future<void> _loadGoalHydration({DateTime? snapshotNow}) async {
+    if (snapshotNow == null && _refreshIfCalendarDateRolledOver()) return;
+    if (!_goalCompletionNeedsDedicatedWindow) return;
+    final effectiveNow = snapshotNow ?? _snapshotNow;
+    final expectedRequest = _goalHydrationRequest + 1;
+    try {
+      await _loadGoalHydrationSafely(snapshotNow: effectiveNow);
+    } on Object {
+      if (!mounted || _goalHydrationRequest != expectedRequest) return;
+      setState(() {
+        _goalHydrationSummary = null;
+        _goalHydrationGoal = null;
+        _goalHydrationGoalUnavailable = true;
+        _goalHydrationPartial = false;
+        _goalHydrationLoading = false;
+        _goalHydrationError =
+            'Hydration progress is temporarily unavailable. Please retry.';
+      });
+    }
+  }
+
   Future<void> _loadHydrationSafely({required DateTime snapshotNow}) async {
     final request = ++_hydrationRequest;
+    await _loadHydrationWindow(
+      bounds: _calendarBoundsFor(snapshotNow),
+      isStale: () => !mounted || request != _hydrationRequest,
+      currentOwner: _hydrationOwner,
+      onSignedOut: () {
+        setState(() {
+          _hydrationSummary = null;
+          _hydrationGoal = null;
+          _hydrationOwner = null;
+          _hydrationGoalUnavailable = true;
+          _hydrationUnauthenticated = true;
+          _hydrationPartial = false;
+          _hydrationLoading = false;
+          _hydrationError = null;
+        });
+      },
+      onMissingRepository: () {
+        setState(() {
+          _hydrationSummary = null;
+          _hydrationGoal = null;
+          _hydrationGoalUnavailable = true;
+          _hydrationUnauthenticated = false;
+          _hydrationPartial = false;
+          _hydrationLoading = false;
+          _hydrationError = 'Hydration progress is unavailable.';
+        });
+      },
+      onStartLoad: (owner, ownerChanged) {
+        setState(() {
+          if (ownerChanged) {
+            _hydrationSummary = null;
+            _hydrationGoal = null;
+            _hydrationGoalUnavailable = false;
+          }
+          _hydrationOwner = owner;
+          _hydrationLoading = true;
+          _hydrationUnauthenticated = false;
+          _hydrationError = null;
+          _hydrationPartial = false;
+        });
+      },
+      onFailure: ({
+        required goal,
+        required goalUnavailable,
+        required unauthenticated,
+        required error,
+      }) {
+        setState(() {
+          _hydrationSummary = null;
+          _hydrationGoal = goal;
+          _hydrationPartial = false;
+          _hydrationLoading = false;
+          _hydrationUnauthenticated = unauthenticated;
+          _hydrationError = error;
+          _hydrationGoalUnavailable = goalUnavailable;
+        });
+      },
+      onLoaded: ({
+        required summary,
+        required goal,
+        required goalUnavailable,
+        required partial,
+      }) {
+        setState(() {
+          _hydrationSummary = summary;
+          _hydrationGoal = goal;
+          _hydrationGoalUnavailable = goalUnavailable;
+          _hydrationUnauthenticated = false;
+          _hydrationPartial = partial;
+          _hydrationLoading = false;
+          _hydrationError = null;
+        });
+      },
+    );
+  }
+
+  Future<void> _loadGoalHydrationSafely({required DateTime snapshotNow}) async {
+    final request = ++_goalHydrationRequest;
+    await _loadHydrationWindow(
+      bounds: _goalCompletionBoundsFor(snapshotNow),
+      isStale: () => !mounted || request != _goalHydrationRequest,
+      currentOwner: _goalHydrationOwner,
+      onSignedOut: () {
+        setState(() {
+          _goalHydrationSummary = null;
+          _goalHydrationGoal = null;
+          _goalHydrationOwner = null;
+          _goalHydrationGoalUnavailable = true;
+          _goalHydrationUnauthenticated = true;
+          _goalHydrationPartial = false;
+          _goalHydrationLoading = false;
+          _goalHydrationError = null;
+        });
+      },
+      onMissingRepository: () {
+        setState(() {
+          _goalHydrationSummary = null;
+          _goalHydrationGoal = null;
+          _goalHydrationGoalUnavailable = true;
+          _goalHydrationUnauthenticated = false;
+          _goalHydrationPartial = false;
+          _goalHydrationLoading = false;
+          _goalHydrationError = 'Hydration progress is unavailable.';
+        });
+      },
+      onStartLoad: (owner, ownerChanged) {
+        setState(() {
+          if (ownerChanged) {
+            _goalHydrationSummary = null;
+            _goalHydrationGoal = null;
+            _goalHydrationGoalUnavailable = false;
+          }
+          _goalHydrationOwner = owner;
+          _goalHydrationLoading = true;
+          _goalHydrationUnauthenticated = false;
+          _goalHydrationError = null;
+          _goalHydrationPartial = false;
+        });
+      },
+      onFailure: ({
+        required goal,
+        required goalUnavailable,
+        required unauthenticated,
+        required error,
+      }) {
+        setState(() {
+          _goalHydrationSummary = null;
+          _goalHydrationGoal = goal;
+          _goalHydrationPartial = false;
+          _goalHydrationLoading = false;
+          _goalHydrationUnauthenticated = unauthenticated;
+          _goalHydrationError = error;
+          _goalHydrationGoalUnavailable = goalUnavailable;
+        });
+      },
+      onLoaded: ({
+        required summary,
+        required goal,
+        required goalUnavailable,
+        required partial,
+      }) {
+        setState(() {
+          _goalHydrationSummary = summary;
+          _goalHydrationGoal = goal;
+          _goalHydrationGoalUnavailable = goalUnavailable;
+          _goalHydrationUnauthenticated = false;
+          _goalHydrationPartial = partial;
+          _goalHydrationLoading = false;
+          _goalHydrationError = null;
+        });
+      },
+    );
+  }
+
+  Future<void> _loadHydrationWindow({
+    required ({DateTime from, DateTime through}) bounds,
+    required bool Function() isStale,
+    required String? currentOwner,
+    required VoidCallback onSignedOut,
+    required VoidCallback onMissingRepository,
+    required void Function(String? owner, bool ownerChanged) onStartLoad,
+    required void Function({
+      required HydrationGoal? goal,
+      required bool goalUnavailable,
+      required bool unauthenticated,
+      required String error,
+    }) onFailure,
+    required void Function({
+      required HydrationPeriodAnalytics summary,
+      required HydrationGoal? goal,
+      required bool goalUnavailable,
+      required bool partial,
+    }) onLoaded,
+  }) async {
     if (_isSessionSignedOut) {
-      setState(() {
-        _hydrationSummary = null;
-        _hydrationGoal = null;
-        _hydrationOwner = null;
-        _hydrationGoalUnavailable = true;
-        _hydrationUnauthenticated = true;
-        _hydrationPartial = false;
-        _hydrationLoading = false;
-        _hydrationError = null;
-      });
+      onSignedOut();
       return;
     }
     final owner = _currentActivityOwner();
     final repo = _hydrationRepository;
     final goalRepository = _hydrationGoalRepository;
     if (repo == null && goalRepository == null) {
-      setState(() {
-        _hydrationSummary = null;
-        _hydrationGoal = null;
-        _hydrationGoalUnavailable = true;
-        _hydrationUnauthenticated = false;
-        _hydrationPartial = false;
-        _hydrationLoading = false;
-        _hydrationError = 'Hydration progress is unavailable.';
-      });
+      onMissingRepository();
       return;
     }
-    setState(() {
-      if (!_ownerMatches(owner, _hydrationOwner)) {
-        _hydrationSummary = null;
-        _hydrationGoal = null;
-        _hydrationGoalUnavailable = false;
-      }
-      _hydrationOwner = owner;
-      _hydrationLoading = true;
-      _hydrationUnauthenticated = false;
-      _hydrationError = null;
-      _hydrationPartial = false;
-    });
+    onStartLoad(owner, !_ownerMatches(owner, currentOwner));
     final goalResult = await _readHydrationGoal(goalRepository);
-    if (!mounted || request != _hydrationRequest) return;
+    if (isStale()) return;
     if (!_ownerMatches(_currentActivityOwner(), owner)) {
-      setState(() {
-        _hydrationSummary = null;
-        _hydrationGoal = null;
-        _hydrationLoading = false;
-        _hydrationError =
-            'Hydration history changed accounts. Retry to reload.';
-        _hydrationGoalUnavailable = false;
-      });
+      onFailure(
+        goal: null,
+        goalUnavailable: false,
+        unauthenticated: false,
+        error: 'Hydration history changed accounts. Retry to reload.',
+      );
       return;
     }
     if (goalResult
         case HydrationFailure<HydrationGoal?>(
           kind: HydrationFailureKind.unauthenticated,
         )) {
-      setState(() {
-        _hydrationSummary = null;
-        _hydrationGoal = null;
-        _hydrationGoalUnavailable = true;
-        _hydrationUnauthenticated = true;
-        _hydrationPartial = false;
-        _hydrationLoading = false;
-        _hydrationError = 'Sign in again to view hydration progress.';
-      });
+      onFailure(
+        goal: null,
+        goalUnavailable: true,
+        unauthenticated: true,
+        error: 'Sign in again to view hydration progress.',
+      );
       return;
     }
     var goal = goalResult is HydrationSuccess<HydrationGoal?>
@@ -1900,18 +2344,14 @@ class _ProgressPageState extends State<ProgressPage>
       goalUnavailable = true;
     }
     if (repo == null) {
-      setState(() {
-        _hydrationSummary = null;
-        _hydrationGoal = goal;
-        _hydrationGoalUnavailable = goalUnavailable;
-        _hydrationUnauthenticated = false;
-        _hydrationPartial = false;
-        _hydrationLoading = false;
-        _hydrationError = 'Hydration progress is unavailable.';
-      });
+      onFailure(
+        goal: goal,
+        goalUnavailable: goalUnavailable,
+        unauthenticated: false,
+        error: 'Hydration progress is unavailable.',
+      );
       return;
     }
-    final bounds = _calendarBoundsFor(snapshotNow);
     final from = bounds.from;
     final today = bounds.through;
     final rows = <HydrationEntry>[];
@@ -1931,16 +2371,14 @@ class _ProgressPageState extends State<ProgressPage>
         beforeId: beforeId,
         limit: pageSize,
       );
-      if (!mounted || request != _hydrationRequest) return;
+      if (isStale()) return;
       if (!_ownerMatches(_currentActivityOwner(), owner)) {
-        setState(() {
-          _hydrationSummary = null;
-          _hydrationGoal = null;
-          _hydrationLoading = false;
-          _hydrationError =
-              'Hydration history changed accounts. Retry to reload.';
-          _hydrationGoalUnavailable = false;
-        });
+        onFailure(
+          goal: null,
+          goalUnavailable: false,
+          unauthenticated: false,
+          error: 'Hydration history changed accounts. Retry to reload.',
+        );
         return;
       }
       if (result case HydrationFailure<List<HydrationEntry>>(:final kind)) {
@@ -1951,32 +2389,28 @@ class _ProgressPageState extends State<ProgressPage>
         final isAuthFailure = kind == HydrationFailureKind.unauthenticated;
         final isOwnershipFailure =
             kind == HydrationFailureKind.ownershipMismatch;
-        setState(() {
-          _hydrationSummary = null;
-          _hydrationGoal = isAuthFailure || isOwnershipFailure ? null : goal;
-          _hydrationPartial = false;
-          _hydrationLoading = false;
-          _hydrationUnauthenticated = isAuthFailure;
-          _hydrationError = isAuthFailure
-              ? 'Sign in again to view hydration progress.'
-              : 'Hydration progress is temporarily unavailable. Please retry.';
-          _hydrationGoalUnavailable = isAuthFailure || isOwnershipFailure
+        onFailure(
+          goal: isAuthFailure || isOwnershipFailure ? null : goal,
+          goalUnavailable: isAuthFailure || isOwnershipFailure
               ? true
-              : goalUnavailable;
-        });
+              : goalUnavailable,
+          unauthenticated: isAuthFailure,
+          error: isAuthFailure
+              ? 'Sign in again to view hydration progress.'
+              : 'Hydration progress is temporarily unavailable. Please retry.',
+        );
         return;
       }
       final page = (result as HydrationSuccess<List<HydrationEntry>>).value;
       if (page.isEmpty) break;
       if (owner != null &&
           page.any((row) => !_ownerMatches(row.userId, owner))) {
-        setState(() {
-          _hydrationSummary = null;
-          _hydrationGoal = null;
-          _hydrationLoading = false;
-          _hydrationError = 'Hydration history could not be verified.';
-          _hydrationGoalUnavailable = true;
-        });
+        onFailure(
+          goal: null,
+          goalUnavailable: true,
+          unauthenticated: false,
+          error: 'Hydration history could not be verified.',
+        );
         return;
       }
       var ordered = true;
@@ -2015,15 +2449,12 @@ class _ProgressPageState extends State<ProgressPage>
       through: today,
       dailyGoalMl: goal?.targetMl,
     );
-    setState(() {
-      _hydrationSummary = summary;
-      _hydrationGoal = goal;
-      _hydrationGoalUnavailable = goalUnavailable;
-      _hydrationUnauthenticated = false;
-      _hydrationPartial = partial;
-      _hydrationLoading = false;
-      _hydrationError = null;
-    });
+    onLoaded(
+      summary: summary,
+      goal: goal,
+      goalUnavailable: goalUnavailable,
+      partial: partial,
+    );
   }
 
   Future<HydrationResult<HydrationGoal?>?> _readHydrationGoal(
@@ -2071,6 +2502,9 @@ class _ProgressPageState extends State<ProgressPage>
     if (!mounted) return;
     _invalidateWeeklyAndActivity();
     unawaited(_loadHydration());
+    if (_goalCompletionNeedsDedicatedWindow) {
+      unawaited(_loadGoalHydration());
+    }
   }
 
   (DateTime, DateTime) _stepBounds([DateTime? now]) {
@@ -2099,71 +2533,233 @@ class _ProgressPageState extends State<ProgressPage>
     }
   }
 
+  Future<void> _loadGoalSteps({DateTime? snapshotNow}) async {
+    if (snapshotNow == null && _refreshIfCalendarDateRolledOver()) return;
+    if (!_goalCompletionNeedsDedicatedWindow) return;
+    final effectiveNow = snapshotNow ?? _snapshotNow;
+    final expectedRequest = _goalStepsRequest + 1;
+    try {
+      await _loadGoalStepsSafely(snapshotNow: effectiveNow);
+    } on Object {
+      if (!mounted || _goalStepsRequest != expectedRequest) return;
+      setState(() {
+        _goalStepsRecords = const [];
+        _goalStepsGoal = null;
+        _goalStepsGoalUnavailable = true;
+        _goalStepsPartial = false;
+        _goalStepsLoading = false;
+        _goalStepsError =
+            'Daily step progress is temporarily unavailable. Please retry.';
+      });
+    }
+  }
+
   Future<void> _loadStepsSafely({required DateTime snapshotNow}) async {
     final request = ++_stepsRequest;
+    final (from, through) = _stepBounds(snapshotNow);
+    await _loadStepsWindow(
+      from: from,
+      through: through,
+      isStale: () => !mounted || request != _stepsRequest,
+      onSignedOut: () {
+        setState(() {
+          _stepsSummary = null;
+          _stepsRecords = const [];
+          _stepsGoal = null;
+          _stepsGoalUnavailable = true;
+          _stepsUnauthenticated = true;
+          _stepsPartial = false;
+          _stepsLoading = false;
+          _stepsError = null;
+        });
+      },
+      onMissingRepository: () {
+        setState(() {
+          _stepsLoading = false;
+          _stepsError = 'Daily step progress is unavailable for this session.';
+          _stepsSummary = null;
+          _stepsRecords = const [];
+          _stepsGoal = null;
+          _stepsGoalUnavailable = true;
+          _stepsUnauthenticated = false;
+        });
+      },
+      onStartLoad: () {
+        setState(() {
+          _stepsLoading = true;
+          _stepsError = null;
+          _stepsGoalUnavailable = false;
+          _stepsUnauthenticated = false;
+          _stepsPartial = false;
+          _stepsRecords = const [];
+        });
+      },
+      onFailure: ({
+        required goal,
+        required goalUnavailable,
+        required unauthenticated,
+        required error,
+      }) {
+        setState(() {
+          _stepsSummary = null;
+          _stepsRecords = const [];
+          _stepsPartial = false;
+          _stepsLoading = false;
+          _stepsUnauthenticated = unauthenticated;
+          _stepsError = error;
+          _stepsGoal = goal;
+          _stepsGoalUnavailable = goalUnavailable;
+        });
+      },
+      onLoaded: ({
+        required summary,
+        required records,
+        required goal,
+        required goalUnavailable,
+        required partial,
+      }) {
+        setState(() {
+          _stepsSummary = summary;
+          _stepsRecords = records;
+          _stepsGoal = goal;
+          _stepsGoalUnavailable = goalUnavailable;
+          _stepsUnauthenticated = false;
+          _stepsPartial = partial;
+          _stepsLoading = false;
+          _stepsError = null;
+        });
+      },
+    );
+  }
+
+  Future<void> _loadGoalStepsSafely({required DateTime snapshotNow}) async {
+    final request = ++_goalStepsRequest;
+    final bounds = _goalCompletionBoundsFor(snapshotNow);
+    await _loadStepsWindow(
+      from: bounds.from,
+      through: bounds.through,
+      isStale: () => !mounted || request != _goalStepsRequest,
+      onSignedOut: () {
+        setState(() {
+          _goalStepsRecords = const [];
+          _goalStepsGoal = null;
+          _goalStepsGoalUnavailable = true;
+          _goalStepsUnauthenticated = true;
+          _goalStepsPartial = false;
+          _goalStepsLoading = false;
+          _goalStepsError = null;
+        });
+      },
+      onMissingRepository: () {
+        setState(() {
+          _goalStepsLoading = false;
+          _goalStepsError =
+              'Daily step progress is unavailable for this session.';
+          _goalStepsRecords = const [];
+          _goalStepsGoal = null;
+          _goalStepsGoalUnavailable = true;
+          _goalStepsUnauthenticated = false;
+        });
+      },
+      onStartLoad: () {
+        setState(() {
+          _goalStepsLoading = true;
+          _goalStepsError = null;
+          _goalStepsGoalUnavailable = false;
+          _goalStepsUnauthenticated = false;
+          _goalStepsPartial = false;
+          _goalStepsRecords = const [];
+        });
+      },
+      onFailure: ({
+        required goal,
+        required goalUnavailable,
+        required unauthenticated,
+        required error,
+      }) {
+        setState(() {
+          _goalStepsRecords = const [];
+          _goalStepsPartial = false;
+          _goalStepsLoading = false;
+          _goalStepsUnauthenticated = unauthenticated;
+          _goalStepsError = error;
+          _goalStepsGoal = goal;
+          _goalStepsGoalUnavailable = goalUnavailable;
+        });
+      },
+      onLoaded: ({
+        required summary,
+        required records,
+        required goal,
+        required goalUnavailable,
+        required partial,
+      }) {
+        setState(() {
+          _goalStepsRecords = records;
+          _goalStepsGoal = goal;
+          _goalStepsGoalUnavailable = goalUnavailable;
+          _goalStepsUnauthenticated = false;
+          _goalStepsPartial = partial;
+          _goalStepsLoading = false;
+          _goalStepsError = null;
+        });
+      },
+    );
+  }
+
+  Future<void> _loadStepsWindow({
+    required DateTime from,
+    required DateTime through,
+    required bool Function() isStale,
+    required VoidCallback onSignedOut,
+    required VoidCallback onMissingRepository,
+    required VoidCallback onStartLoad,
+    required void Function({
+      required StepGoal? goal,
+      required bool goalUnavailable,
+      required bool unauthenticated,
+      required String error,
+    }) onFailure,
+    required void Function({
+      required DailyStepsAnalytics summary,
+      required List<DailyStepRecord> records,
+      required StepGoal? goal,
+      required bool goalUnavailable,
+      required bool partial,
+    }) onLoaded,
+  }) async {
     if (_isSessionSignedOut) {
-      setState(() {
-        _stepsSummary = null;
-        _stepsRecords = const [];
-        _stepsGoal = null;
-        _stepsGoalUnavailable = true;
-        _stepsUnauthenticated = true;
-        _stepsPartial = false;
-        _stepsLoading = false;
-        _stepsError = null;
-      });
+      onSignedOut();
       return;
     }
     final owner = _currentActivityOwner();
     final repository = _stepsRepository;
     if (repository == null) {
-      setState(() {
-        _stepsLoading = false;
-        _stepsError = 'Daily step progress is unavailable for this session.';
-        _stepsSummary = null;
-        _stepsRecords = const [];
-        _stepsGoal = null;
-        _stepsGoalUnavailable = true;
-        _stepsUnauthenticated = false;
-      });
+      onMissingRepository();
       return;
     }
-    final (from, through) = _stepBounds(snapshotNow);
-    setState(() {
-      _stepsLoading = true;
-      _stepsError = null;
-      _stepsGoalUnavailable = false;
-      _stepsUnauthenticated = false;
-      _stepsPartial = false;
-      _stepsRecords = const [];
-    });
+    onStartLoad();
     final goalResult = await _readStepGoal(repository);
-    if (!mounted || request != _stepsRequest) return;
+    if (isStale()) return;
     if (!_ownerMatches(_currentActivityOwner(), owner)) {
-      setState(() {
-        _stepsSummary = null;
-        _stepsRecords = const [];
-        _stepsGoal = null;
-        _stepsLoading = false;
-        _stepsError = 'Step history changed accounts. Retry to reload.';
-        _stepsGoalUnavailable = false;
-      });
+      onFailure(
+        goal: null,
+        goalUnavailable: false,
+        unauthenticated: false,
+        error: 'Step history changed accounts. Retry to reload.',
+      );
       return;
     }
     if (goalResult
         case DailyStepsFailure<StepGoal?>(
           kind: DailyStepsFailureKind.unauthenticated,
         )) {
-      setState(() {
-        _stepsSummary = null;
-        _stepsRecords = const [];
-        _stepsGoal = null;
-        _stepsGoalUnavailable = true;
-        _stepsUnauthenticated = true;
-        _stepsPartial = false;
-        _stepsLoading = false;
-        _stepsError = _stepsFailure(DailyStepsFailureKind.unauthenticated);
-      });
+      onFailure(
+        goal: null,
+        goalUnavailable: true,
+        unauthenticated: true,
+        error: _stepsFailure(DailyStepsFailureKind.unauthenticated),
+      );
       return;
     }
     var goal = switch (goalResult) {
@@ -2197,16 +2793,14 @@ class _ProgressPageState extends State<ProgressPage>
         beforeDate: cursor,
         limit: pageSize,
       );
-      if (!mounted || request != _stepsRequest) return;
+      if (isStale()) return;
       if (!_ownerMatches(_currentActivityOwner(), owner)) {
-        setState(() {
-          _stepsSummary = null;
-          _stepsRecords = const [];
-          _stepsGoal = null;
-          _stepsLoading = false;
-          _stepsError = 'Step history changed accounts. Retry to reload.';
-          _stepsGoalUnavailable = false;
-        });
+        onFailure(
+          goal: null,
+          goalUnavailable: false,
+          unauthenticated: false,
+          error: 'Step history changed accounts. Retry to reload.',
+        );
         return;
       }
       if (result case DailyStepsFailure<List<DailyStepRecord>>(:final kind)) {
@@ -2217,32 +2811,26 @@ class _ProgressPageState extends State<ProgressPage>
         final isAuthFailure = kind == DailyStepsFailureKind.unauthenticated;
         final isOwnershipFailure =
             kind == DailyStepsFailureKind.ownershipMismatch;
-        setState(() {
-          _stepsSummary = null;
-          _stepsRecords = const [];
-          _stepsPartial = false;
-          _stepsLoading = false;
-          _stepsUnauthenticated = isAuthFailure;
-          _stepsError = _stepsFailure(kind);
-          _stepsGoal = isAuthFailure || isOwnershipFailure ? null : goal;
-          _stepsGoalUnavailable = isAuthFailure || isOwnershipFailure
+        onFailure(
+          goal: isAuthFailure || isOwnershipFailure ? null : goal,
+          goalUnavailable: isAuthFailure || isOwnershipFailure
               ? true
-              : goalUnavailable;
-        });
+              : goalUnavailable,
+          unauthenticated: isAuthFailure,
+          error: _stepsFailure(kind),
+        );
         return;
       }
       final page = (result as DailyStepsSuccess<List<DailyStepRecord>>).value;
       if (page.isEmpty) break;
       if (owner != null &&
           page.any((row) => !_ownerMatches(row.ownerUserId, owner))) {
-        setState(() {
-          _stepsSummary = null;
-          _stepsRecords = const [];
-          _stepsGoal = null;
-          _stepsLoading = false;
-          _stepsError = 'Step history could not be verified.';
-          _stepsGoalUnavailable = true;
-        });
+        onFailure(
+          goal: null,
+          goalUnavailable: true,
+          unauthenticated: false,
+          error: 'Step history could not be verified.',
+        );
         return;
       }
       var ordered = true;
@@ -2282,17 +2870,14 @@ class _ProgressPageState extends State<ProgressPage>
         break;
       }
     }
-    if (!mounted || request != _stepsRequest) return;
-    setState(() {
-      _stepsSummary = summary;
-      _stepsRecords = List.unmodifiable(allRecords);
-      _stepsGoal = goal;
-      _stepsGoalUnavailable = goalUnavailable;
-      _stepsUnauthenticated = false;
-      _stepsPartial = partial;
-      _stepsLoading = false;
-      _stepsError = null;
-    });
+    if (isStale()) return;
+    onLoaded(
+      summary: summary,
+      records: List.unmodifiable(allRecords),
+      goal: goal,
+      goalUnavailable: goalUnavailable,
+      partial: partial,
+    );
   }
 
   Future<DailyStepsResult<StepGoal?>> _readStepGoal(
@@ -2349,6 +2934,9 @@ class _ProgressPageState extends State<ProgressPage>
     if (!mounted) return;
     _invalidateWeeklyAndActivity();
     unawaited(_loadSteps());
+    if (_goalCompletionNeedsDedicatedWindow) {
+      unawaited(_loadGoalSteps());
+    }
   }
 
   String _cardioFailure(CardioFailureKind kind) => switch (kind) {
@@ -2448,10 +3036,19 @@ class _ProgressPageState extends State<ProgressPage>
         unawaited(_loadWeight());
       case ProgressActivityCategory.hydration:
         unawaited(_loadHydration());
+        if (_goalCompletionNeedsDedicatedWindow) {
+          unawaited(_loadGoalHydration());
+        }
       case ProgressActivityCategory.steps:
         unawaited(_loadSteps());
+        if (_goalCompletionNeedsDedicatedWindow) {
+          unawaited(_loadGoalSteps());
+        }
       case ProgressActivityCategory.nutrition:
         unawaited(_loadNutrition());
+        if (_goalCompletionNeedsDedicatedWindow) {
+          unawaited(_loadGoalNutrition());
+        }
       case ProgressActivityCategory.all || ProgressActivityCategory.photos:
         break;
     }
@@ -2801,14 +3398,56 @@ class _ProgressPageState extends State<ProgressPage>
   void _selectRange(ProgressAnalyticsRange range) {
     if (_range == range) return;
     final snapshotNow = _resolveSnapshotNowForCycle(captureFresh: true);
-    setState(() => _range = range);
+    final shouldClearDedicatedGoalWindow =
+        !(range == ProgressAnalyticsRange.sevenDays &&
+            _goalCompletionRange == GoalCompletionRange.thirtyDays);
+    if (shouldClearDedicatedGoalWindow) {
+      _goalNutritionRequest++;
+      _goalHydrationRequest++;
+      _goalStepsRequest++;
+    }
+    setState(() {
+      _range = range;
+      if (shouldClearDedicatedGoalWindow) {
+        _resetDedicatedGoalCompletionFields(
+          unavailableAfterReset: false,
+          signedOut: _isSessionSignedOut,
+        );
+      }
+    });
     _load(snapshotNow: snapshotNow);
     _loadCardio(snapshotNow: snapshotNow);
     _loadSteps(snapshotNow: snapshotNow);
     _loadHydration(snapshotNow: snapshotNow);
     _loadWeight(snapshotNow: snapshotNow);
     _loadNutrition(snapshotNow: snapshotNow);
+    if (_goalCompletionNeedsDedicatedWindow) {
+      unawaited(_loadGoalCompletionSources(snapshotNow: snapshotNow));
+    }
     _scheduleActiveSectionUpdate();
+  }
+
+  void _selectGoalCompletionRange(GoalCompletionRange range) {
+    if (_goalCompletionRange == range) return;
+    if (_range == ProgressAnalyticsRange.sevenDays &&
+        range == GoalCompletionRange.thirtyDays) {
+      final snapshotNow = _snapshotNow;
+      setState(() => _goalCompletionRange = range);
+      if (_refreshIfCalendarDateRolledOver()) return;
+      unawaited(_loadGoalCompletionSources(snapshotNow: snapshotNow));
+      return;
+    }
+    _goalNutritionRequest++;
+    _goalHydrationRequest++;
+    _goalStepsRequest++;
+    setState(() {
+      _goalCompletionRange = range;
+      _resetDedicatedGoalCompletionFields(
+        unavailableAfterReset: false,
+        signedOut: _isSessionSignedOut,
+      );
+    });
+    _refreshIfCalendarDateRolledOver();
   }
 
   @override
@@ -2827,32 +3466,92 @@ class _ProgressPageState extends State<ProgressPage>
       todayStart.day - (todayStart.weekday - 1),
     );
     final signedOut = _isSessionSignedOut;
-    final nutritionUnauthenticated = signedOut || _nutritionUnauthenticated;
-    final hydrationUnauthenticated = signedOut || _hydrationUnauthenticated;
-    final stepsUnauthenticated = signedOut || _stepsUnauthenticated;
+    final useGoalSources = _goalCompletionNeedsDedicatedWindow;
+    final goalNutritionLoading = useGoalSources
+        ? _goalNutritionLoading
+        : _nutritionLoading;
+    final goalNutritionError = useGoalSources
+        ? _goalNutritionError
+        : _nutritionError;
+    final goalNutritionAnalytics = useGoalSources
+        ? _goalNutritionAnalytics
+        : _nutritionAnalytics;
+    final goalNutritionGoals = useGoalSources
+        ? _goalNutritionGoals
+        : _nutritionGoals;
+    final goalNutritionPartial = useGoalSources
+        ? _goalNutritionPartial
+        : _nutritionPartial;
+    final goalNutritionGoalsUnavailable = useGoalSources
+        ? _goalNutritionGoalsUnavailable
+        : _nutritionGoalsUnavailable;
+    final goalNutritionUnauthenticated =
+        signedOut ||
+        (useGoalSources
+            ? _goalNutritionUnauthenticated
+            : _nutritionUnauthenticated);
+
+    final goalHydrationLoading = useGoalSources
+        ? _goalHydrationLoading
+        : _hydrationLoading;
+    final goalHydrationError = useGoalSources
+        ? _goalHydrationError
+        : _hydrationError;
+    final goalHydrationSummary = useGoalSources
+        ? _goalHydrationSummary
+        : _hydrationSummary;
+    final goalHydrationGoal = useGoalSources
+        ? _goalHydrationGoal
+        : _hydrationGoal;
+    final goalHydrationPartial = useGoalSources
+        ? _goalHydrationPartial
+        : _hydrationPartial;
+    final goalHydrationGoalUnavailable = useGoalSources
+        ? _goalHydrationGoalUnavailable
+        : _hydrationGoalUnavailable;
+    final goalHydrationUnauthenticated =
+        signedOut ||
+        (useGoalSources
+            ? _goalHydrationUnauthenticated
+            : _hydrationUnauthenticated);
+
+    final goalStepsLoading = useGoalSources ? _goalStepsLoading : _stepsLoading;
+    final goalStepsError = useGoalSources ? _goalStepsError : _stepsError;
+    final goalStepsRecords = useGoalSources
+        ? _goalStepsRecords
+        : _stepsRecords;
+    final goalStepsGoal = useGoalSources ? _goalStepsGoal : _stepsGoal;
+    final goalStepsPartial = useGoalSources ? _goalStepsPartial : _stepsPartial;
+    final goalStepsGoalUnavailable = useGoalSources
+        ? _goalStepsGoalUnavailable
+        : _stepsGoalUnavailable;
+    final goalStepsUnauthenticated =
+        signedOut ||
+        (useGoalSources ? _goalStepsUnauthenticated : _stepsUnauthenticated);
+
     final goalCompletion = ProgressGoalCompletionSection(
       key: const Key('progress_goal_completion_section'),
-      range: _range,
+      range: _goalCompletionRange,
+      onRangeChanged: _selectGoalCompletionRange,
       visible: widget.visible,
       now: _snapshotNow,
-      dateRange: _range == ProgressAnalyticsRange.allHistory
-          ? null
-          : _calendarBoundsFor(_snapshotNow),
+      dateRange: _goalCompletionBoundsFor(_snapshotNow),
       nutrition: DailyGoalSourceSnapshot(
         title: 'Nutrition goals',
         manageLabel: 'Manage nutrition goals',
-        loading: _nutritionLoading,
-        unauthenticated: nutritionUnauthenticated,
-        unavailable: _mealRepository == null || _nutritionError != null,
+        loading: goalNutritionLoading,
+        unauthenticated: goalNutritionUnauthenticated,
+        unavailable: _mealRepository == null || goalNutritionError != null,
         targetUnavailable:
-            _nutritionGoalsUnavailable || _nutritionGoalsRepository == null,
-        partial: _nutritionPartial,
+            goalNutritionGoalsUnavailable || _nutritionGoalsRepository == null,
+        partial: goalNutritionPartial,
         targets: {
-          DailyProgressGoalMetric.calories: _nutritionGoals?.dailyCaloriesKcal,
-          DailyProgressGoalMetric.protein: _nutritionGoals?.dailyProteinG,
+          DailyProgressGoalMetric.calories:
+              goalNutritionGoals?.dailyCaloriesKcal,
+          DailyProgressGoalMetric.protein: goalNutritionGoals?.dailyProteinG,
           DailyProgressGoalMetric.carbohydrates:
-              _nutritionGoals?.dailyCarbohydratesG,
-          DailyProgressGoalMetric.fat: _nutritionGoals?.dailyFatG,
+              goalNutritionGoals?.dailyCarbohydratesG,
+          DailyProgressGoalMetric.fat: goalNutritionGoals?.dailyFatG,
         },
         days: {
           for (final metric in [
@@ -2862,7 +3561,7 @@ class _ProgressPageState extends State<ProgressPage>
             DailyProgressGoalMetric.fat,
           ])
             metric: [
-              for (final day in _nutritionAnalytics?.days ?? const [])
+              for (final day in goalNutritionAnalytics?.days ?? const [])
                 DailyGoalObservation(
                   date: day.date,
                   actual: switch (metric) {
@@ -2875,66 +3574,69 @@ class _ProgressPageState extends State<ProgressPage>
                 ),
             ],
         },
-        onRetry: nutritionUnauthenticated || _mealRepository == null
+        onRetry: goalNutritionUnauthenticated || _mealRepository == null
             ? null
-            : _loadNutrition,
-        onManage: nutritionUnauthenticated || _nutritionGoalsRepository == null
+            : (useGoalSources ? _loadGoalNutrition : _loadNutrition),
+        onManage:
+            goalNutritionUnauthenticated || _nutritionGoalsRepository == null
             ? null
             : _manageNutritionGoals,
       ),
       hydration: DailyGoalSourceSnapshot(
         title: 'Hydration goal',
         manageLabel: 'Manage hydration goal',
-        loading: _hydrationLoading,
-        unauthenticated: hydrationUnauthenticated,
-        unavailable: _hydrationRepository == null || _hydrationError != null,
+        loading: goalHydrationLoading,
+        unauthenticated: goalHydrationUnauthenticated,
+        unavailable:
+            _hydrationRepository == null || goalHydrationError != null,
         targetUnavailable:
-            _hydrationGoalUnavailable || _hydrationGoalRepository == null,
-        partial: _hydrationPartial,
+            goalHydrationGoalUnavailable || _hydrationGoalRepository == null,
+        partial: goalHydrationPartial,
         targets: {
-          DailyProgressGoalMetric.hydration: _hydrationGoal?.targetMl
+          DailyProgressGoalMetric.hydration: goalHydrationGoal?.targetMl
               .toDouble(),
         },
         days: {
           DailyProgressGoalMetric.hydration: [
-            for (final day in _hydrationSummary?.days ?? const [])
+            for (final day in goalHydrationSummary?.days ?? const [])
               DailyGoalObservation(
                 date: day.date,
                 actual: day.totalMl.toDouble(),
               ),
           ],
         },
-        onRetry: hydrationUnauthenticated || _hydrationRepository == null
+        onRetry: goalHydrationUnauthenticated || _hydrationRepository == null
             ? null
-            : _loadHydration,
-        onManage: hydrationUnauthenticated || _hydrationGoalRepository == null
+            : (useGoalSources ? _loadGoalHydration : _loadHydration),
+        onManage:
+            goalHydrationUnauthenticated || _hydrationGoalRepository == null
             ? null
             : _manageHydrationGoal,
       ),
       steps: DailyGoalSourceSnapshot(
         title: 'Daily steps goal',
         manageLabel: 'Manage step goal',
-        loading: _stepsLoading,
-        unauthenticated: stepsUnauthenticated,
-        unavailable: _stepsRepository == null || _stepsError != null,
-        targetUnavailable: _stepsGoalUnavailable || _stepsRepository == null,
-        partial: _stepsPartial,
+        loading: goalStepsLoading,
+        unauthenticated: goalStepsUnauthenticated,
+        unavailable: _stepsRepository == null || goalStepsError != null,
+        targetUnavailable: goalStepsGoalUnavailable || _stepsRepository == null,
+        partial: goalStepsPartial,
         targets: {
-          DailyProgressGoalMetric.steps: _stepsGoal?.dailyTarget.toDouble(),
+          DailyProgressGoalMetric.steps: goalStepsGoal?.dailyTarget.toDouble(),
         },
         days: {
           DailyProgressGoalMetric.steps: [
-            for (final record in _stepsRecords)
+            for (final record in goalStepsRecords)
               DailyGoalObservation(
                 date: record.calendarDate,
                 actual: record.stepCount.toDouble(),
               ),
           ],
         },
-        onRetry: stepsUnauthenticated || _stepsRepository == null
+        onRetry: goalStepsUnauthenticated || _stepsRepository == null
             ? null
-            : _loadSteps,
-        onManage: stepsUnauthenticated || _stepsRepository == null
+            : (useGoalSources ? _loadGoalSteps : _loadSteps),
+        onManage: goalStepsUnauthenticated || _stepsRepository == null
             ? null
             : _manageStepsGoal,
       ),

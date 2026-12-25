@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/core/motion/ambient_ticker_controller.dart';
 import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
-import 'package:fittrack/features/progress/domain/progress_analytics_range.dart';
+import 'package:fittrack/features/progress/domain/goal_completion_analytics.dart';
 import 'package:fittrack/features/progress/presentation/progress_goal_completion_section.dart';
 import 'package:fittrack/features/progress_photos/domain/progress_photo.dart';
 import 'package:fittrack/features/progress_photos/domain/progress_photo_repository.dart';
@@ -331,7 +331,7 @@ void main() {
         Scaffold(
           body: SingleChildScrollView(
             child: ProgressGoalCompletionSection(
-              range: ProgressAnalyticsRange.thirtyDays,
+              range: GoalCompletionRange.thirtyDays,
               nutrition: _emptyGoal('Nutrition goals'),
               hydration: _emptyGoal('Hydration goal'),
               steps: _emptyGoal('Daily steps goal'),

@@ -363,7 +363,7 @@ void main() {
               home: Scaffold(
                 body: SingleChildScrollView(
                   child: ProgressGoalCompletionSection(
-                    range: ProgressAnalyticsRange.thirtyDays,
+                    range: GoalCompletionRange.thirtyDays,
                     nutrition: DailyGoalSourceSnapshot(
                       title: 'Nutrition goals',
                       manageLabel: 'Manage nutrition goals',

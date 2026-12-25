@@ -2,7 +2,6 @@ import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/progress/domain/goal_completion_analytics.dart';
-import 'package:fittrack/features/progress/domain/progress_analytics_range.dart';
 import 'package:fittrack/features/progress/presentation/progress_goal_completion_section.dart';
 import 'package:fittrack/shared/widgets/app_card.dart';
 import 'package:fittrack/shared/widgets/section_header.dart';
@@ -21,7 +20,7 @@ void main() {
           await tester.binding.setSurfaceSize(const Size(360, 900));
           await tester.pumpWidget(
             _app(
-              range: ProgressAnalyticsRange.sevenDays,
+              range: GoalCompletionRange.sevenDays,
               now: today,
               dark: dark,
               nutrition: _nutrition(
@@ -211,7 +210,7 @@ void main() {
       try {
         await tester.pumpWidget(
           _app(
-            range: ProgressAnalyticsRange.sevenDays,
+            range: GoalCompletionRange.sevenDays,
             now: today,
             nutrition: _nutrition(
               targets: const {
@@ -291,7 +290,7 @@ void main() {
       try {
         await tester.pumpWidget(
           _app(
-            range: ProgressAnalyticsRange.sevenDays,
+            range: GoalCompletionRange.sevenDays,
             now: today,
             nutrition: _nutrition(
               targets: const {
@@ -455,7 +454,7 @@ void main() {
       final today = DateTime.utc(2026, 12, 10);
       await tester.pumpWidget(
         _app(
-          range: ProgressAnalyticsRange.sevenDays,
+          range: GoalCompletionRange.sevenDays,
           now: today,
           hydration: _source(
             title: 'Hydration goal',
@@ -544,7 +543,7 @@ void main() {
   );
 
   testWidgets(
-    '30-day and 90-day layouts use compact segmented window bars with accessible labels',
+    '30-day layout uses compact segmented window bar with accessible labels',
     (tester) async {
       final today = DateTime.utc(2026, 12, 10);
       final semanticsHandle = tester.ensureSemantics();
@@ -558,7 +557,7 @@ void main() {
         ];
         await tester.pumpWidget(
           _app(
-            range: ProgressAnalyticsRange.thirtyDays,
+            range: GoalCompletionRange.thirtyDays,
             now: today,
             nutrition: _nutrition(
               targets: const {
@@ -595,119 +594,7 @@ void main() {
           ),
           findsOneWidget,
         );
-
-        // 90-day layout with 1 recorded day stays compact and never implies full completion.
-        await tester.pumpWidget(
-          _app(
-            range: ProgressAnalyticsRange.ninetyDays,
-            now: today,
-            steps: _source(
-              title: 'Daily steps goal',
-              targets: const {DailyProgressGoalMetric.steps: 8000},
-              days: {
-                DailyProgressGoalMetric.steps: [
-                  DailyGoalObservation(date: today, actual: 9500),
-                ],
-              },
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.text('90 days vs current targets'), findsOneWidget);
-        expect(
-          find.byKey(const Key('goal_completion_steps_window_bar')),
-          findsOneWidget,
-        );
-        expect(
-          find.text('1 met · 0 not met · 89 unrecorded (1% of 90 days)'),
-          findsOneWidget,
-        );
-        expect(
-          find.bySemanticsLabel(
-            'Steps, 90-day window: 1 met, 0 not met, 89 unrecorded.',
-          ),
-          findsOneWidget,
-        );
         expect(tester.takeException(), isNull);
-      } finally {
-        semanticsHandle.dispose();
-      }
-    },
-  );
-
-  testWidgets(
-    '90-day segmented bar keeps 1 met, 1 missed, and 88 unrecorded days strictly proportional without minimum-width inflation',
-    (tester) async {
-      final today = DateTime.utc(2026, 12, 10);
-      final semanticsHandle = tester.ensureSemantics();
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      try {
-        for (final dark in [false, true]) {
-          await tester.binding.setSurfaceSize(const Size(320, 900));
-          await tester.pumpWidget(
-            _app(
-              range: ProgressAnalyticsRange.ninetyDays,
-              now: today,
-              dark: dark,
-              steps: _source(
-                title: 'Daily steps goal',
-                targets: const {DailyProgressGoalMetric.steps: 8000},
-                days: {
-                  DailyProgressGoalMetric.steps: [
-                    DailyGoalObservation(date: today, actual: 10000),
-                    DailyGoalObservation(
-                      date: today.subtract(const Duration(days: 1)),
-                      actual: 4000,
-                    ),
-                  ],
-                },
-              ),
-            ),
-          );
-          await tester.pumpAndSettle();
-
-          final trackWidth = tester
-              .getSize(
-                find.byKey(const Key('goal_completion_steps_window_track')),
-              )
-              .width;
-          final metWidth = tester
-              .getSize(
-                find.byKey(const Key('goal_completion_steps_window_met')),
-              )
-              .width;
-          final notMetWidth = tester
-              .getSize(
-                find.byKey(const Key('goal_completion_steps_window_not_met')),
-              )
-              .width;
-          final unrecordedWidth = tester
-              .getSize(
-                find.byKey(
-                  const Key('goal_completion_steps_window_unrecorded'),
-                ),
-              )
-              .width;
-
-          expect(metWidth, closeTo(trackWidth * (1 / 90), 0.05));
-          expect(notMetWidth, closeTo(trackWidth * (1 / 90), 0.05));
-          expect(unrecordedWidth, closeTo(trackWidth * (88 / 90), 0.05));
-          expect(metWidth, lessThan(4.0));
-          expect(notMetWidth, lessThan(4.0));
-          expect(metWidth, closeTo(notMetWidth, 0.05));
-          expect(
-            metWidth + notMetWidth + unrecordedWidth,
-            closeTo(trackWidth, 0.05),
-          );
-          expect(
-            find.bySemanticsLabel(
-              'Steps, 90-day window: 1 met, 1 not met, 88 unrecorded.',
-            ),
-            findsOneWidget,
-          );
-          expect(tester.takeException(), isNull, reason: 'dark=$dark');
-        }
       } finally {
         semanticsHandle.dispose();
       }
@@ -725,7 +612,7 @@ void main() {
           await tester.binding.setSurfaceSize(const Size(320, 900));
           await tester.pumpWidget(
             _app(
-              range: ProgressAnalyticsRange.thirtyDays,
+              range: GoalCompletionRange.thirtyDays,
               now: today,
               dark: dark,
               hydration: _source(
@@ -802,7 +689,7 @@ void main() {
         await tester.binding.setSurfaceSize(const Size(360, 900));
         await tester.pumpWidget(
           _app(
-            range: ProgressAnalyticsRange.ninetyDays,
+            range: GoalCompletionRange.thirtyDays,
             now: today,
             nutrition: _nutrition(
               targets: const {
@@ -827,7 +714,7 @@ void main() {
               targets: const {DailyProgressGoalMetric.steps: 8000},
               days: {
                 DailyProgressGoalMetric.steps: [
-                  for (var offset = 0; offset < 90; offset++)
+                  for (var offset = 0; offset < 30; offset++)
                     DailyGoalObservation(
                       date: today.subtract(Duration(days: offset)),
                       actual: 9000,
@@ -839,7 +726,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // 0 met, 1 exceeded, 89 unrecorded: met, within_limit, and not_met segments omitted.
+        // 0 met, 1 exceeded, 29 unrecorded: met, within_limit, and not_met segments omitted.
         final caloriesTrack = tester
             .getSize(
               find.byKey(const Key('goal_completion_calories_window_track')),
@@ -865,7 +752,7 @@ void main() {
                 ),
               )
               .width,
-          closeTo(caloriesTrack * (1 / 90), 0.05),
+          closeTo(caloriesTrack * (1 / 30), 0.05),
         );
         expect(
           tester
@@ -875,16 +762,16 @@ void main() {
                 ),
               )
               .width,
-          closeTo(caloriesTrack * (89 / 90), 0.05),
+          closeTo(caloriesTrack * (29 / 30), 0.05),
         );
         expect(
           find.bySemanticsLabel(
-            'Calories, 90-day window: 0 met, 1 exceeded, 89 unrecorded.',
+            'Calories, 30-day window: 0 met, 1 exceeded, 29 unrecorded.',
           ),
           findsOneWidget,
         );
 
-        // 0 met, 0 not met, 90 unrecorded: met and not_met segments omitted.
+        // 0 met, 0 not met, 30 unrecorded: met and not_met segments omitted.
         final hydrationTrack = tester
             .getSize(
               find.byKey(const Key('goal_completion_hydration_window_track')),
@@ -910,12 +797,12 @@ void main() {
         );
         expect(
           find.bySemanticsLabel(
-            'Hydration, 90-day window: 0 met, 0 not met, 90 unrecorded.',
+            'Hydration, 30-day window: 0 met, 0 not met, 30 unrecorded.',
           ),
           findsOneWidget,
         );
 
-        // 90 met, 0 not met, 0 unrecorded: not_met and unrecorded segments omitted.
+        // 30 met, 0 not met, 0 unrecorded: not_met and unrecorded segments omitted.
         final stepsTrack = tester
             .getSize(
               find.byKey(const Key('goal_completion_steps_window_track')),
@@ -939,7 +826,7 @@ void main() {
         );
         expect(
           find.bySemanticsLabel(
-            'Steps, 90-day window: 90 met, 0 not met, 0 unrecorded.',
+            'Steps, 30-day window: 30 met, 0 not met, 0 unrecorded.',
           ),
           findsOneWidget,
         );
@@ -951,24 +838,24 @@ void main() {
   );
 
   testWidgets(
-    '90-day segmented bar renders balanced distribution equally across met, missed, and unrecorded in light and dark themes',
+    '30-day segmented bar renders balanced distribution equally across met, missed, and unrecorded in light and dark themes',
     (tester) async {
       final today = DateTime.utc(2026, 12, 10);
       final semanticsHandle = tester.ensureSemantics();
       addTearDown(() => tester.binding.setSurfaceSize(null));
       try {
         final balancedObservations = [
-          for (var offset = 0; offset < 60; offset++)
+          for (var offset = 0; offset < 20; offset++)
             DailyGoalObservation(
               date: today.subtract(Duration(days: offset)),
-              actual: offset < 30 ? 9000 : 3000,
+              actual: offset < 10 ? 9000 : 3000,
             ),
         ];
         for (final dark in [false, true]) {
           await tester.binding.setSurfaceSize(const Size(360, 900));
           await tester.pumpWidget(
             _app(
-              range: ProgressAnalyticsRange.ninetyDays,
+              range: GoalCompletionRange.thirtyDays,
               now: today,
               dark: dark,
               steps: _source(
@@ -1012,7 +899,7 @@ void main() {
           );
           expect(
             find.bySemanticsLabel(
-              'Steps, 90-day window: 30 met, 30 not met, 30 unrecorded.',
+              'Steps, 30-day window: 10 met, 10 not met, 10 unrecorded.',
             ),
             findsOneWidget,
           );
@@ -1025,40 +912,109 @@ void main() {
   );
 
   testWidgets(
-    'allHistory omits calendar coverage percentages, unrecorded counts, and window bars',
+    'exposes only 7-day and 30-day selectors, defaults to 7 days, and switches cleanly',
+    (tester) async {
+      final today = DateTime.utc(2026, 12, 10);
+      var selected = GoalCompletionRange.sevenDays;
+      await tester.pumpWidget(
+        StatefulBuilder(
+          builder: (context, setState) => _app(
+            range: selected,
+            onRangeChanged: (next) => setState(() => selected = next),
+            now: today,
+            steps: _source(
+              title: 'Daily steps goal',
+              targets: const {DailyProgressGoalMetric.steps: 8000},
+              days: {
+                DailyProgressGoalMetric.steps: [
+                  DailyGoalObservation(date: today, actual: 9000),
+                  DailyGoalObservation(
+                    date: today.subtract(const Duration(days: 14)),
+                    actual: 9000,
+                  ),
+                ],
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final selector = find.byKey(const Key('goal_completion_range_selector'));
+      expect(selector, findsOneWidget);
+      final sevenChip = find.byKey(
+        const Key('goal_completion_range_sevenDays'),
+      );
+      final thirtyChip = find.byKey(
+        const Key('goal_completion_range_thirtyDays'),
+      );
+      expect(sevenChip, findsOneWidget);
+      expect(thirtyChip, findsOneWidget);
+      expect(find.text('90 days'), findsNothing);
+      expect(find.text('All history'), findsNothing);
+      expect(tester.widget<ChoiceChip>(sevenChip).selected, isTrue);
+      expect(tester.widget<ChoiceChip>(thirtyChip).selected, isFalse);
+      expect(find.text('7 days vs current targets'), findsOneWidget);
+      expect(
+        find.byKey(const Key('goal_completion_steps_day_indicators')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('goal_completion_steps')),
+          matching: find.text('1 met · 0 not met · 6 unrecorded (14% of 7 days)'),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(thirtyChip);
+      await tester.pumpAndSettle();
+
+      expect(selected, GoalCompletionRange.thirtyDays);
+      expect(tester.widget<ChoiceChip>(thirtyChip).selected, isTrue);
+      expect(find.text('30 days vs current targets'), findsOneWidget);
+      expect(
+        find.byKey(const Key('goal_completion_steps_window_bar')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('goal_completion_steps')),
+          matching: find.text(
+            '2 met · 0 not met · 28 unrecorded (7% of 30 days)',
+          ),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'clamps oversized custom dateRange to 30-day maximum window',
     (tester) async {
       final today = DateTime.utc(2026, 12, 10);
       await tester.pumpWidget(
         _app(
-          range: ProgressAnalyticsRange.allHistory,
+          range: GoalCompletionRange.thirtyDays,
           now: today,
-          nutrition: _nutrition(
-            targets: const {
-              DailyProgressGoalMetric.calories: 2000,
-              DailyProgressGoalMetric.protein: null,
-              DailyProgressGoalMetric.carbohydrates: null,
-              DailyProgressGoalMetric.fat: null,
-            },
-            days: {
-              DailyProgressGoalMetric.calories: [
-                DailyGoalObservation(
-                  date: DateTime.utc(2024, 2, 1),
-                  actual: 2000,
-                ),
-                DailyGoalObservation(date: today, actual: 2000),
-              ],
-            },
+          dateRange: (
+            from: today.subtract(const Duration(days: 89)),
+            through: today,
           ),
           steps: _source(
             title: 'Daily steps goal',
-            partial: true,
             targets: const {DailyProgressGoalMetric.steps: 8000},
             days: {
               DailyProgressGoalMetric.steps: [
                 DailyGoalObservation(date: today, actual: 9000),
                 DailyGoalObservation(
-                  date: today.subtract(const Duration(days: 3)),
-                  actual: 7000,
+                  date: today.subtract(const Duration(days: 29)),
+                  actual: 9000,
+                ),
+                // Day 30 (31st calendar day back) must fall outside the clamped 30-day window.
+                DailyGoalObservation(
+                  date: today.subtract(const Duration(days: 30)),
+                  actual: 9000,
                 ),
               ],
             },
@@ -1067,72 +1023,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('All history vs current targets'), findsOneWidget);
-      expect(
-        find.text('Recorded-day adherence reflects logged days only.'),
-        findsOneWidget,
-      );
-      expect(find.text('Unrecorded'), findsNothing);
-      expect(find.textContaining('unrecorded'), findsNothing);
-      expect(find.textContaining('740'), findsNothing);
-      expect(find.byType(LinearProgressIndicator), findsNothing);
-
-      final caloriesRow = find.byKey(const Key('goal_completion_calories'));
-      expect(
-        find.descendant(
-          of: caloriesRow,
-          matching: find.text('2 of 2 days met'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: caloriesRow,
-          matching: find.text('100% of recorded days'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: caloriesRow,
-          matching: find.text('2 met · 0 not met · 2 days recorded'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const Key('goal_completion_calories_window_bar')),
-        findsNothing,
-      );
-      expect(
-        find.byKey(const Key('goal_completion_calories_day_indicators')),
-        findsNothing,
-      );
-
       final stepsRow = find.byKey(const Key('goal_completion_steps'));
       expect(
         find.descendant(
           of: stepsRow,
-          matching: find.text('Partial history'),
+          matching: find.text('2 met · 0 not met · 28 unrecorded (7% of 30 days)'),
         ),
         findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: stepsRow,
-          matching: find.text('At least 1 of 2 days met'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: stepsRow,
-          matching: find.text('At least 2 days recorded · partial history'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const Key('goal_completion_steps_adherence_rate')),
-        findsNothing,
       );
     },
   );
@@ -1143,7 +1040,7 @@ void main() {
       final today = DateTime.utc(2026, 12, 10);
       await tester.pumpWidget(
         _app(
-          range: ProgressAnalyticsRange.sevenDays,
+          range: GoalCompletionRange.sevenDays,
           now: today,
           nutrition: _nutrition(
             targets: const {
@@ -1260,7 +1157,7 @@ void main() {
     (tester) async {
       await tester.pumpWidget(
         _app(
-          range: ProgressAnalyticsRange.thirtyDays,
+          range: GoalCompletionRange.thirtyDays,
           nutrition: _source(
             title: 'Nutrition goals',
             manageLabel: 'Manage nutrition goals',
@@ -1414,7 +1311,7 @@ void main() {
               await tester.binding.setSurfaceSize(Size(width, 900));
               await tester.pumpWidget(
                 _app(
-                  range: ProgressAnalyticsRange.sevenDays,
+                  range: GoalCompletionRange.sevenDays,
                   now: today,
                   dark: dark,
                   textScale: textScale,
@@ -1498,7 +1395,7 @@ void main() {
       try {
         await tester.pumpWidget(
           _app(
-            range: ProgressAnalyticsRange.sevenDays,
+            range: GoalCompletionRange.sevenDays,
             now: snapshotDay,
             dateRange: (
               from: snapshotDay.subtract(const Duration(days: 6)),
@@ -1589,7 +1486,7 @@ void main() {
             await tester.binding.setSurfaceSize(Size(width, 960));
             await tester.pumpWidget(
               _app(
-                range: ProgressAnalyticsRange.sevenDays,
+                range: GoalCompletionRange.sevenDays,
                 now: today,
                 dark: dark,
                 textScale: 2.0,
@@ -1736,15 +1633,14 @@ void main() {
   );
 
   testWidgets(
-    '30-day and 90-day breakdown bars keep all five nutrition status segments proportional without overflow',
+    '30-day breakdown bar keeps all five nutrition status segments proportional without overflow',
     (tester) async {
       final today = DateTime.utc(2026, 12, 25);
       final semanticsHandle = tester.ensureSemantics();
       addTearDown(() => tester.binding.setSurfaceSize(null));
       try {
         for (final (range, windowDays, met, within, notMet, exceeded) in [
-          (ProgressAnalyticsRange.thirtyDays, 30, 3, 6, 4, 2),
-          (ProgressAnalyticsRange.ninetyDays, 90, 10, 20, 15, 5),
+          (GoalCompletionRange.thirtyDays, 30, 3, 6, 4, 2),
         ]) {
           final unrecorded = windowDays - met - within - notMet - exceeded;
           final observations = <DailyGoalObservation>[];
@@ -1888,7 +1784,8 @@ void main() {
 }
 
 Widget _app({
-  ProgressAnalyticsRange range = ProgressAnalyticsRange.thirtyDays,
+  GoalCompletionRange range = GoalCompletionRange.thirtyDays,
+  ValueChanged<GoalCompletionRange>? onRangeChanged,
   DateTime? now,
   ({DateTime from, DateTime through})? dateRange,
   DailyGoalSourceSnapshot? nutrition,
@@ -1912,6 +1809,7 @@ Widget _app({
       body: SingleChildScrollView(
         child: ProgressGoalCompletionSection(
           range: range,
+          onRangeChanged: onRangeChanged,
           now: now,
           dateRange: dateRange,
           nutrition:

@@ -6,6 +6,36 @@ import '../../weight/domain/weight_record.dart';
 /// decimal meal snapshots) from misclassifying an exact target/limit match.
 const double kGoalComparisonEpsilon = 1e-6;
 
+/// History windows supported by Goal Completion (30 days maximum; 90-day and
+/// open-ended All History windows are intentionally excluded from this feature).
+enum GoalCompletionRange {
+  sevenDays,
+  thirtyDays;
+
+  /// Maximum calendar window supported by Goal Completion.
+  static const int maxDays = 30;
+}
+
+extension GoalCompletionRangeValues on GoalCompletionRange {
+  String get label => switch (this) {
+    GoalCompletionRange.sevenDays => '7 days',
+    GoalCompletionRange.thirtyDays => '30 days',
+  };
+
+  int get dayCount => switch (this) {
+    GoalCompletionRange.sevenDays => 7,
+    GoalCompletionRange.thirtyDays => 30,
+  };
+
+  /// Inclusive date-only bounds represented as UTC calendar carriers matching
+  /// local calendar components (7 or 30 calendar dates inclusive of today).
+  ({DateTime from, DateTime through}) calendarBounds({DateTime? now}) {
+    final local = now ?? DateTime.now();
+    final today = DateTime.utc(local.year, local.month, local.day);
+    return (from: today.subtract(Duration(days: dayCount - 1)), through: today);
+  }
+}
+
 /// Explicit daily goal evaluation status shared across Progress, Nutrition, and
 /// Home. Distinguishes achieving a goal from staying below an upper limit,
 /// exceeding an upper limit, zero intake, and unavailable targets.

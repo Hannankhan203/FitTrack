@@ -200,7 +200,13 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('7 days'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('progress_long_term_range_selector')),
+            matching: find.text('7 days'),
+          ),
+          findsOneWidget,
+        );
         expect(find.text('7 days · manually recorded entries'), findsOneWidget);
         expect(find.text('Recorded steps · steps'), findsOneWidget);
         expect(find.text('Current goal · 900 steps'), findsOneWidget);

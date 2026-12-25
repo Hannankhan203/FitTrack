@@ -863,4 +863,31 @@ void main() {
       },
     );
   });
+
+  group('GoalCompletionRange', () {
+    test('exposes only 7-day and 30-day ranges with 30-day maximum', () {
+      expect(GoalCompletionRange.values, [
+        GoalCompletionRange.sevenDays,
+        GoalCompletionRange.thirtyDays,
+      ]);
+      expect(GoalCompletionRange.maxDays, 30);
+      expect(GoalCompletionRange.sevenDays.label, '7 days');
+      expect(GoalCompletionRange.sevenDays.dayCount, 7);
+      expect(GoalCompletionRange.thirtyDays.label, '30 days');
+      expect(GoalCompletionRange.thirtyDays.dayCount, 30);
+    });
+
+    test('calendarBounds produces exact inclusive 7-day and 30-day UTC-carrier windows', () {
+      final now = DateTime(2026, 3, 1, 23, 59);
+      final sevenDay = GoalCompletionRange.sevenDays.calendarBounds(now: now);
+      expect(sevenDay.from, DateTime.utc(2026, 2, 23));
+      expect(sevenDay.through, DateTime.utc(2026, 3, 1));
+      expect(sevenDay.through.difference(sevenDay.from).inDays + 1, 7);
+
+      final thirtyDay = GoalCompletionRange.thirtyDays.calendarBounds(now: now);
+      expect(thirtyDay.from, DateTime.utc(2026, 1, 31));
+      expect(thirtyDay.through, DateTime.utc(2026, 3, 1));
+      expect(thirtyDay.through.difference(thirtyDay.from).inDays + 1, 30);
+    });
+  });
 }
