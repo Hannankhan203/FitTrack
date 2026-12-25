@@ -17,6 +17,7 @@ class WeightProgressChart extends StatefulWidget {
     this.baselineWeightKg,
     this.baselineLabel,
     this.chartHeight = 190,
+    this.focusOnMeasurements = true,
     super.key,
   });
 
@@ -38,6 +39,10 @@ class WeightProgressChart extends StatefulWidget {
 
   /// Plot height in logical pixels.
   final double chartHeight;
+
+  /// When true, narrows the Y-axis onto measured values if distant baseline or
+  /// target references would otherwise compress measurement trends.
+  final bool focusOnMeasurements;
 
   @override
   State<WeightProgressChart> createState() => _WeightProgressChartState();
@@ -71,6 +76,9 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
     final unitSuffix = weightUnitSuffix(widget.unit);
     final unitName = weightUnitName(widget.unit);
     final selectedValue = weightValueInUnit(record.weightKg, widget.unit);
+    final values = widget.records
+        .map((r) => weightValueInUnit(r.weightKg, widget.unit))
+        .toList();
     final targetDisplay =
         widget.targetWeightKg != null && widget.targetWeightKg!.isFinite
         ? weightValueInUnit(widget.targetWeightKg!, widget.unit)
@@ -79,6 +87,13 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
         widget.baselineWeightKg != null && widget.baselineWeightKg!.isFinite
         ? weightValueInUnit(widget.baselineWeightKg!, widget.unit)
         : null;
+    final scale = _WeightChartScale.compute(
+      values: values,
+      targetValue: targetDisplay,
+      baselineValue: baselineDisplay,
+      focusOnMeasurements: widget.focusOnMeasurements,
+      unit: widget.unit,
+    );
     final date = MaterialLocalizations.of(context)
         .formatMediumDate(record.measuredOn);
     final firstDate = MaterialLocalizations.of(context)
@@ -92,21 +107,42 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
     final baselineColor = colors.secondary;
     final textScaler = MediaQuery.textScalerOf(context);
     final axisInset = _axisInset(textScaler, widget.unit);
+    final targetScaleNote = scale.targetAbove
+        ? ' (above plotted scale)'
+        : scale.targetBelow
+        ? ' (below plotted scale)'
+        : '';
     final targetSummary = targetDisplay == null
         ? ''
-        : ' Target weight reference: ${targetDisplay.toStringAsFixed(2)} $unitName.';
+        : ' Target weight reference: ${targetDisplay.toStringAsFixed(2)} $unitName$targetScaleNote.';
     final baselineText = widget.baselineLabel ?? 'Starting baseline';
+    final baselineScaleNote = scale.baselineAbove
+        ? ' (above plotted scale)'
+        : scale.baselineBelow
+        ? ' (below plotted scale)'
+        : '';
     final baselineSummary = baselineDisplay == null
         ? ''
-        : ' $baselineText reference: ${baselineDisplay.toStringAsFixed(2)} $unitName.';
+        : ' $baselineText reference: ${baselineDisplay.toStringAsFixed(2)} $unitName$baselineScaleNote.';
     final summary =
         'Weight history chart from $firstDate to $lastDate. Dates are horizontal; '
-        'the vertical axis is a labeled focused scale in $unitName. '
+        'the vertical axis is a labeled focused scale in $unitName '
+        'from ${scale.low.toStringAsFixed(1)} to ${scale.high.toStringAsFixed(1)} $unitName. '
         '${widget.records.length > 1 ? 'Saved measurements are connected chronologically without estimating intermediate days.' : 'Only one saved measurement is available; no trend line is drawn.'} '
         '${widget.records.length} ${widget.records.length == 1 ? 'measurement' : 'measurements'}. '
         'Tap a point to inspect it. '
         'Selected $date, ${selectedValue.toStringAsFixed(2)} $unitName.'
         '$targetSummary$baselineSummary';
+    final targetLegendSuffix = scale.targetAbove
+        ? ' (above scale)'
+        : scale.targetBelow
+        ? ' (below scale)'
+        : '';
+    final baselineLegendSuffix = scale.baselineAbove
+        ? ' (above scale)'
+        : scale.baselineBelow
+        ? ' (below scale)'
+        : '';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -130,7 +166,7 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
                 key: const Key('weight_chart_target_legend'),
                 color: targetColor,
                 label:
-                    'Target · ${targetDisplay.toStringAsFixed(1)} $unitSuffix',
+                    'Target · ${targetDisplay.toStringAsFixed(1)} $unitSuffix$targetLegendSuffix',
                 kind: _WeightLegendKind.dashed,
               ),
             if (baselineDisplay != null)
@@ -138,7 +174,7 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
                 key: const Key('weight_chart_baseline_legend'),
                 color: baselineColor,
                 label:
-                    '$baselineText · ${baselineDisplay.toStringAsFixed(1)} $unitSuffix',
+                    '$baselineText · ${baselineDisplay.toStringAsFixed(1)} $unitSuffix$baselineLegendSuffix',
                 kind: _WeightLegendKind.dotted,
               ),
           ],
@@ -168,6 +204,8 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
               child: CustomPaint(
                 painter: _WeightChartPainter(
                   records: widget.records,
+                  values: values,
+                  scale: scale,
                   unit: widget.unit,
                   selectedIndex: selected,
                   targetValue: targetDisplay,
@@ -202,6 +240,19 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
+        if (scale.hasOffScaleReferences)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            child: Text(
+              'Focused scale (${scale.low.toStringAsFixed(1)}–${scale.high.toStringAsFixed(1)} $unitSuffix) highlights recent measurements; off-scale references remain in the legend.',
+              key: const Key('weight_chart_off_scale_note'),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
         if (widget.records.length == 1)
           Padding(
             padding: const EdgeInsets.only(top: AppSpacing.xs),
@@ -346,9 +397,109 @@ class _WeightLegendPainter extends CustomPainter {
       oldDelegate.color != color || oldDelegate.kind != kind;
 }
 
+class _WeightChartScale {
+  const _WeightChartScale({
+    required this.low,
+    required this.high,
+    required this.targetAbove,
+    required this.targetBelow,
+    required this.baselineAbove,
+    required this.baselineBelow,
+  });
+
+  factory _WeightChartScale.compute({
+    required List<double> values,
+    required double? targetValue,
+    required double? baselineValue,
+    required bool focusOnMeasurements,
+    required WeightUnit unit,
+  }) {
+    final obsMin = values.reduce(math.min);
+    final obsMax = values.reduce(math.max);
+    final obsSpan = obsMax - obsMin;
+    final allValues = <double>[...values, ?targetValue, ?baselineValue];
+    final allMin = allValues.reduce(math.min);
+    final allMax = allValues.reduce(math.max);
+    final allSpan = allMax - allMin;
+
+    final shouldFocus =
+        focusOnMeasurements && obsSpan > 0 && allSpan > obsSpan * 3.5;
+
+    var minScale = shouldFocus ? obsMin : allMin;
+    var maxScale = shouldFocus ? obsMax : allMax;
+
+    if (shouldFocus) {
+      final refs = <double>[?baselineValue, ?targetValue]
+        ..sort((a, b) {
+          final da = a < obsMin ? obsMin - a : (a > obsMax ? a - obsMax : 0.0);
+          final db = b < obsMin ? obsMin - b : (b > obsMax ? b - obsMax : 0.0);
+          return da.compareTo(db);
+        });
+      for (final ref in refs) {
+        final candMin = math.min(minScale, ref);
+        final candMax = math.max(maxScale, ref);
+        if ((candMax - candMin) <= obsSpan * 2.5) {
+          minScale = candMin;
+          maxScale = candMax;
+        }
+      }
+    }
+
+    final span = maxScale - minScale;
+    final minPad = unit == WeightUnit.lb ? 0.5 : 0.25;
+    final padding = shouldFocus
+        ? math.max(span * 0.15, minPad)
+        : (span == 0 ? 0.5 : span * 0.12);
+    final low = minScale - padding;
+    final high = maxScale + padding;
+
+    return _WeightChartScale(
+      low: low,
+      high: high,
+      targetAbove: targetValue != null && targetValue > high,
+      targetBelow: targetValue != null && targetValue < low,
+      baselineAbove: baselineValue != null && baselineValue > high,
+      baselineBelow: baselineValue != null && baselineValue < low,
+    );
+  }
+
+  final double low;
+  final double high;
+  final bool targetAbove;
+  final bool targetBelow;
+  final bool baselineAbove;
+  final bool baselineBelow;
+
+  bool get hasOffScaleReferences =>
+      targetAbove || targetBelow || baselineAbove || baselineBelow;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is _WeightChartScale &&
+          low == other.low &&
+          high == other.high &&
+          targetAbove == other.targetAbove &&
+          targetBelow == other.targetBelow &&
+          baselineAbove == other.baselineAbove &&
+          baselineBelow == other.baselineBelow;
+
+  @override
+  int get hashCode => Object.hash(
+    low,
+    high,
+    targetAbove,
+    targetBelow,
+    baselineAbove,
+    baselineBelow,
+  );
+}
+
 class _WeightChartPainter extends CustomPainter {
   const _WeightChartPainter({
     required this.records,
+    required this.values,
+    required this.scale,
     required this.unit,
     required this.selectedIndex,
     required this.targetValue,
@@ -365,6 +516,8 @@ class _WeightChartPainter extends CustomPainter {
   });
 
   final List<WeightRecord> records;
+  final List<double> values;
+  final _WeightChartScale scale;
   final WeightUnit unit;
   final int selectedIndex;
   final double? targetValue;
@@ -393,16 +546,8 @@ class _WeightChartPainter extends CustomPainter {
     );
     if (plot.width <= 0 || plot.height <= 0) return;
     final unitSuffix = weightUnitSuffix(unit);
-    final values = records
-        .map((r) => weightValueInUnit(r.weightKg, unit))
-        .toList();
-    final scaleValues = <double>[...values, ?targetValue, ?baselineValue];
-    final minValue = scaleValues.reduce((a, b) => a < b ? a : b);
-    final maxValue = scaleValues.reduce((a, b) => a > b ? a : b);
-    final span = maxValue - minValue;
-    final padding = span == 0 ? 0.5 : span * 0.12;
-    final low = minValue - padding;
-    final high = maxValue + padding;
+    final low = scale.low;
+    final high = scale.high;
 
     double yFor(double v) =>
         plot.bottom - (v - low) / (high - low) * plot.height;
@@ -429,29 +574,53 @@ class _WeightChartPainter extends CustomPainter {
       );
     }
 
-    // Starting baseline reference line (dotted) when available.
+    // Starting baseline reference line (dotted) when in scale, or directional
+    // edge notch when off scale so the user is not misled by a clamped line.
     if (baselineValue != null) {
-      final by = yFor(baselineValue!).clamp(plot.top, plot.bottom);
-      final dotPaint = Paint()
-        ..color = baselineRefColor.withValues(alpha: 0.85);
-      for (var x = plot.left + 2; x < plot.right; x += 6) {
-        canvas.drawCircle(Offset(x, by), 1.35, dotPaint);
+      if (scale.baselineAbove || scale.baselineBelow) {
+        _drawOffScaleCue(
+          canvas,
+          plot: plot,
+          above: scale.baselineAbove,
+          color: baselineRefColor.withValues(alpha: 0.9),
+          alignLeft: true,
+          dashed: false,
+        );
+      } else {
+        final by = yFor(baselineValue!);
+        final dotPaint = Paint()
+          ..color = baselineRefColor.withValues(alpha: 0.85);
+        for (var x = plot.left + 2; x < plot.right; x += 6) {
+          canvas.drawCircle(Offset(x, by), 1.35, dotPaint);
+        }
       }
     }
 
-    // Target weight reference line (dashed) when configured.
+    // Target weight reference line (dashed) when in scale, or directional edge
+    // notch when off scale.
     if (targetValue != null) {
-      final ty = yFor(targetValue!).clamp(plot.top, plot.bottom);
-      final dashPaint = Paint()
-        ..color = targetColor
-        ..strokeWidth = 1.85
-        ..strokeCap = StrokeCap.round;
-      for (var x = plot.left; x < plot.right; x += 10) {
-        canvas.drawLine(
-          Offset(x, ty),
-          Offset(math.min(x + 6, plot.right), ty),
-          dashPaint,
+      if (scale.targetAbove || scale.targetBelow) {
+        _drawOffScaleCue(
+          canvas,
+          plot: plot,
+          above: scale.targetAbove,
+          color: targetColor,
+          alignLeft: false,
+          dashed: true,
         );
+      } else {
+        final ty = yFor(targetValue!);
+        final dashPaint = Paint()
+          ..color = targetColor
+          ..strokeWidth = 1.85
+          ..strokeCap = StrokeCap.round;
+        for (var x = plot.left; x < plot.right; x += 10) {
+          canvas.drawLine(
+            Offset(x, ty),
+            Offset(math.min(x + 6, plot.right), ty),
+            dashPaint,
+          );
+        }
       }
     }
 
@@ -528,6 +697,42 @@ class _WeightChartPainter extends CustomPainter {
     }
   }
 
+  void _drawOffScaleCue(
+    Canvas canvas, {
+    required Rect plot,
+    required bool above,
+    required Color color,
+    required bool alignLeft,
+    required bool dashed,
+  }) {
+    final y = above ? plot.top + 3 : plot.bottom - 3;
+    final startX = alignLeft ? plot.left + 6 : math.max(plot.left + 32, plot.right - 26);
+    final stubStart = startX + 9;
+    final stubEnd = stubStart + 14;
+    final triCenterX = startX + 3.5;
+    final tipY = above ? y - 3 : y + 3;
+    final baseY = above ? y + 2 : y - 2;
+    final tri = Path()
+      ..moveTo(triCenterX, tipY)
+      ..lineTo(triCenterX - 3.5, baseY)
+      ..lineTo(triCenterX + 3.5, baseY)
+      ..close();
+    canvas.drawPath(tri, Paint()..color = color);
+    if (dashed) {
+      final paint = Paint()
+        ..color = color
+        ..strokeWidth = 1.75
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(Offset(stubStart, y), Offset(stubStart + 5, y), paint);
+      canvas.drawLine(Offset(stubStart + 8, y), Offset(stubEnd, y), paint);
+    } else {
+      final paint = Paint()..color = color;
+      for (var x = stubStart + 1.5; x <= stubEnd; x += 4.5) {
+        canvas.drawCircle(Offset(x, y), 1.35, paint);
+      }
+    }
+  }
+
   String _shortDate(DateTime value) {
     final includeYear =
         records.first.measuredOn.year != records.last.measuredOn.year;
@@ -556,6 +761,7 @@ class _WeightChartPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _WeightChartPainter oldDelegate) =>
       oldDelegate.records != records ||
+      oldDelegate.scale != scale ||
       oldDelegate.unit != unit ||
       oldDelegate.selectedIndex != selectedIndex ||
       oldDelegate.targetValue != targetValue ||

@@ -42,6 +42,7 @@ import '../../profile/domain/fitness_profile.dart';
 import '../../profile/domain/fitness_targets.dart';
 import '../../profile/domain/profile_data_repositories.dart';
 import '../../profile/domain/profile_data_result.dart';
+import '../../profile/domain/profile_values.dart';
 import '../../profile/presentation/profile_repository_scope.dart';
 import '../../weight/domain/weight_history_analytics.dart';
 import '../../weight/domain/weight_goal.dart';
@@ -202,6 +203,7 @@ class _ProgressPageState extends State<ProgressPage>
   ProfileDataRepositories? _profileRepositories;
   WeightHistoryAnalytics? _weightAnalytics;
   WeightGoal? _weightGoal;
+  WeightUnit _weightUnit = WeightUnit.kg;
   double? _latestWeightKg;
   DateTime? _latestWeightMeasuredOn;
   bool _weightLoading = true;
@@ -356,6 +358,7 @@ class _ProgressPageState extends State<ProgressPage>
       _hydrationLoading = false;
       _weightAnalytics = null;
       _weightGoal = null;
+      _weightUnit = WeightUnit.kg;
       _weightGoalTracking = WeightGoalTrackingAnalytics.calculate(
         goal: null,
         records: const [],
@@ -1529,6 +1532,7 @@ class _ProgressPageState extends State<ProgressPage>
       setState(() {
         _weightAnalytics = null;
         _weightGoal = null;
+        _weightUnit = WeightUnit.kg;
         _weightGoalTracking = WeightGoalTrackingAnalytics.calculate(
           goal: null,
           records: const [],
@@ -1551,6 +1555,7 @@ class _ProgressPageState extends State<ProgressPage>
       setState(() {
         _weightAnalytics = null;
         _weightGoal = null;
+        _weightUnit = WeightUnit.kg;
         _weightGoalTracking = WeightGoalTrackingAnalytics.calculate(
           goal: null,
           records: const [],
@@ -1568,6 +1573,7 @@ class _ProgressPageState extends State<ProgressPage>
       setState(() {
         _weightAnalytics = null;
         _weightGoal = null;
+        _weightUnit = WeightUnit.kg;
         _weightGoalTracking = WeightGoalTrackingAnalytics.calculate(
           goal: null,
           records: const [],
@@ -1589,6 +1595,7 @@ class _ProgressPageState extends State<ProgressPage>
       if (!_ownerMatches(_weightOwner, owner)) {
         _weightAnalytics = null;
         _weightGoal = null;
+        _weightUnit = WeightUnit.kg;
         _weightGoalTracking = WeightGoalTrackingAnalytics.calculate(
           goal: null,
           records: const [],
@@ -1617,6 +1624,7 @@ class _ProgressPageState extends State<ProgressPage>
       setState(() {
         _weightAnalytics = null;
         _weightGoal = null;
+        _weightUnit = WeightUnit.kg;
         _weightGoalTracking = WeightGoalTrackingAnalytics.calculate(
           goal: null,
           records: const [],
@@ -1645,6 +1653,7 @@ class _ProgressPageState extends State<ProgressPage>
       setState(() {
         _weightAnalytics = null;
         _weightGoal = null;
+        _weightUnit = WeightUnit.kg;
         _weightGoalTracking = WeightGoalTrackingAnalytics.calculate(
           goal: null,
           records: const [],
@@ -1677,6 +1686,7 @@ class _ProgressPageState extends State<ProgressPage>
       setState(() {
         _weightAnalytics = null;
         _weightGoal = null;
+        _weightUnit = WeightUnit.kg;
         _weightGoalTracking = WeightGoalTrackingAnalytics.calculate(
           goal: null,
           records: const [],
@@ -1716,6 +1726,7 @@ class _ProgressPageState extends State<ProgressPage>
         setState(() {
           _weightAnalytics = null;
           _weightGoal = null;
+          _weightUnit = WeightUnit.kg;
           _weightGoalTracking = WeightGoalTrackingAnalytics.calculate(
             goal: null,
             records: const [],
@@ -1745,9 +1756,29 @@ class _ProgressPageState extends State<ProgressPage>
         goalHistoryUnavailable = true;
       }
     }
-    final (profileWeightKg, fitnessTargetsWeightKg) =
+    final (profileWeightKg, fitnessTargetsWeightKg, weightUnit) =
         await _readProfileBaselineWeights(owner);
     if (!mounted || request != _weightRequest) return;
+    if (!_ownerMatches(repositories.currentUserId, owner)) {
+      setState(() {
+        _weightAnalytics = null;
+        _weightGoal = null;
+        _weightUnit = WeightUnit.kg;
+        _weightGoalTracking = WeightGoalTrackingAnalytics.calculate(
+          goal: null,
+          records: const [],
+        );
+        _weightGoalHistoryUnavailable = true;
+        _latestWeightKg = null;
+        _latestWeightMeasuredOn = null;
+        _weightLoading = false;
+        _weightGoalUnavailable = true;
+        _latestWeightUnavailable = false;
+        _weightError = 'Your account changed while weight data was loading.';
+        _weightOwner = null;
+      });
+      return;
+    }
     final tracking = WeightGoalTrackingAnalytics.calculate(
       goal: goalValue,
       records: goalValue == null || goalHistoryUnavailable
@@ -1762,6 +1793,7 @@ class _ProgressPageState extends State<ProgressPage>
     );
     setState(() {
       _weightAnalytics = analytics;
+      _weightUnit = weightUnit;
       _latestWeightKg = analytics?.latestWeightKg ?? latestRecord?.weightKg;
       _latestWeightMeasuredOn =
           analytics?.recordsChronological.lastOrNull?.measuredOn ??
@@ -1778,11 +1810,14 @@ class _ProgressPageState extends State<ProgressPage>
     });
   }
 
-  Future<(double?, double?)> _readProfileBaselineWeights(String? owner) async {
+  Future<(double?, double?, WeightUnit)> _readProfileBaselineWeights(
+    String? owner,
+  ) async {
     final profileRepositories = _profileRepositories;
-    if (profileRepositories == null) return (null, null);
+    if (profileRepositories == null) return (null, null, WeightUnit.kg);
     double? profileWeightKg;
     double? fitnessTargetsWeightKg;
+    var weightUnit = WeightUnit.kg;
     final fitnessProfileRepo = profileRepositories.fitnessProfile;
     final profileOwner = owner ?? fitnessProfileRepo.currentUserId;
     if (profileOwner != null &&
@@ -1794,10 +1829,12 @@ class _ProgressPageState extends State<ProgressPage>
           final profile = result.value;
           if (profile != null && _ownerMatches(profile.userId, profileOwner)) {
             profileWeightKg = profile.currentWeightKg;
+            weightUnit = profile.preferredWeightUnit;
           }
         }
       } on Object {
         profileWeightKg = null;
+        weightUnit = WeightUnit.kg;
       }
     }
     final fitnessTargetsRepo = profileRepositories.fitnessTargets;
@@ -1817,7 +1854,7 @@ class _ProgressPageState extends State<ProgressPage>
         fitnessTargetsWeightKg = null;
       }
     }
-    return (profileWeightKg, fitnessTargetsWeightKg);
+    return (profileWeightKg, fitnessTargetsWeightKg, weightUnit);
   }
 
   Future<WeightResult<WeightGoal?>> _readWeightGoal(
@@ -3418,6 +3455,7 @@ class _ProgressPageState extends State<ProgressPage>
                             goalIsPartial: _weightGoalTracking.isPartial,
                             goalHistoryUnavailable:
                                 _weightGoalHistoryUnavailable,
+                            unit: _weightUnit,
                           ),
                         ),
                       ),

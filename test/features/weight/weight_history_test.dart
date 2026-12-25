@@ -1386,12 +1386,13 @@ void main() {
           find.text('No measurable movement toward the configured target yet.'),
           findsNothing,
         );
+        expect(find.text('Start: 96.70 kg'), findsOneWidget);
         expect(
-          find.textContaining(
-            'Progress from starting weight 96.70 kg (from profile weight)',
-          ),
+          find.text('Baseline source: saved profile weight'),
           findsOneWidget,
         );
+        expect(find.text('40% · Loss goal'), findsOneWidget);
+        expect(find.textContaining('Progress from starting weight'), findsNothing);
         final indicator = tester.widget<LinearProgressIndicator>(
           find.byKey(const Key('progress_weight_goal_indicator')),
         );
@@ -1920,6 +1921,202 @@ void main() {
           find.byKey(const Key('progress_weight_goal_history_retry')),
           findsNothing,
         );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'ProgressPage Weight Progress respects lb profile unit without duplicate profile reads and keeps percentages invariant',
+      (tester) async {
+        final goalDate = _today.subtract(const Duration(days: 3));
+        final repo = _FakeWeightRecords([
+          _record(0, 75, date: _today),
+          _record(3, 80, date: goalDate),
+        ])..goal = _goal(70, date: goalDate);
+        final profiles = FakeProfileRepositories(
+          existingFitnessProfile: FitnessProfile(
+            userId: _owner,
+            currentWeightKg: 80,
+            preferredWeightUnit: WeightUnit.lb,
+            activityLevel: ActivityLevel.moderatelyActive,
+            experienceLevel: FitnessExperience.beginner,
+            goalCategory: FitnessGoalCategory.loseWeight,
+          ),
+        );
+
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: ProfileRepositoryScope(
+                repositories: profiles.bundle,
+                child: WeightRepositoryScope(
+                  repositories: repo.bundle,
+                  child: const Scaffold(body: ProgressPage()),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final card = find.byType(WeightProgressSummaryCard);
+        expect(card, findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('progress_weight_snapshot')),
+            matching: find.text('165.35 lb'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Chosen target: 154.32 lb'), findsOneWidget);
+        expect(find.text('Start: 176.37 lb'), findsOneWidget);
+        expect(find.text('11.02 lb above your target'), findsOneWidget);
+        expect(find.text('Moved toward target: +11.02 lb'), findsOneWidget);
+        expect(find.text('50% · Loss goal'), findsOneWidget);
+        expect(find.text('165.35–176.37 lb'), findsOneWidget);
+        expect(find.text('170.86 lb'), findsOneWidget);
+        expect(find.textContaining('-11.02 lb ·'), findsOneWidget);
+        expect(
+          find.descendant(of: card, matching: find.textContaining(' kg')),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: card,
+            matching: find.byKey(const Key('weight_chart_selected_value')),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: card, matching: find.textContaining('165.35 lb')),
+          findsWidgets,
+        );
+        expect(profiles.fitness.loadCalls, 1);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'WeightProgressChart focuses vertical axis when distant baseline and target compress recent measurements',
+      (tester) async {
+        final records = [
+          _record(6, 88.5, date: _today.subtract(const Duration(days: 6))),
+          _record(3, 90.0, date: _today.subtract(const Duration(days: 3))),
+          _record(0, 89.2, date: _today),
+        ];
+
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: WeightProgressChart(
+                    records: records,
+                    targetWeightKg: 80.0,
+                    baselineWeightKg: 96.7,
+                    baselineLabel: 'Starting baseline (profile)',
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('weight_chart_off_scale_note')),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Target · 80.0 kg (below scale)'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Starting baseline (profile) · 96.7 kg (above scale)'),
+          findsOneWidget,
+        );
+        final semanticsLabel = tester
+            .getSemantics(find.byKey(const Key('weight_chart_semantics')))
+            .label;
+        expect(
+          semanticsLabel,
+          allOf(
+            contains('focused scale in kilograms from 88.'),
+            contains('above plotted scale'),
+            contains('below plotted scale'),
+          ),
+        );
+
+        await tester.tap(find.byKey(const Key('weight_chart_plot')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('weight_chart_selected_value')),
+          findsOneWidget,
+        );
+
+        // Opting out preserves full-range reference framing.
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: WeightProgressChart(
+                    records: records,
+                    targetWeightKg: 80.0,
+                    baselineWeightKg: 96.7,
+                    baselineLabel: 'Starting baseline (profile)',
+                    focusOnMeasurements: false,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('weight_chart_off_scale_note')),
+          findsNothing,
+        );
+        expect(find.text('Target · 80.0 kg'), findsOneWidget);
+        expect(
+          find.text('Starting baseline (profile) · 96.7 kg'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'WeightProgressChart keeps comparable target and baseline on-scale without off-scale notice',
+      (tester) async {
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: WeightProgressChart(
+                    records: [
+                      _record(5, 80.0, date: _today.subtract(const Duration(days: 5))),
+                      _record(0, 75.0, date: _today),
+                    ],
+                    targetWeightKg: 70.0,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('weight_chart_off_scale_note')),
+          findsNothing,
+        );
+        expect(find.text('Target · 70.0 kg'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
