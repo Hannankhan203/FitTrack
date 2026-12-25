@@ -307,7 +307,7 @@ void main() {
             .first;
         expect(
           find.descendant(of: metricsGrid, matching: find.byType(AppCard)),
-          findsNWidgets(9),
+          findsNWidgets(8),
         );
 
         if (width == 320.0 && scale >= 2.0) {

@@ -481,7 +481,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Average recorded duration'), findsOneWidget);
-      expect(find.text('Active workout days'), findsOneWidget);
+      expect(find.text('Active strength days'), findsOneWidget);
       expect(
         find.byKey(const Key('analytics_duration_excluded_summary')),
         findsNothing,
@@ -3401,7 +3401,8 @@ void main() {
         find.text('Completed weighted sets · total external kg × reps by week'),
         findsOneWidget,
       );
-      expect(find.text('2 of 5'), findsOneWidget);
+      expect(find.text('Sessions with duration'), findsNothing);
+      expect(find.text('2 of 5'), findsNothing);
 
       await Scrollable.ensureVisible(
         tester.element(
@@ -4694,10 +4695,7 @@ void main() {
         findsNWidgets(3),
       );
       expect(
-        find.descendant(
-          of: goalSection,
-          matching: find.text('No recorded days'),
-        ),
+        find.descendant(of: goalSection, matching: find.text('No recorded days')),
         findsNothing,
       );
       expect(
@@ -4741,9 +4739,7 @@ void main() {
       );
 
       // Re-signing in as userB loads userB's nutrition targets instead of stale userA targets.
-      events.add(
-        const AuthSession(AuthSessionStatus.authenticated, userId: userB),
-      );
+      events.add(const AuthSession(AuthSessionStatus.authenticated, userId: userB));
       await tester.pumpAndSettle();
 
       expect(
@@ -4922,7 +4918,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final sevenDaysRange = find.byKey(const Key('analytics_range_sevenDays'));
+      final sevenDaysRange = find.byKey(
+        const Key('analytics_range_sevenDays'),
+      );
       await _scrollProgressUntil(tester, sevenDaysRange);
       await tester.tap(sevenDaysRange);
       await tester.pumpAndSettle();
@@ -4931,9 +4929,7 @@ void main() {
       expect(
         find.descendant(
           of: stepsRow,
-          matching: find.text(
-            '1 met · 0 not met · 6 unrecorded (14% of 7 days)',
-          ),
+          matching: find.text('1 met · 0 not met · 6 unrecorded (14% of 7 days)'),
         ),
         findsOneWidget,
       );
@@ -5099,7 +5095,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final sevenDaysRange = find.byKey(const Key('analytics_range_sevenDays'));
+      final sevenDaysRange = find.byKey(
+        const Key('analytics_range_sevenDays'),
+      );
       await _scrollProgressUntil(tester, sevenDaysRange);
       await tester.tap(sevenDaysRange);
       await tester.pumpAndSettle();
@@ -5199,9 +5197,7 @@ void main() {
       expect(
         find.descendant(
           of: section,
-          matching: find.text(
-            'History is unavailable; completion cannot be verified.',
-          ),
+          matching: find.text('History is unavailable; completion cannot be verified.'),
         ),
         findsWidgets,
       );
@@ -5339,9 +5335,7 @@ void main() {
       expect(
         find.descendant(
           of: section,
-          matching: find.text(
-            'Target unavailable; completion is not assessed.',
-          ),
+          matching: find.text('Target unavailable; completion is not assessed.'),
         ),
         findsWidgets,
       );
@@ -5418,7 +5412,10 @@ void main() {
         findsNWidgets(3),
       );
       expect(
-        find.descendant(of: section, matching: find.textContaining('2,900 ml')),
+        find.descendant(
+          of: section,
+          matching: find.textContaining('2,900 ml'),
+        ),
         findsNothing,
       );
       expect(
@@ -5748,9 +5745,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const Key('goal_completion_calories')),
-          matching: find.text(
-            '0 met · 1 not met · 6 unrecorded (14% of 7 days)',
-          ),
+          matching: find.text('0 met · 1 not met · 6 unrecorded (14% of 7 days)'),
         ),
         findsOneWidget,
       );

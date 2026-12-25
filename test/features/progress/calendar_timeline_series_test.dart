@@ -560,4 +560,78 @@ void main() {
       expect(steps.summaryLabel, 'Unavailable');
     });
   });
+
+  group('Workout frequency aggregation defaults and boundaries', () {
+    test('defaultAggregationFor maps 7d and 30d to daily, 90d and allHistory to weekly', () {
+      expect(
+        CalendarTimelineSeries.defaultAggregationFor(
+          ProgressAnalyticsRange.sevenDays,
+        ),
+        TimelineAggregation.daily,
+      );
+      expect(
+        CalendarTimelineSeries.defaultAggregationFor(
+          ProgressAnalyticsRange.thirtyDays,
+        ),
+        TimelineAggregation.daily,
+      );
+      expect(
+        CalendarTimelineSeries.defaultAggregationFor(
+          ProgressAnalyticsRange.ninetyDays,
+        ),
+        TimelineAggregation.weekly,
+      );
+      expect(
+        CalendarTimelineSeries.defaultAggregationFor(
+          ProgressAnalyticsRange.allHistory,
+        ),
+        TimelineAggregation.weekly,
+      );
+    });
+
+    test('30d stays daily while 90d and allHistory clamp partial boundary weeks', () {
+      final now = DateTime(2026, 6, 25);
+      final thirtyDay = CalendarTimelineSeries.build(
+        observations: [
+          (date: DateTime(2026, 5, 27), value: 1),
+          (date: DateTime(2026, 6, 25), value: 2),
+        ],
+        range: ProgressAnalyticsRange.thirtyDays,
+        mode: TimelineBucketMode.sum,
+        now: now,
+      );
+      expect(thirtyDay.aggregation, TimelineAggregation.daily);
+      expect(thirtyDay.buckets, hasLength(30));
+      expect(thirtyDay.recordedBucketCount, 2);
+      expect(thirtyDay.missingBucketCount, 28);
+
+      final ninetyDay = CalendarTimelineSeries.build(
+        observations: [
+          (date: DateTime(2026, 3, 28), value: 1),
+          (date: DateTime(2026, 6, 25), value: 3),
+        ],
+        range: ProgressAnalyticsRange.ninetyDays,
+        mode: TimelineBucketMode.sum,
+        now: now,
+      );
+      expect(ninetyDay.aggregation, TimelineAggregation.weekly);
+      expect(ninetyDay.buckets.first.start, DateTime.utc(2026, 3, 28));
+      expect(ninetyDay.buckets.last.end, DateTime.utc(2026, 6, 25));
+      expect(ninetyDay.buckets.first.value, 1);
+      expect(ninetyDay.buckets.last.value, 3);
+
+      final allHistory = CalendarTimelineSeries.build(
+        observations: [
+          (date: DateTime(2026, 1, 8), value: 2),
+          (date: DateTime(2026, 6, 25), value: 1),
+        ],
+        range: ProgressAnalyticsRange.allHistory,
+        mode: TimelineBucketMode.sum,
+        now: now,
+      );
+      expect(allHistory.aggregation, TimelineAggregation.weekly);
+      expect(allHistory.buckets.first.start, DateTime.utc(2026, 1, 8));
+      expect(allHistory.buckets.last.end, DateTime.utc(2026, 6, 25));
+    });
+  });
 }

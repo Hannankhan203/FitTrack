@@ -100,6 +100,13 @@ class WorkoutAnalyticsSummary {
   final int activeWorkoutDays;
   final bool isPartial;
   final double weightedVolumeKgReps;
+  /// Average completed strength workouts per week across the reporting span,
+  /// or `null` when [isPartial] is `true`.
+  ///
+  /// For bounded ranges (`allHistory == false`), divides [completedWorkouts]
+  /// by `(windowDays / 7).clamp(1.0, infinity)`. For `allHistory == true`,
+  /// divides by elapsed inclusive local calendar days from the earliest
+  /// completed strength workout through `now` (`days / 7`, minimum `1.0` week).
   final double? averageWorkoutsPerWeek;
   final List<WorkoutMetricPoint> frequency, volume;
 
@@ -117,22 +124,26 @@ class WorkoutAnalyticsSummary {
 String exerciseIdentity(WorkoutExerciseReference reference) =>
     '${reference.isCustom ? 'custom' : 'built_in'}:${reference.exerciseId}:${reference.ownerUserId ?? ''}';
 
-/// Pure deterministic aggregation over completed session records only.
+/// Pure deterministic aggregation over completed strength session records only.
 class WorkoutAnalyticsCalculator {
   const WorkoutAnalyticsCalculator();
 
+  /// Aggregates completed strength [WorkoutAnalyticsRecord] entries up to [now]
+  /// (defaulting to the current UTC instant when omitted).
   WorkoutAnalyticsSummary calculate(
     List<WorkoutAnalyticsRecord> input, {
     required DateTime periodStart,
     required DateTime periodEndExclusive,
     required bool allHistory,
     bool isPartial = false,
+    DateTime? now,
   }) {
+    final effectiveNow = (now ?? DateTime.now()).toUtc();
     final rows = input
         .where(
           (r) =>
               r.session.status == WorkoutSessionStatus.completed &&
-              r.session.startedAt.isBefore(DateTime.now().toUtc()) &&
+              !r.session.startedAt.isAfter(effectiveNow) &&
               (allHistory ||
                   !r.session.startedAt.isBefore(periodStart.toUtc())) &&
               (allHistory ||
@@ -388,8 +399,8 @@ class WorkoutAnalyticsCalculator {
       false,
     );
     final denominator = allHistory
-        ? _allHistoryWeeks(sessionList)
-        : (periodEndExclusive.difference(periodStart).inDays / 7).clamp(
+        ? _allHistoryWeeks(sessionList, effectiveNow)
+        : (_boundedWindowDays(periodStart, periodEndExclusive) / 7).clamp(
             1.0,
             double.infinity,
           );
@@ -450,10 +461,36 @@ class WorkoutAnalyticsCalculator {
     return kg;
   }
 
-  double _allHistoryWeeks(List<WorkoutSession> sessions) {
-    if (sessions.length < 2) return 1;
-    final days =
-        sessions.last.startedAt.difference(sessions.first.startedAt).inDays + 1;
+  int _boundedWindowDays(DateTime periodStart, DateTime periodEndExclusive) {
+    final localStart = periodStart.toLocal();
+    final localEnd = periodEndExclusive.toLocal();
+    if (localStart.hour == 0 &&
+        localStart.minute == 0 &&
+        localEnd.hour == 0 &&
+        localEnd.minute == 0) {
+      return DateTime.utc(localEnd.year, localEnd.month, localEnd.day)
+          .difference(
+            DateTime.utc(localStart.year, localStart.month, localStart.day),
+          )
+          .inDays;
+    }
+    return periodEndExclusive.difference(periodStart).inDays;
+  }
+
+  double _allHistoryWeeks(
+    List<WorkoutSession> sessions,
+    DateTime effectiveNow,
+  ) {
+    if (sessions.isEmpty) return 1.0;
+    final firstLocal = sessions.first.startedAt.toLocal();
+    final nowLocal = effectiveNow.toLocal();
+    final firstDay = DateTime.utc(
+      firstLocal.year,
+      firstLocal.month,
+      firstLocal.day,
+    );
+    final nowDay = DateTime.utc(nowLocal.year, nowLocal.month, nowLocal.day);
+    final days = nowDay.difference(firstDay).inDays + 1;
     return (days / 7).clamp(1.0, double.infinity);
   }
 

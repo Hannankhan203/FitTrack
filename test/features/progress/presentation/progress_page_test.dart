@@ -9,6 +9,7 @@ import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/auth/domain/registration.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
 import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
+import 'package:fittrack/features/progress/domain/progress_analytics_range.dart';
 import 'package:fittrack/features/progress/domain/weekly_progress_analytics.dart';
 import 'package:fittrack/features/progress/presentation/progress_activity_history_section.dart';
 import 'package:fittrack/features/progress/presentation/progress_page.dart';
@@ -59,6 +60,7 @@ import 'package:fittrack/features/weight/domain/weight_repository.dart';
 import 'package:fittrack/features/weight/presentation/weight_progress_summary_card.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
 import 'package:fittrack/features/workouts/domain/exercise.dart';
+import 'package:fittrack/features/workouts/domain/workout_analytics.dart';
 import 'package:fittrack/features/workouts/domain/workout_models.dart';
 import 'package:fittrack/features/workouts/domain/workout_repositories.dart';
 import 'package:fittrack/features/workouts/presentation/workout_history_page.dart';
@@ -481,7 +483,14 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Average recorded duration'), findsOneWidget);
-      expect(find.text('Active workout days'), findsOneWidget);
+      expect(find.text('Active strength days'), findsOneWidget);
+      expect(find.text('Active workout days'), findsNothing);
+      expect(find.text('Sessions with duration'), findsNothing);
+      expect(find.textContaining('workouts/week'), findsOneWidget);
+      expect(
+        find.byKey(const Key('analytics_strength_scope_note')),
+        findsOneWidget,
+      );
       expect(
         find.byKey(const Key('analytics_duration_excluded_summary')),
         findsNothing,
@@ -3052,9 +3061,7 @@ void main() {
           expect(
             find.descendant(
               of: dayRow,
-              matching: find.textContaining(
-                '1 entry · Not met · 750 ml remaining',
-              ),
+              matching: find.textContaining('1 entry · Not met · 750 ml remaining'),
             ),
             findsOneWidget,
           );
@@ -3423,7 +3430,8 @@ void main() {
         find.text('Completed weighted sets · total external kg × reps by week'),
         findsOneWidget,
       );
-      expect(find.text('2 of 5'), findsOneWidget);
+      expect(find.text('Sessions with duration'), findsNothing);
+      expect(find.text('2 of 5'), findsNothing);
 
       await Scrollable.ensureVisible(
         tester.element(
@@ -4716,10 +4724,7 @@ void main() {
         findsNWidgets(3),
       );
       expect(
-        find.descendant(
-          of: goalSection,
-          matching: find.text('No recorded days'),
-        ),
+        find.descendant(of: goalSection, matching: find.text('No recorded days')),
         findsNothing,
       );
       expect(
@@ -4763,9 +4768,7 @@ void main() {
       );
 
       // Re-signing in as userB loads userB's nutrition targets instead of stale userA targets.
-      events.add(
-        const AuthSession(AuthSessionStatus.authenticated, userId: userB),
-      );
+      events.add(const AuthSession(AuthSessionStatus.authenticated, userId: userB));
       await tester.pumpAndSettle();
 
       expect(
@@ -4944,7 +4947,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final sevenDaysRange = find.byKey(const Key('analytics_range_sevenDays'));
+      final sevenDaysRange = find.byKey(
+        const Key('analytics_range_sevenDays'),
+      );
       await _scrollProgressUntil(tester, sevenDaysRange);
       await tester.tap(sevenDaysRange);
       await tester.pumpAndSettle();
@@ -4953,9 +4958,7 @@ void main() {
       expect(
         find.descendant(
           of: stepsRow,
-          matching: find.text(
-            '1 met · 0 not met · 6 unrecorded (14% of 7 days)',
-          ),
+          matching: find.text('1 met · 0 not met · 6 unrecorded (14% of 7 days)'),
         ),
         findsOneWidget,
       );
@@ -5121,7 +5124,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final sevenDaysRange = find.byKey(const Key('analytics_range_sevenDays'));
+      final sevenDaysRange = find.byKey(
+        const Key('analytics_range_sevenDays'),
+      );
       await _scrollProgressUntil(tester, sevenDaysRange);
       await tester.tap(sevenDaysRange);
       await tester.pumpAndSettle();
@@ -5221,9 +5226,7 @@ void main() {
       expect(
         find.descendant(
           of: section,
-          matching: find.text(
-            'History is unavailable; completion cannot be verified.',
-          ),
+          matching: find.text('History is unavailable; completion cannot be verified.'),
         ),
         findsWidgets,
       );
@@ -5361,9 +5364,7 @@ void main() {
       expect(
         find.descendant(
           of: section,
-          matching: find.text(
-            'Target unavailable; completion is not assessed.',
-          ),
+          matching: find.text('Target unavailable; completion is not assessed.'),
         ),
         findsWidgets,
       );
@@ -5440,7 +5441,10 @@ void main() {
         findsNWidgets(3),
       );
       expect(
-        find.descendant(of: section, matching: find.textContaining('2,900 ml')),
+        find.descendant(
+          of: section,
+          matching: find.textContaining('2,900 ml'),
+        ),
         findsNothing,
       );
       expect(
@@ -5770,9 +5774,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const Key('goal_completion_calories')),
-          matching: find.text(
-            '0 met · 1 not met · 6 unrecorded (14% of 7 days)',
-          ),
+          matching: find.text('0 met · 1 not met · 6 unrecorded (14% of 7 days)'),
         ),
         findsOneWidget,
       );
@@ -5899,7 +5901,10 @@ void main() {
       );
       expect(selector, findsOneWidget);
       expect(
-        find.descendant(of: selector, matching: find.byType(ChoiceChip)),
+        find.descendant(
+          of: selector,
+          matching: find.byType(ChoiceChip),
+        ),
         findsNWidgets(2),
       );
       final sevenChip = find.byKey(const Key('analytics_range_sevenDays'));
@@ -5911,8 +5916,14 @@ void main() {
 
       expect(find.text('90 days'), findsNothing);
       expect(find.text('All history'), findsNothing);
-      expect(find.byKey(const Key('analytics_range_ninetyDays')), findsNothing);
-      expect(find.byKey(const Key('analytics_range_allHistory')), findsNothing);
+      expect(
+        find.byKey(const Key('analytics_range_ninetyDays')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('analytics_range_allHistory')),
+        findsNothing,
+      );
 
       expect(
         find.byKey(const Key('goal_completion_range_selector')),
@@ -5945,10 +5956,7 @@ void main() {
       );
       expect(find.text('30 days · saved meal snapshots'), findsOneWidget);
       expect(find.text('30 days · manually recorded entries'), findsOneWidget);
-      expect(
-        find.text('30 days selected · recorded intake only'),
-        findsOneWidget,
-      );
+      expect(find.text('30 days selected · recorded intake only'), findsOneWidget);
       expect(find.text('Recorded activity · 30 days'), findsOneWidget);
 
       // Switch to 7 days and verify all shared-selector consumers update.
@@ -5975,10 +5983,7 @@ void main() {
       );
       expect(find.text('7 days · saved meal snapshots'), findsOneWidget);
       expect(find.text('7 days · manually recorded entries'), findsOneWidget);
-      expect(
-        find.text('7 days selected · recorded intake only'),
-        findsOneWidget,
-      );
+      expect(find.text('7 days selected · recorded intake only'), findsOneWidget);
       expect(find.text('Recorded activity · 7 days'), findsOneWidget);
 
       // Switch back to 30 days and verify restoration.
@@ -5997,6 +6002,229 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Recorded activity · 30 days'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'workout frequency chart uses daily aggregation for 7d/30d with injected clock and clarifies estimated-only duration',
+    (tester) async {
+      final fixedNow = DateTime(2026, 6, 25, 14);
+      final dayOne = DateTime.utc(2026, 6, 20, 10);
+      final dayTwo = DateTime.utc(2026, 6, 24, 10);
+      final futureSession = DateTime.utc(2026, 6, 26, 10);
+
+      WorkoutAnalyticsRecord buildEstimated({
+        required String sessionId,
+        required String entryId,
+        required DateTime at,
+        required WorkoutDurationSource source,
+        int? seconds,
+      }) {
+        final workout = WorkoutSession(
+          id: sessionId,
+          ownerId: owner,
+          name: 'Strength Log',
+          startedAt: at,
+          completedAt: at,
+          recordedDurationSeconds: seconds,
+          durationSource: source,
+          isManualLog: source != WorkoutDurationSource.none,
+          status: WorkoutSessionStatus.completed,
+        );
+        return WorkoutAnalyticsRecord(
+          session: workout,
+          exercise: WorkoutSessionExercise(
+            id: entryId,
+            sessionId: sessionId,
+            exercise: WorkoutExerciseReference(
+              exerciseId: exercise.id,
+              isCustom: false,
+            ),
+            order: 1,
+            plannedSets: 1,
+          ),
+          categoryId: exercise.categoryId,
+        );
+      }
+
+      final repository = _Analytics([
+        buildEstimated(
+          sessionId: '123e4567-e89b-42d3-a456-426614176001',
+          entryId: '123e4567-e89b-42d3-a456-426614176101',
+          at: dayOne,
+          source: WorkoutDurationSource.estimated,
+          seconds: 900,
+        ),
+        buildEstimated(
+          sessionId: '123e4567-e89b-42d3-a456-426614176002',
+          entryId: '123e4567-e89b-42d3-a456-426614176102',
+          at: dayTwo,
+          source: WorkoutDurationSource.legacyUnspecified,
+          seconds: 1200,
+        ),
+        buildEstimated(
+          sessionId: '123e4567-e89b-42d3-a456-426614176003',
+          entryId: '123e4567-e89b-42d3-a456-426614176103',
+          at: futureSession,
+          source: WorkoutDurationSource.activeTimer,
+          seconds: 1800,
+        ),
+      ]);
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            home: Scaffold(
+              body: ProgressPage(
+                clock: () => fixedNow,
+                repository: repository,
+                exercises: exercises,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _jumpToProgressSection(tester, 'Workouts');
+
+      // Future session relative to injected clock is excluded; 2 sessions over 30 days = 0.5 workouts/week.
+      expect(find.text('Estimated & legacy only'), findsOneWidget);
+      expect(find.text('0.5 workouts/week'), findsOneWidget);
+      expect(find.text('Sessions with duration'), findsNothing);
+      expect(
+        find.text('Completed strength sessions per day · rest days marked'),
+        findsOneWidget,
+      );
+
+      final semantics30d = tester.getSemantics(
+        find.byKey(const Key('workout_frequency_chart')),
+      );
+      expect(
+        semantics30d.label,
+        contains('Completed strength workouts (daily timeline).'),
+      );
+      expect(semantics30d.label, contains('rest day — no session recorded'));
+
+      // Switch to 7 days and verify daily aggregation stays consistent.
+      await _scrollProgressUntil(
+        tester,
+        find.byKey(const Key('analytics_range_sevenDays')),
+      );
+      await tester.tap(find.byKey(const Key('analytics_range_sevenDays')));
+      await tester.pumpAndSettle();
+      await _jumpToProgressSection(tester, 'Workouts');
+
+      expect(find.text('2.0 workouts/week'), findsOneWidget);
+      expect(
+        find.text('Completed strength sessions per day · rest days marked'),
+        findsOneWidget,
+      );
+      final semantics7d = tester.getSemantics(
+        find.byKey(const Key('workout_frequency_chart')),
+      );
+      expect(
+        semantics7d.label,
+        contains('Completed strength workouts (daily timeline).'),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'WorkoutFrequencyChartCard renders weekly aggregation without rest-day labels for 90d and allHistory',
+    (tester) async {
+      final fixedNow = DateTime(2026, 6, 25, 14);
+      final earliest = DateTime.utc(2026, 1, 8, 10);
+      final recent = DateTime.utc(2026, 6, 25, 10);
+      final records = [
+        _record(exercise, date: earliest),
+        WorkoutAnalyticsRecord(
+          session: WorkoutSession(
+            id: '123e4567-e89b-42d3-a456-426614176099',
+            ownerId: owner,
+            name: 'Recent Strength',
+            startedAt: recent,
+            completedAt: recent.add(const Duration(minutes: 40)),
+            status: WorkoutSessionStatus.completed,
+          ),
+        ),
+      ];
+
+      final ninetySummary = const WorkoutAnalyticsCalculator().calculate(
+        records,
+        periodStart: DateTime(2026, 3, 28),
+        periodEndExclusive: DateTime(2026, 6, 26),
+        allHistory: false,
+        now: fixedNow,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: WorkoutFrequencyChartCard(
+                summary: ninetySummary,
+                range: ProgressAnalyticsRange.ninetyDays,
+                now: fixedNow,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Completed strength sessions per week · rest weeks marked'),
+        findsOneWidget,
+      );
+      final ninetySemantics = tester.getSemantics(
+        find.byKey(const Key('workout_frequency_chart')),
+      );
+      expect(
+        ninetySemantics.label,
+        contains('Completed strength workouts (weekly timeline).'),
+      );
+      expect(ninetySemantics.label, contains('no session recorded'));
+      expect(ninetySemantics.label, isNot(contains('rest day')));
+
+      final allHistorySummary = const WorkoutAnalyticsCalculator().calculate(
+        records,
+        periodStart: earliest,
+        periodEndExclusive: DateTime(2026, 6, 26),
+        allHistory: true,
+        isPartial: true,
+        now: fixedNow,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: WorkoutFrequencyChartCard(
+                summary: allHistorySummary,
+                range: ProgressAnalyticsRange.allHistory,
+                now: fixedNow,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Completed strength sessions per week · rest weeks marked'),
+        findsOneWidget,
+      );
+      final allHistorySemantics = tester.getSemantics(
+        find.byKey(const Key('workout_frequency_chart')),
+      );
+      expect(
+        allHistorySemantics.label,
+        contains('Completed strength workouts (weekly timeline).'),
+      );
+      expect(allHistorySemantics.label, contains('no session recorded'));
+      expect(allHistorySemantics.label, isNot(contains('rest day')));
       expect(tester.takeException(), isNull);
     },
   );

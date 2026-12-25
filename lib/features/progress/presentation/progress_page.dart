@@ -642,6 +642,7 @@ class _ProgressPageState extends State<ProgressPage>
       periodEndExclusive: end,
       allHistory: _range == ProgressAnalyticsRange.allHistory,
       isPartial: data.isPartial,
+      now: snapshotNow,
     );
     final catalog = <String, Exercise>{
       for (final e
@@ -3555,34 +3556,10 @@ class _ProgressPageState extends State<ProgressPage>
                       _constrainProgressWidth(_MetricGrid(summary: summary)),
                       const SizedBox(height: AppSpacing.md),
                       _constrainProgressWidth(
-                        _WorkoutTimelineChartCard(
-                          title: 'Workout frequency',
-                          subtitle: _range == ProgressAnalyticsRange.sevenDays
-                              ? 'Completed sessions per day · rest days marked'
-                              : 'Completed sessions per week · rest weeks marked',
-                          series: CalendarTimelineSeries.build(
-                            observations: [
-                              for (final point
-                                  in (summary.sessionFrequency.isNotEmpty
-                                      ? summary.sessionFrequency
-                                      : summary.frequency.where(
-                                          (p) => p.value > 0,
-                                        )))
-                                (date: point.date, value: point.value),
-                            ],
-                            range: _range,
-                            aggregation:
-                                _range == ProgressAnalyticsRange.sevenDays
-                                ? TimelineAggregation.daily
-                                : TimelineAggregation.weekly,
-                            mode: TimelineBucketMode.sum,
-                            isPartial: summary.isPartial,
-                          ),
-                          color: theme.colorScheme.primary,
-                          unit: 'workouts',
-                          seriesLabel: 'Completed workouts',
-                          integer: true,
-                          missingSlotLabel: 'rest day — no session recorded',
+                        WorkoutFrequencyChartCard(
+                          summary: summary,
+                          range: _range,
+                          now: _snapshotNow,
                         ),
                       ),
                       _constrainProgressWidth(
@@ -3607,6 +3584,7 @@ class _ProgressPageState extends State<ProgressPage>
                                 ? TimelineAggregation.daily
                                 : TimelineAggregation.weekly,
                             mode: TimelineBucketMode.sum,
+                            now: _snapshotNow,
                             isPartial: summary.isPartial,
                           ),
                           color: theme.colorScheme.tertiary,
@@ -6083,6 +6061,54 @@ class _HydrationBars extends StatelessWidget {
   }
 }
 
+/// Calendar-aligned frequency chart for completed strength workouts.
+class WorkoutFrequencyChartCard extends StatelessWidget {
+  const WorkoutFrequencyChartCard({
+    required this.summary,
+    required this.range,
+    required this.now,
+    super.key,
+  });
+
+  final WorkoutAnalyticsSummary summary;
+  final ProgressAnalyticsRange range;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final aggregation = CalendarTimelineSeries.defaultAggregationFor(range);
+    final isDaily = aggregation == TimelineAggregation.daily;
+    return _WorkoutTimelineChartCard(
+      semanticsKey: const Key('workout_frequency_chart'),
+      title: 'Workout frequency',
+      subtitle: isDaily
+          ? 'Completed strength sessions per day · rest days marked'
+          : 'Completed strength sessions per week · rest weeks marked',
+      series: CalendarTimelineSeries.build(
+        observations: [
+          for (final point
+              in (summary.sessionFrequency.isNotEmpty
+                  ? summary.sessionFrequency
+                  : summary.frequency.where((p) => p.value > 0)))
+            (date: point.date, value: point.value),
+        ],
+        range: range,
+        aggregation: aggregation,
+        mode: TimelineBucketMode.sum,
+        now: now,
+        isPartial: summary.isPartial,
+      ),
+      color: Theme.of(context).colorScheme.primary,
+      unit: 'workouts',
+      seriesLabel: 'Completed strength workouts',
+      integer: true,
+      missingSlotLabel: isDaily
+          ? 'rest day — no session recorded'
+          : 'no session recorded',
+    );
+  }
+}
+
 class _WorkoutTimelineChartCard extends StatelessWidget {
   const _WorkoutTimelineChartCard({
     required this.title,
@@ -6149,6 +6175,18 @@ const _rangeLabels = {
   ProgressAnalyticsRange.thirtyDays: '30 days',
 };
 
+String _recordedDurationValue(WorkoutAnalyticsSummary summary) {
+  if (summary.durationRecords > 0) {
+    return _durationTotal(summary.duration);
+  }
+  final hasEstimated = summary.estimatedDurationRecords > 0;
+  final hasLegacy = summary.legacyUnspecifiedDurationRecords > 0;
+  if (hasEstimated && hasLegacy) return 'Estimated & legacy only';
+  if (hasEstimated) return 'Estimated only';
+  if (hasLegacy) return 'Legacy only';
+  return 'Not recorded';
+}
+
 class _MetricGrid extends StatelessWidget {
   const _MetricGrid({required this.summary});
   final WorkoutAnalyticsSummary summary;
@@ -6169,9 +6207,7 @@ class _MetricGrid extends StatelessWidget {
         ('Completed workouts', '${summary.completedWorkouts}', false),
         (
           'Recorded duration',
-          summary.durationRecords == 0
-              ? 'Not recorded'
-              : _durationTotal(summary.duration),
+          _recordedDurationValue(summary),
           summary.durationRecords == 0,
         ),
         (
@@ -6181,12 +6217,7 @@ class _MetricGrid extends StatelessWidget {
               : _durationTotal(summary.averageDuration!),
           summary.averageDuration == null,
         ),
-        ('Active workout days', '${summary.activeWorkoutDays}', false),
-        (
-          'Sessions with duration',
-          '${summary.durationRecords} of ${summary.completedWorkouts}',
-          false,
-        ),
+        ('Active strength days', '${summary.activeWorkoutDays}', false),
         ('Completed sets', '${summary.completedSets}', false),
         ('Completed reps', '${summary.repetitions}', false),
         (
@@ -6196,7 +6227,9 @@ class _MetricGrid extends StatelessWidget {
         ),
         (
           'Average per week',
-          summary.averageWorkoutsPerWeek?.toStringAsFixed(1) ?? 'Partial',
+          summary.averageWorkoutsPerWeek == null
+              ? 'Partial'
+              : '${summary.averageWorkoutsPerWeek!.toStringAsFixed(1)} workouts/week',
           summary.averageWorkoutsPerWeek == null,
         ),
       ];
@@ -6259,6 +6292,12 @@ class _MetricGrid extends StatelessWidget {
               style: mutedStyle,
             ),
           ],
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Counts completed strength workouts and active strength days only (separate from cardio). Weekly average divides by elapsed days in the selected window or since your first logged workout.',
+            key: const Key('analytics_strength_scope_note'),
+            style: mutedStyle,
+          ),
         ],
       );
     },

@@ -1011,4 +1011,246 @@ void main() {
       expect(bwPerf.trend, isEmpty);
     });
   });
+
+  group('clock injection and weekly workout frequency', () {
+    test('injected now controls future cutoff and all-history elapsed span deterministically', () {
+      final firstDay = DateTime.utc(2026, 2, 1, 10);
+      final dayThree = DateTime.utc(2026, 2, 3, 10);
+      final futureRelative = DateTime.utc(2026, 2, 10, 10);
+
+      final records = [
+        _record(
+          session: _session(sessionA, firstDay, WorkoutSessionStatus.completed),
+          exerciseId: 'squat',
+        ),
+        _record(
+          session: _session(sessionB, dayThree, WorkoutSessionStatus.completed),
+          exerciseId: 'bench_press',
+        ),
+        _record(
+          session: _session(
+            '123e4567-e89b-42d3-a456-426614174070',
+            futureRelative,
+            WorkoutSessionStatus.completed,
+          ),
+          exerciseId: 'deadlift',
+        ),
+      ];
+
+      final atDayFour = calculator.calculate(
+        records,
+        periodStart: firstDay,
+        periodEndExclusive: DateTime.utc(2026, 12, 31),
+        allHistory: true,
+        now: DateTime.utc(2026, 2, 4, 12),
+      );
+      expect(atDayFour.completedWorkouts, 2);
+      expect(atDayFour.averageWorkoutsPerWeek, 2.0);
+
+      final fourWeeksLater = calculator.calculate(
+        records,
+        periodStart: firstDay,
+        periodEndExclusive: DateTime.utc(2026, 12, 31),
+        allHistory: true,
+        now: DateTime.utc(2026, 2, 28, 12),
+      );
+      // All 3 sessions are <= Feb 28; inclusive local span Feb 1..Feb 28 = 28 days = 4 weeks.
+      expect(fourWeeksLater.completedWorkouts, 3);
+      expect(fourWeeksLater.averageWorkoutsPerWeek, closeTo(3 / 4, 0.0001));
+    });
+
+    test('7-day and 30-day bounded windows use exact window weeks', () {
+      final start = DateTime(2026, 6, 1);
+      final records = [
+        _record(
+          session: _session(
+            sessionA,
+            DateTime(2026, 6, 2, 9).toUtc(),
+            WorkoutSessionStatus.completed,
+          ),
+          exerciseId: 'bench_press',
+        ),
+        _record(
+          session: _session(
+            sessionB,
+            DateTime(2026, 6, 5, 9).toUtc(),
+            WorkoutSessionStatus.completed,
+          ),
+          exerciseId: 'squat',
+        ),
+      ];
+
+      final sevenDay = calculator.calculate(
+        records,
+        periodStart: start,
+        periodEndExclusive: DateTime(2026, 6, 8),
+        allHistory: false,
+        now: DateTime(2026, 6, 7, 23),
+      );
+      expect(sevenDay.averageWorkoutsPerWeek, closeTo(2.0, 0.0001));
+
+      final thirtyDay = calculator.calculate(
+        records,
+        periodStart: DateTime(2026, 5, 9),
+        periodEndExclusive: DateTime(2026, 6, 8),
+        allHistory: false,
+        now: DateTime(2026, 6, 7, 23),
+      );
+      expect(thirtyDay.averageWorkoutsPerWeek, closeTo(2 / (30 / 7), 0.0001));
+    });
+
+    test('all-history handles empty, single old workout, spread history, and old clustered workouts', () {
+      final anchorNow = DateTime(2026, 6, 28, 12).toUtc();
+
+      final empty = calculator.calculate(
+        const [],
+        periodStart: DateTime.utc(2026, 1, 1),
+        periodEndExclusive: DateTime.utc(2026, 6, 29),
+        allHistory: true,
+        now: anchorNow,
+      );
+      expect(empty.completedWorkouts, 0);
+      expect(empty.averageWorkoutsPerWeek, 0.0);
+
+      // Single workout 27 days earlier (inclusive 28-day span = 4 weeks -> 0.25/week).
+      final singleOld = calculator.calculate(
+        [
+          _record(
+            session: _session(
+              sessionA,
+              DateTime(2026, 6, 1, 9).toUtc(),
+              WorkoutSessionStatus.completed,
+            ),
+            exerciseId: 'squat',
+          ),
+        ],
+        periodStart: DateTime.utc(2026, 1, 1),
+        periodEndExclusive: DateTime.utc(2026, 6, 29),
+        allHistory: true,
+        now: anchorNow,
+      );
+      expect(singleOld.averageWorkoutsPerWeek, closeTo(0.25, 0.0001));
+
+      // Four workouts clustered inside the first week, none in the next 3 weeks -> 4 / 4 = 1.0/week.
+      final clustered = calculator.calculate(
+        [
+          for (var i = 0; i < 4; i++)
+            _record(
+              session: _session(
+                '123e4567-e89b-42d3-a456-42661417408$i',
+                DateTime(2026, 6, 1 + i, 9).toUtc(),
+                WorkoutSessionStatus.completed,
+              ),
+              exerciseId: 'bench_press',
+            ),
+        ],
+        periodStart: DateTime.utc(2026, 1, 1),
+        periodEndExclusive: DateTime.utc(2026, 6, 29),
+        allHistory: true,
+        now: anchorNow,
+      );
+      expect(clustered.completedWorkouts, 4);
+      expect(clustered.averageWorkoutsPerWeek, closeTo(1.0, 0.0001));
+
+      // Two workouts spread across 14 inclusive days -> 2 / 2 = 1.0/week.
+      final spread = calculator.calculate(
+        [
+          _record(
+            session: _session(
+              sessionA,
+              DateTime(2026, 6, 15, 9).toUtc(),
+              WorkoutSessionStatus.completed,
+            ),
+            exerciseId: 'squat',
+          ),
+          _record(
+            session: _session(
+              sessionB,
+              DateTime(2026, 6, 28, 9).toUtc(),
+              WorkoutSessionStatus.completed,
+            ),
+            exerciseId: 'squat',
+          ),
+        ],
+        periodStart: DateTime.utc(2026, 1, 1),
+        periodEndExclusive: DateTime.utc(2026, 6, 29),
+        allHistory: true,
+        now: anchorNow,
+      );
+      expect(spread.averageWorkoutsPerWeek, closeTo(1.0, 0.0001));
+    });
+
+    test('DST local-midnight 30-day window keeps exact 30/7 week denominator', () {
+      final result = calculator.calculate(
+        [
+          _record(
+            session: _session(
+              sessionA,
+              DateTime(2025, 3, 15, 9).toUtc(),
+              WorkoutSessionStatus.completed,
+            ),
+            exerciseId: 'squat',
+          ),
+        ],
+        periodStart: DateTime(2025, 3, 1),
+        periodEndExclusive: DateTime(2025, 3, 31),
+        allHistory: false,
+        now: DateTime(2025, 3, 30, 23).toUtc(),
+      );
+      expect(result.averageWorkoutsPerWeek, closeTo(1 / (30 / 7), 0.0001));
+    });
+  });
+
+  group('duration source isolation without fallback promotion', () {
+    test('estimated-only, legacy-only, and none sessions keep recorded duration zero while preserving counts', () {
+      final estimatedSession = WorkoutSession(
+        id: '123e4567-e89b-42d3-a456-426614174090',
+        ownerId: owner,
+        name: 'Estimated Session',
+        startedAt: dayOne,
+        completedAt: dayOne,
+        recordedDurationSeconds: 1500,
+        durationSource: WorkoutDurationSource.estimated,
+        isManualLog: true,
+        status: WorkoutSessionStatus.completed,
+      );
+      final legacySession = WorkoutSession(
+        id: '123e4567-e89b-42d3-a456-426614174091',
+        ownerId: owner,
+        name: 'Legacy Session',
+        startedAt: dayOne.add(const Duration(hours: 2)),
+        completedAt: dayOne.add(const Duration(hours: 3)),
+        recordedDurationSeconds: 2100,
+        durationSource: WorkoutDurationSource.legacyUnspecified,
+        status: WorkoutSessionStatus.completed,
+      );
+      final unrecordedSession = _session(
+        '123e4567-e89b-42d3-a456-426614174092',
+        dayOne.add(const Duration(hours: 4)),
+        WorkoutSessionStatus.completed,
+      );
+
+      final summary = calculator.calculate(
+        [
+          _record(session: estimatedSession, exerciseId: 'squat'),
+          _record(session: legacySession, exerciseId: 'bench_press'),
+          _record(session: unrecordedSession, exerciseId: 'deadlift'),
+        ],
+        periodStart: dayOne.subtract(const Duration(days: 1)),
+        periodEndExclusive: dayOne.add(const Duration(days: 1)),
+        allHistory: false,
+        now: dayOne.add(const Duration(days: 1)),
+      );
+
+      expect(summary.completedWorkouts, 3);
+      expect(summary.duration, Duration.zero);
+      expect(summary.durationRecords, 0);
+      expect(summary.averageDuration, isNull);
+      expect(summary.estimatedDuration, const Duration(seconds: 1500));
+      expect(summary.estimatedDurationRecords, 1);
+      expect(summary.legacyUnspecifiedDuration, const Duration(seconds: 2100));
+      expect(summary.legacyUnspecifiedDurationRecords, 1);
+      expect(summary.unrecordedDurationRecords, 1);
+    });
+  });
 }
