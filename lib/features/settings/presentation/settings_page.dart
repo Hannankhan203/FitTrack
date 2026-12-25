@@ -25,6 +25,8 @@ import '../../weight/presentation/weight_repository_scope.dart';
 import 'appearance_preference_panel.dart';
 import 'notification_preferences_panel.dart';
 import 'privacy_information_page.dart';
+import 'tracking_preferences_controller_scope.dart';
+import 'tracking_preferences_panel.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({
@@ -97,6 +99,9 @@ class SettingsPage extends StatelessWidget {
     final nutritionGoalsRepository = FoodRepositoryScope.goalsOf(context);
     final weightRepositories = WeightRepositoryScope.maybeOf(context);
     final personalDataRepository = PersonalDataRepositoryScope.maybeOf(context);
+    final trackingPreferencesAvailable =
+        accountSecurityAvailable &&
+        TrackingPreferencesControllerScope.maybeOf(context) != null;
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: SafeArea(
@@ -190,6 +195,10 @@ class SettingsPage extends StatelessWidget {
                     const AppearancePreferencePanel(),
                     const SizedBox(height: AppSpacing.md),
                     const NotificationPreferencesPanel(),
+                    if (trackingPreferencesAvailable) ...[
+                      const SizedBox(height: AppSpacing.lg),
+                      const TrackingPreferencesPanel(),
+                    ],
                     if (accountSecurityAvailable) ...[
                       const SizedBox(height: AppSpacing.lg),
                       SectionHeader(

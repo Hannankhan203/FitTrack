@@ -1,0 +1,497 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
+import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/features/auth/domain/auth_session.dart';
+import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
+import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
+import 'package:fittrack/features/progress/domain/tracking_schedule.dart';
+import 'package:fittrack/features/settings/domain/tracking_schedule_preference.dart';
+import 'package:fittrack/features/settings/presentation/settings_page.dart';
+import 'package:fittrack/features/settings/presentation/tracking_preferences_controller.dart';
+import 'package:fittrack/features/settings/presentation/tracking_preferences_controller_scope.dart';
+import 'package:fittrack/features/settings/presentation/tracking_preferences_panel.dart';
+
+import '../../../fakes/fake_auth_repository.dart';
+
+void main() {
+  const userA = '123e4567-e89b-42d3-a456-426614174001';
+  const userB = '123e4567-e89b-42d3-a456-426614174002';
+
+  group('TrackingPreferencesPanel', () {
+    testWidgets(
+      'displays effective date before saving for non-Monday and Monday clocks',
+      (tester) async {
+        // Wednesday -> takes effect next Monday (2026-12-28).
+        final wedRepo = _FakeTrackingScheduleRepository(userId: userA);
+        final wedController = TrackingPreferencesController(
+          wedRepo,
+          clock: () => DateTime(2026, 12, 23),
+        );
+        addTearDown(() {
+          wedController.dispose();
+          wedRepo.dispose();
+        });
+        await wedController.load();
+
+        await tester.pumpWidget(_wrapPanel(wedController));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.textContaining('next Monday (2026-12-28)'),
+          findsOneWidget,
+        );
+
+        // Monday -> takes effect today (2026-12-28).
+        final monRepo = _FakeTrackingScheduleRepository(userId: userA);
+        final monController = TrackingPreferencesController(
+          monRepo,
+          clock: () => DateTime(2026, 12, 28),
+        );
+        addTearDown(() {
+          monController.dispose();
+          monRepo.dispose();
+        });
+        await monController.load();
+
+        await tester.pumpWidget(_wrapPanel(monController));
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('today (2026-12-28)'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'supports independent selection, empty weekday validation, saving, and clearing',
+      (tester) async {
+        final repo = _FakeTrackingScheduleRepository(userId: userA);
+        final controller = TrackingPreferencesController(
+          repo,
+          clock: () => DateTime(2026, 12, 23), // Wednesday -> 2026-12-28
+        );
+        addTearDown(() {
+          controller.dispose();
+          repo.dispose();
+        });
+        await controller.load();
+
+        await tester.pumpWidget(_wrapPanel(controller));
+        await tester.pumpAndSettle();
+
+        // Training: switch to Specific days with 0 selected -> blocked.
+        await tester.ensureVisible(
+          find.byKey(const Key('tracking_training_mode_fixed')),
+        );
+        await tester.tap(find.byKey(const Key('tracking_training_mode_fixed')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('tracking_training_validation')),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<FilledButton>(
+                find.byKey(const Key('tracking_training_save')),
+              )
+              .onPressed,
+          isNull,
+        );
+
+        // Select Mon, Wed, Fri and save.
+        await tester.tap(find.byKey(const Key('tracking_training_weekday_1')));
+        await tester.tap(find.byKey(const Key('tracking_training_weekday_3')));
+        await tester.tap(find.byKey(const Key('tracking_training_weekday_5')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('tracking_training_validation')),
+          findsNothing,
+        );
+        await tester.tap(find.byKey(const Key('tracking_training_save')));
+        await tester.pumpAndSettle();
+
+        expect(repo.savedEntries, hasLength(1));
+        expect(
+          find.byKey(const Key('tracking_training_success')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('tracking_training_pending_summary')),
+          findsOneWidget,
+        );
+
+        // Nutrition remains independent (unset), set to 5 days/week and save.
+        await tester.ensureVisible(
+          find.byKey(const Key('tracking_nutrition_mode_flexible')),
+        );
+        await tester.tap(
+          find.byKey(const Key('tracking_nutrition_mode_flexible')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('tracking_nutrition_days_5')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('tracking_nutrition_save')));
+        await tester.pumpAndSettle();
+
+        expect(repo.savedEntries, hasLength(2));
+        expect(
+          controller.latestSavedScheduleFor(TrackingScheduleCategory.training),
+          FixedWeekdaysTrackingSchedule(
+            weekdays: const {1, 3, 5},
+            effectiveFrom: DateTime.utc(2026, 12, 28),
+          ),
+        );
+        expect(
+          controller.latestSavedScheduleFor(TrackingScheduleCategory.nutrition),
+          FlexibleWeeklyTrackingSchedule(
+            daysPerWeek: 5,
+            effectiveFrom: DateTime.utc(2026, 12, 28),
+          ),
+        );
+
+        // Clear Training -> saves unconfigured entry effective next Monday.
+        await tester.ensureVisible(
+          find.byKey(const Key('tracking_training_clear')),
+        );
+        await tester.tap(find.byKey(const Key('tracking_training_clear')));
+        await tester.pumpAndSettle();
+
+        expect(
+          controller.latestSavedScheduleFor(TrackingScheduleCategory.training),
+          UnconfiguredTrackingSchedule.fromDate(DateTime.utc(2026, 12, 28)),
+        );
+      },
+    );
+
+    testWidgets('shows loading, load error, retry, and save error states', (
+      tester,
+    ) async {
+      final repo = _FakeTrackingScheduleRepository(userId: userA)
+        ..nextLoadFailure = TrackingScheduleFailureKind.unavailable;
+      final controller = TrackingPreferencesController(
+        repo,
+        clock: () => DateTime(2026, 12, 23),
+      );
+      addTearDown(() {
+        controller.dispose();
+        repo.dispose();
+      });
+
+      final loadFuture = controller.load();
+      await tester.pumpWidget(_wrapPanel(controller));
+      await loadFuture;
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('tracking_preferences_load_error')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('tracking_preferences_retry')),
+        findsOneWidget,
+      );
+
+      // Retry succeeds.
+      await tester.tap(find.byKey(const Key('tracking_preferences_retry')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('tracking_training_card')),
+        findsOneWidget,
+      );
+
+      // Save failure shows inline error without silently mutating saved state.
+      repo.nextSaveFailure = TrackingScheduleFailureKind.unavailable;
+      await tester.ensureVisible(
+        find.byKey(const Key('tracking_steps_mode_flexible')),
+      );
+      await tester.tap(find.byKey(const Key('tracking_steps_mode_flexible')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tracking_steps_save')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('tracking_steps_error')), findsOneWidget);
+      expect(
+        controller.activeScheduleFor(TrackingScheduleCategory.steps),
+        const UnconfiguredTrackingSchedule(),
+      );
+    });
+
+    testWidgets(
+      'clears stale state when authenticated user switches accounts',
+      (tester) async {
+        final repo = _FakeTrackingScheduleRepository(userId: userA);
+        await repo.savePreference(
+          category: TrackingScheduleCategory.hydration,
+          schedule: FlexibleWeeklyTrackingSchedule(
+            daysPerWeek: 7,
+            effectiveFrom: DateTime.utc(2026, 12, 7),
+          ),
+          effectiveFrom: DateTime.utc(2026, 12, 7),
+        );
+        final controller = TrackingPreferencesController(
+          repo,
+          clock: () => DateTime(2026, 12, 23),
+        );
+        addTearDown(() {
+          controller.dispose();
+          repo.dispose();
+        });
+        await controller.load();
+
+        await tester.pumpWidget(_wrapPanel(controller));
+        await tester.pumpAndSettle();
+        expect(
+          controller.activeScheduleFor(TrackingScheduleCategory.hydration),
+          FlexibleWeeklyTrackingSchedule(
+            daysPerWeek: 7,
+            effectiveFrom: DateTime.utc(2026, 12, 7),
+          ),
+        );
+
+        repo.setUser(userB);
+        await tester.pumpAndSettle();
+        expect(
+          controller.activeScheduleFor(TrackingScheduleCategory.hydration),
+          const UnconfiguredTrackingSchedule(),
+        );
+      },
+    );
+
+    testWidgets('renders cleanly on narrow screen in light and dark themes', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final repo = _FakeTrackingScheduleRepository(userId: userA);
+      final controller = TrackingPreferencesController(
+        repo,
+        clock: () => DateTime(2026, 12, 23),
+      );
+      addTearDown(() {
+        controller.dispose();
+        repo.dispose();
+      });
+      await controller.load();
+
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        await tester.pumpWidget(_wrapPanel(controller, theme: theme));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('tracking_preferences_panel')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets(
+      'SettingsPage integrates TrackingPreferencesPanel only when signed in and preserves exact 3 dividers',
+      (tester) async {
+        final auth = FakeAuthRepository(
+          initialStatus: AuthSessionStatus.authenticated,
+          initialUserId: userA,
+        );
+        final session = AuthSessionController(auth);
+        await session.start();
+        final repo = _FakeTrackingScheduleRepository(userId: userA);
+        final controller = TrackingPreferencesController(
+          repo,
+          clock: () => DateTime(2026, 12, 23),
+        );
+        addTearDown(() {
+          controller.dispose();
+          repo.dispose();
+          session.dispose();
+          auth.changes.close();
+        });
+        await controller.load();
+
+        await tester.pumpWidget(
+          AuthRepositoryScope(
+            repository: auth,
+            sessionController: session,
+            child: TrackingPreferencesControllerScope(
+              controller: controller,
+              child: FitTrackMotionScope(
+                config: const FitTrackMotionConfig(reducedMotion: true),
+                child: MaterialApp(
+                  theme: AppTheme.light,
+                  home: SettingsPage(onEditProfile: () {}),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('tracking_preferences_panel')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('settings_privacy_information')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('settings_change_password')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('settings_edit_profile')), findsOneWidget);
+        expect(
+          find.byKey(const Key('settings_fitness_targets')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('settings_nutrition_goals')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('settings_weight_management')),
+          findsOneWidget,
+        );
+        final dividers = tester
+            .widgetList<Divider>(
+              find.descendant(
+                of: find.byType(SettingsPage),
+                matching: find.byType(Divider),
+              ),
+            )
+            .toList();
+        expect(dividers, hasLength(3));
+        for (final divider in dividers) {
+          expect(divider.indent, 56);
+        }
+
+        // Signed-out hides TrackingPreferencesPanel.
+        auth.emitSession(AuthSessionStatus.unauthenticated);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('tracking_preferences_panel')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('settings_signed_out_message')),
+          findsOneWidget,
+        );
+      },
+    );
+  });
+}
+
+Widget _wrapPanel(
+  TrackingPreferencesController controller, {
+  ThemeData? theme,
+}) => TrackingPreferencesControllerScope(
+  controller: controller,
+  child: MaterialApp(
+    theme: theme ?? AppTheme.light,
+    home: const Scaffold(
+      body: SingleChildScrollView(
+        child: Padding(
+          padding: EdgeInsets.all(16),
+          child: TrackingPreferencesPanel(),
+        ),
+      ),
+    ),
+  ),
+);
+
+class _FakeTrackingScheduleRepository
+    implements TrackingSchedulePreferencesRepository {
+  _FakeTrackingScheduleRepository({required String? userId}) : _userId = userId;
+
+  String? _userId;
+  final StreamController<String?> _authChanges =
+      StreamController<String?>.broadcast();
+  final List<TrackingScheduleEntry> savedEntries = [];
+  TrackingScheduleFailureKind? nextLoadFailure;
+  TrackingScheduleFailureKind? nextSaveFailure;
+  int _idCounter = 1;
+
+  void setUser(String? userId) {
+    _userId = userId;
+    _authChanges.add(userId);
+  }
+
+  void dispose() {
+    _authChanges.close();
+  }
+
+  @override
+  String? get currentUserId => _userId;
+
+  @override
+  Stream<String?> get authenticatedUserChanges => _authChanges.stream;
+
+  @override
+  Future<TrackingScheduleResult<TrackingScheduleHistory>> loadHistory() async {
+    final owner = _userId;
+    if (owner == null) {
+      return const TrackingScheduleFailure(
+        TrackingScheduleFailureKind.unauthenticated,
+      );
+    }
+    if (nextLoadFailure case final failure?) {
+      nextLoadFailure = null;
+      return TrackingScheduleFailure(failure);
+    }
+    return TrackingScheduleSuccess(
+      TrackingScheduleHistory.fromEntries(
+        savedEntries.where((entry) => entry.userId == owner),
+      ),
+    );
+  }
+
+  @override
+  Future<TrackingScheduleResult<TrackingScheduleEntry>> savePreference({
+    required TrackingScheduleCategory category,
+    required TrackingSchedule schedule,
+    required DateTime effectiveFrom,
+  }) async {
+    final owner = _userId;
+    if (owner == null) {
+      return const TrackingScheduleFailure(
+        TrackingScheduleFailureKind.unauthenticated,
+      );
+    }
+    if (nextSaveFailure case final failure?) {
+      nextSaveFailure = null;
+      return TrackingScheduleFailure(failure);
+    }
+    final now = DateTime.utc(2026, 12, 23, 12);
+    final suffix = (_idCounter++).toString().padLeft(12, '0');
+    final entry = TrackingScheduleEntry(
+      id: '523e4567-e89b-42d3-a456-$suffix',
+      userId: owner,
+      category: category,
+      schedule: schedule,
+      createdAt: now,
+      updatedAt: now,
+    );
+    savedEntries
+      ..removeWhere(
+        (existing) =>
+            existing.userId == owner &&
+            existing.category == category &&
+            existing.effectiveFrom == entry.effectiveFrom,
+      )
+      ..add(entry);
+    return TrackingScheduleSuccess(entry);
+  }
+
+  @override
+  Future<TrackingScheduleResult<TrackingScheduleEntry>> clearPreference({
+    required TrackingScheduleCategory category,
+    required DateTime effectiveFrom,
+  }) => savePreference(
+    category: category,
+    schedule: UnconfiguredTrackingSchedule.fromDate(effectiveFrom),
+    effectiveFrom: effectiveFrom,
+  );
+}

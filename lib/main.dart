@@ -47,6 +47,9 @@ Future<void> startFitTrack({
     startup,
   );
   final personalDataRepository = personalDataRepositoryForStartup(startup);
+  final trackingScheduleRepository = trackingScheduleRepositoryForStartup(
+    startup,
+  );
   final authUnavailableMessage = switch (startup) {
     SupabaseInitializationUnavailable(:final error) => error.message,
     SupabaseInitializationSuccess() => null,
@@ -98,6 +101,7 @@ Future<void> startFitTrack({
       weightRepositories: weightRepositories,
       progressPhotoRepositories: progressPhotoRepositories,
       personalDataRepository: personalDataRepository,
+      trackingScheduleRepository: trackingScheduleRepository,
       homeDashboardRepository: homeDashboardRepository,
       recoveryRedirectUri: config.resolvedRecoveryRedirectUri,
       signupRedirectUri: config.resolvedSignupRedirectUri,

@@ -41,6 +41,9 @@ import '../features/home/domain/home_dashboard_repository.dart';
 import '../features/profile/domain/fitness_targets_repository.dart';
 import '../features/account_data/domain/account_data_repository.dart';
 import '../features/account_data/data/supabase_personal_data_repository.dart';
+import '../features/settings/data/supabase_tracking_schedule_repository.dart';
+import '../features/settings/data/tracking_schedule_gateway.dart';
+import '../features/settings/domain/tracking_schedule_preference.dart';
 
 /// Composes the existing feature repositories for Home's daily data contract.
 /// Null repository configuration is retained as an explicit unavailable state.
@@ -239,5 +242,15 @@ PersonalDataRepository? personalDataRepositoryForStartup(
 ) => switch (startup) {
   SupabaseInitializationSuccess(:final client) =>
     SupabasePersonalDataRepository(client),
+  SupabaseInitializationUnavailable() => null,
+};
+
+/// Builds owner-scoped tracking schedule persistence from the same initialized
+/// Supabase client.
+TrackingSchedulePreferencesRepository? trackingScheduleRepositoryForStartup(
+  SupabaseInitializationResult startup,
+) => switch (startup) {
+  SupabaseInitializationSuccess(:final client) =>
+    SupabaseTrackingScheduleRepository(SupabaseTrackingScheduleGateway(client)),
   SupabaseInitializationUnavailable() => null,
 };
