@@ -105,7 +105,7 @@ void main() {
     final goals = _Goals()..saved = _goal(calories: 2000);
     await tester.pumpWidget(_app(meals: meals, goals: goals));
     await tester.pumpAndSettle();
-    expect(find.text('800 kcal remaining'), findsOneWidget);
+    expect(find.text('800 kcal remaining · Within limit'), findsOneWidget);
     expect(find.text('1200 / 2000 kcal'), findsOneWidget);
 
     meals.entries = [_entry(1, MealType.breakfast, 2400, 25)];
@@ -113,7 +113,7 @@ void main() {
       _app(meals: meals, goals: goals, refreshVersion: 1),
     );
     await tester.pumpAndSettle();
-    expect(find.text('400 kcal over goal'), findsOneWidget);
+    expect(find.text('400 kcal exceeded'), findsOneWidget);
     expect(find.text('120% of goal'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -297,6 +297,26 @@ void main() {
           'Set daily calorie and macro targets. Leave any field blank to skip it, and set at least one.',
         ),
         findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('nutrition_goals_evaluation_note')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Calories, carbohydrates, and fat are evaluated as upper limits (positive intake below is Within limit, not yet achieved). Protein is a minimum target.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Minimum target. Intake at or above this is Met.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Upper limit. Below is Within limit; exact match reaches the limit.',
+        ),
+        findsNWidgets(3),
       );
       expect(
         find.byKey(const Key('nutrition_goals_unconfigured')),
@@ -1654,20 +1674,20 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('2000 / 2000 kcal'), findsOneWidget);
-      expect(find.text('Daily goal reached'), findsOneWidget);
+      expect(find.text('Limit reached'), findsOneWidget);
       expect(find.text('100% of goal'), findsOneWidget);
       expect(find.text('120.0 / 120.0 g'), findsOneWidget);
-      expect(find.text('Target reached'), findsOneWidget);
+      expect(find.text('Goal reached'), findsOneWidget);
       expect(find.text('0.0 g remaining'), findsNothing);
       expect(find.text('150.0 / 200.0 g'), findsOneWidget);
-      expect(find.text('50.0 g remaining'), findsOneWidget);
+      expect(find.text('50.0 g remaining · Within limit'), findsOneWidget);
       expect(find.text('72.5 / 60.0 g'), findsOneWidget);
-      expect(find.text('12.5 g over target'), findsOneWidget);
+      expect(find.text('12.5 g exceeded'), findsOneWidget);
       expect(find.text('Consumed'), findsNothing);
       expect(find.textContaining('Daily target:'), findsNothing);
       expect(tester.takeException(), isNull);
 
-      // Fractional values near display rounding boundaries never emit "0 over" or "0 remaining".
+      // Fractional values near display rounding boundaries never emit "0 exceeded" or "0 remaining".
       meals.entries = [
         _entry(1, MealType.lunch, 2000.4, 119.96, carbs: 200.04, fat: 60.06),
       ];
@@ -1677,16 +1697,16 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('2000 / 2000 kcal'), findsOneWidget);
-      expect(find.text('Daily goal reached'), findsOneWidget);
-      expect(find.text('0 kcal over goal'), findsNothing);
+      expect(find.text('Limit reached'), findsNWidgets(2));
+      expect(find.text('0 kcal exceeded'), findsNothing);
       expect(find.text('0 kcal remaining'), findsNothing);
       expect(find.text('120.0 / 120.0 g'), findsOneWidget);
       expect(find.text('200.0 / 200.0 g'), findsOneWidget);
-      expect(find.text('Target reached'), findsNWidgets(2));
+      expect(find.text('Goal reached'), findsOneWidget);
       expect(find.text('0.0 g remaining'), findsNothing);
-      expect(find.text('0.0 g over target'), findsNothing);
+      expect(find.text('0.0 g exceeded'), findsNothing);
       expect(find.text('60.1 / 60.0 g'), findsOneWidget);
-      expect(find.text('0.1 g over target'), findsOneWidget);
+      expect(find.text('0.1 g exceeded'), findsOneWidget);
 
       // Fractional just below calorie goal rounding to equal never emits "0 kcal remaining".
       meals.entries = [_entry(2, MealType.dinner, 1999.6, 0, carbs: 0, fat: 0)];
@@ -1696,9 +1716,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('2000 / 2000 kcal'), findsOneWidget);
-      expect(find.text('Daily goal reached'), findsOneWidget);
+      expect(find.text('Limit reached'), findsOneWidget);
       expect(find.text('0 kcal remaining'), findsNothing);
       expect(find.text('120.0 g remaining'), findsOneWidget);
+      expect(find.text('0 logged'), findsNWidgets(2));
       expect(tester.takeException(), isNull);
     },
   );
@@ -1751,19 +1772,19 @@ void main() {
         );
 
         final calorieBar = find.bySemanticsLabel(
-          'Calories consumed 2400 of 2000 kilocalories, 120 percent, over goal.',
+          'Calories consumed 2400 of 2000 kilocalories, 120 percent, exceeded limit.',
         );
         expect(calorieBar, findsOneWidget);
         expect(tester.getSemantics(calorieBar).getSemanticsData().value, '');
 
         final proteinBar = find.bySemanticsLabel(
-          'Protein 65.0 of 50.0 grams, 130 percent, over target.',
+          'Protein 65.0 of 50.0 grams, 130 percent, over goal.',
         );
         expect(proteinBar, findsOneWidget);
         expect(tester.getSemantics(proteinBar).getSemanticsData().value, '');
 
         final carbsBar = find.bySemanticsLabel(
-          'Carbohydrates 200.0 of 200.0 grams, 100 percent, target reached.',
+          'Carbohydrates 200.0 of 200.0 grams, 100 percent, limit reached.',
         );
         expect(carbsBar, findsOneWidget);
         expect(tester.getSemantics(carbsBar).getSemanticsData().value, '');
@@ -2130,14 +2151,14 @@ void main() {
           find.byKey(const ValueKey('nutrition_macro_progress_fat')),
         );
 
-        // Over-target uses semantic warning, distinct from Fat's normal nutrition accent in both themes.
+        // Exceeded upper-limit calories use semantic warning; minimum-target protein above goal uses success.
         expect(calorieBar.color, semantic.warning);
-        expect(proteinBar.color, semantic.warning);
+        expect(proteinBar.color, semantic.success);
         expect(carbsBar.color, semantic.success);
         expect(fatBar.color, nutritionAccent);
         expect(fatBar.color, isNot(calorieBar.color));
 
-        // Non-color-only icons appear on over-target and reached macro tiles, never on normal tiles.
+        // Non-color-only icons appear on exceeded upper-limit and met/reached tiles, never on within-limit tiles.
         final proteinTile = find.byKey(
           const ValueKey('nutrition_macro_tile_protein'),
         );
@@ -2148,9 +2169,16 @@ void main() {
         expect(
           find.descendant(
             of: proteinTile,
-            matching: find.byIcon(Icons.warning_amber_rounded),
+            matching: find.byIcon(Icons.check_circle_outline),
           ),
           findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: proteinTile,
+            matching: find.byIcon(Icons.warning_amber_rounded),
+          ),
+          findsNothing,
         );
         expect(
           find.descendant(
@@ -2320,8 +2348,8 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('12,500 / 100,000 kcal'), findsOneWidget);
-      expect(find.text('100,000 kcal daily goal'), findsOneWidget);
-      expect(find.text('87,500 kcal remaining'), findsOneWidget);
+      expect(find.text('100,000 kcal daily limit'), findsOneWidget);
+      expect(find.text('87,500 kcal remaining · Within limit'), findsOneWidget);
       expect(find.text('10,000.0 / 10,000.0 g'), findsOneWidget);
       expect(
         tester
@@ -2348,6 +2376,157 @@ void main() {
       );
       expect(find.text('12,500 / 100,000 kcal'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Daily Nutrition distinguishes within limit, limit reached, exceeded, zero intake, and protein minimum goal across 320px/400px, 200% text scale, and both themes',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+      final semantics = tester.ensureSemantics();
+      try {
+        final goals = _Goals()
+          ..saved = _goal(calories: 1900, protein: 150, carbs: 200, fat: 60);
+
+        for (final width in [320.0, 400.0]) {
+          for (final dark in [false, true]) {
+            tester.view.physicalSize = Size(width, 960);
+
+            // 611/1900 kcal -> Within limit; protein below; carbs within limit; fat exceeded.
+            final meals = _Meals()
+              ..entries = [
+                _entry(0, MealType.lunch, 611, 100, carbs: 120, fat: 75),
+              ];
+            await tester.pumpWidget(
+              _reducedMotionApp(
+                MaterialApp(
+                  theme: AppTheme.light,
+                  darkTheme: AppTheme.dark,
+                  themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+                  builder: (context, child) => MediaQuery(
+                    data: MediaQuery.of(
+                      context,
+                    ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                    child: child ?? const SizedBox.shrink(),
+                  ),
+                  home: Scaffold(
+                    body: _Harness(
+                      meals: meals,
+                      goals: goals,
+                      refreshVersion: 1,
+                    ),
+                  ),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            final hero = find.byKey(const ValueKey('nutrition_calorie_hero'));
+            expect(
+              find.text('1289 kcal remaining · Within limit'),
+              findsOneWidget,
+            );
+            expect(
+              find.descendant(
+                of: hero,
+                matching: find.byIcon(Icons.check_circle_outline),
+              ),
+              findsNothing,
+            );
+            expect(
+              find.bySemanticsLabel(
+                'Calories consumed 611 of 1900 kilocalories, 32 percent, within limit, not yet achieved.',
+              ),
+              findsOneWidget,
+            );
+            expect(find.text('50.0 g remaining'), findsOneWidget);
+            expect(
+              find.text('80.0 g remaining · Within limit'),
+              findsOneWidget,
+            );
+            expect(find.text('15.0 g exceeded'), findsOneWidget);
+            final carbsTile = find.byKey(
+              const ValueKey('nutrition_macro_tile_carbohydrates'),
+            );
+            expect(
+              find.descendant(
+                of: carbsTile,
+                matching: find.byIcon(Icons.check_circle_outline),
+              ),
+              findsNothing,
+            );
+            final fatTile = find.byKey(
+              const ValueKey('nutrition_macro_tile_fat'),
+            );
+            expect(
+              find.descendant(
+                of: fatTile,
+                matching: find.byIcon(Icons.warning_amber_rounded),
+              ),
+              findsOneWidget,
+            );
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'withinLimit width=$width dark=$dark',
+            );
+
+            // 1900/1900 kcal -> Limit reached; protein exact; carbs 0; fat 60.
+            meals.entries = [
+              _entry(1, MealType.dinner, 1900, 150, carbs: 0, fat: 60),
+            ];
+            await tester.pumpWidget(
+              _reducedMotionApp(
+                MaterialApp(
+                  theme: AppTheme.light,
+                  darkTheme: AppTheme.dark,
+                  themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+                  builder: (context, child) => MediaQuery(
+                    data: MediaQuery.of(
+                      context,
+                    ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                    child: child ?? const SizedBox.shrink(),
+                  ),
+                  home: Scaffold(
+                    body: _Harness(
+                      meals: meals,
+                      goals: goals,
+                      refreshVersion: 2,
+                    ),
+                  ),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            expect(find.text('Limit reached'), findsNWidgets(2));
+            expect(find.text('Goal reached'), findsOneWidget);
+            expect(find.text('0 logged'), findsOneWidget);
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'exact width=$width dark=$dark',
+            );
+          }
+        }
+
+        // 0 kcal -> zero logged, not achieved (never Within limit or Limit reached).
+        final zeroMeals = _Meals()
+          ..entries = [_entry(2, MealType.breakfast, 0, 180, carbs: 0, fat: 0)];
+        await tester.pumpWidget(_app(meals: zeroMeals, goals: goals));
+        await tester.pumpAndSettle();
+
+        expect(find.text('0 logged · 1900 kcal limit'), findsOneWidget);
+        expect(find.text('30.0 g over goal'), findsOneWidget);
+        expect(find.text('0 logged'), findsNWidgets(2));
+        expect(find.textContaining('Within limit'), findsNothing);
+        expect(find.text('Limit reached'), findsNothing);
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
     },
   );
 }

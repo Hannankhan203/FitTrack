@@ -4896,7 +4896,7 @@ void main() {
       expect(
         find.descendant(
           of: stepsRow,
-          matching: find.text('1 met · 0 missed · 1 day recorded'),
+          matching: find.text('1 met · 0 not met · 1 day recorded'),
         ),
         findsOneWidget,
       );

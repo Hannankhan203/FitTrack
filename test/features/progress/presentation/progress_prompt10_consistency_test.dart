@@ -443,7 +443,9 @@ void main() {
         expect(
           find.descendant(
             of: caloriesRow,
-            matching: find.text('0 met · 1 missed · 29 unrecorded (3% of 30 days)'),
+            matching: find.text(
+              '0 met · 1 exceeded · 29 unrecorded (3% of 30 days)',
+            ),
           ),
           findsOneWidget,
         );

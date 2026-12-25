@@ -2014,6 +2014,106 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Daily Goals Nutrition parity: 611/1900 kcal is Within limit without success styling, matching Daily Nutrition',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          final expectedSuccessColor = theme.brightness == Brightness.dark
+              ? AppSemanticColors.dark.success
+              : AppSemanticColors.light.success;
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: HomeDashboardContent(
+                    summary: _populatedSummary(
+                      mealCount: 1,
+                      calories: 611,
+                      protein: 100,
+                      carbohydrates: 120,
+                      fat: 75,
+                      nutritionGoal: _nutritionGoal(
+                        calories: 1900,
+                        protein: 150,
+                        carbohydrates: 200,
+                        fat: 60,
+                      ),
+                    ),
+                    onOpenWorkouts: () {},
+                    onOpenNutrition: () {},
+                    onOpenHydration: () {},
+                    onOpenSteps: () {},
+                    onOpenWeight: () {},
+                    onLogWeight: () {},
+                  ),
+                ),
+              ),
+            ),
+          );
+          await _pumpSettleSafe(tester);
+
+          final caloriesBlock = find.byKey(
+            const Key('home_daily_goal_calories'),
+          );
+          final statusText = find.descendant(
+            of: caloriesBlock,
+            matching: find.text('32.2% · 1,289 kcal left · Within limit'),
+          );
+          expect(statusText, findsOneWidget);
+          final textWidget = tester.widget<Text>(statusText);
+          expect(textWidget.style?.color, isNot(expectedSuccessColor));
+          expect(
+            find.descendant(
+              of: caloriesBlock,
+              matching: find.byIcon(Icons.check_circle_outline),
+            ),
+            findsNothing,
+          );
+          expect(
+            find.bySemanticsLabel(
+              RegExp(
+                r'Calories: 611 kcal of 1,900 kcal, 32\.2 percent, within limit, not yet achieved',
+              ),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: find.byKey(const Key('home_daily_goal_carbohydrates')),
+              matching: find.text('Within limit'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: find.byKey(const Key('home_daily_goal_fat')),
+              matching: find.text('15 g exceeded'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: find.byKey(const Key('home_daily_goal_protein')),
+              matching: find.text('50 g left'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: theme.brightness.name,
+          );
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
   testWidgets('Daily Goals Nutrition preserves unavailable data message', (
     tester,
   ) async {

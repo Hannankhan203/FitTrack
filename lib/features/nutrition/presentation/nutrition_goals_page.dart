@@ -634,6 +634,14 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
                                   color: colors.onSurfaceVariant,
                                 ),
                               ),
+                              const SizedBox(height: AppSpacing.xs),
+                              Text(
+                                'Calories, carbohydrates, and fat are evaluated as upper limits (positive intake below is Within limit, not yet achieved). Protein is a minimum target.',
+                                key: const Key('nutrition_goals_evaluation_note'),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
                               if (_existing == null) ...[
                                 const SizedBox(height: AppSpacing.md),
                                 _InlineNotice(
@@ -707,7 +715,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
                                   children: [
                                     const SectionHeader(
                                       title: 'Daily energy',
-                                      subtitle: 'Up to 100,000 kcal',
+                                      subtitle: 'Upper limit · up to 100,000 kcal',
                                       semanticHeader: true,
                                     ),
                                     const SizedBox(height: AppSpacing.sm),
@@ -722,6 +730,8 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
                                       label: 'Daily calories',
                                       unit: 'kcal',
                                       max: _maxCaloriesKcal,
+                                      helperText:
+                                          'Upper limit. Below is Within limit; exact match reaches the limit.',
                                     ),
                                   ],
                                 ),
@@ -752,6 +762,8 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
                                       label: 'Protein',
                                       unit: 'g',
                                       max: _maxMacroGrams,
+                                      helperText:
+                                          'Minimum target. Intake at or above this is Met.',
                                     ),
                                     const SizedBox(
                                       height: AppSpacing.sm + AppSpacing.xs,
@@ -767,6 +779,8 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
                                       label: 'Carbohydrates',
                                       unit: 'g',
                                       max: _maxMacroGrams,
+                                      helperText:
+                                          'Upper limit. Below is Within limit; exact match reaches the limit.',
                                     ),
                                     const SizedBox(
                                       height: AppSpacing.sm + AppSpacing.xs,
@@ -781,6 +795,8 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
                                       label: 'Fat',
                                       unit: 'g',
                                       max: _maxMacroGrams,
+                                      helperText:
+                                          'Upper limit. Below is Within limit; exact match reaches the limit.',
                                       textInputAction: TextInputAction.done,
                                     ),
                                   ],
@@ -883,6 +899,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
     required String label,
     required String unit,
     required double max,
+    String? helperText,
     TextInputAction textInputAction = TextInputAction.next,
   }) => FocusTraversalOrder(
     order: NumericFocusOrder(order),
@@ -911,6 +928,8 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
       decoration: InputDecoration(
         labelText: label,
         suffixText: unit,
+        helperText: helperText,
+        helperMaxLines: 2,
         errorMaxLines: 4,
       ),
     ),

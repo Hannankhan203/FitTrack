@@ -854,6 +854,10 @@ class _CaloriesProgressCard extends StatelessWidget {
         : null;
     final isOverTarget = displayStatus?.isOver ?? false;
     final isGoalReached = displayStatus?.isReached ?? false;
+    final isZeroLogged =
+        hasTarget && progress.status == DailyProgressGoalStatus.notAchieved;
+    final isWithinLimit =
+        hasTarget && !isOverTarget && !isGoalReached && !isZeroLogged;
     final percentageText = hasTarget
         ? _formatDisplayNumber(progress.percentage!, decimals: 0)
         : null;
@@ -861,24 +865,30 @@ class _CaloriesProgressCard extends StatelessWidget {
         ? 'Daily goal unavailable'
         : target == null
         ? 'No daily goal set'
-        : '$targetAmount kcal daily goal';
+        : '$targetAmount kcal daily limit';
     final status = !targetAvailable
         ? 'Goal information could not be loaded'
         : target == null
         ? 'Set a daily goal to see your remaining calories.'
         : isOverTarget
-        ? '${displayStatus!.deltaText} over goal'
+        ? '${displayStatus!.deltaText} exceeded'
         : isGoalReached
-        ? 'Daily goal reached'
-        : '${displayStatus!.deltaText} remaining';
+        ? 'Limit reached'
+        : isZeroLogged
+        ? '0 logged · $targetAmount kcal limit'
+        : '${displayStatus!.deltaText} remaining · Within limit';
     final progressSemanticsLabel = !targetAvailable
         ? 'Calories consumed $amount kilocalories. Daily goal unavailable.'
         : target == null
         ? 'Calories consumed $amount kilocalories. No daily goal set.'
         : 'Calories consumed $amount of $targetAmount kilocalories, $percentageText percent${isOverTarget
-              ? ', over goal'
+              ? ', exceeded limit'
               : isGoalReached
-              ? ', daily goal reached'
+              ? ', limit reached'
+              : isZeroLogged
+              ? ', zero logged, not achieved'
+              : isWithinLimit
+              ? ', within limit, not yet achieved'
               : ''}.';
     final theme = Theme.of(context);
     final semantic = _semanticColorsOf(theme);
@@ -1225,8 +1235,23 @@ class _MacroTile extends StatelessWidget {
             unit: 'g',
           )
         : null;
+    final isUpperBound = value.metric.isAtOrBelowTarget;
     final isOverTarget = displayStatus?.isOver ?? false;
     final isTargetReached = displayStatus?.isReached ?? false;
+    final isZeroUpperLogged =
+        hasTarget &&
+        isUpperBound &&
+        progress.status == DailyProgressGoalStatus.notAchieved;
+    final isUpperWithinLimit =
+        hasTarget &&
+        isUpperBound &&
+        !isOverTarget &&
+        !isTargetReached &&
+        !isZeroUpperLogged;
+    final isUpperExceeded = hasTarget && isUpperBound && isOverTarget;
+    final isMinimumMet =
+        hasTarget && !isUpperBound && (isTargetReached || isOverTarget);
+    final isMinimumOverGoal = hasTarget && !isUpperBound && isOverTarget;
     final percentageText = hasTarget
         ? _formatDisplayNumber(progress.percentage!, decimals: 0)
         : null;
@@ -1234,33 +1259,49 @@ class _MacroTile extends StatelessWidget {
         ? 'Target unavailable'
         : value.target == null
         ? 'Target not set'
-        : isOverTarget
-        ? '${displayStatus!.deltaText} over target'
+        : isUpperBound
+        ? isUpperExceeded
+              ? '${displayStatus!.deltaText} exceeded'
+              : isTargetReached
+              ? 'Limit reached'
+              : isZeroUpperLogged
+              ? '0 logged'
+              : '${displayStatus!.deltaText} remaining · Within limit'
+        : isMinimumOverGoal
+        ? '${displayStatus!.deltaText} over goal'
         : isTargetReached
-        ? 'Target reached'
+        ? 'Goal reached'
         : '${displayStatus!.deltaText} remaining';
     final progressSemanticsLabel = !value.targetAvailable
         ? '${value.title} consumed $consumed grams. Target unavailable.'
         : hasTarget
-        ? '${value.title} $consumed of $target grams, $percentageText percent${isOverTarget
-              ? ', over target'
-              : isTargetReached
-              ? ', target reached'
+        ? '${value.title} $consumed of $target grams, $percentageText percent${isUpperExceeded
+              ? ', exceeded limit'
+              : isUpperBound && isTargetReached
+              ? ', limit reached'
+              : isZeroUpperLogged
+              ? ', zero logged, not achieved'
+              : isUpperWithinLimit
+              ? ', within limit, not yet achieved'
+              : isMinimumOverGoal
+              ? ', over goal'
+              : !isUpperBound && isTargetReached
+              ? ', goal reached'
               : ''}.'
         : '${value.title} consumed $consumed grams. Target not set.';
-    final barColor = isOverTarget
+    final barColor = isUpperExceeded
         ? semantic.warning
-        : isTargetReached
+        : (isUpperBound ? isTargetReached : isMinimumMet)
         ? semantic.success
         : value.color;
-    final statusColor = isOverTarget
+    final statusColor = isUpperExceeded
         ? semantic.warning
-        : isTargetReached
+        : (isUpperBound ? isTargetReached : isMinimumMet)
         ? semantic.success
         : theme.colorScheme.onSurfaceVariant;
-    final statusIcon = isOverTarget
+    final statusIcon = isUpperExceeded
         ? Icons.warning_amber_rounded
-        : isTargetReached
+        : (isUpperBound ? isTargetReached : isMinimumMet)
         ? Icons.check_circle_outline
         : null;
     final tileId = value.title.toLowerCase();

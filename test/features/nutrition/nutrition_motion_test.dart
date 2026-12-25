@@ -325,7 +325,7 @@ void main() {
       expect(pulseFinder, findsOneWidget);
       final pulse = tester.widget<FitTrackEnergyPulse>(pulseFinder);
       expect(identical(pulse.progress, controller.progress), isTrue);
-      expect(find.text('Daily goal reached'), findsOneWidget);
+      expect(find.text('Limit reached'), findsOneWidget);
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('nutrition_calorie_hero')),

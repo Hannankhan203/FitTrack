@@ -86,6 +86,13 @@ class ProgressGoalCompletionSection extends StatelessWidget {
     final groupDividerColor = colors.outlineVariant.withValues(alpha: 0.45);
     final showWindowLegend = bounds.from != null;
 
+    final legendFlags = _collectUpperBoundLegendFlags(
+      source: nutrition,
+      from: bounds.from,
+      through: bounds.through,
+      now: effectiveNow,
+    );
+
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: AppCard(
@@ -136,6 +143,8 @@ class ProgressGoalCompletionSection extends StatelessWidget {
             const SizedBox(height: AppSpacing.sm),
             _StatusLegend(
               key: const Key('goal_completion_legend'),
+              includeWithinLimit: legendFlags.hasWithinLimit,
+              includeExceeded: legendFlags.hasExceeded,
               includeUnrecorded: showWindowLegend,
             ),
             const SizedBox(height: AppSpacing.md),
@@ -189,8 +198,15 @@ class ProgressGoalCompletionSection extends StatelessWidget {
 }
 
 class _StatusLegend extends StatelessWidget {
-  const _StatusLegend({required this.includeUnrecorded, super.key});
+  const _StatusLegend({
+    required this.includeWithinLimit,
+    required this.includeExceeded,
+    required this.includeUnrecorded,
+    super.key,
+  });
 
+  final bool includeWithinLimit;
+  final bool includeExceeded;
   final bool includeUnrecorded;
 
   @override
@@ -219,15 +235,36 @@ class _StatusLegend extends StatelessWidget {
             label: 'Met',
             style: labelStyle,
           ),
+          if (includeWithinLimit)
+            _LegendItem(
+              swatch: _DayStatusSwatch.withinLimit(
+                colors: colors,
+                surfaces: surfaces,
+                size: 14,
+                iconSize: 10,
+              ),
+              label: 'Within limit',
+              style: labelStyle,
+            ),
           _LegendItem(
-            swatch: _DayStatusSwatch.missed(
+            swatch: _DayStatusSwatch.notMet(
               colors: colors,
               size: 14,
               iconSize: 10,
             ),
-            label: 'Missed',
+            label: 'Not met',
             style: labelStyle,
           ),
+          if (includeExceeded)
+            _LegendItem(
+              swatch: _DayStatusSwatch.exceeded(
+                colors: colors,
+                size: 14,
+                iconSize: 10,
+              ),
+              label: 'Exceeded',
+              style: labelStyle,
+            ),
           if (includeUnrecorded)
             _LegendItem(
               swatch: _DayStatusSwatch.unrecorded(
@@ -436,7 +473,9 @@ class _DailyGoalGroup extends StatelessWidget {
 
 enum _DayGoalStatus {
   met('Met'),
-  missed('Missed'),
+  withinLimit('Within limit'),
+  notMet('Not met'),
+  exceeded('Exceeded'),
   unrecorded('Unrecorded');
 
   const _DayGoalStatus(this.label);
@@ -512,13 +551,25 @@ class _DailyGoalRow extends StatelessWidget {
     final hasEmptyClippedWindow = windowDays == 0;
     final eligibleDays = summary.eligibleDays;
     final metDays = summary.completedDays ?? 0;
-    final missedDays = math.max(0, eligibleDays - metDays);
+    final withinLimitDays = summary.withinLimitDays ?? 0;
+    final exceededDays = summary.exceededDays ?? 0;
+    final notMetDays = math.max(
+      0,
+      eligibleDays - metDays - withinLimitDays - exceededDays,
+    );
     final unrecordedDays = summary.unrecordedDays ?? 0;
     final completionRate = summary.completionRate;
     final adherencePercent = completionRate == null
         ? null
         : (completionRate * 100).round();
     final dayWord = eligibleDays == 1 ? 'day' : 'days';
+    final breakdownSummary = _formatGoalStatusBreakdown(
+      metDays: metDays,
+      withinLimitDays: withinLimitDays,
+      notMetDays: notMetDays,
+      exceededDays: exceededDays,
+      separator: ' · ',
+    );
 
     final String rightTitle;
     final String? rightSubtitle;
@@ -550,7 +601,7 @@ class _DailyGoalRow extends StatelessWidget {
             ? 0
             : (summary.loggingCoverage! * 100).round();
         coverageText =
-            '$metDays met · $missedDays missed · $unrecordedDays unrecorded ($coveragePercent% of $windowDays days)';
+            '$breakdownSummary · $unrecordedDays unrecorded ($coveragePercent% of $windowDays days)';
       }
     } else {
       if (source.partial) {
@@ -560,8 +611,7 @@ class _DailyGoalRow extends StatelessWidget {
       } else if (eligibleDays == 0) {
         coverageText = '0 recorded days';
       } else {
-        coverageText =
-            '$metDays met · $missedDays missed · ${_daysLabel(eligibleDays)} recorded';
+        coverageText = '$breakdownSummary · ${_daysLabel(eligibleDays)} recorded';
       }
     }
 
@@ -713,7 +763,9 @@ class _DailyGoalRow extends StatelessWidget {
                 metricLabel: metric.label,
                 windowDays: dayEntries.length,
                 metDays: metDays,
-                missedDays: missedDays,
+                withinLimitDays: withinLimitDays,
+                notMetDays: notMetDays,
+                exceededDays: exceededDays,
                 unrecordedDays: unrecordedDays,
               ),
           ],
@@ -785,7 +837,18 @@ class _DayIndicatorsStrip extends StatelessWidget {
                     height: 22,
                     iconSize: 13,
                   ),
-                  _DayGoalStatus.missed => _DayStatusSwatch.missed(
+                  _DayGoalStatus.withinLimit => _DayStatusSwatch.withinLimit(
+                    colors: colors,
+                    surfaces: surfaces,
+                    height: 22,
+                    iconSize: 13,
+                  ),
+                  _DayGoalStatus.notMet => _DayStatusSwatch.notMet(
+                    colors: colors,
+                    height: 22,
+                    iconSize: 13,
+                  ),
+                  _DayGoalStatus.exceeded => _DayStatusSwatch.exceeded(
                     colors: colors,
                     height: 22,
                     iconSize: 13,
@@ -842,7 +905,25 @@ class _DayStatusSwatch extends StatelessWidget {
     ),
   );
 
-  factory _DayStatusSwatch.missed({
+  factory _DayStatusSwatch.withinLimit({
+    required ColorScheme colors,
+    required AppSurfaceColors? surfaces,
+    double? size,
+    double? height,
+    required double iconSize,
+  }) => _DayStatusSwatch(
+    size: size,
+    height: height,
+    backgroundColor: surfaces?.raised ?? colors.surfaceContainerHighest,
+    borderColor: colors.outline,
+    child: Icon(
+      Icons.horizontal_rule_rounded,
+      size: iconSize,
+      color: colors.onSurfaceVariant,
+    ),
+  );
+
+  factory _DayStatusSwatch.notMet({
     required ColorScheme colors,
     double? size,
     double? height,
@@ -856,6 +937,23 @@ class _DayStatusSwatch extends StatelessWidget {
       Icons.close_rounded,
       size: iconSize,
       color: colors.onTertiaryContainer,
+    ),
+  );
+
+  factory _DayStatusSwatch.exceeded({
+    required ColorScheme colors,
+    double? size,
+    double? height,
+    required double iconSize,
+  }) => _DayStatusSwatch(
+    size: size,
+    height: height,
+    backgroundColor: colors.errorContainer,
+    borderColor: colors.error,
+    child: Icon(
+      Icons.arrow_upward_rounded,
+      size: iconSize,
+      color: colors.onErrorContainer,
     ),
   );
 
@@ -906,7 +1004,9 @@ class _WindowBreakdownBar extends StatelessWidget {
     required this.metricLabel,
     required this.windowDays,
     required this.metDays,
-    required this.missedDays,
+    required this.withinLimitDays,
+    required this.notMetDays,
+    required this.exceededDays,
     required this.unrecordedDays,
     super.key,
   });
@@ -915,7 +1015,9 @@ class _WindowBreakdownBar extends StatelessWidget {
   final String metricLabel;
   final int windowDays;
   final int metDays;
-  final int missedDays;
+  final int withinLimitDays;
+  final int notMetDays;
+  final int exceededDays;
   final int unrecordedDays;
 
   @override
@@ -925,24 +1027,37 @@ class _WindowBreakdownBar extends StatelessWidget {
     final semanticColors = theme.extension<AppSemanticColors>();
     final surfaces = theme.extension<AppSurfaceColors>();
     final safeMetDays = math.max(0, metDays);
-    final safeMissedDays = math.max(0, missedDays);
+    final safeWithinLimitDays = math.max(0, withinLimitDays);
+    final safeNotMetDays = math.max(0, notMetDays);
+    final safeExceededDays = math.max(0, exceededDays);
     final safeUnrecordedDays = math.max(0, unrecordedDays);
-    final totalDays = safeMetDays + safeMissedDays + safeUnrecordedDays;
-    final metLabel = '$safeMetDays met';
-    final missedLabel = '$safeMissedDays missed';
-    final unrecordedLabel = '$safeUnrecordedDays unrecorded';
+    final totalDays =
+        safeMetDays +
+        safeWithinLimitDays +
+        safeNotMetDays +
+        safeExceededDays +
+        safeUnrecordedDays;
+    final breakdownLabel = _formatGoalStatusBreakdown(
+      metDays: safeMetDays,
+      withinLimitDays: safeWithinLimitDays,
+      notMetDays: safeNotMetDays,
+      exceededDays: safeExceededDays,
+      separator: ', ',
+    );
     final keyPrefix = 'goal_completion_${metric.name}_window';
     final metColor = semanticColors?.success ?? colors.primary;
+    final withinLimitFillColor =
+        surfaces?.raised ?? colors.surfaceContainerHighest;
     final unrecordedFillColor =
         (surfaces?.raised ?? colors.surfaceContainerHighest).withValues(
-          alpha: 0.72,
+          alpha: 0.45,
         );
 
     return Semantics(
       container: true,
       excludeSemantics: true,
       label:
-          '$metricLabel, $windowDays-day window: $metLabel, $missedLabel, $unrecordedLabel.',
+          '$metricLabel, $windowDays-day window: $breakdownLabel, $safeUnrecordedDays unrecorded.',
       child: Container(
         height: 12,
         width: double.infinity,
@@ -972,14 +1087,36 @@ class _WindowBreakdownBar extends StatelessWidget {
                           decoration: BoxDecoration(color: metColor),
                         ),
                       ),
-                    if (safeMissedDays > 0)
+                    if (safeWithinLimitDays > 0)
                       Expanded(
-                        flex: safeMissedDays,
+                        flex: safeWithinLimitDays,
                         child: CustomPaint(
-                          key: Key('${keyPrefix}_missed'),
+                          key: Key('${keyPrefix}_within_limit'),
+                          painter: _WithinLimitSegmentPainter(
+                            fillColor: withinLimitFillColor,
+                            stripeColor: colors.outline,
+                          ),
+                        ),
+                      ),
+                    if (safeNotMetDays > 0)
+                      Expanded(
+                        flex: safeNotMetDays,
+                        child: CustomPaint(
+                          key: Key('${keyPrefix}_not_met'),
                           painter: _MissedSegmentHatchPainter(
                             fillColor: colors.tertiaryContainer,
                             strokeColor: colors.tertiary,
+                          ),
+                        ),
+                      ),
+                    if (safeExceededDays > 0)
+                      Expanded(
+                        flex: safeExceededDays,
+                        child: CustomPaint(
+                          key: Key('${keyPrefix}_exceeded'),
+                          painter: _ExceededSegmentCrossHatchPainter(
+                            fillColor: colors.errorContainer,
+                            strokeColor: colors.error,
                           ),
                         ),
                       ),
@@ -997,6 +1134,39 @@ class _WindowBreakdownBar extends StatelessWidget {
       ),
     );
   }
+}
+
+class _WithinLimitSegmentPainter extends CustomPainter {
+  const _WithinLimitSegmentPainter({
+    required this.fillColor,
+    required this.stripeColor,
+  });
+
+  final Color fillColor;
+  final Color stripeColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
+    final rect = Offset.zero & size;
+    canvas.save();
+    canvas.clipRect(rect);
+    canvas.drawRect(rect, Paint()..color = fillColor);
+    final midY = size.height / 2;
+    canvas.drawLine(
+      Offset(0, midY),
+      Offset(size.width, midY),
+      Paint()
+        ..color = stripeColor
+        ..strokeWidth = 2.0,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _WithinLimitSegmentPainter oldDelegate) =>
+      oldDelegate.fillColor != fillColor ||
+      oldDelegate.stripeColor != stripeColor;
 }
 
 class _MissedSegmentHatchPainter extends CustomPainter {
@@ -1030,6 +1200,46 @@ class _MissedSegmentHatchPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _MissedSegmentHatchPainter oldDelegate) =>
+      oldDelegate.fillColor != fillColor ||
+      oldDelegate.strokeColor != strokeColor;
+}
+
+class _ExceededSegmentCrossHatchPainter extends CustomPainter {
+  const _ExceededSegmentCrossHatchPainter({
+    required this.fillColor,
+    required this.strokeColor,
+  });
+
+  final Color fillColor;
+  final Color strokeColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
+    final rect = Offset.zero & size;
+    canvas.save();
+    canvas.clipRect(rect);
+    canvas.drawRect(rect, Paint()..color = fillColor);
+    final hatchPaint = Paint()
+      ..color = strokeColor
+      ..strokeWidth = 1.4;
+    for (var x = -size.height; x < size.width + size.height; x += 4.5) {
+      canvas.drawLine(
+        Offset(x, size.height),
+        Offset(x + size.height, 0),
+        hatchPaint,
+      );
+      canvas.drawLine(
+        Offset(x, 0),
+        Offset(x + size.height, size.height),
+        hatchPaint,
+      );
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _ExceededSegmentCrossHatchPainter oldDelegate) =>
       oldDelegate.fillColor != fillColor ||
       oldDelegate.strokeColor != strokeColor;
 }
@@ -1190,13 +1400,92 @@ List<({DateTime date, _DayGoalStatus status})> _buildWindowDays({
         final observation = byDate[date];
         final status = observation == null
             ? _DayGoalStatus.unrecorded
-            : metric.isMet(actual: observation.actual, target: target)
-            ? _DayGoalStatus.met
-            : _DayGoalStatus.missed;
+            : switch (metric.evaluate(
+                actual: observation.actual,
+                target: target,
+              )) {
+                DailyProgressGoalStatus.met ||
+                DailyProgressGoalStatus.limitReached => _DayGoalStatus.met,
+                DailyProgressGoalStatus.withinLimit =>
+                  _DayGoalStatus.withinLimit,
+                DailyProgressGoalStatus.exceeded => _DayGoalStatus.exceeded,
+                DailyProgressGoalStatus.notAchieved ||
+                DailyProgressGoalStatus.notMet => _DayGoalStatus.notMet,
+                DailyProgressGoalStatus.unavailable =>
+                  _DayGoalStatus.unrecorded,
+              };
         return (date: date, status: status);
       }(),
   ];
 }
+
+({bool hasWithinLimit, bool hasExceeded}) _collectUpperBoundLegendFlags({
+  required DailyGoalSourceSnapshot source,
+  required DateTime? from,
+  required DateTime through,
+  required DateTime now,
+}) {
+  if (source.loading ||
+      source.unauthenticated ||
+      source.unavailable ||
+      source.targetUnavailable) {
+    return (hasWithinLimit: false, hasExceeded: false);
+  }
+  final start = from == null ? null : _calendarDate(from);
+  final today = _calendarDate(now);
+  final requestedEnd = _calendarDate(through);
+  final end = requestedEnd.isAfter(today) ? today : requestedEnd;
+  if (start != null && end.isBefore(start)) {
+    return (hasWithinLimit: false, hasExceeded: false);
+  }
+
+  var hasWithinLimit = false;
+  var hasExceeded = false;
+  const upperBoundMetrics = [
+    DailyProgressGoalMetric.calories,
+    DailyProgressGoalMetric.carbohydrates,
+    DailyProgressGoalMetric.fat,
+  ];
+  for (final metric in upperBoundMetrics) {
+    final target = source.targets[metric];
+    if (!_isValidTarget(target)) continue;
+    final observations =
+        source.days[metric] ?? const <DailyGoalObservation>[];
+    for (final observation in observations) {
+      if ((start != null && observation.date.isBefore(start)) ||
+          observation.date.isAfter(end)) {
+        continue;
+      }
+      final evaluated = metric.evaluate(
+        actual: observation.actual,
+        target: target,
+      );
+      if (evaluated == DailyProgressGoalStatus.withinLimit) {
+        hasWithinLimit = true;
+      } else if (evaluated == DailyProgressGoalStatus.exceeded) {
+        hasExceeded = true;
+      }
+      if (hasWithinLimit && hasExceeded) {
+        return (hasWithinLimit: true, hasExceeded: true);
+      }
+    }
+  }
+  return (hasWithinLimit: hasWithinLimit, hasExceeded: hasExceeded);
+}
+
+String _formatGoalStatusBreakdown({
+  required int metDays,
+  required int withinLimitDays,
+  required int notMetDays,
+  required int exceededDays,
+  required String separator,
+}) => <String>[
+  '$metDays met',
+  if (withinLimitDays > 0) '$withinLimitDays within limit',
+  if (notMetDays > 0 || (withinLimitDays == 0 && exceededDays == 0))
+    '$notMetDays not met',
+  if (exceededDays > 0) '$exceededDays exceeded',
+].join(separator);
 
 DateTime _calendarDate(DateTime value) =>
     DateTime.utc(value.year, value.month, value.day);
