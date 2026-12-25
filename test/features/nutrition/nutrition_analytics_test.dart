@@ -1,3 +1,4 @@
+import 'package:fittrack/features/progress/domain/goal_completion_analytics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';
 import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
@@ -94,7 +95,7 @@ void main() {
     expect(empty.recordedDays, 0);
   });
 
-  test('goal comparisons use only current configured targets', () {
+  test('goal comparisons use current targets and unified daily goal rules', () {
     final goal = _goal(calories: 500, protein: 30);
     final analytics = NutritionRangeAnalytics.calculate(
       entries: [
@@ -132,14 +133,14 @@ void main() {
     expect(calories.averageIntake, 600);
     expect(calories.averagePercent, 120);
     final protein = analytics.goals[NutritionMetric.protein]!;
-    expect(protein.achievedDays, 0);
+    expect(protein.achievedDays, 1);
     expect(protein.underTargetDays, 1);
-    expect(protein.overTargetDays, 1);
+    expect(protein.overTargetDays, 0);
     expect(protein.totalComparedDays, 2);
     expect(analytics.goals.containsKey(NutritionMetric.fat), isFalse);
   });
 
-  test('over-target days never count as on-target days across metrics', () {
+  test('upper-bound metrics count positive <= target and protein counts >= target', () {
     final day3 = _day2.subtract(const Duration(days: 1));
     final analytics = NutritionRangeAnalytics.calculate(
       entries: [
@@ -177,15 +178,25 @@ void main() {
       now: _today,
     );
 
-    for (final metric in NutritionMetric.values) {
+    for (final metric in [
+      NutritionMetric.calories,
+      NutritionMetric.carbohydrates,
+      NutritionMetric.fat,
+    ]) {
       final summary = analytics.goals[metric]!;
-      expect(summary.achievedDays, 1);
-      expect(summary.underTargetDays, 1);
+      expect(summary.achievedDays, 2);
+      expect(summary.underTargetDays, 0);
       expect(summary.overTargetDays, 1);
       expect(summary.totalComparedDays, analytics.recordedDays);
     }
 
-    final onlyOver = NutritionRangeAnalytics.calculate(
+    final protein = analytics.goals[NutritionMetric.protein]!;
+    expect(protein.achievedDays, 2);
+    expect(protein.underTargetDays, 1);
+    expect(protein.overTargetDays, 0);
+    expect(protein.totalComparedDays, analytics.recordedDays);
+
+    final exceedingUpperAndMin = NutritionRangeAnalytics.calculate(
       entries: [
         _entry(
           id: '123e4567-e89b-42d3-a456-426614174063',
@@ -202,11 +213,139 @@ void main() {
       currentGoals: _goal(calories: 2000, protein: 120),
       now: _today,
     );
-    expect(onlyOver.goals[NutritionMetric.calories]!.achievedDays, 0);
-    expect(onlyOver.goals[NutritionMetric.calories]!.underTargetDays, 0);
-    expect(onlyOver.goals[NutritionMetric.calories]!.overTargetDays, 1);
-    expect(onlyOver.goals[NutritionMetric.protein]!.achievedDays, 0);
-    expect(onlyOver.goals[NutritionMetric.protein]!.overTargetDays, 1);
+    expect(exceedingUpperAndMin.goals[NutritionMetric.calories]!.achievedDays, 0);
+    expect(exceedingUpperAndMin.goals[NutritionMetric.calories]!.underTargetDays, 0);
+    expect(exceedingUpperAndMin.goals[NutritionMetric.calories]!.overTargetDays, 1);
+    expect(exceedingUpperAndMin.goals[NutritionMetric.protein]!.achievedDays, 1);
+    expect(exceedingUpperAndMin.goals[NutritionMetric.protein]!.underTargetDays, 0);
+    expect(exceedingUpperAndMin.goals[NutritionMetric.protein]!.overTargetDays, 0);
+  });
+
+  test('reconciles with DailyGoalCompletionAnalytics while preserving intake percentages', () {
+    final goals = _goal(calories: 1900, protein: 180, carbs: 200, fat: 50);
+    final weekStart = _day1.subtract(const Duration(days: 6));
+    final analytics = NutritionRangeAnalytics.calculate(
+      entries: [
+        _entry(
+          id: '123e4567-e89b-42d3-a456-426614174070',
+          date: _day1,
+          meal: MealType.lunch,
+          kcal: 611,
+          protein: 7.1,
+          carbs: 156,
+          fat: 2.9,
+        ),
+      ],
+      from: weekStart,
+      through: _day1,
+      currentGoals: goals,
+      now: _today,
+    );
+
+    expect(analytics.recordedDays, 1);
+
+    final calories = analytics.goals[NutritionMetric.calories]!;
+    expect(calories.averageIntake, 611);
+    expect(calories.averagePercent, closeTo(611 / 1900 * 100, 1e-9));
+    expect(calories.achievedDays, 1);
+    expect(calories.underTargetDays, 0);
+    expect(calories.overTargetDays, 0);
+
+    final protein = analytics.goals[NutritionMetric.protein]!;
+    expect(protein.averageIntake, 7.1);
+    expect(protein.averagePercent, closeTo(7.1 / 180 * 100, 1e-9));
+    expect(protein.achievedDays, 0);
+    expect(protein.underTargetDays, 1);
+    expect(protein.overTargetDays, 0);
+
+    final carbs = analytics.goals[NutritionMetric.carbohydrates]!;
+    expect(carbs.averageIntake, 156);
+    expect(carbs.averagePercent, closeTo(78, 1e-9));
+    expect(carbs.achievedDays, 1);
+    expect(carbs.underTargetDays, 0);
+    expect(carbs.overTargetDays, 0);
+
+    final fat = analytics.goals[NutritionMetric.fat]!;
+    expect(fat.averageIntake, 2.9);
+    expect(fat.averagePercent, closeTo(2.9 / 50 * 100, 1e-9));
+    expect(fat.achievedDays, 1);
+    expect(fat.underTargetDays, 0);
+    expect(fat.overTargetDays, 0);
+
+    for (final metric in NutritionMetric.values) {
+      final completion = DailyGoalCompletionAnalytics.calculate(
+        metric: metric.goalMetric,
+        target: analytics.goals[metric]!.target,
+        observations: [
+          for (final day in analytics.days)
+            DailyGoalObservation(
+              date: day.date,
+              actual: switch (metric) {
+                NutritionMetric.calories => day.caloriesKcal,
+                NutritionMetric.protein => day.proteinG,
+                NutritionMetric.carbohydrates => day.carbohydratesG,
+                NutritionMetric.fat => day.fatG,
+              },
+            ),
+        ],
+        from: weekStart,
+        through: _day1,
+        now: _today,
+      );
+      expect(
+        analytics.goals[metric]!.achievedDays,
+        completion.completedDays,
+      );
+      expect(
+        analytics.goals[metric]!.totalComparedDays,
+        completion.eligibleDays,
+      );
+    }
+  });
+
+  test('zero recorded intake does not count as met for upper-bound or minimum metrics', () {
+    final analytics = NutritionRangeAnalytics.calculate(
+      entries: [
+        _entry(
+          id: '123e4567-e89b-42d3-a456-426614174080',
+          date: _day2,
+          meal: MealType.snacks,
+          kcal: 0,
+          protein: 0,
+          carbs: 0,
+          fat: 0,
+        ),
+        _entry(
+          id: '123e4567-e89b-42d3-a456-426614174081',
+          date: _day1,
+          meal: MealType.breakfast,
+          kcal: 100,
+          protein: 20,
+          carbs: 15,
+          fat: 2,
+        ),
+      ],
+      from: _day2,
+      through: _day1,
+      currentGoals: _goal(calories: 1900, protein: 180, carbs: 200, fat: 50),
+      now: _today,
+    );
+
+    for (final metric in [
+      NutritionMetric.calories,
+      NutritionMetric.carbohydrates,
+      NutritionMetric.fat,
+    ]) {
+      final summary = analytics.goals[metric]!;
+      expect(summary.achievedDays, 1);
+      expect(summary.underTargetDays, 1);
+      expect(summary.overTargetDays, 0);
+      expect(summary.totalComparedDays, 2);
+    }
+    final protein = analytics.goals[NutritionMetric.protein]!;
+    expect(protein.achievedDays, 0);
+    expect(protein.underTargetDays, 2);
+    expect(protein.overTargetDays, 0);
   });
 
   test('partial history suppresses day-goal achievement counts', () {

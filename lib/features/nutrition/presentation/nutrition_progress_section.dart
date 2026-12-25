@@ -557,7 +557,7 @@ class _NutritionGoalSummary extends StatelessWidget {
             Text(
               effectivePartial
                   ? 'Comparisons use your current targets; averages reflect loaded meals only, and day counts are unavailable for partial history.'
-                  : 'Historical comparisons use your current targets; past target settings were not saved. Only exact target matches count as on target; under and over days are counted separately.',
+                  : 'Historical comparisons use your current targets; past target settings were not saved. Calories, carbs, and fat count positive intake at or below target as within target; protein counts intake at or above target as on target.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
               ),
@@ -606,6 +606,7 @@ class _NutritionGoalRow extends StatelessWidget {
             totalDays == null
         ? 'day counts unavailable'
         : _formatTargetDayCounts(
+            metric: metric,
             onTargetDays: onTargetDays,
             underDays: underDays,
             overDays: overDays,
@@ -654,13 +655,18 @@ class _NutritionGoalRow extends StatelessWidget {
 }
 
 String _formatTargetDayCounts({
+  required NutritionMetric metric,
   required int onTargetDays,
   required int underDays,
   required int overDays,
   required int totalDays,
 }) {
-  final parts = <String>['$onTargetDays/$totalDays on target'];
-  if (underDays > 0) parts.add('$underDays under');
+  final isUpperBound = metric.goalMetric.isAtOrBelowTarget;
+  final metLabel = isUpperBound ? 'within target' : 'on target';
+  final parts = <String>['$onTargetDays/$totalDays $metLabel'];
+  if (underDays > 0) {
+    parts.add(isUpperBound ? '$underDays zero intake' : '$underDays under');
+  }
   if (overDays > 0) parts.add('$overDays over');
   return parts.join(' · ');
 }

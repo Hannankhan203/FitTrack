@@ -1,14 +1,29 @@
+import '../../progress/domain/goal_completion_analytics.dart';
 import '../../steps/domain/daily_steps_values.dart';
 import 'daily_nutrition_summary.dart';
 import 'meal_entry.dart';
 import 'nutrition_goals.dart';
 
-enum NutritionMetric { calories, protein, carbohydrates, fat }
+enum NutritionMetric {
+  calories(DailyProgressGoalMetric.calories),
+  protein(DailyProgressGoalMetric.protein),
+  carbohydrates(DailyProgressGoalMetric.carbohydrates),
+  fat(DailyProgressGoalMetric.fat);
 
-/// Target comparison uses the user's currently configured targets.
-/// Counts are mutually exclusive: [achievedDays] counts days equal to the
-/// target, [underTargetDays] counts days below it, and [overTargetDays] counts
-/// days above it. All counts are null when the source is partial or empty.
+  const NutritionMetric(this.goalMetric);
+
+  final DailyProgressGoalMetric goalMetric;
+}
+
+/// Target comparison uses the user's currently configured targets and shares
+/// daily completion semantics with [DailyProgressGoalMetric.isMet].
+/// Counts are mutually exclusive over recorded days: [achievedDays] counts
+/// days satisfying `goalMetric.isMet` (positive intake at or below target for
+/// calories, carbohydrates, and fat; intake at or above target for protein),
+/// [underTargetDays] counts non-met recorded days that did not exceed target
+/// (zero intake for upper-bound metrics; below target for protein), and
+/// [overTargetDays] counts recorded days exceeding upper-bound targets.
+/// All counts are null when the source is partial or empty.
 final class NutritionTargetSummary {
   const NutritionTargetSummary({
     required this.target,
@@ -140,21 +155,36 @@ final class NutritionRangeAnalytics {
               count == 0 ? null : totalFat / count,
             ),
           ]) {
-        if (target == null) continue;
-        final values = days.map(valueForDay);
+        if (target == null || !target.isFinite || target <= 0) continue;
+        int? achieved;
+        int? under;
+        int? over;
+        if (!isPartial && count > 0) {
+          var achievedCount = 0;
+          var underCount = 0;
+          var overCount = 0;
+          final goalMetric = metric.goalMetric;
+          for (final day in days) {
+            final value = valueForDay(day);
+            if (goalMetric.isMet(actual: value, target: target)) {
+              achievedCount++;
+            } else if (goalMetric.isAtOrBelowTarget && value > target) {
+              overCount++;
+            } else {
+              underCount++;
+            }
+          }
+          achieved = achievedCount;
+          under = underCount;
+          over = overCount;
+        }
         targets[metric] = NutritionTargetSummary(
           target: target,
           averageIntake: average,
           averagePercent: average == null ? null : average / target * 100,
-          achievedDays: isPartial || count == 0
-              ? null
-              : values.where((value) => value == target).length,
-          underTargetDays: isPartial || count == 0
-              ? null
-              : values.where((value) => value < target).length,
-          overTargetDays: isPartial || count == 0
-              ? null
-              : values.where((value) => value > target).length,
+          achievedDays: achieved,
+          underTargetDays: under,
+          overTargetDays: over,
         );
       }
     }

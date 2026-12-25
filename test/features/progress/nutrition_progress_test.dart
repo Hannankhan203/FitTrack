@@ -93,9 +93,9 @@ void main() {
       find.byKey(const Key('progress_nutrition_goal_calories')),
       findsOneWidget,
     );
-    expect(find.textContaining('1/2 on target · 1 over'), findsNothing);
+    expect(find.textContaining('1/2 within target · 1 over'), findsNothing);
     expect(
-      find.textContaining('0/2 on target · 1 under · 1 over'),
+      find.textContaining('0/2 within target · 1 zero intake · 1 over'),
       findsOneWidget,
     );
     final caloriesLegend = find.byKey(
@@ -410,7 +410,7 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.textContaining('1/3 on target · 1 under · 1 over'),
+          find.textContaining('2/3 within target · 1 over'),
           findsOneWidget,
         );
 
@@ -449,6 +449,135 @@ void main() {
         );
         expect(tester.takeException(), isNull);
       }
+    },
+  );
+
+  testWidgets(
+    'Progress Goal Completion and Nutrition goals agree on upper-bound and protein metrics',
+    (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.binding.setSurfaceSize(const Size(400, 900));
+
+      final meals = _Meals(_ownerA, [
+        MealEntry(
+          id: '123e4567-e89b-42d3-a456-426614174901',
+          ownerUserId: _ownerA,
+          foodId: 'naan-plain',
+          foodName: 'Audit meal',
+          mealType: MealType.lunch,
+          calendarDate: _today,
+          quantityGrams: 100,
+          nutrition: FoodNutrition(
+            caloriesKcal: 611,
+            proteinG: 7.1,
+            carbohydratesG: 156,
+            fatG: 2.9,
+          ),
+          createdAt: DateTime.utc(_today.year, _today.month, _today.day, 12),
+          updatedAt: DateTime.utc(_today.year, _today.month, _today.day, 12),
+        ),
+      ]);
+      final now = DateTime.now().toUtc();
+      final goals = _Goals(
+        _ownerA,
+        NutritionGoals(
+          userId: _ownerA,
+          dailyCaloriesKcal: 1900,
+          dailyProteinG: 180,
+          dailyCarbohydratesG: 200,
+          dailyFatG: 50,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+
+      await tester.pumpWidget(_app(meals, goals));
+      await tester.pumpAndSettle();
+      final sevenDays = find.byKey(const Key('analytics_range_sevenDays'));
+      await tester.ensureVisible(sevenDays);
+      await tester.tap(sevenDays);
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('progress_goal_completion_section')),
+        400,
+        scrollable: _progressScrollable(),
+      );
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('goal_completion_fat')),
+        200,
+        scrollable: _progressScrollable(),
+      );
+
+      for (final metric in ['calories', 'carbohydrates', 'fat']) {
+        final row = find.byKey(Key('goal_completion_$metric'));
+        expect(find.descendant(of: row, matching: find.text('100%')), findsOneWidget);
+        expect(
+          find.descendant(
+            of: row,
+            matching: find.text('1 of 1 recorded day within target'),
+          ),
+          findsOneWidget,
+        );
+      }
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('goal_completion_protein')),
+          matching: find.text('0%'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('goal_completion_protein')),
+          matching: find.text('0 of 1 recorded day on target'),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('progress_nutrition_goals_section')),
+        400,
+        scrollable: _progressScrollable(),
+      );
+
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('progress_nutrition_goal_calories')),
+          matching: find.text(
+            'Calories avg 611 / 1900 kcal (32%) · 1/1 within target',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('progress_nutrition_goal_protein')),
+          matching: find.text(
+            'Protein avg 7.1 / 180 g (4%) · 0/1 on target · 1 under',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('progress_nutrition_goal_carbohydrates')),
+          matching: find.text(
+            'Carbohydrates avg 156 / 200 g (78%) · 1/1 within target',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('progress_nutrition_goal_fat')),
+          matching: find.text(
+            'Fat avg 2.9 / 50 g (6%) · 1/1 within target',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(find.takeException(), isNull);
     },
   );
 }
