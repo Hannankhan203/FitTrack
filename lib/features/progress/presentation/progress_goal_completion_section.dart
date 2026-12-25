@@ -120,6 +120,14 @@ class ProgressGoalCompletionSection extends StatelessWidget {
                 ),
               ),
             ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Adherence measures how often recorded days met their goals. Days without recorded data are excluded.',
+              key: const Key('goal_completion_overview_note'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
             const SizedBox(height: AppSpacing.md),
             Container(
               key: const Key('goal_completion_daily_group'),
@@ -330,7 +338,8 @@ class _DailyGoalGroup extends StatelessWidget {
               key: const Key('goal_completion_threshold_notice'),
               icon: Icons.info_outline,
               iconColor: colors.onSurfaceVariant,
-              text: 'Calories, carbs, and fat count as met when positive and at or below target. Protein, hydration, and steps count when at or above target.',
+              text:
+                  'Calories, carbs, and fat count as met when positive and at or below target. Protein, hydration, and steps count when at or above target.',
             ),
           ],
         ],
@@ -359,6 +368,7 @@ class _DailyGoalRow extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final semanticColors = theme.extension<AppSemanticColors>();
+    final surfaces = theme.extension<AppSurfaceColors>();
     final localizations = MaterialLocalizations.of(context);
     final rawTarget = source.targets[metric];
     final hasValidTarget = !targetUnavailable && _isValidTarget(rawTarget);
@@ -371,6 +381,8 @@ class _DailyGoalRow extends StatelessWidget {
         ? null
         : (completionRate * 100).round();
     final isFullAdherence = completionRate != null && completionRate >= 1.0;
+    final isSingleDaySample = summary.eligibleDays == 1;
+    final hasMultiDaySuccess = isFullAdherence && summary.eligibleDays > 1;
     final hasEmptyClippedWindow = summary.windowDays == 0;
     final latestDateText = latest == null
         ? null
@@ -434,30 +446,46 @@ class _DailyGoalRow extends StatelessWidget {
     } else if (hasEmptyClippedWindow) {
       coverageText = 'No eligible days in this range';
     } else if (isFixedWindow) {
-      coverageText = source.partial
-          ? 'At least ${summary.eligibleDays} of ${summary.windowDays} days logged · partial history'
-          : '${summary.eligibleDays} of ${summary.windowDays} days logged';
+      if (source.partial) {
+        coverageText =
+            'Logging coverage: at least ${summary.eligibleDays} of ${summary.windowDays} days recorded · partial history';
+      } else {
+        final coveragePercent = summary.loggingCoverage == null
+            ? null
+            : (summary.loggingCoverage! * 100).round();
+        final coverageBase = coveragePercent == null
+            ? 'Logging coverage: ${summary.eligibleDays} of ${summary.windowDays} days'
+            : 'Logging coverage: ${summary.eligibleDays} of ${summary.windowDays} days ($coveragePercent%)';
+        coverageText = summary.unrecordedDays > 0
+            ? '$coverageBase · ${summary.unrecordedDays} unrecorded (excluded)'
+            : coverageBase;
+      }
     } else if (summary.eligibleDays > 0) {
       coverageText = source.partial
-          ? 'At least ${_daysLabel(summary.eligibleDays)} logged · partial history'
-          : '${_daysLabel(summary.eligibleDays)} logged';
+          ? 'Logging coverage: at least ${_daysLabel(summary.eligibleDays)} recorded · partial history'
+          : 'Logging coverage: ${_daysLabel(summary.eligibleDays)} recorded';
     } else {
       coverageText = source.partial
-          ? 'No confirmed days logged · partial history'
-          : null;
+          ? 'Logging coverage: no confirmed days recorded · partial history'
+          : 'Logging coverage: 0 recorded days';
     }
 
     final currentStreak = summary.currentStreak;
     final bestStreak = summary.bestStreak;
-    final streakText =
-        !source.partial &&
-            hasValidTarget &&
-            summary.eligibleDays > 0 &&
-            bestStreak != null
-        ? (currentStreak == null
-              ? 'Best streak: ${_daysLabel(bestStreak)}'
-              : 'Streak: ${_daysLabel(currentStreak)} · Best: ${_daysLabel(bestStreak)}')
-        : null;
+    final String? streakText;
+    if (!source.partial &&
+        hasValidTarget &&
+        summary.eligibleDays > 0 &&
+        bestStreak != null) {
+      final sampleContext = isSingleDaySample
+          ? ' (1 recorded day so far; consecutive qualifying days)'
+          : ' (consecutive qualifying days)';
+      streakText = currentStreak == null
+          ? 'Best streak: ${_daysLabel(bestStreak)}$sampleContext'
+          : 'Current streak: ${_daysLabel(currentStreak)} · Best streak: ${_daysLabel(bestStreak)}$sampleContext';
+    } else {
+      streakText = null;
+    }
 
     final String? latestText;
     if (latest == null) {
@@ -470,9 +498,10 @@ class _DailyGoalRow extends StatelessWidget {
       } else if (latestZeroUpperBound) {
         latestText = '$base · Zero logged';
       } else if (latestMet) {
-        latestText = '$base · Met';
+        latestText =
+            '$base · ${isUpperBound ? 'Within target' : 'Goal reached'}';
       } else {
-        latestText = base;
+        latestText = '$base · Below target';
       }
     } else {
       latestText =
@@ -497,15 +526,15 @@ class _DailyGoalRow extends StatelessWidget {
           '${metric.label} daily goal, $targetRuleSemantic. $adherenceCountText.${coverageText != null ? ' $coverageText.' : ''}';
     } else {
       summarySemanticLabel =
-          '${metric.label} daily goal, $targetRuleSemantic. $adherencePercent% adherence. $adherenceCountText.${coverageText != null ? ' $coverageText.' : ''}';
+          '${metric.label} daily goal, $targetRuleSemantic. $adherencePercent% of recorded days (recorded-day adherence). $adherenceCountText.${coverageText != null ? ' $coverageText.' : ''}';
     }
 
     final completedColor = semanticColors?.success ?? colors.primary;
     final warningColor = semanticColors?.warning ?? colors.onSurfaceVariant;
     final primaryValueStyle = adherencePercent != null
-        ? AppTypography.metricSmall(
-            theme.brightness,
-          ).copyWith(color: isFullAdherence ? completedColor : colors.onSurface)
+        ? AppTypography.metricSmall(theme.brightness).copyWith(
+            color: hasMultiDaySuccess ? completedColor : colors.onSurface,
+          )
         : targetUnavailable || !hasValidTarget
         ? theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)
         : AppTypography.metricSmall(theme.brightness).copyWith(
@@ -535,7 +564,7 @@ class _DailyGoalRow extends StatelessWidget {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (isFullAdherence) ...[
+                        if (hasMultiDaySuccess) ...[
                           ExcludeSemantics(
                             child: Icon(
                               Icons.check_circle_outline,
@@ -553,12 +582,26 @@ class _DailyGoalRow extends StatelessWidget {
                         ),
                       ],
                     ),
-                    Text(
-                      primaryValueText,
-                      key: adherencePercent != null
-                          ? Key('goal_completion_${metric.name}_adherence_rate')
-                          : null,
-                      style: primaryValueStyle,
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AppSpacing.xs,
+                      runSpacing: AppSpacing.xs / 2,
+                      children: [
+                        Text(
+                          primaryValueText,
+                          key: adherencePercent != null
+                              ? Key('goal_completion_${metric.name}_adherence_rate')
+                              : null,
+                          style: primaryValueStyle,
+                        ),
+                        if (adherencePercent != null)
+                          Text(
+                            'of recorded days',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
                     ),
                   ],
                 ),
@@ -577,63 +620,124 @@ class _DailyGoalRow extends StatelessWidget {
           ),
           if (completionRate != null && adherencePercent != null) ...[
             const SizedBox(height: AppSpacing.xs),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadii.pill),
-              child: LinearProgressIndicator(
-                key: Key('goal_completion_${metric.name}_indicator'),
-                minHeight: 6,
-                value: completionRate.clamp(0.0, 1.0).toDouble(),
-                backgroundColor: colors.surfaceContainerHighest,
-                color: isFullAdherence ? completedColor : null,
-                semanticsLabel: '${metric.label} adherence rate',
-                semanticsValue: '$adherencePercent%',
+            Container(
+              key: Key('goal_completion_${metric.name}_adherence_panel'),
+              padding: const EdgeInsets.all(AppSpacing.sm),
+              decoration: BoxDecoration(
+                color: surfaces?.base ?? colors.surface,
+                borderRadius: BorderRadius.circular(AppRadii.compact),
+                border: Border.all(
+                  color: colors.outlineVariant.withValues(alpha: 0.45),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs / 2,
+                    children: [
+                      Text(
+                        'Recorded-day adherence',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      if (isSingleDaySample)
+                        Text(
+                          '1-day sample',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadii.pill),
+                    child: LinearProgressIndicator(
+                      key: Key('goal_completion_${metric.name}_indicator'),
+                      minHeight: 6,
+                      value: completionRate.clamp(0.0, 1.0).toDouble(),
+                      backgroundColor: colors.surfaceContainerHighest,
+                      color: hasMultiDaySuccess ? completedColor : null,
+                      semanticsLabel: '${metric.label} recorded-day adherence',
+                      semanticsValue: '$adherencePercent%',
+                    ),
+                  ),
+                  if (adherenceCountText != null) ...[
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      adherenceCountText,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: hasMultiDaySuccess
+                            ? completedColor
+                            : colors.onSurfaceVariant,
+                        fontWeight: hasMultiDaySuccess ? FontWeight.w600 : null,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                  if (coverageText != null) ...[
+                    const SizedBox(height: AppSpacing.xs / 2),
+                    Text(
+                      coverageText,
+                      key: Key('goal_completion_${metric.name}_coverage'),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-          ],
-          if (adherenceCountText != null) ...[
-            const SizedBox(height: AppSpacing.xs),
-            if (source.partial && hasValidTarget && summary.eligibleDays > 0)
-              _GoalNotice(
-                icon: Icons.incomplete_circle,
-                iconColor:
-                    semanticColors?.onWarningContainer ??
-                    colors.onTertiaryContainer,
-                backgroundColor:
-                    semanticColors?.warningContainer ??
-                    colors.tertiaryContainer,
-                foregroundColor:
-                    semanticColors?.onWarningContainer ??
-                    colors.onTertiaryContainer,
-                liveRegion: true,
-                text: adherenceCountText,
-              )
-            else
+          ] else ...[
+            if (adherenceCountText != null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              if (source.partial && hasValidTarget && summary.eligibleDays > 0)
+                _GoalNotice(
+                  icon: Icons.incomplete_circle,
+                  iconColor:
+                      semanticColors?.onWarningContainer ??
+                      colors.onTertiaryContainer,
+                  backgroundColor:
+                      semanticColors?.warningContainer ??
+                      colors.tertiaryContainer,
+                  foregroundColor:
+                      semanticColors?.onWarningContainer ??
+                      colors.onTertiaryContainer,
+                  liveRegion: true,
+                  text: adherenceCountText,
+                )
+              else
+                Text(
+                  adherenceCountText,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+            ],
+            if (coverageText != null) ...[
+              const SizedBox(height: AppSpacing.xs / 2),
               Text(
-                adherenceCountText,
+                coverageText,
+                key: Key('goal_completion_${metric.name}_coverage'),
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: isFullAdherence
-                      ? completedColor
-                      : colors.onSurfaceVariant,
-                  fontWeight: isFullAdherence ? FontWeight.w600 : null,
+                  color: colors.onSurfaceVariant,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
+            ],
           ],
           if (streakText != null) ...[
-            const SizedBox(height: AppSpacing.xs / 2),
+            const SizedBox(height: AppSpacing.xs),
             Text(
               streakText,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ],
-          if (coverageText != null) ...[
-            const SizedBox(height: AppSpacing.xs / 2),
-            Text(
-              coverageText,
-              key: Key('goal_completion_${metric.name}_coverage'),
+              key: Key('goal_completion_${metric.name}_streak'),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
                 fontFeatures: const [FontFeature.tabularFigures()],

@@ -41,9 +41,30 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('30 days vs current targets'), findsOneWidget);
-      expect(find.text('0 of 2 recorded days within target'), findsOneWidget);
-      expect(find.text('2 of 30 days logged'), findsOneWidget);
+      expect(
+        find.text('30 days vs current targets'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('goal_completion_overview_note')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Adherence measures how often recorded days met their goals. Days without recorded data are excluded.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('0 of 2 recorded days within target'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Logging coverage: 2 of 30 days (7%) · 28 unrecorded (excluded)',
+        ),
+        findsOneWidget,
+      );
       expect(
         tester
             .widget<Text>(
@@ -92,14 +113,14 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.text('At least 1 of 30 days logged · partial history'),
+      find.text('Logging coverage: at least 1 of 30 days recorded · partial history'),
       findsOneWidget,
     );
     expect(
       find.byKey(const Key('goal_completion_steps_indicator')),
       findsNothing,
     );
-    expect(find.textContaining('Streak:'), findsNothing);
+    expect(find.textContaining('Current streak:'), findsNothing);
     expect(find.textContaining('Best streak:'), findsNothing);
   });
 
@@ -207,21 +228,31 @@ void main() {
       );
       expect(adherenceLabel.data, '25%');
       expect(find.text('1 of 4 recorded days on target'), findsOneWidget);
-      expect(find.text('4 of 30 days logged'), findsOneWidget);
-      expect(find.text('Streak: 1 day · Best: 1 day'), findsOneWidget);
+      expect(
+        find.text(
+          'Logging coverage: 4 of 30 days (13%) · 26 unrecorded (excluded)',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Current streak: 1 day · Best streak: 1 day (consecutive qualifying days)',
+        ),
+        findsOneWidget,
+      );
       expect(
         tester
             .widget<Text>(
               find.byKey(const Key('goal_completion_protein_latest')),
             )
             .data,
-        contains('100 g / 100 g · Met'),
+        contains('100 g / 100 g · Goal reached'),
       );
       final indicator = tester.widget<LinearProgressIndicator>(
         find.byKey(const Key('goal_completion_protein_indicator')),
       );
       expect(indicator.value, 0.25);
-      expect(indicator.semanticsLabel, 'Protein adherence rate');
+      expect(indicator.semanticsLabel, 'Protein recorded-day adherence');
       expect(indicator.semanticsValue, '25%');
     },
   );
@@ -263,8 +294,16 @@ void main() {
               .data,
           contains('2,500 kcal / 2,000 kcal · Above target'),
         );
-        expect(find.text('0 of 1 recorded day within target'), findsOneWidget);
-        expect(find.text('1 of 30 days logged'), findsOneWidget);
+        expect(
+          find.text('0 of 1 recorded day within target'),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            'Logging coverage: 1 of 30 days (3%) · 29 unrecorded (excluded)',
+          ),
+          findsOneWidget,
+        );
         expect(
           find.text('Targets are comparisons, not upper limits.'),
           findsNothing,
@@ -343,9 +382,14 @@ void main() {
       expect(header.semanticHeader, isTrue);
       expect(find.text('100%'), findsOneWidget);
       expect(find.text('1 of 1 recorded day on target'), findsOneWidget);
-      expect(find.text('1 of 30 days logged'), findsOneWidget);
       expect(
-        find.textContaining('10,000 steps / 8,000 steps · Met'),
+        find.text(
+          'Logging coverage: 1 of 30 days (3%) · 29 unrecorded (excluded)',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('10,000 steps / 8,000 steps · Goal reached'),
         findsOneWidget,
       );
     },
@@ -471,12 +515,25 @@ void main() {
                 ],
               },
             ),
+            hydration: _source(
+              title: 'Hydration goal',
+              targets: const {DailyProgressGoalMetric.hydration: 2000},
+              days: {
+                DailyProgressGoalMetric.hydration: [
+                  DailyGoalObservation(date: date, actual: 2500),
+                ],
+              },
+            ),
             steps: _source(
               title: 'Daily steps goal',
               targets: const {DailyProgressGoalMetric.steps: 8000},
               days: {
                 DailyProgressGoalMetric.steps: [
                   DailyGoalObservation(date: date, actual: 10000),
+                  DailyGoalObservation(
+                    date: date.subtract(const Duration(days: 1)),
+                    actual: 9000,
+                  ),
                 ],
               },
             ),
@@ -487,6 +544,9 @@ void main() {
         final stepsBar = tester.widget<LinearProgressIndicator>(
           find.byKey(const Key('goal_completion_steps_indicator')),
         );
+        final hydrationBar = tester.widget<LinearProgressIndicator>(
+          find.byKey(const Key('goal_completion_hydration_indicator')),
+        );
         final proteinBar = tester.widget<LinearProgressIndicator>(
           find.byKey(const Key('goal_completion_protein_indicator')),
         );
@@ -495,6 +555,7 @@ void main() {
         );
 
         expect(stepsBar.color, expectedSuccess);
+        expect(hydrationBar.color, isNull);
         expect(proteinBar.color, isNull);
         expect(caloriesBar.color, isNull);
         expect(tester.takeException(), isNull);
@@ -631,8 +692,16 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Streak: 2 days · Best: 3 days'), findsOneWidget);
-    expect(find.text('Best streak: 2 days'), findsOneWidget);
+    expect(
+      find.text(
+        'Current streak: 2 days · Best streak: 3 days (consecutive qualifying days)',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Best streak: 2 days (consecutive qualifying days)'),
+      findsOneWidget,
+    );
   });
 
   testWidgets(
@@ -905,8 +974,16 @@ void main() {
             .data,
         '67%',
       );
-      expect(find.text('12 of 18 recorded days within target'), findsOneWidget);
-      expect(find.text('18 of 30 days logged'), findsOneWidget);
+      expect(
+        find.text('12 of 18 recorded days within target'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Logging coverage: 18 of 30 days (60%) · 12 unrecorded (excluded)',
+        ),
+        findsOneWidget,
+      );
       final indicator = tester.widget<LinearProgressIndicator>(
         find.byKey(const Key('goal_completion_calories_indicator')),
       );
@@ -915,7 +992,7 @@ void main() {
         find.byKey(const Key('goal_completion_calories_latest')),
       );
       expect(latest.data, contains('Latest recorded day'));
-      expect(latest.data, contains('1,900 kcal / 2,000 kcal · Met'));
+      expect(latest.data, contains('1,900 kcal / 2,000 kcal · Within target'));
     },
   );
 
@@ -947,7 +1024,9 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const Key('goal_completion_hydration')),
-          matching: find.text('0 of 30 days logged'),
+          matching: find.text(
+            'Logging coverage: 0 of 30 days (0%) · 30 unrecorded (excluded)',
+          ),
         ),
         findsOneWidget,
       );
@@ -972,7 +1051,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('30 of 30 days logged'), findsOneWidget);
+      expect(
+        find.text('Logging coverage: 30 of 30 days (100%)'),
+        findsOneWidget,
+      );
       expect(find.text('30 of 30 recorded days on target'), findsOneWidget);
       expect(
         tester
@@ -980,7 +1062,7 @@ void main() {
               find.byKey(const Key('goal_completion_hydration_latest')),
             )
             .data,
-        contains('2.50 L / 2.50 L · Met'),
+        contains('2.50 L / 2.50 L · Goal reached'),
       );
 
       // Sub-litre hydration stays in ml.
@@ -1005,7 +1087,7 @@ void main() {
               find.byKey(const Key('goal_completion_hydration_latest')),
             )
             .data,
-        contains('750 ml / 2 L'),
+        contains('750 ml / 2 L · Below target'),
       );
 
       // Unavailable hydration uses readable litre target.
@@ -1080,12 +1162,317 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text('At least 2 days logged · partial history'),
+        find.text('Logging coverage: at least 2 days recorded · partial history'),
         findsOneWidget,
       );
       expect(
         find.byKey(const Key('goal_completion_steps_indicator')),
         findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'one recorded day out of seven clarifies adherence, coverage, sample size, and latest status without overflow across themes',
+    (tester) async {
+      final semanticsHandle = tester.ensureSemantics();
+      addTearDown(() {
+        semanticsHandle.dispose();
+        return tester.binding.setSurfaceSize(null);
+      });
+      final today = DateTime.utc(2026, 12, 24);
+
+      for (final dark in [false, true]) {
+        await tester.binding.setSurfaceSize(const Size(320, 900));
+        await tester.pumpWidget(
+          _app(
+            range: ProgressAnalyticsRange.sevenDays,
+            now: today,
+            dark: dark,
+            textScale: 2.0,
+            nutrition: _nutrition(
+              targets: const {
+                DailyProgressGoalMetric.calories: 1900,
+                DailyProgressGoalMetric.protein: 180,
+                DailyProgressGoalMetric.carbohydrates: 200,
+                DailyProgressGoalMetric.fat: 50,
+              },
+              days: {
+                DailyProgressGoalMetric.calories: [
+                  DailyGoalObservation(date: today, actual: 611),
+                ],
+                DailyProgressGoalMetric.protein: [
+                  DailyGoalObservation(date: today, actual: 7.1),
+                ],
+                DailyProgressGoalMetric.carbohydrates: [
+                  DailyGoalObservation(date: today, actual: 156),
+                ],
+                DailyProgressGoalMetric.fat: [
+                  DailyGoalObservation(date: today, actual: 2.9),
+                ],
+              },
+            ),
+            hydration: _source(
+              title: 'Hydration goal',
+              targets: const {DailyProgressGoalMetric.hydration: 1000},
+              days: {
+                DailyProgressGoalMetric.hydration: [
+                  DailyGoalObservation(date: today, actual: 750),
+                ],
+              },
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('goal_completion_overview_note')),
+          findsOneWidget,
+        );
+
+        final caloriesRow = find.byKey(const Key('goal_completion_calories'));
+        expect(
+          find.descendant(
+            of: caloriesRow,
+            matching: find.byIcon(Icons.check_circle_outline),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: caloriesRow,
+            matching: find.text('of recorded days'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: caloriesRow,
+            matching: find.text('Recorded-day adherence'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: caloriesRow,
+            matching: find.text('1-day sample'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: caloriesRow,
+            matching: find.text('1 of 1 recorded day within target'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: caloriesRow,
+            matching: find.text(
+              'Logging coverage: 1 of 7 days (14%) · 6 unrecorded (excluded)',
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: caloriesRow,
+            matching: find.text(
+              'Current streak: 1 day · Best streak: 1 day (1 recorded day so far; consecutive qualifying days)',
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<Text>(
+                find.byKey(const Key('goal_completion_calories_latest')),
+              )
+              .data,
+          contains('611 kcal / 1,900 kcal · Within target'),
+        );
+        final caloriesBar = tester.widget<LinearProgressIndicator>(
+          find.byKey(const Key('goal_completion_calories_indicator')),
+        );
+        expect(caloriesBar.value, 1.0);
+        expect(caloriesBar.color, isNull);
+        expect(caloriesBar.semanticsLabel, 'Calories recorded-day adherence');
+        expect(
+          find.bySemanticsLabel(
+            RegExp(r'100% of recorded days \(recorded-day adherence\)'),
+          ),
+          findsNWidgets(3),
+        );
+
+        final proteinRow = find.byKey(const Key('goal_completion_protein'));
+        expect(
+          find.descendant(
+            of: proteinRow,
+            matching: find.text('0 of 1 recorded day on target'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<Text>(
+                find.byKey(const Key('goal_completion_protein_latest')),
+              )
+              .data,
+          contains('7.1 g / 180 g · Below target'),
+        );
+
+        expect(
+          tester
+              .widget<Text>(
+                find.byKey(const Key('goal_completion_carbohydrates_latest')),
+              )
+              .data,
+          contains('156 g / 200 g · Within target'),
+        );
+        expect(
+          tester
+              .widget<Text>(
+                find.byKey(const Key('goal_completion_fat_latest')),
+              )
+              .data,
+          contains('2.9 g / 50 g · Within target'),
+        );
+        expect(
+          tester
+              .widget<Text>(
+                find.byKey(const Key('goal_completion_hydration_latest')),
+              )
+              .data,
+          contains('750 ml / 1 L · Below target'),
+        );
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets(
+    'multiple recorded days show full-adherence success semantics and accurate calendar-consecutive streaks',
+    (tester) async {
+      final today = DateTime.utc(2026, 12, 24);
+      final expectedSuccess = AppTheme.light
+          .extension<AppSemanticColors>()
+          ?.success;
+
+      await tester.pumpWidget(
+        _app(
+          range: ProgressAnalyticsRange.sevenDays,
+          now: today,
+          nutrition: _nutrition(
+            targets: const {
+              DailyProgressGoalMetric.calories: 2000,
+              DailyProgressGoalMetric.protein: 120,
+              DailyProgressGoalMetric.carbohydrates: null,
+              DailyProgressGoalMetric.fat: null,
+            },
+            days: {
+              DailyProgressGoalMetric.calories: [
+                DailyGoalObservation(date: today, actual: 1850),
+                DailyGoalObservation(
+                  date: today.subtract(const Duration(days: 1)),
+                  actual: 1950,
+                ),
+                DailyGoalObservation(
+                  date: today.subtract(const Duration(days: 3)),
+                  actual: 1700,
+                ),
+                DailyGoalObservation(
+                  date: today.subtract(const Duration(days: 4)),
+                  actual: 1800,
+                ),
+              ],
+              DailyProgressGoalMetric.protein: [
+                DailyGoalObservation(date: today, actual: 130),
+                DailyGoalObservation(
+                  date: today.subtract(const Duration(days: 1)),
+                  actual: 125,
+                ),
+                DailyGoalObservation(
+                  date: today.subtract(const Duration(days: 2)),
+                  actual: 120,
+                ),
+                DailyGoalObservation(
+                  date: today.subtract(const Duration(days: 3)),
+                  actual: 90,
+                ),
+              ],
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final caloriesRow = find.byKey(const Key('goal_completion_calories'));
+      expect(
+        find.descendant(
+          of: caloriesRow,
+          matching: find.byIcon(Icons.check_circle_outline),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: caloriesRow, matching: find.text('1-day sample')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: caloriesRow,
+          matching: find.text('4 of 4 recorded days within target'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: caloriesRow,
+          matching: find.text(
+            'Logging coverage: 4 of 7 days (57%) · 3 unrecorded (excluded)',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: caloriesRow,
+          matching: find.text(
+            'Current streak: 2 days · Best streak: 2 days (consecutive qualifying days)',
+          ),
+        ),
+        findsOneWidget,
+      );
+      final caloriesBar = tester.widget<LinearProgressIndicator>(
+        find.byKey(const Key('goal_completion_calories_indicator')),
+      );
+      expect(caloriesBar.color, expectedSuccess);
+
+      final proteinRow = find.byKey(const Key('goal_completion_protein'));
+      expect(
+        find.descendant(
+          of: proteinRow,
+          matching: find.text('3 of 4 recorded days on target'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: proteinRow,
+          matching: find.text(
+            'Current streak: 3 days · Best streak: 3 days (consecutive qualifying days)',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const Key('goal_completion_protein_latest')),
+            )
+            .data,
+        contains('130 g / 120 g · Goal reached'),
       );
     },
   );
