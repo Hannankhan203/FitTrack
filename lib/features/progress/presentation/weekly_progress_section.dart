@@ -591,6 +591,18 @@ class _WeeklyConsistencyScorecard extends StatelessWidget {
   final VoidCallback? onRetryTrackingSchedules;
   final VoidCallback? onOpenTrackingPreferences;
 
+  static String _errorBannerText(String error) {
+    final trimmed = error.trim();
+    if (trimmed.isEmpty) {
+      return 'Tracking schedules could not be loaded. Showing unscheduled totals.';
+    }
+    final separator =
+        trimmed.endsWith('.') || trimmed.endsWith('!') || trimmed.endsWith('?')
+        ? ' '
+        : '. ';
+    return '$trimmed${separator}Showing unscheduled totals.';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -741,7 +753,7 @@ class _WeeklyConsistencyScorecard extends StatelessWidget {
                       runSpacing: AppSpacing.xs / 2,
                       children: [
                         Text(
-                          'Tracking schedules could not be loaded. Showing unscheduled totals.',
+                          _errorBannerText(trackingScheduleError!),
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: warningTextColor,
                           ),
@@ -1266,10 +1278,7 @@ class _ConsistencyStatusMark extends StatelessWidget {
               decoration: BoxDecoration(
                 color: colors.secondary,
                 shape: BoxShape.circle,
-                border: Border.all(
-                  color: colors.surfaceContainer,
-                  width: 1.2,
-                ),
+                border: Border.all(color: colors.surfaceContainer, width: 1.2),
               ),
             ),
           ),

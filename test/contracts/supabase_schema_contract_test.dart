@@ -598,6 +598,7 @@ const _orderedMigrationFiles = <String>[
   '202612240025_fix_workout_set_compaction_cascade.sql',
   '202612240026_fix_workout_set_compaction_definer.sql',
   '202612240027_weight_goal_baseline_snapshot.sql',
+  '202612250028_tracking_schedules.sql',
 ];
 
 void main() {
@@ -617,7 +618,7 @@ void main() {
   };
 
   test('ordered source migrations and all application tables stay inventoried', () {
-    expect(migrationFiles, hasLength(27));
+    expect(migrationFiles, hasLength(28));
     expect(migrationByName.keys.toList(), _orderedMigrationFiles);
     expect(_tableColumns, hasLength(21));
     for (final table in _tableColumns.keys) {

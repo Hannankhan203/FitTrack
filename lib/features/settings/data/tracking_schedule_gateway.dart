@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 typedef TrackingScheduleDataRow = Map<String, dynamic>;
@@ -76,31 +77,33 @@ class SupabaseTrackingScheduleGateway implements TrackingScheduleGateway {
     return Map<String, dynamic>.from(row);
   });
 
+  @visibleForTesting
+  static TrackingScheduleGatewayFailureKind mapPostgrestCode(String? code) {
+    if (code == '42501') {
+      return TrackingScheduleGatewayFailureKind.permissionDenied;
+    }
+    if (code == '23505') {
+      return TrackingScheduleGatewayFailureKind.conflict;
+    }
+    if (code == 'PGRST205' || code == '42P01') {
+      return TrackingScheduleGatewayFailureKind.unavailable;
+    }
+    if (code?.startsWith('22') == true || code?.startsWith('23') == true) {
+      return TrackingScheduleGatewayFailureKind.invalidData;
+    }
+    return TrackingScheduleGatewayFailureKind.unavailable;
+  }
+
+  @visibleForTesting
+  Future<T> guardForTest<T>(Future<T> Function() action) => _guard(action);
+
   Future<T> _guard<T>(Future<T> Function() action) async {
     try {
       return await action();
     } on TrackingScheduleGatewayException {
       rethrow;
     } on PostgrestException catch (error) {
-      if (error.code == '42501') {
-        throw const TrackingScheduleGatewayException(
-          TrackingScheduleGatewayFailureKind.permissionDenied,
-        );
-      }
-      if (error.code == '23505') {
-        throw const TrackingScheduleGatewayException(
-          TrackingScheduleGatewayFailureKind.conflict,
-        );
-      }
-      if (error.code?.startsWith('22') == true ||
-          error.code?.startsWith('23') == true) {
-        throw const TrackingScheduleGatewayException(
-          TrackingScheduleGatewayFailureKind.invalidData,
-        );
-      }
-      throw const TrackingScheduleGatewayException(
-        TrackingScheduleGatewayFailureKind.unavailable,
-      );
+      throw TrackingScheduleGatewayException(mapPostgrestCode(error.code));
     } on Object {
       throw const TrackingScheduleGatewayException(
         TrackingScheduleGatewayFailureKind.unavailable,

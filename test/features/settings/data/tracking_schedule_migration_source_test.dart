@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   final migration = File(
     'supabase/migrations/202612250028_tracking_schedules.sql',
-  ).readAsStringSync();
+  ).readAsStringSync().replaceAll('\r\n', '\n');
   final gateway = File(
     'lib/features/settings/data/tracking_schedule_gateway.dart',
   ).readAsStringSync();

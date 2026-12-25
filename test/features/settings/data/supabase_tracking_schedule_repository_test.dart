@@ -5,6 +5,7 @@ import 'package:fittrack/features/progress/domain/tracking_schedule.dart';
 import 'package:fittrack/features/settings/data/supabase_tracking_schedule_repository.dart';
 import 'package:fittrack/features/settings/data/tracking_schedule_gateway.dart';
 import 'package:fittrack/features/settings/domain/tracking_schedule_preference.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
   const userA = '123e4567-e89b-42d3-a456-426614174001';
@@ -92,186 +93,173 @@ void main() {
       );
     });
 
-    test(
-      'rejects overwriting an existing effective-dated entry and preserves original values',
-      () async {
-        final gateway = _FakeTrackingScheduleGateway(userId: userA);
-        addTearDown(gateway.dispose);
-        final repository = SupabaseTrackingScheduleRepository(gateway);
-        final effective = DateTime.utc(2026, 12, 28);
+    test('rejects overwriting an existing effective-dated entry and preserves original values', () async {
+      final gateway = _FakeTrackingScheduleGateway(userId: userA);
+      addTearDown(gateway.dispose);
+      final repository = SupabaseTrackingScheduleRepository(gateway);
+      final effective = DateTime.utc(2026, 12, 28);
 
-        final original = await repository.savePreference(
-          category: TrackingScheduleCategory.training,
-          schedule: FixedWeekdaysTrackingSchedule(
-            weekdays: const {1, 3, 5},
-            effectiveFrom: effective,
-          ),
+      final original = await repository.savePreference(
+        category: TrackingScheduleCategory.training,
+        schedule: FixedWeekdaysTrackingSchedule(
+          weekdays: const {1, 3, 5},
           effectiveFrom: effective,
-        );
-        expect(original, isA<TrackingScheduleSuccess<TrackingScheduleEntry>>());
+        ),
+        effectiveFrom: effective,
+      );
+      expect(original, isA<TrackingScheduleSuccess<TrackingScheduleEntry>>());
 
-        // Attempt to overwrite the same (category, effective_from) with a new config.
-        final overwriteAttempt = await repository.savePreference(
-          category: TrackingScheduleCategory.training,
-          schedule: FlexibleWeeklyTrackingSchedule(
-            daysPerWeek: 2,
-            effectiveFrom: effective,
-          ),
+      // Attempt to overwrite the same (category, effective_from) with a new config.
+      final overwriteAttempt = await repository.savePreference(
+        category: TrackingScheduleCategory.training,
+        schedule: FlexibleWeeklyTrackingSchedule(
+          daysPerWeek: 2,
           effectiveFrom: effective,
-        );
-        expect(
-          overwriteAttempt,
-          isA<TrackingScheduleFailure<TrackingScheduleEntry>>(),
-        );
-        expect(
-          (overwriteAttempt as TrackingScheduleFailure<TrackingScheduleEntry>)
-              .kind,
-          TrackingScheduleFailureKind.conflict,
-        );
+        ),
+        effectiveFrom: effective,
+      );
+      expect(
+        overwriteAttempt,
+        isA<TrackingScheduleFailure<TrackingScheduleEntry>>(),
+      );
+      expect(
+        (overwriteAttempt as TrackingScheduleFailure<TrackingScheduleEntry>)
+            .kind,
+        TrackingScheduleFailureKind.conflict,
+      );
 
-        // Attempt to repeat identical save for the same upcoming Monday.
-        final duplicateAttempt = await repository.savePreference(
-          category: TrackingScheduleCategory.training,
-          schedule: FixedWeekdaysTrackingSchedule(
-            weekdays: const {1, 3, 5},
-            effectiveFrom: effective,
-          ),
+      // Attempt to repeat identical save for the same upcoming Monday.
+      final duplicateAttempt = await repository.savePreference(
+        category: TrackingScheduleCategory.training,
+        schedule: FixedWeekdaysTrackingSchedule(
+          weekdays: const {1, 3, 5},
           effectiveFrom: effective,
-        );
-        expect(
-          duplicateAttempt,
-          isA<TrackingScheduleFailure<TrackingScheduleEntry>>(),
-        );
-        expect(
-          (duplicateAttempt as TrackingScheduleFailure<TrackingScheduleEntry>)
-              .kind,
-          TrackingScheduleFailureKind.conflict,
-        );
+        ),
+        effectiveFrom: effective,
+      );
+      expect(
+        duplicateAttempt,
+        isA<TrackingScheduleFailure<TrackingScheduleEntry>>(),
+      );
+      expect(
+        (duplicateAttempt as TrackingScheduleFailure<TrackingScheduleEntry>)
+            .kind,
+        TrackingScheduleFailureKind.conflict,
+      );
 
-        // Verify original record and effective date were never modified.
-        final loaded = await repository.loadHistory();
-        final entries =
-            (loaded as TrackingScheduleSuccess<TrackingScheduleHistory>)
-                .value
-                .entriesFor(TrackingScheduleCategory.training);
-        expect(entries, hasLength(1));
-        expect(entries.single.effectiveFrom, effective);
-        expect(
-          entries.single.schedule,
-          FixedWeekdaysTrackingSchedule(
-            weekdays: const {1, 3, 5},
-            effectiveFrom: effective,
-          ),
-        );
-      },
-    );
+      // Verify original record and effective date were never modified.
+      final loaded = await repository.loadHistory();
+      final entries =
+          (loaded as TrackingScheduleSuccess<TrackingScheduleHistory>).value
+              .entriesFor(TrackingScheduleCategory.training);
+      expect(entries, hasLength(1));
+      expect(entries.single.effectiveFrom, effective);
+      expect(
+        entries.single.schedule,
+        FixedWeekdaysTrackingSchedule(
+          weekdays: const {1, 3, 5},
+          effectiveFrom: effective,
+        ),
+      );
+    });
 
-    test(
-      'inserts a new entry for a different effective date without rewriting earlier history',
-      () async {
-        final gateway = _FakeTrackingScheduleGateway(userId: userA);
-        addTearDown(gateway.dispose);
-        final repository = SupabaseTrackingScheduleRepository(gateway);
-        final week1 = DateTime.utc(2026, 12, 7);
-        final week4 = DateTime.utc(2026, 12, 28);
+    test('inserts a new entry for a different effective date without rewriting earlier history', () async {
+      final gateway = _FakeTrackingScheduleGateway(userId: userA);
+      addTearDown(gateway.dispose);
+      final repository = SupabaseTrackingScheduleRepository(gateway);
+      final week1 = DateTime.utc(2026, 12, 7);
+      final week4 = DateTime.utc(2026, 12, 28);
 
-        final first = await repository.savePreference(
-          category: TrackingScheduleCategory.nutrition,
-          schedule: FlexibleWeeklyTrackingSchedule(
-            daysPerWeek: 5,
-            effectiveFrom: week1,
-          ),
+      final first = await repository.savePreference(
+        category: TrackingScheduleCategory.nutrition,
+        schedule: FlexibleWeeklyTrackingSchedule(
+          daysPerWeek: 5,
           effectiveFrom: week1,
-        );
-        final second = await repository.savePreference(
-          category: TrackingScheduleCategory.nutrition,
-          schedule: FixedWeekdaysTrackingSchedule(
-            weekdays: const {1, 2, 3, 4, 5},
-            effectiveFrom: week4,
-          ),
+        ),
+        effectiveFrom: week1,
+      );
+      final second = await repository.savePreference(
+        category: TrackingScheduleCategory.nutrition,
+        schedule: FixedWeekdaysTrackingSchedule(
+          weekdays: const {1, 2, 3, 4, 5},
           effectiveFrom: week4,
-        );
+        ),
+        effectiveFrom: week4,
+      );
 
-        expect(first, isA<TrackingScheduleSuccess<TrackingScheduleEntry>>());
-        expect(second, isA<TrackingScheduleSuccess<TrackingScheduleEntry>>());
+      expect(first, isA<TrackingScheduleSuccess<TrackingScheduleEntry>>());
+      expect(second, isA<TrackingScheduleSuccess<TrackingScheduleEntry>>());
 
-        final loaded = await repository.loadHistory();
-        final history =
-            (loaded as TrackingScheduleSuccess<TrackingScheduleHistory>).value;
-        final entries = history.entriesFor(TrackingScheduleCategory.nutrition);
-        expect(entries, hasLength(2));
-        expect(
-          entries.first,
-          (first as TrackingScheduleSuccess<TrackingScheduleEntry>).value,
-        );
-        expect(
-          entries.last,
-          (second as TrackingScheduleSuccess<TrackingScheduleEntry>).value,
-        );
-      },
-    );
+      final loaded = await repository.loadHistory();
+      final history =
+          (loaded as TrackingScheduleSuccess<TrackingScheduleHistory>).value;
+      final entries = history.entriesFor(TrackingScheduleCategory.nutrition);
+      expect(entries, hasLength(2));
+      expect(
+        entries.first,
+        (first as TrackingScheduleSuccess<TrackingScheduleEntry>).value,
+      );
+      expect(
+        entries.last,
+        (second as TrackingScheduleSuccess<TrackingScheduleEntry>).value,
+      );
+    });
 
-    test(
-      'clearing appends an effective-dated unconfigured entry without deleting history',
-      () async {
-        final gateway = _FakeTrackingScheduleGateway(userId: userA);
-        addTearDown(gateway.dispose);
-        final repository = SupabaseTrackingScheduleRepository(gateway);
-        final week1 = DateTime.utc(2026, 12, 7);
-        final week4 = DateTime.utc(2026, 12, 28);
+    test('clearing appends an effective-dated unconfigured entry without deleting history', () async {
+      final gateway = _FakeTrackingScheduleGateway(userId: userA);
+      addTearDown(gateway.dispose);
+      final repository = SupabaseTrackingScheduleRepository(gateway);
+      final week1 = DateTime.utc(2026, 12, 7);
+      final week4 = DateTime.utc(2026, 12, 28);
 
-        await repository.savePreference(
-          category: TrackingScheduleCategory.training,
-          schedule: FlexibleWeeklyTrackingSchedule(
-            daysPerWeek: 4,
-            effectiveFrom: week1,
-          ),
+      await repository.savePreference(
+        category: TrackingScheduleCategory.training,
+        schedule: FlexibleWeeklyTrackingSchedule(
+          daysPerWeek: 4,
           effectiveFrom: week1,
-        );
-        final cleared = await repository.clearPreference(
-          category: TrackingScheduleCategory.training,
-          effectiveFrom: week4,
-        );
+        ),
+        effectiveFrom: week1,
+      );
+      final cleared = await repository.clearPreference(
+        category: TrackingScheduleCategory.training,
+        effectiveFrom: week4,
+      );
 
-        expect(cleared, isA<TrackingScheduleSuccess<TrackingScheduleEntry>>());
+      expect(cleared, isA<TrackingScheduleSuccess<TrackingScheduleEntry>>());
 
-        // Clearing the same effective date that already exists returns conflict
-        // rather than overwriting the existing entry.
-        final clearExistingDate = await repository.clearPreference(
-          category: TrackingScheduleCategory.training,
-          effectiveFrom: week1,
-        );
-        expect(
-          clearExistingDate,
-          isA<TrackingScheduleFailure<TrackingScheduleEntry>>(),
-        );
-        expect(
-          (clearExistingDate as TrackingScheduleFailure<TrackingScheduleEntry>)
-              .kind,
-          TrackingScheduleFailureKind.conflict,
-        );
+      // Clearing the same effective date that already exists returns conflict
+      // rather than overwriting the existing entry.
+      final clearExistingDate = await repository.clearPreference(
+        category: TrackingScheduleCategory.training,
+        effectiveFrom: week1,
+      );
+      expect(
+        clearExistingDate,
+        isA<TrackingScheduleFailure<TrackingScheduleEntry>>(),
+      );
+      expect(
+        (clearExistingDate as TrackingScheduleFailure<TrackingScheduleEntry>)
+            .kind,
+        TrackingScheduleFailureKind.conflict,
+      );
 
-        final loaded = await repository.loadHistory();
-        final history =
-            (loaded as TrackingScheduleSuccess<TrackingScheduleHistory>).value;
-        final entries = history.entriesFor(TrackingScheduleCategory.training);
-        expect(entries, hasLength(2));
-        expect(
-          history.resolveForDate(
-            TrackingScheduleCategory.training,
-            DateTime.utc(2026, 12, 20),
-          ),
-          FlexibleWeeklyTrackingSchedule(
-            daysPerWeek: 4,
-            effectiveFrom: week1,
-          ),
-        );
-        expect(
-          history.resolveForDate(TrackingScheduleCategory.training, week4),
-          UnconfiguredTrackingSchedule.fromDate(week4),
-        );
-      },
-    );
+      final loaded = await repository.loadHistory();
+      final history =
+          (loaded as TrackingScheduleSuccess<TrackingScheduleHistory>).value;
+      final entries = history.entriesFor(TrackingScheduleCategory.training);
+      expect(entries, hasLength(2));
+      expect(
+        history.resolveForDate(
+          TrackingScheduleCategory.training,
+          DateTime.utc(2026, 12, 20),
+        ),
+        FlexibleWeeklyTrackingSchedule(daysPerWeek: 4, effectiveFrom: week1),
+      );
+      expect(
+        history.resolveForDate(TrackingScheduleCategory.training, week4),
+        UnconfiguredTrackingSchedule.fromDate(week4),
+      );
+    });
 
     test('enforces user ownership and isolates accounts', () async {
       final gateway = _FakeTrackingScheduleGateway(userId: userA);
@@ -291,8 +279,7 @@ void main() {
       gateway.setUser(userB);
       final userBHistory = await repository.loadHistory();
       expect(
-        (userBHistory as TrackingScheduleSuccess<TrackingScheduleHistory>)
-            .value
+        (userBHistory as TrackingScheduleSuccess<TrackingScheduleHistory>).value
             .entriesFor(TrackingScheduleCategory.weight),
         isEmpty,
       );
@@ -323,10 +310,7 @@ void main() {
         },
       ]);
       final leaked = await repository.loadHistory();
-      expect(
-        leaked,
-        isA<TrackingScheduleFailure<TrackingScheduleHistory>>(),
-      );
+      expect(leaked, isA<TrackingScheduleFailure<TrackingScheduleHistory>>());
       expect(
         (leaked as TrackingScheduleFailure<TrackingScheduleHistory>).kind,
         TrackingScheduleFailureKind.ownershipMismatch,
@@ -383,6 +367,265 @@ void main() {
         (result as TrackingScheduleFailure<TrackingScheduleHistory>).kind,
         TrackingScheduleFailureKind.unavailable,
       );
+    });
+
+    test('SupabaseTrackingScheduleGateway.mapPostgrestCode classifies PostgREST and PostgreSQL codes accurately', () {
+      expect(
+        SupabaseTrackingScheduleGateway.mapPostgrestCode('PGRST205'),
+        TrackingScheduleGatewayFailureKind.unavailable,
+      );
+      expect(
+        SupabaseTrackingScheduleGateway.mapPostgrestCode('42P01'),
+        TrackingScheduleGatewayFailureKind.unavailable,
+      );
+      expect(
+        SupabaseTrackingScheduleGateway.mapPostgrestCode('42501'),
+        TrackingScheduleGatewayFailureKind.permissionDenied,
+      );
+      expect(
+        SupabaseTrackingScheduleGateway.mapPostgrestCode('23505'),
+        TrackingScheduleGatewayFailureKind.conflict,
+      );
+      expect(
+        SupabaseTrackingScheduleGateway.mapPostgrestCode('22P02'),
+        TrackingScheduleGatewayFailureKind.invalidData,
+      );
+      expect(
+        SupabaseTrackingScheduleGateway.mapPostgrestCode('23514'),
+        TrackingScheduleGatewayFailureKind.invalidData,
+      );
+      expect(
+        SupabaseTrackingScheduleGateway.mapPostgrestCode('57014'),
+        TrackingScheduleGatewayFailureKind.unavailable,
+      );
+      expect(
+        SupabaseTrackingScheduleGateway.mapPostgrestCode(null),
+        TrackingScheduleGatewayFailureKind.unavailable,
+      );
+    });
+
+    test('SupabaseTrackingScheduleGateway _guard rejects non-session owners, classifies PostgrestException and non-Postgrest errors, and keeps user messages sanitized', () async {
+      final client = SupabaseClient(
+        'https://fittrack-test.supabase.co',
+        'test-publishable-key',
+      );
+      addTearDown(client.dispose);
+      final liveGateway = SupabaseTrackingScheduleGateway(client);
+
+      for (final call in <Future<Object?> Function()>[
+        () => liveGateway.selectHistory(userA),
+        () => liveGateway.insertPreference(userA, const {
+          'category': 'training',
+          'schedule_kind': 'flexible_weekly',
+          'days_per_week': 3,
+          'weekdays': null,
+          'effective_from': '2026-12-28',
+        }),
+      ]) {
+        await expectLater(
+          call(),
+          throwsA(
+            isA<TrackingScheduleGatewayException>().having(
+              (error) => error.kind,
+              'failure kind',
+              TrackingScheduleGatewayFailureKind.permissionDenied,
+            ),
+          ),
+        );
+      }
+
+      PostgrestException pgError(String message, [String? code]) =>
+          PostgrestException(message: message, code: code);
+
+      final cases =
+          <
+            ({
+              String label,
+              Object error,
+              TrackingScheduleGatewayFailureKind gatewayKind,
+              TrackingScheduleFailureKind repositoryKind,
+              List<String> leakedFragments,
+            })
+          >[
+            (
+              label: 'PGRST205 missing schema-cache relation',
+              error: pgError(
+                "Could not find the table 'public.tracking_schedule_preferences' in the schema cache",
+                'PGRST205',
+              ),
+              gatewayKind: TrackingScheduleGatewayFailureKind.unavailable,
+              repositoryKind: TrackingScheduleFailureKind.unavailable,
+              leakedFragments: const [
+                'PGRST205',
+                'tracking_schedule_preferences',
+                'public.',
+                'schema cache',
+              ],
+            ),
+            (
+              label: '42P01 undefined table',
+              error: pgError(
+                'relation "public.tracking_schedule_preferences" does not exist',
+                '42P01',
+              ),
+              gatewayKind: TrackingScheduleGatewayFailureKind.unavailable,
+              repositoryKind: TrackingScheduleFailureKind.unavailable,
+              leakedFragments: const [
+                '42P01',
+                'tracking_schedule_preferences',
+                'does not exist',
+              ],
+            ),
+            (
+              label: '42501 permission denied',
+              error: pgError(
+                'new row violates row-level security policy for table "tracking_schedule_preferences"',
+                '42501',
+              ),
+              gatewayKind: TrackingScheduleGatewayFailureKind.permissionDenied,
+              repositoryKind: TrackingScheduleFailureKind.permissionDenied,
+              leakedFragments: const [
+                '42501',
+                'row-level security',
+                'tracking_schedule_preferences',
+              ],
+            ),
+            (
+              label: '23505 unique conflict',
+              error: pgError(
+                'duplicate key value violates unique constraint "tracking_schedule_preferences_owner_category_date_unique"',
+                '23505',
+              ),
+              gatewayKind: TrackingScheduleGatewayFailureKind.conflict,
+              repositoryKind: TrackingScheduleFailureKind.conflict,
+              leakedFragments: const [
+                '23505',
+                'duplicate key',
+                'tracking_schedule_preferences_owner_category_date_unique',
+              ],
+            ),
+            (
+              label: '22P02 invalid text representation',
+              error: pgError(
+                'invalid input syntax for type date: "not-a-date"',
+                '22P02',
+              ),
+              gatewayKind: TrackingScheduleGatewayFailureKind.invalidData,
+              repositoryKind: TrackingScheduleFailureKind.invalidData,
+              leakedFragments: const ['22P02', 'invalid input syntax'],
+            ),
+            (
+              label: '23514 check constraint violation',
+              error: pgError(
+                'new row for relation "tracking_schedule_preferences" violates check constraint "tracking_schedule_preferences_days_range"',
+                '23514',
+              ),
+              gatewayKind: TrackingScheduleGatewayFailureKind.invalidData,
+              repositoryKind: TrackingScheduleFailureKind.invalidData,
+              leakedFragments: const [
+                '23514',
+                'check constraint',
+                'tracking_schedule_preferences_days_range',
+              ],
+            ),
+            (
+              label: 'generic/unknown PostgrestException code',
+              error: pgError(
+                'canceling statement due to statement timeout',
+                '57014',
+              ),
+              gatewayKind: TrackingScheduleGatewayFailureKind.unavailable,
+              repositoryKind: TrackingScheduleFailureKind.unavailable,
+              leakedFragments: const ['57014', 'statement timeout'],
+            ),
+            (
+              label: 'null PostgrestException code',
+              error: pgError('unexpected postgrest proxy HTML failure'),
+              gatewayKind: TrackingScheduleGatewayFailureKind.unavailable,
+              repositoryKind: TrackingScheduleFailureKind.unavailable,
+              leakedFragments: const ['postgrest', 'proxy HTML'],
+            ),
+            (
+              label: 'non-Postgrest exception',
+              error: StateError(
+                'PostgreSQL socket closed for public.tracking_schedule_preferences',
+              ),
+              gatewayKind: TrackingScheduleGatewayFailureKind.unavailable,
+              repositoryKind: TrackingScheduleFailureKind.unavailable,
+              leakedFragments: const [
+                'PostgreSQL',
+                'socket closed',
+                'tracking_schedule_preferences',
+              ],
+            ),
+          ];
+
+      final fakeGateway = _FakeTrackingScheduleGateway(userId: userA);
+      addTearDown(fakeGateway.dispose);
+      final repository = SupabaseTrackingScheduleRepository(fakeGateway);
+
+      for (final entry in cases) {
+        late TrackingScheduleGatewayException caught;
+        try {
+          await liveGateway.guardForTest<void>(() async => throw entry.error);
+          fail('Expected TrackingScheduleGatewayException for ${entry.label}');
+        } on TrackingScheduleGatewayException catch (gatewayException) {
+          caught = gatewayException;
+        }
+
+        expect(
+          caught.kind,
+          entry.gatewayKind,
+          reason: 'gateway mapping for ${entry.label}',
+        );
+
+        fakeGateway.nextError = caught;
+        final repoResult = await repository.loadHistory();
+        expect(
+          repoResult,
+          isA<TrackingScheduleFailure<TrackingScheduleHistory>>(),
+          reason: 'repository load failure for ${entry.label}',
+        );
+        final failure =
+            repoResult as TrackingScheduleFailure<TrackingScheduleHistory>;
+        expect(
+          failure.kind,
+          entry.repositoryKind,
+          reason: 'repository kind for ${entry.label}',
+        );
+        expect(
+          failure.userMessage,
+          TrackingScheduleFailure<void>(entry.repositoryKind).userMessage,
+          reason: 'sanitized userMessage for ${entry.label}',
+        );
+        for (final fragment in entry.leakedFragments) {
+          expect(
+            failure.userMessage.toLowerCase(),
+            isNot(contains(fragment.toLowerCase())),
+            reason: 'userMessage must not leak "$fragment" for ${entry.label}',
+          );
+        }
+
+        fakeGateway.nextError = caught;
+        final saveResult = await repository.savePreference(
+          category: TrackingScheduleCategory.training,
+          schedule: FlexibleWeeklyTrackingSchedule(
+            daysPerWeek: 3,
+            effectiveFrom: DateTime.utc(2026, 12, 28),
+          ),
+          effectiveFrom: DateTime.utc(2026, 12, 28),
+        );
+        expect(
+          saveResult,
+          isA<TrackingScheduleFailure<TrackingScheduleEntry>>(),
+          reason: 'repository save failure for ${entry.label}',
+        );
+        expect(
+          (saveResult as TrackingScheduleFailure<TrackingScheduleEntry>).kind,
+          entry.repositoryKind,
+          reason: 'repository save kind for ${entry.label}',
+        );
+      }
     });
   });
 }

@@ -1716,14 +1716,23 @@ void main() {
         );
         expect(hydrationSummary.overflow, isNot(TextOverflow.ellipsis));
 
+        final trainingLabel = tester
+            .getSemantics(
+              find.bySemanticsLabel(RegExp('Daily activity sessions')),
+            )
+            .label;
         expect(
-          tester
-              .getSemantics(
-                find.bySemanticsLabel(RegExp('Daily activity sessions')),
-              )
-              .label,
-          contains('Daily activity sessions, 1/5 logged, Monday:'),
+          trainingLabel,
+          startsWith(
+            'Daily activity sessions, 1/5 logged, '
+            'Some days are missing one workout source., Monday:',
+          ),
         );
+        expect(trainingLabel, contains('Monday: 1 sessions'));
+        expect(trainingLabel, contains('Tuesday: no workouts recorded'));
+        expect(trainingLabel, contains('Wednesday: no workouts recorded'));
+        expect(trainingLabel, contains('Thursday: no workouts recorded'));
+        expect(trainingLabel, contains('Friday: no workouts recorded'));
         expect(
           tester
               .getSemantics(find.bySemanticsLabel(RegExp('Daily calories')))

@@ -1279,7 +1279,14 @@ class _Meals implements MealRepository {
           MealRepositoryFailureKind.unavailable,
         );
       }
-      return MealRepositorySuccess(entries.take(limit).toList());
+      final sorted = entries.toList()
+        ..sort((a, b) {
+          final date = b.calendarDate.compareTo(a.calendarDate);
+          if (date != 0) return date;
+          final time = b.createdAt.compareTo(a.createdAt);
+          return time != 0 ? time : b.id.compareTo(a.id);
+        });
+      return MealRepositorySuccess(sorted.take(limit).toList());
     }
     final result =
         entries.where((entry) {

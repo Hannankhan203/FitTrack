@@ -291,10 +291,7 @@ void main() {
         notMetStatus.style?.color,
         AppTheme.light.colorScheme.onSurfaceVariant,
       );
-      expect(
-        notMetStatus.style?.color,
-        isNot(AppSemanticColors.light.success),
-      );
+      expect(notMetStatus.style?.color, isNot(AppSemanticColors.light.success));
       expect(find.text('150%'), findsNWidgets(2));
       expect(
         find.descendant(
@@ -2225,11 +2222,7 @@ void main() {
             ),
             findsNothing,
           );
-          expect(
-            tester.takeException(),
-            isNull,
-            reason: theme.brightness.name,
-          );
+          expect(tester.takeException(), isNull, reason: theme.brightness.name);
         }
         await tester.pumpWidget(const SizedBox.shrink());
       } finally {
@@ -3968,7 +3961,9 @@ void main() {
       );
 
       expect(
-        find.text('0 of 5 evaluable daily goals achieved · 1 awaiting today’s data'),
+        find.text(
+          '0 of 5 evaluable daily goals achieved · 1 awaiting today’s data',
+        ),
         findsOneWidget,
       );
       final hydrationBlock = find.byKey(const Key('home_daily_goal_hydration'));
@@ -4174,11 +4169,7 @@ void main() {
                 .evaluate()
                 .isNotEmpty,
         ];
-        expect(
-          nutritionMet,
-          homeMet,
-          reason: 'Parity ${scenario.name}',
-        );
+        expect(nutritionMet, homeMet, reason: 'Parity ${scenario.name}');
         expect(find.byIcon(Icons.info_outline), findsNothing);
       }
       await tester.pumpWidget(const SizedBox.shrink());
@@ -4329,6 +4320,167 @@ void main() {
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'populated Home dashboard handles zero-width, sub-gutter, and responsive viewports without negative constraints',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final summary = _populatedSummary();
+
+      Future<void> pumpAtWidth(
+        double width, {
+        double textScale = 1.0,
+        ThemeData? theme,
+      }) async {
+        tester.view.physicalSize = Size(width < 320 ? 360 : width, 900);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme ?? AppTheme.light,
+            darkTheme: AppTheme.dark,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(textScale)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: width,
+                  child: SingleChildScrollView(
+                    child: HomeDashboardContent(
+                      summary: summary,
+                      onOpenWorkouts: () {},
+                      onOpenNutrition: () {},
+                      onOpenHydration: () {},
+                      onOpenSteps: () {},
+                      onOpenWeight: () {},
+                      onLogWeight: () {},
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await _pumpSettleSafe(tester);
+      }
+
+      // Transient zero-width and sub-gutter (< 8.0) frames must not throw
+      // negative width constraints or RenderFlex overflows.
+      for (final narrowWidth in [0.0, 4.0]) {
+        await pumpAtWidth(narrowWidth);
+        expect(find.text('Daily overview'), findsNothing);
+        expect(tester.takeException(), isNull, reason: 'at $narrowWidth px');
+      }
+
+      // Resuming valid constraints must restore the full populated dashboard.
+      await pumpAtWidth(360.0);
+      expect(find.text('Daily overview'), findsOneWidget);
+      expect(find.text('2 activities'), findsOneWidget);
+      expect(find.text('620.5 kcal'), findsWidgets);
+      expect(find.text('750 ml'), findsWidgets);
+      expect(find.text('6,000 steps'), findsWidgets);
+      expect(find.textContaining('72.50 kg'), findsWidgets);
+      expect(tester.takeException(), isNull);
+
+      const expectedMetricSemantics = [
+        'Workouts: 2 activities',
+        'Calories: 620.5 kcal',
+        'Water: 750 ml',
+        'Steps: 6,000 steps',
+        'Latest weight: 72.50 kg',
+      ];
+
+      for (final width in [320.0, 360.0, 400.0, 720.0]) {
+        for (final textScale in [1.0, 2.0]) {
+          await pumpAtWidth(width, textScale: textScale);
+          expect(
+            find.text('Daily overview'),
+            findsOneWidget,
+            reason: 'at $width px / ${textScale}x',
+          );
+          expect(
+            find.text('Daily goals'),
+            findsOneWidget,
+            reason: 'at $width px / ${textScale}x',
+          );
+          expect(
+            find.text('Progress & weekly trends'),
+            findsOneWidget,
+            reason: 'at $width px / ${textScale}x',
+          );
+
+          for (final semanticsLabel in expectedMetricSemantics) {
+            final metricFinder = find.byWidgetPredicate(
+              (widget) =>
+                  widget is Semantics &&
+                  widget.properties.label == semanticsLabel,
+            );
+            expect(
+              metricFinder,
+              findsOneWidget,
+              reason: '$semanticsLabel at $width px / ${textScale}x',
+            );
+            final sizedBox = tester.widget<SizedBox>(
+              find
+                  .descendant(of: metricFinder, matching: find.byType(SizedBox))
+                  .first,
+            );
+            expect(sizedBox.width, isNotNull);
+            expect(
+              sizedBox.width,
+              greaterThan(0),
+              reason: '$semanticsLabel width at $width px / ${textScale}x',
+            );
+            final box = tester.renderObject<RenderBox>(metricFinder);
+            expect(box.constraints.minWidth, greaterThanOrEqualTo(0));
+            expect(box.constraints.maxWidth, greaterThan(0));
+            expect(box.size.width, greaterThan(0));
+          }
+
+          if (textScale == 1.0) {
+            Finder metricFor(String label) => find.byWidgetPredicate(
+              (widget) =>
+                  widget is Semantics && widget.properties.label == label,
+            );
+            final caloriesTop = tester
+                .getTopLeft(metricFor('Calories: 620.5 kcal'))
+                .dy;
+            final waterTop = tester.getTopLeft(metricFor('Water: 750 ml')).dy;
+            final stepsTop = tester
+                .getTopLeft(metricFor('Steps: 6,000 steps'))
+                .dy;
+            final weightTop = tester
+                .getTopLeft(metricFor('Latest weight: 72.50 kg'))
+                .dy;
+            expect(waterTop, closeTo(caloriesTop, 0.5));
+            if (width >= 520) {
+              expect(stepsTop, closeTo(caloriesTop, 0.5));
+              expect(weightTop, closeTo(caloriesTop, 0.5));
+            } else {
+              expect(stepsTop, greaterThan(caloriesTop));
+              expect(weightTop, closeTo(stepsTop, 0.5));
+            }
+          }
+
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: 'at $width px / ${textScale}x',
+          );
+        }
+      }
+
+      await pumpAtWidth(360.0, textScale: 2.0, theme: AppTheme.dark);
+      expect(find.text('Daily overview'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 }
