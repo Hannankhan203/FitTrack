@@ -25,6 +25,10 @@ class WeeklyProgressSection extends StatelessWidget {
     required this.onNext,
     required this.onRetry,
     this.visible = true,
+    this.trackingScheduleLoading = false,
+    this.trackingScheduleError,
+    this.onRetryTrackingSchedules,
+    this.onOpenTrackingPreferences,
     super.key,
   });
 
@@ -37,6 +41,10 @@ class WeeklyProgressSection extends StatelessWidget {
   final VoidCallback onNext;
   final VoidCallback onRetry;
   final bool visible;
+  final bool trackingScheduleLoading;
+  final String? trackingScheduleError;
+  final VoidCallback? onRetryTrackingSchedules;
+  final VoidCallback? onOpenTrackingPreferences;
 
   @override
   Widget build(BuildContext context) {
@@ -212,7 +220,13 @@ class WeeklyProgressSection extends StatelessWidget {
               ),
             ],
             const SizedBox(height: AppSpacing.md),
-            _WeeklyConsistencyScorecard(analytics: data),
+            _WeeklyConsistencyScorecard(
+              analytics: data,
+              trackingScheduleLoading: trackingScheduleLoading,
+              trackingScheduleError: trackingScheduleError,
+              onRetryTrackingSchedules: onRetryTrackingSchedules,
+              onOpenTrackingPreferences: onOpenTrackingPreferences,
+            ),
             const SizedBox(height: AppSpacing.sm),
             _WeeklySnapshotGrid(analytics: data),
             if (showComparisonFooter) ...[
@@ -563,9 +577,19 @@ WeeklyProgressMetric? _trainingDurationComparisonMetric(
 }
 
 class _WeeklyConsistencyScorecard extends StatelessWidget {
-  const _WeeklyConsistencyScorecard({required this.analytics});
+  const _WeeklyConsistencyScorecard({
+    required this.analytics,
+    this.trackingScheduleLoading = false,
+    this.trackingScheduleError,
+    this.onRetryTrackingSchedules,
+    this.onOpenTrackingPreferences,
+  });
 
   final WeeklyProgressAnalytics analytics;
+  final bool trackingScheduleLoading;
+  final String? trackingScheduleError;
+  final VoidCallback? onRetryTrackingSchedules;
+  final VoidCallback? onOpenTrackingPreferences;
 
   @override
   Widget build(BuildContext context) {
@@ -610,6 +634,13 @@ class _WeeklyConsistencyScorecard extends StatelessWidget {
       WeeklyConsistencyRowKind.weight => colors.secondary,
     };
 
+    final errorColor = colors.error;
+    final headerSubtitle = matrix.hasFixedScheduleRows
+        ? 'Rest days stay neutral'
+        : matrix.hasConfiguredSchedule
+        ? 'Based on your tracking schedules'
+        : 'Unlogged days stay neutral';
+
     return DecoratedBox(
       key: const Key('weekly_consistency_scorecard'),
       decoration: BoxDecoration(
@@ -640,14 +671,102 @@ class _WeeklyConsistencyScorecard extends StatelessWidget {
                     ),
                   ),
                 ),
-                Text(
-                  'Unlogged days stay neutral',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs / 2,
+                  children: [
+                    Text(
+                      headerSubtitle,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    if (onOpenTrackingPreferences != null)
+                      TextButton.icon(
+                        key: const Key('daily_consistency_manage_schedules'),
+                        onPressed: onOpenTrackingPreferences,
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.xs,
+                          ),
+                          minimumSize: const Size(
+                            AppSizes.minimumTapTarget,
+                            AppSizes.minimumTapTarget,
+                          ),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        icon: const ExcludeSemantics(
+                          child: Icon(
+                            Icons.tune_rounded,
+                            size: AppIconSizes.small,
+                          ),
+                        ),
+                        label: const Text('Schedules'),
+                      ),
+                  ],
                 ),
               ],
             ),
+            if (trackingScheduleLoading) ...[
+              const SizedBox(height: AppSpacing.xs),
+              const LinearProgressIndicator(
+                key: Key('daily_consistency_schedule_loading'),
+                minHeight: 2,
+                semanticsLabel: 'Loading tracking schedules',
+              ),
+            ],
+            if (trackingScheduleError != null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Semantics(
+                container: true,
+                liveRegion: true,
+                child: DecoratedBox(
+                  key: const Key('daily_consistency_schedule_error'),
+                  decoration: BoxDecoration(
+                    color:
+                        semantic?.warningContainer ?? colors.tertiaryContainer,
+                    borderRadius: BorderRadius.circular(AppRadii.control),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: AppSpacing.xs,
+                    ),
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.xs / 2,
+                      children: [
+                        Text(
+                          'Tracking schedules could not be loaded. Showing unscheduled totals.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: warningTextColor,
+                          ),
+                        ),
+                        if (onRetryTrackingSchedules != null)
+                          TextButton(
+                            key: const Key('daily_consistency_schedule_retry'),
+                            onPressed: onRetryTrackingSchedules,
+                            style: TextButton.styleFrom(
+                              foregroundColor: warningTextColor,
+                              minimumSize: const Size(
+                                AppSizes.minimumTapTarget,
+                                AppSizes.minimumTapTarget,
+                              ),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            child: const Text('Retry'),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: AppSpacing.sm),
             LayoutBuilder(
               builder: (context, constraints) {
@@ -691,6 +810,7 @@ class _WeeklyConsistencyScorecard extends StatelessWidget {
                         successColor: successColor,
                         onSuccessColor: onSuccessColor,
                         warningColor: warningColor,
+                        errorColor: errorColor,
                         stacked: stacked,
                         labelWidth: labelWidth,
                       ),
@@ -725,6 +845,7 @@ class _WeeklyConsistencyScorecard extends StatelessWidget {
                     successColor: successColor,
                     onSuccessColor: onSuccessColor,
                     warningColor: warningColor,
+                    errorColor: errorColor,
                   ),
                 _ConsistencyLegendItem(
                   status: WeeklyConsistencyStatus.recorded,
@@ -733,6 +854,7 @@ class _WeeklyConsistencyScorecard extends StatelessWidget {
                   successColor: successColor,
                   onSuccessColor: onSuccessColor,
                   warningColor: warningColor,
+                  errorColor: errorColor,
                 ),
                 if (matrix.hasTargetRows || matrix.hasBelowTargetCells)
                   _ConsistencyLegendItem(
@@ -742,6 +864,48 @@ class _WeeklyConsistencyScorecard extends StatelessWidget {
                     successColor: successColor,
                     onSuccessColor: onSuccessColor,
                     warningColor: warningColor,
+                    errorColor: errorColor,
+                  ),
+                if (matrix.hasBonusCells)
+                  _ConsistencyLegendItem(
+                    status: WeeklyConsistencyStatus.recorded,
+                    label: 'Bonus',
+                    accentColor: colors.primary,
+                    successColor: successColor,
+                    onSuccessColor: onSuccessColor,
+                    warningColor: warningColor,
+                    errorColor: errorColor,
+                    isBonus: true,
+                  ),
+                if (matrix.hasMissedCells)
+                  _ConsistencyLegendItem(
+                    status: WeeklyConsistencyStatus.missed,
+                    label: 'Missed',
+                    accentColor: colors.primary,
+                    successColor: successColor,
+                    onSuccessColor: onSuccessColor,
+                    warningColor: warningColor,
+                    errorColor: errorColor,
+                  ),
+                if (matrix.hasUpcomingCells)
+                  _ConsistencyLegendItem(
+                    status: WeeklyConsistencyStatus.upcoming,
+                    label: 'Upcoming',
+                    accentColor: colors.primary,
+                    successColor: successColor,
+                    onSuccessColor: onSuccessColor,
+                    warningColor: warningColor,
+                    errorColor: errorColor,
+                  ),
+                if (matrix.hasNotScheduledCells)
+                  _ConsistencyLegendItem(
+                    status: WeeklyConsistencyStatus.notScheduled,
+                    label: 'Rest day',
+                    accentColor: colors.primary,
+                    successColor: successColor,
+                    onSuccessColor: onSuccessColor,
+                    warningColor: warningColor,
+                    errorColor: errorColor,
                   ),
                 _ConsistencyLegendItem(
                   status: WeeklyConsistencyStatus.notRecorded,
@@ -750,6 +914,7 @@ class _WeeklyConsistencyScorecard extends StatelessWidget {
                   successColor: successColor,
                   onSuccessColor: onSuccessColor,
                   warningColor: warningColor,
+                  errorColor: errorColor,
                 ),
                 if (matrix.hasPartialCells)
                   _ConsistencyLegendItem(
@@ -759,6 +924,7 @@ class _WeeklyConsistencyScorecard extends StatelessWidget {
                     successColor: successColor,
                     onSuccessColor: onSuccessColor,
                     warningColor: warningColor,
+                    errorColor: errorColor,
                   ),
                 if (matrix.hasUnavailableCells)
                   _ConsistencyLegendItem(
@@ -768,6 +934,7 @@ class _WeeklyConsistencyScorecard extends StatelessWidget {
                     successColor: successColor,
                     onSuccessColor: onSuccessColor,
                     warningColor: warningColor,
+                    errorColor: errorColor,
                   ),
               ],
             ),
@@ -785,6 +952,7 @@ class _ConsistencyMatrixRow extends StatelessWidget {
     required this.successColor,
     required this.onSuccessColor,
     required this.warningColor,
+    required this.errorColor,
     required this.stacked,
     required this.labelWidth,
   });
@@ -794,6 +962,7 @@ class _ConsistencyMatrixRow extends StatelessWidget {
   final Color successColor;
   final Color onSuccessColor;
   final Color warningColor;
+  final Color errorColor;
   final bool stacked;
   final double labelWidth;
 
@@ -822,6 +991,8 @@ class _ConsistencyMatrixRow extends StatelessWidget {
                 successColor: successColor,
                 onSuccessColor: onSuccessColor,
                 warningColor: warningColor,
+                errorColor: errorColor,
+                isBonus: cell.isBonus,
               ),
             ),
           ),
@@ -907,6 +1078,8 @@ class _ConsistencyStatusMark extends StatelessWidget {
     required this.successColor,
     required this.onSuccessColor,
     required this.warningColor,
+    required this.errorColor,
+    this.isBonus = false,
   });
 
   final WeeklyConsistencyStatus status;
@@ -915,6 +1088,8 @@ class _ConsistencyStatusMark extends StatelessWidget {
   final Color successColor;
   final Color onSuccessColor;
   final Color warningColor;
+  final Color errorColor;
+  final bool isBonus;
 
   @override
   Widget build(BuildContext context) {
@@ -922,7 +1097,7 @@ class _ConsistencyStatusMark extends StatelessWidget {
     final radius = BorderRadius.circular(size >= 20 ? 7 : 4);
     final iconSize = size >= 20 ? 15.0 : 10.0;
 
-    return switch (status) {
+    final baseMark = switch (status) {
       WeeklyConsistencyStatus.goalMet => Container(
         width: size,
         height: size,
@@ -958,6 +1133,65 @@ class _ConsistencyStatusMark extends StatelessWidget {
           border: Border.all(color: warningColor, width: 1.5),
         ),
         child: Icon(Icons.remove_rounded, size: iconSize, color: warningColor),
+      ),
+      WeeklyConsistencyStatus.notScheduled => Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerHighest.withValues(alpha: 0.45),
+          borderRadius: radius,
+        ),
+        child: Container(
+          width: size * 0.22,
+          height: size * 0.22,
+          decoration: BoxDecoration(
+            color: colors.outline.withValues(alpha: 0.38),
+            shape: BoxShape.circle,
+          ),
+        ),
+      ),
+      WeeklyConsistencyStatus.missed => Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: errorColor.withValues(alpha: 0.1),
+          borderRadius: radius,
+          border: Border.all(
+            color: errorColor.withValues(alpha: 0.72),
+            width: 1.3,
+          ),
+        ),
+        child: Icon(
+          Icons.close_rounded,
+          size: iconSize * 0.9,
+          color: errorColor.withValues(alpha: 0.85),
+        ),
+      ),
+      WeeklyConsistencyStatus.upcoming => Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: colors.primary.withValues(alpha: 0.06),
+          borderRadius: radius,
+          border: Border.all(
+            color: colors.primary.withValues(alpha: 0.55),
+            width: 1.2,
+          ),
+        ),
+        child: Container(
+          width: size * 0.26,
+          height: size * 0.26,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: colors.primary.withValues(alpha: 0.8),
+              width: 1.4,
+            ),
+          ),
+        ),
       ),
       WeeklyConsistencyStatus.notRecorded => Container(
         width: size,
@@ -1012,6 +1246,36 @@ class _ConsistencyStatusMark extends StatelessWidget {
         ),
       ),
     };
+
+    if (!isBonus) return baseMark;
+
+    final badgeSize = size >= 20 ? 9.0 : 6.0;
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          baseMark,
+          Positioned(
+            top: -badgeSize * 0.25,
+            right: -badgeSize * 0.25,
+            child: Container(
+              width: badgeSize,
+              height: badgeSize,
+              decoration: BoxDecoration(
+                color: colors.secondary,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: colors.surfaceContainer,
+                  width: 1.2,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -1023,6 +1287,8 @@ class _ConsistencyLegendItem extends StatelessWidget {
     required this.successColor,
     required this.onSuccessColor,
     required this.warningColor,
+    required this.errorColor,
+    this.isBonus = false,
   });
 
   final WeeklyConsistencyStatus status;
@@ -1031,6 +1297,8 @@ class _ConsistencyLegendItem extends StatelessWidget {
   final Color successColor;
   final Color onSuccessColor;
   final Color warningColor;
+  final Color errorColor;
+  final bool isBonus;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -1043,6 +1311,8 @@ class _ConsistencyLegendItem extends StatelessWidget {
         successColor: successColor,
         onSuccessColor: onSuccessColor,
         warningColor: warningColor,
+        errorColor: errorColor,
+        isBonus: isBonus,
       ),
       const SizedBox(width: 6),
       Flexible(
@@ -1067,9 +1337,12 @@ String _consistencyCellSemantic(
     WeeklyConsistencyRowKind.hydration => 'not recorded',
     WeeklyConsistencyRowKind.weight => 'not measured',
   };
-  return switch (cell.status) {
+  final base = switch (cell.status) {
     WeeklyConsistencyStatus.unavailable => 'unavailable',
     WeeklyConsistencyStatus.partial => 'not fully loaded',
+    WeeklyConsistencyStatus.notScheduled => 'rest day',
+    WeeklyConsistencyStatus.missed => 'missed, scheduled',
+    WeeklyConsistencyStatus.upcoming => 'upcoming, scheduled',
     WeeklyConsistencyStatus.notRecorded => missingText,
     WeeklyConsistencyStatus.recorded =>
       cell.value == null
@@ -1086,6 +1359,10 @@ String _consistencyCellSemantic(
           ? 'below goal'
           : '${_exactChartValue(cell.value!)} ${row.unitLabel}, below goal',
   };
+  if (cell.isBonus && cell.isRecorded) {
+    return '$base, bonus';
+  }
+  return base;
 }
 
 enum _StatKind { value, missing, unavailable }

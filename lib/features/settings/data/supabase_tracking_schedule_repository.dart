@@ -212,13 +212,11 @@ class SupabaseTrackingScheduleRepository
     String owner,
     Future<T> Function() operation,
   ) async {
+    final T value;
+    final bool sameOwner;
     try {
-      final value = await operation();
-      return _sameUuid(_gateway.authenticatedUserId, owner)
-          ? TrackingScheduleSuccess(value)
-          : const TrackingScheduleFailure(
-              TrackingScheduleFailureKind.ownershipMismatch,
-            );
+      value = await operation();
+      sameOwner = _sameUuid(_gateway.authenticatedUserId, owner);
     } on TrackingScheduleGatewayException catch (error) {
       return TrackingScheduleFailure(_mapGatewayFailure(error.kind));
     } on Object {
@@ -228,6 +226,11 @@ class SupabaseTrackingScheduleRepository
             : TrackingScheduleFailureKind.ownershipMismatch,
       );
     }
+    return sameOwner
+        ? TrackingScheduleSuccess(value)
+        : const TrackingScheduleFailure(
+            TrackingScheduleFailureKind.ownershipMismatch,
+          );
   }
 
   TrackingScheduleFailureKind _mapGatewayFailure(

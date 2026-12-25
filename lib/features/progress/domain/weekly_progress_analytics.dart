@@ -1,11 +1,16 @@
 import '../../home/domain/home_dashboard.dart';
+import '../../steps/domain/daily_steps_values.dart';
 import '../../steps/domain/step_goal_progress.dart';
 import 'goal_completion_analytics.dart';
+import 'tracking_schedule.dart';
 
 enum WeeklyConsistencyStatus {
   goalMet,
   recorded,
   belowTarget,
+  notScheduled,
+  missed,
+  upcoming,
   notRecorded,
   partial,
   unavailable,
@@ -13,21 +18,41 @@ enum WeeklyConsistencyStatus {
 
 enum WeeklyConsistencyRowKind { training, nutrition, steps, hydration, weight }
 
+/// Resolves the effective [TrackingSchedule] for a consistency row on a given
+/// calendar date. Kept as a callback so `progress/domain` stays independent
+/// of Settings persistence models.
+typedef WeeklyConsistencyScheduleResolver =
+    TrackingSchedule Function(WeeklyConsistencyRowKind kind, DateTime date);
+
 final class WeeklyConsistencyCell {
   const WeeklyConsistencyCell({
     required this.date,
     required this.status,
     this.value,
+    this.isBonus = false,
+    this.isScheduled,
   });
 
   final DateTime date;
   final WeeklyConsistencyStatus status;
   final num? value;
 
+  /// True when a logged day exceeds a flexible weekly frequency target or
+  /// occurs on a planned rest day of an active fixed-weekday schedule.
+  final bool isBonus;
+
+  /// `true` for a scheduled weekday, `false` for a planned rest day under an
+  /// active fixed-weekday schedule, or `null` when no fixed schedule applies.
+  final bool? isScheduled;
+
   bool get isRecorded =>
       status == WeeklyConsistencyStatus.goalMet ||
       status == WeeklyConsistencyStatus.recorded ||
       status == WeeklyConsistencyStatus.belowTarget;
+
+  bool get isMissed => status == WeeklyConsistencyStatus.missed;
+  bool get isRestDay => status == WeeklyConsistencyStatus.notScheduled;
+  bool get isUpcoming => status == WeeklyConsistencyStatus.upcoming;
 }
 
 final class WeeklyConsistencyRow {
@@ -41,6 +66,15 @@ final class WeeklyConsistencyRow {
     required this.cells,
     this.targetValue,
     this.partialNotice,
+    this.scheduleKind = TrackingScheduleKind.unconfigured,
+    this.scheduleActive = false,
+    this.expectedDays,
+    this.scheduledLoggedDays = 0,
+    this.elapsedScheduledDays = 0,
+    this.missedDays = 0,
+    this.upcomingScheduledDays = 0,
+    this.bonusDays = 0,
+    this.notScheduledDays = 0,
   });
 
   final WeeklyConsistencyRowKind kind;
@@ -52,6 +86,16 @@ final class WeeklyConsistencyRow {
   final List<WeeklyConsistencyCell> cells;
   final num? targetValue;
   final String? partialNotice;
+
+  final TrackingScheduleKind scheduleKind;
+  final bool scheduleActive;
+  final int? expectedDays;
+  final int scheduledLoggedDays;
+  final int elapsedScheduledDays;
+  final int missedDays;
+  final int upcomingScheduledDays;
+  final int bonusDays;
+  final int notScheduledDays;
 
   bool get hasTarget => targetValue != null;
   int get recordedDays => cells.where((cell) => cell.isRecorded).length;
@@ -72,15 +116,54 @@ final class WeeklyConsistencyRow {
   bool get hasUnavailable =>
       !available ||
       cells.any((cell) => cell.status == WeeklyConsistencyStatus.unavailable);
+  bool get hasMissed =>
+      cells.any((cell) => cell.status == WeeklyConsistencyStatus.missed);
+  bool get hasUpcoming =>
+      upcomingScheduledDays > 0 ||
+      cells.any((cell) => cell.status == WeeklyConsistencyStatus.upcoming);
+  bool get hasNotScheduled =>
+      cells.any((cell) => cell.status == WeeklyConsistencyStatus.notScheduled);
+  bool get hasBonus =>
+      bonusDays > 0 || cells.any((cell) => cell.isBonus && cell.isRecorded);
 
   String get summaryLabel {
     if (!available) return 'Unavailable';
     if (cells.isEmpty) return 'Not recorded';
-    final loggedSummary = '$recordedDays/${cells.length} logged';
-    if (hasTarget && evaluableGoalDays > 0) {
-      return '$loggedSummary · $goalMetDays hit';
+
+    final goalSuffix = hasTarget && evaluableGoalDays > 0
+        ? ' · $goalMetDays hit'
+        : '';
+
+    if (scheduleActive && scheduleKind == TrackingScheduleKind.flexibleWeekly) {
+      final expected = expectedDays ?? 0;
+      if (expected > 0) {
+        final bonusSuffix = bonusDays > 0 ? ' · $bonusDays bonus' : '';
+        return '$recordedDays/$expected planned$bonusSuffix$goalSuffix';
+      }
     }
-    return loggedSummary;
+
+    if (scheduleActive && scheduleKind == TrackingScheduleKind.fixedWeekdays) {
+      final parts = <String>[];
+      if (elapsedScheduledDays > 0) {
+        parts.add('$scheduledLoggedDays/$elapsedScheduledDays scheduled');
+        if (upcomingScheduledDays > 0) {
+          parts.add('$upcomingScheduledDays upcoming');
+        }
+      } else if (upcomingScheduledDays > 0) {
+        parts.add('$upcomingScheduledDays upcoming');
+      } else if (recordedDays > 0) {
+        parts.add('$recordedDays logged');
+      } else {
+        parts.add('0 scheduled');
+      }
+      if (bonusDays > 0) parts.add('$bonusDays bonus');
+      if (hasTarget && evaluableGoalDays > 0) {
+        parts.add('$goalMetDays hit');
+      }
+      return parts.join(' · ');
+    }
+
+    return '$recordedDays/${cells.length} logged$goalSuffix';
   }
 }
 
@@ -108,6 +191,16 @@ final class WeeklyConsistencyMatrix {
   );
   bool get hasPartialCells => rows.any((row) => row.hasPartial);
   bool get hasUnavailableCells => rows.any((row) => row.hasUnavailable);
+  bool get hasMissedCells => rows.any((row) => row.hasMissed);
+  bool get hasUpcomingCells => rows.any((row) => row.hasUpcoming);
+  bool get hasNotScheduledCells => rows.any((row) => row.hasNotScheduled);
+  bool get hasBonusCells => rows.any((row) => row.hasBonus);
+  bool get hasFixedScheduleRows => rows.any(
+    (row) =>
+        row.scheduleActive &&
+        row.scheduleKind == TrackingScheduleKind.fixedWeekdays,
+  );
+  bool get hasConfiguredSchedule => rows.any((row) => row.scheduleActive);
   bool get hasTargetRows => rows.any((row) => row.hasTarget);
 }
 
@@ -155,11 +248,22 @@ final class WeeklyProgressAnalytics {
     required this.current,
     required this.previous,
     required this.comparisonDayCount,
+    this.today,
+    this.scheduleResolver,
   });
 
   final HomeDashboardWeeklySummary current;
   final HomeDashboardWeeklySummary? previous;
   final int comparisonDayCount;
+
+  /// Reference calendar date used to distinguish past scheduled days (eligible
+  /// for `missed`) from today and future scheduled days (`upcoming`). Defaults
+  /// to `current.through` when omitted so calculations remain deterministic.
+  final DateTime? today;
+
+  /// Optional effective-dated schedule lookup for each consistency row and
+  /// calendar date. When omitted, all categories remain unconfigured.
+  final WeeklyConsistencyScheduleResolver? scheduleResolver;
 
   WeeklyProgressMetric metric(WeeklyProgressMetricKind kind) {
     final currentValues = _values(current, kind);
@@ -202,22 +306,247 @@ final class WeeklyProgressAnalytics {
 
   /// Weekday consistency matrix across Training, Nutrition, Steps, Hydration,
   /// and Weight. Missing/null days stay distinct from recorded zeros and are
-  /// never counted as goal hits or misses.
+  /// never counted as goal hits. When [scheduleResolver] is supplied, each
+  /// category reflects its effective-dated tracking schedule independently of
+  /// numeric goal evaluation.
   WeeklyConsistencyMatrix get consistencyMatrix {
     final summary = current;
     final dates = [for (final day in summary.days) day.date];
+    final referenceToday = stepsCalendarDate(today ?? summary.through);
+    final rawRows = [
+      _trainingConsistencyRow(summary),
+      _nutritionConsistencyRow(summary),
+      _stepsConsistencyRow(summary),
+      _hydrationConsistencyRow(summary),
+      _weightConsistencyRow(summary),
+    ];
+    final resolver = scheduleResolver;
+    final rows = resolver == null
+        ? rawRows
+        : [
+            for (final row in rawRows)
+              _applyScheduleToRow(
+                row,
+                summary: summary,
+                referenceToday: referenceToday,
+                resolver: resolver,
+              ),
+          ];
     return WeeklyConsistencyMatrix(
       from: summary.from,
       through: summary.through,
       dates: List.unmodifiable(dates),
-      rows: List.unmodifiable([
-        _trainingConsistencyRow(summary),
-        _nutritionConsistencyRow(summary),
-        _stepsConsistencyRow(summary),
-        _hydrationConsistencyRow(summary),
-        _weightConsistencyRow(summary),
-      ]),
+      rows: List.unmodifiable(rows),
     );
+  }
+
+  static WeeklyConsistencyRow _applyScheduleToRow(
+    WeeklyConsistencyRow row, {
+    required HomeDashboardWeeklySummary summary,
+    required DateTime referenceToday,
+    required WeeklyConsistencyScheduleResolver resolver,
+  }) {
+    if (!row.available) return row;
+
+    final weekStart = stepsCalendarDate(summary.from);
+    final weekEnd = DateTime.utc(
+      weekStart.year,
+      weekStart.month,
+      weekStart.day + 6,
+    );
+    final cellDates = [for (final cell in row.cells) stepsCalendarDate(cell.date)];
+
+    // Resolve schedules per date so mid-week effective dates never leak
+    // retroactively onto earlier days in the same week.
+    final startSchedule = resolver(row.kind, weekStart);
+    final hasAnyFixedDay = <DateTime>[
+      ...cellDates,
+      for (var d = stepsCalendarDate(summary.through).add(const Duration(days: 1));
+          !d.isAfter(weekEnd);
+          d = d.add(const Duration(days: 1)))
+        d,
+    ].any((date) => resolver(row.kind, date) is FixedWeekdaysTrackingSchedule);
+
+    if (hasAnyFixedDay) {
+      final updatedCells = <WeeklyConsistencyCell>[];
+      var scheduledLogged = 0;
+      var missed = 0;
+      var upcomingInCells = 0;
+      var bonus = 0;
+      var notScheduled = 0;
+
+      for (final cell in row.cells) {
+        final day = stepsCalendarDate(cell.date);
+        final schedule = resolver(row.kind, day);
+        final isScheduled = schedule.isDateScheduled(day);
+        if (isScheduled == null) {
+          // Date precedes effectiveFrom or falls under a non-fixed schedule.
+          updatedCells.add(cell);
+          continue;
+        }
+        if (isScheduled) {
+          if (cell.isRecorded) {
+            scheduledLogged++;
+            updatedCells.add(
+              WeeklyConsistencyCell(
+                date: cell.date,
+                status: cell.status,
+                value: cell.value,
+                isScheduled: true,
+              ),
+            );
+          } else if (cell.status == WeeklyConsistencyStatus.partial ||
+              cell.status == WeeklyConsistencyStatus.unavailable) {
+            // Incomplete or failed sources must never create missed days.
+            updatedCells.add(
+              WeeklyConsistencyCell(
+                date: cell.date,
+                status: cell.status,
+                value: cell.value,
+                isScheduled: true,
+              ),
+            );
+          } else if (day.isBefore(referenceToday)) {
+            missed++;
+            updatedCells.add(
+              WeeklyConsistencyCell(
+                date: cell.date,
+                status: WeeklyConsistencyStatus.missed,
+                value: cell.value,
+                isScheduled: true,
+              ),
+            );
+          } else {
+            // Today (unlogged) and future scheduled days stay upcoming.
+            upcomingInCells++;
+            updatedCells.add(
+              WeeklyConsistencyCell(
+                date: cell.date,
+                status: WeeklyConsistencyStatus.upcoming,
+                value: cell.value,
+                isScheduled: true,
+              ),
+            );
+          }
+        } else {
+          // Planned rest day.
+          if (cell.isRecorded) {
+            bonus++;
+            updatedCells.add(
+              WeeklyConsistencyCell(
+                date: cell.date,
+                status: cell.status,
+                value: cell.value,
+                isBonus: true,
+                isScheduled: false,
+              ),
+            );
+          } else if (cell.status == WeeklyConsistencyStatus.unavailable) {
+            updatedCells.add(
+              WeeklyConsistencyCell(
+                date: cell.date,
+                status: cell.status,
+                value: cell.value,
+                isScheduled: false,
+              ),
+            );
+          } else {
+            notScheduled++;
+            updatedCells.add(
+              WeeklyConsistencyCell(
+                date: cell.date,
+                status: WeeklyConsistencyStatus.notScheduled,
+                value: cell.value,
+                isScheduled: false,
+              ),
+            );
+          }
+        }
+      }
+
+      // Count remaining scheduled weekdays later in the same calendar week
+      // beyond `summary.through` (e.g. clipped current week).
+      var upcomingBeyondSummary = 0;
+      final lastCellDate = cellDates.isEmpty
+          ? weekStart.subtract(const Duration(days: 1))
+          : cellDates.last;
+      for (var d = lastCellDate.add(const Duration(days: 1));
+          !d.isAfter(weekEnd);
+          d = d.add(const Duration(days: 1))) {
+        final schedule = resolver(row.kind, d);
+        if (schedule.isDateScheduled(d) == true) {
+          upcomingBeyondSummary++;
+        }
+      }
+
+      final elapsedScheduled = scheduledLogged + missed;
+      final totalUpcoming = upcomingInCells + upcomingBeyondSummary;
+      final expectedTotal = elapsedScheduled + totalUpcoming;
+
+      return WeeklyConsistencyRow(
+        kind: row.kind,
+        label: row.label,
+        semanticTitle: row.semanticTitle,
+        unitLabel: row.unitLabel,
+        available: row.available,
+        partial: row.partial,
+        cells: List.unmodifiable(updatedCells),
+        targetValue: row.targetValue,
+        partialNotice: row.partialNotice,
+        scheduleKind: TrackingScheduleKind.fixedWeekdays,
+        scheduleActive: true,
+        expectedDays: expectedTotal > 0 ? expectedTotal : null,
+        scheduledLoggedDays: scheduledLogged,
+        elapsedScheduledDays: elapsedScheduled,
+        missedDays: missed,
+        upcomingScheduledDays: totalUpcoming,
+        bonusDays: bonus,
+        notScheduledDays: notScheduled,
+      );
+    }
+
+    // Flexible weekly target applies only when active across the whole week
+    // (avoiding arbitrary mid-week proration).
+    final expected = startSchedule.expectedDaysInRange(weekStart, weekEnd);
+    if (startSchedule is FlexibleWeeklyTrackingSchedule && expected != null) {
+      var seenRecorded = 0;
+      var bonus = 0;
+      final updatedCells = <WeeklyConsistencyCell>[];
+      for (final cell in row.cells) {
+        if (cell.isRecorded) {
+          seenRecorded++;
+          final isBonus = seenRecorded > expected;
+          if (isBonus) bonus++;
+          updatedCells.add(
+            WeeklyConsistencyCell(
+              date: cell.date,
+              status: cell.status,
+              value: cell.value,
+              isBonus: isBonus,
+            ),
+          );
+        } else {
+          updatedCells.add(cell);
+        }
+      }
+      return WeeklyConsistencyRow(
+        kind: row.kind,
+        label: row.label,
+        semanticTitle: row.semanticTitle,
+        unitLabel: row.unitLabel,
+        available: row.available,
+        partial: row.partial,
+        cells: List.unmodifiable(updatedCells),
+        targetValue: row.targetValue,
+        partialNotice: row.partialNotice,
+        scheduleKind: TrackingScheduleKind.flexibleWeekly,
+        scheduleActive: true,
+        expectedDays: expected,
+        bonusDays: bonus,
+      );
+    }
+
+    return row;
   }
 
   static WeeklyConsistencyRow _trainingConsistencyRow(

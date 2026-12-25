@@ -152,16 +152,32 @@ void main() {
           ),
         );
 
-        // Clear Training -> saves unconfigured entry effective next Monday.
+        // Clear Training -> preserves locked 2026-12-28 entry and inserts
+        // an unconfigured entry on the next open Monday (2027-01-04).
+        expect(
+          find.byKey(const Key('tracking_training_locked_date_notice')),
+          findsOneWidget,
+        );
         await tester.ensureVisible(
           find.byKey(const Key('tracking_training_clear')),
         );
         await tester.tap(find.byKey(const Key('tracking_training_clear')));
         await tester.pumpAndSettle();
 
+        expect(repo.savedEntries, hasLength(3));
+        expect(
+          controller.history.resolveForDate(
+            TrackingScheduleCategory.training,
+            DateTime.utc(2026, 12, 28),
+          ),
+          FixedWeekdaysTrackingSchedule(
+            weekdays: const {1, 3, 5},
+            effectiveFrom: DateTime.utc(2026, 12, 28),
+          ),
+        );
         expect(
           controller.latestSavedScheduleFor(TrackingScheduleCategory.training),
-          UnconfiguredTrackingSchedule.fromDate(DateTime.utc(2026, 12, 28)),
+          UnconfiguredTrackingSchedule.fromDate(DateTime.utc(2027, 1, 4)),
         );
       },
     );
@@ -404,7 +420,7 @@ Widget _wrapPanel(
 
 class _FakeTrackingScheduleRepository
     implements TrackingSchedulePreferencesRepository {
-  _FakeTrackingScheduleRepository({required String? userId}) : _userId = userId;
+  _FakeTrackingScheduleRepository({required this._userId});
 
   String? _userId;
   final StreamController<String?> _authChanges =
@@ -474,14 +490,18 @@ class _FakeTrackingScheduleRepository
       createdAt: now,
       updatedAt: now,
     );
-    savedEntries
-      ..removeWhere(
-        (existing) =>
-            existing.userId == owner &&
-            existing.category == category &&
-            existing.effectiveFrom == entry.effectiveFrom,
-      )
-      ..add(entry);
+    final hasDuplicate = savedEntries.any(
+      (existing) =>
+          existing.userId == owner &&
+          existing.category == category &&
+          existing.effectiveFrom == entry.effectiveFrom,
+    );
+    if (hasDuplicate) {
+      return const TrackingScheduleFailure(
+        TrackingScheduleFailureKind.conflict,
+      );
+    }
+    savedEntries.add(entry);
     return TrackingScheduleSuccess(entry);
   }
 

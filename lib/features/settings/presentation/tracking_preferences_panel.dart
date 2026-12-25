@@ -263,6 +263,16 @@ class _TrackingCategoryCard extends StatelessWidget {
                 ),
               ),
             ],
+            if (controller.isNextEffectiveDateLocked(category)) ...[
+              const SizedBox(height: AppSpacing.xs),
+              _InlineMessageBanner(
+                messageKey: Key('${keyPrefix}_locked_date_notice'),
+                message:
+                    'The schedule for ${formatStepsDate(controller.nextEffectiveDate)} is already saved and cannot be overwritten. '
+                    'Any new change will take effect on ${formatStepsDate(controller.effectiveDateForSave(category))}.',
+                isError: false,
+              ),
+            ],
             const SizedBox(height: AppSpacing.sm),
             Wrap(
               spacing: AppSpacing.sm,

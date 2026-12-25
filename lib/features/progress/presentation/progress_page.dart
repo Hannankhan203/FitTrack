@@ -82,6 +82,9 @@ import '../../progress_photos/presentation/progress_photo_section.dart';
 import '../../progress_photos/presentation/progress_photo_detail_page.dart';
 import '../../progress_photos/presentation/progress_photo_url_cache.dart';
 import '../../progress_photos/domain/progress_photo_repository.dart';
+import '../../settings/domain/tracking_schedule_preference.dart';
+import '../../settings/presentation/tracking_preferences_controller.dart';
+import '../../settings/presentation/tracking_preferences_controller_scope.dart';
 import '../data/progress_activity_history_repository.dart';
 import '../domain/activity_history.dart';
 import '../domain/calendar_timeline_series.dart';
@@ -107,6 +110,7 @@ class ProgressPage extends StatefulWidget {
     this.mealRepository,
     this.nutritionGoalsRepository,
     this.weeklyRepository,
+    this.onOpenTrackingPreferences,
     this.visible = true,
     this.clock,
     super.key,
@@ -122,6 +126,7 @@ class ProgressPage extends StatefulWidget {
   final MealRepository? mealRepository;
   final NutritionGoalsRepository? nutritionGoalsRepository;
   final HomeDashboardRepository? weeklyRepository;
+  final VoidCallback? onOpenTrackingPreferences;
   final bool visible;
   final DateTime Function()? clock;
   @override
@@ -182,6 +187,7 @@ class _ProgressPageState extends State<ProgressPage>
   int _weeklyRequest = 0;
   final Map<DateTime, HomeDashboardWeeklySummary> _weeklyCache = {};
   StreamSubscription<String?>? _weeklyOwnerSubscription;
+  TrackingPreferencesController? _trackingPreferencesController;
   HydrationEntryRepository? _hydrationRepository;
   HydrationGoalRepository? _hydrationGoalRepository;
   HydrationPeriodAnalytics? _hydrationSummary;
@@ -258,7 +264,10 @@ class _ProgressPageState extends State<ProgressPage>
   }
 
   ({DateTime from, DateTime through}) _calendarBoundsFor(DateTime now) =>
-      _range.calendarBounds(now: now, earliestDate: earliestStepsCalendarDate);
+      _range.calendarBounds(
+        now: now,
+        earliestDate: earliestStepsCalendarDate,
+      );
 
   GoalCompletionRange get _derivedGoalCompletionRange => switch (_range) {
     ProgressAnalyticsRange.sevenDays => GoalCompletionRange.sevenDays,
@@ -411,6 +420,16 @@ class _ProgressPageState extends State<ProgressPage>
       _sessionController = controller;
       controller?.addListener(_handleSessionStatusChanged);
     }
+    final preferencesController = TrackingPreferencesControllerScope.maybeOf(
+      context,
+    );
+    if (!identical(preferencesController, _trackingPreferencesController)) {
+      _trackingPreferencesController?.removeListener(
+        _handleTrackingPreferencesChanged,
+      );
+      _trackingPreferencesController = preferencesController;
+      preferencesController?.addListener(_handleTrackingPreferencesChanged);
+    }
     final livePhotos = ProgressPhotoRepositoryScope.maybeOf(context);
     if (_started) {
       _syncPhotoRepositories(livePhotos, notify: true);
@@ -534,6 +553,9 @@ class _ProgressPageState extends State<ProgressPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _sessionController?.removeListener(_handleSessionStatusChanged);
+    _trackingPreferencesController?.removeListener(
+      _handleTrackingPreferencesChanged,
+    );
     unawaited(_weeklyOwnerSubscription?.cancel());
     unawaited(_photoOwnerSubscription?.cancel());
     _activityPhotoUrls?.clear();
@@ -952,6 +974,45 @@ class _ProgressPageState extends State<ProgressPage>
     });
   }
 
+  void _handleTrackingPreferencesChanged() {
+    if (!mounted) return;
+    setState(() {});
+  }
+
+  TrackingScheduleCategory _scheduleCategoryFor(
+    WeeklyConsistencyRowKind kind,
+  ) => switch (kind) {
+    WeeklyConsistencyRowKind.training => TrackingScheduleCategory.training,
+    WeeklyConsistencyRowKind.nutrition => TrackingScheduleCategory.nutrition,
+    WeeklyConsistencyRowKind.steps => TrackingScheduleCategory.steps,
+    WeeklyConsistencyRowKind.hydration => TrackingScheduleCategory.hydration,
+    WeeklyConsistencyRowKind.weight => TrackingScheduleCategory.weight,
+  };
+
+  WeeklyProgressAnalytics? _scheduleAwareWeeklyAnalytics() {
+    final base = _weeklyAnalytics;
+    if (base == null) return null;
+    final preferences = _trackingPreferencesController;
+    final canApplySchedules =
+        preferences != null &&
+        preferences.initialized &&
+        !preferences.loading &&
+        preferences.loadError == null &&
+        _weeklyOwner != null &&
+        _ownerMatches(preferences.activeOwnerId, _weeklyOwner);
+    final history = canApplySchedules ? preferences.history : null;
+    return WeeklyProgressAnalytics(
+      current: base.current,
+      previous: base.previous,
+      comparisonDayCount: base.comparisonDayCount,
+      today: stepsCalendarDate(_currentTime()),
+      scheduleResolver: history == null
+          ? null
+          : (kind, date) =>
+                history.resolveForDate(_scheduleCategoryFor(kind), date),
+    );
+  }
+
   void _handleWeeklyOwnerChanged(String? owner) {
     if (_ownerMatches(owner, _weeklyOwner) || !mounted) return;
     _handleSessionStatusChanged(reloadAuthenticated: true);
@@ -1104,40 +1165,38 @@ class _ProgressPageState extends State<ProgressPage>
         });
       },
       onOwnerChanged: _clearNutritionForOwnerChange,
-      onFailure:
-          ({
-            required error,
-            required goals,
-            required goalsUnavailable,
-            required unauthenticated,
-          }) {
-            setState(() {
-              _nutritionLoading = false;
-              _nutritionError = error;
-              _nutritionAnalytics = null;
-              _nutritionGoals = goals;
-              _nutritionGoalsUnavailable = goalsUnavailable;
-              _nutritionUnauthenticated = unauthenticated;
-            });
-          },
-      onLoaded:
-          ({
-            required analytics,
-            required goals,
-            required partial,
-            required goalsUnavailable,
-            required error,
-          }) {
-            setState(() {
-              _nutritionAnalytics = analytics;
-              _nutritionGoals = goals;
-              _nutritionPartial = partial;
-              _nutritionGoalsUnavailable = goalsUnavailable;
-              _nutritionUnauthenticated = false;
-              _nutritionLoading = false;
-              _nutritionError = error;
-            });
-          },
+      onFailure: ({
+        required error,
+        required goals,
+        required goalsUnavailable,
+        required unauthenticated,
+      }) {
+        setState(() {
+          _nutritionLoading = false;
+          _nutritionError = error;
+          _nutritionAnalytics = null;
+          _nutritionGoals = goals;
+          _nutritionGoalsUnavailable = goalsUnavailable;
+          _nutritionUnauthenticated = unauthenticated;
+        });
+      },
+      onLoaded: ({
+        required analytics,
+        required goals,
+        required partial,
+        required goalsUnavailable,
+        required error,
+      }) {
+        setState(() {
+          _nutritionAnalytics = analytics;
+          _nutritionGoals = goals;
+          _nutritionPartial = partial;
+          _nutritionGoalsUnavailable = goalsUnavailable;
+          _nutritionUnauthenticated = false;
+          _nutritionLoading = false;
+          _nutritionError = error;
+        });
+      },
     );
   }
 
@@ -1156,16 +1215,14 @@ class _ProgressPageState extends State<ProgressPage>
       required NutritionGoals? goals,
       required bool goalsUnavailable,
       required bool unauthenticated,
-    })
-    onFailure,
+    }) onFailure,
     required void Function({
       required NutritionRangeAnalytics analytics,
       required NutritionGoals? goals,
       required bool partial,
       required bool goalsUnavailable,
       required String? error,
-    })
-    onLoaded,
+    }) onLoaded,
   }) async {
     if (_isSessionSignedOut) {
       onSignedOut();
@@ -1936,40 +1993,38 @@ class _ProgressPageState extends State<ProgressPage>
           _hydrationPartial = false;
         });
       },
-      onFailure:
-          ({
-            required goal,
-            required goalUnavailable,
-            required unauthenticated,
-            required error,
-          }) {
-            setState(() {
-              _hydrationSummary = null;
-              _hydrationGoal = goal;
-              _hydrationPartial = false;
-              _hydrationLoading = false;
-              _hydrationUnauthenticated = unauthenticated;
-              _hydrationError = error;
-              _hydrationGoalUnavailable = goalUnavailable;
-            });
-          },
-      onLoaded:
-          ({
-            required summary,
-            required goal,
-            required goalUnavailable,
-            required partial,
-          }) {
-            setState(() {
-              _hydrationSummary = summary;
-              _hydrationGoal = goal;
-              _hydrationGoalUnavailable = goalUnavailable;
-              _hydrationUnauthenticated = false;
-              _hydrationPartial = partial;
-              _hydrationLoading = false;
-              _hydrationError = null;
-            });
-          },
+      onFailure: ({
+        required goal,
+        required goalUnavailable,
+        required unauthenticated,
+        required error,
+      }) {
+        setState(() {
+          _hydrationSummary = null;
+          _hydrationGoal = goal;
+          _hydrationPartial = false;
+          _hydrationLoading = false;
+          _hydrationUnauthenticated = unauthenticated;
+          _hydrationError = error;
+          _hydrationGoalUnavailable = goalUnavailable;
+        });
+      },
+      onLoaded: ({
+        required summary,
+        required goal,
+        required goalUnavailable,
+        required partial,
+      }) {
+        setState(() {
+          _hydrationSummary = summary;
+          _hydrationGoal = goal;
+          _hydrationGoalUnavailable = goalUnavailable;
+          _hydrationUnauthenticated = false;
+          _hydrationPartial = partial;
+          _hydrationLoading = false;
+          _hydrationError = null;
+        });
+      },
     );
   }
 
@@ -1985,15 +2040,13 @@ class _ProgressPageState extends State<ProgressPage>
       required bool goalUnavailable,
       required bool unauthenticated,
       required String error,
-    })
-    onFailure,
+    }) onFailure,
     required void Function({
       required HydrationPeriodAnalytics summary,
       required HydrationGoal? goal,
       required bool goalUnavailable,
       required bool partial,
-    })
-    onLoaded,
+    }) onLoaded,
   }) async {
     if (_isSessionSignedOut) {
       onSignedOut();
@@ -2018,9 +2071,10 @@ class _ProgressPageState extends State<ProgressPage>
       );
       return;
     }
-    if (goalResult case HydrationFailure<HydrationGoal?>(
-      kind: HydrationFailureKind.unauthenticated,
-    )) {
+    if (goalResult
+        case HydrationFailure<HydrationGoal?>(
+          kind: HydrationFailureKind.unauthenticated,
+        )) {
       onFailure(
         goal: null,
         goalUnavailable: true,
@@ -2264,43 +2318,41 @@ class _ProgressPageState extends State<ProgressPage>
           _stepsRecords = const [];
         });
       },
-      onFailure:
-          ({
-            required goal,
-            required goalUnavailable,
-            required unauthenticated,
-            required error,
-          }) {
-            setState(() {
-              _stepsSummary = null;
-              _stepsRecords = const [];
-              _stepsPartial = false;
-              _stepsLoading = false;
-              _stepsUnauthenticated = unauthenticated;
-              _stepsError = error;
-              _stepsGoal = goal;
-              _stepsGoalUnavailable = goalUnavailable;
-            });
-          },
-      onLoaded:
-          ({
-            required summary,
-            required records,
-            required goal,
-            required goalUnavailable,
-            required partial,
-          }) {
-            setState(() {
-              _stepsSummary = summary;
-              _stepsRecords = records;
-              _stepsGoal = goal;
-              _stepsGoalUnavailable = goalUnavailable;
-              _stepsUnauthenticated = false;
-              _stepsPartial = partial;
-              _stepsLoading = false;
-              _stepsError = null;
-            });
-          },
+      onFailure: ({
+        required goal,
+        required goalUnavailable,
+        required unauthenticated,
+        required error,
+      }) {
+        setState(() {
+          _stepsSummary = null;
+          _stepsRecords = const [];
+          _stepsPartial = false;
+          _stepsLoading = false;
+          _stepsUnauthenticated = unauthenticated;
+          _stepsError = error;
+          _stepsGoal = goal;
+          _stepsGoalUnavailable = goalUnavailable;
+        });
+      },
+      onLoaded: ({
+        required summary,
+        required records,
+        required goal,
+        required goalUnavailable,
+        required partial,
+      }) {
+        setState(() {
+          _stepsSummary = summary;
+          _stepsRecords = records;
+          _stepsGoal = goal;
+          _stepsGoalUnavailable = goalUnavailable;
+          _stepsUnauthenticated = false;
+          _stepsPartial = partial;
+          _stepsLoading = false;
+          _stepsError = null;
+        });
+      },
     );
   }
 
@@ -2316,16 +2368,14 @@ class _ProgressPageState extends State<ProgressPage>
       required bool goalUnavailable,
       required bool unauthenticated,
       required String error,
-    })
-    onFailure,
+    }) onFailure,
     required void Function({
       required DailyStepsAnalytics summary,
       required List<DailyStepRecord> records,
       required StepGoal? goal,
       required bool goalUnavailable,
       required bool partial,
-    })
-    onLoaded,
+    }) onLoaded,
   }) async {
     if (_isSessionSignedOut) {
       onSignedOut();
@@ -2349,9 +2399,10 @@ class _ProgressPageState extends State<ProgressPage>
       );
       return;
     }
-    if (goalResult case DailyStepsFailure<StepGoal?>(
-      kind: DailyStepsFailureKind.unauthenticated,
-    )) {
+    if (goalResult
+        case DailyStepsFailure<StepGoal?>(
+          kind: DailyStepsFailureKind.unauthenticated,
+        )) {
       onFailure(
         goal: null,
         goalUnavailable: true,
@@ -3067,7 +3118,8 @@ class _ProgressPageState extends State<ProgressPage>
         onRetry: nutritionUnauthenticated || _mealRepository == null
             ? null
             : _loadNutrition,
-        onManage: nutritionUnauthenticated || _nutritionGoalsRepository == null
+        onManage:
+            nutritionUnauthenticated || _nutritionGoalsRepository == null
             ? null
             : _manageNutritionGoals,
       ),
@@ -3096,7 +3148,8 @@ class _ProgressPageState extends State<ProgressPage>
         onRetry: hydrationUnauthenticated || _hydrationRepository == null
             ? null
             : _loadHydration,
-        onManage: hydrationUnauthenticated || _hydrationGoalRepository == null
+        onManage:
+            hydrationUnauthenticated || _hydrationGoalRepository == null
             ? null
             : _manageHydrationGoal,
       ),
@@ -3212,12 +3265,24 @@ class _ProgressPageState extends State<ProgressPage>
                         key: _weeklySectionAnchor,
                         child: WeeklyProgressSection(
                           key: const Key('progress_weekly_overview'),
-                          analytics: _weeklyAnalytics,
+                          analytics: _scheduleAwareWeeklyAnalytics(),
                           selectedDate: _weeklySelectedDate,
                           currentWeekStart: currentWeekStart,
                           loading: _weeklyLoading,
                           error: _weeklyError,
                           visible: widget.visible,
+                          trackingScheduleLoading:
+                              _trackingPreferencesController?.loading ?? false,
+                          trackingScheduleError:
+                              _trackingPreferencesController?.loadError,
+                          onRetryTrackingSchedules:
+                              _trackingPreferencesController == null
+                              ? null
+                              : () => unawaited(
+                                  _trackingPreferencesController!.retry(),
+                                ),
+                          onOpenTrackingPreferences:
+                              widget.onOpenTrackingPreferences,
                           onPrevious: () => _shiftWeekly(-7),
                           onNext: () => _shiftWeekly(7),
                           onRetry: _retryWeeklyProgress,
@@ -5856,9 +5921,11 @@ class _HydrationProgressSection extends StatelessWidget {
                   subtitle: Text(
                     '${formatStepCount(day.totalMl)} ml · ${day.entryCount} ${day.entryCount == 1 ? 'entry' : 'entries'}${switch (DailyProgressGoalMetric.hydration.evaluate(actual: day.totalMl.toDouble(), target: day.goalMl?.toDouble())) {
                       DailyProgressGoalStatus.unavailable => '',
-                      final s when s.isAchieved && (day.exceededMl ?? 0) > 0 => ' · Met · ${formatStepCount(day.exceededMl!)} ml over target',
+                      final s when s.isAchieved && (day.exceededMl ?? 0) > 0 =>
+                        ' · Met · ${formatStepCount(day.exceededMl!)} ml over target',
                       final s when s.isAchieved => ' · Met',
-                      _ => ' · Not met · ${formatStepCount(day.remainingMl!)} ml remaining',
+                      _ =>
+                        ' · Not met · ${formatStepCount(day.remainingMl!)} ml remaining',
                     }}',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colors.onSurfaceVariant,

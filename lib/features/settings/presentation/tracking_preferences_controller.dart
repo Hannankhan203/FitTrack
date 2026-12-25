@@ -132,6 +132,32 @@ class TrackingPreferencesController extends ChangeNotifier {
   DateTime get nextEffectiveDate => nextTrackingScheduleEffectiveDate(today);
   bool get takesEffectToday => nextEffectiveDate == today;
 
+  bool hasEntryForDate(TrackingScheduleCategory category, DateTime date) {
+    final target = stepsCalendarDate(date);
+    return _history
+        .entriesFor(category)
+        .any((entry) => entry.effectiveFrom == target);
+  }
+
+  /// True when an immutable row is already stored for [nextEffectiveDate] on
+  /// [category], meaning saving a change must target a later open Monday.
+  bool isNextEffectiveDateLocked(TrackingScheduleCategory category) =>
+      hasEntryForDate(category, nextEffectiveDate);
+
+  /// First Monday effective date on or after [nextEffectiveDate] that has no
+  /// existing immutable entry for [category].
+  DateTime effectiveDateForSave(TrackingScheduleCategory category) {
+    var candidate = nextEffectiveDate;
+    while (hasEntryForDate(category, candidate)) {
+      candidate = DateTime.utc(
+        candidate.year,
+        candidate.month,
+        candidate.day + 7,
+      );
+    }
+    return candidate;
+  }
+
   bool get loading => _loading;
   bool get initialized => _initialized;
   String? get loadError => _loadError;
@@ -277,7 +303,7 @@ class TrackingPreferencesController extends ChangeNotifier {
       return false;
     }
 
-    final effectiveFrom = nextEffectiveDate;
+    final effectiveFrom = effectiveDateForSave(category);
     final schedule = draft.toSchedule(effectiveFrom);
     final requestGeneration = _generation;
 
@@ -319,7 +345,7 @@ class TrackingPreferencesController extends ChangeNotifier {
       return false;
     }
 
-    final effectiveFrom = nextEffectiveDate;
+    final effectiveFrom = effectiveDateForSave(category);
     final requestGeneration = _generation;
 
     _savingCategories.add(category);

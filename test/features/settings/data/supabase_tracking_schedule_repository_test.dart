@@ -388,7 +388,7 @@ void main() {
 }
 
 class _FakeTrackingScheduleGateway implements TrackingScheduleGateway {
-  _FakeTrackingScheduleGateway({required String? userId}) : _userId = userId;
+  _FakeTrackingScheduleGateway({required this._userId});
 
   String? _userId;
   final StreamController<String?> _authChanges =

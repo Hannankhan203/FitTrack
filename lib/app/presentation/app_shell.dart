@@ -9,6 +9,7 @@ import '../../features/home/presentation/home_dashboard_repository_scope.dart';
 import '../../features/nutrition/presentation/nutrition_page.dart';
 import '../../features/profile/presentation/profile_page.dart';
 import '../../features/progress/presentation/progress_page.dart';
+import '../../features/settings/presentation/settings_page.dart';
 import '../../features/workouts/presentation/workouts_page.dart';
 import '../../shared/widgets/fit_track_logo_mark.dart';
 
@@ -90,6 +91,18 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     );
   }
 
+  Future<void> _openTrackingPreferences(BuildContext context) async {
+    final editProfile = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) =>
+            SettingsPage(onEditProfile: () => Navigator.of(context).pop(true)),
+      ),
+    );
+    if (editProfile == true && mounted) {
+      _selectDestination(4);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final pages = [
@@ -114,6 +127,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       ProgressPage(
         visible: _selectedIndex == 3,
         refreshVersion: _refreshVersions[3],
+        onOpenTrackingPreferences: () => _openTrackingPreferences(context),
       ),
       ProfilePage(
         visible: _selectedIndex == 4,
