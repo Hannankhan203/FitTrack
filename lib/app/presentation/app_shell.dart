@@ -143,63 +143,66 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         builder: (context, constraints) {
           final useRail =
               constraints.maxWidth >= AppBreakpoints.desktopNavigation;
-          final content = SafeArea(
-            top: false,
-            bottom: false,
-            child: IndexedStack(
-              index: _selectedIndex,
-              children: [
-                for (var index = 0; index < pages.length; index++)
-                  TickerMode(
-                    enabled: index == _selectedIndex,
-                    child: pages[index],
-                  ),
-              ],
-            ),
-          );
-
-          if (!useRail) return content;
-
           return Row(
             children: [
-              SafeArea(
-                top: false,
-                right: false,
-                child: NavigationRail(
-                  key: const Key('app_navigation_rail'),
-                  selectedIndex: _selectedIndex,
-                  onDestinationSelected: _selectDestination,
-                  labelType: NavigationRailLabelType.all,
-                  groupAlignment: -0.8,
-                  minWidth: 80,
-                  destinations: [
-                    for (final destination in _destinations)
-                      NavigationRailDestination(
-                        icon: FitTrackIcon(
-                          icon: destination.icon,
-                          size: AppIconSizes.navigation,
-                          role: AppIconRole.muted,
+              if (useRail) ...[
+                SafeArea(
+                  key: const ValueKey<String>('app_shell_rail_safe_area'),
+                  top: false,
+                  right: false,
+                  child: NavigationRail(
+                    key: const Key('app_navigation_rail'),
+                    selectedIndex: _selectedIndex,
+                    onDestinationSelected: _selectDestination,
+                    labelType: NavigationRailLabelType.all,
+                    groupAlignment: -0.8,
+                    minWidth: 80,
+                    destinations: [
+                      for (final destination in _destinations)
+                        NavigationRailDestination(
+                          icon: FitTrackIcon(
+                            icon: destination.icon,
+                            size: AppIconSizes.navigation,
+                            role: AppIconRole.muted,
+                          ),
+                          selectedIcon: FitTrackIcon(
+                            icon: destination.selectedIcon,
+                            size: AppIconSizes.navigation,
+                            role: AppIconRole.brand,
+                          ),
+                          label: Text(
+                            destination.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                        selectedIcon: FitTrackIcon(
-                          icon: destination.selectedIcon,
-                          size: AppIconSizes.navigation,
-                          role: AppIconRole.brand,
+                    ],
+                  ),
+                ),
+                VerticalDivider(
+                  key: const ValueKey<String>('app_shell_rail_divider'),
+                  width: 1,
+                  thickness: 1,
+                  color: theme.colorScheme.outlineVariant,
+                ),
+              ],
+              Expanded(
+                key: const ValueKey<String>('app_shell_content'),
+                child: SafeArea(
+                  top: false,
+                  bottom: false,
+                  child: IndexedStack(
+                    index: _selectedIndex,
+                    children: [
+                      for (var index = 0; index < pages.length; index++)
+                        TickerMode(
+                          enabled: index == _selectedIndex,
+                          child: pages[index],
                         ),
-                        label: Text(
-                          destination.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-              VerticalDivider(
-                width: 1,
-                thickness: 1,
-                color: theme.colorScheme.outlineVariant,
-              ),
-              Expanded(child: content),
             ],
           );
         },

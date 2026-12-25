@@ -695,21 +695,22 @@ class _ProgressPageState extends State<ProgressPage> {
     ]);
   }
 
-  Future<void> _loadWeeklyProgress() async {
-    final expectedRequest = _weeklyRequest + 1;
-    try {
-      await _loadWeeklyProgressSafely();
-    } on Object {
-      if (!mounted || _weeklyRequest != expectedRequest) return;
-      setState(() {
-        _weeklyAnalytics = null;
-        _weeklyLoading = false;
-        _weeklyError = 'Weekly history is temporarily unavailable. Retry to load it again.';
-      });
-    }
-  }
+  Future<void> _loadWeeklyProgress() =>
+      _loadWeeklyProgressSafely(allowSupersededRetry: true);
 
-  Future<void> _loadWeeklyProgressSafely() async {
+  String _weeklyFailureMessage(HomeDashboardLoadFailureReason reason) =>
+      switch (reason) {
+        HomeDashboardLoadFailureReason.invalidDate =>
+          'This week could not be loaded. Choose a valid week and retry.',
+        HomeDashboardLoadFailureReason.unauthenticated =>
+          'Sign in to view weekly progress.',
+        HomeDashboardLoadFailureReason.unexpected =>
+          'Weekly history is temporarily unavailable. Retry to load it again.',
+      };
+
+  Future<void> _loadWeeklyProgressSafely({
+    required bool allowSupersededRetry,
+  }) async {
     final repository = _weeklyRepository;
     final request = ++_weeklyRequest;
     if (repository == null) {
@@ -722,8 +723,21 @@ class _ProgressPageState extends State<ProgressPage> {
       return;
     }
     final owner = repository.currentUserId();
+    final ownerChanged = !_ownerMatches(owner, _weeklyOwner);
+    final selected = _weeklySelectedDate;
+    final selectedBounds = WeeklyProgressAnalytics.bounds(selected);
+    final currentKey = selectedBounds.from;
+    final keepExistingSummary =
+        !ownerChanged &&
+        _weeklyAnalytics != null &&
+        _weeklyAnalytics!.current.from == currentKey;
     setState(() {
-      _weeklyAnalytics = null;
+      if (!keepExistingSummary) {
+        _weeklyAnalytics = null;
+      }
+      if (ownerChanged) {
+        _weeklyCache.clear();
+      }
       _weeklyOwner = owner;
       _weeklyLoading = true;
       _weeklyError = null;
@@ -733,14 +747,13 @@ class _ProgressPageState extends State<ProgressPage> {
       setState(() {
         _weeklyAnalytics = null;
         _weeklyLoading = false;
-        _weeklyError = 'Sign in to view weekly progress.';
+        _weeklyError = _weeklyFailureMessage(
+          HomeDashboardLoadFailureReason.unauthenticated,
+        );
       });
       return;
     }
-    final selected = _weeklySelectedDate;
-    final selectedBounds = WeeklyProgressAnalytics.bounds(selected);
     final todayBounds = WeeklyProgressAnalytics.bounds(DateTime.now());
-    final currentKey = selectedBounds.from;
     final cachedCurrent = _weeklyCache[currentKey];
     final staleCurrentWeekRollover =
         cachedCurrent != null &&
@@ -756,9 +769,13 @@ class _ProgressPageState extends State<ProgressPage> {
     } else {
       try {
         currentResult = await repository.loadWeekly(selected);
-      } on Object {
+      } on ArgumentError {
         currentResult = const HomeDashboardWeeklyFailure(
           HomeDashboardLoadFailureReason.invalidDate,
+        );
+      } on Object {
+        currentResult = const HomeDashboardWeeklyFailure(
+          HomeDashboardLoadFailureReason.unexpected,
         );
       }
     }
@@ -767,51 +784,78 @@ class _ProgressPageState extends State<ProgressPage> {
       _clearWeeklyForOwnerChange();
       return;
     }
-    if (currentResult case HomeDashboardWeeklyLoaded(:final summary)) {
-      final bounds = WeeklyProgressAnalytics.bounds(selected);
-      _weeklyCache[bounds.from] = summary;
-      HomeDashboardWeeklySummary? previous;
-      final previousSelected = bounds.from.subtract(const Duration(days: 7));
-      previous = _weeklyCache[previousSelected];
-      if (previous == null) {
-        try {
-          final result = await repository.loadWeekly(previousSelected);
-          if (result case HomeDashboardWeeklyLoaded(:final summary)) {
-            previous = summary;
-            _weeklyCache[previousSelected] = summary;
+    switch (currentResult) {
+      case HomeDashboardWeeklyLoaded(:final summary):
+        final bounds = WeeklyProgressAnalytics.bounds(selected);
+        _weeklyCache[bounds.from] = summary;
+        HomeDashboardWeeklySummary? previous;
+        final previousSelected = bounds.from.subtract(const Duration(days: 7));
+        previous = _weeklyCache[previousSelected];
+        if (previous == null) {
+          HomeDashboardWeeklyLoadResult previousResult;
+          try {
+            previousResult = await repository.loadWeekly(previousSelected);
+          } on Object {
+            previousResult = const HomeDashboardWeeklyFailure(
+              HomeDashboardLoadFailureReason.unexpected,
+            );
           }
-        } on Object {
-          previous = null;
+          if (!mounted || request != _weeklyRequest) return;
+          if (!_ownerMatches(repository.currentUserId(), owner)) {
+            _clearWeeklyForOwnerChange();
+            return;
+          }
+          switch (previousResult) {
+            case HomeDashboardWeeklyLoaded(:final summary):
+              previous = summary;
+              _weeklyCache[previousSelected] = summary;
+            case HomeDashboardWeeklySuperseded():
+              if (allowSupersededRetry) {
+                await _loadWeeklyProgressSafely(allowSupersededRetry: false);
+                return;
+              }
+              previous = null;
+            case HomeDashboardWeeklyFailure():
+              previous = null;
+          }
         }
-      }
-      if (!mounted || request != _weeklyRequest) return;
-      if (!_ownerMatches(repository.currentUserId(), owner)) {
-        _clearWeeklyForOwnerChange();
-        return;
-      }
-      setState(() {
-        _weeklyAnalytics = WeeklyProgressAnalytics(
-          current: summary,
-          previous: previous,
-          comparisonDayCount: summary.days.length,
-        );
-        _weeklyLoading = false;
-        _weeklyError = null;
-      });
-      return;
+        if (!mounted || request != _weeklyRequest) return;
+        if (!_ownerMatches(repository.currentUserId(), owner)) {
+          _clearWeeklyForOwnerChange();
+          return;
+        }
+        setState(() {
+          _weeklyAnalytics = WeeklyProgressAnalytics(
+            current: summary,
+            previous: previous,
+            comparisonDayCount: summary.days.length,
+          );
+          _weeklyLoading = false;
+          _weeklyError = null;
+        });
+      case HomeDashboardWeeklySuperseded():
+        if (allowSupersededRetry) {
+          await _loadWeeklyProgressSafely(allowSupersededRetry: false);
+          return;
+        }
+        setState(() {
+          _weeklyLoading = false;
+        });
+      case HomeDashboardWeeklyFailure(:final reason):
+        setState(() {
+          _weeklyAnalytics = null;
+          _weeklyCache.clear();
+          _weeklyLoading = false;
+          _weeklyError = _weeklyFailureMessage(reason);
+        });
     }
-    setState(() {
-      _weeklyAnalytics = null;
-      _weeklyCache.clear();
-      _weeklyLoading = false;
-      _weeklyError = 'Weekly history is unavailable. Retry to load it again.';
-    });
   }
 
   void _clearWeeklyForOwnerChange() {
     if (!mounted) return;
     setState(() {
       _weeklyAnalytics = null;
+      _weeklyCache.clear();
       _weeklyOwner = _weeklyRepository?.currentUserId();
       _weeklyLoading = false;
       _weeklyError = 'Your account changed while weekly history was loading.';

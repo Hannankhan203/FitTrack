@@ -51,6 +51,20 @@ class WeeklyProgressSection extends StatelessWidget {
         comparisonSummary == null || comparisonDayCount == 0
         ? null
         : _addCalendarDays(comparisonSummary.from, comparisonDayCount - 1);
+    final showComparisonFooter =
+        comparisonSummary != null && comparisonThrough != null;
+    final hasCaloriesComparison =
+        data != null &&
+        _averagePerRecordedDay(
+              data.metric(WeeklyProgressMetricKind.calories),
+            ) !=
+            null &&
+        _comparisonText(
+              data.metric(WeeklyProgressMetricKind.calories),
+              'kcal',
+              integer: true,
+            ) !=
+            null;
     final bounds = WeeklyProgressAnalytics.bounds(selectedDate);
     final selectedWeekDate = _calendarDate(bounds.from);
     final currentWeekDate = _calendarDate(currentWeekStart);
@@ -201,40 +215,28 @@ class WeeklyProgressSection extends StatelessWidget {
             _WeeklyConsistencyScorecard(analytics: data),
             const SizedBox(height: AppSpacing.sm),
             _WeeklySnapshotGrid(analytics: data),
-            const SizedBox(height: AppSpacing.sm),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: surfaces?.raised ?? colors.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(AppRadii.control),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.sm + AppSpacing.xs),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      comparisonSummary == null || comparisonThrough == null
-                          ? 'Previous-week comparison period is unavailable.'
-                          : 'Comparison period (same weekdays): '
-                                '${_localizedDate(context, comparisonSummary.from)} – '
-                                '${_localizedDate(context, comparisonThrough)}.',
-                      key: const Key('weekly_comparison_context'),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      'Comparisons use the same weekdays from the preceding week. '
-                      'Calorie comparisons use weekly totals across matching recorded days.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+            if (showComparisonFooter) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+                child: Text(
+                  hasCaloriesComparison
+                      ? 'Compared to '
+                            '${_localizedDate(context, comparisonSummary.from)} – '
+                            '${_localizedDate(context, comparisonThrough)} '
+                            '(same weekdays). '
+                            'Calorie deltas compare matching-day totals.'
+                      : 'Compared to '
+                            '${_localizedDate(context, comparisonSummary.from)} – '
+                            '${_localizedDate(context, comparisonThrough)} '
+                            '(same weekdays).',
+                  key: const Key('weekly_comparison_context'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
                 ),
               ),
-            ),
+            ],
           ],
         ],
       ),

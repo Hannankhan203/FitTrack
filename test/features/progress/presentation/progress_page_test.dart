@@ -2159,6 +2159,446 @@ void main() {
   });
 
   testWidgets(
+    'same-user auth emission during in-flight weekly load does not surface unavailable error',
+    (tester) async {
+      final gate = Completer<void>();
+      final changes = StreamController<String?>.broadcast();
+      final steps = FakeDailyStepsRepository()..listGatesByCall[1] = gate;
+      final today = DateTime.now();
+      final todayUtc = DateTime.utc(today.year, today.month, today.day);
+      steps.records['today'] = DailyStepRecord(
+        id: '123e4567-e89b-42d3-a456-426614174991',
+        ownerUserId: owner,
+        calendarDate: todayUtc,
+        stepCount: 4200,
+        source: StepRecordingSource.manual,
+        createdAt: todayUtc,
+        updatedAt: todayUtc,
+      );
+      final weeklyRepo = HomeDashboardRepository(
+        currentUserId: () => owner,
+        authenticatedUserChanges: changes.stream,
+        steps: steps,
+      );
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            home: Scaffold(
+              body: ProgressPage(
+                repository: _Analytics(const []),
+                exercises: exercises,
+                weeklyRepository: weeklyRepo,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('weekly_progress_loading')), findsOneWidget);
+
+      changes.add(owner);
+      changes.add(owner.toUpperCase());
+      await tester.pump();
+      gate.complete();
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'Weekly history is temporarily unavailable. Retry to load it again.',
+        ),
+        findsNothing,
+      );
+      expect(
+        find.text('Weekly history is unavailable. Retry to load it again.'),
+        findsNothing,
+      );
+      expect(find.byKey(const Key('weekly_progress_loading')), findsNothing);
+      expect(find.text('4,200 steps'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      weeklyRepo.dispose();
+      await changes.close();
+    },
+  );
+
+  testWidgets(
+    'superseded weekly request recovers once when owner is unchanged and stops cleanly if superseded again',
+    (tester) async {
+      // Single supersede recovers cleanly via one bounded retry.
+      final firstGate = Completer<void>();
+      final secondGate = Completer<void>();
+      final steps = FakeDailyStepsRepository()
+        ..listGatesByCall[1] = firstGate
+        ..listGatesByCall[2] = secondGate;
+      final today = DateTime.now();
+      final todayUtc = DateTime.utc(today.year, today.month, today.day);
+      steps.records['today'] = DailyStepRecord(
+        id: '123e4567-e89b-42d3-a456-426614174992',
+        ownerUserId: owner,
+        calendarDate: todayUtc,
+        stepCount: 5300,
+        source: StepRecordingSource.manual,
+        createdAt: todayUtc,
+        updatedAt: todayUtc,
+      );
+      final weeklyRepo = HomeDashboardRepository(
+        currentUserId: () => owner,
+        steps: steps,
+      );
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            home: Scaffold(
+              body: ProgressPage(
+                repository: _Analytics(const []),
+                exercises: exercises,
+                weeklyRepository: weeklyRepo,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(steps.listCalls, 1);
+
+      weeklyRepo.invalidate();
+      firstGate.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(steps.listCalls, 2);
+
+      secondGate.complete();
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'Weekly history is temporarily unavailable. Retry to load it again.',
+        ),
+        findsNothing,
+      );
+      expect(find.text('5,300 steps'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      weeklyRepo.dispose();
+
+      // Double supersede stops loading cleanly without infinite retries or false error.
+      final doubleFirst = Completer<void>();
+      final doubleSecond = Completer<void>();
+      final doubleSteps = FakeDailyStepsRepository()
+        ..listGatesByCall[1] = doubleFirst
+        ..listGatesByCall[2] = doubleSecond;
+      final doubleRepo = HomeDashboardRepository(
+        currentUserId: () => owner,
+        steps: doubleSteps,
+      );
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            home: Scaffold(
+              body: ProgressPage(
+                repository: _Analytics(const []),
+                exercises: exercises,
+                weeklyRepository: doubleRepo,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      doubleRepo.invalidate();
+      doubleFirst.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(doubleSteps.listCalls, 2);
+
+      doubleRepo.invalidate();
+      doubleSecond.complete();
+      await tester.pumpAndSettle();
+
+      expect(doubleSteps.listCalls, 2);
+      expect(find.byKey(const Key('weekly_progress_loading')), findsNothing);
+      expect(
+        find.text(
+          'Weekly history is temporarily unavailable. Retry to load it again.',
+        ),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      doubleRepo.dispose();
+    },
+  );
+
+  testWidgets(
+    'unauthenticated weekly failure shows distinct message and Retry recovers when signed in',
+    (tester) async {
+      String? currentOwner;
+      final weeklyRepo = HomeDashboardRepository(
+        currentUserId: () => currentOwner,
+      );
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            home: Scaffold(
+              body: ProgressPage(
+                repository: _Analytics(const []),
+                exercises: exercises,
+                weeklyRepository: weeklyRepo,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Sign in to view weekly progress.'), findsOneWidget);
+      expect(
+        find.text(
+          'Weekly history is temporarily unavailable. Retry to load it again.',
+        ),
+        findsNothing,
+      );
+
+      currentOwner = owner;
+      final weeklyRetry = find.descendant(
+        of: find.byKey(const Key('progress_weekly_overview')),
+        matching: find.text('Retry'),
+      );
+      await tester.tap(weeklyRetry);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Sign in to view weekly progress.'), findsNothing);
+      expect(find.byKey(const Key('weekly_snapshot_grid')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      weeklyRepo.dispose();
+    },
+  );
+
+  testWidgets(
+    'account owner change during in-flight weekly load clears data and reports owner change',
+    (tester) async {
+      String? currentOwner = owner;
+      const otherOwner = '123e4567-e89b-42d3-a456-426614174999';
+      final gate = Completer<void>();
+      final today = DateTime.now();
+      final todayUtc = DateTime.utc(today.year, today.month, today.day);
+      final steps = FakeDailyStepsRepository()..listGatesByCall[1] = gate;
+      steps.records['old_owner'] = DailyStepRecord(
+        id: '123e4567-e89b-42d3-a456-426614174995',
+        ownerUserId: owner,
+        calendarDate: todayUtc,
+        stepCount: 9876,
+        source: StepRecordingSource.manual,
+        createdAt: todayUtc,
+        updatedAt: todayUtc,
+      );
+      // No authenticatedUserChanges stream here, so currentUserId() changes
+      // mid-flight before any listener resets _weeklyRequest.
+      final weeklyRepo = HomeDashboardRepository(
+        currentUserId: () => currentOwner,
+        steps: steps,
+      );
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            home: Scaffold(
+              body: ProgressPage(
+                repository: _Analytics(const []),
+                exercises: exercises,
+                weeklyRepository: weeklyRepo,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('weekly_progress_loading')), findsOneWidget);
+
+      currentOwner = otherOwner;
+      gate.complete();
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Your account changed while weekly history was loading.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('weekly_snapshot_grid')), findsNothing);
+      expect(find.text('9,876 steps'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      weeklyRepo.dispose();
+    },
+  );
+
+  testWidgets(
+    'auth stream owner change during in-flight weekly load discards old-owner data and reloads for new owner',
+    (tester) async {
+      String? currentOwner = owner;
+      const otherOwner = '123e4567-e89b-42d3-a456-426614174999';
+      final gate = Completer<void>();
+      final changes = StreamController<String?>.broadcast();
+      final today = DateTime.now();
+      final todayUtc = DateTime.utc(today.year, today.month, today.day);
+      final oldOwnerRecord = DailyStepRecord(
+        id: '123e4567-e89b-42d3-a456-426614174996',
+        ownerUserId: owner,
+        calendarDate: todayUtc,
+        stepCount: 9876,
+        source: StepRecordingSource.manual,
+        createdAt: todayUtc,
+        updatedAt: todayUtc,
+      );
+      final newOwnerRecord = DailyStepRecord(
+        id: '123e4567-e89b-42d3-a456-426614174997',
+        ownerUserId: otherOwner,
+        calendarDate: todayUtc,
+        stepCount: 1234,
+        source: StepRecordingSource.manual,
+        createdAt: todayUtc,
+        updatedAt: todayUtc,
+      );
+      final steps = FakeDailyStepsRepository()..listGatesByCall[1] = gate;
+      steps.listPageOverride = (call, _) {
+        // Call 1 runs for old owner (current week); subsequent calls run for
+        // otherOwner after the auth stream emits (current week + previous week).
+        if (call == 1) return [oldOwnerRecord];
+        final isCurrentWeekCall = call == 2;
+        return isCurrentWeekCall ? [newOwnerRecord] : const [];
+      };
+      final weeklyRepo = HomeDashboardRepository(
+        currentUserId: () => currentOwner,
+        authenticatedUserChanges: changes.stream,
+        steps: steps,
+      );
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            home: Scaffold(
+              body: ProgressPage(
+                repository: _Analytics(const []),
+                exercises: exercises,
+                weeklyRepository: weeklyRepo,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('weekly_progress_loading')), findsOneWidget);
+
+      currentOwner = otherOwner;
+      changes.add(otherOwner);
+      gate.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('weekly_progress_loading')), findsNothing);
+      expect(find.text('9,876 steps'), findsNothing);
+      expect(find.text('1,234 steps'), findsOneWidget);
+      expect(
+        find.text(
+          'Weekly history is temporarily unavailable. Retry to load it again.',
+        ),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      weeklyRepo.dispose();
+      await changes.close();
+    },
+  );
+
+  testWidgets(
+    'stale overlapping week response cannot overwrite the currently selected week',
+    (tester) async {
+      final stalePreviousGate = Completer<void>();
+      final steps = FakeDailyStepsRepository()
+        ..listGatesByCall[3] = stalePreviousGate;
+      final today = DateTime.now();
+      final currentBounds = WeeklyProgressAnalytics.bounds(today);
+      final twoWeeksAgo = currentBounds.from.subtract(const Duration(days: 14));
+      steps.records['current'] = DailyStepRecord(
+        id: '123e4567-e89b-42d3-a456-426614174993',
+        ownerUserId: owner,
+        calendarDate: currentBounds.from,
+        stepCount: 3100,
+        source: StepRecordingSource.manual,
+        createdAt: currentBounds.from,
+        updatedAt: currentBounds.from,
+      );
+      steps.records['older'] = DailyStepRecord(
+        id: '123e4567-e89b-42d3-a456-426614174994',
+        ownerUserId: owner,
+        calendarDate: twoWeeksAgo,
+        stepCount: 77777,
+        source: StepRecordingSource.manual,
+        createdAt: twoWeeksAgo,
+        updatedAt: twoWeeksAgo,
+      );
+      final weeklyRepo = HomeDashboardRepository(
+        currentUserId: () => owner,
+        steps: steps,
+      );
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            home: Scaffold(
+              body: ProgressPage(
+                repository: _Analytics(const []),
+                exercises: exercises,
+                weeklyRepository: weeklyRepo,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(steps.listCalls, 2);
+      expect(find.text('3,100 steps'), findsOneWidget);
+
+      // Move to previous week (cached) which kicks off call 3 for week -2.
+      await tester.tap(find.byTooltip('Previous week'));
+      await tester.pump();
+      expect(steps.listCalls, 3);
+
+      // Immediately return to current week (cached) while call 3 is still pending.
+      await tester.tap(find.byTooltip('Next week'));
+      await tester.pumpAndSettle();
+
+      // Complete the stale call 3; it must not replace the current week summary.
+      stalePreviousGate.complete();
+      await tester.pumpAndSettle();
+
+      final localizations = MaterialLocalizations.of(
+        tester.element(find.byType(ProgressPage)),
+      );
+      final currentLabel =
+          '${localizations.formatMediumDate(DateTime(currentBounds.from.year, currentBounds.from.month, currentBounds.from.day))} – '
+          '${localizations.formatMediumDate(DateTime(currentBounds.through.year, currentBounds.through.month, currentBounds.through.day))}';
+      expect(find.text(currentLabel), findsOneWidget);
+      expect(find.text('3,100 steps'), findsOneWidget);
+      expect(find.text('77,777 steps'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      weeklyRepo.dispose();
+    },
+  );
+
+  testWidgets(
     'Long-term progress chapter transition, heading semantics, and range selector integrate cleanly',
     (tester) async {
       tester.view.physicalSize = const Size(412, 840);

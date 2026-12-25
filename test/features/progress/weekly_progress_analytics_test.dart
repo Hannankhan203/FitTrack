@@ -244,9 +244,19 @@ void main() {
       );
       expect(
         find.text(
-          'Comparison period (same weekdays): $expectedFrom – $expectedThrough.',
+          'Compared to $expectedFrom – $expectedThrough (same weekdays).',
         ),
         findsOneWidget,
+      );
+      expect(
+        find.textContaining('Calorie deltas compare matching-day totals.'),
+        findsNothing,
+      );
+      expect(
+        find.textContaining(
+          'Comparisons use the same weekdays from the preceding week.',
+        ),
+        findsNothing,
       );
       expect(find.text('+7,000 steps vs last wk'), findsOneWidget);
       expect(find.textContaining('previous total 0'), findsNothing);
@@ -1331,16 +1341,37 @@ void main() {
       expect(find.text('-1 session vs last wk (-50%)'), findsNothing);
       expect(find.text('Total 3,600 kcal'), findsNothing);
       expect(find.text('100 g/day'), findsNothing);
+      final nonzeroLocalizations = MaterialLocalizations.of(
+        tester.element(find.byType(WeeklyProgressSection)),
+      );
+      final nonzeroFrom = nonzeroLocalizations.formatMediumDate(
+        DateTime(prevStart.year, prevStart.month, prevStart.day),
+      );
+      final nonzeroThrough = nonzeroLocalizations.formatMediumDate(
+        DateTime(prevStart.year, prevStart.month, prevStart.day + 6),
+      );
       expect(
         find.byKey(const Key('weekly_comparison_context')),
         findsOneWidget,
       );
       expect(
         find.text(
-          'Comparisons use the same weekdays from the preceding week. '
-          'Calorie comparisons use weekly totals across matching recorded days.',
+          'Compared to $nonzeroFrom – $nonzeroThrough (same weekdays). '
+          'Calorie deltas compare matching-day totals.',
         ),
         findsOneWidget,
+      );
+      expect(
+        find.textContaining(
+          'Comparisons use the same weekdays from the preceding week.',
+        ),
+        findsNothing,
+      );
+      expect(
+        find.textContaining(
+          'Calorie comparisons use weekly totals across matching recorded days.',
+        ),
+        findsNothing,
       );
       expect(find.textContaining('saved meal snapshots'), findsNothing);
       expect(find.textContaining('historical goal values'), findsNothing);
@@ -1498,8 +1529,101 @@ void main() {
         ]) {
           expect(find.text(shortLabel), findsOneWidget);
         }
+        expect(
+          find.byKey(const Key('weekly_comparison_context')),
+          findsNothing,
+        );
+        expect(
+          find.textContaining(
+            'Previous-week comparison period is unavailable.',
+          ),
+          findsNothing,
+        );
         expect(tester.takeException(), isNull);
       }
+    },
+  );
+
+  testWidgets(
+    'compact comparison footer wraps cleanly without overflow at 320px 2.0x text scale',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 760);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final start = DateTime.utc(2025, 1, 6);
+      final prevStart = DateTime.utc(2024, 12, 30);
+      final current = HomeDashboardWeeklySummary(
+        from: start,
+        through: start.add(const Duration(days: 6)),
+        days: [
+          HomeDashboardWeeklyDay(date: start, consumedCaloriesKcal: 2000),
+          for (var i = 1; i < 7; i++)
+            HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
+        ],
+      );
+      final previous = HomeDashboardWeeklySummary(
+        from: prevStart,
+        through: prevStart.add(const Duration(days: 6)),
+        days: [
+          HomeDashboardWeeklyDay(date: prevStart, consumedCaloriesKcal: 1800),
+          for (var i = 1; i < 7; i++)
+            HomeDashboardWeeklyDay(date: prevStart.add(Duration(days: i))),
+        ],
+      );
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2.0)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: WeeklyProgressSection(
+                  analytics: WeeklyProgressAnalytics(
+                    current: current,
+                    previous: previous,
+                    comparisonDayCount: 7,
+                  ),
+                  selectedDate: DateTime(2025, 1, 12),
+                  currentWeekStart: start,
+                  loading: false,
+                  error: null,
+                  onPrevious: () {},
+                  onNext: () {},
+                  onRetry: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final localizations = MaterialLocalizations.of(
+        tester.element(find.byType(WeeklyProgressSection)),
+      );
+      final expectedFrom = localizations.formatMediumDate(
+        DateTime(prevStart.year, prevStart.month, prevStart.day),
+      );
+      final expectedThrough = localizations.formatMediumDate(
+        DateTime(prevStart.year, prevStart.month, prevStart.day + 6),
+      );
+      expect(
+        find.byKey(const Key('weekly_comparison_context')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Compared to $expectedFrom – $expectedThrough (same weekdays). '
+          'Calorie deltas compare matching-day totals.',
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
     },
   );
 }

@@ -62,7 +62,7 @@ final class HomeDashboardWeeklySuperseded
   const HomeDashboardWeeklySuperseded();
 }
 
-enum HomeDashboardLoadFailureReason { invalidDate, unauthenticated }
+enum HomeDashboardLoadFailureReason { invalidDate, unauthenticated, unexpected }
 
 /// Composes existing owner-scoped feature repositories without accepting an
 /// owner ID for data access. The callback is only an identity guard against
@@ -81,8 +81,10 @@ final class HomeDashboardRepository {
     this.fitnessTargets,
     this.authenticatedUserChanges,
     this.clock,
-  }) {
-    _ownerSubscription = authenticatedUserChanges?.listen((_) => invalidate());
+  }) : _knownOwner = currentUserId() {
+    _ownerSubscription = authenticatedUserChanges?.listen(
+      _handleAuthenticatedUserChanged,
+    );
   }
 
   final String? Function() currentUserId;
@@ -98,12 +100,25 @@ final class HomeDashboardRepository {
   final Stream<String?>? authenticatedUserChanges;
   final DateTime Function()? clock;
   StreamSubscription<String?>? _ownerSubscription;
+  String? _knownOwner;
   int _generation = 0;
   int _weeklyGeneration = 0;
   Future<HydrationResult<HydrationGoal?>>? _hydrationGoalRead;
   Future<DailyStepsResult<StepGoal?>>? _stepsGoalRead;
   String? _hydrationGoalReadOwner;
   String? _stepsGoalReadOwner;
+
+  static bool _sameOwner(String? left, String? right) {
+    if (left == null && right == null) return true;
+    if (left == null || right == null) return false;
+    return left.toLowerCase() == right.toLowerCase();
+  }
+
+  void _handleAuthenticatedUserChanged(String? owner) {
+    if (_sameOwner(owner, _knownOwner)) return;
+    _knownOwner = owner;
+    invalidate();
+  }
 
   void invalidate() {
     _generation++;
@@ -113,6 +128,7 @@ final class HomeDashboardRepository {
   void dispose() {
     invalidate();
     unawaited(_ownerSubscription?.cancel());
+    _ownerSubscription = null;
   }
 
   Future<HydrationResult<HydrationGoal?>> _readHydrationGoal() async {
@@ -174,6 +190,7 @@ final class HomeDashboardRepository {
     }
     final request = ++_generation;
     final owner = currentUserId();
+    _knownOwner = owner;
     if (owner == null) {
       return HomeDashboardLoaded(
         _unavailableDailySummary(
@@ -233,6 +250,7 @@ final class HomeDashboardRepository {
     }
     final request = ++_weeklyGeneration;
     final owner = currentUserId();
+    _knownOwner = owner;
     if (owner == null) {
       return const HomeDashboardWeeklyFailure(
         HomeDashboardLoadFailureReason.unauthenticated,

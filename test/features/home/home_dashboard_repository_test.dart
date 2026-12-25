@@ -414,6 +414,117 @@ void main() {
     repository.dispose();
     await changes.close();
   });
+
+  test('same-user auth emission including case variant does not supersede in-flight weekly load', () async {
+    final today = DateTime.now();
+    final date = DateTime.utc(today.year, today.month, today.day);
+    final gate = Completer<DailyStepsResult<List<DailyStepRecord>>>();
+    final changes = StreamController<String?>.broadcast();
+    final repository = HomeDashboardRepository(
+      currentUserId: () => _ownerA,
+      authenticatedUserChanges: changes.stream,
+      steps: _Steps(record: null, goal: null, weeklyGate: gate),
+    );
+    final pending = repository.loadWeekly(today);
+    changes.add(_ownerA);
+    changes.add(_ownerA.toUpperCase());
+    await Future<void>.delayed(Duration.zero);
+    gate.complete(DailyStepsSuccess([_stepsAt(date, 250, owner: _ownerA)]));
+
+    final result = await pending;
+    expect(result, isA<HomeDashboardWeeklyLoaded>());
+    final loaded = result as HomeDashboardWeeklyLoaded;
+    final day = loaded.summary.days.firstWhere((d) => d.date == date);
+    expect(day.steps, 250);
+    repository.dispose();
+    await changes.close();
+  });
+
+  test(
+    'sign-out and sign-in null transitions supersede in-flight weekly requests',
+    () async {
+      final today = DateTime.now();
+      final date = DateTime.utc(today.year, today.month, today.day);
+
+      // ownerA -> null transition
+      String? ownerOut = _ownerA;
+      final gateOut = Completer<DailyStepsResult<List<DailyStepRecord>>>();
+      final changesOut = StreamController<String?>.broadcast();
+      final repoOut = HomeDashboardRepository(
+        currentUserId: () => ownerOut,
+        authenticatedUserChanges: changesOut.stream,
+        steps: _Steps(record: null, goal: null, weeklyGate: gateOut),
+      );
+      final pendingOut = repoOut.loadWeekly(today);
+      ownerOut = null;
+      changesOut.add(null);
+      await Future<void>.delayed(Duration.zero);
+      gateOut.complete(
+        DailyStepsSuccess([_stepsAt(date, 100, owner: _ownerA)]),
+      );
+      expect(await pendingOut, isA<HomeDashboardWeeklySuperseded>());
+      repoOut.dispose();
+      await changesOut.close();
+
+      // null -> ownerA transition after construction before auth stream emits
+      String? ownerIn;
+      final gateIn = Completer<DailyStepsResult<List<DailyStepRecord>>>();
+      final changesIn = StreamController<String?>.broadcast();
+      final repoIn = HomeDashboardRepository(
+        currentUserId: () => ownerIn,
+        authenticatedUserChanges: changesIn.stream,
+        steps: _Steps(record: null, goal: null, weeklyGate: gateIn),
+      );
+      expect(
+        await repoIn.loadWeekly(today),
+        const HomeDashboardWeeklyFailure(
+          HomeDashboardLoadFailureReason.unauthenticated,
+        ),
+      );
+      ownerIn = _ownerA;
+      final pendingIn = repoIn.loadWeekly(today);
+      // Same-user emission matching the newly synced _knownOwner must not supersede.
+      changesIn.add(_ownerA);
+      await Future<void>.delayed(Duration.zero);
+      gateIn.complete(DailyStepsSuccess([_stepsAt(date, 400, owner: _ownerA)]));
+      expect(await pendingIn, isA<HomeDashboardWeeklyLoaded>());
+      repoIn.dispose();
+      await changesIn.close();
+    },
+  );
+
+  test('overlapping loadWeekly calls supersede the older request without overwriting newer data', () async {
+    final today = DateTime.now();
+    final date = DateTime.utc(today.year, today.month, today.day);
+    final firstGate = Completer<DailyStepsResult<List<DailyStepRecord>>>();
+    final secondGate = Completer<DailyStepsResult<List<DailyStepRecord>>>();
+    var call = 0;
+    final steps = _SequencedWeeklySteps(
+      onList: () => (++call == 1 ? firstGate : secondGate).future,
+    );
+    final repository = HomeDashboardRepository(
+      currentUserId: () => _ownerA,
+      steps: steps,
+    );
+
+    final older = repository.loadWeekly(today);
+    final newer = repository.loadWeekly(today);
+    secondGate.complete(
+      DailyStepsSuccess([_stepsAt(date, 900, owner: _ownerA)]),
+    );
+    final newerResult = await newer;
+    firstGate.complete(
+      DailyStepsSuccess([_stepsAt(date, 100, owner: _ownerA)]),
+    );
+    final olderResult = await older;
+
+    expect(newerResult, isA<HomeDashboardWeeklyLoaded>());
+    final day = (newerResult as HomeDashboardWeeklyLoaded).summary.days
+        .firstWhere((d) => d.date == date);
+    expect(day.steps, 900);
+    expect(olderResult, isA<HomeDashboardWeeklySuperseded>());
+    repository.dispose();
+  });
 }
 
 DailyStepRecord _zeroSteps({String owner = _ownerA}) => DailyStepRecord(
@@ -591,6 +702,27 @@ class _Steps implements DailyStepsRepository {
   @override
   Future<DailyStepsResult<StepGoal?>> getGoal() async =>
       DailyStepsSuccess(goal);
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _SequencedWeeklySteps implements DailyStepsRepository {
+  _SequencedWeeklySteps({required this.onList});
+
+  final Future<DailyStepsResult<List<DailyStepRecord>>> Function() onList;
+
+  @override
+  Future<DailyStepsResult<List<DailyStepRecord>>> list({
+    required DateTime from,
+    required DateTime through,
+    DateTime? beforeDate,
+    int limit = 30,
+  }) => onList();
+
+  @override
+  Future<DailyStepsResult<StepGoal?>> getGoal() async =>
+      const DailyStepsSuccess(null);
+
   @override
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
