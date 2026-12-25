@@ -12,6 +12,7 @@ import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../progress/domain/calendar_timeline_series.dart';
+import '../../progress/domain/goal_completion_analytics.dart';
 import '../../progress/domain/progress_analytics_range.dart';
 import '../../progress/presentation/progress_timeline_chart.dart';
 import '../domain/daily_nutrition_summary.dart';
@@ -557,7 +558,7 @@ class _NutritionGoalSummary extends StatelessWidget {
             Text(
               effectivePartial
                   ? 'Comparisons use your current targets; averages reflect loaded meals only, and day counts are unavailable for partial history.'
-                  : 'Historical comparisons use your current targets; past target settings were not saved. Calories, carbs, and fat distinguish positive intake below the limit (within limit, not yet achieved) from an exact limit match; protein counts intake at or above target as on target.',
+                  : 'Historical comparisons use your current targets; past target settings were not saved. All four nutrition metrics count intake at or above target as met and below target (including zero intake) as not met. Over-target days are counted separately as a subset of met days.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
               ),
@@ -595,7 +596,6 @@ class _NutritionGoalRow extends StatelessWidget {
     final average = target.averageIntake;
     final percent = target.averagePercent;
     final onTargetDays = target.achievedDays;
-    final withinLimitDays = target.withinLimitDays ?? 0;
     final underDays = target.underTargetDays;
     final overDays = target.overTargetDays;
     final totalDays = target.totalComparedDays;
@@ -607,10 +607,8 @@ class _NutritionGoalRow extends StatelessWidget {
             totalDays == null
         ? 'day counts unavailable'
         : _formatTargetDayCounts(
-            metric: metric,
-            onTargetDays: onTargetDays,
-            withinLimitDays: withinLimitDays,
-            underDays: underDays,
+            metDays: onTargetDays,
+            notMetDays: underDays,
             overDays: overDays,
             totalDays: totalDays,
           );
@@ -657,23 +655,14 @@ class _NutritionGoalRow extends StatelessWidget {
 }
 
 String _formatTargetDayCounts({
-  required NutritionMetric metric,
-  required int onTargetDays,
-  required int withinLimitDays,
-  required int underDays,
+  required int metDays,
+  required int notMetDays,
   required int overDays,
   required int totalDays,
 }) {
-  final isUpperBound = metric.goalMetric.isAtOrBelowTarget;
-  final metLabel = isUpperBound ? 'limit reached' : 'on target';
-  final parts = <String>['$onTargetDays/$totalDays $metLabel'];
-  if (withinLimitDays > 0) {
-    parts.add('$withinLimitDays within limit');
-  }
-  if (underDays > 0) {
-    parts.add(isUpperBound ? '$underDays zero intake' : '$underDays under');
-  }
-  if (overDays > 0) parts.add('$overDays over');
+  final parts = <String>['$metDays/$totalDays met'];
+  if (notMetDays > 0) parts.add('$notMetDays not met');
+  if (overDays > 0) parts.add('$overDays over target');
   return parts.join(' · ');
 }
 
@@ -856,7 +845,12 @@ class _InteractiveNutritionTrendCardState
     final unit = metric == NutritionMetric.calories ? 'kcal' : 'g';
     final slug = _metricSlug(metric);
     final color = _nutritionSeriesColor(context, metric);
-    final target = widget.analytics.goals[metric]?.target;
+    final goalMetric = metric.goalMetric;
+    final rawTarget = widget.analytics.goals[metric]?.target;
+    final effectiveTarget =
+        rawTarget != null && rawTarget.isFinite && rawTarget > 0
+        ? rawTarget
+        : null;
     final aggregation = CalendarTimelineSeries.defaultAggregationFor(
       widget.range,
     );
@@ -870,8 +864,15 @@ class _InteractiveNutritionTrendCardState
       mode: TimelineBucketMode.average,
       isPartial: widget.isPartial,
     );
-    final hasOverTarget =
-        target != null && series.buckets.any((b) => b.isAbove(target));
+    final overTargetCount = effectiveTarget == null
+        ? 0
+        : series.buckets
+              .where(
+                (b) =>
+                    b.hasData &&
+                    (b.value! - effectiveTarget) > kGoalComparisonEpsilon,
+              )
+              .length;
     final subtitle = aggregation == TimelineAggregation.weekly
         ? 'Weekly average on recorded days ($unit) · missing weeks marked'
         : '$unit by calendar date · missing dates marked without zero-fill';
@@ -924,19 +925,17 @@ class _InteractiveNutritionTrendCardState
                 color: color,
                 label: 'Recorded intake · $unit',
               ),
-              if (target != null)
+              if (effectiveTarget != null) ...[
+                _NutritionLegendItem(
+                  color: semantic.success,
+                  label: 'Target met',
+                ),
                 _NutritionLegendItem(
                   color: color,
-                  label: 'Current target · ${_number(target)} $unit',
+                  label: 'Daily target · ${_number(effectiveTarget)} $unit',
                   mark: _LegendMarkKind.dashed,
                 ),
-              if (hasOverTarget)
-                _NutritionLegendItem(
-                  color: semantic.warning,
-                  ringColor: semantic.warning,
-                  label: 'Above target',
-                  mark: _LegendMarkKind.overTargetRing,
-                ),
+              ],
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -957,10 +956,12 @@ class _InteractiveNutritionTrendCardState
             color: color,
             unit: unit,
             seriesLabel: title,
-            target: target,
+            target: effectiveTarget,
             targetColor: color,
-            highlightColor: semantic.warning,
-            highlightMode: TimelineHighlightMode.aboveTarget,
+            highlightColor: semantic.success,
+            highlightMode: TimelineHighlightMode.atOrAboveTarget,
+            goalMetric: goalMetric,
+            showOverTargetDetail: true,
             formatValue: _number,
             missingSlotLabel: 'no meals recorded',
             emptyMessage: 'No recorded meal days for this metric.',
@@ -968,41 +969,97 @@ class _InteractiveNutritionTrendCardState
             semanticsLabel: _buildSemantics(
               localizations: MaterialLocalizations.of(context),
               title: title,
+              goalMetric: goalMetric,
               series: series,
               unit: unit,
-              target: target,
+              target: effectiveTarget,
             ),
           ),
+          if (overTargetCount > 0) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              _formatOverTargetNote(
+                count: overTargetCount,
+                aggregation: series.aggregation,
+              ),
+              key: Key('progress_nutrition_over_target_note_$slug'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
         ],
       ),
     );
   }
 
+  String _formatOverTargetNote({
+    required int count,
+    required TimelineAggregation aggregation,
+  }) {
+    final unit = aggregation == TimelineAggregation.weekly
+        ? (count == 1 ? 'week' : 'weeks')
+        : (count == 1 ? 'day' : 'days');
+    return '$count $unit over target';
+  }
+
   String _buildSemantics({
     required MaterialLocalizations localizations,
     required String title,
+    required DailyProgressGoalMetric goalMetric,
     required CalendarTimelineSeries series,
     required String unit,
     required double? target,
   }) {
     final recorded = series.buckets.where((b) => b.hasData).toList();
     final valuesText = recorded
-        .map(
-          (b) => b.isSingleDay
-              ? '${localizations.formatMediumDate(b.start)}: ${_number(b.value!)} $unit'
-              : '${localizations.formatShortDate(b.start)}–${localizations.formatShortDate(b.end)}: ${_number(b.value!)} $unit',
-        )
+        .map((b) {
+          final dateText = b.isSingleDay
+              ? localizations.formatMediumDate(b.start)
+              : '${localizations.formatShortDate(b.start)}–${localizations.formatShortDate(b.end)}';
+          final valueText = '${_number(b.value!)} $unit';
+          if (target == null) return '$dateText: $valueText';
+          final status = goalMetric.evaluate(actual: b.value!, target: target);
+          if (status == DailyProgressGoalStatus.unavailable) {
+            return '$dateText: $valueText';
+          }
+          final isOver = (b.value! - target) > kGoalComparisonEpsilon;
+          final statusText = status.isAchieved
+              ? (isOver ? 'met, over target' : 'met')
+              : 'not met';
+          return '$dateText: $valueText ($statusText)';
+        })
         .join('; ');
+    final metCount = target == null
+        ? 0
+        : recorded
+              .where(
+                (b) => goalMetric
+                    .evaluate(actual: b.value!, target: target)
+                    .isAchieved,
+              )
+              .length;
     final overCount = target == null
         ? 0
-        : recorded.where((b) => b.isAbove(target)).length;
-    final missingUnit = series.aggregation == TimelineAggregation.weekly
+        : recorded
+              .where((b) => (b.value! - target) > kGoalComparisonEpsilon)
+              .length;
+    final isWeekly = series.aggregation == TimelineAggregation.weekly;
+    final missingUnit = isWeekly
         ? (series.missingBucketCount == 1 ? 'week' : 'weeks')
         : (series.missingBucketCount == 1 ? 'day' : 'days');
+    final recordedUnit = isWeekly
+        ? (recorded.length == 1 ? 'week' : 'weeks')
+        : (recorded.length == 1 ? 'day' : 'days');
+    final overUnit = isWeekly
+        ? (overCount == 1 ? 'week' : 'weeks')
+        : (overCount == 1 ? 'day' : 'days');
     final targetText = target == null
         ? ''
-        : ' Dashed reference is the current target, ${_number(target)} $unit.'
-              '${overCount > 0 ? ' $overCount ${overCount == 1 ? 'period is' : 'periods are'} above target.' : ''}';
+        : ' Dashed reference is the daily target, ${_number(target)} $unit.'
+              ' $metCount of ${recorded.length} recorded $recordedUnit met.'
+              '${overCount > 0 ? ' $overCount $overUnit over target.' : ''}';
     return '$title chart. ${series.recordedBucketCount} recorded, '
         '${series.missingBucketCount} $missingUnit with no meals recorded. '
         'Recorded values: $valuesText.$targetText';
@@ -1102,18 +1159,16 @@ class _NutritionMetricToggle extends StatelessWidget {
   }
 }
 
-enum _LegendMarkKind { point, dashed, overTargetRing }
+enum _LegendMarkKind { point, dashed }
 
 class _NutritionLegendItem extends StatelessWidget {
   const _NutritionLegendItem({
     required this.color,
     required this.label,
-    this.ringColor,
     this.mark = _LegendMarkKind.point,
   });
 
   final Color color;
-  final Color? ringColor;
   final String label;
   final _LegendMarkKind mark;
 
@@ -1131,11 +1186,7 @@ class _NutritionLegendItem extends StatelessWidget {
               width: 22,
               height: 14,
               child: CustomPaint(
-                painter: _LegendMarkPainter(
-                  color: color,
-                  ringColor: ringColor,
-                  mark: mark,
-                ),
+                painter: _LegendMarkPainter(color: color, mark: mark),
               ),
             ),
             Text(
@@ -1153,13 +1204,8 @@ class _NutritionLegendItem extends StatelessWidget {
 }
 
 class _LegendMarkPainter extends CustomPainter {
-  const _LegendMarkPainter({
-    required this.color,
-    required this.mark,
-    this.ringColor,
-  });
+  const _LegendMarkPainter({required this.color, required this.mark});
   final Color color;
-  final Color? ringColor;
   final _LegendMarkKind mark;
 
   @override
@@ -1179,25 +1225,12 @@ class _LegendMarkPainter extends CustomPainter {
         );
       case _LegendMarkKind.point:
         canvas.drawCircle(Offset(size.width / 2, centerY), 3.75, paint);
-      case _LegendMarkKind.overTargetRing:
-        final center = Offset(size.width / 2, centerY);
-        canvas.drawCircle(center, 3.25, paint);
-        canvas.drawCircle(
-          center,
-          5.75,
-          Paint()
-            ..color = ringColor ?? color
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.75,
-        );
     }
   }
 
   @override
   bool shouldRepaint(covariant _LegendMarkPainter oldDelegate) =>
-      color != oldDelegate.color ||
-      ringColor != oldDelegate.ringColor ||
-      mark != oldDelegate.mark;
+      color != oldDelegate.color || mark != oldDelegate.mark;
 }
 
 double _metricValue(DailyNutritionSummary day, NutritionMetric metric) =>

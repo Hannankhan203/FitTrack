@@ -1,6 +1,10 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:fittrack/core/motion/fit_track_motion.dart';
+import 'package:fittrack/core/theme/app_semantic_colors.dart';
+import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/core/theme/app_typography.dart';
 import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';
 import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
 import 'package:fittrack/features/nutrition/domain/meal_repository.dart';
@@ -8,7 +12,11 @@ import 'package:fittrack/features/nutrition/domain/nutrition_analytics.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals_repository.dart';
 import 'package:fittrack/features/nutrition/presentation/nutrition_progress_section.dart';
+import 'package:fittrack/features/progress/domain/calendar_timeline_series.dart';
+import 'package:fittrack/features/progress/domain/goal_completion_analytics.dart';
+import 'package:fittrack/features/progress/domain/progress_analytics_range.dart';
 import 'package:fittrack/features/progress/presentation/progress_page.dart';
+import 'package:fittrack/features/progress/presentation/progress_timeline_chart.dart';
 import 'package:fittrack/shared/widgets/app_card.dart';
 import 'package:fittrack/shared/widgets/section_header.dart';
 import 'package:flutter/material.dart';
@@ -93,9 +101,11 @@ void main() {
       find.byKey(const Key('progress_nutrition_goal_calories')),
       findsOneWidget,
     );
-    expect(find.textContaining('1/2 limit reached · 1 over'), findsNothing);
+    expect(find.textContaining('limit reached'), findsNothing);
+    expect(find.textContaining('zero intake'), findsNothing);
+    expect(find.textContaining('within limit'), findsNothing);
     expect(
-      find.textContaining('0/2 limit reached · 1 zero intake · 1 over'),
+      find.textContaining('1/2 met · 1 not met · 1 over target'),
       findsOneWidget,
     );
     final caloriesLegend = find.byKey(
@@ -109,15 +119,33 @@ void main() {
       findsOneWidget,
     );
     expect(
+      find.descendant(of: caloriesLegend, matching: find.text('Target met')),
+      findsOneWidget,
+    );
+    expect(
       find.descendant(
         of: caloriesLegend,
-        matching: find.text('Current target · 500 kcal'),
+        matching: find.text('Daily target · 500 kcal'),
       ),
       findsOneWidget,
     );
     expect(
       find.descendant(of: caloriesLegend, matching: find.text('Above target')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('progress_nutrition_over_target_note_calories')),
       findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(
+              const Key('progress_nutrition_over_target_note_calories'),
+            ),
+          )
+          .data,
+      '1 day over target',
     );
     final caloriesChart = find.byKey(
       const Key('progress_nutrition_chart_daily_calories'),
@@ -131,11 +159,13 @@ void main() {
     final missingDateLabel = MaterialLocalizations.of(
       tester.element(caloriesChart),
     ).formatMediumDate(today.subtract(const Duration(days: 1)));
-    expect(chartLabel, contains('$olderDateLabel: 1000 kcal'));
-    expect(chartLabel, contains('$todayLabel: 0 kcal'));
+    expect(chartLabel, contains('$olderDateLabel: 1000 kcal (met, over target)'));
+    expect(chartLabel, contains('$todayLabel: 0 kcal (not met)'));
     expect(chartLabel, isNot(contains('$missingDateLabel:')));
     expect(chartLabel, contains('5 days with no meals recorded'));
-    expect(chartLabel, contains('1 period is above target'));
+    expect(chartLabel, contains('Dashed reference is the daily target, 500 kcal.'));
+    expect(chartLabel, contains('1 of 2 recorded days met.'));
+    expect(chartLabel, contains('1 day over target.'));
     expect(
       chartLabel.indexOf(olderDateLabel),
       lessThan(chartLabel.indexOf(todayLabel)),
@@ -166,6 +196,10 @@ void main() {
         matching: find.text('Recorded intake · g'),
       ),
       findsOneWidget,
+    );
+    expect(
+      find.descendant(of: proteinLegend, matching: find.text('Target met')),
+      findsNothing,
     );
     expect(
       find.descendant(of: proteinLegend, matching: find.text('Above target')),
@@ -410,7 +444,7 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.textContaining('1/3 limit reached · 1 within limit · 1 over'),
+          find.textContaining('2/3 met · 1 not met · 1 over target'),
           findsOneWidget,
         );
 
@@ -453,7 +487,7 @@ void main() {
   );
 
   testWidgets(
-    'Progress Goal Completion and Nutrition goals agree on upper-bound and protein metrics',
+    'Progress Goal Completion and Nutrition goals agree on unified minimum-target semantics',
     (tester) async {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.binding.setSurfaceSize(const Size(400, 900));
@@ -550,7 +584,7 @@ void main() {
               find.byKey(const Key('progress_nutrition_goal_calories')),
             )
             .data,
-        'Calories avg 611 / 1900 kcal (32%) · 0/1 limit reached · 1 within limit',
+        'Calories avg 611 / 1900 kcal (32%) · 0/1 met · 1 not met',
       );
       expect(
         tester
@@ -558,7 +592,7 @@ void main() {
               find.byKey(const Key('progress_nutrition_goal_protein')),
             )
             .data,
-        'Protein avg 7.1 / 180 g (4%) · 0/1 on target · 1 under',
+        'Protein avg 7.1 / 180 g (4%) · 0/1 met · 1 not met',
       );
       expect(
         tester
@@ -566,7 +600,7 @@ void main() {
               find.byKey(const Key('progress_nutrition_goal_carbohydrates')),
             )
             .data,
-        'Carbohydrates avg 156 / 200 g (78%) · 0/1 limit reached · 1 within limit',
+        'Carbohydrates avg 156 / 200 g (78%) · 0/1 met · 1 not met',
       );
       expect(
         tester
@@ -574,7 +608,7 @@ void main() {
               find.byKey(const Key('progress_nutrition_goal_fat')),
             )
             .data,
-        'Fat avg 2.9 / 50 g (6%) · 0/1 limit reached · 1 within limit',
+        'Fat avg 2.9 / 50 g (6%) · 0/1 met · 1 not met',
       );
       expect(tester.takeException(), isNull);
     },
@@ -698,6 +732,335 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'all four nutrition trend charts use unified atOrAboveTarget highlighting, neutral over-target notes, and reconciled summary counts across light and dark themes',
+    (tester) async {
+      final today = _today;
+      final analytics = NutritionRangeAnalytics.calculate(
+        entries: [
+          // Below target
+          _customEntry(1, today, calories: 1000, protein: 60, carbs: 100, fat: 30),
+          // Recorded zero
+          _customEntry(
+            2,
+            today.subtract(const Duration(days: 1)),
+            calories: 0,
+            protein: 0,
+            carbs: 0,
+            fat: 0,
+          ),
+          // Exact target (Met, NOT over target)
+          _customEntry(
+            3,
+            today.subtract(const Duration(days: 2)),
+            calories: 2000,
+            protein: 120,
+            carbs: 200,
+            fat: 60,
+          ),
+          // Above target (Met AND independently over target)
+          _customEntry(
+            4,
+            today.subtract(const Duration(days: 3)),
+            calories: 2400,
+            protein: 150,
+            carbs: 260,
+            fat: 80,
+          ),
+        ],
+        from: today.subtract(const Duration(days: 6)),
+        through: today,
+        currentGoals: NutritionGoals(
+          userId: _ownerA,
+          dailyCaloriesKcal: 2000,
+          dailyProteinG: 120,
+          dailyCarbohydratesG: 200,
+          dailyFatG: 60,
+          createdAt: today.toUtc(),
+          updatedAt: today.toUtc(),
+        ),
+        now: today,
+      );
+
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        final semantic = theme.extension<AppSemanticColors>()!;
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: theme,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: NutritionProgressSection(
+                    loading: false,
+                    range: ProgressAnalyticsRange.sevenDays,
+                    rangeLabel: '7 days',
+                    error: null,
+                    analytics: analytics,
+                    partial: false,
+                    goalsUnavailable: false,
+                    onRetry: () {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        for (final (metric, slug, label, unit, targetText) in const [
+          (NutritionMetric.calories, 'calories', 'Calories', 'kcal', '2000 kcal'),
+          (NutritionMetric.protein, 'protein', 'Protein', 'g', '120 g'),
+          (NutritionMetric.carbohydrates, 'carbohydrates', 'Carbohydrates', 'g', '200 g'),
+          (NutritionMetric.fat, 'fat', 'Fat', 'g', '60 g'),
+        ]) {
+          final toggle = find.byKey(Key('progress_nutrition_metric_${metric.name}'));
+          await tester.ensureVisible(toggle);
+          await tester.pumpAndSettle();
+          await tester.tap(toggle);
+          await tester.pumpAndSettle();
+
+          final chart = tester.widget<ProgressTimelineChart>(
+            find.byType(ProgressTimelineChart),
+          );
+          expect(chart.highlightMode, TimelineHighlightMode.atOrAboveTarget);
+          expect(chart.highlightColor, semantic.success);
+          expect(chart.highlightColor, isNot(theme.colorScheme.error));
+          expect(chart.highlightColor, isNot(semantic.warning));
+          expect(chart.goalMetric, metric.goalMetric);
+          expect(chart.showOverTargetDetail, isTrue);
+
+          final legend = find.byKey(Key('progress_nutrition_legend_daily_$slug'));
+          expect(
+            find.descendant(of: legend, matching: find.text('Recorded intake · $unit')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: legend, matching: find.text('Target met')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: legend, matching: find.text('Daily target · $targetText')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: legend, matching: find.text('Above target')),
+            findsNothing,
+          );
+
+          final overNote = tester.widget<Text>(
+            find.byKey(Key('progress_nutrition_over_target_note_$slug')),
+          );
+          expect(overNote.data, '1 day over target');
+          expect(overNote.style?.color, theme.colorScheme.onSurfaceVariant);
+          expect(overNote.style?.color, isNot(theme.colorScheme.error));
+          expect(overNote.style?.color, isNot(semantic.warning));
+
+          final chartSemantics = tester
+              .widget<Semantics>(
+                find.byKey(Key('progress_nutrition_chart_daily_$slug')),
+              )
+              .properties
+              .label!;
+          expect(chartSemantics, contains('(not met)'));
+          expect(chartSemantics, contains('(met)'));
+          expect(chartSemantics, contains('(met, over target)'));
+          expect(chartSemantics, contains('2 of 4 recorded days met.'));
+          expect(chartSemantics, contains('1 day over target.'));
+
+          final summaryRow = tester.widget<Text>(
+            find.byKey(Key('progress_nutrition_goal_${metric.name}')),
+          );
+          expect(
+            summaryRow.data,
+            contains('$label avg '),
+          );
+          expect(
+            summaryRow.data,
+            contains('2/4 met · 2 not met · 1 over target'),
+          );
+        }
+
+        expect(find.textContaining('limit reached'), findsNothing);
+        expect(find.textContaining('within limit'), findsNothing);
+        expect(find.textContaining('zero intake'), findsNothing);
+        expect(find.textContaining('Upper limit'), findsNothing);
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets(
+    'ProgressTimelineChart enforces epsilon parity for hydration and preserves default Steps readout wording',
+    (tester) async {
+      final today = _today;
+      final hydrationSeries = CalendarTimelineSeries.build(
+        observations: [
+          (date: today.subtract(const Duration(days: 3)), value: 0),
+          (date: today.subtract(const Duration(days: 2)), value: 1999.9999995),
+          (date: today.subtract(const Duration(days: 1)), value: 2000),
+          (date: today, value: 2500),
+        ],
+        range: ProgressAnalyticsRange.sevenDays,
+        mode: TimelineBucketMode.average,
+        now: today,
+      );
+
+      CalendarTimelineBucket? selectedBucket;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 350,
+                child: ProgressTimelineChart(
+                  key: const Key('hydration_epsilon_chart'),
+                  series: hydrationSeries,
+                  color: Colors.blue,
+                  unit: 'ml',
+                  seriesLabel: 'Hydration history',
+                  target: 2000,
+                  highlightColor: Colors.green,
+                  highlightMode: TimelineHighlightMode.atOrAboveTarget,
+                  goalMetric: DailyProgressGoalMetric.hydration,
+                  showOverTargetDetail: true,
+                  onBucketSelected: (bucket) => selectedBucket = bucket,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> tapSlot(
+        Key chartKey,
+        CalendarTimelineSeries series,
+        double target,
+        int slotIndex, {
+        bool integer = false,
+      }) async {
+        final gesture = find.descendant(
+          of: find.byKey(chartKey),
+          matching: find.byType(GestureDetector),
+        );
+        final chartRect = tester.getRect(gesture);
+        final axis = CalendarTimelineAxis.forSeries(
+          values: series.buckets.map((b) => b.value),
+          target: target,
+          integer: integer,
+        );
+        final style = AppTypography.chartLabel(
+          color: AppTheme.light.colorScheme.onSurfaceVariant,
+          fontSize: 10,
+        ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+        final widestY = axis.labels.fold<double>(0, (maxWidth, label) {
+          final painter = TextPainter(
+            text: TextSpan(text: label, style: style),
+            textDirection: TextDirection.ltr,
+            maxLines: 1,
+          )..layout();
+          return math.max(maxWidth, painter.width);
+        });
+        final axisInset = math.max(38.0, widestY + 10.0);
+        const right = 8.0;
+        final plotWidth = chartRect.width - axisInset - right;
+        final dx =
+            chartRect.left +
+            axisInset +
+            plotWidth * (slotIndex + 0.5) / series.buckets.length;
+        await tester.tapAt(Offset(dx, chartRect.center.dy));
+        await tester.pumpAndSettle();
+      }
+
+      // Slot 3: 0 ml -> not met.
+      await tapSlot(
+        const Key('hydration_epsilon_chart'),
+        hydrationSeries,
+        2000,
+        3,
+      );
+      expect(selectedBucket?.value, 0);
+      expect(find.textContaining('(not met)'), findsOneWidget);
+      // Slot 4: 1999.9999995 ml (within kGoalComparisonEpsilon of 2000) -> met, not over target.
+      await tapSlot(
+        const Key('hydration_epsilon_chart'),
+        hydrationSeries,
+        2000,
+        4,
+      );
+      expect(selectedBucket?.value, 1999.9999995);
+      expect(find.textContaining('(met)'), findsOneWidget);
+      expect(find.textContaining('over target'), findsNothing);
+      // Slot 6: 2500 ml -> met · over target.
+      await tapSlot(
+        const Key('hydration_epsilon_chart'),
+        hydrationSeries,
+        2000,
+        6,
+      );
+      expect(selectedBucket?.value, 2500);
+      expect(find.textContaining('(met · over target)'), findsOneWidget);
+
+      // Default goalMetric == null preserves existing Steps wording unchanged.
+      final stepsSeries = CalendarTimelineSeries.build(
+        observations: [
+          (date: today.subtract(const Duration(days: 1)), value: 5000),
+          (date: today, value: 12000),
+        ],
+        range: ProgressAnalyticsRange.sevenDays,
+        mode: TimelineBucketMode.average,
+        now: today,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 350,
+                child: ProgressTimelineChart(
+                  key: const Key('steps_default_chart'),
+                  series: stepsSeries,
+                  color: Colors.indigo,
+                  unit: 'steps',
+                  seriesLabel: 'Step history',
+                  target: 10000,
+                  highlightColor: Colors.green,
+                  highlightMode: TimelineHighlightMode.atOrAboveTarget,
+                  integer: true,
+                  onBucketSelected: (bucket) => selectedBucket = bucket,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tapSlot(
+        const Key('steps_default_chart'),
+        stepsSeries,
+        10000,
+        5,
+        integer: true,
+      );
+      expect(selectedBucket?.value, 5000);
+      expect(find.textContaining('(below target)'), findsOneWidget);
+      await tapSlot(
+        const Key('steps_default_chart'),
+        stepsSeries,
+        10000,
+        6,
+        integer: true,
+      );
+      expect(selectedBucket?.value, 12000);
+      expect(find.textContaining('(target met)'), findsOneWidget);
+      expect(find.textContaining('over target'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 Finder _progressScrollable() => find
@@ -769,6 +1132,34 @@ MealEntry _entryWithMeal(
       proteinG: kcal / 20,
       carbohydratesG: kcal / 10,
       fatG: kcal / 50,
+    ),
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  );
+}
+
+MealEntry _customEntry(
+  int number,
+  DateTime day, {
+  required double calories,
+  required double protein,
+  required double carbs,
+  required double fat,
+}) {
+  final timestamp = DateTime.utc(day.year, day.month, day.day, 12, number % 60);
+  return MealEntry(
+    id: '123e4567-e89b-42d3-a456-${(number + 500).toString().padLeft(12, '0')}',
+    ownerUserId: _ownerA,
+    foodId: 'naan-plain',
+    foodName: 'Unified test food',
+    mealType: MealType.lunch,
+    calendarDate: day,
+    quantityGrams: 100,
+    nutrition: FoodNutrition(
+      caloriesKcal: calories,
+      proteinG: protein,
+      carbohydratesG: carbs,
+      fatG: fat,
     ),
     createdAt: timestamp,
     updatedAt: timestamp,

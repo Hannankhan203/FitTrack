@@ -21,6 +21,7 @@ import 'package:fittrack/features/nutrition/presentation/meal_entry_form_page.da
 import 'package:fittrack/features/nutrition/presentation/nutrition_goals_page.dart';
 import 'package:fittrack/features/nutrition/presentation/nutrition_page.dart';
 import 'package:fittrack/features/nutrition/presentation/nutrition_progress_section.dart';
+import 'package:fittrack/features/progress/presentation/progress_timeline_chart.dart';
 import 'package:fittrack/shared/widgets/app_card.dart';
 import 'package:fittrack/shared/widgets/feature_surface.dart';
 import 'package:flutter/material.dart';
@@ -130,9 +131,11 @@ void main() {
           expect(fatColor, theme.colorScheme.tertiary);
           expect({caloriesColor, proteinColor, carbsColor, fatColor}.length, 4);
 
-          // Over-target indicator legend renders alongside recorded intake and
-          // target marks for the active metric chart and never uses error red.
-          Future<void> expectActiveLegend(String slug) async {
+          // Unified chart legend uses Recorded intake, Target met (success),
+          // and Daily target (dashed line) alongside a neutral over-target
+          // note below the chart — never error red or warning amber.
+          final semantic = theme.extension<AppSemanticColors>()!;
+          Future<void> expectActiveLegend(String slug, String shortSlug) async {
             final legendFinder = find.byKey(
               Key('progress_nutrition_legend_$slug'),
             );
@@ -147,21 +150,56 @@ void main() {
             expect(
               find.descendant(
                 of: legendFinder,
-                matching: find.text('Above target'),
+                matching: find.text('Target met'),
               ),
               findsOneWidget,
             );
+            expect(
+              find.descendant(
+                of: legendFinder,
+                matching: find.textContaining('Daily target ·'),
+              ),
+              findsOneWidget,
+            );
+            expect(
+              find.descendant(
+                of: legendFinder,
+                matching: find.text('Above target'),
+              ),
+              findsNothing,
+            );
+            final chartWidget = tester.widget<ProgressTimelineChart>(
+              find.byType(ProgressTimelineChart),
+            );
+            expect(
+              chartWidget.highlightMode,
+              TimelineHighlightMode.atOrAboveTarget,
+            );
+            expect(chartWidget.highlightColor, semantic.success);
+            expect(chartWidget.highlightColor, isNot(theme.colorScheme.error));
+            expect(chartWidget.highlightColor, isNot(semantic.warning));
+
+            final overNote = tester.widget<Text>(
+              find.byKey(Key('progress_nutrition_over_target_note_$shortSlug')),
+            );
+            expect(overNote.data, '1 day over target');
+            expect(overNote.style?.color, theme.colorScheme.onSurfaceVariant);
+            expect(overNote.style?.color, isNot(theme.colorScheme.error));
+            expect(overNote.style?.color, isNot(semantic.warning));
+
             final chartFinder = find.byKey(
               Key('progress_nutrition_chart_$slug'),
             );
             expect(chartFinder, findsOneWidget);
-            expect(
-              tester.widget<Semantics>(chartFinder).properties.label,
-              contains('above target'),
-            );
+            final chartLabel = tester
+                .widget<Semantics>(chartFinder)
+                .properties
+                .label!;
+            expect(chartLabel, contains('met, over target'));
+            expect(chartLabel, contains('1 day over target.'));
           }
 
-          await expectActiveLegend('daily_calories');
+          await expectActiveLegend('daily_calories', 'calories');
 
           for (final metric in const [
             ('protein', 'daily_protein'),
@@ -175,7 +213,7 @@ void main() {
             await tester.pumpAndSettle();
             await tester.tap(toggle);
             await tester.pumpAndSettle();
-            await expectActiveLegend(metric.$2);
+            await expectActiveLegend(metric.$2, metric.$1);
           }
 
           expect(caloriesColor, isNot(equals(theme.colorScheme.error)));

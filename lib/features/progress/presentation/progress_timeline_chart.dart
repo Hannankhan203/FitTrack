@@ -5,13 +5,15 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_typography.dart';
 import '../domain/calendar_timeline_series.dart';
+import '../domain/goal_completion_analytics.dart';
 
 /// How values relative to [ProgressTimelineChart.target] are highlighted.
 enum TimelineHighlightMode {
-  /// Highlight bars strictly above target (e.g. nutrition over-target).
+  /// Legacy mode highlighting bars strictly above target. Preserved for
+  /// backward compatibility; nutrition trends now use [atOrAboveTarget].
   aboveTarget,
 
-  /// Highlight bars meeting or exceeding target (e.g. steps/hydration goals).
+  /// Highlight bars meeting or exceeding target (unified daily goals).
   atOrAboveTarget,
 }
 
@@ -30,6 +32,8 @@ class ProgressTimelineChart extends StatefulWidget {
     this.targetColor,
     this.highlightColor,
     this.highlightMode = TimelineHighlightMode.atOrAboveTarget,
+    this.goalMetric,
+    this.showOverTargetDetail = false,
     this.integer = false,
     this.emptyMessage = 'No recorded entries in this range.',
     this.semanticsKey,
@@ -50,6 +54,17 @@ class ProgressTimelineChart extends StatefulWidget {
   final Color? targetColor;
   final Color? highlightColor;
   final TimelineHighlightMode highlightMode;
+
+  /// Optional shared domain metric evaluator. When provided, target
+  /// comparisons reuse [DailyProgressGoalMetric.evaluate] (including
+  /// [kGoalComparisonEpsilon] tolerance) and readout text uses unified
+  /// `met` / `not met` wording.
+  final DailyProgressGoalMetric? goalMetric;
+
+  /// When true alongside [goalMetric] and [TimelineHighlightMode.atOrAboveTarget],
+  /// selected-period readouts neutrally append `over target` when strictly
+  /// above target while keeping completion status as `met`.
+  final bool showOverTargetDetail;
   final bool integer;
   final String emptyMessage;
   final Key? semanticsKey;
@@ -188,6 +203,7 @@ class _ProgressTimelineChartState extends State<ProgressTimelineChart> {
                         targetColor: widget.targetColor ?? colors.tertiary,
                         highlightColor: widget.highlightColor,
                         highlightMode: widget.highlightMode,
+                        goalMetric: widget.goalMetric,
                         selectedIndex: _selectedIndex,
                         labelColor: colors.onSurfaceVariant,
                         gridColor: colors.outlineVariant.withValues(alpha: 0.7),
@@ -266,9 +282,31 @@ class _ProgressTimelineChartState extends State<ProgressTimelineChart> {
     if (!bucket.hasData) return '$dateText · ${widget.missingSlotLabel}';
     final valText = '${_formatVal(bucket.value!)} ${widget.unit}';
     if (widget.target == null) return '$dateText · $valText';
-    final status = widget.highlightMode == TimelineHighlightMode.aboveTarget
-        ? (bucket.isAbove(widget.target) ? 'above target' : 'within target')
-        : (bucket.isAtOrAbove(widget.target) ? 'target met' : 'below target');
+    if (widget.highlightMode == TimelineHighlightMode.aboveTarget) {
+      final status = bucket.isAbove(widget.target)
+          ? 'above target'
+          : 'within target';
+      return '$dateText · $valText ($status)';
+    }
+    if (widget.goalMetric case final metric?) {
+      final evaluated = metric.evaluate(
+        actual: bucket.value!,
+        target: widget.target,
+      );
+      if (evaluated == DailyProgressGoalStatus.unavailable) {
+        return '$dateText · $valText';
+      }
+      final isOver =
+          widget.showOverTargetDetail &&
+          (bucket.value! - widget.target!) > kGoalComparisonEpsilon;
+      final status = evaluated.isAchieved
+          ? (isOver ? 'met · over target' : 'met')
+          : 'not met';
+      return '$dateText · $valText ($status)';
+    }
+    final status = bucket.isAtOrAbove(widget.target)
+        ? 'target met'
+        : 'below target';
     return '$dateText · $valText ($status)';
   }
 
@@ -306,6 +344,7 @@ class _TimelineBarPainter extends CustomPainter {
     required this.targetColor,
     required this.highlightColor,
     required this.highlightMode,
+    this.goalMetric,
     required this.selectedIndex,
     required this.labelColor,
     required this.gridColor,
@@ -325,6 +364,7 @@ class _TimelineBarPainter extends CustomPainter {
   final Color targetColor;
   final Color? highlightColor;
   final TimelineHighlightMode highlightMode;
+  final DailyProgressGoalMetric? goalMetric;
   final int? selectedIndex;
   final Color labelColor;
   final Color gridColor;
@@ -408,7 +448,9 @@ class _TimelineBarPainter extends CustomPainter {
           target != null &&
           (highlightMode == TimelineHighlightMode.aboveTarget
               ? bucket.isAbove(target)
-              : bucket.isAtOrAbove(target));
+              : (goalMetric != null
+                    ? goalMetric!.evaluate(actual: value, target: target).isAchieved
+                    : bucket.isAtOrAbove(target)));
       final barColor = isHighlighted ? highlightColor! : color;
 
       if (value == 0) {
@@ -463,7 +505,11 @@ class _TimelineBarPainter extends CustomPainter {
       }
     }
 
-    if (target != null && target!.isFinite && target! >= 0) {
+    final hasDrawableTarget =
+        target != null &&
+        target!.isFinite &&
+        (goalMetric != null ? target! > 0 : target! >= 0);
+    if (hasDrawableTarget) {
       final targetY = (baseY - target! / scale * plotHeight).clamp(top, baseY);
       final targetPaint = Paint()
         ..color = targetColor
@@ -530,6 +576,7 @@ class _TimelineBarPainter extends CustomPainter {
       oldDelegate.targetColor != targetColor ||
       oldDelegate.highlightColor != highlightColor ||
       oldDelegate.highlightMode != highlightMode ||
+      oldDelegate.goalMetric != goalMetric ||
       oldDelegate.selectedIndex != selectedIndex ||
       oldDelegate.labelColor != labelColor ||
       oldDelegate.gridColor != gridColor ||
