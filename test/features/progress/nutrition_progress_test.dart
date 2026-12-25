@@ -602,26 +602,44 @@ void main() {
       await tester.pumpAndSettle();
 
       final goalSection = find.byKey(const Key('progress_goal_completion'));
+      for (final targetText in const [
+        'Calories: target 1,900 kcal',
+        'Protein: target 160 g',
+        'Carbohydrates: target 200 g',
+        'Fat: target 60 g',
+      ]) {
+        expect(
+          find.descendant(of: goalSection, matching: find.text(targetText)),
+          findsOneWidget,
+        );
+      }
+      for (final unavailableText in const [
+        'Calories: target unavailable.',
+        'Protein: target unavailable.',
+        'Carbohydrates: target unavailable.',
+        'Fat: target unavailable.',
+      ]) {
+        expect(
+          find.descendant(
+            of: goalSection,
+            matching: find.text(unavailableText),
+          ),
+          findsNothing,
+        );
+      }
       expect(
         find.descendant(
           of: goalSection,
-          matching: find.text('Calories: target 1,900 kcal'),
+          matching: find.text('Hydration: target unavailable.'),
         ),
         findsOneWidget,
       );
       expect(
         find.descendant(
           of: goalSection,
-          matching: find.text('Protein: target 160 g'),
+          matching: find.text('Steps: target unavailable.'),
         ),
         findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: goalSection,
-          matching: find.textContaining('target unavailable.'),
-        ),
-        findsNothing,
       );
 
       meals.failAll = false;
@@ -629,6 +647,8 @@ void main() {
           .descendant(of: goalSection, matching: find.text('Retry'))
           .first;
       await tester.ensureVisible(retryButton);
+      await tester.pumpAndSettle();
+      final callsBeforeRetry = meals.listCalls;
       await tester.tap(retryButton);
       await tester.pumpAndSettle();
 
@@ -653,11 +673,14 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(meals.listCalls, 2);
+      expect(meals.listCalls - callsBeforeRetry, 1);
 
       // Goal failure with intact meals keeps intake metrics while flagging target unavailability.
       goals.failLoad = true;
-      await tester.tap(find.byKey(const Key('analytics_range_sevenDays')));
+      final sevenDays = find.byKey(const Key('analytics_range_sevenDays'));
+      await Scrollable.ensureVisible(tester.element(sevenDays), alignment: 0.5);
+      await tester.pumpAndSettle();
+      await tester.tap(sevenDays);
       await tester.pumpAndSettle();
       expect(
         find.descendant(

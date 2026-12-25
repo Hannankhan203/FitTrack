@@ -211,7 +211,10 @@ class FakeHydrationRepository {
     if (prior == null || prior.updatedAt != expectedUpdatedAt) {
       return const HydrationFailure(HydrationFailureKind.conflict);
     }
-    _time = _time.add(const Duration(minutes: 1));
+    final nextTime = _time.add(const Duration(minutes: 1));
+    _time = nextTime.isAfter(prior.updatedAt)
+        ? nextTime
+        : prior.updatedAt.add(const Duration(minutes: 1));
     goal = HydrationGoal(
       userId: prior.userId,
       targetMl: draft.targetMl,

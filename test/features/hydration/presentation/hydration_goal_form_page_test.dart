@@ -32,14 +32,11 @@ Widget _reducedMotionApp(
 class _ControlledHydrationGoalRepository implements HydrationGoalRepository {
   _ControlledHydrationGoalRepository({
     this.loadGate,
-    this.throwOnLoad = false,
-    this.throwOnSave = false,
     required this.delegate,
   });
 
   Completer<void>? loadGate;
-  bool throwOnLoad;
-  bool throwOnSave;
+  bool throwOnSave = false;
   final HydrationGoalRepository delegate;
   DateTime? lastExpectedUpdatedAt;
   int getCalls = 0;
@@ -48,9 +45,6 @@ class _ControlledHydrationGoalRepository implements HydrationGoalRepository {
   Future<HydrationResult<HydrationGoal?>> getCurrent() async {
     getCalls++;
     await loadGate?.future;
-    if (throwOnLoad) {
-      throw StateError('load boom');
-    }
     return delegate.getCurrent();
   }
 
@@ -435,15 +429,29 @@ void main() {
           find.byKey(const Key('save_hydration_goal')),
           warnIfMissed: false,
         );
+        expect(
+          find.descendant(
+            of: find.byType(HydrationGoalFormPage),
+            matching: find.byWidgetPredicate(
+              (widget) => widget is PopScope && !widget.canPop,
+            ),
+          ),
+          findsOneWidget,
+        );
         final navigator = tester.state<NavigatorState>(find.byType(Navigator));
-        final popped = await navigator.maybePop();
+        // With PopScope(canPop: false), maybePop() returns true because the
+        // route handled and vetoed the pop request instead of bubbling it.
+        final popHandled = await navigator.maybePop();
         await tester.pump();
-        expect(popped, isFalse);
+        expect(popHandled, isTrue);
+        expect(find.byType(HydrationGoalFormPage), findsOneWidget);
+        expect(result, isNull);
         expect(fake.goalUpdateCalls, 1);
 
         gate.complete();
         await tester.pumpAndSettle();
 
+        expect(find.byType(HydrationGoalFormPage), findsNothing);
         expect(result, isTrue);
         expect(fake.goal?.targetMl, 2600);
         expect(tester.takeException(), isNull);

@@ -1,6 +1,5 @@
 import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/core/motion/fit_track_motion.dart';
-import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/progress/domain/goal_completion_analytics.dart';
 import 'package:fittrack/features/progress/domain/progress_analytics_range.dart';
@@ -1035,6 +1034,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('All history vs current targets'), findsOneWidget);
+      expect(
+        find.text('Recorded-day adherence reflects logged days only.'),
+        findsOneWidget,
+      );
       expect(find.text('Unrecorded'), findsNothing);
       expect(find.textContaining('unrecorded'), findsNothing);
       expect(find.textContaining('740'), findsNothing);

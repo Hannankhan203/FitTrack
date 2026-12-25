@@ -4533,7 +4533,7 @@ void main() {
             mealType: MealType.breakfast,
             calendarDate: today,
             quantityGrams: 100,
-            nutrition: const FoodNutrition(
+            nutrition: FoodNutrition(
               caloriesKcal: 1800,
               proteinG: 160,
               carbohydratesG: 180,
@@ -4550,7 +4550,7 @@ void main() {
             mealType: MealType.lunch,
             calendarDate: today,
             quantityGrams: 100,
-            nutrition: const FoodNutrition(
+            nutrition: FoodNutrition(
               caloriesKcal: 1500,
               proteinG: 90,
               carbohydratesG: 190,
@@ -4964,7 +4964,7 @@ void main() {
       expect(
         find.descendant(
           of: section,
-          matching: find.text('Last 7 days vs current targets'),
+          matching: find.text('7 days vs current targets'),
         ),
         findsOneWidget,
       );
@@ -5007,7 +5007,7 @@ void main() {
       expect(
         find.descendant(
           of: section,
-          matching: find.text('Last 7 days vs current targets'),
+          matching: find.text('7 days vs current targets'),
         ),
         findsOneWidget,
       );

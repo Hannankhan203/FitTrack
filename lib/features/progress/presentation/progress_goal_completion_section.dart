@@ -125,7 +125,9 @@ class ProgressGoalCompletionSection extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              'Recorded-day adherence reflects logged days only; unrecorded days are shown separately.',
+              showWindowLegend
+                  ? 'Recorded-day adherence reflects logged days only; unrecorded days are shown separately.'
+                  : 'Recorded-day adherence reflects logged days only.',
               key: const Key('goal_completion_overview_note'),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
@@ -259,7 +261,7 @@ class _LegendItem extends StatelessWidget {
     children: [
       swatch,
       const SizedBox(width: AppSpacing.xs),
-      Text(label, style: style),
+      Flexible(child: Text(label, style: style)),
     ],
   );
 }
