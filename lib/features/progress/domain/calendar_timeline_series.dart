@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'goal_completion_analytics.dart';
 import 'progress_analytics_range.dart';
 
 /// Bucket resolution used for calendar-aligned Progress charts.
@@ -144,10 +145,16 @@ final class CalendarTimelineBucket {
   bool get isSingleDay => start == end;
 
   bool isAtOrAbove(double? target) =>
-      hasData && target != null && target.isFinite && value! >= target;
+      hasData &&
+      target != null &&
+      target.isFinite &&
+      (value! - target) >= -kGoalComparisonEpsilon;
 
   bool isAbove(double? target) =>
-      hasData && target != null && target.isFinite && value! > target;
+      hasData &&
+      target != null &&
+      target.isFinite &&
+      (value! - target) > kGoalComparisonEpsilon;
 }
 
 /// Calendar-aligned time series over a selected [ProgressAnalyticsRange].

@@ -1,6 +1,6 @@
 import '../../home/domain/home_dashboard.dart';
-import '../../hydration/domain/hydration_values.dart';
 import '../../steps/domain/step_goal_progress.dart';
+import 'goal_completion_analytics.dart';
 
 enum WeeklyConsistencyStatus {
   goalMet,
@@ -472,7 +472,10 @@ final class WeeklyProgressAnalytics {
   ) {
     final available = summary.hydrationAvailable;
     final partial = summary.hydrationPartial;
-    final target = summary.hydrationGoalAvailable
+    final target =
+        summary.hydrationGoalAvailable &&
+            summary.hydrationGoalMl != null &&
+            summary.hydrationGoalMl! > 0
         ? summary.hydrationGoalMl
         : null;
     final cells = <WeeklyConsistencyCell>[
@@ -482,7 +485,7 @@ final class WeeklyProgressAnalytics {
             date: day.date,
             status: WeeklyConsistencyStatus.unavailable,
           )
-        else if (day.hydrationMl == null)
+        else if (day.hydrationMl == null || day.hydrationMl! <= 0)
           WeeklyConsistencyCell(
             date: day.date,
             status: partial
@@ -492,11 +495,12 @@ final class WeeklyProgressAnalytics {
         else if (target != null)
           WeeklyConsistencyCell(
             date: day.date,
-            status:
-                HydrationGoalProgress.calculate(
-                  consumedMl: day.hydrationMl!,
-                  targetMl: target,
-                ).isAchieved
+            status: DailyProgressGoalMetric.hydration
+                .evaluate(
+                  actual: day.hydrationMl!.toDouble(),
+                  target: target.toDouble(),
+                )
+                .isAchieved
                 ? WeeklyConsistencyStatus.goalMet
                 : WeeklyConsistencyStatus.belowTarget,
             value: day.hydrationMl,

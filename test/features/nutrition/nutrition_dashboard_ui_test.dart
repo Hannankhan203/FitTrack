@@ -2702,6 +2702,53 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'Daily Nutrition distinguishes no logged meals from recorded zero when goals are configured across light and dark themes',
+    (tester) async {
+      final goals = _Goals()
+        ..saved = _goal(calories: 1900, protein: 120, carbs: 200, fat: 60);
+      final semantics = tester.ensureSemantics();
+      try {
+        for (final dark in [false, true]) {
+          await tester.pumpWidget(
+            _app(meals: _Meals(), goals: goals, dark: dark),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.text('No meals logged'), findsNWidgets(4));
+          expect(find.text('Not met'), findsNothing);
+          expect(find.text('Met'), findsNothing);
+          expect(find.textContaining('0 logged'), findsNothing);
+          expect(find.textContaining('remaining'), findsNothing);
+          expect(find.textContaining('over target'), findsNothing);
+          expect(find.byIcon(Icons.check_circle_outline), findsNothing);
+
+          final calorieBar = find.byKey(
+            const ValueKey('nutrition_calories_progress_bar'),
+          );
+          expect(
+            tester.getSemantics(calorieBar).label,
+            contains('No meals logged.'),
+          );
+          expect(
+            tester.widget<LinearProgressIndicator>(calorieBar).value,
+            0.0,
+          );
+          final proteinBar = find.byKey(
+            const ValueKey('nutrition_macro_progress_protein'),
+          );
+          expect(
+            tester.getSemantics(proteinBar).label,
+            contains('No meals logged.'),
+          );
+          expect(tester.takeException(), isNull);
+        }
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
 }
 
 Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(

@@ -358,6 +358,7 @@ class _DailyNutritionDashboardPageState
                   target: goals?.dailyCaloriesKcal,
                   targetAvailable:
                       goalsResult is NutritionGoalsSuccess<NutritionGoals?>,
+                  hasEntries: summary.entryCount > 0,
                   visible: widget.visible,
                 ),
               ),
@@ -385,6 +386,7 @@ class _DailyNutritionDashboardPageState
                       target: goals?.dailyProteinG,
                       targetAvailable:
                           goalsResult is NutritionGoalsSuccess<NutritionGoals?>,
+                      hasEntries: summary.entryCount > 0,
                       color: AppColors.dataBlueOf(theme.brightness),
                     ),
                     _MacroValue(
@@ -395,6 +397,7 @@ class _DailyNutritionDashboardPageState
                       target: goals?.dailyCarbohydratesG,
                       targetAvailable:
                           goalsResult is NutritionGoalsSuccess<NutritionGoals?>,
+                      hasEntries: summary.entryCount > 0,
                       color: theme.colorScheme.secondary,
                     ),
                     _MacroValue(
@@ -405,6 +408,7 @@ class _DailyNutritionDashboardPageState
                       target: goals?.dailyFatG,
                       targetAvailable:
                           goalsResult is NutritionGoalsSuccess<NutritionGoals?>,
+                      hasEntries: summary.entryCount > 0,
                       color: AppIconStyle.colorFor(
                         context,
                         AppIconRole.nutrition,
@@ -806,11 +810,13 @@ class _CaloriesProgressCard extends StatelessWidget {
     required this.consumed,
     required this.target,
     required this.targetAvailable,
+    this.hasEntries = true,
     this.visible = true,
   });
   final double consumed;
   final double? target;
   final bool targetAvailable;
+  final bool hasEntries;
   final bool visible;
 
   @override
@@ -825,7 +831,8 @@ class _CaloriesProgressCard extends StatelessWidget {
         ? null
         : _formatDisplayNumber(target!, decimals: 0);
     final hasTarget = targetAvailable && target != null;
-    final displayStatus = hasTarget
+    final hasEvaluableTarget = hasTarget && hasEntries;
+    final displayStatus = hasEvaluableTarget
         ? _resolveTargetDisplayStatus(
             consumed: consumed,
             target: target!,
@@ -837,8 +844,8 @@ class _CaloriesProgressCard extends StatelessWidget {
     final isMet = displayStatus?.isMet ?? false;
     final isOverTarget = displayStatus?.isOverTarget ?? false;
     final isExactTargetMet = isMet && !isOverTarget;
-    final isZeroLogged = hasTarget && consumed == 0;
-    final percentageText = hasTarget
+    final isZeroLogged = hasEvaluableTarget && consumed == 0;
+    final percentageText = hasEvaluableTarget
         ? _formatProgressPercentage(progress.percentage!, isMet: isMet)
         : null;
     final targetLabel = !targetAvailable
@@ -850,10 +857,12 @@ class _CaloriesProgressCard extends StatelessWidget {
         ? 'Goal information could not be loaded'
         : target == null
         ? 'Set a daily goal to see your remaining calories.'
+        : !hasEntries
+        ? 'No meals logged'
         : isMet
         ? 'Met'
         : 'Not met';
-    final statusDetail = !hasTarget
+    final statusDetail = !hasEvaluableTarget
         ? null
         : isOverTarget
         ? '${displayStatus!.deltaText} over target'
@@ -866,6 +875,8 @@ class _CaloriesProgressCard extends StatelessWidget {
         ? 'Calories consumed $amount kilocalories. Daily goal unavailable.'
         : target == null
         ? 'Calories consumed $amount kilocalories. No daily goal set.'
+        : !hasEntries
+        ? 'Calories consumed $amount kilocalories. $targetAmount kilocalorie daily goal. No meals logged.'
         : 'Calories consumed $amount of $targetAmount kilocalories, $percentageText percent, ${isOverTarget
               ? 'met, ${displayStatus!.deltaText} over target'
               : isMet
@@ -1162,6 +1173,7 @@ class _MacroValue {
     required this.consumed,
     required this.target,
     required this.targetAvailable,
+    this.hasEntries = true,
     required this.color,
   });
   final String title;
@@ -1170,6 +1182,7 @@ class _MacroValue {
   final double consumed;
   final double? target;
   final bool targetAvailable;
+  final bool hasEntries;
   final Color color;
 }
 
@@ -1233,7 +1246,8 @@ class _MacroTile extends StatelessWidget {
     final theme = Theme.of(context);
     final semantic = _semanticColorsOf(theme);
     final hasTarget = value.targetAvailable && value.target != null;
-    final displayStatus = hasTarget
+    final hasEvaluableTarget = hasTarget && value.hasEntries;
+    final displayStatus = hasEvaluableTarget
         ? _resolveTargetDisplayStatus(
             consumed: value.consumed,
             target: value.target!,
@@ -1244,18 +1258,20 @@ class _MacroTile extends StatelessWidget {
         : null;
     final isMet = displayStatus?.isMet ?? false;
     final isOverTarget = displayStatus?.isOverTarget ?? false;
-    final isZeroLogged = hasTarget && value.consumed == 0;
-    final percentageText = hasTarget
+    final isZeroLogged = hasEvaluableTarget && value.consumed == 0;
+    final percentageText = hasEvaluableTarget
         ? _formatProgressPercentage(progress.percentage!, isMet: isMet)
         : null;
     final status = !value.targetAvailable
         ? 'Target unavailable'
         : value.target == null
         ? 'Target not set'
+        : !value.hasEntries
+        ? 'No meals logged'
         : isMet
         ? 'Met'
         : 'Not met';
-    final statusDetail = !hasTarget
+    final statusDetail = !hasEvaluableTarget
         ? null
         : isOverTarget
         ? '${displayStatus!.deltaText} over target'
@@ -1266,15 +1282,17 @@ class _MacroTile extends StatelessWidget {
         : '${displayStatus!.deltaText} remaining';
     final progressSemanticsLabel = !value.targetAvailable
         ? '${value.title} consumed $consumed grams. Target unavailable.'
-        : hasTarget
-        ? '${value.title} $consumed of $target grams, $percentageText percent, ${isOverTarget
+        : !hasTarget
+        ? '${value.title} consumed $consumed grams. Target not set.'
+        : !value.hasEntries
+        ? '${value.title} consumed $consumed grams. $target gram target. No meals logged.'
+        : '${value.title} $consumed of $target grams, $percentageText percent, ${isOverTarget
               ? 'met, ${displayStatus!.deltaText} over target'
               : isMet
               ? 'met'
               : isZeroLogged
               ? 'zero logged, not met, ${displayStatus!.deltaText} remaining'
-              : 'not met, ${displayStatus!.deltaText} remaining'}.'
-        : '${value.title} consumed $consumed grams. Target not set.';
+              : 'not met, ${displayStatus!.deltaText} remaining'}.';
     final barColor = isMet ? semantic.success : value.color;
     final statusColor = isMet
         ? semantic.success

@@ -6479,6 +6479,7 @@ class _HydrationBars extends StatelessWidget {
           highlightColor: semantic?.success ?? colors.tertiary,
           highlightMode: TimelineHighlightMode.atOrAboveTarget,
           goalMetric: DailyProgressGoalMetric.hydration,
+          showOverTargetDetail: true,
           integer: true,
           formatValue: (value) => formatStepCount(value.round()),
           missingSlotLabel: 'no water logged',
