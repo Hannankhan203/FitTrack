@@ -711,7 +711,7 @@ class _DailyNutritionDateCard extends StatelessWidget {
   }
 }
 
-enum _TargetDisplayState { below, reached, over }
+enum _TargetDisplayState { notMet, met, metOverTarget }
 
 class _TargetDisplayStatus {
   const _TargetDisplayStatus({required this.state, required this.deltaText});
@@ -719,8 +719,10 @@ class _TargetDisplayStatus {
   final _TargetDisplayState state;
   final String? deltaText;
 
-  bool get isReached => state == _TargetDisplayState.reached;
-  bool get isOver => state == _TargetDisplayState.over;
+  bool get isMet =>
+      state == _TargetDisplayState.met ||
+      state == _TargetDisplayState.metOverTarget;
+  bool get isOverTarget => state == _TargetDisplayState.metOverTarget;
 }
 
 _TargetDisplayStatus _resolveTargetDisplayStatus({
@@ -730,58 +732,38 @@ _TargetDisplayStatus _resolveTargetDisplayStatus({
   required int decimals,
   required String unit,
 }) {
-  final consumedText = consumed.toStringAsFixed(decimals);
-  final targetText = target.toStringAsFixed(decimals);
-  final consumedUnits = int.tryParse(consumedText.replaceAll('.', ''));
-  final targetUnits = int.tryParse(targetText.replaceAll('.', ''));
-
-  if (consumedUnits != null && targetUnits != null && targetUnits > 0) {
-    final deltaUnits = consumedUnits - targetUnits;
-    if (deltaUnits == 0) {
-      return const _TargetDisplayStatus(
-        state: _TargetDisplayState.reached,
-        deltaText: null,
-      );
-    }
-    final formattedDelta = _formatScaledUnits(deltaUnits.abs(), decimals);
-    return _TargetDisplayStatus(
-      state: deltaUnits > 0
-          ? _TargetDisplayState.over
-          : _TargetDisplayState.below,
-      deltaText: '$formattedDelta $unit',
-    );
-  }
-
-  if (progress.isComplete) {
-    return const _TargetDisplayStatus(
-      state: _TargetDisplayState.reached,
-      deltaText: null,
-    );
-  }
   final zeroText = decimals == 0 ? '0' : '0.0';
   final minStep = decimals == 0 ? '<1 $unit' : '<0.1 $unit';
-  if (progress.isOverTarget) {
-    final over = _formatDisplayNumber(consumed - target, decimals: decimals);
+  String formatDelta(double rawDelta) {
+    final formatted = _formatDisplayNumber(rawDelta, decimals: decimals);
+    return formatted == zeroText ? minStep : '$formatted $unit';
+  }
+
+  final isMet = progress.status == DailyProgressGoalStatus.met;
+  if (!isMet) {
     return _TargetDisplayStatus(
-      state: _TargetDisplayState.over,
-      deltaText: over == zeroText ? minStep : '$over $unit',
+      state: _TargetDisplayState.notMet,
+      deltaText: formatDelta(progress.remaining ?? target),
     );
   }
-  final remaining = _formatDisplayNumber(
-    progress.remaining!,
-    decimals: decimals,
-  );
-  return _TargetDisplayStatus(
-    state: _TargetDisplayState.below,
-    deltaText: remaining == zeroText ? minStep : '$remaining $unit',
+  if (progress.isOverTarget) {
+    return _TargetDisplayStatus(
+      state: _TargetDisplayState.metOverTarget,
+      deltaText: formatDelta(consumed - target),
+    );
+  }
+  return const _TargetDisplayStatus(
+    state: _TargetDisplayState.met,
+    deltaText: null,
   );
 }
 
-String _formatScaledUnits(int units, int decimals) {
-  if (decimals == 0) return _groupLargeIntegerDigits('$units');
-  final whole = units ~/ 10;
-  final fraction = units % 10;
-  return '${_groupLargeIntegerDigits('$whole')}.$fraction';
+String _formatProgressPercentage(double percentage, {required bool isMet}) {
+  final formatted = _formatDisplayNumber(percentage, decimals: 0);
+  if (!isMet && formatted == '100') {
+    return '99';
+  }
+  return formatted;
 }
 
 String _groupLargeIntegerDigits(String wholeDigits) {
@@ -852,57 +834,53 @@ class _CaloriesProgressCard extends StatelessWidget {
             unit: 'kcal',
           )
         : null;
-    final isOverTarget = displayStatus?.isOver ?? false;
-    final isGoalReached = displayStatus?.isReached ?? false;
-    final isZeroLogged =
-        hasTarget && progress.status == DailyProgressGoalStatus.notAchieved;
-    final isWithinLimit =
-        hasTarget && !isOverTarget && !isGoalReached && !isZeroLogged;
+    final isMet = displayStatus?.isMet ?? false;
+    final isOverTarget = displayStatus?.isOverTarget ?? false;
+    final isExactTargetMet = isMet && !isOverTarget;
+    final isZeroLogged = hasTarget && consumed == 0;
     final percentageText = hasTarget
-        ? _formatDisplayNumber(progress.percentage!, decimals: 0)
+        ? _formatProgressPercentage(progress.percentage!, isMet: isMet)
         : null;
     final targetLabel = !targetAvailable
         ? 'Daily goal unavailable'
         : target == null
         ? 'No daily goal set'
-        : '$targetAmount kcal daily limit';
+        : '$targetAmount kcal daily goal';
     final status = !targetAvailable
         ? 'Goal information could not be loaded'
         : target == null
         ? 'Set a daily goal to see your remaining calories.'
+        : isMet
+        ? 'Met'
+        : 'Not met';
+    final statusDetail = !hasTarget
+        ? null
         : isOverTarget
-        ? '${displayStatus!.deltaText} exceeded'
-        : isGoalReached
-        ? 'Limit reached'
+        ? '${displayStatus!.deltaText} over target'
+        : isMet
+        ? null
         : isZeroLogged
-        ? '0 logged · $targetAmount kcal limit'
-        : '${displayStatus!.deltaText} remaining · Within limit';
+        ? '0 logged · ${displayStatus!.deltaText} remaining'
+        : '${displayStatus!.deltaText} remaining';
     final progressSemanticsLabel = !targetAvailable
         ? 'Calories consumed $amount kilocalories. Daily goal unavailable.'
         : target == null
         ? 'Calories consumed $amount kilocalories. No daily goal set.'
-        : 'Calories consumed $amount of $targetAmount kilocalories, $percentageText percent${isOverTarget
-              ? ', exceeded limit'
-              : isGoalReached
-              ? ', limit reached'
+        : 'Calories consumed $amount of $targetAmount kilocalories, $percentageText percent, ${isOverTarget
+              ? 'met, ${displayStatus!.deltaText} over target'
+              : isMet
+              ? 'met'
               : isZeroLogged
-              ? ', zero logged, not achieved'
-              : isWithinLimit
-              ? ', within limit, not yet achieved'
-              : ''}.';
+              ? 'zero logged, not met, ${displayStatus!.deltaText} remaining'
+              : 'not met, ${displayStatus!.deltaText} remaining'}.';
     final theme = Theme.of(context);
     final semantic = _semanticColorsOf(theme);
     final textScale = MediaQuery.textScalerOf(context).scale(1);
-    final barColor = isOverTarget
-        ? semantic.warning
-        : isGoalReached
-        ? semantic.success
-        : theme.colorScheme.primary;
-    final statusColor = isOverTarget
-        ? semantic.warning
-        : isGoalReached
+    final barColor = isMet ? semantic.success : theme.colorScheme.primary;
+    final statusColor = isMet
         ? semantic.success
         : theme.colorScheme.onSurfaceVariant;
+    final detailColor = theme.colorScheme.onSurfaceVariant;
     final isDark = theme.brightness == Brightness.dark;
     return FeatureSurface(
       key: const ValueKey('nutrition_calorie_hero'),
@@ -918,11 +896,11 @@ class _CaloriesProgressCard extends StatelessWidget {
           progress: sharedProgress,
           primaryStyle: FitTrackAmbientStyle.animatedGradient,
           secondaryStyle: FitTrackAmbientStyle.flowingLines,
-          accentColor: isGoalReached
+          accentColor: isExactTargetMet
               ? semantic.success
               : theme.colorScheme.primary,
           secondaryAccentColor: AppColors.dataBlueOf(theme.brightness),
-          intensity: isGoalReached ? 0.52 : 0.44,
+          intensity: isExactTargetMet ? 0.52 : 0.44,
           opacity: isDark ? 0.14 : 0.09,
           visible: visible,
           padding: const EdgeInsets.all(AppSpacing.lg),
@@ -939,7 +917,7 @@ class _CaloriesProgressCard extends StatelessWidget {
                           alignment: Alignment.center,
                           clipBehavior: Clip.none,
                           children: [
-                            if (hasTarget && isGoalReached)
+                            if (hasTarget && isExactTargetMet)
                               Positioned.fill(
                                 child: IgnorePointer(
                                   child: OverflowBox(
@@ -1004,19 +982,11 @@ class _CaloriesProgressCard extends StatelessWidget {
                   final badge = hasTarget
                       ? _NutritionBadge(
                           label: '$percentageText% of goal',
-                          icon: isOverTarget
-                              ? Icons.warning_amber_rounded
-                              : isGoalReached
-                              ? Icons.check_circle_outline
-                              : null,
-                          color: isOverTarget
-                              ? semantic.warningContainer
-                              : isGoalReached
+                          icon: isMet ? Icons.check_circle_outline : null,
+                          color: isMet
                               ? semantic.successContainer
                               : theme.colorScheme.primaryContainer,
-                          foreground: isOverTarget
-                              ? semantic.onWarningContainer
-                              : isGoalReached
+                          foreground: isMet
                               ? semantic.onSuccessContainer
                               : theme.colorScheme.onPrimaryContainer,
                         )
@@ -1077,18 +1047,55 @@ class _CaloriesProgressCard extends StatelessWidget {
                         style: theme.textTheme.labelLarge,
                       ),
                       const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        status,
-                        textAlign: stackMetricAndStatus
-                            ? TextAlign.start
-                            : TextAlign.end,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: statusColor,
-                          fontWeight: isOverTarget || isGoalReached
-                              ? FontWeight.w600
-                              : null,
+                      if (isMet)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ExcludeSemantics(
+                              child: Icon(
+                                Icons.check_circle_outline,
+                                size: AppIconSizes.small,
+                                color: statusColor,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.xs),
+                            Flexible(
+                              child: Text(
+                                status,
+                                textAlign: stackMetricAndStatus
+                                    ? TextAlign.start
+                                    : TextAlign.end,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: statusColor,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        )
+                      else
+                        Text(
+                          status,
+                          textAlign: stackMetricAndStatus
+                              ? TextAlign.start
+                              : TextAlign.end,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: statusColor,
+                          ),
                         ),
-                      ),
+                      if (statusDetail != null) ...[
+                        const SizedBox(height: AppSpacing.xs / 2),
+                        Text(
+                          statusDetail,
+                          textAlign: stackMetricAndStatus
+                              ? TextAlign.start
+                              : TextAlign.end,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: detailColor,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
                     ],
                   );
                   if (stackMetricAndStatus) {
@@ -1235,75 +1242,45 @@ class _MacroTile extends StatelessWidget {
             unit: 'g',
           )
         : null;
-    final isUpperBound = value.metric.isAtOrBelowTarget;
-    final isOverTarget = displayStatus?.isOver ?? false;
-    final isTargetReached = displayStatus?.isReached ?? false;
-    final isZeroUpperLogged =
-        hasTarget &&
-        isUpperBound &&
-        progress.status == DailyProgressGoalStatus.notAchieved;
-    final isUpperWithinLimit =
-        hasTarget &&
-        isUpperBound &&
-        !isOverTarget &&
-        !isTargetReached &&
-        !isZeroUpperLogged;
-    final isUpperExceeded = hasTarget && isUpperBound && isOverTarget;
-    final isMinimumMet =
-        hasTarget && !isUpperBound && (isTargetReached || isOverTarget);
-    final isMinimumOverGoal = hasTarget && !isUpperBound && isOverTarget;
+    final isMet = displayStatus?.isMet ?? false;
+    final isOverTarget = displayStatus?.isOverTarget ?? false;
+    final isZeroLogged = hasTarget && value.consumed == 0;
     final percentageText = hasTarget
-        ? _formatDisplayNumber(progress.percentage!, decimals: 0)
+        ? _formatProgressPercentage(progress.percentage!, isMet: isMet)
         : null;
     final status = !value.targetAvailable
         ? 'Target unavailable'
         : value.target == null
         ? 'Target not set'
-        : isUpperBound
-        ? isUpperExceeded
-              ? '${displayStatus!.deltaText} exceeded'
-              : isTargetReached
-              ? 'Limit reached'
-              : isZeroUpperLogged
-              ? '0 logged'
-              : '${displayStatus!.deltaText} remaining · Within limit'
-        : isMinimumOverGoal
-        ? '${displayStatus!.deltaText} over goal'
-        : isTargetReached
-        ? 'Goal reached'
+        : isMet
+        ? 'Met'
+        : 'Not met';
+    final statusDetail = !hasTarget
+        ? null
+        : isOverTarget
+        ? '${displayStatus!.deltaText} over target'
+        : isMet
+        ? null
+        : isZeroLogged
+        ? '0 logged · ${displayStatus!.deltaText} remaining'
         : '${displayStatus!.deltaText} remaining';
     final progressSemanticsLabel = !value.targetAvailable
         ? '${value.title} consumed $consumed grams. Target unavailable.'
         : hasTarget
-        ? '${value.title} $consumed of $target grams, $percentageText percent${isUpperExceeded
-              ? ', exceeded limit'
-              : isUpperBound && isTargetReached
-              ? ', limit reached'
-              : isZeroUpperLogged
-              ? ', zero logged, not achieved'
-              : isUpperWithinLimit
-              ? ', within limit, not yet achieved'
-              : isMinimumOverGoal
-              ? ', over goal'
-              : !isUpperBound && isTargetReached
-              ? ', goal reached'
-              : ''}.'
+        ? '${value.title} $consumed of $target grams, $percentageText percent, ${isOverTarget
+              ? 'met, ${displayStatus!.deltaText} over target'
+              : isMet
+              ? 'met'
+              : isZeroLogged
+              ? 'zero logged, not met, ${displayStatus!.deltaText} remaining'
+              : 'not met, ${displayStatus!.deltaText} remaining'}.'
         : '${value.title} consumed $consumed grams. Target not set.';
-    final barColor = isUpperExceeded
-        ? semantic.warning
-        : (isUpperBound ? isTargetReached : isMinimumMet)
-        ? semantic.success
-        : value.color;
-    final statusColor = isUpperExceeded
-        ? semantic.warning
-        : (isUpperBound ? isTargetReached : isMinimumMet)
+    final barColor = isMet ? semantic.success : value.color;
+    final statusColor = isMet
         ? semantic.success
         : theme.colorScheme.onSurfaceVariant;
-    final statusIcon = isUpperExceeded
-        ? Icons.warning_amber_rounded
-        : (isUpperBound ? isTargetReached : isMinimumMet)
-        ? Icons.check_circle_outline
-        : null;
+    final detailColor = theme.colorScheme.onSurfaceVariant;
+    final statusIcon = isMet ? Icons.check_circle_outline : null;
     final tileId = value.title.toLowerCase();
     return Card(
       key: ValueKey('nutrition_macro_tile_$tileId'),
@@ -1417,6 +1394,16 @@ class _MacroTile extends StatelessWidget {
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
+            if (statusDetail != null) ...[
+              const SizedBox(height: AppSpacing.xs / 2),
+              Text(
+                statusDetail,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: detailColor,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
           ],
         ),
       ),

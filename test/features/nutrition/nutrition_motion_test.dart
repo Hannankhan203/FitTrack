@@ -325,7 +325,7 @@ void main() {
       expect(pulseFinder, findsOneWidget);
       final pulse = tester.widget<FitTrackEnergyPulse>(pulseFinder);
       expect(identical(pulse.progress, controller.progress), isTrue);
-      expect(find.text('Limit reached'), findsOneWidget);
+      expect(find.text('Met'), findsOneWidget);
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('nutrition_calorie_hero')),
@@ -333,6 +333,29 @@ void main() {
         ),
         findsOneWidget,
       );
+
+      // Excessive intake keeps status as Met with neutral over-target detail and suppresses celebratory pulse.
+      final overTargetMeals = _FakeMealRepo(
+        entries: [_mealEntry(index: 2, type: MealType.dinner, calories: 2400)],
+      );
+      await tester.pumpWidget(
+        _wrap(
+          child: DailyNutritionDashboardPage(
+            key: const ValueKey('overview_over_target'),
+            date: _today(),
+            onDateChanged: (_) {},
+            mealRepository: overTargetMeals,
+            goalsRepository: goals,
+            onViewMeals: () {},
+          ),
+        ),
+      );
+      await _pumpSettleSafe(tester);
+
+      expect(pulseFinder, findsNothing);
+      expect(find.text('Met'), findsOneWidget);
+      expect(find.text('400 kcal over target'), findsOneWidget);
+      expect(find.byIcon(Icons.warning_amber_rounded), findsNothing);
     },
   );
 

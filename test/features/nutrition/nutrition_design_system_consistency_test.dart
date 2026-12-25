@@ -751,7 +751,7 @@ void main() {
   });
 
   testWidgets(
-    'DailyNutritionDashboardPage calorie hero pairs brand icon well with semantic over-target warning at 320px 2.0x in light and dark themes',
+    'DailyNutritionDashboardPage calorie hero pairs brand icon well with semantic Met badge and neutral over-target label at 320px 2.0x in light and dark themes',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(320, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -827,8 +827,20 @@ void main() {
         );
         expect(
           (badgeBox.decoration as BoxDecoration).color,
-          semantic.warningContainer,
+          semantic.successContainer,
         );
+        expect(
+          find.descendant(of: heroFinder, matching: find.text('Met')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: heroFinder,
+            matching: find.text('400 kcal over target'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.byIcon(Icons.warning_amber_rounded), findsNothing);
         expect(tester.takeException(), isNull);
       }
     },
@@ -1014,7 +1026,10 @@ Future<void> _pumpSettleSafe(WidgetTester tester) async {
   await tester.pump();
 }
 
-Future<void> _ensureVisibleVertical(WidgetTester tester, Finder finder) async {
+Future<void> _ensureVisibleVertical(
+  WidgetTester tester,
+  Finder finder,
+) async {
   await tester.pumpAndSettle();
   if (finder.evaluate().isEmpty) {
     final verticalScrollables = find

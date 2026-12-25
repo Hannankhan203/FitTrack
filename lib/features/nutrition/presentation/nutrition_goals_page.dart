@@ -636,7 +636,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
                               ),
                               const SizedBox(height: AppSpacing.xs),
                               Text(
-                                'Calories, carbohydrates, and fat are evaluated as upper limits (positive intake below is Within limit, not yet achieved). Protein is a minimum target.',
+                                'Calories, protein, carbohydrates, and fat are daily targets: intake at or above your target is Met, and intake above target is shown neutrally.',
                                 key: const Key('nutrition_goals_evaluation_note'),
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: colors.onSurfaceVariant,
@@ -715,7 +715,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
                                   children: [
                                     const SectionHeader(
                                       title: 'Daily energy',
-                                      subtitle: 'Upper limit · up to 100,000 kcal',
+                                      subtitle: 'Up to 100,000 kcal',
                                       semanticHeader: true,
                                     ),
                                     const SizedBox(height: AppSpacing.sm),
@@ -731,7 +731,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
                                       unit: 'kcal',
                                       max: _maxCaloriesKcal,
                                       helperText:
-                                          'Upper limit. Below is Within limit; exact match reaches the limit.',
+                                          'Daily target. Intake at or above this is Met.',
                                     ),
                                   ],
                                 ),
@@ -763,7 +763,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
                                       unit: 'g',
                                       max: _maxMacroGrams,
                                       helperText:
-                                          'Minimum target. Intake at or above this is Met.',
+                                          'Daily target. Intake at or above this is Met.',
                                     ),
                                     const SizedBox(
                                       height: AppSpacing.sm + AppSpacing.xs,
@@ -780,7 +780,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
                                       unit: 'g',
                                       max: _maxMacroGrams,
                                       helperText:
-                                          'Upper limit. Below is Within limit; exact match reaches the limit.',
+                                          'Daily target. Intake at or above this is Met.',
                                     ),
                                     const SizedBox(
                                       height: AppSpacing.sm + AppSpacing.xs,
@@ -796,7 +796,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
                                       unit: 'g',
                                       max: _maxMacroGrams,
                                       helperText:
-                                          'Upper limit. Below is Within limit; exact match reaches the limit.',
+                                          'Daily target. Intake at or above this is Met.',
                                       textInputAction: TextInputAction.done,
                                     ),
                                   ],
