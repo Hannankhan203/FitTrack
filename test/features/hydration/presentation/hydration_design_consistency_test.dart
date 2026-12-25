@@ -76,13 +76,26 @@ void main() {
           final achieved = tester.widget<Text>(
             find.byKey(const Key('hydration_goal_achieved')),
           );
-          expect(achieved.data, 'Goal achieved · 250 ml over target');
+          expect(achieved.data, 'Met');
           expect(
             achieved.style?.color,
             AppColors.onDataBlueContainerOf(theme.brightness),
           );
           expect(
             achieved.style?.fontFeatures,
+            contains(const FontFeature.tabularFigures()),
+          );
+          final overTarget = tester.widget<Text>(
+            find.byKey(const Key('hydration_goal_over_target')),
+          );
+          expect(overTarget.data, '250 ml over target');
+          expect(
+            overTarget.style?.color,
+            AppColors.onDataBlueContainerOf(theme.brightness),
+          );
+          expect(overTarget.style?.fontWeight, isNot(FontWeight.w700));
+          expect(
+            overTarget.style?.fontFeatures,
             contains(const FontFeature.tabularFigures()),
           );
           expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);

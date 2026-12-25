@@ -363,10 +363,10 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.textContaining('1 goal-achieved day of 1 day with intake'),
+        find.textContaining('1 day met of 1 day with intake'),
         findsOneWidget,
       );
-      expect(find.textContaining('1 goal-achieved days'), findsNothing);
+      expect(find.textContaining('1 days met'), findsNothing);
       expect(find.textContaining('1 days with intake'), findsNothing);
       expect(find.textContaining('Current configured goal:'), findsOneWidget);
       expect(find.text('Below current goal'), findsOneWidget);
@@ -2991,7 +2991,7 @@ void main() {
           expect(avgRect.top, greaterThan(totalIntakeRect.bottom - 1.0));
           expect(find.text('3,350 ml'), findsOneWidget);
           expect(
-            find.textContaining('1 goal-achieved day of 2 days with intake'),
+            find.textContaining('1 day met of 2 days with intake'),
             findsOneWidget,
           );
 

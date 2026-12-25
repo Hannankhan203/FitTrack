@@ -793,6 +793,12 @@ void main() {
         );
         expect(
           tester
+              .widget<Text>(find.byKey(const Key('hydration_goal_not_met')))
+              .data,
+          'Not met',
+        );
+        expect(
+          tester
               .widget<Text>(find.byKey(const Key('hydration_goal_remaining')))
               .data,
           '1600 ml remaining',
@@ -805,6 +811,10 @@ void main() {
           waterForeground,
         );
         expect(find.byKey(const Key('hydration_goal_achieved')), findsNothing);
+        expect(
+          find.byKey(const Key('hydration_goal_over_target')),
+          findsNothing,
+        );
 
         final progressBar = tester.widget<LinearProgressIndicator>(
           find.byKey(const Key('hydration_summary_progress')),
@@ -814,6 +824,10 @@ void main() {
           waterForeground.withValues(alpha: 0.24),
         );
         expect(progressBar.backgroundColor, isNot(waterContainer));
+        expect(
+          progressBar.semanticsLabel,
+          'Water goal progress: 600 of 2200 ml, not met, 1600 ml remaining',
+        );
 
         // Exact goal reached.
         repo.records.add(
@@ -829,12 +843,25 @@ void main() {
         );
         await tester.tap(find.byKey(const Key('hydration_refresh')));
         await tester.pumpAndSettle();
+        expect(find.byKey(const Key('hydration_goal_not_met')), findsNothing);
         expect(find.byKey(const Key('hydration_goal_remaining')), findsNothing);
         expect(
           tester
               .widget<Text>(find.byKey(const Key('hydration_goal_achieved')))
               .data,
-          'Goal achieved',
+          'Met',
+        );
+        expect(
+          find.byKey(const Key('hydration_goal_over_target')),
+          findsNothing,
+        );
+        expect(
+          tester
+              .widget<LinearProgressIndicator>(
+                find.byKey(const Key('hydration_summary_progress')),
+              )
+              .semanticsLabel,
+          'Water goal progress: 2200 of 2200 ml, met',
         );
 
         // Goal exceeded.
@@ -855,7 +882,13 @@ void main() {
           tester
               .widget<Text>(find.byKey(const Key('hydration_goal_achieved')))
               .data,
-          'Goal achieved · 350 ml over target',
+          'Met',
+        );
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('hydration_goal_over_target')))
+              .data,
+          '350 ml over target',
         );
         expect(
           tester
@@ -864,6 +897,14 @@ void main() {
               )
               .value,
           1.0,
+        );
+        expect(
+          tester
+              .widget<LinearProgressIndicator>(
+                find.byKey(const Key('hydration_summary_progress')),
+              )
+              .semanticsLabel,
+          'Water goal progress: 2550 of 2200 ml, met, 350 ml over target',
         );
       }
     },
@@ -1183,6 +1224,128 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('hydration_dialog_amount')), findsNothing);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'HydrationPage distinguishes missing entries from recorded intake and suppresses goal status when goal is unavailable',
+    (tester) async {
+      for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+        final repo = FakeHydrationRepository()
+          ..goal = HydrationGoal(
+            userId: hydrationUiOwner,
+            targetMl: 2000,
+            createdAt: hydrationUiNow,
+            updatedAt: hydrationUiNow,
+          );
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(_themedApp(repo, mode: mode));
+        await tester.pumpAndSettle();
+
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('hydration_goal_no_entries')))
+              .data,
+          'No water logged',
+        );
+        expect(find.byKey(const Key('hydration_goal_not_met')), findsNothing);
+        expect(find.byKey(const Key('hydration_goal_achieved')), findsNothing);
+        expect(
+          find.byKey(const Key('hydration_goal_over_target')),
+          findsNothing,
+        );
+        expect(find.textContaining('remaining'), findsNothing);
+        final progressBar = tester.widget<LinearProgressIndicator>(
+          find.byKey(const Key('hydration_summary_progress')),
+        );
+        expect(progressBar.value, 0);
+        expect(
+          progressBar.semanticsLabel,
+          'Water goal progress: no water logged of 2000 ml, no water logged',
+        );
+        expect(progressBar.semanticsValue, 'No water logged');
+
+        // Goal unavailable suppresses completion status without hiding logging.
+        repo.readGoalFailure = HydrationFailureKind.unavailable;
+        await tester.tap(find.byKey(const Key('hydration_refresh')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('hydration_goal_load_error')), findsOneWidget);
+        expect(find.byKey(const Key('hydration_summary_progress')), findsNothing);
+        expect(find.byKey(const Key('hydration_goal_not_met')), findsNothing);
+        expect(find.byKey(const Key('hydration_goal_achieved')), findsNothing);
+        expect(
+          find.byKey(const Key('hydration_goal_over_target')),
+          findsNothing,
+        );
+      }
+    },
+  );
+
+  testWidgets(
+    'HydrationHistoryPage uses unified Met, Not met, and neutral over-target wording while omitting unrecorded days',
+    (tester) async {
+      final today = DateTime.now();
+      final dayExact = today.subtract(const Duration(days: 1));
+      final dayAbove = today.subtract(const Duration(days: 2));
+      repository.goal = HydrationGoal(
+        userId: hydrationUiOwner,
+        targetMl: 2000,
+        createdAt: hydrationUiNow,
+        updatedAt: hydrationUiNow,
+      );
+      repository.records.addAll([
+        HydrationEntry(
+          id: '123e4567-e89b-42d3-a456-426614174061',
+          userId: hydrationUiOwner,
+          amountMl: 1200,
+          consumedDate: today,
+          consumedAt: hydrationUiNow,
+          createdAt: hydrationUiNow,
+          updatedAt: hydrationUiNow,
+        ),
+        HydrationEntry(
+          id: '123e4567-e89b-42d3-a456-426614174062',
+          userId: hydrationUiOwner,
+          amountMl: 2000,
+          consumedDate: dayExact,
+          consumedAt: hydrationUiNow,
+          createdAt: hydrationUiNow,
+          updatedAt: hydrationUiNow,
+        ),
+        HydrationEntry(
+          id: '123e4567-e89b-42d3-a456-426614174063',
+          userId: hydrationUiOwner,
+          amountMl: 2350,
+          consumedDate: dayAbove,
+          consumedAt: hydrationUiNow,
+          createdAt: hydrationUiNow,
+          updatedAt: hydrationUiNow,
+        ),
+      ]);
+
+      await tester.pumpWidget(_themedApp(repository));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('hydration_open_history')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('1200 ml · 1 entry · Not met · 800 ml remaining'),
+        findsOneWidget,
+      );
+      expect(find.text('2000 ml · 1 entry · Met'), findsOneWidget);
+      expect(
+        find.text('2350 ml · 1 entry · Met · 350 ml over target'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Goal achieved'), findsNothing);
+      final missingDay = today.subtract(const Duration(days: 3));
+      expect(
+        find.byKey(
+          Key('hydration_history_day_${formatHydrationDate(missingDay)}'),
+        ),
+        findsNothing,
+      );
     },
   );
 }

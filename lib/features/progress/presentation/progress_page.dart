@@ -6246,7 +6246,7 @@ class _HydrationProgressSection extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${value.goalAchievedDays ?? 0} goal-achieved ${(value.goalAchievedDays ?? 0) == 1 ? 'day' : 'days'} '
+                      '${value.goalAchievedDays ?? 0} ${(value.goalAchievedDays ?? 0) == 1 ? 'day' : 'days'} met '
                       'of ${value.recordedDays} ${value.recordedDays == 1 ? 'day' : 'days'} with intake',
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontWeight: FontWeight.w600,
@@ -6257,6 +6257,21 @@ class _HydrationProgressSection extends StatelessWidget {
                             : colors.onSurface,
                       ),
                     ),
+                    if (value.days.any((day) => (day.exceededMl ?? 0) > 0)) ...[
+                      const SizedBox(height: AppSpacing.xs / 2),
+                      Text(
+                        '${value.days.where((day) => (day.exceededMl ?? 0) > 0).length} '
+                        '${value.days.where((day) => (day.exceededMl ?? 0) > 0).length == 1 ? 'day' : 'days'} over target',
+                        key: const Key('progress_hydration_over_target_note'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: (value.goalAchievedDays ?? 0) > 0
+                              ? (semantic?.onSuccessContainer ??
+                                    colors.onSecondaryContainer)
+                              : colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: AppSpacing.xs / 2),
                     Text(
                       'Current configured goal: ${formatStepCount(goal.targetMl)} ml/day. Historical goal changes are not stored.',
@@ -6352,11 +6367,14 @@ class _HydrationProgressSection extends StatelessWidget {
                     ),
                   ),
                   subtitle: Text(
-                    '${formatStepCount(day.totalMl)} ml · ${day.entryCount} ${day.entryCount == 1 ? 'entry' : 'entries'}${day.goalMl == null
-                        ? ''
-                        : day.goalAchieved!
-                        ? ' · Goal achieved'
-                        : ' · ${formatStepCount(day.remainingMl!)} ml remaining'}',
+                    '${formatStepCount(day.totalMl)} ml · ${day.entryCount} ${day.entryCount == 1 ? 'entry' : 'entries'}${switch (DailyProgressGoalMetric.hydration.evaluate(actual: day.totalMl.toDouble(), target: day.goalMl?.toDouble())) {
+                      DailyProgressGoalStatus.unavailable => '',
+                      final s when s.isAchieved && (day.exceededMl ?? 0) > 0 =>
+                        ' · Met · ${formatStepCount(day.exceededMl!)} ml over target',
+                      final s when s.isAchieved => ' · Met',
+                      _ =>
+                        ' · Not met · ${formatStepCount(day.remainingMl!)} ml remaining',
+                    }}',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colors.onSurfaceVariant,
                       fontFeatures: const [FontFeature.tabularFigures()],
@@ -6425,7 +6443,9 @@ class _HydrationBars extends StatelessWidget {
               : '${localizations.formatShortMonthDay(DateTime(bucket.start.year, bucket.start.month, bucket.start.day))}–${localizations.formatShortMonthDay(DateTime(bucket.end.year, bucket.end.month, bucket.end.day))}';
           final metText = goalTarget == null
               ? ''
-              : bucket.isAtOrAbove(goalTarget)
+              : DailyProgressGoalMetric.hydration
+                    .evaluate(actual: bucket.value!, target: goalTarget)
+                    .isAchieved
               ? ', current goal met'
               : ', current goal not met';
           return '$label: ${formatStepCount(bucket.value!.round())} ml$metText';
@@ -6458,6 +6478,7 @@ class _HydrationBars extends StatelessWidget {
           targetColor: colors.tertiary,
           highlightColor: semantic?.success ?? colors.tertiary,
           highlightMode: TimelineHighlightMode.atOrAboveTarget,
+          goalMetric: DailyProgressGoalMetric.hydration,
           integer: true,
           formatValue: (value) => formatStepCount(value.round()),
           missingSlotLabel: 'no water logged',

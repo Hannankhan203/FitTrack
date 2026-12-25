@@ -363,10 +363,10 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.textContaining('1 goal-achieved day of 1 day with intake'),
+        find.textContaining('1 day met of 1 day with intake'),
         findsOneWidget,
       );
-      expect(find.textContaining('1 goal-achieved days'), findsNothing);
+      expect(find.textContaining('1 days met'), findsNothing);
       expect(find.textContaining('1 days with intake'), findsNothing);
       expect(find.textContaining('Current configured goal:'), findsOneWidget);
       expect(find.text('Below current goal'), findsOneWidget);
@@ -2991,8 +2991,16 @@ void main() {
           expect(avgRect.top, greaterThan(totalIntakeRect.bottom - 1.0));
           expect(find.text('3,350 ml'), findsOneWidget);
           expect(
-            find.textContaining('1 goal-achieved day of 2 days with intake'),
+            find.textContaining('1 day met of 2 days with intake'),
             findsOneWidget,
+          );
+          expect(
+            tester
+                .widget<Text>(
+                  find.byKey(const Key('progress_hydration_over_target_note')),
+                )
+                .data,
+            '1 day over target',
           );
 
           final chart = find.byKey(
@@ -3012,7 +3020,7 @@ void main() {
           expect(
             find.descendant(
               of: dayRow,
-              matching: find.textContaining('1 entry'),
+              matching: find.textContaining('1 entry · Not met · 750 ml remaining'),
             ),
             findsOneWidget,
           );
@@ -3022,6 +3030,18 @@ void main() {
               matching: find.textContaining('1 entries'),
             ),
             findsNothing,
+          );
+          final yesterdayRow = find.byKey(
+            Key(
+              'progress_hydration_day_${DateTime.utc(yesterday.year, yesterday.month, yesterday.day).toIso8601String()}',
+            ),
+          );
+          expect(
+            find.descendant(
+              of: yesterdayRow,
+              matching: find.textContaining('Met · 100 ml over target'),
+            ),
+            findsOneWidget,
           );
           expect(tester.getSize(dayRow).height, greaterThanOrEqualTo(48));
           expect(tester.takeException(), isNull);

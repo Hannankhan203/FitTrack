@@ -14,6 +14,7 @@ import '../../../shared/widgets/app_loading_indicator.dart';
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 
 import '../../../shared/widgets/section_header.dart';
+import '../../progress/domain/goal_completion_analytics.dart';
 import '../domain/hydration_entry.dart';
 import '../domain/hydration_goal.dart';
 import '../domain/hydration_repository.dart';
@@ -520,21 +521,36 @@ class _HydrationPageState extends State<HydrationPage> {
     final theme = Theme.of(context);
     final semantic = theme.extension<AppSemanticColors>();
     final goal = _goal;
+    final hasEntries = _dayEntries.isNotEmpty;
     final progress = goal == null
         ? null
         : HydrationGoalProgress.calculate(
             consumedMl: totalMl,
             targetMl: goal.targetMl,
           );
+    final goalStatus = goal == null || !hasEntries
+        ? DailyProgressGoalStatus.unavailable
+        : DailyProgressGoalMetric.hydration.evaluate(
+            actual: totalMl.toDouble(),
+            target: goal.targetMl.toDouble(),
+          );
+    final isAchieved = goalStatus.isAchieved;
+    final exceededMl = progress?.exceededMl ?? 0;
     final waterBlue = AppColors.dataBlueOf(theme.brightness);
     final waterContainer = AppColors.dataBlueContainerOf(theme.brightness);
     final foreground = AppColors.onDataBlueContainerOf(theme.brightness);
     final trackColor = foreground.withValues(alpha: 0.24);
-    final fillColor = progress != null && progress.isAchieved
+    final fillColor = isAchieved
         ? (semantic?.success ?? waterBlue)
         : waterBlue;
-    final isAchieved = progress != null && progress.isAchieved;
     final isDark = theme.brightness == Brightness.dark;
+    final statusSemantics = goal == null || progress == null
+        ? ''
+        : !hasEntries
+        ? ', no water logged'
+        : isAchieved
+        ? (exceededMl > 0 ? ', met, $exceededMl ml over target' : ', met')
+        : ', not met, ${progress.remainingMl} ml remaining';
 
     return AppCard(
       color: waterContainer,
@@ -584,14 +600,15 @@ class _HydrationPageState extends State<HydrationPage> {
                   borderRadius: BorderRadius.circular(AppRadii.pill),
                   child: LinearProgressIndicator(
                     key: const Key('hydration_summary_progress'),
-                    value: progress.visualProgress,
+                    value: hasEntries ? progress.visualProgress : 0,
                     minHeight: 8,
                     backgroundColor: trackColor,
                     valueColor: AlwaysStoppedAnimation<Color>(fillColor),
                     semanticsLabel:
-                        'Water goal progress: $totalMl of ${goal.targetMl} ml',
-                    semanticsValue:
-                        '${_percentage(progress.visualProgress * 100)}%',
+                        'Water goal progress: ${hasEntries ? '$totalMl' : 'no water logged'} of ${goal.targetMl} ml$statusSemantics',
+                    semanticsValue: hasEntries
+                        ? '${_percentage(progress.visualProgress * 100)}%'
+                        : 'No water logged',
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
@@ -604,59 +621,86 @@ class _HydrationPageState extends State<HydrationPage> {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.xs,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      '${_percentage(progress.achievedPercent!)}% achieved',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: foreground,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
+                if (!hasEntries)
+                  Text(
+                    'No water logged',
+                    key: const Key('hydration_goal_no_entries'),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: foreground,
                     ),
-                    if (!progress.isAchieved)
+                  )
+                else
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
                       Text(
-                        '${progress.remainingMl} ml remaining',
-                        key: const Key('hydration_goal_remaining'),
+                        '${_percentage(progress.achievedPercent!)}% achieved',
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: foreground,
-                          fontWeight: FontWeight.w600,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
-                      )
-                    else
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          ExcludeSemantics(
-                            child: Icon(
-                              Icons.check_circle_outline,
-                              size: AppIconSizes.small,
-                              color: foreground,
-                            ),
+                      ),
+                      if (!isAchieved) ...[
+                        Text(
+                          'Not met',
+                          key: const Key('hydration_goal_not_met'),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: foreground,
+                            fontWeight: FontWeight.w600,
                           ),
-                          const SizedBox(width: AppSpacing.xs),
-                          Flexible(
-                            child: Text(
-                              (progress.exceededMl ?? 0) > 0
-                                  ? 'Goal achieved · ${progress.exceededMl} ml over target'
-                                  : 'Goal achieved',
-                              key: const Key('hydration_goal_achieved'),
-                              style: theme.textTheme.bodyMedium?.copyWith(
+                        ),
+                        Text(
+                          '${progress.remainingMl} ml remaining',
+                          key: const Key('hydration_goal_remaining'),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: foreground,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ] else ...[
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ExcludeSemantics(
+                              child: Icon(
+                                Icons.check_circle_outline,
+                                size: AppIconSizes.small,
                                 color: foreground,
-                                fontWeight: FontWeight.w700,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
                               ),
                             ),
+                            const SizedBox(width: AppSpacing.xs),
+                            Flexible(
+                              child: Text(
+                                'Met',
+                                key: const Key('hydration_goal_achieved'),
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: foreground,
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (exceededMl > 0)
+                          Text(
+                            '$exceededMl ml over target',
+                            key: const Key('hydration_goal_over_target'),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: foreground,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
                           ),
-                        ],
-                      ),
-                  ],
-                ),
+                      ],
+                    ],
+                  ),
               ],
             ],
           ),

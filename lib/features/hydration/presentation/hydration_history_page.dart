@@ -6,6 +6,7 @@ import '../../../core/theme/app_iconography.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
+import '../../progress/domain/goal_completion_analytics.dart';
 import '../domain/hydration_analytics.dart';
 import '../domain/hydration_entry.dart';
 import '../domain/hydration_goal.dart';
@@ -427,6 +428,17 @@ class _HydrationHistoryPageState extends State<HydrationHistoryPage> {
       entryCount: entries.length,
       goalMl: _goalMl,
     );
+    final goalStatus = DailyProgressGoalMetric.hydration.evaluate(
+      actual: total.toDouble(),
+      target: _goalMl?.toDouble(),
+    );
+    final statusSuffix = switch (goalStatus) {
+      DailyProgressGoalStatus.unavailable => '',
+      _ when goalStatus.isAchieved && (daily.exceededMl ?? 0) > 0 =>
+        ' · Met · ${daily.exceededMl} ml over target',
+      _ when goalStatus.isAchieved => ' · Met',
+      _ => ' · Not met · ${daily.remainingMl} ml remaining',
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -458,7 +470,7 @@ class _HydrationHistoryPageState extends State<HydrationHistoryPage> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '$total ml · ${entries.length} ${entries.length == 1 ? 'entry' : 'entries'}${daily.goalMl == null ? '' : ' · ${daily.goalAchieved! ? 'Goal achieved' : '${daily.remainingMl} ml remaining'}'}',
+                          '$total ml · ${entries.length} ${entries.length == 1 ? 'entry' : 'entries'}$statusSuffix',
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: colors.onSurfaceVariant,
                             fontFeatures: const [FontFeature.tabularFigures()],
