@@ -46,16 +46,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final saveButton = find.text('Save goals');
-    await tester.scrollUntilVisible(
-      saveButton,
-      200,
-      scrollable: find.byWidgetPredicate(
-        (widget) =>
-            widget is Scrollable && widget.axisDirection == AxisDirection.down,
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(saveButton);
+    await _tapVisible(tester, saveButton);
     await tester.pumpAndSettle();
     expect(
       find.text('Set at least one valid goal and check the target values.'),
@@ -277,7 +268,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(_fieldText(tester, 'nutrition_goals_calories_field'), '2000');
-        await tester.enterText(
+        await _enterTextVisible(
+          tester,
           find.byKey(const Key('nutrition_goals_calories_field')),
           '2350',
         );
@@ -323,7 +315,8 @@ void main() {
         );
 
         // Editing a field during conflict does not dismiss conflict recovery.
-        await tester.enterText(
+        await _enterTextVisible(
+          tester,
           find.byKey(const Key('nutrition_goals_protein_field')),
           '155',
         );
@@ -447,11 +440,13 @@ void main() {
         await tester.pumpWidget(_themedGoalsApp(repo));
         await tester.pumpAndSettle();
 
-        await tester.enterText(
+        await _enterTextVisible(
+          tester,
           find.byKey(const Key('nutrition_goals_calories_field')),
           '0',
         );
-        await tester.enterText(
+        await _enterTextVisible(
+          tester,
           find.byKey(const Key('nutrition_goals_protein_field')),
           'abc',
         );
@@ -467,7 +462,8 @@ void main() {
         );
 
         // Fix calories while protein remains invalid: banner must stay visible.
-        await tester.enterText(
+        await _enterTextVisible(
+          tester,
           find.byKey(const Key('nutrition_goals_calories_field')),
           '2100',
         );
@@ -478,7 +474,8 @@ void main() {
         );
 
         // Fix protein: all errors resolved, so banner clears.
-        await tester.enterText(
+        await _enterTextVisible(
+          tester,
           find.byKey(const Key('nutrition_goals_protein_field')),
           '140',
         );
@@ -489,11 +486,13 @@ void main() {
         );
 
         // Clear all fields and submit: all-blank banner appears.
-        await tester.enterText(
+        await _enterTextVisible(
+          tester,
           find.byKey(const Key('nutrition_goals_calories_field')),
           '',
         );
-        await tester.enterText(
+        await _enterTextVisible(
+          tester,
           find.byKey(const Key('nutrition_goals_protein_field')),
           '',
         );
@@ -508,7 +507,8 @@ void main() {
         );
 
         // Entering an invalid number updates the banner rather than clearing it.
-        await tester.enterText(
+        await _enterTextVisible(
+          tester,
           find.byKey(const Key('nutrition_goals_carbs_field')),
           '-5',
         );
@@ -519,7 +519,8 @@ void main() {
         );
 
         // Fixing carbs clears the banner.
-        await tester.enterText(
+        await _enterTextVisible(
+          tester,
           find.byKey(const Key('nutrition_goals_carbs_field')),
           '200',
         );
@@ -878,7 +879,8 @@ void main() {
 
         await tester.tap(find.byKey(const Key('open_nutrition_goals')));
         await tester.pumpAndSettle();
-        await tester.enterText(
+        await _enterTextVisible(
+          tester,
           find.byKey(const Key('nutrition_goals_calories_field')),
           '2200',
         );
@@ -1054,17 +1056,63 @@ bool _hasFocus(WidgetTester tester, Finder fieldFinder) {
   return tester.widget<EditableText>(editableTextFinder).focusNode.hasFocus;
 }
 
-Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
-  await tester.scrollUntilVisible(
-    finder,
-    200,
-    scrollable: find.byWidgetPredicate(
-      (widget) =>
-          widget is Scrollable && widget.axisDirection == AxisDirection.down,
-    ),
-  );
-  await tester.ensureVisible(finder);
+Future<void> _ensureVisibleVertical(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
+  if (finder.evaluate().isEmpty) {
+    final verticalScrollables = find
+        .byWidgetPredicate(
+          (widget) => widget is Scrollable && widget.axis == Axis.vertical,
+        )
+        .hitTestable();
+    if (verticalScrollables.evaluate().isNotEmpty) {
+      await tester.scrollUntilVisible(
+        finder,
+        200,
+        scrollable: verticalScrollables.last,
+      );
+    }
+  }
+  expect(finder, findsOneWidget);
+  final targetElement = tester.element(finder);
+  final targetObject = targetElement.renderObject;
+  if (targetObject != null) {
+    var revealObject = targetObject;
+    targetElement.visitAncestorElements((ancestor) {
+      if (ancestor is StatefulElement && ancestor.state is ScrollableState) {
+        final scrollableState = ancestor.state as ScrollableState;
+        if (scrollableState.widget.axis == Axis.vertical) {
+          scrollableState.position.ensureVisible(
+            revealObject,
+            alignment: 0.5,
+            duration: Duration.zero,
+          );
+          final scrollableObject = ancestor.renderObject;
+          if (scrollableObject != null) {
+            revealObject = scrollableObject;
+          }
+        }
+      }
+      return true;
+    });
+  }
+  await tester.pumpAndSettle();
+  expect(finder, findsOneWidget);
+}
+
+Future<void> _enterTextVisible(
+  WidgetTester tester,
+  Finder field,
+  String text,
+) async {
+  await _ensureVisibleVertical(tester, field);
+  expect(field.hitTestable(), findsOneWidget);
+  await tester.enterText(field, text);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
+  await _ensureVisibleVertical(tester, finder);
+  expect(finder.hitTestable(), findsOneWidget);
   await tester.tap(finder);
 }
 

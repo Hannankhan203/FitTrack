@@ -685,24 +685,15 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          await tester.enterText(
+          await _enterTextVisible(
+            tester,
             find.byKey(const Key('nutrition_goals_calories_field')),
             '2100',
-          );
-          final verticalScrollable = find.byWidgetPredicate(
-            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
           );
           final saveButton = find.byKey(
             const Key('nutrition_goals_save_button'),
           );
-          await tester.scrollUntilVisible(
-            saveButton,
-            200,
-            scrollable: verticalScrollable,
-          );
-          await tester.ensureVisible(saveButton);
-          await tester.pumpAndSettle();
-          await tester.tap(saveButton);
+          await _tapVisible(tester, saveButton);
           await tester.pumpAndSettle();
 
           expect(
@@ -717,22 +708,13 @@ void main() {
           conflictGoals
             ..saveFailure = null
             ..saved = _goal(calories: 2200, protein: 130);
-          await tester.scrollUntilVisible(
-            reloadButton,
-            200,
-            scrollable: verticalScrollable,
-          );
-          await tester.ensureVisible(reloadButton);
-          await tester.pumpAndSettle();
-          await tester.tap(reloadButton);
-          await tester.pumpAndSettle();
-
-          tester.state<ScrollableState>(verticalScrollable).position.jumpTo(0);
+          await _tapVisible(tester, reloadButton);
           await tester.pumpAndSettle();
 
           final successBanner = find.byKey(
             const Key('nutrition_goals_status_banner'),
           );
+          await _ensureVisibleVertical(tester, successBanner);
           expect(successBanner, findsOneWidget);
           expect(
             find.ancestor(
@@ -1030,4 +1012,64 @@ Future<void> _pumpSettleSafe(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 350));
   await tester.pump(const Duration(milliseconds: 50));
   await tester.pump();
+}
+
+Future<void> _ensureVisibleVertical(WidgetTester tester, Finder finder) async {
+  await tester.pumpAndSettle();
+  if (finder.evaluate().isEmpty) {
+    final verticalScrollables = find
+        .byWidgetPredicate(
+          (widget) => widget is Scrollable && widget.axis == Axis.vertical,
+        )
+        .hitTestable();
+    if (verticalScrollables.evaluate().isNotEmpty) {
+      await tester.scrollUntilVisible(
+        finder,
+        200,
+        scrollable: verticalScrollables.last,
+      );
+    }
+  }
+  expect(finder, findsOneWidget);
+  final targetElement = tester.element(finder);
+  final targetObject = targetElement.renderObject;
+  if (targetObject != null) {
+    var revealObject = targetObject;
+    targetElement.visitAncestorElements((ancestor) {
+      if (ancestor is StatefulElement && ancestor.state is ScrollableState) {
+        final scrollableState = ancestor.state as ScrollableState;
+        if (scrollableState.widget.axis == Axis.vertical) {
+          scrollableState.position.ensureVisible(
+            revealObject,
+            alignment: 0.5,
+            duration: Duration.zero,
+          );
+          final scrollableObject = ancestor.renderObject;
+          if (scrollableObject != null) {
+            revealObject = scrollableObject;
+          }
+        }
+      }
+      return true;
+    });
+  }
+  await tester.pumpAndSettle();
+  expect(finder, findsOneWidget);
+}
+
+Future<void> _enterTextVisible(
+  WidgetTester tester,
+  Finder field,
+  String text,
+) async {
+  await _ensureVisibleVertical(tester, field);
+  expect(field.hitTestable(), findsOneWidget);
+  await tester.enterText(field, text);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
+  await _ensureVisibleVertical(tester, finder);
+  expect(finder.hitTestable(), findsOneWidget);
+  await tester.tap(finder);
 }

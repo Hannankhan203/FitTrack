@@ -4896,10 +4896,12 @@ void main() {
       expect(
         find.descendant(
           of: stepsRow,
-          matching: find.text('1 met · 0 not met · 1 day recorded'),
+          matching: find.text('1 met · 0 not met · 6 unrecorded (14% of 7 days)'),
         ),
         findsOneWidget,
       );
+      expect(find.text('All history vs current targets'), findsNothing);
+      expect(find.text('7 days vs current targets'), findsOneWidget);
       expect(find.textContaining('740'), findsNothing);
       expect(steps.requestedRanges.last.$2, DateTime.utc(2026, 12, 10));
 
@@ -4908,7 +4910,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(steps.requestedRanges.last.$2, DateTime.utc(2026, 12, 11));
-      expect(find.text('All history vs current targets'), findsOneWidget);
+      expect(tester.widget<ChoiceChip>(allHistoryRange).selected, isTrue);
+      expect(find.text('7 days vs current targets'), findsOneWidget);
+      expect(find.text('All history vs current targets'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -4953,10 +4957,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Switch away from default 30-day range to confirm range preservation.
-      final sevenDaysRange = find.byKey(const Key('analytics_range_sevenDays'));
-      await _scrollProgressUntil(tester, sevenDaysRange);
-      await tester.tap(sevenDaysRange);
+      // Switch Goal Completion away from default 7-day range to confirm range preservation.
+      final goalThirtyDays = find.byKey(
+        const Key('goal_completion_range_thirtyDays'),
+      );
+      await _scrollProgressUntil(tester, goalThirtyDays);
+      await tester.tap(goalThirtyDays);
       await tester.pumpAndSettle();
 
       final section = find.byKey(const Key('progress_goal_completion'));
@@ -4964,7 +4970,7 @@ void main() {
       expect(
         find.descendant(
           of: section,
-          matching: find.text('7 days vs current targets'),
+          matching: find.text('30 days vs current targets'),
         ),
         findsOneWidget,
       );
@@ -5007,7 +5013,7 @@ void main() {
       expect(
         find.descendant(
           of: section,
-          matching: find.text('7 days vs current targets'),
+          matching: find.text('30 days vs current targets'),
         ),
         findsOneWidget,
       );
@@ -5065,6 +5071,13 @@ void main() {
       await tester.tap(allHistoryRange);
       await tester.pumpAndSettle();
 
+      final goalThirtyDays = find.byKey(
+        const Key('goal_completion_range_thirtyDays'),
+      );
+      await _scrollProgressUntil(tester, goalThirtyDays);
+      await tester.tap(goalThirtyDays);
+      await tester.pumpAndSettle();
+
       final section = find.byKey(const Key('progress_goal_completion'));
       final manageButton = find.descendant(
         of: section,
@@ -5087,10 +5100,11 @@ void main() {
       expect(
         find.descendant(
           of: section,
-          matching: find.text('All history vs current targets'),
+          matching: find.text('30 days vs current targets'),
         ),
         findsOneWidget,
       );
+      expect(find.text('All history vs current targets'), findsNothing);
       expect(
         find.descendant(
           of: find.byKey(const Key('goal_completion_hydration')),
@@ -5382,6 +5396,286 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       controller.dispose();
       await events.close();
+    },
+  );
+
+  testWidgets(
+    'Goal Completion exposes only 7 and 30 days, reuses 30-day Long-term data without extra queries, and uses bounded 30-day queries when Long-term is 7 days',
+    (tester) async {
+      final now = DateTime(2026, 12, 10, 12);
+      final today = DateTime.utc(2026, 12, 10);
+      final day14 = today.subtract(const Duration(days: 14));
+      final day35 = today.subtract(const Duration(days: 35));
+
+      final meals = _GoalCompletionMealRepository(
+        ownerProvider: () => hydrationUiOwner,
+        entries: [
+          MealEntry(
+            id: '123e4567-e89b-42d3-a456-426614174860',
+            ownerUserId: hydrationUiOwner,
+            foodId: 'oats',
+            foodName: 'Oats',
+            mealType: MealType.breakfast,
+            calendarDate: today,
+            quantityGrams: 100,
+            nutrition: FoodNutrition(
+              caloriesKcal: 611,
+              proteinG: 40,
+              carbohydratesG: 80,
+              fatG: 15,
+            ),
+            createdAt: today,
+            updatedAt: today,
+          ),
+          MealEntry(
+            id: '123e4567-e89b-42d3-a456-426614174861',
+            ownerUserId: hydrationUiOwner,
+            foodId: 'lunch',
+            foodName: 'Lunch',
+            mealType: MealType.lunch,
+            calendarDate: day14,
+            quantityGrams: 100,
+            nutrition: FoodNutrition(
+              caloriesKcal: 1200,
+              proteinG: 160,
+              carbohydratesG: 120,
+              fatG: 30,
+            ),
+            createdAt: day14,
+            updatedAt: day14,
+          ),
+          MealEntry(
+            id: '123e4567-e89b-42d3-a456-426614174862',
+            ownerUserId: hydrationUiOwner,
+            foodId: 'old',
+            foodName: 'Old meal',
+            mealType: MealType.dinner,
+            calendarDate: day35,
+            quantityGrams: 100,
+            nutrition: FoodNutrition(
+              caloriesKcal: 1900,
+              proteinG: 160,
+              carbohydratesG: 200,
+              fatG: 50,
+            ),
+            createdAt: day35,
+            updatedAt: day35,
+          ),
+        ],
+      );
+      final nutritionGoals = _GoalCompletionNutritionGoalsRepository(
+        ownerProvider: () => hydrationUiOwner,
+        goalsByOwner: {
+          hydrationUiOwner: NutritionGoals(
+            userId: hydrationUiOwner,
+            dailyCaloriesKcal: 1900,
+            dailyProteinG: 150,
+            dailyCarbohydratesG: null,
+            dailyFatG: null,
+            createdAt: today,
+            updatedAt: today,
+          ),
+        },
+      );
+      final hydration = FakeHydrationRepository()
+        ..goal = HydrationGoal(
+          userId: hydrationUiOwner,
+          targetMl: 2000,
+          createdAt: today,
+          updatedAt: today,
+        )
+        ..records.addAll([
+          HydrationEntry(
+            id: '123e4567-e89b-42d3-a456-426614174863',
+            userId: hydrationUiOwner,
+            amountMl: 2200,
+            consumedDate: today,
+            consumedAt: today.add(const Duration(hours: 9)),
+            createdAt: today,
+            updatedAt: today,
+          ),
+          HydrationEntry(
+            id: '123e4567-e89b-42d3-a456-426614174864',
+            userId: hydrationUiOwner,
+            amountMl: 2400,
+            consumedDate: day14,
+            consumedAt: day14.add(const Duration(hours: 9)),
+            createdAt: day14,
+            updatedAt: day14,
+          ),
+        ]);
+      final steps = FakeDailyStepsRepository(now: now)
+        ..goal = StepGoal(
+          userId: hydrationUiOwner,
+          dailyTarget: 8000,
+          createdAt: today,
+          updatedAt: today,
+        )
+        ..records[formatStepsDate(today)] = DailyStepRecord(
+          id: '123e4567-e89b-42d3-a456-426614174865',
+          ownerUserId: hydrationUiOwner,
+          calendarDate: today,
+          stepCount: 9000,
+          source: StepRecordingSource.manual,
+          createdAt: today,
+          updatedAt: today,
+        )
+        ..records[formatStepsDate(day14)] = DailyStepRecord(
+          id: '123e4567-e89b-42d3-a456-426614174866',
+          ownerUserId: hydrationUiOwner,
+          calendarDate: day14,
+          stepCount: 8500,
+          source: StepRecordingSource.manual,
+          createdAt: day14,
+          updatedAt: day14,
+        );
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: ProgressPage(
+                clock: () => now,
+                mealRepository: meals,
+                nutritionGoalsRepository: nutritionGoals,
+                hydrationRepository: hydration.entryRepository,
+                hydrationGoalRepository: hydration.goalRepository,
+                stepsRepository: steps,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Long-term keeps all four range options while Goal Completion exposes only 7 and 30 days.
+      final longTermSelector = find.byKey(
+        const Key('progress_long_term_range_selector'),
+      );
+      expect(
+        find.descendant(of: longTermSelector, matching: find.text('90 days')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: longTermSelector,
+          matching: find.text('All history'),
+        ),
+        findsOneWidget,
+      );
+      final goalSection = find.byKey(const Key('progress_goal_completion'));
+      final goalSeven = find.byKey(const Key('goal_completion_range_sevenDays'));
+      final goalThirty = find.byKey(
+        const Key('goal_completion_range_thirtyDays'),
+      );
+      expect(goalSeven, findsOneWidget);
+      expect(goalThirty, findsOneWidget);
+      expect(
+        find.descendant(of: goalSection, matching: find.text('90 days')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: goalSection, matching: find.text('All history')),
+        findsNothing,
+      );
+      expect(tester.widget<ChoiceChip>(goalSeven).selected, isTrue);
+      expect(
+        find.descendant(
+          of: goalSection,
+          matching: find.text('7 days vs current targets'),
+        ),
+        findsOneWidget,
+      );
+
+      // Switching Goal Completion to 30 days while Long-term is 30 days requires zero extra requests.
+      final mealCallsBefore = meals.listCalls;
+      final hydrationCallsBefore = hydration.historyCalls;
+      final stepsCallsBefore = steps.listCalls;
+      await _scrollProgressUntil(tester, goalThirty);
+      await tester.tap(goalThirty);
+      await tester.pumpAndSettle();
+
+      expect(meals.listCalls, mealCallsBefore);
+      expect(hydration.historyCalls, hydrationCallsBefore);
+      expect(steps.listCalls, stepsCallsBefore);
+      expect(tester.widget<ChoiceChip>(goalThirty).selected, isTrue);
+      expect(
+        find.descendant(
+          of: goalSection,
+          matching: find.text('30 days vs current targets'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('goal_completion_calories')),
+          matching: find.text('0 of 2 days met'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('goal_completion_calories')),
+          matching: find.text(
+            '0 met · 2 within limit · 28 unrecorded (7% of 30 days)',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('goal_completion_steps')),
+          matching: find.text('2 of 2 days met'),
+        ),
+        findsOneWidget,
+      );
+
+      // Switching Long-term to 7 days while Goal Completion stays 30 days issues a bounded 30-day query.
+      final sevenDaysLongTerm = find.byKey(
+        const Key('analytics_range_sevenDays'),
+      );
+      await _scrollProgressUntil(tester, sevenDaysLongTerm);
+      final mealCallsBeforeSeven = meals.listCalls;
+      final hydrationCallsBeforeSeven = hydration.historyCalls;
+      final stepsCallsBeforeSeven = steps.listCalls;
+      await tester.tap(sevenDaysLongTerm);
+      await tester.pumpAndSettle();
+
+      // Long-term 7d + dedicated Goal Completion 30d + Activity History 7d = bounded calls.
+      expect(meals.listCalls, greaterThan(mealCallsBeforeSeven));
+      expect(hydration.historyCalls, greaterThan(hydrationCallsBeforeSeven));
+      expect(steps.listCalls, greaterThan(stepsCallsBeforeSeven));
+      final expectedThirtyFrom = DateTime.utc(2026, 11, 11);
+      expect(
+        meals.requestedRanges.any(
+          (bounds) => bounds.$1 == expectedThirtyFrom && bounds.$2 == today,
+        ),
+        isTrue,
+      );
+      expect(
+        steps.requestedRanges.any(
+          (bounds) => bounds.$1 == expectedThirtyFrom && bounds.$2 == today,
+        ),
+        isTrue,
+      );
+      // Dedicated 30d Goal Completion retains day14 without polluting 7-day Long-term sections.
+      expect(
+        find.descendant(
+          of: goalSection,
+          matching: find.text('30 days vs current targets'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('goal_completion_steps')),
+          matching: find.text('2 of 2 days met'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('7 days · manually recorded entries'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 }
@@ -5894,6 +6188,8 @@ class _GoalCompletionMealRepository implements MealRepository {
 
   final String? Function() ownerProvider;
   final List<MealEntry> entries;
+  int listCalls = 0;
+  final requestedRanges = <(DateTime, DateTime)>[];
 
   @override
   String? get currentUserId => ownerProvider();
@@ -5906,6 +6202,8 @@ class _GoalCompletionMealRepository implements MealRepository {
     MealEntry? before,
     int limit = 30,
   }) async {
+    listCalls++;
+    requestedRanges.add((from, through));
     final activeOwner = currentUserId;
     if (activeOwner == null) {
       return const MealRepositoryFailure(

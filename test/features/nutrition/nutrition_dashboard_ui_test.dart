@@ -233,13 +233,15 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Set daily goals'));
       await tester.pumpAndSettle();
-      await tester.enterText(
+      await _enterTextVisible(
+        tester,
         find.widgetWithText(TextField, 'Daily calories'),
         '2000',
       );
-      await tester.drag(find.byType(ListView).last, const Offset(0, -500));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Save goals'));
+      await _tapVisible(
+        tester,
+        find.byKey(const Key('nutrition_goals_save_button')),
+      );
       await tester.pump();
       expect(goals.saveCalls, 1);
       expect(find.text('Saving…'), findsOneWidget);
@@ -538,13 +540,11 @@ void main() {
       final fatField = find.byKey(const Key('nutrition_goals_fat_field'));
       final saveButton = find.byKey(const Key('nutrition_goals_save_button'));
 
-      await tester.enterText(caloriesField, '0');
-      await tester.enterText(proteinField, '-5');
-      await tester.enterText(carbsField, '10000.1');
-      await tester.enterText(fatField, 'abc');
-      await tester.ensureVisible(saveButton);
-      await tester.pumpAndSettle();
-      await tester.tap(saveButton);
+      await _enterTextVisible(tester, caloriesField, '0');
+      await _enterTextVisible(tester, proteinField, '-5');
+      await _enterTextVisible(tester, carbsField, '10000.1');
+      await _enterTextVisible(tester, fatField, 'abc');
+      await _tapVisible(tester, saveButton);
       await tester.pumpAndSettle();
 
       expect(goals.saveCalls, 0);
@@ -591,13 +591,11 @@ void main() {
       );
       expect(tester.widget<TextFormField>(fatField).controller!.text, 'abc');
 
-      await tester.enterText(caloriesField, '100000.1');
-      await tester.enterText(proteinField, '10000');
-      await tester.enterText(carbsField, '0.1');
-      await tester.enterText(fatField, '0');
-      await tester.ensureVisible(saveButton);
-      await tester.pumpAndSettle();
-      await tester.tap(saveButton);
+      await _enterTextVisible(tester, caloriesField, '100000.1');
+      await _enterTextVisible(tester, proteinField, '10000');
+      await _enterTextVisible(tester, carbsField, '0.1');
+      await _enterTextVisible(tester, fatField, '0');
+      await _tapVisible(tester, saveButton);
       await tester.pumpAndSettle();
 
       expect(goals.saveCalls, 0);
@@ -621,11 +619,9 @@ void main() {
       );
 
       // Valid exact lower/upper boundary values save cleanly.
-      await tester.enterText(caloriesField, '100000');
-      await tester.enterText(fatField, '0.1');
-      await tester.ensureVisible(saveButton);
-      await tester.pumpAndSettle();
-      await tester.tap(saveButton);
+      await _enterTextVisible(tester, caloriesField, '100000');
+      await _enterTextVisible(tester, fatField, '0.1');
+      await _tapVisible(tester, saveButton);
       await tester.pumpAndSettle();
 
       expect(goals.saveCalls, 1);
@@ -2402,13 +2398,13 @@ void main() {
             await tester.pumpWidget(
               _reducedMotionApp(
                 MaterialApp(
+                  key: ValueKey('nutrition_within_${width}_$dark'),
                   theme: AppTheme.light,
                   darkTheme: AppTheme.dark,
                   themeMode: dark ? ThemeMode.dark : ThemeMode.light,
                   builder: (context, child) => MediaQuery(
-                    data: MediaQuery.of(
-                      context,
-                    ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                    data: MediaQuery.of(context)
+                        .copyWith(textScaler: const TextScaler.linear(2.0)),
                     child: child ?? const SizedBox.shrink(),
                   ),
                   home: Scaffold(
@@ -2424,6 +2420,7 @@ void main() {
             await tester.pumpAndSettle();
 
             final hero = find.byKey(const ValueKey('nutrition_calorie_hero'));
+            await _ensureVisibleVertical(tester, hero);
             expect(
               find.text('1289 kcal remaining · Within limit'),
               findsOneWidget,
@@ -2441,14 +2438,18 @@ void main() {
               ),
               findsOneWidget,
             );
+            final proteinTile = find.byKey(
+              const ValueKey('nutrition_macro_tile_protein'),
+            );
+            await _ensureVisibleVertical(tester, proteinTile);
             expect(find.text('50.0 g remaining'), findsOneWidget);
+            final carbsTile = find.byKey(
+              const ValueKey('nutrition_macro_tile_carbohydrates'),
+            );
+            await _ensureVisibleVertical(tester, carbsTile);
             expect(
               find.text('80.0 g remaining · Within limit'),
               findsOneWidget,
-            );
-            expect(find.text('15.0 g exceeded'), findsOneWidget);
-            final carbsTile = find.byKey(
-              const ValueKey('nutrition_macro_tile_carbohydrates'),
             );
             expect(
               find.descendant(
@@ -2460,6 +2461,8 @@ void main() {
             final fatTile = find.byKey(
               const ValueKey('nutrition_macro_tile_fat'),
             );
+            await _ensureVisibleVertical(tester, fatTile);
+            expect(find.text('15.0 g exceeded'), findsOneWidget);
             expect(
               find.descendant(
                 of: fatTile,
@@ -2480,13 +2483,13 @@ void main() {
             await tester.pumpWidget(
               _reducedMotionApp(
                 MaterialApp(
+                  key: ValueKey('nutrition_exact_${width}_$dark'),
                   theme: AppTheme.light,
                   darkTheme: AppTheme.dark,
                   themeMode: dark ? ThemeMode.dark : ThemeMode.light,
                   builder: (context, child) => MediaQuery(
-                    data: MediaQuery.of(
-                      context,
-                    ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                    data: MediaQuery.of(context)
+                        .copyWith(textScaler: const TextScaler.linear(2.0)),
                     child: child ?? const SizedBox.shrink(),
                   ),
                   home: Scaffold(
@@ -2501,9 +2504,38 @@ void main() {
             );
             await tester.pumpAndSettle();
 
-            expect(find.text('Limit reached'), findsNWidgets(2));
+            final exactHero = find.byKey(
+              const ValueKey('nutrition_calorie_hero'),
+            );
+            await _ensureVisibleVertical(tester, exactHero);
+            expect(
+              find.descendant(
+                of: exactHero,
+                matching: find.text('Limit reached'),
+              ),
+              findsOneWidget,
+            );
+            await _ensureVisibleVertical(
+              tester,
+              find.byKey(const ValueKey('nutrition_macro_tile_protein')),
+            );
             expect(find.text('Goal reached'), findsOneWidget);
+            await _ensureVisibleVertical(
+              tester,
+              find.byKey(const ValueKey('nutrition_macro_tile_carbohydrates')),
+            );
             expect(find.text('0 logged'), findsOneWidget);
+            final exactFatTile = find.byKey(
+              const ValueKey('nutrition_macro_tile_fat'),
+            );
+            await _ensureVisibleVertical(tester, exactFatTile);
+            expect(
+              find.descendant(
+                of: exactFatTile,
+                matching: find.text('Limit reached'),
+              ),
+              findsOneWidget,
+            );
             expect(
               tester.takeException(),
               isNull,
@@ -2781,3 +2813,63 @@ int _compareDateParts(DateTime a, DateTime b) {
 IconButton _buttonWithIcon(WidgetTester tester, IconData icon) => tester.widget(
   find.ancestor(of: find.byIcon(icon), matching: find.byType(IconButton)).first,
 );
+
+Future<void> _ensureVisibleVertical(WidgetTester tester, Finder finder) async {
+  await tester.pumpAndSettle();
+  if (finder.evaluate().isEmpty) {
+    final verticalScrollables = find
+        .byWidgetPredicate(
+          (widget) => widget is Scrollable && widget.axis == Axis.vertical,
+        )
+        .hitTestable();
+    if (verticalScrollables.evaluate().isNotEmpty) {
+      await tester.scrollUntilVisible(
+        finder,
+        200,
+        scrollable: verticalScrollables.last,
+      );
+    }
+  }
+  expect(finder, findsOneWidget);
+  final targetElement = tester.element(finder);
+  final targetObject = targetElement.renderObject;
+  if (targetObject != null) {
+    var revealObject = targetObject;
+    targetElement.visitAncestorElements((ancestor) {
+      if (ancestor is StatefulElement && ancestor.state is ScrollableState) {
+        final scrollableState = ancestor.state as ScrollableState;
+        if (scrollableState.widget.axis == Axis.vertical) {
+          scrollableState.position.ensureVisible(
+            revealObject,
+            alignment: 0.5,
+            duration: Duration.zero,
+          );
+          final scrollableObject = ancestor.renderObject;
+          if (scrollableObject != null) {
+            revealObject = scrollableObject;
+          }
+        }
+      }
+      return true;
+    });
+  }
+  await tester.pumpAndSettle();
+  expect(finder, findsOneWidget);
+}
+
+Future<void> _enterTextVisible(
+  WidgetTester tester,
+  Finder field,
+  String text,
+) async {
+  await _ensureVisibleVertical(tester, field);
+  expect(field.hitTestable(), findsOneWidget);
+  await tester.enterText(field, text);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tapVisible(WidgetTester tester, Finder finder) async {
+  await _ensureVisibleVertical(tester, finder);
+  expect(finder.hitTestable(), findsOneWidget);
+  await tester.tap(finder);
+}
