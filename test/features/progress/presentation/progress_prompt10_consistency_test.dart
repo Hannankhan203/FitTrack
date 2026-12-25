@@ -307,13 +307,17 @@ void main() {
             .first;
         expect(
           find.descendant(of: metricsGrid, matching: find.byType(AppCard)),
-          findsNWidgets(8),
+          findsNWidgets(4),
         );
+        expect(find.text('Average recorded duration'), findsNothing);
+        expect(find.text('Completed sets'), findsNothing);
+        expect(find.text('Completed reps'), findsNothing);
+        expect(find.text('Weighted volume'), findsNothing);
 
         if (width == 320.0 && scale >= 2.0) {
-          final setsLabel = find.text('Completed sets');
+          final activeDaysLabel = find.text('Active strength days');
           await tester.scrollUntilVisible(
-            setsLabel,
+            activeDaysLabel,
             250,
             scrollable: _progressScrollable(),
           );
@@ -326,11 +330,13 @@ void main() {
                 )
                 .first,
           );
-          final setsTile = tester.getRect(
-            find.ancestor(of: setsLabel, matching: find.byType(AppCard)).first,
+          final activeDaysTile = tester.getRect(
+            find
+                .ancestor(of: activeDaysLabel, matching: find.byType(AppCard))
+                .first,
           );
-          expect(setsTile.width, closeTo(sessionsTile.width, 1.0));
-          expect(setsTile.top, greaterThan(sessionsTile.bottom - 1.0));
+          expect(activeDaysTile.width, closeTo(sessionsTile.width, 1.0));
+          expect(activeDaysTile.top, greaterThan(sessionsTile.bottom - 1.0));
         }
 
         final cardioGrid = find.byKey(const Key('cardio_summary_grid'));

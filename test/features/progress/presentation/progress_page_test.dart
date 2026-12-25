@@ -81,6 +81,7 @@ class _Analytics implements WorkoutAnalyticsRepository {
   List<WorkoutAnalyticsRecord> records;
   bool fail = false;
   bool throwOnAnalytics = false;
+  Completer<void>? gate;
   DateTime? from, through;
   int calls = 0;
   bool isPartial = false;
@@ -92,6 +93,9 @@ class _Analytics implements WorkoutAnalyticsRepository {
     calls++;
     this.from = from;
     this.through = through;
+    if (gate case final g?) {
+      await g.future;
+    }
     if (throwOnAnalytics) throw Exception('test repository failure');
     return fail
         ? const WorkoutFailure(WorkoutFailureKind.unavailable)
@@ -462,7 +466,7 @@ void main() {
   final exercise = exercises.getAllBuiltInExercises().first;
 
   testWidgets(
-    'renders real metrics, frequency, category and selected exercise performance',
+    'renders retained workout metrics and frequency chart without deprecated widgets',
     (tester) async {
       final repository = _Analytics([_record(exercise)]);
       await tester.pumpWidget(
@@ -482,11 +486,15 @@ void main() {
         find.text('Completed workout records · 30 days selected'),
         findsOneWidget,
       );
-      expect(find.text('Average recorded duration'), findsOneWidget);
+      expect(find.text('Recorded duration'), findsOneWidget);
       expect(find.text('Active strength days'), findsOneWidget);
       expect(find.text('Active workout days'), findsNothing);
-      expect(find.text('Sessions with duration'), findsNothing);
+      expect(find.text('Average per week'), findsOneWidget);
       expect(find.textContaining('workouts/week'), findsOneWidget);
+      expect(
+        find.byKey(const Key('analytics_duration_semantics_note')),
+        findsOneWidget,
+      );
       expect(
         find.byKey(const Key('analytics_strength_scope_note')),
         findsOneWidget,
@@ -495,68 +503,41 @@ void main() {
         find.byKey(const Key('analytics_duration_excluded_summary')),
         findsNothing,
       );
+      expect(find.text('Workout frequency'), findsOneWidget);
+      expect(find.byKey(const Key('workout_frequency_chart')), findsOneWidget);
+
+      // Deprecated Workout Analysis KPIs, charts, diagnostics, and lists are absent.
+      expect(find.text('Average recorded duration'), findsNothing);
+      expect(find.text('Completed sets'), findsNothing);
+      expect(find.text('Completed reps'), findsNothing);
+      expect(find.text('Weighted volume'), findsNothing);
+      expect(find.text('Sessions with duration'), findsNothing);
+      expect(find.text('Training volume'), findsNothing);
+      expect(find.text('Exercise frequency by category'), findsNothing);
+      expect(find.text('Most frequently performed'), findsNothing);
+      expect(
+        find.text('Exercise performance & bests in this range'),
+        findsNothing,
+      );
+      expect(find.text('Recent workouts'), findsNothing);
       expect(
         find.byKey(const Key('analytics_volume_semantics_note')),
         findsNothing,
       );
       expect(
-        find.text('Completed weighted sets · total external kg × reps by week'),
-        findsOneWidget,
-      );
-      expect(find.textContaining('zero-mass'), findsNothing);
-      for (
-        var i = 0;
-        i < 8 &&
-            find
-                .byKey(const Key('analytics_exercise_selector'))
-                .evaluate()
-                .isEmpty;
-        i++
-      ) {
-        await tester.drag(
-          find.byKey(const Key('progress_analytics_list')),
-          const Offset(0, -500),
-        );
-        await tester.pumpAndSettle();
-      }
-      expect(
         find.byKey(const Key('analytics_exercise_selector')),
-        findsOneWidget,
+        findsNothing,
       );
-      final selector = tester.widget<DropdownMenu<String>>(
-        find.byKey(const Key('analytics_exercise_selector')),
-      );
-      expect(selector.enableFilter, isTrue);
-      await tester.pumpAndSettle();
-      expect(find.text(exercise.name), findsWidgets);
-      expect(find.text('${exercise.name} performance trend'), findsOneWidget);
-      expect(find.textContaining('Estimated 1RM · Epley:'), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp('trend in .* with')), findsWidgets);
-      final pointLabels = tester
-          .widgetList<Semantics>(find.byType(Semantics))
-          .map((semantics) => semantics.properties.label)
-          .whereType<String>()
-          .toList();
+      expect(find.textContaining('Estimated 1RM · Epley:'), findsNothing);
       expect(
-        pointLabels.any(
-          (label) =>
-              label.contains('December 1, 2026') && label.contains('63.3 kg'),
+        find.byWidgetPredicate(
+          (widget) =>
+              widget.key is ValueKey<String> &&
+              (widget.key! as ValueKey<String>).value.startsWith(
+                'analytics_recent_',
+              ),
         ),
-        isTrue,
-      );
-      expect(
-        pointLabels.any(
-          (label) =>
-              label.contains(
-                'Completed weighted-set volume (weekly timeline)',
-              ) &&
-              label.contains('Nov 30–Dec 6: 400 kg × reps'),
-        ),
-        isTrue,
-      );
-      expect(
-        find.text('Completed weighted-set volume · kg × reps'),
-        findsOneWidget,
+        findsNothing,
       );
       expect(tester.takeException(), isNull);
     },
@@ -3229,7 +3210,7 @@ void main() {
   );
 
   testWidgets(
-    'Workout Analysis surfaces duration provenance exclusions, non-mass volume semantics, and load notes',
+    'Workout Analysis surfaces duration provenance exclusions while preserving activity history labels',
     (tester) async {
       final dumbbell = exercises.getBuiltInExerciseById(
         'incline_dumbbell_chest_press',
@@ -3417,19 +3398,25 @@ void main() {
       );
       expect(
         find.byKey(const Key('analytics_volume_semantics_note')),
-        findsOneWidget,
+        findsNothing,
       );
       expect(
-        find.text(
-          'Counts 2 weighted sets; 3 bodyweight, plate, or resistance sets excluded.',
-        ),
-        findsOneWidget,
+        find.byKey(const Key('analytics_exercise_selector')),
+        findsNothing,
       );
-      expect(find.textContaining('zero-mass'), findsNothing);
       expect(
-        find.text('Completed weighted sets · total external kg × reps by week'),
-        findsOneWidget,
+        find.byKey(const Key('analytics_exercise_per_hand_note')),
+        findsNothing,
       );
+      expect(
+        find.byKey(const Key('analytics_exercise_non_mass_note')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('analytics_exercise_legacy_load_note')),
+        findsNothing,
+      );
+      expect(find.text('Training volume'), findsNothing);
       expect(find.text('Sessions with duration'), findsNothing);
       expect(find.text('2 of 5'), findsNothing);
 
@@ -3476,34 +3463,6 @@ void main() {
       );
       expect(
         find.byKey(const Key('analytics_duration_excluded_summary')),
-        findsOneWidget,
-      );
-
-      for (
-        var i = 0;
-        i < 12 &&
-            find
-                .byKey(const Key('analytics_exercise_per_hand_note'))
-                .evaluate()
-                .isEmpty;
-        i++
-      ) {
-        await tester.drag(
-          find.byKey(const Key('progress_analytics_list')),
-          const Offset(0, -500),
-        );
-        await tester.pumpAndSettle();
-      }
-      expect(
-        find.byKey(const Key('analytics_exercise_per_hand_note')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const Key('analytics_exercise_non_mass_note')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const Key('analytics_exercise_legacy_load_note')),
         findsOneWidget,
       );
 
@@ -6225,6 +6184,61 @@ void main() {
       );
       expect(allHistorySemantics.label, contains('no session recorded'));
       expect(allHistorySemantics.label, isNot(contains('rest day')));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Workout Analysis shows loading state and interactive WorkoutFrequencyChartCard bucket readout',
+    (tester) async {
+      final fixedNow = DateTime(2026, 12, 2, 14);
+      final gate = Completer<void>();
+      final repository = _Analytics([
+        _record(exercise, date: DateTime.utc(2026, 12, 1, 10)),
+      ])..gate = gate;
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            home: Scaffold(
+              body: ProgressPage(
+                clock: () => fixedNow,
+                repository: repository,
+                exercises: exercises,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await _scrollProgressUntil(
+        tester,
+        find.byKey(const Key('analytics_loading')),
+      );
+      expect(find.byKey(const Key('analytics_loading')), findsOneWidget);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('analytics_loading')), findsNothing);
+
+      await _jumpToProgressSection(tester, 'Workouts');
+      final frequencyChart = find.byKey(const Key('workout_frequency_chart'));
+      await _scrollProgressUntil(tester, frequencyChart);
+      final rect = tester.getRect(frequencyChart);
+      await tester.tapAt(Offset(rect.right - 20, rect.center.dy));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(' · '), findsWidgets);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Text &&
+              (widget.data?.contains('workouts') == true ||
+                  widget.data?.contains('rest day — no session recorded') ==
+                      true) &&
+              widget.data?.contains(' · ') == true,
+        ),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );

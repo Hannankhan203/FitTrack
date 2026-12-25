@@ -69,15 +69,12 @@ import '../domain/cardio_trend_series.dart';
 import '../../cardio/presentation/cardio_activity_details_page.dart';
 import '../../cardio/presentation/cardio_section_page.dart';
 import '../../cardio/presentation/cardio_repository_scope.dart';
-import '../../workouts/domain/exercise.dart';
 import '../../workouts/domain/exercise_repository.dart';
 import '../../workouts/domain/workout_analytics.dart';
-import '../../workouts/domain/workout_models.dart';
 import '../../workouts/domain/workout_repositories.dart';
 import '../../workouts/presentation/exercise_repository_scope.dart';
 import '../../workouts/presentation/workout_repository_scope.dart';
 import '../../workouts/presentation/workout_history_page.dart';
-import '../../workouts/presentation/workout_load_formatting.dart';
 import '../../progress_photos/presentation/progress_photo_repository_scope.dart';
 import '../../progress_photos/presentation/progress_photo_section.dart';
 import '../../progress_photos/presentation/progress_photo_detail_page.dart';
@@ -159,8 +156,7 @@ class _ProgressPageState extends State<ProgressPage>
   DailyStepsRepository? _stepsRepository;
   ProgressAnalyticsRange _range = ProgressAnalyticsRange.thirtyDays;
   WorkoutAnalyticsSummary? _summary;
-  String? _selectedIdentity, _error;
-  Map<String, Exercise> _catalog = const {};
+  String? _error;
   bool _started = false, _loading = true;
   CardioAnalytics? _cardioSummary;
   bool _cardioLoading = true;
@@ -330,7 +326,6 @@ class _ProgressPageState extends State<ProgressPage>
     _weeklyRequest++;
     setState(() {
       _summary = null;
-      _catalog = const {};
       _error = null;
       _loading = false;
       _cardioSummary = null;
@@ -605,7 +600,6 @@ class _ProgressPageState extends State<ProgressPage>
       setState(() {
         _loading = false;
         _summary = null;
-        _catalog = const {};
         _error =
             'Workout analytics require an available signed-in workout service.';
       });
@@ -622,7 +616,6 @@ class _ProgressPageState extends State<ProgressPage>
       setState(() {
         _loading = false;
         _summary = null;
-        _catalog = const {};
         _error = _failure(kind);
       });
       return;
@@ -644,25 +637,8 @@ class _ProgressPageState extends State<ProgressPage>
       isPartial: data.isPartial,
       now: snapshotNow,
     );
-    final catalog = <String, Exercise>{
-      for (final e
-          in _exercises?.getAllBuiltInExercises() ?? const <Exercise>[])
-        _identity(e): e,
-    };
-    if (records.any((r) => r.exercise?.exercise.isCustom == true)) {
-      final custom = await _exercises?.getCustomExercises();
-      if (!mounted || request != _workoutRequest) return;
-      if (custom case ExerciseRepositorySuccess<List<Exercise>>(:final value)) {
-        catalog.addAll({for (final e in value) _identity(e): e});
-      }
-    }
     setState(() {
       _summary = summary;
-      _catalog = catalog;
-      if (_selectedIdentity == null ||
-          !summary.performanceByIdentity.containsKey(_selectedIdentity)) {
-        _selectedIdentity = _defaultIdentity(summary);
-      }
       _loading = false;
     });
   }
@@ -2850,13 +2826,6 @@ class _ProgressPageState extends State<ProgressPage>
     );
   }
 
-  String? _defaultIdentity(WorkoutAnalyticsSummary summary) {
-    if (summary.exerciseFrequency.isEmpty) return null;
-    final entries = summary.exerciseFrequency.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-    return entries.first.key;
-  }
-
   List<_ProgressSectionLink> _buildSectionLinks() => [
     _ProgressSectionLink(
       id: _ProgressSectionId.weekly,
@@ -3562,147 +3531,6 @@ class _ProgressPageState extends State<ProgressPage>
                           now: _snapshotNow,
                         ),
                       ),
-                      _constrainProgressWidth(
-                        _WorkoutTimelineChartCard(
-                          title: 'Training volume',
-                          subtitle: _range == ProgressAnalyticsRange.sevenDays
-                              ? 'Completed weighted sets · total external kg × reps by day'
-                              : 'Completed weighted sets · total external kg × reps by week',
-                          series: CalendarTimelineSeries.build(
-                            observations: [
-                              for (final point
-                                  in (summary.weightedVolume.isNotEmpty
-                                      ? summary.weightedVolume
-                                      : summary.volume.where(
-                                          (p) => p.value > 0,
-                                        )))
-                                (date: point.date, value: point.value),
-                            ],
-                            range: _range,
-                            aggregation:
-                                _range == ProgressAnalyticsRange.sevenDays
-                                ? TimelineAggregation.daily
-                                : TimelineAggregation.weekly,
-                            mode: TimelineBucketMode.sum,
-                            now: _snapshotNow,
-                            isPartial: summary.isPartial,
-                          ),
-                          color: theme.colorScheme.tertiary,
-                          unit: 'kg × reps',
-                          seriesLabel: 'Completed weighted-set volume',
-                          missingSlotLabel: 'no weighted sets recorded',
-                        ),
-                      ),
-                      _constrainProgressWidth(
-                        _ChartCard(
-                          title: 'Exercise frequency by category',
-                          subtitle: 'Exercise entries in completed workouts',
-                          child: _CategoryChart(
-                            values: summary.categoryFrequency,
-                            repository: _exercises,
-                          ),
-                        ),
-                      ),
-                      if (summary.exerciseFrequency.isNotEmpty) ...[
-                        _constrainProgressWidth(_topExercises(summary, theme)),
-                        const SizedBox(height: AppSpacing.md),
-                      ],
-                      _constrainProgressWidth(
-                        _exercisePerformanceCard(summary, theme),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      _constrainProgressWidth(
-                        AppCard(
-                          padding: const EdgeInsets.all(AppSpacing.md),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                'Recent workouts',
-                                style: theme.textTheme.titleLarge,
-                              ),
-                              const SizedBox(height: AppSpacing.xs),
-                              for (
-                                var index = 0;
-                                index < summary.recentSessions.length;
-                                index++
-                              ) ...[
-                                if (index > 0)
-                                  Divider(
-                                    height: 1,
-                                    thickness: 1,
-                                    color: theme.colorScheme.outlineVariant
-                                        .withValues(alpha: 0.55),
-                                  ),
-                                ListTile(
-                                  key: Key(
-                                    'analytics_recent_${summary.recentSessions[index].id}',
-                                  ),
-                                  contentPadding: EdgeInsets.zero,
-                                  leading: ExcludeSemantics(
-                                    child: Icon(
-                                      Icons.check_circle_outline,
-                                      size: AppIconSizes.standard,
-                                      color:
-                                          theme
-                                              .extension<AppSemanticColors>()
-                                              ?.success ??
-                                          theme.colorScheme.primary,
-                                    ),
-                                  ),
-                                  title: Text(
-                                    summary.recentSessions[index].name,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  subtitle: Text(
-                                    '${_date(summary.recentSessions[index].startedAt)} · ${_duration(summary.recentSessions[index])}',
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: theme.colorScheme.onSurfaceVariant,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                                  trailing: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color:
-                                          theme
-                                              .extension<AppSemanticColors>()
-                                              ?.successContainer ??
-                                          theme.colorScheme.secondaryContainer,
-                                      borderRadius: BorderRadius.circular(
-                                        AppRadii.pill,
-                                      ),
-                                    ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: AppSpacing.sm,
-                                        vertical: AppSpacing.xs,
-                                      ),
-                                      child: Text(
-                                        'Completed',
-                                        style: theme.textTheme.labelSmall
-                                            ?.copyWith(
-                                              color:
-                                                  theme
-                                                      .extension<
-                                                        AppSemanticColors
-                                                      >()
-                                                      ?.onSuccessContainer ??
-                                                  theme
-                                                      .colorScheme
-                                                      .onSecondaryContainer,
-                                            ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
                     ],
                     const SizedBox(height: AppSpacing.md),
                     _constrainProgressWidth(
@@ -3843,197 +3671,6 @@ class _ProgressPageState extends State<ProgressPage>
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _exercisePerformanceCard(
-    WorkoutAnalyticsSummary summary,
-    ThemeData theme,
-  ) {
-    final entries = summary.performanceByIdentity.entries.toList()
-      ..sort(
-        (a, b) => (summary.exerciseFrequency[b.key] ?? 0).compareTo(
-          summary.exerciseFrequency[a.key] ?? 0,
-        ),
-      );
-    final selected = summary.performanceByIdentity[_selectedIdentity];
-    final exercise = _selectedIdentity == null
-        ? null
-        : _catalog[_selectedIdentity];
-    return AppCard(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Exercise performance & bests in this range',
-            style: theme.textTheme.titleLarge,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          DropdownMenu<String>(
-            key: const Key('analytics_exercise_selector'),
-            initialSelection: _selectedIdentity,
-            width: double.infinity,
-            enableFilter: true,
-            enableSearch: true,
-            label: const Text('Exercise'),
-            inputDecorationTheme: theme.inputDecorationTheme.border != null
-                ? theme.inputDecorationTheme
-                : const InputDecorationTheme(border: OutlineInputBorder()),
-            dropdownMenuEntries: [
-              for (final entry in entries)
-                DropdownMenuEntry(
-                  value: entry.key,
-                  label: _catalog[entry.key]?.name ?? 'Unavailable exercise',
-                ),
-            ],
-            onSelected: (value) => setState(() => _selectedIdentity = value),
-          ),
-          if (selected != null) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              '${selected.sessions} completed sessions · ${selected.loggedSets} logged sets · ${selected.repetitions} logged reps',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs / 2),
-            Text(
-              'Most recent: ${selected.mostRecent == null ? 'Not available' : '${_date(selected.mostRecent!.startedAt)} · ${selected.mostRecent!.name}'}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
-              children: [
-                _RecordPill(
-                  title: 'Heaviest set',
-                  record: selected.heaviest,
-                  suffix: 'kg',
-                ),
-                _RecordPill(
-                  title: 'Most reps in a set',
-                  record: selected.highestRepetitions,
-                  suffix: 'reps',
-                  integer: true,
-                ),
-                _RecordPill(
-                  title: 'Estimated 1RM · Epley',
-                  record: selected.bestEstimatedOneRepMax,
-                  suffix: 'kg',
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              'Best values are calculated from completed records in the selected range; excluded dates are not compared.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            if (selected.bestEstimatedOneRepMax != null) ...[
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                'Estimate only; calculated from completed mass-loaded sets of 1–12 reps. It is not a tested maximum.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-            if (selected.hasPerHandMassSets)
-              Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.xs),
-                child: Text(
-                  'Per-hand dumbbell entries are normalized to total external mass (2× per-hand) in kg for bests and estimated 1RM.',
-                  key: const Key('analytics_exercise_per_hand_note'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            if (selected.hasNonMassSets)
-              Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.xs),
-                child: Text(
-                  'Non-mass sets (plate count, resistance level, or bodyweight) are excluded from kg bests and estimated 1RM. They are still counted in sets and reps.',
-                  key: const Key('analytics_exercise_non_mass_note'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            if (selected.hasLegacyUnspecifiedLoad)
-              Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.xs),
-                child: Text(
-                  'Includes legacy records with unspecified load basis; their original total vs. per-hand convention is unknown.',
-                  key: const Key('analytics_exercise_legacy_load_note'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            if (selected.trend.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.md),
-              _ChartCard(
-                title: '${exercise?.name ?? 'Exercise'} performance trend',
-                subtitle: 'Estimated 1RM in total external kg · Epley estimate',
-                child: _TrendChart(
-                  points: selected.trend,
-                  color: theme.colorScheme.secondary,
-                  unit: 'kg',
-                  seriesLabel: 'Estimated 1RM',
-                ),
-              ),
-            ] else
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-                child: Text(
-                  'No eligible mass-loaded sets for an estimated 1RM trend.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              'Values summarize completed workouts within the selected range. They are not labeled as newly achieved records.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _topExercises(WorkoutAnalyticsSummary summary, ThemeData theme) {
-    final entries = summary.exerciseFrequency.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-    return AppCard(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Most frequently performed', style: theme.textTheme.titleMedium),
-          const SizedBox(height: AppSpacing.xs),
-          for (final entry in entries.take(5))
-            ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              title: Text(_catalog[entry.key]?.name ?? 'Unavailable exercise'),
-              trailing: Text(
-                '${entry.value}',
-                style: AppTypography.metricSmall(theme.brightness),
-              ),
-            ),
-        ],
       ),
     );
   }
@@ -6199,9 +5836,7 @@ class _MetricGrid extends StatelessWidget {
           .clamp(1.0, 2.0);
       final effectiveMin = 132.0 * (textScale >= 1.4 ? 1.45 : 1.0);
       final minTwoColWidth = effectiveMin * 2 + gap;
-      final columns = (constraints.maxWidth >= 600 && textScale <= 1.25)
-          ? 3
-          : (constraints.maxWidth >= minTwoColWidth ? 2 : 1);
+      final columns = constraints.maxWidth >= minTwoColWidth ? 2 : 1;
       final width = (constraints.maxWidth - (columns - 1) * gap) / columns;
       final items = <(String, String, bool)>[
         ('Completed workouts', '${summary.completedWorkouts}', false),
@@ -6210,21 +5845,7 @@ class _MetricGrid extends StatelessWidget {
           _recordedDurationValue(summary),
           summary.durationRecords == 0,
         ),
-        (
-          'Average recorded duration',
-          summary.averageDuration == null
-              ? 'Unavailable'
-              : _durationTotal(summary.averageDuration!),
-          summary.averageDuration == null,
-        ),
         ('Active strength days', '${summary.activeWorkoutDays}', false),
-        ('Completed sets', '${summary.completedSets}', false),
-        ('Completed reps', '${summary.repetitions}', false),
-        (
-          'Weighted volume',
-          '${summary.weightedVolumeKgReps.toStringAsFixed(0)} kg × reps',
-          false,
-        ),
         (
           'Average per week',
           summary.averageWorkoutsPerWeek == null
@@ -6281,17 +5902,6 @@ class _MetricGrid extends StatelessWidget {
             style: mutedStyle,
           ),
           _DurationSourcesDisclosure(summary: summary),
-          if (summary.nonMassCompletedSets > 0) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Counts ${summary.massCompletedSets} '
-              '${summary.massCompletedSets == 1 ? 'weighted set' : 'weighted sets'}; '
-              '${summary.nonMassCompletedSets} bodyweight, plate, or resistance '
-              '${summary.nonMassCompletedSets == 1 ? 'set' : 'sets'} excluded.',
-              key: const Key('analytics_volume_semantics_note'),
-              style: mutedStyle,
-            ),
-          ],
           const SizedBox(height: AppSpacing.xs),
           Text(
             'Counts completed strength workouts and active strength days only (separate from cardio). Weekly average divides by elapsed days in the selected window or since your first logged workout.',
@@ -6462,404 +6072,6 @@ class _ChartCard extends StatelessWidget {
   }
 }
 
-class _TrendChart extends StatelessWidget {
-  const _TrendChart({
-    required this.points,
-    required this.color,
-    required this.unit,
-    required this.seriesLabel,
-  });
-  final List<WorkoutMetricPoint> points;
-  final Color color;
-  final String unit;
-  final String seriesLabel;
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    if (points.isEmpty) {
-      return SizedBox(
-        height: 80,
-        child: Center(
-          child: Text(
-            'No data for this range.',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-        ),
-      );
-    }
-    final surfaces = theme.extension<AppSurfaceColors>();
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
-    final axisInset = (44 * textScale).clamp(44.0, 92.0).toDouble();
-    final crossesYear =
-        points.first.date.toLocal().year != points.last.date.toLocal().year;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Wrap(
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.xs,
-          children: [
-            _ChartLegendItem(color: color, label: '$seriesLabel · $unit'),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        Semantics(
-          container: true,
-          explicitChildNodes: true,
-          label:
-              '$seriesLabel trend in $unit with ${points.length} recorded ${points.length == 1 ? 'point' : 'points'}. Individual dates and values follow.',
-          child: SizedBox(
-            height: 210 + ((textScale - 1).clamp(0.0, 1.0) * 32),
-            width: double.infinity,
-            child: CustomPaint(
-              painter: _TrendPainter(
-                points,
-                color,
-                colors.onSurfaceVariant,
-                colors.outlineVariant,
-                colors.outline.withValues(alpha: 0.7),
-                surfaces?.base ?? colors.surface,
-                false,
-                textScale,
-                axisInset,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final point in points)
-                Padding(
-                  padding: const EdgeInsets.only(right: AppSpacing.xs),
-                  child: Semantics(
-                    container: true,
-                    label:
-                        '${MaterialLocalizations.of(context).formatFullDate(point.date.toLocal())}, ${point.value.toStringAsFixed(1)} $unit',
-                    child: ExcludeSemantics(
-                      child: Tooltip(
-                        message:
-                            '${MaterialLocalizations.of(context).formatFullDate(point.date.toLocal())}: ${point.value.toStringAsFixed(1)} $unit',
-                        child: Chip(
-                          visualDensity: VisualDensity.compact,
-                          label: Text(
-                            '${point.date.toLocal().month}/${point.date.toLocal().day}${crossesYear ? '/${point.date.toLocal().year % 100}' : ''} · ${point.value.toStringAsFixed(1)} $unit',
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _TrendPainter extends CustomPainter {
-  _TrendPainter(
-    this.points,
-    this.color,
-    this.labelColor,
-    this.gridColor,
-    this.baselineColor,
-    this.surfaceColor,
-    this.integer,
-    this.textScale,
-    this.axisInset,
-  );
-  final List<WorkoutMetricPoint> points;
-  final Color color;
-  final Color labelColor;
-  final Color gridColor;
-  final Color baselineColor;
-  final Color surfaceColor;
-  final bool integer;
-  final double textScale;
-  final double axisInset;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final left = axisInset;
-    const right = 8.0, top = 12.0;
-    final scaledFontSize = (10 * textScale).clamp(10.0, 20.0).toDouble();
-    final bottom = scaledFontSize + 18;
-    final w = size.width - left - right, h = size.height - top - bottom;
-    if (w <= 0 || h <= 0) return;
-    final maxValue = points
-        .map((p) => p.value)
-        .fold<double>(0, (m, v) => v > m ? v : m);
-    final scale = maxValue == 0 ? 1.0 : maxValue * 1.12;
-    final grid = Paint()
-      ..color = gridColor
-      ..strokeWidth = 1;
-    final baseline = Paint()
-      ..color = baselineColor
-      ..strokeWidth = 1.25;
-    final textStyle = AppTypography.chartLabel(
-      color: labelColor,
-      fontSize: scaledFontSize,
-    ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
-    for (var i = 0; i <= 3; i++) {
-      final y = top + h * i / 3;
-      canvas.drawLine(
-        Offset(left, y),
-        Offset(left + w, y),
-        i == 3 ? baseline : grid,
-      );
-      final value = scale * (1 - i / 3);
-      final tp = TextPainter(
-        text: TextSpan(
-          text: integer ? value.round().toString() : value.toStringAsFixed(0),
-          style: textStyle,
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout(maxWidth: left - 4);
-      tp.paint(canvas, Offset(0, y - scaledFontSize / 2));
-    }
-    final haloPaint = Paint()..color = surfaceColor;
-    final pointPaint = Paint()..color = color;
-    if (points.length == 1) {
-      final p = Offset(
-        left + w / 2,
-        top + h - (points.first.value / scale * h),
-      );
-      canvas.drawCircle(p, 6.5, haloPaint);
-      canvas.drawCircle(p, 5, pointPaint);
-    } else if (points.length > 1) {
-      final firstDate = points.first.date;
-      final lastDate = points.last.date;
-      final span = lastDate.difference(firstDate).inMicroseconds;
-      double xFor(WorkoutMetricPoint point) => span == 0
-          ? left + w / 2
-          : left + w * point.date.difference(firstDate).inMicroseconds / span;
-      final path = Path();
-      for (var i = 0; i < points.length; i++) {
-        final x = xFor(points[i]);
-        final y = top + h - (points[i].value / scale * h);
-        if (i == 0) {
-          path.moveTo(x, y);
-        } else {
-          path.lineTo(x, y);
-        }
-      }
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = color
-          ..strokeWidth = 2.5
-          ..style = PaintingStyle.stroke
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round,
-      );
-      for (
-        var i = 0;
-        i < points.length;
-        i += ((points.length / 20).ceil().clamp(1, 100))
-      ) {
-        final x = xFor(points[i]);
-        final y = top + h - (points[i].value / scale * h);
-        canvas.drawCircle(Offset(x, y), 4.5, haloPaint);
-        canvas.drawCircle(Offset(x, y), 3.2, pointPaint);
-      }
-    }
-    for (final i in {0, points.length - 1}) {
-      final text = points[i].date.toLocal();
-      final hasYearChange =
-          points.first.date.toLocal().year != points.last.date.toLocal().year;
-      final label = hasYearChange
-          ? '${text.month}/${text.day}/${text.year % 100}'
-          : '${text.month}/${text.day}';
-      final tp = TextPainter(
-        text: TextSpan(text: label, style: textStyle),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      tp.paint(
-        canvas,
-        Offset((i == 0 ? left : left + w - tp.width), top + h + 8),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _TrendPainter old) =>
-      old.points != points ||
-      old.color != color ||
-      old.labelColor != labelColor ||
-      old.gridColor != gridColor ||
-      old.baselineColor != baselineColor ||
-      old.surfaceColor != surfaceColor ||
-      old.textScale != textScale ||
-      old.axisInset != axisInset;
-}
-
-class _CategoryChart extends StatelessWidget {
-  const _CategoryChart({required this.values, required this.repository});
-  final Map<String, int> values;
-  final ExerciseRepository? repository;
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    if (values.isEmpty) {
-      return SizedBox(
-        height: 60,
-        child: Center(
-          child: Text(
-            'No categorized exercises in this range.',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-        ),
-      );
-    }
-    final sorted = values.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-    final max = sorted.first.value;
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final stackRow = constraints.maxWidth < 300 || textScale >= 1.5;
-        return Column(
-          children: [
-            for (final e in sorted)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-                child: Builder(
-                  builder: (context) {
-                    final categoryName =
-                        repository?.categories
-                            .where((c) => c.id == e.key)
-                            .firstOrNull
-                            ?.displayName ??
-                        e.key;
-                    final bar = Semantics(
-                      label: '$categoryName: ${e.value} exercise entries',
-                      child: ExcludeSemantics(
-                        child: LinearProgressIndicator(
-                          value: e.value / max,
-                          minHeight: AppSpacing.sm + 2,
-                          borderRadius: BorderRadius.circular(AppRadii.pill),
-                        ),
-                      ),
-                    );
-                    if (stackRow) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  categoryName,
-                                  style: theme.textTheme.bodyMedium,
-                                ),
-                              ),
-                              const SizedBox(width: AppSpacing.sm),
-                              Text(
-                                '${e.value}',
-                                style: AppTypography.metricSmall(
-                                  theme.brightness,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: AppSpacing.xs),
-                          bar,
-                        ],
-                      );
-                    }
-                    return Row(
-                      children: [
-                        SizedBox(
-                          width: 108,
-                          child: Text(
-                            categoryName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium,
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(child: bar),
-                        const SizedBox(width: AppSpacing.sm),
-                        Text(
-                          '${e.value}',
-                          style: AppTypography.metricSmall(theme.brightness),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _RecordPill extends StatelessWidget {
-  const _RecordPill({
-    required this.title,
-    required this.record,
-    required this.suffix,
-    this.integer = false,
-  });
-  final String title, suffix;
-  final WorkoutRecordValue? record;
-  final bool integer;
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Chip(
-          label: Text(
-            '$title: ${record == null ? 'Not set' : '${integer ? record!.value.toInt() : record!.value.toStringAsFixed(1)} $suffix'}',
-            style: theme.textTheme.labelMedium?.copyWith(
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-          avatar: ExcludeSemantics(
-            child: Icon(
-              Icons.emoji_events_outlined,
-              size: AppIconSizes.small,
-              color: record == null ? colors.onSurfaceVariant : colors.primary,
-            ),
-          ),
-        ),
-        if (record != null)
-          Padding(
-            padding: const EdgeInsets.only(left: AppSpacing.sm),
-            child: Text(
-              '${_date(record!.date)} · ${record!.workoutName}',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: colors.onSurfaceVariant,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
 class _AnalyticsEmpty extends StatelessWidget {
   const _AnalyticsEmpty();
   @override
@@ -6963,8 +6175,6 @@ class _AnalyticsError extends StatelessWidget {
   }
 }
 
-String _identity(Exercise exercise) =>
-    '${exercise.source == ExerciseSource.custom ? 'custom' : 'built_in'}:${exercise.id}:${exercise.ownerUserId ?? ''}';
 int _compareHydration(HydrationEntry left, HydrationEntry right) {
   final byDate = left.consumedDate.compareTo(right.consumedDate);
   return byDate == 0 ? left.id.compareTo(right.id) : byDate;
@@ -6992,11 +6202,6 @@ String _failure(WorkoutFailureKind kind) => switch (kind) {
   WorkoutFailureKind.unavailable || WorkoutFailureKind.unexpected =>
     'Workout analytics are temporarily unavailable. Please retry.',
 };
-String _date(DateTime d) =>
-    '${d.toLocal().year}-${d.toLocal().month.toString().padLeft(2, '0')}-${d.toLocal().day.toString().padLeft(2, '0')}';
-String _duration(WorkoutSession session) =>
-    formatWorkoutSessionDuration(session);
-
 String _durationTotal(Duration d) =>
     '${d.inHours}h ${d.inMinutes.remainder(60)}m';
 
