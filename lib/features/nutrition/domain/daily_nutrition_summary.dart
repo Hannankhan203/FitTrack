@@ -1,5 +1,6 @@
-import 'meal_entry.dart';
+import '../../progress/domain/goal_completion_analytics.dart';
 import '../../steps/domain/daily_steps_values.dart';
+import 'meal_entry.dart';
 
 /// A date-scoped aggregate over persisted meal snapshots.
 final class DailyNutritionSummary {
@@ -78,8 +79,16 @@ final class DailyNutritionSummary {
 }
 
 /// Progress math shared by calories and each macro display.
+///
+/// When [metric] is supplied, goal completion and upper-limit distinctions
+/// delegate directly to [DailyProgressGoalMetric.evaluate] so Daily Nutrition,
+/// Home, and Progress share identical semantics.
 final class NutritionProgress {
-  NutritionProgress({required this.consumed, required this.target}) {
+  NutritionProgress({
+    required this.consumed,
+    required this.target,
+    this.metric,
+  }) {
     final configuredTarget = target;
     if (!consumed.isFinite ||
         consumed < 0 ||
@@ -91,10 +100,22 @@ final class NutritionProgress {
 
   final double consumed;
   final double? target;
+  final DailyProgressGoalMetric? metric;
 
-  double? get remaining => target == null
-      ? null
-      : (target! - consumed).clamp(0, double.infinity).toDouble();
+  DailyProgressGoalStatus? get status =>
+      metric?.evaluate(actual: consumed, target: target);
+
+  DailyProgressGoalStatus evaluateFor(DailyProgressGoalMetric goalMetric) =>
+      goalMetric.evaluate(actual: consumed, target: target);
+
+  double? get remaining {
+    final configuredTarget = target;
+    if (configuredTarget == null) return null;
+    final diff = configuredTarget - consumed;
+    if (diff.abs() <= kGoalComparisonEpsilon || diff <= 0) return 0.0;
+    return diff;
+  }
+
   double? get percentage {
     final configuredTarget = target;
     if (configuredTarget == null) return null;
@@ -107,6 +128,35 @@ final class NutritionProgress {
 
   double get visualProgress =>
       target == null ? 0 : (consumed / target!).clamp(0, 1).toDouble();
-  bool get isComplete => target != null && consumed == target!;
-  bool get isOverTarget => target != null && consumed > target!;
+
+  /// True only when the target itself was achieved:
+  /// - When [metric] is provided, delegates to
+  ///   [DailyProgressGoalStatus.isAchieved] (`limitReached` for upper-limit
+  ///   metrics; `met` for minimum metrics). Positive intake strictly below an
+  ///   upper limit returns `false`.
+  /// - When [metric] is omitted, checks exact target match within
+  ///   [kGoalComparisonEpsilon].
+  bool get isComplete {
+    final configuredMetric = metric;
+    if (configuredMetric != null) {
+      return configuredMetric
+          .evaluate(actual: consumed, target: target)
+          .isAchieved;
+    }
+    final configuredTarget = target;
+    return configuredTarget != null &&
+        (consumed - configuredTarget).abs() <= kGoalComparisonEpsilon;
+  }
+
+  /// True for upper-limit metrics with positive intake at or below the limit.
+  bool get isWithinLimit => status?.isWithinLimit ?? false;
+
+  /// True for upper-limit metrics matching the limit within tolerance.
+  bool get isLimitReached => status == DailyProgressGoalStatus.limitReached;
+
+  bool get isOverTarget {
+    final configuredTarget = target;
+    return configuredTarget != null &&
+        (consumed - configuredTarget) > kGoalComparisonEpsilon;
+  }
 }

@@ -169,15 +169,55 @@ void main() {
       expect(summary.bestStreak, 1);
     });
 
-    test('upper-bound metrics require positive intake at or below target', () {
+    test('upper-limit metrics distinguish zero, withinLimit, limitReached, and exceeded', () {
       for (final metric in const [
         DailyProgressGoalMetric.calories,
         DailyProgressGoalMetric.carbohydrates,
         DailyProgressGoalMetric.fat,
       ]) {
         expect(metric.isAtOrBelowTarget, isTrue);
+        expect(
+          metric.evaluate(actual: 0, target: 1900),
+          DailyProgressGoalStatus.notAchieved,
+          reason: metric.name,
+        );
+        expect(
+          metric.evaluate(actual: 611, target: 1900),
+          DailyProgressGoalStatus.withinLimit,
+          reason: metric.name,
+        );
+        expect(
+          metric.evaluate(actual: 1500, target: 1900),
+          DailyProgressGoalStatus.withinLimit,
+          reason: metric.name,
+        );
+        expect(
+          metric.evaluate(actual: 1900, target: 1900),
+          DailyProgressGoalStatus.limitReached,
+          reason: metric.name,
+        );
+        expect(
+          metric.evaluate(actual: 2100, target: 1900),
+          DailyProgressGoalStatus.exceeded,
+          reason: metric.name,
+        );
+        expect(
+          metric.evaluate(actual: 611, target: 1900).isWithinLimit,
+          isTrue,
+          reason: metric.name,
+        );
+        expect(
+          metric.evaluate(actual: 611, target: 1900).isAchieved,
+          isFalse,
+          reason: metric.name,
+        );
+        expect(
+          metric.evaluate(actual: 2100, target: 1900).isExceeded,
+          isTrue,
+          reason: metric.name,
+        );
         expect(metric.isMet(actual: 0, target: 100), isFalse);
-        expect(metric.isMet(actual: 80, target: 100), isTrue);
+        expect(metric.isMet(actual: 80, target: 100), isFalse);
         expect(metric.isMet(actual: 100, target: 100), isTrue);
         expect(metric.isMet(actual: 100.1, target: 100), isFalse);
         expect(metric.isMet(actual: 80, target: 0), isFalse);
@@ -185,15 +225,33 @@ void main() {
         expect(metric.isMet(actual: 80, target: double.nan), isFalse);
         expect(metric.isMet(actual: 80, target: double.infinity), isFalse);
         expect(metric.isMet(actual: 80, target: null), isFalse);
+        expect(
+          metric.evaluate(actual: 80, target: null),
+          DailyProgressGoalStatus.unavailable,
+        );
+        expect(
+          metric.evaluate(actual: 80, target: 0),
+          DailyProgressGoalStatus.unavailable,
+        );
+        expect(
+          metric.evaluate(actual: -1, target: 100),
+          DailyProgressGoalStatus.unavailable,
+        );
+        // IEEE 754 drift should still recognize an exact limit match.
+        expect(
+          metric.evaluate(actual: 0.1 + 0.2, target: 0.3),
+          DailyProgressGoalStatus.limitReached,
+          reason: metric.name,
+        );
 
         final summary = DailyGoalCompletionAnalytics.calculate(
           metric: metric,
           target: 100,
           observations: [
-            DailyGoalObservation(date: today, actual: 90),
+            DailyGoalObservation(date: today, actual: 100),
             DailyGoalObservation(
               date: today.subtract(const Duration(days: 1)),
-              actual: 100,
+              actual: 90,
             ),
             DailyGoalObservation(
               date: today.subtract(const Duration(days: 2)),
@@ -209,10 +267,12 @@ void main() {
           now: today,
         );
         expect(summary.eligibleDays, 4, reason: metric.name);
-        expect(summary.completedDays, 2, reason: metric.name);
-        expect(summary.completionRate, .5, reason: metric.name);
-        expect(summary.currentStreak, 2, reason: metric.name);
-        expect(summary.bestStreak, 2, reason: metric.name);
+        expect(summary.completedDays, 1, reason: metric.name);
+        expect(summary.withinLimitDays, 1, reason: metric.name);
+        expect(summary.exceededDays, 1, reason: metric.name);
+        expect(summary.completionRate, .25, reason: metric.name);
+        expect(summary.currentStreak, 1, reason: metric.name);
+        expect(summary.bestStreak, 1, reason: metric.name);
       }
     });
 
@@ -223,6 +283,36 @@ void main() {
         DailyProgressGoalMetric.steps,
       ]) {
         expect(metric.isAtOrBelowTarget, isFalse);
+        expect(
+          metric.evaluate(actual: 0, target: 160),
+          DailyProgressGoalStatus.notMet,
+          reason: metric.name,
+        );
+        expect(
+          metric.evaluate(actual: 7.1, target: 160),
+          DailyProgressGoalStatus.notMet,
+          reason: metric.name,
+        );
+        expect(
+          metric.evaluate(actual: 159, target: 160),
+          DailyProgressGoalStatus.notMet,
+          reason: metric.name,
+        );
+        expect(
+          metric.evaluate(actual: 160, target: 160),
+          DailyProgressGoalStatus.met,
+          reason: metric.name,
+        );
+        expect(
+          metric.evaluate(actual: 180, target: 160),
+          DailyProgressGoalStatus.met,
+          reason: metric.name,
+        );
+        expect(
+          metric.evaluate(actual: 159.999999999, target: 160),
+          DailyProgressGoalStatus.met,
+          reason: metric.name,
+        );
         expect(metric.isMet(actual: 0, target: 100), isFalse);
         expect(metric.isMet(actual: 99.9, target: 100), isFalse);
         expect(metric.isMet(actual: 100, target: 100), isTrue);
@@ -232,13 +322,35 @@ void main() {
       }
     });
 
+    test('single 611 / 1900 kcal day in 30-day window is within limit, not 100% met', () {
+      final thirtyDayFrom = today.subtract(const Duration(days: 29));
+      final summary = DailyGoalCompletionAnalytics.calculate(
+        metric: DailyProgressGoalMetric.calories,
+        target: 1900,
+        observations: [DailyGoalObservation(date: today, actual: 611)],
+        from: thirtyDayFrom,
+        through: today,
+        now: today,
+      );
+      expect(summary.windowDays, 30);
+      expect(summary.eligibleDays, 1);
+      expect(summary.unrecordedDays, 29);
+      expect(summary.completedDays, 0);
+      expect(summary.withinLimitDays, 1);
+      expect(summary.exceededDays, 0);
+      expect(summary.completionRate, 0);
+      expect(summary.loggingCoverage, closeTo(1 / 30, 1e-9));
+      expect(summary.currentStreak, 0);
+      expect(summary.bestStreak, 0);
+    });
+
     test('separates recorded-day adherence from calendar-window logging coverage', () {
       final thirtyDayFrom = today.subtract(const Duration(days: 29));
       final observations = [
         for (var offset = 0; offset < 18; offset++)
           DailyGoalObservation(
             date: today.subtract(Duration(days: offset)),
-            actual: offset < 12 ? 1900 : 2300,
+            actual: offset < 12 ? 2000 : 2300,
           ),
       ];
       final summary = DailyGoalCompletionAnalytics.calculate(
@@ -253,6 +365,8 @@ void main() {
       expect(summary.windowDays, 30);
       expect(summary.unrecordedDays, 12);
       expect(summary.completedDays, 12);
+      expect(summary.withinLimitDays, 0);
+      expect(summary.exceededDays, 6);
       expect(summary.completionRate, closeTo(12 / 18, 1e-9));
       expect(summary.loggingCoverage, closeTo(18 / 30, 1e-9));
     });
@@ -314,12 +428,12 @@ void main() {
           metric: DailyProgressGoalMetric.calories,
           target: 2000,
           observations: [
-            DailyGoalObservation(date: DateTime.utc(2024, 1, 15), actual: 1850),
+            DailyGoalObservation(date: DateTime.utc(2024, 1, 15), actual: 2000),
             DailyGoalObservation(
               date: today.subtract(const Duration(days: 1)),
               actual: 2150,
             ),
-            DailyGoalObservation(date: today, actual: 1900),
+            DailyGoalObservation(date: today, actual: 2000),
             DailyGoalObservation(
               date: today.add(const Duration(days: 2)),
               actual: 1700,
@@ -334,9 +448,11 @@ void main() {
         expect(summary.loggingCoverage, isNull);
         expect(summary.eligibleDays, 3);
         expect(summary.completedDays, 2);
+        expect(summary.withinLimitDays, 0);
+        expect(summary.exceededDays, 1);
         expect(summary.completionRate, closeTo(2 / 3, 1e-9));
         expect(summary.latest?.date, today);
-        expect(summary.latest?.actual, 1900);
+        expect(summary.latest?.actual, 2000);
         expect(summary.currentStreak, 1);
         expect(summary.bestStreak, 1);
 

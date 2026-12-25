@@ -16,13 +16,17 @@ enum NutritionMetric {
 }
 
 /// Target comparison uses the user's currently configured targets and shares
-/// daily completion semantics with [DailyProgressGoalMetric.isMet].
-/// Counts are mutually exclusive over recorded days: [achievedDays] counts
-/// days satisfying `goalMetric.isMet` (positive intake at or below target for
-/// calories, carbohydrates, and fat; intake at or above target for protein),
-/// [underTargetDays] counts non-met recorded days that did not exceed target
-/// (zero intake for upper-bound metrics; below target for protein), and
-/// [overTargetDays] counts recorded days exceeding upper-bound targets.
+/// daily evaluation semantics with [DailyProgressGoalMetric.evaluate].
+/// Counts are mutually exclusive over recorded days:
+/// - [achievedDays] counts days where the target/limit was achieved
+///   ([DailyProgressGoalStatus.met] or [DailyProgressGoalStatus.limitReached]).
+/// - [withinLimitDays] counts upper-limit days with positive intake strictly
+///   below the limit ([DailyProgressGoalStatus.withinLimit]).
+/// - [underTargetDays] counts non-achieved days that were neither within limit
+///   nor exceeded (zero intake for upper-limit metrics; below target for
+///   protein).
+/// - [overTargetDays] counts upper-limit days exceeding the limit
+///   ([DailyProgressGoalStatus.exceeded]).
 /// All counts are null when the source is partial or empty.
 final class NutritionTargetSummary {
   const NutritionTargetSummary({
@@ -30,6 +34,7 @@ final class NutritionTargetSummary {
     required this.averageIntake,
     required this.averagePercent,
     required this.achievedDays,
+    this.withinLimitDays,
     required this.underTargetDays,
     required this.overTargetDays,
   });
@@ -38,6 +43,7 @@ final class NutritionTargetSummary {
   final double? averageIntake;
   final double? averagePercent;
   final int? achievedDays;
+  final int? withinLimitDays;
   final int? underTargetDays;
   final int? overTargetDays;
 
@@ -46,7 +52,10 @@ final class NutritionTargetSummary {
           underTargetDays == null ||
           overTargetDays == null)
       ? null
-      : achievedDays! + underTargetDays! + overTargetDays!;
+      : achievedDays! +
+            (withinLimitDays ?? 0) +
+            underTargetDays! +
+            overTargetDays!;
 }
 
 /// Range aggregate over immutable saved meal-entry nutrient snapshots.
@@ -157,24 +166,34 @@ final class NutritionRangeAnalytics {
           ]) {
         if (target == null || !target.isFinite || target <= 0) continue;
         int? achieved;
+        int? withinLimit;
         int? under;
         int? over;
         if (!isPartial && count > 0) {
           var achievedCount = 0;
+          var withinLimitCount = 0;
           var underCount = 0;
           var overCount = 0;
           final goalMetric = metric.goalMetric;
           for (final day in days) {
             final value = valueForDay(day);
-            if (goalMetric.isMet(actual: value, target: target)) {
-              achievedCount++;
-            } else if (goalMetric.isAtOrBelowTarget && value > target) {
-              overCount++;
-            } else {
-              underCount++;
+            switch (goalMetric.evaluate(actual: value, target: target)) {
+              case DailyProgressGoalStatus.met:
+              case DailyProgressGoalStatus.limitReached:
+                achievedCount++;
+              case DailyProgressGoalStatus.withinLimit:
+                withinLimitCount++;
+              case DailyProgressGoalStatus.exceeded:
+                overCount++;
+              case DailyProgressGoalStatus.notAchieved:
+              case DailyProgressGoalStatus.notMet:
+                underCount++;
+              case DailyProgressGoalStatus.unavailable:
+                break;
             }
           }
           achieved = achievedCount;
+          withinLimit = withinLimitCount;
           under = underCount;
           over = overCount;
         }
@@ -183,6 +202,7 @@ final class NutritionRangeAnalytics {
           averageIntake: average,
           averagePercent: average == null ? null : average / target * 100,
           achievedDays: achieved,
+          withinLimitDays: withinLimit,
           underTargetDays: under,
           overTargetDays: over,
         );

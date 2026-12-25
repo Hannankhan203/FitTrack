@@ -1014,23 +1014,32 @@ class _NutritionCaloriesGoalBlock extends StatelessWidget {
     final semantic = _dashboardSemantics(theme);
     final isDark = theme.brightness == Brightness.dark;
     const metric = DailyProgressGoalMetric.calories;
-    final progress = NutritionProgress(consumed: actual, target: target);
+    final progress = NutritionProgress(
+      consumed: actual,
+      target: target,
+      metric: metric,
+    );
     final progressAvailable = !partial && recorded;
+    final goalStatus = progressAvailable
+        ? progress.status!
+        : DailyProgressGoalStatus.unavailable;
     final actualText = recorded ? '${_number(actual)} kcal' : 'Not recorded';
     final targetText = '${_number(target)} kcal';
     final overColor = isDark ? colors.tertiary : AppColors.deepCoral;
-    final isOverTarget = progressAvailable && progress.isOverTarget;
-    final isMet =
-        progressAvailable && metric.isMet(actual: actual, target: target);
-    final isZeroLogged = progressAvailable && actual == 0;
+    final isOverTarget = goalStatus.isExceeded;
+    final isMet = goalStatus.isAchieved;
+    final isWithinLimit = goalStatus == DailyProgressGoalStatus.withinLimit;
+    final isZeroLogged = goalStatus == DailyProgressGoalStatus.notAchieved;
     final statusSuffix = !progressAvailable
         ? ''
         : isOverTarget
-        ? ', over target'
+        ? ', exceeded limit'
         : isMet
-        ? ', within target'
+        ? ', limit reached'
+        : isWithinLimit
+        ? ', within limit, not yet achieved'
         : isZeroLogged
-        ? ', zero logged'
+        ? ', zero logged, not achieved'
         : '';
     final semantics = progressAvailable
         ? 'Calories: $actualText of $targetText, ${_percentage(progress.percentage!)} percent$statusSuffix'
@@ -1038,11 +1047,11 @@ class _NutritionCaloriesGoalBlock extends StatelessWidget {
     final statusText = !progressAvailable
         ? null
         : isOverTarget
-        ? '${_number(actual - target)} kcal over target'
+        ? '${_number(actual - target)} kcal exceeded'
         : isMet
-        ? actual < target
-              ? '${_number(target - actual)} kcal left · Within target'
-              : 'Within target'
+        ? 'Limit reached'
+        : isWithinLimit
+        ? '${_number(progress.remaining!)} kcal left · Within limit'
         : isZeroLogged
         ? '0 logged · ${_number(target)} kcal target'
         : '${_number(progress.remaining!)} kcal left';
@@ -1252,16 +1261,19 @@ class _NutritionMacroGoalItem extends StatelessWidget {
     final progress = NutritionProgress(
       consumed: data.actual,
       target: data.target,
+      metric: data.metric,
     );
     final progressAvailable = !partial && recorded;
     final isUpperBound = data.metric.isAtOrBelowTarget;
-    final isMet =
-        progressAvailable &&
-        data.metric.isMet(actual: data.actual, target: data.target);
-    final isUpperOverTarget =
-        progressAvailable && isUpperBound && progress.isOverTarget;
+    final goalStatus = progressAvailable
+        ? progress.status!
+        : DailyProgressGoalStatus.unavailable;
+    final isMet = goalStatus.isAchieved;
+    final isUpperWithinLimit =
+        isUpperBound && goalStatus == DailyProgressGoalStatus.withinLimit;
+    final isUpperOverTarget = isUpperBound && goalStatus.isExceeded;
     final isZeroUpperLogged =
-        progressAvailable && isUpperBound && data.actual == 0;
+        isUpperBound && goalStatus == DailyProgressGoalStatus.notAchieved;
     final isMinimumOverTarget =
         progressAvailable && !isUpperBound && progress.isOverTarget;
     final actualText = recorded ? '${_number(data.actual)} g' : 'Not recorded';
@@ -1269,11 +1281,13 @@ class _NutritionMacroGoalItem extends StatelessWidget {
     final statusSuffix = !progressAvailable
         ? ''
         : isUpperOverTarget
-        ? ', over target'
+        ? ', exceeded limit'
         : isUpperBound && isMet
-        ? ', within target'
+        ? ', limit reached'
+        : isUpperWithinLimit
+        ? ', within limit, not yet achieved'
         : isZeroUpperLogged
-        ? ', zero logged'
+        ? ', zero logged, not achieved'
         : isMinimumOverTarget
         ? ', over goal'
         : !isUpperBound && isMet
@@ -1287,11 +1301,13 @@ class _NutritionMacroGoalItem extends StatelessWidget {
         ? null
         : isUpperBound
         ? isUpperOverTarget
-              ? '${_number(data.actual - data.target)} g over target'
+              ? '${_number(data.actual - data.target)} g exceeded'
               : isZeroUpperLogged
               ? '0 logged'
               : isMet
-              ? 'Within target'
+              ? 'Limit reached'
+              : isUpperWithinLimit
+              ? 'Within limit'
               : '${_number(progress.remaining!)} g left'
         : isMinimumOverTarget
         ? '${_number(data.actual - data.target)} g over goal'

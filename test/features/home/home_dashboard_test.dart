@@ -343,10 +343,10 @@ void main() {
     );
 
     test(
-      'counts positive intake within target and rejects zero or over-target',
+      'counts limit-reached and met goals while keeping strictly below upper limit unachieved',
       () {
-        // Below/at target for upper-bound goals; above/at target for minimum goals.
-        final within = buildSummary(
+        // Calories (1800/2000) and fat (60/70) are within limit, not achieved.
+        final withinLimit = buildSummary(
           calories: 1800,
           protein: 120,
           carbs: 250,
@@ -355,12 +355,36 @@ void main() {
           hydrationMl: 2200,
           stepRecord: steps(10000),
         );
-        expect(within.dailyGoalCompletion.configuredGoals, 6);
-        expect(within.dailyGoalCompletion.evaluableGoals, 6);
-        expect(within.dailyGoalCompletion.achievedGoals, 6);
-        expect(within.dailyGoalCompletion.awaitingDataGoals, 0);
+        expect(withinLimit.dailyGoalCompletion.configuredGoals, 6);
+        expect(withinLimit.dailyGoalCompletion.evaluableGoals, 6);
+        expect(withinLimit.dailyGoalCompletion.achievedGoals, 4);
+        expect(withinLimit.dailyGoalCompletion.awaitingDataGoals, 0);
+        expect(
+          withinLimit.nutrition is HomeDashboardAvailable<HomeDashboardNutritionSummary>,
+          isTrue,
+        );
+        final caloriesProgress =
+            (withinLimit.nutrition
+                    as HomeDashboardAvailable<HomeDashboardNutritionSummary>)
+                .value
+                .calories;
+        expect(caloriesProgress.status, DailyProgressGoalStatus.withinLimit);
+        expect(caloriesProgress.isComplete, isFalse);
+        expect(caloriesProgress.isWithinLimit, isTrue);
 
-        // Logged zero nutrition fails upper-bound goals; over-target fails too.
+        // Exact limit match counts as achieved across all six metrics.
+        final exactMatch = buildSummary(
+          calories: 2000,
+          protein: 120,
+          carbs: 250,
+          fat: 70,
+          entryCount: 3,
+          hydrationMl: 2200,
+          stepRecord: steps(10000),
+        );
+        expect(exactMatch.dailyGoalCompletion.achievedGoals, 6);
+
+        // Logged zero nutrition fails upper-bound goals; exceeded fails too.
         final zeroAndOver = buildSummary(
           calories: 0,
           protein: 80,
@@ -410,6 +434,14 @@ void main() {
 
     test('matches DailyGoalCompletionAnalytics.calculate on identical single-day inputs', () {
       const cases = [
+        (
+          calories: 611.0,
+          protein: 7.1,
+          carbs: 156.0,
+          fat: 2.9,
+          hydration: 1999,
+          steps: 10000,
+        ),
         (
           calories: 1900.0,
           protein: 120.0,

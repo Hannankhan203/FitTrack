@@ -4646,7 +4646,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const Key('goal_completion_calories')),
-          matching: find.text('1 of 1 day met'),
+          matching: find.text('0 of 1 day met'),
         ),
         findsOneWidget,
       );

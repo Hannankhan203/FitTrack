@@ -2,6 +2,54 @@ import '../../weight/domain/weight_goal.dart';
 import '../../weight/domain/weight_goal_baseline.dart';
 import '../../weight/domain/weight_record.dart';
 
+/// Shared tolerance preventing IEEE 754 rounding drift (such as sums of
+/// decimal meal snapshots) from misclassifying an exact target/limit match.
+const double kGoalComparisonEpsilon = 1e-6;
+
+/// Explicit daily goal evaluation status shared across Progress, Nutrition, and
+/// Home. Distinguishes achieving a goal from staying below an upper limit,
+/// exceeding an upper limit, zero intake, and unavailable targets.
+enum DailyProgressGoalStatus {
+  /// Target is null, non-finite, or non-positive, or actual is invalid.
+  unavailable,
+
+  /// Upper-limit metric with zero recorded intake (`actual == 0`).
+  notAchieved,
+
+  /// Upper-limit metric with positive intake strictly below the limit
+  /// (`0 < actual < target`). Not exceeded, but the target is not achieved.
+  withinLimit,
+
+  /// Upper-limit metric matching the configured limit within tolerance.
+  limitReached,
+
+  /// Upper-limit metric strictly above the configured limit.
+  exceeded,
+
+  /// Minimum-target metric below target (`actual < target`).
+  notMet,
+
+  /// Minimum-target metric at or above target (`actual >= target`).
+  met;
+
+  /// Whether the configured daily goal target itself was achieved.
+  ///
+  /// Staying strictly below an upper limit ([withinLimit]) does not count as
+  /// achieved. Only [met] (minimum metrics at or above target) and
+  /// [limitReached] (upper-limit metrics matching the limit) count as achieved.
+  bool get isAchieved =>
+      this == DailyProgressGoalStatus.met ||
+      this == DailyProgressGoalStatus.limitReached;
+
+  /// True for upper-limit metrics with positive intake at or below the limit.
+  bool get isWithinLimit =>
+      this == DailyProgressGoalStatus.withinLimit ||
+      this == DailyProgressGoalStatus.limitReached;
+
+  /// True for upper-limit metrics strictly above the configured limit.
+  bool get isExceeded => this == DailyProgressGoalStatus.exceeded;
+}
+
 enum DailyProgressGoalMetric {
   calories('Calories', 'kcal', isAtOrBelowTarget: true),
   protein('Protein', 'g', isAtOrBelowTarget: false),
@@ -19,21 +67,49 @@ enum DailyProgressGoalMetric {
   final String label;
   final String unit;
 
-  /// True for upper-bound goals (`calories`, `carbohydrates`, `fat`) where a
-  /// successful day records positive intake at or below the target. False for
-  /// minimum goals (`protein`, `hydration`, `steps`) where a successful day
-  /// reaches or exceeds the target.
+  /// True for upper-limit nutrition goals (`calories`, `carbohydrates`, `fat`)
+  /// where positive intake below the limit is [DailyProgressGoalStatus.withinLimit]
+  /// (not yet achieved), an exact match is [DailyProgressGoalStatus.limitReached],
+  /// intake above the limit is [DailyProgressGoalStatus.exceeded], and zero is
+  /// [DailyProgressGoalStatus.notAchieved].
+  ///
+  /// False for minimum goals (`protein`, `hydration`, `steps`) where reaching
+  /// or exceeding the target is [DailyProgressGoalStatus.met].
   final bool isAtOrBelowTarget;
 
-  /// Shared daily goal-success rule used by both Home and Progress.
-  /// Invalid, non-finite, or non-positive targets never count as met.
-  bool isMet({required double actual, required double? target}) {
-    if (target == null || !target.isFinite || target <= 0) return false;
-    if (!actual.isFinite) return false;
-    return isAtOrBelowTarget
-        ? actual > 0 && actual <= target
-        : actual >= target;
+  /// Shared daily goal evaluation rule used by Progress, Nutrition, and Home.
+  /// Invalid, non-finite, or non-positive targets evaluate to
+  /// [DailyProgressGoalStatus.unavailable].
+  DailyProgressGoalStatus evaluate({
+    required double actual,
+    required double? target,
+  }) {
+    if (target == null || !target.isFinite || target <= 0) {
+      return DailyProgressGoalStatus.unavailable;
+    }
+    if (!actual.isFinite || actual < 0) {
+      return DailyProgressGoalStatus.unavailable;
+    }
+    final delta = actual - target;
+    if (isAtOrBelowTarget) {
+      if (actual == 0) return DailyProgressGoalStatus.notAchieved;
+      if (delta.abs() <= kGoalComparisonEpsilon) {
+        return DailyProgressGoalStatus.limitReached;
+      }
+      return delta > 0
+          ? DailyProgressGoalStatus.exceeded
+          : DailyProgressGoalStatus.withinLimit;
+    }
+    return delta >= -kGoalComparisonEpsilon
+        ? DailyProgressGoalStatus.met
+        : DailyProgressGoalStatus.notMet;
   }
+
+  /// True only when the target itself was achieved
+  /// ([DailyProgressGoalStatus.met] or [DailyProgressGoalStatus.limitReached]).
+  /// Positive intake strictly below an upper limit returns `false`.
+  bool isMet({required double actual, required double? target}) =>
+      evaluate(actual: actual, target: target).isAchieved;
 }
 
 /// One persisted daily aggregate. A row exists only when that feature recorded
@@ -61,6 +137,8 @@ final class DailyGoalCompletionAnalytics {
     required this.windowDays,
     required this.unrecordedDays,
     required this.completedDays,
+    this.withinLimitDays,
+    this.exceededDays,
     required this.completionRate,
     required this.loggingCoverage,
     required this.latest,
@@ -116,6 +194,8 @@ final class DailyGoalCompletionAnalytics {
         windowDays: windowDays,
         unrecordedDays: unrecordedDays,
         completedDays: null,
+        withinLimitDays: null,
+        exceededDays: null,
         completionRate: null,
         loggingCoverage: loggingCoverage,
         latest: latest,
@@ -125,9 +205,24 @@ final class DailyGoalCompletionAnalytics {
       );
     }
 
-    final completed = days
-        .where((day) => metric.isMet(actual: day.actual, target: target))
-        .length;
+    var completed = 0;
+    var withinLimit = 0;
+    var exceeded = 0;
+    for (final day in days) {
+      switch (metric.evaluate(actual: day.actual, target: target)) {
+        case DailyProgressGoalStatus.met:
+        case DailyProgressGoalStatus.limitReached:
+          completed++;
+        case DailyProgressGoalStatus.withinLimit:
+          withinLimit++;
+        case DailyProgressGoalStatus.exceeded:
+          exceeded++;
+        case DailyProgressGoalStatus.notAchieved:
+        case DailyProgressGoalStatus.notMet:
+        case DailyProgressGoalStatus.unavailable:
+          break;
+      }
+    }
     final rate = !isPartial && days.isNotEmpty ? completed / days.length : null;
     int? bestStreak;
     int? currentStreak;
@@ -173,6 +268,8 @@ final class DailyGoalCompletionAnalytics {
       windowDays: windowDays,
       unrecordedDays: unrecordedDays,
       completedDays: completed,
+      withinLimitDays: withinLimit,
+      exceededDays: exceeded,
       completionRate: rate,
       loggingCoverage: loggingCoverage,
       latest: latest,
@@ -187,6 +284,8 @@ final class DailyGoalCompletionAnalytics {
   final int? windowDays;
   final int? unrecordedDays;
   final int? completedDays;
+  final int? withinLimitDays;
+  final int? exceededDays;
   final double? completionRate;
   final double? loggingCoverage;
   final DailyGoalObservation? latest;

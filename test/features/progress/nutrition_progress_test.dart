@@ -93,9 +93,9 @@ void main() {
       find.byKey(const Key('progress_nutrition_goal_calories')),
       findsOneWidget,
     );
-    expect(find.textContaining('1/2 within target · 1 over'), findsNothing);
+    expect(find.textContaining('1/2 limit reached · 1 over'), findsNothing);
     expect(
-      find.textContaining('0/2 within target · 1 zero intake · 1 over'),
+      find.textContaining('0/2 limit reached · 1 zero intake · 1 over'),
       findsOneWidget,
     );
     final caloriesLegend = find.byKey(
@@ -410,7 +410,7 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.textContaining('2/3 within target · 1 over'),
+          find.textContaining('1/3 limit reached · 1 within limit · 1 over'),
           findsOneWidget,
         );
 
@@ -512,13 +512,13 @@ void main() {
       for (final metric in ['calories', 'carbohydrates', 'fat']) {
         final row = find.byKey(Key('goal_completion_$metric'));
         expect(
-          find.descendant(of: row, matching: find.text('1 of 1 day met')),
+          find.descendant(of: row, matching: find.text('0 of 1 day met')),
           findsOneWidget,
         );
         expect(
           find.descendant(
             of: row,
-            matching: find.text('100% of recorded days'),
+            matching: find.text('0% of recorded days'),
           ),
           findsOneWidget,
         );
@@ -550,7 +550,7 @@ void main() {
               find.byKey(const Key('progress_nutrition_goal_calories')),
             )
             .data,
-        'Calories avg 611 / 1900 kcal (32%) · 1/1 within target',
+        'Calories avg 611 / 1900 kcal (32%) · 0/1 limit reached · 1 within limit',
       );
       expect(
         tester
@@ -566,7 +566,7 @@ void main() {
               find.byKey(const Key('progress_nutrition_goal_carbohydrates')),
             )
             .data,
-        'Carbohydrates avg 156 / 200 g (78%) · 1/1 within target',
+        'Carbohydrates avg 156 / 200 g (78%) · 0/1 limit reached · 1 within limit',
       );
       expect(
         tester
@@ -574,7 +574,7 @@ void main() {
               find.byKey(const Key('progress_nutrition_goal_fat')),
             )
             .data,
-        'Fat avg 2.9 / 50 g (6%) · 1/1 within target',
+        'Fat avg 2.9 / 50 g (6%) · 0/1 limit reached · 1 within limit',
       );
       expect(tester.takeException(), isNull);
     },
@@ -655,14 +655,14 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const Key('goal_completion_calories')),
-          matching: find.text('1 of 1 day met'),
+          matching: find.text('0 of 1 day met'),
         ),
         findsOneWidget,
       );
       expect(
         find.descendant(
           of: find.byKey(const Key('goal_completion_calories')),
-          matching: find.text('100% of recorded days'),
+          matching: find.text('0% of recorded days'),
         ),
         findsOneWidget,
       );

@@ -421,7 +421,7 @@ class _DailyGoalGroup extends StatelessWidget {
           if (hasConfiguredUpperBoundTarget) ...[
             const SizedBox(height: AppSpacing.xs),
             Text(
-              'Calories, carbs, and fat: met when positive intake ≤ target. Protein, hydration, and steps: ≥ target.',
+              'Calories, carbs, and fat: positive intake below limit is within limit (not achieved); exact match reaches the limit. Protein, hydration, and steps: ≥ target.',
               key: const Key('goal_completion_threshold_notice'),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,

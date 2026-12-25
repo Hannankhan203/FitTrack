@@ -127,6 +127,7 @@ void main() {
     final calories = analytics.goals[NutritionMetric.calories]!;
     expect(calories.target, 500);
     expect(calories.achievedDays, 1);
+    expect(calories.withinLimitDays, 0);
     expect(calories.underTargetDays, 0);
     expect(calories.overTargetDays, 1);
     expect(calories.totalComparedDays, 2);
@@ -184,9 +185,10 @@ void main() {
       NutritionMetric.fat,
     ]) {
       final summary = analytics.goals[metric]!;
-      expect(summary.achievedDays, 2);
-      expect(summary.underTargetDays, 0);
-      expect(summary.overTargetDays, 1);
+      expect(summary.achievedDays, 1, reason: metric.name);
+      expect(summary.withinLimitDays, 1, reason: metric.name);
+      expect(summary.underTargetDays, 0, reason: metric.name);
+      expect(summary.overTargetDays, 1, reason: metric.name);
       expect(summary.totalComparedDays, analytics.recordedDays);
     }
 
@@ -247,7 +249,8 @@ void main() {
     final calories = analytics.goals[NutritionMetric.calories]!;
     expect(calories.averageIntake, 611);
     expect(calories.averagePercent, closeTo(611 / 1900 * 100, 1e-9));
-    expect(calories.achievedDays, 1);
+    expect(calories.achievedDays, 0);
+    expect(calories.withinLimitDays, 1);
     expect(calories.underTargetDays, 0);
     expect(calories.overTargetDays, 0);
 
@@ -255,20 +258,23 @@ void main() {
     expect(protein.averageIntake, 7.1);
     expect(protein.averagePercent, closeTo(7.1 / 180 * 100, 1e-9));
     expect(protein.achievedDays, 0);
+    expect(protein.withinLimitDays, 0);
     expect(protein.underTargetDays, 1);
     expect(protein.overTargetDays, 0);
 
     final carbs = analytics.goals[NutritionMetric.carbohydrates]!;
     expect(carbs.averageIntake, 156);
     expect(carbs.averagePercent, closeTo(78, 1e-9));
-    expect(carbs.achievedDays, 1);
+    expect(carbs.achievedDays, 0);
+    expect(carbs.withinLimitDays, 1);
     expect(carbs.underTargetDays, 0);
     expect(carbs.overTargetDays, 0);
 
     final fat = analytics.goals[NutritionMetric.fat]!;
     expect(fat.averageIntake, 2.9);
     expect(fat.averagePercent, closeTo(2.9 / 50 * 100, 1e-9));
-    expect(fat.achievedDays, 1);
+    expect(fat.achievedDays, 0);
+    expect(fat.withinLimitDays, 1);
     expect(fat.underTargetDays, 0);
     expect(fat.overTargetDays, 0);
 
@@ -295,6 +301,10 @@ void main() {
       expect(
         analytics.goals[metric]!.achievedDays,
         completion.completedDays,
+      );
+      expect(
+        analytics.goals[metric]!.withinLimitDays,
+        completion.withinLimitDays,
       );
       expect(
         analytics.goals[metric]!.totalComparedDays,
@@ -337,13 +347,15 @@ void main() {
       NutritionMetric.fat,
     ]) {
       final summary = analytics.goals[metric]!;
-      expect(summary.achievedDays, 1);
-      expect(summary.underTargetDays, 1);
-      expect(summary.overTargetDays, 0);
+      expect(summary.achievedDays, 0, reason: metric.name);
+      expect(summary.withinLimitDays, 1, reason: metric.name);
+      expect(summary.underTargetDays, 1, reason: metric.name);
+      expect(summary.overTargetDays, 0, reason: metric.name);
       expect(summary.totalComparedDays, 2);
     }
     final protein = analytics.goals[NutritionMetric.protein]!;
     expect(protein.achievedDays, 0);
+    expect(protein.withinLimitDays, 0);
     expect(protein.underTargetDays, 2);
     expect(protein.overTargetDays, 0);
   });
@@ -370,6 +382,7 @@ void main() {
     final calorie = analytics.goals[NutritionMetric.calories]!;
     expect(analytics.isPartial, isTrue);
     expect(calorie.achievedDays, isNull);
+    expect(calorie.withinLimitDays, isNull);
     expect(calorie.underTargetDays, isNull);
     expect(calorie.overTargetDays, isNull);
     expect(calorie.totalComparedDays, isNull);

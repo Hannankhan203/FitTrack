@@ -100,7 +100,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const Key('home_daily_goal_calories')),
-        matching: find.text('31.0% · 1,379.5 kcal left · Within target'),
+        matching: find.text('31.0% · 1,379.5 kcal left · Within limit'),
       ),
       findsOneWidget,
     );
@@ -115,7 +115,7 @@ void main() {
     expect(find.text('4,000 steps'), findsNothing);
     expect(find.text('2.50 kg above target'), findsOneWidget);
     expect(find.text('1,379.5 kcal'), findsNothing);
-    expect(find.text('3 of 6 configured daily goals achieved'), findsOneWidget);
+    expect(find.text('0 of 6 configured daily goals achieved'), findsOneWidget);
     expect(
       find.byKey(const Key('home_daily_goal_progress_calories')),
       findsOneWidget,
@@ -273,10 +273,21 @@ void main() {
 
     final semantics = tester.ensureSemantics();
     try {
-      expect(find.text('50% · 500 kcal left · Within target'), findsOneWidget);
+      expect(find.text('50% · 500 kcal left · Within limit'), findsOneWidget);
+      final withinLimitStatus = tester.widget<Text>(
+        find.text('50% · 500 kcal left · Within limit'),
+      );
+      expect(
+        withinLimitStatus.style?.color,
+        AppTheme.light.colorScheme.onSurfaceVariant,
+      );
+      expect(
+        withinLimitStatus.style?.color,
+        isNot(AppSemanticColors.light.success),
+      );
       expect(find.text('150%'), findsNWidgets(2));
       expect(find.text('Goal reached'), findsWidgets);
-      expect(find.text('50 g over target'), findsOneWidget);
+      expect(find.text('50 g exceeded'), findsOneWidget);
       expect(find.text('1 L over goal'), findsWidgets);
       expect(find.text('5,000 steps over goal'), findsWidgets);
       expect(
@@ -301,7 +312,7 @@ void main() {
       );
       expect(
         find.bySemanticsLabel(
-          RegExp(r'Carbohydrates: 150 g of 100 g, 150 percent, over target'),
+          RegExp(r'Carbohydrates: 150 g of 100 g, 150 percent, exceeded limit'),
         ),
         findsOneWidget,
       );
@@ -318,6 +329,7 @@ void main() {
         find.byKey(const Key('home_daily_goal_progress_water')),
       );
       expect(caloriesIndicator.value, 0.5);
+      expect(caloriesIndicator.color, isNot(AppSemanticColors.light.success));
       expect(carbsIndicator.value, 1);
       expect(overGoalIndicator.value, 1);
 
@@ -329,7 +341,7 @@ void main() {
           nutritionGoal: _nutritionGoal(calories: 1000),
         ),
       );
-      expect(find.text('100% · Within target'), findsOneWidget);
+      expect(find.text('100% · Limit reached'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await _pumpContent(
@@ -339,7 +351,7 @@ void main() {
           nutritionGoal: _nutritionGoal(calories: 1000),
         ),
       );
-      expect(find.text('150% · 500 kcal over target'), findsOneWidget);
+      expect(find.text('150% · 500 kcal exceeded'), findsOneWidget);
       final caloriesOverGoal = tester.widget<LinearProgressIndicator>(
         find.byKey(const Key('home_daily_goal_progress_calories')),
       );
@@ -1912,9 +1924,9 @@ void main() {
               : AppSemanticColors.light.success;
 
           for (final (keyName, statusText) in const [
-            ('calories', '120% · 400 kcal over target'),
-            ('carbohydrates', '50 g over target'),
-            ('fat', '15 g over target'),
+            ('calories', '120% · 400 kcal exceeded'),
+            ('carbohydrates', '50 g exceeded'),
+            ('fat', '15 g exceeded'),
           ]) {
             final container = find.byKey(Key('home_daily_goal_$keyName'));
             final bar = tester.widget<LinearProgressIndicator>(
@@ -1968,7 +1980,7 @@ void main() {
           expect(
             find.bySemanticsLabel(
               RegExp(
-                r'Calories: 2,400 kcal of 2,000 kcal, 120 percent, over target',
+                r'Calories: 2,400 kcal of 2,000 kcal, 120 percent, exceeded limit',
               ),
             ),
             findsOneWidget,
@@ -1982,14 +1994,14 @@ void main() {
           expect(
             find.bySemanticsLabel(
               RegExp(
-                r'Carbohydrates: 300 g of 250 g, 120 percent, over target',
+                r'Carbohydrates: 300 g of 250 g, 120 percent, exceeded limit',
               ),
             ),
             findsOneWidget,
           );
           expect(
             find.bySemanticsLabel(
-              RegExp(r'Fat: 85 g of 70 g, 121\.4 percent, over target'),
+              RegExp(r'Fat: 85 g of 70 g, 121\.4 percent, exceeded limit'),
             ),
             findsOneWidget,
           );

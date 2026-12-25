@@ -17,6 +17,7 @@ import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 import 'package:fittrack/core/motion/fit_track_energy_pulse.dart';
 
 import '../../../shared/widgets/section_header.dart';
+import '../../progress/domain/goal_completion_analytics.dart';
 import '../../steps/domain/daily_steps_values.dart';
 import '../domain/daily_nutrition_summary.dart';
 import '../domain/meal_entry.dart';
@@ -378,6 +379,7 @@ class _DailyNutritionDashboardPageState
                   values: [
                     _MacroValue(
                       title: 'Protein',
+                      metric: DailyProgressGoalMetric.protein,
                       icon: Icons.bolt_outlined,
                       consumed: summary.proteinG,
                       target: goals?.dailyProteinG,
@@ -387,6 +389,7 @@ class _DailyNutritionDashboardPageState
                     ),
                     _MacroValue(
                       title: 'Carbohydrates',
+                      metric: DailyProgressGoalMetric.carbohydrates,
                       icon: Icons.grain_outlined,
                       consumed: summary.carbohydratesG,
                       target: goals?.dailyCarbohydratesG,
@@ -396,6 +399,7 @@ class _DailyNutritionDashboardPageState
                     ),
                     _MacroValue(
                       title: 'Fat',
+                      metric: DailyProgressGoalMetric.fat,
                       icon: Icons.water_drop_outlined,
                       consumed: summary.fatG,
                       target: goals?.dailyFatG,
@@ -829,7 +833,11 @@ class _CaloriesProgressCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final progress = NutritionProgress(consumed: consumed, target: target);
+    final progress = NutritionProgress(
+      consumed: consumed,
+      target: target,
+      metric: DailyProgressGoalMetric.calories,
+    );
     final amount = _formatDisplayNumber(consumed, decimals: 0);
     final targetAmount = target == null
         ? null
@@ -1132,6 +1140,7 @@ class _CaloriesProgressCard extends StatelessWidget {
 class _MacroValue {
   const _MacroValue({
     required this.title,
+    required this.metric,
     required this.icon,
     required this.consumed,
     required this.target,
@@ -1139,6 +1148,7 @@ class _MacroValue {
     required this.color,
   });
   final String title;
+  final DailyProgressGoalMetric metric;
   final IconData icon;
   final double consumed;
   final double? target;
@@ -1197,6 +1207,7 @@ class _MacroTile extends StatelessWidget {
     final progress = NutritionProgress(
       consumed: value.consumed,
       target: value.target,
+      metric: value.metric,
     );
     final consumed = _formatDisplayNumber(value.consumed, decimals: 1);
     final target = value.target == null

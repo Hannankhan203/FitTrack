@@ -82,6 +82,7 @@ final class HomeDashboardNutritionSummary {
         value.dailyCaloriesKcal,
       _ => null,
     },
+    metric: DailyProgressGoalMetric.calories,
   );
 }
 

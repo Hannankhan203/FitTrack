@@ -89,21 +89,21 @@ void main() {
           expect(
             find.descendant(
               of: caloriesRow,
-              matching: find.text('1 of 1 day met'),
+              matching: find.text('0 of 1 day met'),
             ),
             findsOneWidget,
           );
           expect(
             find.descendant(
               of: caloriesRow,
-              matching: find.text('100% of recorded days'),
+              matching: find.text('0% of recorded days'),
             ),
             findsOneWidget,
           );
           expect(
             find.descendant(
               of: caloriesRow,
-              matching: find.text('1 met · 0 missed · 6 unrecorded (14% of 7 days)'),
+              matching: find.text('0 met · 1 missed · 6 unrecorded (14% of 7 days)'),
             ),
             findsOneWidget,
           );
@@ -112,20 +112,20 @@ void main() {
             const Key('goal_completion_calories_day_indicators'),
           );
           expect(dayStrip, findsOneWidget);
-          // 1 met cell (check icon) and 6 unrecorded cells (no check/close icons).
+          // 611/1900 kcal is within limit (not met): no green check icon.
           expect(
             find.descendant(
               of: dayStrip,
               matching: find.byIcon(Icons.check_rounded),
             ),
-            findsOneWidget,
+            findsNothing,
           );
           expect(
             find.descendant(
               of: dayStrip,
               matching: find.byIcon(Icons.close_rounded),
             ),
-            findsNothing,
+            findsOneWidget,
           );
           // Accessible per-day labels distinguish recorded vs unrecorded dates.
           expect(
@@ -137,7 +137,7 @@ void main() {
             findsOneWidget,
           );
           expect(
-            find.bySemanticsLabel('Calories, Dec 24: Met'),
+            find.bySemanticsLabel('Calories, Dec 24: Missed'),
             findsOneWidget,
           );
 
@@ -278,18 +278,18 @@ void main() {
               },
               days: {
                 DailyProgressGoalMetric.calories: [
-                  DailyGoalObservation(date: today, actual: 1850),
+                  DailyGoalObservation(date: today, actual: 2000),
                   DailyGoalObservation(
                     date: today.subtract(const Duration(days: 1)),
-                    actual: 1950,
+                    actual: 2000,
                   ),
                   DailyGoalObservation(
                     date: today.subtract(const Duration(days: 3)),
-                    actual: 1700,
+                    actual: 2000,
                   ),
                   DailyGoalObservation(
                     date: today.subtract(const Duration(days: 4)),
-                    actual: 1800,
+                    actual: 2000,
                   ),
                 ],
                 DailyProgressGoalMetric.protein: [
@@ -529,7 +529,7 @@ void main() {
           for (var offset = 0; offset < 18; offset++)
             DailyGoalObservation(
               date: today.subtract(Duration(days: offset)),
-              actual: offset < 12 ? 1900 : 2300,
+              actual: offset < 12 ? 2000 : 2300,
             ),
         ];
         await tester.pumpWidget(
@@ -1009,9 +1009,9 @@ void main() {
               DailyProgressGoalMetric.calories: [
                 DailyGoalObservation(
                   date: DateTime.utc(2024, 2, 1),
-                  actual: 1850,
+                  actual: 2000,
                 ),
-                DailyGoalObservation(date: today, actual: 1900),
+                DailyGoalObservation(date: today, actual: 2000),
               ],
             },
           ),

@@ -557,7 +557,7 @@ class _NutritionGoalSummary extends StatelessWidget {
             Text(
               effectivePartial
                   ? 'Comparisons use your current targets; averages reflect loaded meals only, and day counts are unavailable for partial history.'
-                  : 'Historical comparisons use your current targets; past target settings were not saved. Calories, carbs, and fat count positive intake at or below target as within target; protein counts intake at or above target as on target.',
+                  : 'Historical comparisons use your current targets; past target settings were not saved. Calories, carbs, and fat distinguish positive intake below the limit (within limit, not yet achieved) from an exact limit match; protein counts intake at or above target as on target.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
               ),
@@ -595,6 +595,7 @@ class _NutritionGoalRow extends StatelessWidget {
     final average = target.averageIntake;
     final percent = target.averagePercent;
     final onTargetDays = target.achievedDays;
+    final withinLimitDays = target.withinLimitDays ?? 0;
     final underDays = target.underTargetDays;
     final overDays = target.overTargetDays;
     final totalDays = target.totalComparedDays;
@@ -608,6 +609,7 @@ class _NutritionGoalRow extends StatelessWidget {
         : _formatTargetDayCounts(
             metric: metric,
             onTargetDays: onTargetDays,
+            withinLimitDays: withinLimitDays,
             underDays: underDays,
             overDays: overDays,
             totalDays: totalDays,
@@ -657,13 +659,17 @@ class _NutritionGoalRow extends StatelessWidget {
 String _formatTargetDayCounts({
   required NutritionMetric metric,
   required int onTargetDays,
+  required int withinLimitDays,
   required int underDays,
   required int overDays,
   required int totalDays,
 }) {
   final isUpperBound = metric.goalMetric.isAtOrBelowTarget;
-  final metLabel = isUpperBound ? 'within target' : 'on target';
+  final metLabel = isUpperBound ? 'limit reached' : 'on target';
   final parts = <String>['$onTargetDays/$totalDays $metLabel'];
+  if (withinLimitDays > 0) {
+    parts.add('$withinLimitDays within limit');
+  }
   if (underDays > 0) {
     parts.add(isUpperBound ? '$underDays zero intake' : '$underDays under');
   }
