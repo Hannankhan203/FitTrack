@@ -43,6 +43,7 @@ import 'package:fittrack/features/nutrition/domain/meal_repository.dart';
 import 'package:fittrack/features/weight/domain/weight_goal.dart';
 import 'package:fittrack/features/weight/domain/weight_record.dart';
 import 'package:fittrack/features/weight/domain/weight_repository.dart';
+import 'package:fittrack/features/weight/presentation/weight_progress_summary_card.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
 import 'package:fittrack/features/workouts/domain/exercise.dart';
 import 'package:fittrack/features/workouts/domain/workout_models.dart';
@@ -3786,15 +3787,32 @@ void main() {
       await tester.pumpAndSettle();
 
       await _jumpToProgressSection(tester, 'Goal completion');
-      expect(find.text('Goal: 70.00 kg · Latest: 75.00 kg'), findsOneWidget);
-      expect(find.text('Start: 80.00 kg · Remaining: 5.00 kg'), findsOneWidget);
-      expect(find.text('Moved toward target: +5.00 kg'), findsOneWidget);
+      await _scrollProgressUntil(
+        tester,
+        find.byType(WeightProgressSummaryCard),
+      );
       expect(
-        find.text(
-          'Weight history is unavailable; progress cannot be verified.',
+        find.descendant(
+          of: find.byKey(const Key('progress_weight_snapshot')),
+          matching: find.text('75.00 kg'),
         ),
+        findsOneWidget,
+      );
+      expect(find.text('Chosen target: 70.00 kg'), findsOneWidget);
+      expect(find.text('Start: 80.00 kg'), findsOneWidget);
+      expect(find.text('5.00 kg above your target'), findsOneWidget);
+      expect(find.text('Moved toward target: +5.00 kg'), findsOneWidget);
+      expect(find.text('50% · Loss goal'), findsOneWidget);
+      expect(
+        find.text('Weight progress is temporarily unavailable. Please retry.'),
+        findsOneWidget,
+      );
+      expect(find.text('Retry weight progress'), findsOneWidget);
+      expect(
+        find.text('Goal direction is unavailable from the saved history.'),
         findsNothing,
       );
+      expect(find.text('No measurements in this period.'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -3869,19 +3887,52 @@ void main() {
       await tester.pumpAndSettle();
 
       await _jumpToProgressSection(tester, 'Goal completion');
-      expect(find.text('Goal: 70.00 kg · Latest: 75.00 kg'), findsOneWidget);
-      expect(find.text('Start: 80.00 kg · Remaining: 5.00 kg'), findsOneWidget);
+      await _scrollProgressUntil(
+        tester,
+        find.byType(WeightProgressSummaryCard),
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('progress_weight_snapshot')),
+          matching: find.text('75.00 kg'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Chosen target: 70.00 kg'), findsOneWidget);
+      expect(find.text('Start: 80.00 kg'), findsOneWidget);
+      expect(find.text('5.00 kg above your target'), findsOneWidget);
 
       events.add(const AuthSession(AuthSessionStatus.unauthenticated));
       await tester.pumpAndSettle();
 
-      expect(find.text('Goal: 70.00 kg · Latest: 75.00 kg'), findsNothing);
-      expect(find.text('Start: 80.00 kg · Remaining: 5.00 kg'), findsNothing);
-      expect(find.text('Weight target is unavailable.'), findsOneWidget);
       expect(
-        find.text(
-          'Weight history is unavailable; progress cannot be verified.',
+        find.descendant(
+          of: find.byKey(const Key('progress_weight_snapshot')),
+          matching: find.text('75.00 kg'),
         ),
+        findsNothing,
+      );
+      expect(find.text('Chosen target: 70.00 kg'), findsNothing);
+      expect(find.text('Start: 80.00 kg'), findsNothing);
+      expect(find.text('5.00 kg above your target'), findsNothing);
+      expect(find.text('Moved toward target: +5.00 kg'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('progress_weight_snapshot')),
+          matching: find.text('Not recorded'),
+        ),
+        findsOneWidget,
+      );
+      final unavailableGoalText = find.byKey(
+        const Key('progress_weight_goal_unavailable'),
+      );
+      expect(unavailableGoalText, findsOneWidget);
+      expect(
+        tester.widget<Text>(unavailableGoalText).data,
+        'Weight goal is unavailable. Your saved target could not be checked.',
+      );
+      expect(
+        find.text('Goal direction is unavailable from the saved history.'),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);

@@ -123,28 +123,10 @@ class WeightProgressSummaryCard extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             const _WeightLoadingPlaceholder(),
-          ] else if (error != null) ...[
-            _MessagePanel(
-              icon: Icons.cloud_off_outlined,
-              message: error!,
-              color: colors.errorContainer,
-              foreground: colors.onErrorContainer,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(
-                    AppSizes.minimumTapTarget,
-                    AppSizes.minimumTapTarget,
-                  ),
-                ),
-                onPressed: onRetry,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Retry weight progress'),
-              ),
-            ),
+          ] else if (error != null &&
+              latestWeightKg == null &&
+              goal == null) ...[
+            _errorRetryPanel(context, error!),
           ] else ...[
             _latestSnapshot(context),
             const _SectionDivider(),
@@ -384,8 +366,7 @@ class WeightProgressSummaryCard extends StatelessWidget {
             _MessagePanel(
               key: const Key('progress_weight_goal_partial'),
               icon: Icons.incomplete_circle,
-              message:
-                  'Weight history is partial; start weight and direction may be unavailable.',
+              message: 'Weight history is partial; start weight and direction may be unavailable.',
               color: semantic?.warningContainer ?? colors.tertiaryContainer,
               foreground:
                   semantic?.onWarningContainer ?? colors.onTertiaryContainer,
@@ -476,10 +457,7 @@ class WeightProgressSummaryCard extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                _progressLabelWithDirection(
-                  effectiveFraction,
-                  effectiveIsGain,
-                ),
+                _progressLabelWithDirection(effectiveFraction, effectiveIsGain),
                 key: const Key('progress_weight_goal_progress_label'),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: isComplete ? completedColor : colors.onSurfaceVariant,
@@ -584,7 +562,9 @@ class WeightProgressSummaryCard extends StatelessWidget {
           subtitle: '$rangeLabel · saved measurements only',
         ),
         const SizedBox(height: AppSpacing.sm),
-        if (value == null || value.measurementCount == 0)
+        if (error != null)
+          _errorRetryPanel(context, error!)
+        else if (value == null || value.measurementCount == 0)
           Text(
             'No measurements in this period.',
             style: theme.textTheme.bodyMedium?.copyWith(
@@ -639,6 +619,36 @@ class WeightProgressSummaryCard extends StatelessWidget {
             ),
           ],
         ],
+      ],
+    );
+  }
+
+  Widget _errorRetryPanel(BuildContext context, String message) {
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _MessagePanel(
+          icon: Icons.cloud_off_outlined,
+          message: message,
+          color: colors.errorContainer,
+          foreground: colors.onErrorContainer,
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            style: TextButton.styleFrom(
+              minimumSize: const Size(
+                AppSizes.minimumTapTarget,
+                AppSizes.minimumTapTarget,
+              ),
+            ),
+            onPressed: onRetry,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Retry weight progress'),
+          ),
+        ),
       ],
     );
   }

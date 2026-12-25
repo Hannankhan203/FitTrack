@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_colors.dart';
 import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_surface_colors.dart';
@@ -1926,10 +1927,7 @@ void main() {
               reason: '${theme.brightness.name} $keyName',
             );
             final status = tester.widget<Text>(
-              find.descendant(
-                of: container,
-                matching: find.text(statusText),
-              ),
+              find.descendant(of: container, matching: find.text(statusText)),
             );
             expect(status.style?.color, expectedOverColor);
             expect(status.style?.fontWeight, FontWeight.w600);
@@ -3463,7 +3461,10 @@ void main() {
         caloriesStatus.style?.color,
         AppTheme.light.colorScheme.onSurfaceVariant,
       );
-      expect(caloriesStatus.style?.color, isNot(AppSemanticColors.light.success));
+      expect(
+        caloriesStatus.style?.color,
+        isNot(AppSemanticColors.light.success),
+      );
 
       final carbsStatus = tester.widget<Text>(
         find.descendant(
@@ -3502,38 +3503,45 @@ void main() {
       addTearDown(repository.dispose);
 
       await tester.pumpWidget(
-        FoodRepositoryScope(
-          repository: const BuiltInFoodRepository(),
-          nutritionGoalsRepository: _FakeNutritionGoalsRepository(),
-          child: DailyStepsRepositoryScope(
-            repository: steps,
-            child: MaterialApp(
-              theme: AppTheme.light,
-              home: Scaffold(
-                body: HomePage(
-                  dashboardRepository: repository,
-                  onOpenWorkouts: () {},
-                  onOpenNutrition: () => openedNutritionTab++,
-                  onOpenProgress: () {},
+        FitTrackMotionScope(
+          config: const FitTrackMotionConfig(reducedMotion: true),
+          child: FoodRepositoryScope(
+            repository: const BuiltInFoodRepository(),
+            nutritionGoalsRepository: _FakeNutritionGoalsRepository(),
+            child: DailyStepsRepositoryScope(
+              repository: steps,
+              child: MaterialApp(
+                theme: AppTheme.light,
+                home: Scaffold(
+                  body: HomePage(
+                    dashboardRepository: repository,
+                    onOpenWorkouts: () {},
+                    onOpenNutrition: () => openedNutritionTab++,
+                    onOpenProgress: () {},
+                  ),
                 ),
               ),
             ),
           ),
         ),
       );
-      await _pumpSettleSafe(tester);
+      await tester.pumpAndSettle();
 
       final manageNutrition = find.byKey(
         const Key('home_manage_nutrition_goals'),
       );
-      await tester.ensureVisible(manageNutrition);
+      await Scrollable.ensureVisible(
+        tester.element(manageNutrition),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(manageNutrition);
-      await _pumpSettleSafe(tester);
+      await tester.pumpAndSettle();
       expect(find.byType(NutritionGoalsPage), findsOneWidget);
       expect(openedNutritionTab, 0);
 
       await tester.pageBack();
-      await _pumpSettleSafe(tester);
+      await tester.pumpAndSettle();
 
       final manageStepGoal = find.byKey(const Key('home_manage_steps_goal'));
       expect(
@@ -3543,18 +3551,26 @@ void main() {
         ),
         findsOneWidget,
       );
-      await tester.ensureVisible(manageStepGoal);
+      await Scrollable.ensureVisible(
+        tester.element(manageStepGoal),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(manageStepGoal);
-      await _pumpSettleSafe(tester);
+      await tester.pumpAndSettle();
       expect(find.byType(StepGoalFormPage), findsOneWidget);
 
       await tester.pageBack();
-      await _pumpSettleSafe(tester);
+      await tester.pumpAndSettle();
 
       final quickNutrition = find.byKey(const Key('home_open_nutrition'));
-      await tester.ensureVisible(quickNutrition);
+      await Scrollable.ensureVisible(
+        tester.element(quickNutrition),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(quickNutrition);
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(openedNutritionTab, 1);
       expect(tester.takeException(), isNull);
     },

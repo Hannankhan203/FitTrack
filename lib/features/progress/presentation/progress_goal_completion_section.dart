@@ -330,8 +330,7 @@ class _DailyGoalGroup extends StatelessWidget {
               key: const Key('goal_completion_threshold_notice'),
               icon: Icons.info_outline,
               iconColor: colors.onSurfaceVariant,
-              text:
-                  'Calories, carbs, and fat count as met when positive and at or below target. Protein, hydration, and steps count when at or above target.',
+              text: 'Calories, carbs, and fat count as met when positive and at or below target. Protein, hydration, and steps count when at or above target.',
             ),
           ],
         ],
@@ -504,9 +503,9 @@ class _DailyGoalRow extends StatelessWidget {
     final completedColor = semanticColors?.success ?? colors.primary;
     final warningColor = semanticColors?.warning ?? colors.onSurfaceVariant;
     final primaryValueStyle = adherencePercent != null
-        ? AppTypography.metricSmall(theme.brightness).copyWith(
-            color: isFullAdherence ? completedColor : colors.onSurface,
-          )
+        ? AppTypography.metricSmall(
+            theme.brightness,
+          ).copyWith(color: isFullAdherence ? completedColor : colors.onSurface)
         : targetUnavailable || !hasValidTarget
         ? theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)
         : AppTypography.metricSmall(theme.brightness).copyWith(
@@ -682,16 +681,13 @@ class _DailyGoalRow extends StatelessWidget {
 }
 
 class _GroupHeader extends StatelessWidget {
-  const _GroupHeader({required this.title, this.subtitle, this.action});
+  const _GroupHeader({required this.title, this.action});
 
   final String title;
-  final String? subtitle;
   final Widget? action;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -705,15 +701,6 @@ class _GroupHeader extends StatelessWidget {
             ?action,
           ],
         ),
-        if (subtitle != null) ...[
-          const SizedBox(height: AppSpacing.xs / 2),
-          Text(
-            subtitle!,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-        ],
       ],
     );
   }
@@ -743,17 +730,14 @@ class _GoalActionButton extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onPressed,
-    this.buttonKey,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onPressed;
-  final Key? buttonKey;
 
   @override
   Widget build(BuildContext context) => TextButton(
-    key: buttonKey,
     style: _goalActionButtonStyle(),
     onPressed: onPressed,
     child: Row(

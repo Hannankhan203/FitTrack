@@ -88,7 +88,9 @@ final class DailyGoalCompletionAnalytics {
       throw ArgumentError('The goal completion range is invalid.');
     }
     final end = requestedEnd.isAfter(today) ? today : requestedEnd;
-    final windowDays = end.isBefore(start) ? 0 : end.difference(start).inDays + 1;
+    final windowDays = end.isBefore(start)
+        ? 0
+        : end.difference(start).inDays + 1;
     final byDate = <DateTime, DailyGoalObservation>{};
     for (final observation in observations) {
       if (observation.date.isBefore(start) || observation.date.isAfter(end)) {
@@ -98,10 +100,12 @@ final class DailyGoalCompletionAnalytics {
     }
     final days = byDate.values.toList()
       ..sort((a, b) => a.date.compareTo(b.date));
-    final unrecordedDays =
-        windowDays > days.length ? windowDays - days.length : 0;
-    final loggingCoverage =
-        !isPartial && windowDays > 0 ? days.length / windowDays : null;
+    final unrecordedDays = windowDays > days.length
+        ? windowDays - days.length
+        : 0;
+    final loggingCoverage = !isPartial && windowDays > 0
+        ? days.length / windowDays
+        : null;
     final latest = days.isEmpty ? null : days.last;
     if (target == null) {
       return DailyGoalCompletionAnalytics(

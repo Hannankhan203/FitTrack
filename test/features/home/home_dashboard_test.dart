@@ -342,65 +342,71 @@ void main() {
       updatedAt: day,
     );
 
-    test('counts positive intake within target and rejects zero or over-target', () {
-      // Below/at target for upper-bound goals; above/at target for minimum goals.
-      final within = buildSummary(
-        calories: 1800,
-        protein: 120,
-        carbs: 250,
-        fat: 60,
-        entryCount: 3,
-        hydrationMl: 2200,
-        stepRecord: steps(10000),
-      );
-      expect(within.dailyGoalCompletion.configuredGoals, 6);
-      expect(within.dailyGoalCompletion.evaluableGoals, 6);
-      expect(within.dailyGoalCompletion.achievedGoals, 6);
-      expect(within.dailyGoalCompletion.awaitingDataGoals, 0);
+    test(
+      'counts positive intake within target and rejects zero or over-target',
+      () {
+        // Below/at target for upper-bound goals; above/at target for minimum goals.
+        final within = buildSummary(
+          calories: 1800,
+          protein: 120,
+          carbs: 250,
+          fat: 60,
+          entryCount: 3,
+          hydrationMl: 2200,
+          stepRecord: steps(10000),
+        );
+        expect(within.dailyGoalCompletion.configuredGoals, 6);
+        expect(within.dailyGoalCompletion.evaluableGoals, 6);
+        expect(within.dailyGoalCompletion.achievedGoals, 6);
+        expect(within.dailyGoalCompletion.awaitingDataGoals, 0);
 
-      // Logged zero nutrition fails upper-bound goals; over-target fails too.
-      final zeroAndOver = buildSummary(
-        calories: 0,
-        protein: 80,
-        carbs: 260,
-        fat: 71,
-        entryCount: 1,
-        hydrationMl: 1500,
-        stepRecord: steps(9999),
-      );
-      expect(zeroAndOver.dailyGoalCompletion.evaluableGoals, 6);
-      expect(zeroAndOver.dailyGoalCompletion.achievedGoals, 0);
-    });
+        // Logged zero nutrition fails upper-bound goals; over-target fails too.
+        final zeroAndOver = buildSummary(
+          calories: 0,
+          protein: 80,
+          carbs: 260,
+          fat: 71,
+          entryCount: 1,
+          hydrationMl: 1500,
+          stepRecord: steps(9999),
+        );
+        expect(zeroAndOver.dailyGoalCompletion.evaluableGoals, 6);
+        expect(zeroAndOver.dailyGoalCompletion.achievedGoals, 0);
+      },
+    );
 
-    test('missing and partial records await data instead of counting as met', () {
-      final missing = buildSummary(
-        calories: 0,
-        protein: 0,
-        carbs: 0,
-        fat: 0,
-        entryCount: 0,
-        hydrationMl: 0,
-        stepRecord: null,
-      );
-      expect(missing.dailyGoalCompletion.configuredGoals, 6);
-      expect(missing.dailyGoalCompletion.evaluableGoals, 0);
-      expect(missing.dailyGoalCompletion.achievedGoals, 0);
-      expect(missing.dailyGoalCompletion.awaitingDataGoals, 6);
+    test(
+      'missing and partial records await data instead of counting as met',
+      () {
+        final missing = buildSummary(
+          calories: 0,
+          protein: 0,
+          carbs: 0,
+          fat: 0,
+          entryCount: 0,
+          hydrationMl: 0,
+          stepRecord: null,
+        );
+        expect(missing.dailyGoalCompletion.configuredGoals, 6);
+        expect(missing.dailyGoalCompletion.evaluableGoals, 0);
+        expect(missing.dailyGoalCompletion.achievedGoals, 0);
+        expect(missing.dailyGoalCompletion.awaitingDataGoals, 6);
 
-      final partial = buildSummary(
-        calories: 1800,
-        protein: 130,
-        carbs: 200,
-        fat: 50,
-        entryCount: 2,
-        hydrationMl: 2000,
-        stepRecord: steps(12000),
-        partialNutrition: true,
-      );
-      expect(partial.dailyGoalCompletion.evaluableGoals, 2);
-      expect(partial.dailyGoalCompletion.achievedGoals, 2);
-      expect(partial.dailyGoalCompletion.awaitingDataGoals, 4);
-    });
+        final partial = buildSummary(
+          calories: 1800,
+          protein: 130,
+          carbs: 200,
+          fat: 50,
+          entryCount: 2,
+          hydrationMl: 2000,
+          stepRecord: steps(12000),
+          partialNutrition: true,
+        );
+        expect(partial.dailyGoalCompletion.evaluableGoals, 2);
+        expect(partial.dailyGoalCompletion.achievedGoals, 2);
+        expect(partial.dailyGoalCompletion.awaitingDataGoals, 4);
+      },
+    );
 
     test('matches DailyGoalCompletionAnalytics.calculate on identical single-day inputs', () {
       const cases = [
@@ -440,29 +446,34 @@ void main() {
           hydrationMl: c.hydration,
           stepRecord: steps(c.steps),
         );
-        final progressCompleted = [
-          (DailyProgressGoalMetric.calories, 2000.0, c.calories),
-          (DailyProgressGoalMetric.protein, 120.0, c.protein),
-          (DailyProgressGoalMetric.carbohydrates, 250.0, c.carbs),
-          (DailyProgressGoalMetric.fat, 70.0, c.fat),
-          (DailyProgressGoalMetric.hydration, 2000.0, c.hydration.toDouble()),
-          (DailyProgressGoalMetric.steps, 10000.0, c.steps.toDouble()),
-        ].fold<int>(
-          0,
-          (sum, entry) =>
-              sum +
-              (DailyGoalCompletionAnalytics.calculate(
-                    metric: entry.$1,
-                    target: entry.$2,
-                    observations: [
-                      DailyGoalObservation(date: day, actual: entry.$3),
-                    ],
-                    from: day,
-                    through: day,
-                    now: day,
-                  ).completedDays ??
-                  0),
-        );
+        final progressCompleted =
+            [
+              (DailyProgressGoalMetric.calories, 2000.0, c.calories),
+              (DailyProgressGoalMetric.protein, 120.0, c.protein),
+              (DailyProgressGoalMetric.carbohydrates, 250.0, c.carbs),
+              (DailyProgressGoalMetric.fat, 70.0, c.fat),
+              (
+                DailyProgressGoalMetric.hydration,
+                2000.0,
+                c.hydration.toDouble(),
+              ),
+              (DailyProgressGoalMetric.steps, 10000.0, c.steps.toDouble()),
+            ].fold<int>(
+              0,
+              (sum, entry) =>
+                  sum +
+                  (DailyGoalCompletionAnalytics.calculate(
+                        metric: entry.$1,
+                        target: entry.$2,
+                        observations: [
+                          DailyGoalObservation(date: day, actual: entry.$3),
+                        ],
+                        from: day,
+                        through: day,
+                        now: day,
+                      ).completedDays ??
+                      0),
+            );
         expect(summary.dailyGoalCompletion.achievedGoals, progressCompleted);
       }
     });

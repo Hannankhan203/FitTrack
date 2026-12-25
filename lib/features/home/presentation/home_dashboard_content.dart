@@ -1345,7 +1345,7 @@ class _NutritionMacroGoalItem extends StatelessWidget {
                   borderRadius: BorderRadius.circular(AppRadii.pill),
                   color: isUpperOverTarget
                       ? overColor
-                      : isMet
+                      : !isUpperBound && isMet
                       ? semantic.success
                       : data.color,
                   backgroundColor: colors.surfaceContainerHighest,

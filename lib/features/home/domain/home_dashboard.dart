@@ -180,11 +180,7 @@ final class HomeDashboardDailySummary {
                 goals.dailyCarbohydratesG,
                 value.intake.carbohydratesG,
               ),
-              (
-                DailyProgressGoalMetric.fat,
-                goals.dailyFatG,
-                value.intake.fatG,
-              ),
+              (DailyProgressGoalMetric.fat, goals.dailyFatG, value.intake.fatG),
             ];
             for (final (metric, target, actual) in goalValues) {
               if (target == null || !target.isFinite || target <= 0) continue;

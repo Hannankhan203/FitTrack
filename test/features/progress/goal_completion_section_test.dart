@@ -41,14 +41,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(
-        find.text('30 days vs current targets'),
-        findsOneWidget,
-      );
-      expect(
-        find.text('0 of 2 recorded days within target'),
-        findsOneWidget,
-      );
+      expect(find.text('30 days vs current targets'), findsOneWidget);
+      expect(find.text('0 of 2 recorded days within target'), findsOneWidget);
       expect(find.text('2 of 30 days logged'), findsOneWidget);
       expect(
         tester
@@ -269,10 +263,7 @@ void main() {
               .data,
           contains('2,500 kcal / 2,000 kcal · Above target'),
         );
-        expect(
-          find.text('0 of 1 recorded day within target'),
-          findsOneWidget,
-        );
+        expect(find.text('0 of 1 recorded day within target'), findsOneWidget);
         expect(find.text('1 of 30 days logged'), findsOneWidget);
         expect(
           find.text('Targets are comparisons, not upper limits.'),
@@ -914,10 +905,7 @@ void main() {
             .data,
         '67%',
       );
-      expect(
-        find.text('12 of 18 recorded days within target'),
-        findsOneWidget,
-      );
+      expect(find.text('12 of 18 recorded days within target'), findsOneWidget);
       expect(find.text('18 of 30 days logged'), findsOneWidget);
       final indicator = tester.widget<LinearProgressIndicator>(
         find.byKey(const Key('goal_completion_calories_indicator')),
