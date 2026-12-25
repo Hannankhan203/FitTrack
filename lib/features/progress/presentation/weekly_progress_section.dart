@@ -803,7 +803,7 @@ class _ConsistencyMatrixRow extends StatelessWidget {
     final colors = theme.colorScheme;
     final semanticParts = <String>[
       row.semanticTitle,
-      if (!row.available) 'unavailable',
+      if (row.available) row.summaryLabel else 'unavailable',
       if (row.partialNotice != null) row.partialNotice!,
       for (final cell in row.cells)
         '${_fullWeekday(cell.date.weekday - 1)}: '
@@ -880,8 +880,6 @@ class _ConsistencyMatrixRow extends StatelessWidget {
                           ),
                           Text(
                             row.summaryLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: colors.onSurfaceVariant,
                               fontFeatures: const [

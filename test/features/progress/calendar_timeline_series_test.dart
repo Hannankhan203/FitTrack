@@ -314,15 +314,17 @@ void main() {
 
       expect(training.cells[0].status, WeeklyConsistencyStatus.recorded);
       expect(training.cells[1].status, WeeklyConsistencyStatus.notRecorded);
+      expect(training.summaryLabel, '1/7 logged');
 
       expect(steps.cells[0].status, WeeklyConsistencyStatus.goalMet);
       expect(steps.cells[1].status, WeeklyConsistencyStatus.belowTarget);
       expect(steps.cells[2].status, WeeklyConsistencyStatus.notRecorded);
-      expect(steps.summaryLabel, '1/2 hit');
+      expect(steps.summaryLabel, '2/7 logged · 1 hit');
 
       expect(hydration.cells[0].status, WeeklyConsistencyStatus.goalMet);
       expect(hydration.cells[1].status, WeeklyConsistencyStatus.partial);
       expect(hydration.cells[2].status, WeeklyConsistencyStatus.belowTarget);
+      expect(hydration.summaryLabel, '2/7 logged · 1 hit');
 
       expect(weight.available, isFalse);
       expect(
@@ -332,6 +334,230 @@ void main() {
         isTrue,
       );
       expect(weight.summaryLabel, 'Unavailable');
+    });
+
+    test(
+      'keeps consistent 5-day elapsed denominators and separates logging from goal hits',
+      () {
+        final start = DateTime.utc(2026, 12, 21);
+        final end = start.add(const Duration(days: 4));
+        final summary = HomeDashboardWeeklySummary(
+          from: start,
+          through: end,
+          stepsGoal: 8000,
+          hydrationGoalMl: 2000,
+          days: [
+            HomeDashboardWeeklyDay(
+              date: start,
+              completedStrengthWorkouts: 1,
+              nutritionEntries: 2,
+              consumedCaloriesKcal: 1850,
+              steps: 4500, // below target
+              hydrationMl: 2200, // goal met
+              weightMeasurements: 1,
+              firstWeightKg: 72.0,
+              latestWeightKg: 72.0,
+              minimumWeightKg: 72.0,
+              maximumWeightKg: 72.0,
+            ),
+            HomeDashboardWeeklyDay(
+              date: start.add(const Duration(days: 1)),
+              weightMeasurements: 1,
+              firstWeightKg: 71.8,
+              latestWeightKg: 71.8,
+              minimumWeightKg: 71.8,
+              maximumWeightKg: 71.8,
+            ),
+            for (var i = 2; i < 5; i++)
+              HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
+          ],
+        );
+
+        final matrix = WeeklyProgressAnalytics(
+          current: summary,
+          previous: null,
+          comparisonDayCount: 5,
+        ).consistencyMatrix;
+
+        expect(matrix.rows, hasLength(5));
+        for (final row in matrix.rows) {
+          expect(row.cells, hasLength(5));
+        }
+
+        final byKind = {for (final row in matrix.rows) row.kind: row};
+        expect(
+          byKind[WeeklyConsistencyRowKind.training]!.summaryLabel,
+          '1/5 logged',
+        );
+        expect(
+          byKind[WeeklyConsistencyRowKind.nutrition]!.summaryLabel,
+          '1/5 logged',
+        );
+        expect(
+          byKind[WeeklyConsistencyRowKind.steps]!.summaryLabel,
+          '1/5 logged · 0 hit',
+        );
+        expect(
+          byKind[WeeklyConsistencyRowKind.steps]!.cells
+              .skip(1)
+              .every((c) => c.status == WeeklyConsistencyStatus.notRecorded),
+          isTrue,
+        );
+        expect(
+          byKind[WeeklyConsistencyRowKind.hydration]!.summaryLabel,
+          '1/5 logged · 1 hit',
+        );
+        expect(
+          byKind[WeeklyConsistencyRowKind.hydration]!.summaryLabel,
+          isNot('1/1 hit'),
+        );
+        expect(
+          byKind[WeeklyConsistencyRowKind.weight]!.summaryLabel,
+          '2/5 logged',
+        );
+      },
+    );
+
+    test('reports mixed goal-met and below-target counts over elapsed days', () {
+      final start = DateTime.utc(2026, 12, 21);
+      final end = start.add(const Duration(days: 4));
+      final summary = HomeDashboardWeeklySummary(
+        from: start,
+        through: end,
+        stepsGoal: 8000,
+        hydrationGoalMl: 2000,
+        days: [
+          HomeDashboardWeeklyDay(
+            date: start,
+            steps: 9500,
+            hydrationMl: 2000,
+          ),
+          HomeDashboardWeeklyDay(
+            date: start.add(const Duration(days: 1)),
+            steps: 8000,
+            hydrationMl: 1500,
+          ),
+          HomeDashboardWeeklyDay(
+            date: start.add(const Duration(days: 2)),
+            steps: 5200,
+            hydrationMl: 2400,
+          ),
+          HomeDashboardWeeklyDay(date: start.add(const Duration(days: 3))),
+          HomeDashboardWeeklyDay(date: start.add(const Duration(days: 4))),
+        ],
+      );
+
+      final matrix = WeeklyProgressAnalytics(
+        current: summary,
+        previous: null,
+        comparisonDayCount: 5,
+      ).consistencyMatrix;
+
+      final steps = matrix.rows.firstWhere(
+        (r) => r.kind == WeeklyConsistencyRowKind.steps,
+      );
+      final hydration = matrix.rows.firstWhere(
+        (r) => r.kind == WeeklyConsistencyRowKind.hydration,
+      );
+
+      expect(steps.recordedDays, 3);
+      expect(steps.goalMetDays, 2);
+      expect(steps.evaluableGoalDays, 3);
+      expect(steps.summaryLabel, '3/5 logged · 2 hit');
+      expect(
+        steps.cells
+            .skip(3)
+            .every((c) => c.status == WeeklyConsistencyStatus.notRecorded),
+        isTrue,
+      );
+
+      expect(hydration.recordedDays, 3);
+      expect(hydration.goalMetDays, 2);
+      expect(hydration.evaluableGoalDays, 3);
+      expect(hydration.summaryLabel, '3/5 logged · 2 hit');
+    });
+
+    test('never emits 0/0 when zero days are logged or cell list is empty', () {
+      final start = DateTime.utc(2026, 12, 21);
+      final end = start.add(const Duration(days: 4));
+      final summary = HomeDashboardWeeklySummary(
+        from: start,
+        through: end,
+        stepsGoal: 8000,
+        hydrationGoalMl: 2000,
+        days: [
+          for (var i = 0; i < 5; i++)
+            HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
+        ],
+      );
+
+      final matrix = WeeklyProgressAnalytics(
+        current: summary,
+        previous: null,
+        comparisonDayCount: 5,
+      ).consistencyMatrix;
+
+      for (final row in matrix.rows) {
+        expect(row.summaryLabel, '0/5 logged');
+        expect(row.summaryLabel, isNot(contains('0/0')));
+      }
+
+      const emptyRow = WeeklyConsistencyRow(
+        kind: WeeklyConsistencyRowKind.hydration,
+        label: 'Hydration',
+        semanticTitle: 'Daily hydration',
+        unitLabel: 'ml',
+        available: true,
+        partial: false,
+        targetValue: 2000,
+        cells: [],
+      );
+      expect(emptyRow.summaryLabel, 'Not recorded');
+      expect(emptyRow.summaryLabel, isNot(contains('0/0')));
+    });
+
+    test('preserves unavailable and partial states in summaryLabel', () {
+      final start = DateTime.utc(2026, 12, 21);
+      final end = start.add(const Duration(days: 4));
+      final summary = HomeDashboardWeeklySummary(
+        from: start,
+        through: end,
+        hydrationGoalMl: 2000,
+        hydrationPartial: true,
+        stepsAvailable: false,
+        stepsGoal: 8000,
+        days: [
+          HomeDashboardWeeklyDay(date: start, hydrationMl: 2100),
+          for (var i = 1; i < 5; i++)
+            HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
+        ],
+      );
+
+      final matrix = WeeklyProgressAnalytics(
+        current: summary,
+        previous: null,
+        comparisonDayCount: 5,
+      ).consistencyMatrix;
+
+      final hydration = matrix.rows.firstWhere(
+        (r) => r.kind == WeeklyConsistencyRowKind.hydration,
+      );
+      final steps = matrix.rows.firstWhere(
+        (r) => r.kind == WeeklyConsistencyRowKind.steps,
+      );
+
+      expect(hydration.partial, isTrue);
+      expect(hydration.partialNotice, isNotNull);
+      expect(hydration.summaryLabel, '1/5 logged · 1 hit');
+      expect(
+        hydration.cells
+            .skip(1)
+            .every((c) => c.status == WeeklyConsistencyStatus.partial),
+        isTrue,
+      );
+
+      expect(steps.available, isFalse);
+      expect(steps.summaryLabel, 'Unavailable');
     });
   });
 }

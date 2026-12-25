@@ -1626,6 +1626,223 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'Daily consistency announces complete summary ratios and keeps 5-day denominators consistent',
+    (tester) async {
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(600, 900);
+
+        final start = DateTime.utc(2025, 1, 6);
+        final end = start.add(const Duration(days: 4));
+        final summary = HomeDashboardWeeklySummary(
+          from: start,
+          through: end,
+          stepsGoal: 8000,
+          hydrationGoalMl: 2000,
+          days: [
+            HomeDashboardWeeklyDay(
+              date: start,
+              completedStrengthWorkouts: 1,
+              nutritionEntries: 2,
+              consumedCaloriesKcal: 1900,
+              steps: 4200,
+              hydrationMl: 2200,
+              weightMeasurements: 1,
+              firstWeightKg: 70.0,
+              latestWeightKg: 70.0,
+              minimumWeightKg: 70.0,
+              maximumWeightKg: 70.0,
+            ),
+            HomeDashboardWeeklyDay(
+              date: start.add(const Duration(days: 1)),
+              weightMeasurements: 1,
+              firstWeightKg: 69.8,
+              latestWeightKg: 69.8,
+              minimumWeightKg: 69.8,
+              maximumWeightKg: 69.8,
+            ),
+            for (var i = 2; i < 5; i++)
+              HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
+          ],
+        );
+
+        await tester.pumpWidget(
+          _host(
+            WeeklyProgressAnalytics(
+              current: summary,
+              previous: null,
+              comparisonDayCount: 5,
+            ),
+            selectedDate: DateTime(2025, 1, 10),
+            currentWeekStart: DateTime(2025, 1, 6),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final scorecard = find.byKey(const Key('weekly_consistency_scorecard'));
+        expect(
+          find.descendant(of: scorecard, matching: find.text('1/1 hit')),
+          findsNothing,
+        );
+        expect(
+          find.descendant(of: scorecard, matching: find.text('0/1 hit')),
+          findsNothing,
+        );
+        expect(
+          find.descendant(of: scorecard, matching: find.text('1/5 logged')),
+          findsNWidgets(2),
+        );
+        expect(
+          find.descendant(of: scorecard, matching: find.text('2/5 logged')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: scorecard,
+            matching: find.text('1/5 logged · 0 hit'),
+          ),
+          findsOneWidget,
+        );
+        final hydrationSummary = tester.widget<Text>(
+          find.descendant(
+            of: scorecard,
+            matching: find.text('1/5 logged · 1 hit'),
+          ),
+        );
+        expect(hydrationSummary.overflow, isNot(TextOverflow.ellipsis));
+
+        expect(
+          tester
+              .getSemantics(
+                find.bySemanticsLabel(RegExp('Daily activity sessions')),
+              )
+              .label,
+          contains('Daily activity sessions, 1/5 logged, Monday:'),
+        );
+        expect(
+          tester
+              .getSemantics(find.bySemanticsLabel(RegExp('Daily calories')))
+              .label,
+          contains('Daily calories, 1/5 logged, Monday:'),
+        );
+        expect(
+          tester
+              .getSemantics(find.bySemanticsLabel(RegExp('Daily steps')))
+              .label,
+          contains('Daily steps, 1/5 logged · 0 hit, Monday:'),
+        );
+        expect(
+          tester
+              .getSemantics(find.bySemanticsLabel(RegExp('Daily hydration')))
+              .label,
+          contains('Daily hydration, 1/5 logged · 1 hit, Monday:'),
+        );
+        expect(
+          tester
+              .getSemantics(
+                find.bySemanticsLabel(RegExp('Daily recorded weight')),
+              )
+              .label,
+          contains('Daily recorded weight, 2/5 logged, Monday:'),
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        semanticsHandle.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'Daily consistency semantics announce zero logged, partial, and unavailable states without duplication or 0/0',
+    (tester) async {
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        final start = DateTime.utc(2025, 1, 6);
+        final end = start.add(const Duration(days: 4));
+        final summary = HomeDashboardWeeklySummary(
+          from: start,
+          through: end,
+          stepsGoal: 8000,
+          hydrationGoalMl: 2000,
+          hydrationPartial: true,
+          weightAvailable: false,
+          days: [
+            HomeDashboardWeeklyDay(date: start, hydrationMl: 2100),
+            for (var i = 1; i < 5; i++)
+              HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
+          ],
+        );
+
+        await tester.pumpWidget(
+          _host(
+            WeeklyProgressAnalytics(
+              current: summary,
+              previous: null,
+              comparisonDayCount: 5,
+            ),
+            selectedDate: DateTime(2025, 1, 10),
+            currentWeekStart: DateTime(2025, 1, 6),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final scorecard = find.byKey(const Key('weekly_consistency_scorecard'));
+        expect(
+          find.descendant(of: scorecard, matching: find.textContaining('0/0')),
+          findsNothing,
+        );
+        expect(
+          find.descendant(of: scorecard, matching: find.text('0/5 logged')),
+          findsNWidgets(3),
+        );
+        expect(
+          find.descendant(
+            of: scorecard,
+            matching: find.text('1/5 logged · 1 hit'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: scorecard, matching: find.text('Unavailable')),
+          findsAtLeastNWidgets(1),
+        );
+
+        expect(
+          tester
+              .getSemantics(find.bySemanticsLabel(RegExp('Daily steps')))
+              .label,
+          contains('Daily steps, 0/5 logged, Monday:'),
+        );
+        final hydrationLabel = tester
+            .getSemantics(find.bySemanticsLabel(RegExp('Daily hydration')))
+            .label;
+        expect(
+          hydrationLabel,
+          contains(
+            'Daily hydration, 1/5 logged · 1 hit, Hydration data is partial for this week.',
+          ),
+        );
+        final weightLabel = tester
+            .getSemantics(
+              find.bySemanticsLabel(RegExp('Daily recorded weight')),
+            )
+            .label;
+        expect(
+          weightLabel,
+          startsWith('Daily recorded weight, unavailable, Monday: unavailable'),
+        );
+        expect(weightLabel, isNot(contains('Unavailable')));
+        expect(tester.takeException(), isNull);
+      } finally {
+        semanticsHandle.dispose();
+      }
+    },
+  );
 }
 
 Widget _host(

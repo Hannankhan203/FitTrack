@@ -4694,7 +4694,10 @@ void main() {
         findsNWidgets(3),
       );
       expect(
-        find.descendant(of: goalSection, matching: find.text('No recorded days')),
+        find.descendant(
+          of: goalSection,
+          matching: find.text('No recorded days'),
+        ),
         findsNothing,
       );
       expect(
@@ -4738,7 +4741,9 @@ void main() {
       );
 
       // Re-signing in as userB loads userB's nutrition targets instead of stale userA targets.
-      events.add(const AuthSession(AuthSessionStatus.authenticated, userId: userB));
+      events.add(
+        const AuthSession(AuthSessionStatus.authenticated, userId: userB),
+      );
       await tester.pumpAndSettle();
 
       expect(
@@ -4917,9 +4922,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final sevenDaysRange = find.byKey(
-        const Key('analytics_range_sevenDays'),
-      );
+      final sevenDaysRange = find.byKey(const Key('analytics_range_sevenDays'));
       await _scrollProgressUntil(tester, sevenDaysRange);
       await tester.tap(sevenDaysRange);
       await tester.pumpAndSettle();
@@ -4928,7 +4931,9 @@ void main() {
       expect(
         find.descendant(
           of: stepsRow,
-          matching: find.text('1 met · 0 not met · 6 unrecorded (14% of 7 days)'),
+          matching: find.text(
+            '1 met · 0 not met · 6 unrecorded (14% of 7 days)',
+          ),
         ),
         findsOneWidget,
       );
@@ -4990,13 +4995,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Switch Goal Completion away from default 7-day range to confirm range preservation.
-      final goalThirtyDays = find.byKey(
-        const Key('goal_completion_range_thirtyDays'),
+      final thirtyDaysRange = find.byKey(
+        const Key('analytics_range_thirtyDays'),
       );
-      await _scrollProgressUntil(tester, goalThirtyDays);
-      await tester.tap(goalThirtyDays);
-      await tester.pumpAndSettle();
+      expect(tester.widget<ChoiceChip>(thirtyDaysRange).selected, isTrue);
 
       final section = find.byKey(const Key('progress_goal_completion'));
       final hydrationRow = find.byKey(const Key('goal_completion_hydration'));
@@ -5097,21 +5099,20 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final sevenDaysRange = find.byKey(
-        const Key('analytics_range_sevenDays'),
-      );
+      final sevenDaysRange = find.byKey(const Key('analytics_range_sevenDays'));
       await _scrollProgressUntil(tester, sevenDaysRange);
       await tester.tap(sevenDaysRange);
       await tester.pumpAndSettle();
 
-      final goalThirtyDays = find.byKey(
-        const Key('goal_completion_range_thirtyDays'),
-      );
-      await _scrollProgressUntil(tester, goalThirtyDays);
-      await tester.tap(goalThirtyDays);
-      await tester.pumpAndSettle();
-
       final section = find.byKey(const Key('progress_goal_completion'));
+      expect(
+        find.descendant(
+          of: section,
+          matching: find.text('7 days vs current targets'),
+        ),
+        findsOneWidget,
+      );
+
       final manageButton = find.descendant(
         of: section,
         matching: find.text('Manage hydration goal'),
@@ -5134,7 +5135,7 @@ void main() {
       expect(
         find.descendant(
           of: section,
-          matching: find.text('30 days vs current targets'),
+          matching: find.text('7 days vs current targets'),
         ),
         findsOneWidget,
       );
@@ -5198,7 +5199,9 @@ void main() {
       expect(
         find.descendant(
           of: section,
-          matching: find.text('History is unavailable; completion cannot be verified.'),
+          matching: find.text(
+            'History is unavailable; completion cannot be verified.',
+          ),
         ),
         findsWidgets,
       );
@@ -5336,7 +5339,9 @@ void main() {
       expect(
         find.descendant(
           of: section,
-          matching: find.text('Target unavailable; completion is not assessed.'),
+          matching: find.text(
+            'Target unavailable; completion is not assessed.',
+          ),
         ),
         findsWidgets,
       );
@@ -5413,10 +5418,7 @@ void main() {
         findsNWidgets(3),
       );
       expect(
-        find.descendant(
-          of: section,
-          matching: find.textContaining('2,900 ml'),
-        ),
+        find.descendant(of: section, matching: find.textContaining('2,900 ml')),
         findsNothing,
       );
       expect(
@@ -5584,7 +5586,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Both Long-term and Goal Completion expose only 7 and 30 days.
+      // Only the shared selector exists, defaulting to 30 days.
       final longTermSelector = find.byKey(
         const Key('progress_long_term_range_selector'),
       );
@@ -5607,50 +5609,32 @@ void main() {
         ),
         findsNothing,
       );
-      expect(
-        tester
-            .widget<ChoiceChip>(
-              find.byKey(const Key('analytics_range_thirtyDays')),
-            )
-            .selected,
-        isTrue,
+      final thirtyDaysShared = find.byKey(
+        const Key('analytics_range_thirtyDays'),
       );
+      final sevenDaysShared = find.byKey(
+        const Key('analytics_range_sevenDays'),
+      );
+      expect(tester.widget<ChoiceChip>(thirtyDaysShared).selected, isTrue);
+      expect(tester.widget<ChoiceChip>(sevenDaysShared).selected, isFalse);
+
       final goalSection = find.byKey(const Key('progress_goal_completion'));
-      final goalSeven = find.byKey(const Key('goal_completion_range_sevenDays'));
-      final goalThirty = find.byKey(
-        const Key('goal_completion_range_thirtyDays'),
-      );
-      expect(goalSeven, findsOneWidget);
-      expect(goalThirty, findsOneWidget);
       expect(
-        find.descendant(of: goalSection, matching: find.text('90 days')),
+        find.byKey(const Key('goal_completion_range_selector')),
         findsNothing,
       );
       expect(
-        find.descendant(of: goalSection, matching: find.text('All history')),
+        find.byKey(const Key('goal_completion_range_sevenDays')),
         findsNothing,
       );
-      expect(tester.widget<ChoiceChip>(goalSeven).selected, isTrue);
       expect(
-        find.descendant(
-          of: goalSection,
-          matching: find.text('7 days vs current targets'),
-        ),
-        findsOneWidget,
+        find.byKey(const Key('goal_completion_range_thirtyDays')),
+        findsNothing,
       );
-
-      // Switching Goal Completion to 30 days while Long-term is 30 days requires zero extra requests.
-      final mealCallsBefore = meals.listCalls;
-      final hydrationCallsBefore = hydration.historyCalls;
-      final stepsCallsBefore = steps.listCalls;
-      await _scrollProgressUntil(tester, goalThirty);
-      await tester.tap(goalThirty);
-      await tester.pumpAndSettle();
-
-      expect(meals.listCalls, mealCallsBefore);
-      expect(hydration.historyCalls, hydrationCallsBefore);
-      expect(steps.listCalls, stepsCallsBefore);
-      expect(tester.widget<ChoiceChip>(goalThirty).selected, isTrue);
+      expect(
+        find.descendant(of: goalSection, matching: find.byType(ChoiceChip)),
+        findsNothing,
+      );
       expect(
         find.descendant(
           of: goalSection,
@@ -5681,36 +5665,132 @@ void main() {
         ),
         findsOneWidget,
       );
-
-      // Switching Long-term to 7 days while Goal Completion stays 30 days issues a bounded 30-day query.
-      final sevenDaysLongTerm = find.byKey(
-        const Key('analytics_range_sevenDays'),
+      expect(
+        find.byKey(const Key('goal_completion_steps_window_bar')),
+        findsOneWidget,
       );
-      await _scrollProgressUntil(tester, sevenDaysLongTerm);
+      final expectedThirtyFrom = DateTime.utc(2026, 11, 11);
+      final expectedSevenFrom = DateTime.utc(2026, 12, 4);
+      expect(
+        meals.requestedRanges.where(
+          (bounds) => bounds.$1 == expectedThirtyFrom && bounds.$2 == today,
+        ),
+        hasLength(1),
+      );
+      expect(
+        steps.requestedRanges.where(
+          (bounds) => bounds.$1 == expectedThirtyFrom && bounds.$2 == today,
+        ),
+        hasLength(1),
+      );
+
+      // Switching the shared selector to 7 days updates Goal Completion without extra 30-day queries.
       final mealCallsBeforeSeven = meals.listCalls;
+      final mealRangesBeforeSeven = meals.requestedRanges.length;
       final hydrationCallsBeforeSeven = hydration.historyCalls;
       final stepsCallsBeforeSeven = steps.listCalls;
-      await tester.tap(sevenDaysLongTerm);
+      final stepsRangesBeforeSeven = steps.requestedRanges.length;
+      await _scrollProgressUntil(tester, sevenDaysShared);
+      await tester.tap(sevenDaysShared);
       await tester.pumpAndSettle();
 
-      // Long-term 7d + dedicated Goal Completion 30d + Activity History 7d = bounded calls.
-      expect(meals.listCalls, greaterThan(mealCallsBeforeSeven));
-      expect(hydration.historyCalls, greaterThan(hydrationCallsBeforeSeven));
-      expect(steps.listCalls, greaterThan(stepsCallsBeforeSeven));
-      final expectedThirtyFrom = DateTime.utc(2026, 11, 11);
-      expect(
-        meals.requestedRanges.any(
-          (bounds) => bounds.$1 == expectedThirtyFrom && bounds.$2 == today,
-        ),
-        isTrue,
+      final newMealRanges = meals.requestedRanges.sublist(
+        mealRangesBeforeSeven,
+      );
+      final newStepsRanges = steps.requestedRanges.sublist(
+        stepsRangesBeforeSeven,
       );
       expect(
-        steps.requestedRanges.any(
+        newMealRanges.where(
+          (bounds) => bounds.$1 == expectedSevenFrom && bounds.$2 == today,
+        ),
+        hasLength(1),
+      );
+      expect(
+        newMealRanges.where(
           (bounds) => bounds.$1 == expectedThirtyFrom && bounds.$2 == today,
         ),
-        isTrue,
+        isEmpty,
       );
-      // Dedicated 30d Goal Completion retains day14 without polluting 7-day Long-term sections.
+      expect(
+        newStepsRanges.where(
+          (bounds) => bounds.$1 == expectedSevenFrom && bounds.$2 == today,
+        ),
+        hasLength(1),
+      );
+      expect(
+        newStepsRanges.where(
+          (bounds) => bounds.$1 == expectedThirtyFrom && bounds.$2 == today,
+        ),
+        isEmpty,
+      );
+      expect(meals.listCalls - mealCallsBeforeSeven, lessThanOrEqualTo(2));
+      expect(
+        hydration.historyCalls - hydrationCallsBeforeSeven,
+        allOf(greaterThan(0), lessThanOrEqualTo(2)),
+      );
+      expect(steps.listCalls - stepsCallsBeforeSeven, lessThanOrEqualTo(2));
+      expect(tester.widget<ChoiceChip>(sevenDaysShared).selected, isTrue);
+      expect(
+        find.descendant(
+          of: goalSection,
+          matching: find.text('7 days vs current targets'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('goal_completion_calories')),
+          matching: find.text('0 of 1 day met'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('goal_completion_calories')),
+          matching: find.text(
+            '0 met · 1 not met · 6 unrecorded (14% of 7 days)',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('goal_completion_steps')),
+          matching: find.text('1 of 1 day met'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('goal_completion_steps_day_indicators')),
+        findsOneWidget,
+      );
+      expect(find.text('7 days · manually recorded entries'), findsOneWidget);
+
+      // Switching back to 30 days restores Goal Completion to 30 days with shared bounds.
+      final mealRangesBeforeThirty = meals.requestedRanges.length;
+      final stepsRangesBeforeThirty = steps.requestedRanges.length;
+      await _scrollProgressUntil(tester, thirtyDaysShared);
+      await tester.tap(thirtyDaysShared);
+      await tester.pumpAndSettle();
+
+      expect(
+        meals.requestedRanges
+            .sublist(mealRangesBeforeThirty)
+            .where(
+              (bounds) => bounds.$1 == expectedThirtyFrom && bounds.$2 == today,
+            ),
+        hasLength(1),
+      );
+      expect(
+        steps.requestedRanges
+            .sublist(stepsRangesBeforeThirty)
+            .where(
+              (bounds) => bounds.$1 == expectedThirtyFrom && bounds.$2 == today,
+            ),
+        hasLength(1),
+      );
+      expect(tester.widget<ChoiceChip>(thirtyDaysShared).selected, isTrue);
       expect(
         find.descendant(
           of: goalSection,
@@ -5725,7 +5805,10 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('7 days · manually recorded entries'), findsOneWidget);
+      expect(
+        find.byKey(const Key('goal_completion_steps_window_bar')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );

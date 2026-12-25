@@ -52,11 +52,10 @@ final class DailyGoalSourceSnapshot {
 /// Read-only historical adherence summary; goal edits stay in feature screens.
 class ProgressGoalCompletionSection extends StatelessWidget {
   const ProgressGoalCompletionSection({
-    this.range = GoalCompletionRange.sevenDays,
+    this.range = GoalCompletionRange.thirtyDays,
     required this.nutrition,
     required this.hydration,
     required this.steps,
-    this.onRangeChanged,
     this.visible = true,
     this.highlightAchievement = false,
     this.now,
@@ -68,7 +67,6 @@ class ProgressGoalCompletionSection extends StatelessWidget {
   final DailyGoalSourceSnapshot nutrition;
   final DailyGoalSourceSnapshot hydration;
   final DailyGoalSourceSnapshot steps;
-  final ValueChanged<GoalCompletionRange>? onRangeChanged;
   final bool visible;
   final bool highlightAchievement;
   final DateTime? now;
@@ -146,11 +144,6 @@ class ProgressGoalCompletionSection extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
-            _GoalCompletionRangeSelector(
-              selected: range,
-              onSelected: onRangeChanged,
-            ),
-            const SizedBox(height: AppSpacing.sm),
             const _StatusLegend(
               key: Key('goal_completion_legend'),
               includeUnrecorded: showWindowLegend,
@@ -205,44 +198,8 @@ class ProgressGoalCompletionSection extends StatelessWidget {
   }
 }
 
-class _GoalCompletionRangeSelector extends StatelessWidget {
-  const _GoalCompletionRangeSelector({
-    required this.selected,
-    required this.onSelected,
-  });
-
-  final GoalCompletionRange selected;
-  final ValueChanged<GoalCompletionRange>? onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      key: const Key('goal_completion_range_selector'),
-      container: true,
-      label: 'Goal completion date range',
-      child: Wrap(
-        spacing: AppSpacing.sm,
-        runSpacing: AppSpacing.xs,
-        children: [
-          for (final option in GoalCompletionRange.values)
-            ChoiceChip(
-              key: Key('goal_completion_range_${option.name}'),
-              label: Text(option.label),
-              selected: selected == option,
-              materialTapTargetSize: MaterialTapTargetSize.padded,
-              onSelected: (_) => onSelected?.call(option),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 class _StatusLegend extends StatelessWidget {
-  const _StatusLegend({
-    required this.includeUnrecorded,
-    super.key,
-  });
+  const _StatusLegend({required this.includeUnrecorded, super.key});
 
   final bool includeUnrecorded;
 
@@ -349,8 +306,7 @@ class _DailyGoalGroup extends StatelessWidget {
           metric: DailyGoalCompletionAnalytics.calculate(
             metric: metric,
             target: source.targets[metric],
-            observations:
-                source.days[metric] ?? const <DailyGoalObservation>[],
+            observations: source.days[metric] ?? const <DailyGoalObservation>[],
             from: from,
             through: through,
             now: now,
@@ -608,7 +564,8 @@ class _DailyGoalRow extends StatelessWidget {
       } else if (eligibleDays == 0) {
         coverageText = '0 recorded days';
       } else {
-        coverageText = '$breakdownSummary · ${_daysLabel(eligibleDays)} recorded';
+        coverageText =
+            '$breakdownSummary · ${_daysLabel(eligibleDays)} recorded';
       }
     }
 
@@ -634,8 +591,7 @@ class _DailyGoalRow extends StatelessWidget {
         ? _buildWindowDays(
             metric: metric,
             target: target,
-            observations:
-                source.days[metric] ?? const <DailyGoalObservation>[],
+            observations: source.days[metric] ?? const <DailyGoalObservation>[],
             from: from!,
             through: through,
             now: now,
@@ -706,17 +662,15 @@ class _DailyGoalRow extends StatelessWidget {
                       : CrossAxisAlignment.end,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      rightTitle,
-                      softWrap: true,
-                      style: rightTitleStyle,
-                    ),
+                    Text(rightTitle, softWrap: true, style: rightTitleStyle),
                     if (rightSubtitle != null) ...[
                       const SizedBox(height: 2),
                       Text(
                         rightSubtitle,
                         key: adherencePercent != null
-                            ? Key('goal_completion_${metric.name}_adherence_rate')
+                            ? Key(
+                                'goal_completion_${metric.name}_adherence_rate',
+                              )
                             : null,
                         softWrap: true,
                         style: theme.textTheme.bodySmall?.copyWith(
@@ -1114,7 +1068,10 @@ class _GroupHeader extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: AppSpacing.sm,
       runSpacing: AppSpacing.xs,
-      children: [_GroupHeading(title: title), ?action],
+      children: [
+        _GroupHeading(title: title),
+        ?action,
+      ],
     );
   }
 }

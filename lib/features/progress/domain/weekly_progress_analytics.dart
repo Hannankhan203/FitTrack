@@ -75,10 +75,12 @@ final class WeeklyConsistencyRow {
 
   String get summaryLabel {
     if (!available) return 'Unavailable';
+    if (cells.isEmpty) return 'Not recorded';
+    final loggedSummary = '$recordedDays/${cells.length} logged';
     if (hasTarget && evaluableGoalDays > 0) {
-      return '$goalMetDays/$evaluableGoalDays hit';
+      return '$loggedSummary · $goalMetDays hit';
     }
-    return '$recordedDays/${cells.length} logged';
+    return loggedSummary;
   }
 }
 
