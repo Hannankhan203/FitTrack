@@ -239,7 +239,9 @@ class WorkoutAnalyticsCalculator {
           in sessionExerciseRows.map((r) => r.set).whereType<WorkoutSet>()) {
         exerciseSetsById[set.id] = set;
       }
-      final exerciseSets = exerciseSetsById.values.toList();
+      final exerciseSets = exerciseSetsById.values
+          .where((s) => s.isCompleted)
+          .toList();
       WorkoutRecordValue? heaviest, highestReps, bestE1rm;
       final bestE1rmBySession = <String, WorkoutMetricPoint>{};
       var hasNonMassSets = false;
@@ -274,9 +276,12 @@ class WorkoutAnalyticsCalculator {
         if (heaviest == null || massKg > heaviest.value) {
           heaviest = value;
         }
-        // Epley is used only for loaded mass sets of 1–12 repetitions.
-        if (set.repetitions <= 12) {
-          final estimated = massKg * (1 + set.repetitions / 30);
+        // Epley is used only for loaded mass sets of 1–12 repetitions; a
+        // single completed repetition is already the recorded mass.
+        if (set.repetitions >= 1 && set.repetitions <= 12) {
+          final estimated = set.repetitions == 1
+              ? massKg
+              : massKg * (1 + set.repetitions / 30);
           final record = WorkoutRecordValue(
             value: estimated,
             date: row.session.startedAt,
