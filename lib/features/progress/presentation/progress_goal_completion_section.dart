@@ -13,8 +13,6 @@ import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 
 import '../../../shared/widgets/section_header.dart';
 import '../../steps/presentation/step_formatters.dart';
-import '../../weight/domain/weight_goal.dart';
-import '../../weight/domain/weight_goal_baseline.dart';
 import '../domain/goal_completion_analytics.dart';
 import '../domain/progress_analytics_range.dart';
 
@@ -48,30 +46,6 @@ final class DailyGoalSourceSnapshot {
   final VoidCallback? onManage;
 }
 
-final class WeightGoalSourceSnapshot {
-  const WeightGoalSourceSnapshot({
-    required this.loading,
-    required this.historyUnavailable,
-    required this.goalUnavailable,
-    required this.goalConfigured,
-    required this.latestRecordedKg,
-    required this.analytics,
-    required this.onRetry,
-    required this.onManage,
-    this.goalCreatedOn,
-  });
-
-  final bool loading;
-  final bool historyUnavailable;
-  final bool goalUnavailable;
-  final WeightGoalTrackingAnalytics analytics;
-  final bool goalConfigured;
-  final double? latestRecordedKg;
-  final DateTime? goalCreatedOn;
-  final VoidCallback? onRetry;
-  final VoidCallback? onManage;
-}
-
 /// Read-only summary view; goal edits stay in their existing feature screens.
 class ProgressGoalCompletionSection extends StatelessWidget {
   const ProgressGoalCompletionSection({
@@ -79,8 +53,8 @@ class ProgressGoalCompletionSection extends StatelessWidget {
     required this.nutrition,
     required this.hydration,
     required this.steps,
-    required this.weight,
     this.visible = true,
+    this.highlightAchievement = false,
     this.now,
     this.dateRange,
     super.key,
@@ -90,8 +64,8 @@ class ProgressGoalCompletionSection extends StatelessWidget {
   final DailyGoalSourceSnapshot nutrition;
   final DailyGoalSourceSnapshot hydration;
   final DailyGoalSourceSnapshot steps;
-  final WeightGoalSourceSnapshot weight;
   final bool visible;
+  final bool highlightAchievement;
   final DateTime? now;
   final ({DateTime from, DateTime through})? dateRange;
 
@@ -108,16 +82,6 @@ class ProgressGoalCompletionSection extends StatelessWidget {
     final dailyContainerColor = isDark
         ? (surfaces?.raised ?? colors.surfaceContainer).withValues(alpha: 0.65)
         : colors.surfaceContainerLow;
-    final weightContainerColor = colors.primaryContainer.withValues(
-      alpha: isDark ? 0.38 : 0.45,
-    );
-    final weightAchieved =
-        !weight.loading &&
-        !weight.historyUnavailable &&
-        !weight.goalUnavailable &&
-        weight.goalConfigured &&
-        !weight.analytics.baselineUnavailable &&
-        weight.analytics.targetReached;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
@@ -135,13 +99,13 @@ class ProgressGoalCompletionSection extends StatelessWidget {
                 key: const Key('goal_completion_motion_backdrop'),
                 progress: sharedProgress,
                 primaryStyle: FitTrackAmbientStyle.animatedGradient,
-                secondaryStyle: weightAchieved
+                secondaryStyle: highlightAchievement
                     ? FitTrackAmbientStyle.energyPulse
                     : null,
-                accentColor: weightAchieved
+                accentColor: highlightAchievement
                     ? (semanticColors?.success ?? colors.primary)
                     : colors.primary,
-                intensity: weightAchieved ? 0.44 : 0.34,
+                intensity: highlightAchievement ? 0.44 : 0.34,
                 opacity: isDark ? 0.14 : 0.08,
                 borderRadius: BorderRadius.circular(AppRadii.control),
                 padding: const EdgeInsets.symmetric(
@@ -151,8 +115,7 @@ class ProgressGoalCompletionSection extends StatelessWidget {
                 visible: visible,
                 child: SectionHeader(
                   title: 'Goal completion',
-                  subtitle:
-                      '${range.label} vs current targets · Weight goal since target date',
+                  subtitle: '${range.label} vs current targets',
                   semanticHeader: true,
                 ),
               ),
@@ -212,19 +175,6 @@ class ProgressGoalCompletionSection extends StatelessWidget {
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Container(
-              key: const Key('goal_completion_weight_group'),
-              padding: const EdgeInsets.all(AppSpacing.sm + AppSpacing.xs),
-              decoration: BoxDecoration(
-                color: weightContainerColor,
-                borderRadius: BorderRadius.circular(AppRadii.control),
-                border: Border.all(
-                  color: colors.primary.withValues(alpha: isDark ? 0.35 : 0.25),
-                ),
-              ),
-              child: _WeightGoalGroup(snapshot: weight),
             ),
           ],
         ),
@@ -731,387 +681,6 @@ class _DailyGoalRow extends StatelessWidget {
   }
 }
 
-class _WeightGoalGroup extends StatelessWidget {
-  const _WeightGoalGroup({required this.snapshot});
-
-  final WeightGoalSourceSnapshot snapshot;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final semanticColors = theme.extension<AppSemanticColors>();
-    final progress = snapshot.analytics;
-    final targetKg = progress.targetKg;
-    final latestRecordedKg = snapshot.latestRecordedKg;
-    final startingKg = progress.startingKg;
-    final latestKg = progress.latestKg;
-    final remainingKg = progress.remainingKg;
-    final amountAchievedKg = progress.amountAchievedKg;
-    final progressFraction = progress.progressFraction;
-    final goalCreatedOn = snapshot.goalCreatedOn;
-    final goalDateLabel = goalCreatedOn == null
-        ? null
-        : MaterialLocalizations.of(context).formatMediumDate(goalCreatedOn);
-    final manageAction = snapshot.onManage;
-    final retryAction = snapshot.onRetry;
-    final completedColor = semanticColors?.success ?? colors.primary;
-    final distinctLatestSinceGoalKg =
-        latestKg != null &&
-            (latestRecordedKg == null ||
-                (latestKg - latestRecordedKg).abs() >= 0.005)
-        ? latestKg
-        : null;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _GroupHeader(
-          title: 'Long-term weight goal',
-          subtitle: goalDateLabel == null
-              ? 'All loaded history'
-              : 'Since $goalDateLabel · all loaded history',
-          action: !snapshot.loading && manageAction != null
-              ? _GoalActionButton(
-                  icon: Icons.tune,
-                  label: snapshot.goalConfigured
-                      ? 'Edit weight target'
-                      : 'Set weight target',
-                  onPressed: manageAction,
-                )
-              : null,
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        if (snapshot.loading)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-            child: Semantics(
-              liveRegion: true,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadii.pill),
-                child: const LinearProgressIndicator(
-                  key: Key('goal_completion_weight_loading'),
-                  minHeight: 6,
-                  semanticsLabel: 'Loading long-term weight goal',
-                ),
-              ),
-            ),
-          )
-        else ...[
-          if (snapshot.historyUnavailable) ...[
-            _GoalNotice(
-              icon: Icons.cloud_off_outlined,
-              iconColor:
-                  semanticColors?.onWarningContainer ??
-                  colors.onTertiaryContainer,
-              backgroundColor:
-                  semanticColors?.warningContainer ?? colors.tertiaryContainer,
-              foregroundColor:
-                  semanticColors?.onWarningContainer ??
-                  colors.onTertiaryContainer,
-              liveRegion: true,
-              text:
-                  'Weight history is unavailable; progress cannot be verified.',
-            ),
-            const SizedBox(height: AppSpacing.xs),
-          ],
-          if (snapshot.goalUnavailable) ...[
-            _GoalNotice(
-              icon: Icons.cloud_off_outlined,
-              iconColor:
-                  semanticColors?.onWarningContainer ??
-                  colors.onTertiaryContainer,
-              backgroundColor:
-                  semanticColors?.warningContainer ?? colors.tertiaryContainer,
-              foregroundColor:
-                  semanticColors?.onWarningContainer ??
-                  colors.onTertiaryContainer,
-              liveRegion: true,
-              text: 'Weight target is unavailable.',
-            ),
-            const SizedBox(height: AppSpacing.xs),
-          ],
-          if (!snapshot.goalUnavailable && !snapshot.goalConfigured) ...[
-            Text(
-              'No weight target configured.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-            if (latestRecordedKg != null)
-              Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.xs / 2),
-                child: Text(
-                  'Latest: ${latestRecordedKg.toStringAsFixed(2)} kg',
-                  style: AppTypography.metricSmall(theme.brightness)
-                      .copyWith(color: colors.onSurface),
-                ),
-              )
-            else if (!snapshot.historyUnavailable)
-              Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.xs / 2),
-                child: Text(
-                  'No weight measurements recorded.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ),
-          ] else if (snapshot.goalUnavailable && latestRecordedKg != null) ...[
-            Text(
-              'Latest: ${latestRecordedKg.toStringAsFixed(2)} kg',
-              style: AppTypography.metricSmall(theme.brightness)
-                  .copyWith(color: colors.onSurface),
-            ),
-          ] else if (snapshot.goalUnavailable &&
-              !snapshot.historyUnavailable) ...[
-            Text(
-              'No weight measurements recorded.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ] else if (snapshot.goalConfigured && !snapshot.goalUnavailable) ...[
-            if (targetKg != null)
-              Text(
-                latestRecordedKg != null
-                    ? 'Goal: ${targetKg.toStringAsFixed(2)} kg · Latest: ${latestRecordedKg.toStringAsFixed(2)} kg'
-                    : snapshot.historyUnavailable
-                    ? 'Goal: ${targetKg.toStringAsFixed(2)} kg'
-                    : 'Goal: ${targetKg.toStringAsFixed(2)} kg · No measurements',
-                style: AppTypography.metricSmall(theme.brightness)
-                    .copyWith(color: colors.onSurface),
-              ),
-            if (!snapshot.historyUnavailable) ...[
-              if (progress.isPartial) ...[
-                const SizedBox(height: AppSpacing.xs),
-                _GoalNotice(
-                  key: const Key('goal_completion_weight_partial'),
-                  icon: Icons.incomplete_circle,
-                  iconColor:
-                      semanticColors?.onWarningContainer ??
-                      colors.onTertiaryContainer,
-                  backgroundColor:
-                      semanticColors?.warningContainer ??
-                      colors.tertiaryContainer,
-                  foregroundColor:
-                      semanticColors?.onWarningContainer ??
-                      colors.onTertiaryContainer,
-                  liveRegion: true,
-                  text: 'Weight history is partial; start weight and direction may be unavailable.',
-                ),
-              ],
-              if (progress.baselineUnavailable) ...[
-                const SizedBox(height: AppSpacing.xs),
-                _GoalNotice(
-                  key: const Key('goal_completion_weight_baseline_unavailable'),
-                  icon: Icons.info_outline,
-                  iconColor:
-                      semanticColors?.onInfoContainer ??
-                      colors.onSecondaryContainer,
-                  backgroundColor:
-                      semanticColors?.infoContainer ??
-                      colors.secondaryContainer,
-                  foregroundColor:
-                      semanticColors?.onInfoContainer ??
-                      colors.onSecondaryContainer,
-                  text: 'Starting weight is unavailable; log a weight or set your current weight in Profile to track progress.',
-                ),
-              ],
-              if (distinctLatestSinceGoalKg != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.xs),
-                  child: Text(
-                    'Latest since target date: ${distinctLatestSinceGoalKg.toStringAsFixed(2)} kg',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-              if (startingKg != null &&
-                  !progress.baselineUnavailable &&
-                  !progress.targetReached &&
-                  remainingKg != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.xs),
-                  child: Text(
-                    'Start: ${startingKg.toStringAsFixed(2)} kg · Remaining: ${remainingKg.toStringAsFixed(2)} kg',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurface,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                )
-              else ...[
-                if (startingKg != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.xs),
-                    child: Text(
-                      'Start: ${startingKg.toStringAsFixed(2)} kg',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ),
-                if (!progress.baselineUnavailable &&
-                    !progress.targetReached &&
-                    remainingKg != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.xs),
-                    child: Text(
-                      'Remaining: ${remainingKg.toStringAsFixed(2)} kg',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurface,
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ),
-              ],
-              if (!progress.baselineUnavailable && progress.targetReached)
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.xs),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ExcludeSemantics(
-                        child: Icon(
-                          Icons.check_circle_outline,
-                          size: AppIconSizes.small,
-                          color: completedColor,
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.xs),
-                      Expanded(
-                        child: Text(
-                          'Target reached.',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: completedColor,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              if (!progress.baselineUnavailable && amountAchievedKg != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.xs / 2),
-                  child: Text(
-                    _weightMovementText(amountAchievedKg),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-              if (progressFraction != null) ...[
-                const SizedBox(height: AppSpacing.sm),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadii.pill),
-                  child: LinearProgressIndicator(
-                    key: const Key('goal_completion_weight_indicator'),
-                    minHeight: 6,
-                    value: progressFraction,
-                    backgroundColor: colors.surfaceContainerHighest,
-                    color:
-                        !progress.baselineUnavailable && progress.targetReached
-                        ? completedColor
-                        : null,
-                    semanticsLabel: 'Long-term weight goal progress',
-                    semanticsValue: '${(progressFraction * 100).round()}%',
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.xs),
-                  child: Text(
-                    _weightProgressLabel(progressFraction, progress.direction),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color:
-                          !progress.baselineUnavailable &&
-                              progress.targetReached
-                          ? completedColor
-                          : colors.onSurfaceVariant,
-                      fontWeight:
-                          !progress.baselineUnavailable &&
-                              progress.targetReached
-                          ? FontWeight.w600
-                          : null,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-              ] else if (progress.direction != WeightGoalDirection.undetermined)
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.xs / 2),
-                  child: Text(
-                    'Direction: ${progress.direction == WeightGoalDirection.gain ? 'gain' : 'loss'}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              if (!progress.baselineUnavailable && _isProfileBaseline(progress))
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.xs / 2),
-                  child: Text(
-                    'Baseline source: saved profile weight',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              if (!progress.baselineUnavailable &&
-                  progress.insufficientMeasurementHistory &&
-                  startingKg != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.xs),
-                  child: Text(
-                    latestRecordedKg == null
-                        ? 'Log a weight measurement to compare progress from your starting weight.'
-                        : 'Log another weight measurement to compare progress from your starting weight.',
-                    key: const Key('goal_completion_weight_insufficient'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              if (startingKg == null &&
-                  !progress.baselineUnavailable &&
-                  !progress.isPartial)
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.xs),
-                  child: Text(
-                    'No measurements recorded since target date.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-            ],
-          ],
-        ],
-        if (retryAction != null &&
-            (snapshot.historyUnavailable || snapshot.goalUnavailable)) ...[
-          const SizedBox(height: AppSpacing.sm),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: _GoalActionButton(
-              buttonKey: const Key('goal_completion_weight_retry'),
-              icon: Icons.refresh,
-              label: 'Retry weight progress',
-              onPressed: retryAction,
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
 class _GroupHeader extends StatelessWidget {
   const _GroupHeader({required this.title, this.subtitle, this.action});
 
@@ -1289,36 +858,5 @@ String _formatMetricValue(DailyProgressGoalMetric metric, double value) {
 }
 
 String _daysLabel(int count) => count == 1 ? '1 day' : '$count days';
-
-String _weightMovementText(double amountAchievedKg) {
-  if (amountAchievedKg.abs() < 0.005) {
-    return 'No change from start (0.00 kg)';
-  }
-  if (amountAchievedKg > 0) {
-    return 'Moved toward target: +${amountAchievedKg.toStringAsFixed(2)} kg';
-  }
-  return 'Moved away from target: ${amountAchievedKg.toStringAsFixed(2)} kg';
-}
-
-String _weightProgressLabel(
-  double progressFraction,
-  WeightGoalDirection direction,
-) {
-  final percent = (progressFraction * 100).round();
-  return switch (direction) {
-    WeightGoalDirection.loss => '$percent% · Loss goal',
-    WeightGoalDirection.gain => '$percent% · Gain goal',
-    WeightGoalDirection.undetermined => '$percent%',
-  };
-}
-
-bool _isProfileBaseline(WeightGoalTrackingAnalytics progress) =>
-    progress.baselineSource == WeightGoalBaselineSource.profileCurrentWeight ||
-    progress.baselineSource ==
-        WeightGoalBaselineSource.fitnessTargetsCurrentWeight ||
-    progress.snapshotSource ==
-        WeightGoalStartingWeightSource.profileCurrentWeight ||
-    progress.snapshotSource ==
-        WeightGoalStartingWeightSource.fitnessTargetsCurrentWeight;
 
 String _format(double value) => formatStepAverage(value);

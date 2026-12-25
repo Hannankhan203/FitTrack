@@ -8,6 +8,7 @@ import 'package:fittrack/features/profile/domain/personal_profile.dart';
 import 'package:fittrack/features/profile/domain/profile_values.dart';
 import 'package:fittrack/features/profile/presentation/profile_repository_scope.dart';
 import 'package:fittrack/features/weight/domain/weight_goal.dart';
+import 'package:fittrack/features/weight/domain/weight_goal_baseline.dart';
 import 'package:fittrack/features/weight/domain/weight_history_analytics.dart';
 import 'package:fittrack/features/weight/domain/weight_record.dart';
 import 'package:fittrack/features/weight/domain/weight_repository.dart';
@@ -1503,6 +1504,331 @@ void main() {
         );
         expect(find.text('Latest 90 kg · Target 80 kg'), findsOneWidget);
         expect(find.text('10 kg above your target'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'WeightProgressSummaryCard shows start, direction, movement, completion, and pill bar for loss and gain goals',
+      (tester) async {
+        final goalDate = _today.subtract(const Duration(days: 10));
+        final lossRecords = [
+          _record(1, 80, date: goalDate),
+          _record(2, 75, date: _today),
+        ];
+        final lossGoal = _goal(70, date: goalDate);
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: WeightProgressSummaryCard(
+                    rangeLabel: '30 days',
+                    analytics: WeightHistoryAnalytics.calculate(lossRecords),
+                    latestWeightKg: 75,
+                    latestMeasuredOn: _today,
+                    latestOutsideRange: false,
+                    latestUnavailable: false,
+                    goal: lossGoal,
+                    goalContextStatus: WeightGoalContextStatus.toward,
+                    goalContextLabel: 'Moving toward target.',
+                    loading: false,
+                    goalUnavailable: false,
+                    error: null,
+                    onRetry: () {},
+                    onOpenHistory: () {},
+                    onManageGoal: () {},
+                    goalBaselineKg: 80,
+                    goalBaselineSource: WeightGoalBaselineSource.weightRecord,
+                    goalBaselineRecordDate: goalDate,
+                    goalIsGain: false,
+                    goalAmountAchievedKg: 5,
+                    goalRemainingKg: 5,
+                    goalProgressFraction: 0.5,
+                    goalTargetReached: false,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Start: 80.00 kg'), findsOneWidget);
+        expect(find.text('5.00 kg below your target'), findsNothing);
+        expect(find.text('5.00 kg above your target'), findsOneWidget);
+        expect(find.text('Moved toward target: +5.00 kg'), findsOneWidget);
+        expect(find.text('50% · Loss goal'), findsOneWidget);
+        final indicator = tester.widget<LinearProgressIndicator>(
+          find.byKey(const Key('progress_weight_goal_indicator')),
+        );
+        expect(indicator.minHeight, 6);
+        expect(indicator.value, 0.5);
+        expect(indicator.semanticsLabel, 'Weight goal progress');
+        expect(indicator.semanticsValue, '50%');
+
+        // Gain goal reaching target shows 100% completion bar in success color.
+        final gainRecords = [
+          _record(1, 60, date: goalDate),
+          _record(2, 70, date: _today),
+        ];
+        final gainGoal = _goal(70, date: goalDate);
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: WeightProgressSummaryCard(
+                    rangeLabel: '30 days',
+                    analytics: WeightHistoryAnalytics.calculate(gainRecords),
+                    latestWeightKg: 70,
+                    latestMeasuredOn: _today,
+                    latestOutsideRange: false,
+                    latestUnavailable: false,
+                    goal: gainGoal,
+                    goalContextStatus: WeightGoalContextStatus.toward,
+                    goalContextLabel: 'Target reached.',
+                    loading: false,
+                    goalUnavailable: false,
+                    error: null,
+                    onRetry: () {},
+                    onOpenHistory: () {},
+                    onManageGoal: () {},
+                    goalBaselineKg: 60,
+                    goalBaselineSource: WeightGoalBaselineSource.weightRecord,
+                    goalBaselineRecordDate: goalDate,
+                    goalIsGain: true,
+                    goalAmountAchievedKg: 10,
+                    goalRemainingKg: 0,
+                    goalProgressFraction: 1.0,
+                    goalTargetReached: true,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Target reached'), findsOneWidget);
+        expect(find.text('100% · Gain goal'), findsOneWidget);
+        expect(find.text('Moved toward target: +10.00 kg'), findsOneWidget);
+        final completeBar = tester.widget<LinearProgressIndicator>(
+          find.byKey(const Key('progress_weight_goal_indicator')),
+        );
+        expect(completeBar.value, 1.0);
+        expect(completeBar.color, AppSemanticColors.light.success);
+        expect(completeBar.semanticsValue, '100%');
+      },
+    );
+
+    testWidgets(
+      'WeightProgressSummaryCard hides misleading remaining amount on insufficient history and discloses baseline provenance',
+      (tester) async {
+        final goalDate = _today.subtract(const Duration(days: 5));
+        final preGoalDate = _today.subtract(const Duration(days: 12));
+        final goal = _goal(70, date: goalDate);
+
+        // Case 1: Insufficient history with pre-goal measurement baseline.
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: WeightProgressSummaryCard(
+                    rangeLabel: '30 days',
+                    analytics: WeightHistoryAnalytics.calculate([
+                      _record(1, 82, date: preGoalDate),
+                    ]),
+                    latestWeightKg: 82,
+                    latestMeasuredOn: preGoalDate,
+                    latestOutsideRange: false,
+                    latestUnavailable: false,
+                    goal: goal,
+                    goalContextStatus: WeightGoalContextStatus.neutral,
+                    goalContextLabel:
+                        'Log another measurement to compare progress toward your target.',
+                    loading: false,
+                    goalUnavailable: false,
+                    error: null,
+                    onRetry: () {},
+                    onOpenHistory: () {},
+                    onManageGoal: () {},
+                    goalBaselineKg: 82,
+                    goalBaselineSource: WeightGoalBaselineSource.weightRecord,
+                    goalBaselineRecordDate: preGoalDate,
+                    goalInsufficientHistory: true,
+                    goalIsGain: false,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('progress_weight_goal_difference')),
+          findsNothing,
+        );
+        expect(find.textContaining('above your target'), findsNothing);
+        expect(find.textContaining('below your target'), findsNothing);
+        expect(
+          find.byKey(const Key('progress_weight_goal_indicator')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('progress_weight_goal_progress_unavailable')),
+          findsOneWidget,
+        );
+        expect(find.text('Start: 82.00 kg'), findsOneWidget);
+        expect(find.text('Loss goal'), findsOneWidget);
+        expect(
+          find.textContaining('(before goal date)'),
+          findsOneWidget,
+        );
+
+        // Case 2: Profile-weight fallback remains distinguishable from measurement baseline.
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: WeightProgressSummaryCard(
+                    rangeLabel: '30 days',
+                    analytics: WeightHistoryAnalytics.calculate([
+                      _record(1, 90, date: _today),
+                    ]),
+                    latestWeightKg: 90,
+                    latestMeasuredOn: _today,
+                    latestOutsideRange: false,
+                    latestUnavailable: false,
+                    goal: _goal(80, date: goalDate),
+                    goalContextStatus: WeightGoalContextStatus.toward,
+                    goalContextLabel: 'Moving toward target.',
+                    loading: false,
+                    goalUnavailable: false,
+                    error: null,
+                    onRetry: () {},
+                    onOpenHistory: () {},
+                    onManageGoal: () {},
+                    goalBaselineKg: 96.7,
+                    goalBaselineSource:
+                        WeightGoalBaselineSource.profileCurrentWeight,
+                    goalIsGain: false,
+                    goalAmountAchievedKg: 6.7,
+                    goalRemainingKg: 10,
+                    goalProgressFraction: 6.7 / 16.7,
+                    goalTargetReached: false,
+                    goalIsPartial: true,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Baseline source: saved profile weight'),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('progress_weight_goal_partial')),
+          findsOneWidget,
+        );
+        expect(find.text('40% · Loss goal'), findsOneWidget);
+
+        // Case 3: Responsive 320px / 2.0x text scale in light and dark themes.
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.binding.setSurfaceSize(const Size(320, 900));
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          await tester.pumpWidget(
+            _reducedMotionApp(
+              MaterialApp(
+                theme: theme,
+                home: Builder(
+                  builder: (context) => MediaQuery(
+                    data: MediaQuery.of(context)
+                        .copyWith(textScaler: const TextScaler.linear(2.0)),
+                    child: Scaffold(
+                      body: SingleChildScrollView(
+                        child: WeightProgressSummaryCard(
+                          rangeLabel: '30 days',
+                          analytics: WeightHistoryAnalytics.calculate([
+                            _record(1, 82, date: preGoalDate),
+                            _record(2, 76, date: _today),
+                          ]),
+                          latestWeightKg: 76,
+                          latestMeasuredOn: _today,
+                          latestOutsideRange: false,
+                          latestUnavailable: false,
+                          goal: goal,
+                          goalContextStatus: WeightGoalContextStatus.toward,
+                          goalContextLabel: 'Moving toward target.',
+                          loading: false,
+                          goalUnavailable: false,
+                          error: null,
+                          onRetry: () {},
+                          onOpenHistory: () {},
+                          onManageGoal: () {},
+                          goalBaselineKg: 82,
+                          goalBaselineSource:
+                              WeightGoalBaselineSource.weightRecord,
+                          goalBaselineRecordDate: preGoalDate,
+                          goalIsGain: false,
+                          goalAmountAchievedKg: 6,
+                          goalRemainingKg: 6,
+                          goalProgressFraction: 0.5,
+                          goalTargetReached: false,
+                          goalIsPartial: true,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+
+    testWidgets(
+      'ProgressPage renders WeightProgressSummaryCard as the single weight-goal presentation',
+      (tester) async {
+        final goalDate = _today.subtract(const Duration(days: 7));
+        final repo = _FakeWeightRecords([
+          _record(1, 80, date: goalDate),
+          _record(2, 75, date: _today),
+        ])..goal = _goal(70, date: goalDate);
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: WeightRepositoryScope(
+                repositories: repo.bundle,
+                child: const Scaffold(body: ProgressPage()),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('goal_completion_weight_group')),
+          findsNothing,
+        );
+        expect(find.byType(WeightProgressSummaryCard), findsOneWidget);
+        expect(find.text('Long-term weight goal'), findsNothing);
+        expect(find.text('Moved toward target: +5.00 kg'), findsOneWidget);
+        expect(find.text('50% · Loss goal'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

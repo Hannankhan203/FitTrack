@@ -209,6 +209,7 @@ final class WeightGoalTrackingAnalytics {
     required this.isPartial,
     this.baselineSource,
     this.snapshotSource,
+    this.baselineRecordDate,
     this.insufficientMeasurementHistory = false,
   });
 
@@ -244,6 +245,7 @@ final class WeightGoalTrackingAnalytics {
         isPartial: isPartial,
         baselineSource: null,
         snapshotSource: null,
+        baselineRecordDate: null,
         insufficientMeasurementHistory: false,
       );
     }
@@ -305,6 +307,7 @@ final class WeightGoalTrackingAnalytics {
       isPartial: isPartial,
       baselineSource: resolution.source,
       snapshotSource: resolution.snapshotSource,
+      baselineRecordDate: resolution.baselineRecord?.measuredOn,
       insufficientMeasurementHistory: insufficient,
     );
   }
@@ -322,6 +325,7 @@ final class WeightGoalTrackingAnalytics {
   final bool isPartial;
   final WeightGoalBaselineSource? baselineSource;
   final WeightGoalStartingWeightSource? snapshotSource;
+  final DateTime? baselineRecordDate;
   final bool insufficientMeasurementHistory;
 }
 

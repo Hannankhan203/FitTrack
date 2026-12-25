@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/core/motion/ambient_ticker_controller.dart';
 import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
-import 'package:fittrack/features/progress/domain/goal_completion_analytics.dart';
 import 'package:fittrack/features/progress/domain/progress_analytics_range.dart';
 import 'package:fittrack/features/progress/presentation/progress_goal_completion_section.dart';
 import 'package:fittrack/features/progress_photos/domain/progress_photo.dart';
@@ -18,8 +17,6 @@ import 'package:fittrack/features/progress_photos/presentation/progress_photo_pi
 import 'package:fittrack/features/progress_photos/presentation/progress_photo_section.dart';
 import 'package:fittrack/features/progress_photos/presentation/progress_photo_upload_page.dart';
 import 'package:fittrack/features/progress_photos/presentation/progress_photo_url_cache.dart';
-import 'package:fittrack/features/weight/domain/weight_goal.dart';
-import 'package:fittrack/features/weight/domain/weight_record.dart';
 import 'package:fittrack/shared/widgets/app_card.dart';
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 import 'package:fittrack/core/motion/fit_track_animated_gradient.dart';
@@ -172,52 +169,6 @@ DailyGoalSourceSnapshot _emptyGoal(String title) => DailyGoalSourceSnapshot(
   onRetry: () {},
   onManage: () {},
 );
-
-WeightGoalSourceSnapshot _weightGoal({required bool achieved}) {
-  final today = DateTime.now();
-  final date = DateTime.utc(today.year, today.month, today.day);
-  final goal = WeightGoal(
-    id: '123e4567-e89b-42d3-a456-426614174001',
-    ownerUserId: _owner,
-    targetWeightKg: 70,
-    goalCreatedOn: date.subtract(const Duration(days: 7)),
-    createdAt: _audit,
-    updatedAt: _audit,
-  );
-  final tracking = WeightGoalTrackingAnalytics.calculate(
-    goal: goal,
-    records: [
-      WeightRecord(
-        id: '123e4567-e89b-42d3-a456-000000000001',
-        ownerUserId: _owner,
-        weightKg: 80,
-        measuredOn: date.subtract(const Duration(days: 7)),
-        createdAt: _audit,
-        updatedAt: _audit,
-      ),
-      WeightRecord(
-        id: '123e4567-e89b-42d3-a456-000000000002',
-        ownerUserId: _owner,
-        weightKg: achieved ? 69 : 76,
-        measuredOn: date,
-        createdAt: _audit,
-        updatedAt: _audit,
-      ),
-    ],
-    now: date,
-  );
-  return WeightGoalSourceSnapshot(
-    loading: false,
-    historyUnavailable: false,
-    goalUnavailable: false,
-    goalConfigured: true,
-    latestRecordedKg: tracking.latestRecordedKg,
-    goalCreatedOn: goal.goalCreatedOn,
-    analytics: tracking,
-    onRetry: () {},
-    onManage: () {},
-  );
-}
 
 void main() {
   testWidgets(
@@ -384,7 +335,7 @@ void main() {
               nutrition: _emptyGoal('Nutrition goals'),
               hydration: _emptyGoal('Hydration goal'),
               steps: _emptyGoal('Daily steps goal'),
-              weight: _weightGoal(achieved: achieved),
+              highlightAchievement: achieved,
             ),
           ),
         ),

@@ -3922,6 +3922,17 @@ void main() {
         find.byKey(const Key('goal_completion_weight_retry')),
         findsNothing,
       );
+      expect(
+        find.byKey(const Key('goal_completion_weight_group')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: section,
+          matching: find.text('Long-term weight goal'),
+        ),
+        findsNothing,
+      );
       expect(tester.takeException(), isNull);
     },
   );

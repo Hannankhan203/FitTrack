@@ -2623,18 +2623,6 @@ class _ProgressPageState extends State<ProgressPage> {
         onRetry: _stepsRepository == null ? null : _loadSteps,
         onManage: _stepsRepository == null ? null : _manageStepsGoal,
       ),
-      weight: WeightGoalSourceSnapshot(
-        loading: _weightLoading,
-        historyUnavailable:
-            _weightRepositories == null || _weightGoalHistoryUnavailable,
-        goalUnavailable: _weightGoalUnavailable,
-        goalConfigured: _weightGoal != null,
-        latestRecordedKg: _latestWeightKg,
-        goalCreatedOn: _weightGoal?.goalCreatedOn,
-        analytics: _weightGoalTracking,
-        onRetry: _weightRepositories == null ? null : _loadWeight,
-        onManage: _weightRepositories == null ? null : _manageWeightGoal,
-      ),
     );
     final sectionLinks = _buildSectionLinks();
     final activeSectionId = _resolvedActiveSectionId(sectionLinks);
@@ -2837,10 +2825,28 @@ class _ProgressPageState extends State<ProgressPage> {
                             goalBaselineKg: _weightGoalTracking.startingKg,
                             goalBaselineSource:
                                 _weightGoalTracking.baselineSource,
+                            goalSnapshotSource:
+                                _weightGoalTracking.snapshotSource,
+                            goalBaselineRecordDate:
+                                _weightGoalTracking.baselineRecordDate,
                             goalBaselineUnavailable:
                                 _weightGoalTracking.baselineUnavailable,
                             goalInsufficientHistory: _weightGoalTracking
                                 .insufficientMeasurementHistory,
+                            goalIsGain:
+                                _weightGoalTracking.direction ==
+                                    WeightGoalDirection.undetermined
+                                ? null
+                                : _weightGoalTracking.direction ==
+                                      WeightGoalDirection.gain,
+                            goalAmountAchievedKg:
+                                _weightGoalTracking.amountAchievedKg,
+                            goalRemainingKg: _weightGoalTracking.remainingKg,
+                            goalProgressFraction:
+                                _weightGoalTracking.progressFraction,
+                            goalTargetReached:
+                                _weightGoalTracking.targetReached,
+                            goalIsPartial: _weightGoalTracking.isPartial,
                           ),
                         ),
                       ),

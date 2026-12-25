@@ -6,22 +6,16 @@ import 'package:fittrack/core/motion/ambient_ticker_controller.dart';
 import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/home/domain/home_dashboard.dart';
-import 'package:fittrack/features/progress/domain/goal_completion_analytics.dart';
 import 'package:fittrack/features/progress/domain/progress_analytics_range.dart';
 import 'package:fittrack/features/progress/domain/weekly_progress_analytics.dart';
 import 'package:fittrack/features/progress/presentation/progress_goal_completion_section.dart';
 import 'package:fittrack/features/progress/presentation/progress_page.dart';
 import 'package:fittrack/features/progress/presentation/weekly_progress_section.dart';
-import 'package:fittrack/features/weight/domain/weight_goal.dart';
-import 'package:fittrack/features/weight/domain/weight_record.dart';
 import 'package:fittrack/shared/widgets/app_card.dart';
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 import 'package:fittrack/core/motion/fit_track_animated_gradient.dart';
 import 'package:fittrack/core/motion/fit_track_energy_pulse.dart';
 import 'package:fittrack/core/motion/fit_track_flowing_lines.dart';
-
-const _owner = '123e4567-e89b-42d3-a456-426614174000';
-final _audit = DateTime.utc(2026, 1, 1);
 
 const _progressHeaderHostKey = Key('progress_header_motion_host');
 const _progressHeaderBackdropKey = Key('progress_header_motion_backdrop');
@@ -80,53 +74,6 @@ DailyGoalSourceSnapshot _emptyGoalSource(String title) =>
       onRetry: () {},
       onManage: () {},
     );
-
-WeightGoalSourceSnapshot _weightGoalSnapshot({required bool achieved}) {
-  final today = DateTime.now();
-  final date = DateTime.utc(today.year, today.month, today.day);
-  final goal = WeightGoal(
-    id: '123e4567-e89b-42d3-a456-426614174001',
-    ownerUserId: _owner,
-    targetWeightKg: 70,
-    goalCreatedOn: date.subtract(const Duration(days: 7)),
-    createdAt: _audit,
-    updatedAt: _audit,
-  );
-  final records = [
-    WeightRecord(
-      id: '123e4567-e89b-42d3-a456-000000000001',
-      ownerUserId: _owner,
-      weightKg: 80,
-      measuredOn: date.subtract(const Duration(days: 7)),
-      createdAt: _audit,
-      updatedAt: _audit,
-    ),
-    WeightRecord(
-      id: '123e4567-e89b-42d3-a456-000000000002',
-      ownerUserId: _owner,
-      weightKg: achieved ? 69 : 75,
-      measuredOn: date,
-      createdAt: _audit,
-      updatedAt: _audit,
-    ),
-  ];
-  final tracking = WeightGoalTrackingAnalytics.calculate(
-    goal: goal,
-    records: records,
-    now: date,
-  );
-  return WeightGoalSourceSnapshot(
-    loading: false,
-    historyUnavailable: false,
-    goalUnavailable: false,
-    goalConfigured: true,
-    latestRecordedKg: tracking.latestRecordedKg,
-    goalCreatedOn: goal.goalCreatedOn,
-    analytics: tracking,
-    onRetry: () {},
-    onManage: () {},
-  );
-}
 
 WeeklyProgressAnalytics _sampleWeeklyAnalytics() {
   final start = DateTime.utc(2025, 1, 6);
@@ -297,7 +244,6 @@ void main() {
         // Static chart and summary containers never host ambient controllers.
         for (final staticKey in const [
           Key('goal_completion_daily_group'),
-          Key('goal_completion_weight_group'),
           Key('weekly_comparison_context'),
         ]) {
           if (tester.any(find.byKey(staticKey))) {
@@ -378,7 +324,7 @@ void main() {
             nutrition: _emptyGoalSource('Nutrition goals'),
             hydration: _emptyGoalSource('Hydration goal'),
             steps: _emptyGoalSource('Daily steps goal'),
-            weight: _weightGoalSnapshot(achieved: achieved),
+            highlightAchievement: achieved,
           ),
         ),
       );
@@ -425,18 +371,11 @@ void main() {
       expect(identical(gradient.progress, controller.progress), isTrue);
       expect(identical(pulse.progress, controller.progress), isTrue);
 
-      // Daily and weight goal detail groups remain static outside the backdrop.
+      // Daily goal detail group remains static outside the backdrop.
       expect(
         find.descendant(
           of: find.byKey(_goalCompletionBackdropKey),
           matching: find.byKey(const Key('goal_completion_daily_group')),
-        ),
-        findsNothing,
-      );
-      expect(
-        find.descendant(
-          of: find.byKey(_goalCompletionBackdropKey),
-          matching: find.byKey(const Key('goal_completion_weight_group')),
         ),
         findsNothing,
       );
@@ -446,7 +385,7 @@ void main() {
       );
       expect(
         find.byKey(const Key('goal_completion_weight_group')),
-        findsOneWidget,
+        findsNothing,
       );
       expect(tester.takeException(), isNull);
     },
@@ -486,7 +425,7 @@ void main() {
               nutrition: _emptyGoalSource('Nutrition goals'),
               hydration: _emptyGoalSource('Hydration goal'),
               steps: _emptyGoalSource('Daily steps goal'),
-              weight: _weightGoalSnapshot(achieved: true),
+              highlightAchievement: true,
             ),
           ),
           motionConfig: const FitTrackMotionConfig(reducedMotion: true),
@@ -504,7 +443,7 @@ void main() {
         FitTrackMotion.reducedMotionStaticProgress,
       );
       expect(
-        find.byKey(const Key('goal_completion_weight_indicator')),
+        find.byKey(const Key('goal_completion_daily_group')),
         findsOneWidget,
       );
     },
