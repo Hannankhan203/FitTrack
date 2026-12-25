@@ -60,6 +60,7 @@ class ProgressGoalCompletionSection extends StatelessWidget {
     this.highlightAchievement = false,
     this.now,
     this.dateRange,
+    this.cappedFromRangeLabel,
     super.key,
   });
 
@@ -71,6 +72,7 @@ class ProgressGoalCompletionSection extends StatelessWidget {
   final bool highlightAchievement;
   final DateTime? now;
   final ({DateTime from, DateTime through})? dateRange;
+  final String? cappedFromRangeLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -135,6 +137,17 @@ class ProgressGoalCompletionSection extends StatelessWidget {
                 ),
               ),
             ),
+            if (cappedFromRangeLabel != null &&
+                range == GoalCompletionRange.thirtyDays) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'Showing latest 30 days (maximum goal-completion window) while $cappedFromRangeLabel is selected.',
+                key: const Key('goal_completion_range_cap_note'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
             const SizedBox(height: AppSpacing.xs),
             Text(
               'Recorded-day adherence reflects logged days only; unrecorded days are shown separately.',

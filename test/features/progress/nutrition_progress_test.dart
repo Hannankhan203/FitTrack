@@ -331,11 +331,11 @@ void main() {
 
       expect(
         find.byKey(const Key('analytics_range_ninetyDays')),
-        findsNothing,
+        findsOneWidget,
       );
       expect(
         find.byKey(const Key('analytics_range_allHistory')),
-        findsNothing,
+        findsOneWidget,
       );
       expect(
         find.byKey(const Key('progress_nutrition_partial')),

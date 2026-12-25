@@ -251,8 +251,8 @@ void main() {
     };
     await _pumpProgress(tester, repository);
 
-    expect(find.byKey(const Key('analytics_range_ninetyDays')), findsNothing);
-    expect(find.byKey(const Key('analytics_range_allHistory')), findsNothing);
+    expect(find.byKey(const Key('analytics_range_ninetyDays')), findsOneWidget);
+    expect(find.byKey(const Key('analytics_range_allHistory')), findsOneWidget);
     expect(
       repository.requestedRanges.last.$1,
       _today().subtract(const Duration(days: 29)),

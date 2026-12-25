@@ -64,7 +64,8 @@ class _ProgressActivityHistorySectionState
     }
     if (oldWidget.repository != widget.repository ||
         oldWidget.range != widget.range ||
-        oldWidget.refreshVersion != widget.refreshVersion) {
+        oldWidget.refreshVersion != widget.refreshVersion ||
+        !_sameOwner(widget.repository?.currentUserId, _owner)) {
       _load(clear: true);
     }
   }
@@ -72,29 +73,38 @@ class _ProgressActivityHistorySectionState
   void _bindOwnerChanges() {
     unawaited(_ownerSubscription?.cancel());
     _ownerSubscription = widget.ownerChanges?.listen((owner) {
-      if (!mounted || owner == _owner) return;
+      if (!mounted || _sameOwner(owner, _owner)) return;
       _request++;
-      setState(() {
-        _owner = owner;
-        _result = null;
-        _visibleCount = 30;
-      });
       if (owner == null) {
         setState(() {
+          _owner = null;
+          _result = null;
+          _visibleCount = 30;
           _loading = false;
           _error = 'Sign in to view activity history.';
         });
       } else {
+        setState(() {
+          _owner = owner;
+          _result = null;
+          _visibleCount = 30;
+        });
         _load(clear: true);
       }
     });
+  }
+
+  bool _sameOwner(String? left, String? right) {
+    if (left == null && right == null) return true;
+    if (left == null || right == null) return false;
+    return left.toLowerCase() == right.toLowerCase();
   }
 
   Future<void> _load({bool clear = false}) async {
     final repository = widget.repository;
     final request = ++_request;
     final owner = repository?.currentUserId;
-    if (clear || owner != _owner) {
+    if (clear || !_sameOwner(owner, _owner)) {
       setState(() {
         _owner = owner;
         _result = null;
@@ -117,7 +127,7 @@ class _ProgressActivityHistorySectionState
     try {
       final result = await repository.load(widget.range);
       if (!mounted || request != _request) return;
-      if (repository.currentUserId != owner || result.stale) {
+      if (!_sameOwner(repository.currentUserId, owner) || result.stale) {
         setState(() {
           _result = null;
           _owner = repository.currentUserId;

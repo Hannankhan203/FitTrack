@@ -236,6 +236,14 @@ class _ProgressPageState extends State<ProgressPage>
       );
   bool _weightGoalHistoryUnavailable = false;
   WorkoutRepositories? _workoutRepositories;
+  String? _workoutOwner;
+  String? _cardioOwner;
+  String? _lastSessionOwner;
+  String? _lastActivityOwner;
+  final StreamController<String?> _activityOwnerController =
+      StreamController<String?>.broadcast();
+  HomeDashboardRepository? _weeklySource;
+  bool _weeklySourceWasWidgetOverride = false;
   ProgressPhotoRepositories? _photoRepositories;
   StreamSubscription<String?>? _photoOwnerSubscription;
   ProgressActivityHistoryRepository? _activityHistoryRepository;
@@ -307,14 +315,38 @@ class _ProgressPageState extends State<ProgressPage>
 
   void _handleSessionStatusChanged({bool reloadAuthenticated = false}) {
     final status = _sessionController?.status;
+    final nextSessionOwner = _sessionController == null
+        ? null
+        : (status == AuthSessionStatus.authenticated
+              ? _sessionController!.userId
+              : null);
+    final sessionOwnerChanged =
+        _sessionController != null &&
+        !_ownerMatches(_lastSessionOwner, nextSessionOwner);
+    _lastSessionOwner = nextSessionOwner;
+
+    final nextActivityOwner = _currentActivityOwner();
+    final activityOwnerChanged = !_ownerMatches(
+      _lastActivityOwner,
+      nextActivityOwner,
+    );
+    if (activityOwnerChanged) {
+      _lastActivityOwner = nextActivityOwner;
+      if (!_activityOwnerController.isClosed) {
+        _activityOwnerController.add(nextActivityOwner);
+      }
+    }
+
     _activityPhotoUrls?.clear();
-    if (status == AuthSessionStatus.authenticated && !reloadAuthenticated) {
+    if (status == AuthSessionStatus.authenticated &&
+        !reloadAuthenticated &&
+        !sessionOwnerChanged) {
       setState(() {
         _stepsUnauthenticated = false;
         _hydrationUnauthenticated = false;
         _nutritionUnauthenticated = false;
       });
-      unawaited(_refreshAll());
+      unawaited(_refreshAll(refreshActivity: !activityOwnerChanged));
       return;
     }
     _workoutRequest++;
@@ -328,11 +360,13 @@ class _ProgressPageState extends State<ProgressPage>
       _summary = null;
       _error = null;
       _loading = false;
+      _workoutOwner = null;
       _cardioSummary = null;
       _cardioTrends = null;
       _cardioHistoryPartial = false;
       _cardioError = null;
       _cardioLoading = false;
+      _cardioOwner = null;
       _stepsSummary = null;
       _stepsRecords = const [];
       _stepsGoal = null;
@@ -380,12 +414,16 @@ class _ProgressPageState extends State<ProgressPage>
       _weeklyLoading = false;
       _weeklyOwner = null;
       if (status != AuthSessionStatus.authenticated) {
-        _activityRefreshVersion++;
+        if (!activityOwnerChanged) {
+          _activityRefreshVersion++;
+        }
+        _photoRefreshVersion++;
+      } else if (sessionOwnerChanged) {
         _photoRefreshVersion++;
       }
     });
     if (status == AuthSessionStatus.authenticated) {
-      unawaited(_refreshAll());
+      unawaited(_refreshAll(refreshActivity: !activityOwnerChanged));
     }
     _scheduleActiveSectionUpdate();
   }
@@ -403,8 +441,12 @@ class _ProgressPageState extends State<ProgressPage>
   void didUpdateWidget(covariant ProgressPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.refreshVersion != widget.refreshVersion) {
+      _syncDependencies(context, reloadChanged: false);
       unawaited(_refreshAll());
-    } else if (oldWidget.clock != widget.clock) {
+      return;
+    }
+    _syncDependencies(context, reloadChanged: true);
+    if (oldWidget.clock != widget.clock) {
       _refreshIfCalendarDateRolledOver();
     }
   }
@@ -412,95 +454,301 @@ class _ProgressPageState extends State<ProgressPage>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final controller = AuthRepositoryScope.maybeControllerOf(context);
-    if (!identical(controller, _sessionController)) {
+    _syncDependencies(context, reloadChanged: true);
+  }
+
+  void _syncDependencies(BuildContext context, {required bool reloadChanged}) {
+    final isInitial = !_started;
+    _started = true;
+
+    final nextSessionController = AuthRepositoryScope.maybeControllerOf(context);
+    final sessionControllerChanged = !identical(
+      nextSessionController,
+      _sessionController,
+    );
+    if (sessionControllerChanged) {
       _sessionController?.removeListener(_handleSessionStatusChanged);
-      _sessionController = controller;
-      controller?.addListener(_handleSessionStatusChanged);
+      _sessionController = nextSessionController;
+      nextSessionController?.addListener(_handleSessionStatusChanged);
     }
-    final preferencesController = TrackingPreferencesControllerScope.maybeOf(
+
+    final nextPreferencesController = TrackingPreferencesControllerScope.maybeOf(
       context,
     );
-    if (!identical(preferencesController, _trackingPreferencesController)) {
+    if (!identical(nextPreferencesController, _trackingPreferencesController)) {
       _trackingPreferencesController?.removeListener(
         _handleTrackingPreferencesChanged,
       );
-      _trackingPreferencesController = preferencesController;
-      preferencesController?.addListener(_handleTrackingPreferencesChanged);
+      _trackingPreferencesController = nextPreferencesController;
+      nextPreferencesController?.addListener(_handleTrackingPreferencesChanged);
     }
-    final livePhotos = ProgressPhotoRepositoryScope.maybeOf(context);
-    if (_started) {
-      _syncPhotoRepositories(livePhotos, notify: true);
+
+    final workoutScope = WorkoutRepositoryScope.maybeOf(context);
+    final nextRepository = widget.repository ?? workoutScope?.analytics;
+    final nextWorkoutRepositories = workoutScope;
+    final nextExercises = widget.exercises ?? ExerciseRepositoryScope.maybeOf(context);
+    final nextCardioRepository =
+        widget.cardioRepository ?? CardioRepositoryScope.maybeOf(context);
+    final nextStepsRepository =
+        widget.stepsRepository ?? DailyStepsRepositoryScope.maybeOf(context);
+    final nextHydrationRepository =
+        widget.hydrationRepository ?? HydrationRepositoryScope.entriesOf(context);
+    final nextHydrationGoalRepository =
+        widget.hydrationGoalRepository ?? HydrationRepositoryScope.goalsOf(context);
+    final nextWeightRepositories =
+        widget.weightRepositories ?? WeightRepositoryScope.maybeOf(context);
+    final nextProfileRepositories = ProfileRepositoryScope.maybeOf(context);
+    final nextFoodRepository = FoodRepositoryScope.maybeOf(context);
+    final nextMealRepository =
+        widget.mealRepository ?? FoodRepositoryScope.mealOf(context);
+    final nextNutritionGoalsRepository =
+        widget.nutritionGoalsRepository ?? FoodRepositoryScope.goalsOf(context);
+    final nextWeeklyFromWidget = widget.weeklyRepository != null;
+    final nextWeeklySource =
+        widget.weeklyRepository ?? HomeDashboardRepositoryScope.maybeOf(context);
+    final nextPhotoRepositories = ProgressPhotoRepositoryScope.maybeOf(context);
+
+    final workoutChanged = !identical(nextRepository, _repository);
+    final workoutReposChanged = !identical(
+      nextWorkoutRepositories,
+      _workoutRepositories,
+    );
+    final cardioChanged = !identical(nextCardioRepository, _cardioRepository);
+    final stepsChanged = !identical(nextStepsRepository, _stepsRepository);
+    final hydrationEntriesChanged = !identical(
+      nextHydrationRepository,
+      _hydrationRepository,
+    );
+    final hydrationGoalsChanged = !identical(
+      nextHydrationGoalRepository,
+      _hydrationGoalRepository,
+    );
+    final hydrationChanged = hydrationEntriesChanged || hydrationGoalsChanged;
+    final weightChanged = !identical(nextWeightRepositories, _weightRepositories);
+    final profileChanged = !identical(
+      nextProfileRepositories,
+      _profileRepositories,
+    );
+    final weightSliceChanged = weightChanged || profileChanged;
+    final mealChanged = !identical(nextMealRepository, _mealRepository);
+    final nutritionGoalsChanged = !identical(
+      nextNutritionGoalsRepository,
+      _nutritionGoalsRepository,
+    );
+    final nutritionChanged = mealChanged || nutritionGoalsChanged;
+    final weeklyChanged =
+        !identical(nextWeeklySource, _weeklySource) ||
+        nextWeeklyFromWidget != _weeklySourceWasWidgetOverride;
+    final photosChanged = !identical(nextPhotoRepositories, _photoRepositories);
+
+    final activityBackingChanged =
+        _activityHistoryRepository == null ||
+        workoutReposChanged ||
+        cardioChanged ||
+        stepsChanged ||
+        hydrationEntriesChanged ||
+        mealChanged ||
+        weightChanged ||
+        photosChanged;
+
+    _repository = nextRepository;
+    _workoutRepositories = nextWorkoutRepositories;
+    _exercises = nextExercises;
+    _cardioRepository = nextCardioRepository;
+    _stepsRepository = nextStepsRepository;
+    _hydrationRepository = nextHydrationRepository;
+    _hydrationGoalRepository = nextHydrationGoalRepository;
+    _weightRepositories = nextWeightRepositories;
+    _profileRepositories = nextProfileRepositories;
+    _foodRepository = nextFoodRepository;
+    _mealRepository = nextMealRepository;
+    _nutritionGoalsRepository = nextNutritionGoalsRepository;
+
+    if (weeklyChanged) {
+      unawaited(_weeklyOwnerSubscription?.cancel());
+      _weeklyOwnerSubscription = null;
+      if (_ownsWeeklyRepository) {
+        _weeklyRepository?.dispose();
+        _ownsWeeklyRepository = false;
+      }
+      _weeklySource = nextWeeklySource;
+      _weeklySourceWasWidgetOverride = nextWeeklyFromWidget;
+      if (nextWeeklyFromWidget) {
+        _weeklyRepository = nextWeeklySource;
+      } else if (nextWeeklySource != null) {
+        // Progress and Home may load their weekly summaries simultaneously.
+        // Give this page its own request generation while reusing the same
+        // owner-scoped feature repositories and aggregation implementation.
+        _weeklyRepository = HomeDashboardRepository(
+          currentUserId: nextWeeklySource.currentUserId,
+          workouts: nextWeeklySource.workouts,
+          cardio: nextWeeklySource.cardio,
+          meals: nextWeeklySource.meals,
+          nutritionGoals: nextWeeklySource.nutritionGoals,
+          hydrationEntries: nextWeeklySource.hydrationEntries,
+          hydrationGoals: nextWeeklySource.hydrationGoals,
+          steps: nextWeeklySource.steps,
+          weight: nextWeeklySource.weight,
+          fitnessTargets: nextWeeklySource.fitnessTargets,
+          authenticatedUserChanges: nextWeeklySource.authenticatedUserChanges,
+        );
+        _ownsWeeklyRepository = true;
+      } else {
+        _weeklyRepository = null;
+      }
+      _weeklyOwnerSubscription = _weeklyRepository?.authenticatedUserChanges
+          ?.listen(_handleWeeklyOwnerChanged);
+    }
+
+    _syncPhotoRepositories(
+      nextPhotoRepositories,
+      rebuildActivityHistory: activityBackingChanged,
+      notify: !isInitial,
+    );
+
+    if (isInitial) {
+      _lastSessionOwner = nextSessionController == null
+          ? null
+          : (nextSessionController.status == AuthSessionStatus.authenticated
+                ? nextSessionController.userId
+                : null);
+      _lastActivityOwner = _currentActivityOwner();
+      final snapshotNow = _resolveSnapshotNowForCycle(captureFresh: true);
+      _load(snapshotNow: snapshotNow);
+      _loadCardio(snapshotNow: snapshotNow);
+      _loadSteps(snapshotNow: snapshotNow);
+      _loadHydration(snapshotNow: snapshotNow);
+      _loadWeight(snapshotNow: snapshotNow);
+      _loadNutrition(snapshotNow: snapshotNow);
+      _loadWeeklyProgress();
       return;
     }
-    _started = true;
-    _repository =
-        widget.repository ?? WorkoutRepositoryScope.maybeOf(context)?.analytics;
-    _workoutRepositories = WorkoutRepositoryScope.maybeOf(context);
-    _exercises = widget.exercises ?? ExerciseRepositoryScope.maybeOf(context);
-    _cardioRepository =
-        widget.cardioRepository ?? CardioRepositoryScope.maybeOf(context);
-    _stepsRepository =
-        widget.stepsRepository ?? DailyStepsRepositoryScope.maybeOf(context);
-    _hydrationRepository =
-        widget.hydrationRepository ??
-        HydrationRepositoryScope.entriesOf(context);
-    _hydrationGoalRepository =
-        widget.hydrationGoalRepository ??
-        HydrationRepositoryScope.goalsOf(context);
-    _weightRepositories =
-        widget.weightRepositories ?? WeightRepositoryScope.maybeOf(context);
-    _profileRepositories = ProfileRepositoryScope.maybeOf(context);
-    _foodRepository = FoodRepositoryScope.maybeOf(context);
-    _mealRepository =
-        widget.mealRepository ?? FoodRepositoryScope.mealOf(context);
-    _nutritionGoalsRepository =
-        widget.nutritionGoalsRepository ?? FoodRepositoryScope.goalsOf(context);
-    final weeklySource =
-        widget.weeklyRepository ??
-        HomeDashboardRepositoryScope.maybeOf(context);
-    if (widget.weeklyRepository != null) {
-      _weeklyRepository = weeklySource;
-    } else if (weeklySource != null) {
-      // Progress and Home may load their weekly summaries simultaneously.
-      // Give this page its own request generation while reusing the same
-      // owner-scoped feature repositories and aggregation implementation.
-      _weeklyRepository = HomeDashboardRepository(
-        currentUserId: weeklySource.currentUserId,
-        workouts: weeklySource.workouts,
-        cardio: weeklySource.cardio,
-        meals: weeklySource.meals,
-        nutritionGoals: weeklySource.nutritionGoals,
-        hydrationEntries: weeklySource.hydrationEntries,
-        hydrationGoals: weeklySource.hydrationGoals,
-        steps: weeklySource.steps,
-        weight: weeklySource.weight,
-        fitnessTargets: weeklySource.fitnessTargets,
-        authenticatedUserChanges: weeklySource.authenticatedUserChanges,
+
+    final nextSessionOwner = nextSessionController == null
+        ? null
+        : (nextSessionController.status == AuthSessionStatus.authenticated
+              ? nextSessionController.userId
+              : null);
+    if (sessionControllerChanged &&
+        (!_ownerMatches(_lastSessionOwner, nextSessionOwner) ||
+            nextSessionController?.status ==
+                AuthSessionStatus.unauthenticated)) {
+      _handleSessionStatusChanged(
+        reloadAuthenticated:
+            nextSessionController?.status == AuthSessionStatus.authenticated,
       );
-      _ownsWeeklyRepository = true;
+      return;
     }
-    _weeklyOwnerSubscription = _weeklyRepository?.authenticatedUserChanges
-        ?.listen(_handleWeeklyOwnerChanged);
-    _syncPhotoRepositories(livePhotos, notify: false);
-    final snapshotNow = _resolveSnapshotNowForCycle(captureFresh: true);
-    _load(snapshotNow: snapshotNow);
-    _loadCardio(snapshotNow: snapshotNow);
-    _loadSteps(snapshotNow: snapshotNow);
-    _loadHydration(snapshotNow: snapshotNow);
-    _loadWeight(snapshotNow: snapshotNow);
-    _loadNutrition(snapshotNow: snapshotNow);
-    _loadWeeklyProgress();
+    _lastSessionOwner = nextSessionOwner;
+
+    final nextActivityOwner = _currentActivityOwner();
+    if (!_ownerMatches(_lastActivityOwner, nextActivityOwner)) {
+      _lastActivityOwner = nextActivityOwner;
+      if (!_activityOwnerController.isClosed) {
+        _activityOwnerController.add(nextActivityOwner);
+      }
+    }
+
+    if (workoutChanged) {
+      _workoutRequest++;
+      _summary = null;
+      _error = null;
+      _workoutOwner = null;
+      if (reloadChanged) {
+        _load(snapshotNow: _snapshotNow);
+      }
+    }
+    if (cardioChanged) {
+      _cardioRequest++;
+      _cardioSummary = null;
+      _cardioTrends = null;
+      _cardioHistoryPartial = false;
+      _cardioError = null;
+      _cardioOwner = null;
+      if (reloadChanged) {
+        _loadCardio(snapshotNow: _snapshotNow);
+      }
+    }
+    if (stepsChanged) {
+      _stepsRequest++;
+      _stepsSummary = null;
+      _stepsRecords = const [];
+      _stepsGoal = null;
+      _stepsPartial = false;
+      _stepsGoalUnavailable = false;
+      _stepsError = null;
+      if (reloadChanged) {
+        _loadSteps(snapshotNow: _snapshotNow);
+      }
+    }
+    if (hydrationChanged) {
+      _hydrationRequest++;
+      _hydrationSummary = null;
+      _hydrationGoal = null;
+      _hydrationGoalUnavailable = false;
+      _hydrationPartial = false;
+      _hydrationError = null;
+      _hydrationOwner = null;
+      if (reloadChanged) {
+        _loadHydration(snapshotNow: _snapshotNow);
+      }
+    }
+    if (weightSliceChanged) {
+      _weightRequest++;
+      _weightAnalytics = null;
+      _weightGoal = null;
+      _weightUnit = WeightUnit.kg;
+      _weightGoalTracking = WeightGoalTrackingAnalytics.calculate(
+        goal: null,
+        records: const [],
+      );
+      _weightGoalHistoryUnavailable = false;
+      _latestWeightKg = null;
+      _latestWeightMeasuredOn = null;
+      _weightGoalUnavailable = false;
+      _latestWeightUnavailable = false;
+      _weightError = null;
+      _weightOwner = null;
+      if (reloadChanged) {
+        _loadWeight(snapshotNow: _snapshotNow);
+      }
+    }
+    if (nutritionChanged) {
+      _nutritionRequest++;
+      _nutritionAnalytics = null;
+      _nutritionGoals = null;
+      _nutritionError = null;
+      _nutritionOwner = null;
+      _nutritionPartial = false;
+      _nutritionGoalsUnavailable = false;
+      if (reloadChanged) {
+        _loadNutrition(snapshotNow: _snapshotNow);
+      }
+    }
+    if (weeklyChanged) {
+      _weeklyRequest++;
+      _weeklyCache.clear();
+      _weeklyAnalytics = null;
+      _weeklyError = null;
+      _weeklyOwner = null;
+      if (reloadChanged) {
+        unawaited(_loadWeeklyProgress());
+      }
+    }
   }
 
   void _syncPhotoRepositories(
     ProgressPhotoRepositories? next, {
+    required bool rebuildActivityHistory,
     required bool notify,
   }) {
     final changed = !identical(next, _photoRepositories);
-    if (!changed && _activityHistoryRepository != null) return;
+    if (!changed && !rebuildActivityHistory && _activityHistoryRepository != null) {
+      return;
+    }
     if (changed) {
       unawaited(_photoOwnerSubscription?.cancel());
+      _photoOwnerSubscription = null;
       _activityPhotoUrls?.clear();
       _photoRepositories = next;
       _activityPhotoUrls = next == null
@@ -513,18 +761,19 @@ class _ProgressPageState extends State<ProgressPage>
         _handlePhotoOwnerChanged,
       );
     }
-    _activityHistoryRepository = RepositoryProgressActivityHistory(
-      ownerIdProvider: _currentActivityOwner,
-      workouts: _workoutRepositories,
-      cardio: _cardioRepository,
-      steps: _stepsRepository,
-      hydration: _hydrationRepository,
-      meals: _mealRepository,
-      weight: _weightRepositories,
-      photos: _photoRepositories,
-    );
+    if (rebuildActivityHistory || _activityHistoryRepository == null) {
+      _activityHistoryRepository = RepositoryProgressActivityHistory(
+        ownerIdProvider: _currentActivityOwner,
+        workouts: _workoutRepositories,
+        cardio: _cardioRepository,
+        steps: _stepsRepository,
+        hydration: _hydrationRepository,
+        meals: _mealRepository,
+        weight: _weightRepositories,
+        photos: _photoRepositories,
+      );
+    }
     if (notify && changed && mounted) {
-      _activityRefreshVersion++;
       _photoRefreshVersion++;
     }
   }
@@ -533,7 +782,9 @@ class _ProgressPageState extends State<ProgressPage>
     _activityPhotoUrls?.clear();
     if (!mounted) return;
     setState(() {
-      _activityRefreshVersion++;
+      if (_sessionController == null) {
+        _activityRefreshVersion++;
+      }
       _photoRefreshVersion++;
     });
   }
@@ -556,6 +807,7 @@ class _ProgressPageState extends State<ProgressPage>
     );
     unawaited(_weeklyOwnerSubscription?.cancel());
     unawaited(_photoOwnerSubscription?.cancel());
+    unawaited(_activityOwnerController.close());
     _activityPhotoUrls?.clear();
     _activityPhotoUrls = null;
     _workoutRequest++;
@@ -582,36 +834,77 @@ class _ProgressPageState extends State<ProgressPage>
     if (snapshotNow == null && _refreshIfCalendarDateRolledOver()) return;
     final effectiveNow = snapshotNow ?? _snapshotNow;
     final expectedRequest = _workoutRequest + 1;
+    final startOwner = _currentActivityOwner();
     try {
       await _loadSafely(snapshotNow: effectiveNow);
     } on Object {
       if (!mounted || _workoutRequest != expectedRequest) return;
+      if (_isSessionSignedOut ||
+          !_ownerMatches(_currentActivityOwner(), startOwner)) {
+        _clearWorkoutForOwnerChange();
+        return;
+      }
       setState(() {
         _loading = false;
+        _summary = null;
         _error = 'Workout analytics are temporarily unavailable. Please retry.';
       });
     }
   }
 
+  void _clearWorkoutForOwnerChange() {
+    if (!mounted) return;
+    final signedOut = _isSessionSignedOut;
+    setState(() {
+      _loading = false;
+      _summary = null;
+      _workoutOwner = _currentActivityOwner();
+      _error = signedOut
+          ? 'Sign in again to view workout analytics.'
+          : 'Your account changed while workout analytics were loading.';
+    });
+  }
+
   Future<void> _loadSafely({required DateTime snapshotNow}) async {
     final request = ++_workoutRequest;
+    if (_isSessionSignedOut) {
+      setState(() {
+        _loading = false;
+        _summary = null;
+        _workoutOwner = null;
+        _error = 'Sign in again to view workout analytics.';
+      });
+      return;
+    }
     final repository = _repository;
     if (repository == null) {
       setState(() {
         _loading = false;
         _summary = null;
+        _workoutOwner = null;
         _error =
             'Workout analytics require an available signed-in workout service.';
       });
       return;
     }
+    final owner = _currentActivityOwner();
+    final ownerChanged = !_ownerMatches(_workoutOwner, owner);
     setState(() {
+      if (ownerChanged) {
+        _summary = null;
+      }
+      _workoutOwner = owner;
       _loading = true;
       _error = null;
     });
     final (from, through) = _bounds(snapshotNow);
     final result = await repository.analytics(from: from, through: through);
     if (!mounted || request != _workoutRequest) return;
+    if (_isSessionSignedOut ||
+        !_ownerMatches(_currentActivityOwner(), owner)) {
+      _clearWorkoutForOwnerChange();
+      return;
+    }
     if (result case WorkoutFailure<WorkoutAnalyticsData>(:final kind)) {
       setState(() {
         _loading = false;
@@ -637,9 +930,16 @@ class _ProgressPageState extends State<ProgressPage>
       isPartial: data.isPartial,
       now: snapshotNow,
     );
+    if (!mounted || request != _workoutRequest) return;
+    if (_isSessionSignedOut ||
+        !_ownerMatches(_currentActivityOwner(), owner)) {
+      _clearWorkoutForOwnerChange();
+      return;
+    }
     setState(() {
       _summary = summary;
       _loading = false;
+      _error = null;
     });
   }
 
@@ -647,32 +947,77 @@ class _ProgressPageState extends State<ProgressPage>
     if (snapshotNow == null && _refreshIfCalendarDateRolledOver()) return;
     final effectiveNow = snapshotNow ?? _snapshotNow;
     final expectedRequest = _cardioRequest + 1;
+    final startOwner = _currentActivityOwner();
     try {
       await _loadCardioSafely(snapshotNow: effectiveNow);
     } on Object {
       if (!mounted || _cardioRequest != expectedRequest) return;
+      if (_isSessionSignedOut ||
+          !_ownerMatches(_currentActivityOwner(), startOwner)) {
+        _clearCardioForOwnerChange();
+        return;
+      }
       setState(() {
         _cardioLoading = false;
         _cardioError =
             'Cardio progress is temporarily unavailable. Please retry.';
         _cardioSummary = null;
         _cardioTrends = null;
+        _cardioHistoryPartial = false;
       });
     }
   }
 
+  void _clearCardioForOwnerChange() {
+    if (!mounted) return;
+    final signedOut = _isSessionSignedOut;
+    setState(() {
+      _cardioLoading = false;
+      _cardioSummary = null;
+      _cardioTrends = null;
+      _cardioHistoryPartial = false;
+      _cardioOwner = _currentActivityOwner();
+      _cardioError = signedOut
+          ? 'Sign in again to view cardio progress.'
+          : 'Your account changed while cardio progress was loading.';
+    });
+  }
+
   Future<void> _loadCardioSafely({required DateTime snapshotNow}) async {
     final request = ++_cardioRequest;
+    if (_isSessionSignedOut) {
+      setState(() {
+        _cardioLoading = false;
+        _cardioSummary = null;
+        _cardioTrends = null;
+        _cardioHistoryPartial = false;
+        _cardioOwner = null;
+        _cardioError = 'Sign in again to view cardio progress.';
+      });
+      return;
+    }
     final repository = _cardioRepository;
     if (repository == null) {
       setState(() {
         _cardioLoading = false;
-        _cardioError = 'Cardio progress is unavailable. Check your signed-in connection and retry.';
+        _cardioError =
+            'Cardio progress is unavailable. Check your signed-in connection and retry.';
         _cardioSummary = null;
+        _cardioTrends = null;
+        _cardioHistoryPartial = false;
+        _cardioOwner = null;
       });
       return;
     }
+    final owner = _currentActivityOwner();
+    final ownerChanged = !_ownerMatches(_cardioOwner, owner);
     setState(() {
+      if (ownerChanged) {
+        _cardioSummary = null;
+        _cardioTrends = null;
+        _cardioHistoryPartial = false;
+      }
+      _cardioOwner = owner;
       _cardioLoading = true;
       _cardioError = null;
     });
@@ -682,6 +1027,11 @@ class _ProgressPageState extends State<ProgressPage>
       through: through,
     );
     if (!mounted || request != _cardioRequest) return;
+    if (_isSessionSignedOut ||
+        !_ownerMatches(_currentActivityOwner(), owner)) {
+      _clearCardioForOwnerChange();
+      return;
+    }
     if (summaryResult case CardioFailure<CardioAnalytics>(:final kind)) {
       setState(() {
         _cardioLoading = false;
@@ -708,10 +1058,21 @@ class _ProgressPageState extends State<ProgressPage>
           limit: pageSize,
         );
       } on Object {
+        if (!mounted || request != _cardioRequest) return;
+        if (_isSessionSignedOut ||
+            !_ownerMatches(_currentActivityOwner(), owner)) {
+          _clearCardioForOwnerChange();
+          return;
+        }
         historyPartial = true;
         break;
       }
       if (!mounted || request != _cardioRequest) return;
+      if (_isSessionSignedOut ||
+          !_ownerMatches(_currentActivityOwner(), owner)) {
+        _clearCardioForOwnerChange();
+        return;
+      }
       if (pageResult case CardioFailure<List<CardioActivity>>()) {
         historyPartial = true;
         break;
@@ -763,6 +1124,12 @@ class _ProgressPageState extends State<ProgressPage>
       activities,
       isPartial: historyPartial,
     );
+    if (!mounted || request != _cardioRequest) return;
+    if (_isSessionSignedOut ||
+        !_ownerMatches(_currentActivityOwner(), owner)) {
+      _clearCardioForOwnerChange();
+      return;
+    }
     setState(() {
       _cardioSummary = (summaryResult as CardioSuccess<CardioAnalytics>).value;
       _cardioTrends = trends;
@@ -772,9 +1139,9 @@ class _ProgressPageState extends State<ProgressPage>
     });
   }
 
-  Future<void> _refreshAll() async {
+  Future<void> _refreshAll({bool refreshActivity = true}) async {
     final snapshotNow = _resolveSnapshotNowForCycle(captureFresh: true);
-    if (mounted) setState(() => _activityRefreshVersion++);
+    if (refreshActivity && mounted) setState(() => _activityRefreshVersion++);
     _weeklyCache.clear();
     await Future.wait<void>([
       _load(snapshotNow: snapshotNow),
@@ -995,10 +1362,23 @@ class _ProgressPageState extends State<ProgressPage>
 
   void _handleWeeklyOwnerChanged(String? owner) {
     if (_ownerMatches(owner, _weeklyOwner) || !mounted) return;
-    _handleSessionStatusChanged(reloadAuthenticated: true);
-    if (owner != null &&
-        _sessionController?.status != AuthSessionStatus.authenticated) {
-      unawaited(_refreshAll());
+    if (_sessionController == null) {
+      _handleSessionStatusChanged(reloadAuthenticated: true);
+      if (owner != null) {
+        unawaited(_refreshAll());
+      }
+      return;
+    }
+    _weeklyRequest++;
+    setState(() {
+      _weeklyAnalytics = null;
+      _weeklyCache.clear();
+      _weeklyError = null;
+      _weeklyLoading = false;
+      _weeklyOwner = _weeklyRepository?.currentUserId();
+    });
+    if (!_isSessionSignedOut && _weeklyRepository != null) {
+      unawaited(_loadWeeklyProgress());
     }
   }
 
@@ -1214,7 +1594,7 @@ class _ProgressPageState extends State<ProgressPage>
       return;
     }
     final owner = repository.currentUserId;
-    onStartLoad(owner, currentOwner != owner);
+    onStartLoad(owner, !_ownerMatches(currentOwner, owner));
     if (owner == null) {
       onOwnerNull();
       return;
@@ -3043,12 +3423,9 @@ class _ProgressPageState extends State<ProgressPage>
       _rangeLabels[range] ?? _rangeLabels[ProgressAnalyticsRange.thirtyDays]!;
 
   void _selectRange(ProgressAnalyticsRange range) {
-    final normalizedRange = _rangeLabels.containsKey(range)
-        ? range
-        : ProgressAnalyticsRange.thirtyDays;
-    if (_range == normalizedRange) return;
+    if (_range == range) return;
     final snapshotNow = _resolveSnapshotNowForCycle(captureFresh: true);
-    setState(() => _range = normalizedRange);
+    setState(() => _range = range);
     _load(snapshotNow: snapshotNow);
     _loadCardio(snapshotNow: snapshotNow);
     _loadSteps(snapshotNow: snapshotNow);
@@ -3085,6 +3462,11 @@ class _ProgressPageState extends State<ProgressPage>
       visible: widget.visible,
       now: _snapshotNow,
       dateRange: goalCompletionRange.calendarBounds(now: _snapshotNow),
+      cappedFromRangeLabel:
+          _range == ProgressAnalyticsRange.ninetyDays ||
+              _range == ProgressAnalyticsRange.allHistory
+          ? _rangeLabel(_range)
+          : null,
       nutrition: DailyGoalSourceSnapshot(
         title: 'Nutrition goals',
         manageLabel: 'Manage nutrition goals',
@@ -3640,17 +4022,17 @@ class _ProgressPageState extends State<ProgressPage>
                           key: const Key('progress_activity_history'),
                           repository: _activityHistoryRepository,
                           range: _range,
-                          ownerChanges:
-                              _photoRepositories?.authenticatedUserChanges ??
-                              _weeklyRepository?.authenticatedUserChanges,
+                          ownerChanges: _sessionController != null
+                              ? _activityOwnerController.stream
+                              : (_photoRepositories?.authenticatedUserChanges ??
+                                    _weeklyRepository?.authenticatedUserChanges),
                           onOpenActivity: _openProgressActivity,
                           refreshVersion: _activityRefreshVersion,
                           visible: widget.visible,
                         ),
                       ),
                     ),
-                    if (ProgressPhotoRepositoryScope.maybeOf(context)
-                        case final repositories?) ...[
+                    if (_photoRepositories case final repositories?) ...[
                       const SizedBox(height: AppSpacing.md),
                       _constrainProgressWidth(
                         KeyedSubtree(
@@ -5807,9 +6189,8 @@ class _WorkoutTimelineChartCard extends StatelessWidget {
   }
 }
 
-const _rangeLabels = {
-  ProgressAnalyticsRange.sevenDays: '7 days',
-  ProgressAnalyticsRange.thirtyDays: '30 days',
+final _rangeLabels = {
+  for (final range in ProgressAnalyticsRange.values) range: range.label,
 };
 
 String _recordedDurationValue(WorkoutAnalyticsSummary summary) {

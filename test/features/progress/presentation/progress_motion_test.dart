@@ -550,8 +550,8 @@ void main() {
     expect(repository.from, isNotNull);
     expect(repository.through, isNotNull);
     expect(repository.through!.difference(repository.from!).inDays, 30);
-    expect(find.byKey(const Key('analytics_range_ninetyDays')), findsNothing);
-    expect(find.byKey(const Key('analytics_range_allHistory')), findsNothing);
+    expect(find.byKey(const Key('analytics_range_ninetyDays')), findsOneWidget);
+    expect(find.byKey(const Key('analytics_range_allHistory')), findsOneWidget);
     await _scrollProgressUntil(
       tester,
       find.byKey(const Key('analytics_range_sevenDays')),
@@ -559,6 +559,13 @@ void main() {
     await tester.tap(find.byKey(const Key('analytics_range_sevenDays')));
     await tester.pumpAndSettle();
     expect(repository.through!.difference(repository.from!).inDays, 7);
+    await tester.tap(find.byKey(const Key('analytics_range_ninetyDays')));
+    await tester.pumpAndSettle();
+    expect(repository.through!.difference(repository.from!).inDays, 90);
+    await tester.tap(find.byKey(const Key('analytics_range_allHistory')));
+    await tester.pumpAndSettle();
+    expect(repository.from, isNull);
+    expect(repository.through, isNull);
     await tester.tap(find.byKey(const Key('analytics_range_thirtyDays')));
     await tester.pumpAndSettle();
     expect(repository.through!.difference(repository.from!).inDays, 30);
@@ -2660,26 +2667,26 @@ void main() {
           findsOneWidget,
         );
 
-        // Verify only 7-day and 30-day chips are rendered, meet 48 px minimum
+        // Verify all 4 range chips are rendered, meet 48 px minimum
         // height, default to 30 days, preserve active section, and ignore no-op re-taps.
         expect(
           find.byKey(const Key('analytics_range_ninetyDays')),
-          findsNothing,
+          findsOneWidget,
         );
         expect(
           find.byKey(const Key('analytics_range_allHistory')),
-          findsNothing,
+          findsOneWidget,
         );
         expect(
           find.descendant(of: selectorFinder, matching: find.text('90 days')),
-          findsNothing,
+          findsOneWidget,
         );
         expect(
           find.descendant(
             of: selectorFinder,
             matching: find.text('All history'),
           ),
-          findsNothing,
+          findsOneWidget,
         );
         expect(
           find.descendant(of: selectorFinder, matching: find.text('7 days')),
@@ -2700,6 +2707,8 @@ void main() {
         for (final rangeKey in const [
           'analytics_range_sevenDays',
           'analytics_range_thirtyDays',
+          'analytics_range_ninetyDays',
+          'analytics_range_allHistory',
         ]) {
           final chip = find.byKey(Key(rangeKey));
           await Scrollable.ensureVisible(tester.element(chip), alignment: 0.5);
@@ -2839,11 +2848,11 @@ void main() {
         );
         expect(
           find.byKey(const Key('analytics_range_ninetyDays')),
-          findsNothing,
+          findsOneWidget,
         );
         expect(
           find.byKey(const Key('analytics_range_allHistory')),
-          findsNothing,
+          findsOneWidget,
         );
         expect(tester.takeException(), isNull);
       }
@@ -4875,8 +4884,10 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('All history'), findsNothing);
-      expect(find.text('90 days'), findsNothing);
+      expect(
+        find.byKey(const Key('goal_completion_range_cap_note')),
+        findsNothing,
+      );
       expect(find.text('7 days vs current targets'), findsOneWidget);
       expect(steps.requestedRanges.last.$2, DateTime.utc(2026, 12, 10));
 
@@ -4887,8 +4898,10 @@ void main() {
       expect(steps.requestedRanges.last.$2, DateTime.utc(2026, 12, 11));
       expect(tester.widget<ChoiceChip>(sevenDaysRange).selected, isTrue);
       expect(find.text('7 days vs current targets'), findsOneWidget);
-      expect(find.text('All history'), findsNothing);
-      expect(find.text('90 days'), findsNothing);
+      expect(
+        find.byKey(const Key('goal_completion_range_cap_note')),
+        findsNothing,
+      );
       expect(tester.takeException(), isNull);
     },
   );
@@ -5079,8 +5092,10 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('All history'), findsNothing);
-      expect(find.text('90 days'), findsNothing);
+      expect(
+        find.byKey(const Key('goal_completion_range_cap_note')),
+        findsNothing,
+      );
       expect(
         find.descendant(
           of: find.byKey(const Key('goal_completion_hydration')),
@@ -5376,7 +5391,7 @@ void main() {
   );
 
   testWidgets(
-    'Goal Completion exposes only 7 and 30 days, reuses 30-day Long-term data without extra queries, and uses bounded 30-day queries when Long-term is 7 days',
+    'Goal Completion follows shared 7 and 30 day windows without its own selector, reuses 30-day Long-term data without extra queries, and uses bounded 30-day queries when Long-term is 7 days',
     (tester) async {
       final now = DateTime(2026, 12, 10, 12);
       final today = DateTime.utc(2026, 12, 10);
@@ -5539,14 +5554,14 @@ void main() {
       );
       expect(
         find.descendant(of: longTermSelector, matching: find.text('90 days')),
-        findsNothing,
+        findsOneWidget,
       );
       expect(
         find.descendant(
           of: longTermSelector,
           matching: find.text('All history'),
         ),
-        findsNothing,
+        findsOneWidget,
       );
       final thirtyDaysShared = find.byKey(
         const Key('analytics_range_thirtyDays'),
