@@ -17,16 +17,16 @@ enum NutritionMetric {
 
 /// Target comparison uses the user's currently configured targets and shares
 /// daily evaluation semantics with [DailyProgressGoalMetric.evaluate].
-/// Counts are mutually exclusive over recorded days:
-/// - [achievedDays] counts days where the target/limit was achieved
-///   ([DailyProgressGoalStatus.met] or [DailyProgressGoalStatus.limitReached]).
-/// - [withinLimitDays] counts upper-limit days with positive intake strictly
-///   below the limit ([DailyProgressGoalStatus.withinLimit]).
-/// - [underTargetDays] counts non-achieved days that were neither within limit
-///   nor exceeded (zero intake for upper-limit metrics; below target for
-///   protein).
-/// - [overTargetDays] counts upper-limit days exceeding the limit
-///   ([DailyProgressGoalStatus.exceeded]).
+/// Completion counts partition recorded days:
+/// - [achievedDays] counts days where the target was met or exceeded
+///   ([DailyProgressGoalStatus.met]).
+/// - [underTargetDays] counts days strictly below target
+///   ([DailyProgressGoalStatus.notMet]), including zero intake.
+/// - [withinLimitDays] is retained at `0` for backward compatibility while
+///   downstream screens migrate.
+/// - [overTargetDays] independently counts days strictly above target
+///   (`actual - target > kGoalComparisonEpsilon`) as a subset of
+///   [achievedDays], preserving over-target visibility.
 /// All counts are null when the source is partial or empty.
 final class NutritionTargetSummary {
   const NutritionTargetSummary({
@@ -52,10 +52,7 @@ final class NutritionTargetSummary {
           underTargetDays == null ||
           overTargetDays == null)
       ? null
-      : achievedDays! +
-            (withinLimitDays ?? 0) +
-            underTargetDays! +
-            overTargetDays!;
+      : achievedDays! + (withinLimitDays ?? 0) + underTargetDays!;
 }
 
 /// Range aggregate over immutable saved meal-entry nutrient snapshots.
@@ -184,12 +181,14 @@ final class NutritionRangeAnalytics {
               case DailyProgressGoalStatus.withinLimit:
                 withinLimitCount++;
               case DailyProgressGoalStatus.exceeded:
-                overCount++;
               case DailyProgressGoalStatus.notAchieved:
               case DailyProgressGoalStatus.notMet:
                 underCount++;
               case DailyProgressGoalStatus.unavailable:
                 break;
+            }
+            if ((value - target) > kGoalComparisonEpsilon) {
+              overCount++;
             }
           }
           achieved = achievedCount;

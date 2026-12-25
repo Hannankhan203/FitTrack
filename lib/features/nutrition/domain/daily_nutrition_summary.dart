@@ -80,9 +80,9 @@ final class DailyNutritionSummary {
 
 /// Progress math shared by calories and each macro display.
 ///
-/// When [metric] is supplied, goal completion and upper-limit distinctions
-/// delegate directly to [DailyProgressGoalMetric.evaluate] so Daily Nutrition,
-/// Home, and Progress share identical semantics.
+/// When [metric] is supplied, goal completion delegates directly to
+/// [DailyProgressGoalMetric.evaluate] so Daily Nutrition, Home, and Progress
+/// share identical minimum-target (`consumed >= target`) semantics.
 final class NutritionProgress {
   NutritionProgress({
     required this.consumed,
@@ -111,6 +111,7 @@ final class NutritionProgress {
   double? get remaining {
     final configuredTarget = target;
     if (configuredTarget == null) return null;
+    if (consumed == 0) return configuredTarget;
     final diff = configuredTarget - consumed;
     if (diff.abs() <= kGoalComparisonEpsilon || diff <= 0) return 0.0;
     return diff;
@@ -129,13 +130,12 @@ final class NutritionProgress {
   double get visualProgress =>
       target == null ? 0 : (consumed / target!).clamp(0, 1).toDouble();
 
-  /// True only when the target itself was achieved:
+  /// True when intake reaches or exceeds the configured target:
   /// - When [metric] is provided, delegates to
-  ///   [DailyProgressGoalStatus.isAchieved] (`limitReached` for upper-limit
-  ///   metrics; `met` for minimum metrics). Positive intake strictly below an
-  ///   upper limit returns `false`.
-  /// - When [metric] is omitted, checks exact target match within
-  ///   [kGoalComparisonEpsilon].
+  ///   [DailyProgressGoalStatus.isAchieved] (`met` when `consumed >= target`).
+  /// - When [metric] is omitted, checks `consumed >= target` within
+  ///   [kGoalComparisonEpsilon] while keeping zero intake (`consumed == 0`)
+  ///   not complete.
   bool get isComplete {
     final configuredMetric = metric;
     if (configuredMetric != null) {
@@ -144,14 +144,16 @@ final class NutritionProgress {
           .isAchieved;
     }
     final configuredTarget = target;
-    return configuredTarget != null &&
-        (consumed - configuredTarget).abs() <= kGoalComparisonEpsilon;
+    if (configuredTarget == null || consumed == 0) return false;
+    return (consumed - configuredTarget) >= -kGoalComparisonEpsilon;
   }
 
-  /// True for upper-limit metrics with positive intake at or below the limit.
+  /// Legacy helper for upper-limit status checks; always false under unified
+  /// minimum-target evaluation.
   bool get isWithinLimit => status?.isWithinLimit ?? false;
 
-  /// True for upper-limit metrics matching the limit within tolerance.
+  /// Legacy helper for upper-limit status checks; always false under unified
+  /// minimum-target evaluation.
   bool get isLimitReached => status == DailyProgressGoalStatus.limitReached;
 
   bool get isOverTarget {

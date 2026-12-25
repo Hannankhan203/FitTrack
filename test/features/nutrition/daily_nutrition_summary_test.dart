@@ -104,20 +104,31 @@ void main() {
   );
 
   test(
-    'progress handles missing, complete, over-target, and bounded visuals',
+    'progress handles missing, zero, complete, over-target, and bounded visuals',
     () {
       final unset = NutritionProgress(consumed: 25, target: null);
       expect(unset.percentage, isNull);
       expect(unset.remaining, isNull);
+      expect(unset.isComplete, isFalse);
+      expect(unset.isOverTarget, isFalse);
+      final zero = NutritionProgress(consumed: 0, target: 100);
+      expect(zero.isComplete, isFalse);
+      expect(zero.remaining, 100);
+      expect(zero.visualProgress, 0);
+      final below = NutritionProgress(consumed: 99.99, target: 100);
+      expect(below.isComplete, isFalse);
+      expect(below.isOverTarget, isFalse);
       final equal = NutritionProgress(consumed: 100, target: 100);
       expect(equal.remaining, 0);
       expect(equal.percentage, 100);
       expect(equal.isComplete, isTrue);
+      expect(equal.isOverTarget, isFalse);
       final over = NutritionProgress(consumed: 250, target: 100);
       expect(over.remaining, 0);
       expect(over.percentage, 250);
       expect(over.visualProgress, 1);
-      expect(NutritionProgress(consumed: 0, target: 100).visualProgress, 0);
+      expect(over.isComplete, isTrue);
+      expect(over.isOverTarget, isTrue);
       expect(
         () => NutritionProgress(consumed: double.infinity, target: 5),
         throwsArgumentError,
@@ -126,111 +137,63 @@ void main() {
   );
 
   test(
-    'progress delegates upper-limit and minimum semantics to DailyProgressGoalMetric',
+    'progress delegates unified actual >= target semantics across all five nutrition metrics',
     () {
-      // Calories (target 1,900 kcal): 0, 611, 1500, 1900, 2100.
-      final zero = NutritionProgress(
-        consumed: 0,
-        target: 1900,
-        metric: DailyProgressGoalMetric.calories,
-      );
-      expect(zero.status, DailyProgressGoalStatus.notAchieved);
-      expect(zero.isComplete, isFalse);
-      expect(zero.isWithinLimit, isFalse);
-      expect(zero.isOverTarget, isFalse);
-      expect(zero.remaining, 1900);
-
-      for (final actual in const [611.0, 1500.0]) {
-        final within = NutritionProgress(
-          consumed: actual,
-          target: 1900,
-          metric: DailyProgressGoalMetric.calories,
-        );
-        expect(within.status, DailyProgressGoalStatus.withinLimit);
-        expect(within.isComplete, isFalse);
-        expect(within.isWithinLimit, isTrue);
-        expect(within.isOverTarget, isFalse);
-        expect(within.remaining, 1900 - actual);
-      }
-
-      final reached = NutritionProgress(
-        consumed: 1900,
-        target: 1900,
-        metric: DailyProgressGoalMetric.calories,
-      );
-      expect(reached.status, DailyProgressGoalStatus.limitReached);
-      expect(reached.isComplete, isTrue);
-      expect(reached.isWithinLimit, isTrue);
-      expect(reached.isLimitReached, isTrue);
-      expect(reached.isOverTarget, isFalse);
-      expect(reached.remaining, 0);
-
-      final exceeded = NutritionProgress(
-        consumed: 2100,
-        target: 1900,
-        metric: DailyProgressGoalMetric.calories,
-      );
-      expect(exceeded.status, DailyProgressGoalStatus.exceeded);
-      expect(exceeded.isComplete, isFalse);
-      expect(exceeded.isWithinLimit, isFalse);
-      expect(exceeded.isOverTarget, isTrue);
-      expect(exceeded.remaining, 0);
-
-      // Protein (target 160 g): 0, 7.1, 159, 160, 180.
-      for (final actual in const [0.0, 7.1, 159.0]) {
-        final below = NutritionProgress(
-          consumed: actual,
-          target: 160,
-          metric: DailyProgressGoalMetric.protein,
-        );
-        expect(below.status, DailyProgressGoalStatus.notMet);
-        expect(below.isComplete, isFalse);
-        expect(below.remaining, closeTo(160 - actual, 1e-9));
-      }
-      for (final actual in const [160.0, 180.0]) {
-        final met = NutritionProgress(
-          consumed: actual,
-          target: 160,
-          metric: DailyProgressGoalMetric.protein,
-        );
-        expect(met.status, DailyProgressGoalStatus.met);
-        expect(met.isComplete, isTrue);
-        expect(met.remaining, 0);
-      }
-
-      // Carbohydrates and fat share upper-limit semantics with calories.
-      for (final metric in const [
+      const nutritionMetrics = [
+        DailyProgressGoalMetric.calories,
+        DailyProgressGoalMetric.protein,
         DailyProgressGoalMetric.carbohydrates,
         DailyProgressGoalMetric.fat,
-      ]) {
-        expect(
-          NutritionProgress(consumed: 0, target: 100, metric: metric).status,
-          DailyProgressGoalStatus.notAchieved,
-        );
-        expect(
-          NutritionProgress(consumed: 50, target: 100, metric: metric).status,
-          DailyProgressGoalStatus.withinLimit,
-        );
-        expect(
-          NutritionProgress(consumed: 100, target: 100, metric: metric).status,
-          DailyProgressGoalStatus.limitReached,
-        );
-        expect(
-          NutritionProgress(consumed: 120, target: 100, metric: metric).status,
-          DailyProgressGoalStatus.exceeded,
-        );
-      }
+        DailyProgressGoalMetric.hydration,
+      ];
+      const cases = [
+        (actual: 0.0, status: DailyProgressGoalStatus.notMet, complete: false, over: false, remaining: 100.0),
+        (actual: 50.0, status: DailyProgressGoalStatus.notMet, complete: false, over: false, remaining: 50.0),
+        (actual: 99.99, status: DailyProgressGoalStatus.notMet, complete: false, over: false, remaining: 0.01),
+        (actual: 100.0, status: DailyProgressGoalStatus.met, complete: true, over: false, remaining: 0.0),
+        (actual: 100.01, status: DailyProgressGoalStatus.met, complete: true, over: true, remaining: 0.0),
+        (actual: 150.0, status: DailyProgressGoalStatus.met, complete: true, over: true, remaining: 0.0),
+      ];
 
-      // Floating-point sum drift matches target cleanly.
-      final fp = NutritionProgress(
-        consumed: 0.1 + 0.2,
-        target: 0.3,
-        metric: DailyProgressGoalMetric.calories,
-      );
-      expect(fp.status, DailyProgressGoalStatus.limitReached);
-      expect(fp.isComplete, isTrue);
-      expect(fp.isOverTarget, isFalse);
-      expect(fp.remaining, 0);
+      for (final metric in nutritionMetrics) {
+        final unset = NutritionProgress(
+          consumed: 100,
+          target: null,
+          metric: metric,
+        );
+        expect(unset.status, DailyProgressGoalStatus.unavailable);
+        expect(unset.isComplete, isFalse);
+        expect(unset.isOverTarget, isFalse);
+
+        for (final c in cases) {
+          final progress = NutritionProgress(
+            consumed: c.actual,
+            target: 100,
+            metric: metric,
+          );
+          expect(progress.status, c.status, reason: '${metric.name} ${c.actual}');
+          expect(progress.isComplete, c.complete, reason: '${metric.name} ${c.actual}');
+          expect(progress.isOverTarget, c.over, reason: '${metric.name} ${c.actual}');
+          expect(progress.isWithinLimit, isFalse, reason: '${metric.name} ${c.actual}');
+          expect(progress.isLimitReached, isFalse, reason: '${metric.name} ${c.actual}');
+          expect(
+            progress.remaining,
+            closeTo(c.remaining, 1e-9),
+            reason: '${metric.name} ${c.actual}',
+          );
+        }
+
+        // Floating-point sum drift matches target cleanly without over-target flag.
+        final fp = NutritionProgress(
+          consumed: 0.1 + 0.2,
+          target: 0.3,
+          metric: metric,
+        );
+        expect(fp.status, DailyProgressGoalStatus.met, reason: metric.name);
+        expect(fp.isComplete, isTrue, reason: metric.name);
+        expect(fp.isOverTarget, isFalse, reason: metric.name);
+        expect(fp.remaining, 0, reason: metric.name);
+      }
     },
   );
 }

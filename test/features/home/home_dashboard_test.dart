@@ -343,10 +343,10 @@ void main() {
     );
 
     test(
-      'counts limit-reached and met goals while keeping strictly below upper limit unachieved',
+      'counts met goals uniformly when actual reaches or exceeds target while keeping below-target unachieved',
       () {
-        // Calories (1800/2000) and fat (60/70) are within limit, not achieved.
-        final withinLimit = buildSummary(
+        // Calories (1800/2000) and fat (60/70) are below target, not met.
+        final belowTarget = buildSummary(
           calories: 1800,
           protein: 120,
           carbs: 250,
@@ -355,47 +355,47 @@ void main() {
           hydrationMl: 2200,
           stepRecord: steps(10000),
         );
-        expect(withinLimit.dailyGoalCompletion.configuredGoals, 6);
-        expect(withinLimit.dailyGoalCompletion.evaluableGoals, 6);
-        expect(withinLimit.dailyGoalCompletion.achievedGoals, 4);
-        expect(withinLimit.dailyGoalCompletion.awaitingDataGoals, 0);
+        expect(belowTarget.dailyGoalCompletion.configuredGoals, 6);
+        expect(belowTarget.dailyGoalCompletion.evaluableGoals, 6);
+        expect(belowTarget.dailyGoalCompletion.achievedGoals, 4);
+        expect(belowTarget.dailyGoalCompletion.awaitingDataGoals, 0);
         expect(
-          withinLimit.nutrition is HomeDashboardAvailable<HomeDashboardNutritionSummary>,
+          belowTarget.nutrition is HomeDashboardAvailable<HomeDashboardNutritionSummary>,
           isTrue,
         );
         final caloriesProgress =
-            (withinLimit.nutrition
+            (belowTarget.nutrition
                     as HomeDashboardAvailable<HomeDashboardNutritionSummary>)
                 .value
                 .calories;
-        expect(caloriesProgress.status, DailyProgressGoalStatus.withinLimit);
+        expect(caloriesProgress.status, DailyProgressGoalStatus.notMet);
         expect(caloriesProgress.isComplete, isFalse);
-        expect(caloriesProgress.isWithinLimit, isTrue);
+        expect(caloriesProgress.isWithinLimit, isFalse);
 
-        // Exact limit match counts as achieved across all six metrics.
-        final exactMatch = buildSummary(
-          calories: 2000,
-          protein: 120,
-          carbs: 250,
+        // Exact and above-target values count as achieved across all six metrics.
+        final exactAndOver = buildSummary(
+          calories: 2400,
+          protein: 140,
+          carbs: 260,
           fat: 70,
           entryCount: 3,
           hydrationMl: 2200,
           stepRecord: steps(10000),
         );
-        expect(exactMatch.dailyGoalCompletion.achievedGoals, 6);
+        expect(exactAndOver.dailyGoalCompletion.achievedGoals, 6);
 
-        // Logged zero nutrition fails upper-bound goals; exceeded fails too.
-        final zeroAndOver = buildSummary(
+        // Logged zero and strictly below-target values are not met across all six metrics.
+        final zeroAndBelow = buildSummary(
           calories: 0,
           protein: 80,
-          carbs: 260,
-          fat: 71,
+          carbs: 249.99,
+          fat: 0,
           entryCount: 1,
           hydrationMl: 1500,
           stepRecord: steps(9999),
         );
-        expect(zeroAndOver.dailyGoalCompletion.evaluableGoals, 6);
-        expect(zeroAndOver.dailyGoalCompletion.achievedGoals, 0);
+        expect(zeroAndBelow.dailyGoalCompletion.evaluableGoals, 6);
+        expect(zeroAndBelow.dailyGoalCompletion.achievedGoals, 0);
       },
     );
 

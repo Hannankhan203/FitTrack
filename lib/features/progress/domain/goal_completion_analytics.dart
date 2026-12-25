@@ -37,54 +37,57 @@ extension GoalCompletionRangeValues on GoalCompletionRange {
 }
 
 /// Explicit daily goal evaluation status shared across Progress, Nutrition, and
-/// Home. Distinguishes achieving a goal from staying below an upper limit,
-/// exceeding an upper limit, zero intake, and unavailable targets.
+/// Home. Distinguishes achieving a goal ([met]) from below-target ([notMet]) and
+/// unavailable targets ([unavailable]). Legacy upper-limit enum values
+/// ([notAchieved], [withinLimit], [limitReached], [exceeded]) are preserved
+/// temporarily for downstream compatibility while Phase 1 domain migration runs.
 enum DailyProgressGoalStatus {
   /// Target is null, non-finite, or non-positive, or actual is invalid.
   unavailable,
 
-  /// Upper-limit metric with zero recorded intake (`actual == 0`).
+  /// Legacy upper-limit status for zero recorded intake (`actual == 0`).
   notAchieved,
 
-  /// Upper-limit metric with positive intake strictly below the limit
-  /// (`0 < actual < target`). Not exceeded, but the target is not achieved.
+  /// Legacy upper-limit status for positive intake strictly below target.
   withinLimit,
 
-  /// Upper-limit metric matching the configured limit within tolerance.
+  /// Legacy upper-limit status for an exact limit match within tolerance.
   limitReached,
 
-  /// Upper-limit metric strictly above the configured limit.
+  /// Legacy upper-limit status for intake strictly above target.
   exceeded,
 
-  /// Minimum-target metric below target (`actual < target`).
+  /// Metric below target (`actual < target`), including zero with a positive target.
   notMet,
 
-  /// Minimum-target metric at or above target (`actual >= target`).
+  /// Metric at or above target (`actual >= target`, within tolerance).
   met;
 
   /// Whether the configured daily goal target itself was achieved.
   ///
-  /// Staying strictly below an upper limit ([withinLimit]) does not count as
-  /// achieved. Only [met] (minimum metrics at or above target) and
-  /// [limitReached] (upper-limit metrics matching the limit) count as achieved.
+  /// Under unified minimum-target semantics, [met] (`actual >= target`) is
+  /// returned for all metrics. [limitReached] remains included for backward
+  /// compatibility with downstream callers.
   bool get isAchieved =>
       this == DailyProgressGoalStatus.met ||
       this == DailyProgressGoalStatus.limitReached;
 
-  /// True for upper-limit metrics with positive intake at or below the limit.
+  /// Legacy helper for upper-limit status checks; always false under unified
+  /// minimum-target evaluation.
   bool get isWithinLimit =>
       this == DailyProgressGoalStatus.withinLimit ||
       this == DailyProgressGoalStatus.limitReached;
 
-  /// True for upper-limit metrics strictly above the configured limit.
+  /// Legacy helper for upper-limit status checks; always false under unified
+  /// minimum-target evaluation.
   bool get isExceeded => this == DailyProgressGoalStatus.exceeded;
 }
 
 enum DailyProgressGoalMetric {
-  calories('Calories', 'kcal', isAtOrBelowTarget: true),
+  calories('Calories', 'kcal', isAtOrBelowTarget: false),
   protein('Protein', 'g', isAtOrBelowTarget: false),
-  carbohydrates('Carbohydrates', 'g', isAtOrBelowTarget: true),
-  fat('Fat', 'g', isAtOrBelowTarget: true),
+  carbohydrates('Carbohydrates', 'g', isAtOrBelowTarget: false),
+  fat('Fat', 'g', isAtOrBelowTarget: false),
   hydration('Hydration', 'ml', isAtOrBelowTarget: false),
   steps('Steps', 'steps', isAtOrBelowTarget: false);
 
@@ -97,14 +100,11 @@ enum DailyProgressGoalMetric {
   final String label;
   final String unit;
 
-  /// True for upper-limit nutrition goals (`calories`, `carbohydrates`, `fat`)
-  /// where positive intake below the limit is [DailyProgressGoalStatus.withinLimit]
-  /// (not yet achieved), an exact match is [DailyProgressGoalStatus.limitReached],
-  /// intake above the limit is [DailyProgressGoalStatus.exceeded], and zero is
-  /// [DailyProgressGoalStatus.notAchieved].
-  ///
-  /// False for minimum goals (`protein`, `hydration`, `steps`) where reaching
-  /// or exceeding the target is [DailyProgressGoalStatus.met].
+  /// Legacy polarity flag preserved for downstream compatibility during phased
+  /// migration. All daily nutrition and steps metrics now evaluate as minimum
+  /// targets (`isAtOrBelowTarget == false`) where reaching or exceeding the
+  /// target is [DailyProgressGoalStatus.met] and intake below target (including
+  /// zero with a positive target) is [DailyProgressGoalStatus.notMet].
   final bool isAtOrBelowTarget;
 
   /// Shared daily goal evaluation rule used by Progress, Nutrition, and Home.
@@ -120,9 +120,11 @@ enum DailyProgressGoalMetric {
     if (!actual.isFinite || actual < 0) {
       return DailyProgressGoalStatus.unavailable;
     }
+    if (actual == 0) {
+      return DailyProgressGoalStatus.notMet;
+    }
     final delta = actual - target;
     if (isAtOrBelowTarget) {
-      if (actual == 0) return DailyProgressGoalStatus.notAchieved;
       if (delta.abs() <= kGoalComparisonEpsilon) {
         return DailyProgressGoalStatus.limitReached;
       }
@@ -135,9 +137,9 @@ enum DailyProgressGoalMetric {
         : DailyProgressGoalStatus.notMet;
   }
 
-  /// True only when the target itself was achieved
-  /// ([DailyProgressGoalStatus.met] or [DailyProgressGoalStatus.limitReached]).
-  /// Positive intake strictly below an upper limit returns `false`.
+  /// True when the configured target was reached or exceeded
+  /// ([DailyProgressGoalStatus.met]). Zero intake or intake strictly below
+  /// target returns `false`.
   bool isMet({required double actual, required double? target}) =>
       evaluate(actual: actual, target: target).isAchieved;
 }
@@ -169,6 +171,7 @@ final class DailyGoalCompletionAnalytics {
     required this.completedDays,
     this.withinLimitDays,
     this.exceededDays,
+    this.overTargetDays,
     required this.completionRate,
     required this.loggingCoverage,
     required this.latest,
@@ -226,6 +229,7 @@ final class DailyGoalCompletionAnalytics {
         completedDays: null,
         withinLimitDays: null,
         exceededDays: null,
+        overTargetDays: null,
         completionRate: null,
         loggingCoverage: loggingCoverage,
         latest: latest,
@@ -238,6 +242,7 @@ final class DailyGoalCompletionAnalytics {
     var completed = 0;
     var withinLimit = 0;
     var exceeded = 0;
+    var overTarget = 0;
     for (final day in days) {
       switch (metric.evaluate(actual: day.actual, target: target)) {
         case DailyProgressGoalStatus.met:
@@ -251,6 +256,9 @@ final class DailyGoalCompletionAnalytics {
         case DailyProgressGoalStatus.notMet:
         case DailyProgressGoalStatus.unavailable:
           break;
+      }
+      if ((day.actual - target) > kGoalComparisonEpsilon) {
+        overTarget++;
       }
     }
     final rate = !isPartial && days.isNotEmpty ? completed / days.length : null;
@@ -300,6 +308,7 @@ final class DailyGoalCompletionAnalytics {
       completedDays: completed,
       withinLimitDays: withinLimit,
       exceededDays: exceeded,
+      overTargetDays: overTarget,
       completionRate: rate,
       loggingCoverage: loggingCoverage,
       latest: latest,
@@ -316,6 +325,7 @@ final class DailyGoalCompletionAnalytics {
   final int? completedDays;
   final int? withinLimitDays;
   final int? exceededDays;
+  final int? overTargetDays;
   final double? completionRate;
   final double? loggingCoverage;
   final DailyGoalObservation? latest;
