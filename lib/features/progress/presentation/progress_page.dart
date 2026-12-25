@@ -36,6 +36,7 @@ import '../../hydration/domain/hydration_entry.dart';
 import '../../hydration/domain/hydration_goal.dart';
 import '../../hydration/domain/hydration_repository.dart';
 import '../../hydration/domain/hydration_values.dart';
+import '../../hydration/presentation/hydration_goal_form_page.dart';
 import '../../hydration/presentation/hydration_page.dart';
 import '../../hydration/presentation/hydration_repository_scope.dart';
 import '../../profile/domain/fitness_profile.dart';
@@ -1770,19 +1771,20 @@ class _ProgressPageState extends State<ProgressPage>
   }
 
   Future<void> _manageHydrationGoal() async {
-    final entries = _hydrationRepository;
     final goals = _hydrationGoalRepository;
-    if (entries == null || goals == null) return;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => HydrationPage(
-          entryRepository: entries,
-          goalRepository: goals,
-          initialDate: _currentTime(),
-        ),
+    if (goals == null || _isSessionSignedOut) return;
+    final ownerBeforePush = _currentActivityOwner();
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => HydrationGoalFormPage(repository: goals),
       ),
     );
-    if (!mounted) return;
+    if (!mounted ||
+        saved != true ||
+        _isSessionSignedOut ||
+        !_ownerMatches(ownerBeforePush, _currentActivityOwner())) {
+      return;
+    }
     _invalidateWeeklyAndActivity();
     unawaited(_loadHydration());
   }
@@ -1837,7 +1839,8 @@ class _ProgressPageState extends State<ProgressPage>
     }
     final owner = _currentActivityOwner();
     final repo = _hydrationRepository;
-    if (repo == null) {
+    final goalRepository = _hydrationGoalRepository;
+    if (repo == null && goalRepository == null) {
       setState(() {
         _hydrationSummary = null;
         _hydrationGoal = null;
@@ -1861,7 +1864,7 @@ class _ProgressPageState extends State<ProgressPage>
       _hydrationError = null;
       _hydrationPartial = false;
     });
-    final goalResult = await _readHydrationGoal(_hydrationGoalRepository);
+    final goalResult = await _readHydrationGoal(goalRepository);
     if (!mounted || request != _hydrationRequest) return;
     if (!_ownerMatches(_currentActivityOwner(), owner)) {
       setState(() {
@@ -1896,6 +1899,18 @@ class _ProgressPageState extends State<ProgressPage>
     if (goal != null && owner != null && !_ownerMatches(goal.userId, owner)) {
       goal = null;
       goalUnavailable = true;
+    }
+    if (repo == null) {
+      setState(() {
+        _hydrationSummary = null;
+        _hydrationGoal = goal;
+        _hydrationGoalUnavailable = goalUnavailable;
+        _hydrationUnauthenticated = false;
+        _hydrationPartial = false;
+        _hydrationLoading = false;
+        _hydrationError = 'Hydration progress is unavailable.';
+      });
+      return;
     }
     final bounds = _calendarBoundsFor(snapshotNow);
     final from = bounds.from;
@@ -2893,10 +2908,7 @@ class _ProgressPageState extends State<ProgressPage>
         onRetry: hydrationUnauthenticated || _hydrationRepository == null
             ? null
             : _loadHydration,
-        onManage:
-            hydrationUnauthenticated ||
-                _hydrationRepository == null ||
-                _hydrationGoalRepository == null
+        onManage: hydrationUnauthenticated || _hydrationGoalRepository == null
             ? null
             : _manageHydrationGoal,
       ),

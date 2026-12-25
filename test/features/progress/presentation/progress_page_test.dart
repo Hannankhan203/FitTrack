@@ -25,6 +25,7 @@ import 'package:fittrack/core/theme/app_typography.dart';
 import 'package:fittrack/features/hydration/domain/hydration_entry.dart';
 import 'package:fittrack/features/hydration/domain/hydration_goal.dart';
 import 'package:fittrack/features/hydration/domain/hydration_repository.dart';
+import 'package:fittrack/features/hydration/presentation/hydration_goal_form_page.dart';
 import 'package:fittrack/features/hydration/presentation/hydration_page.dart';
 import 'package:fittrack/features/hydration/presentation/hydration_repository_scope.dart';
 import 'package:fittrack/features/steps/domain/daily_step_record.dart';
@@ -4715,6 +4716,20 @@ void main() {
         ),
         findsOneWidget,
       );
+      expect(
+        find.descendant(
+          of: goalSection,
+          matching: find.textContaining('2,000 ml'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: goalSection,
+          matching: find.textContaining('8,000'),
+        ),
+        findsNothing,
+      );
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -4895,6 +4910,478 @@ void main() {
       expect(steps.requestedRanges.last.$2, DateTime.utc(2026, 12, 11));
       expect(find.text('All history vs current targets'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Manage hydration goal opens HydrationGoalFormPage, updates target, refreshes Goal Completion, and preserves selected range',
+    (tester) async {
+      final now = DateTime(2026, 12, 10, 12);
+      final today = DateTime.utc(2026, 12, 10);
+      final hydration = FakeHydrationRepository()
+        ..goal = HydrationGoal(
+          userId: hydrationUiOwner,
+          targetMl: 2000,
+          createdAt: today,
+          updatedAt: today,
+        )
+        ..records.add(
+          HydrationEntry(
+            id: '123e4567-e89b-42d3-a456-426614174840',
+            userId: hydrationUiOwner,
+            amountMl: 2200,
+            consumedDate: today,
+            consumedAt: today.add(const Duration(hours: 10)),
+            createdAt: today,
+            updatedAt: today,
+          ),
+        );
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: ProgressPage(
+                clock: () => now,
+                hydrationRepository: hydration.entryRepository,
+                hydrationGoalRepository: hydration.goalRepository,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Switch away from default 30-day range to confirm range preservation.
+      final sevenDaysRange = find.byKey(const Key('analytics_range_sevenDays'));
+      await _scrollProgressUntil(tester, sevenDaysRange);
+      await tester.tap(sevenDaysRange);
+      await tester.pumpAndSettle();
+
+      final section = find.byKey(const Key('progress_goal_completion'));
+      final hydrationRow = find.byKey(const Key('goal_completion_hydration'));
+      expect(
+        find.descendant(
+          of: section,
+          matching: find.text('Last 7 days vs current targets'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: hydrationRow,
+          matching: find.text('Target: ≥ 2,000 ml'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: hydrationRow,
+          matching: find.text('1 of 1 day met'),
+        ),
+        findsOneWidget,
+      );
+
+      final manageButton = find.descendant(
+        of: section,
+        matching: find.text('Manage hydration goal'),
+      );
+      await _scrollProgressUntil(tester, manageButton);
+      await tester.tap(manageButton);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(HydrationGoalFormPage), findsOneWidget);
+      expect(find.byType(HydrationPage), findsNothing);
+      expect(find.text('2,000 ml'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const Key('hydration_goal_field')),
+        '2750',
+      );
+      await tester.tap(find.byKey(const Key('save_hydration_goal')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(HydrationGoalFormPage), findsNothing);
+      expect(hydration.goal?.targetMl, 2750);
+      expect(
+        find.descendant(
+          of: section,
+          matching: find.text('Last 7 days vs current targets'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: hydrationRow,
+          matching: find.text('Target: ≥ 2,750 ml'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: hydrationRow,
+          matching: find.text('0 of 1 day met'),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'canceling HydrationGoalFormPage from Progress leaves goal unchanged and preserves selected range',
+    (tester) async {
+      final now = DateTime(2026, 12, 10, 12);
+      final today = DateTime.utc(2026, 12, 10);
+      final hydration = FakeHydrationRepository()
+        ..goal = HydrationGoal(
+          userId: hydrationUiOwner,
+          targetMl: 2000,
+          createdAt: today,
+          updatedAt: today,
+        );
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: ProgressPage(
+                clock: () => now,
+                hydrationRepository: hydration.entryRepository,
+                hydrationGoalRepository: hydration.goalRepository,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final allHistoryRange = find.byKey(
+        const Key('analytics_range_allHistory'),
+      );
+      await _scrollProgressUntil(tester, allHistoryRange);
+      await tester.tap(allHistoryRange);
+      await tester.pumpAndSettle();
+
+      final section = find.byKey(const Key('progress_goal_completion'));
+      final manageButton = find.descendant(
+        of: section,
+        matching: find.text('Manage hydration goal'),
+      );
+      await _scrollProgressUntil(tester, manageButton);
+      await tester.tap(manageButton);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(HydrationGoalFormPage), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('hydration_goal_field')),
+        '3500',
+      );
+      await tester.tap(find.byKey(const Key('cancel_hydration_goal')));
+      await tester.pumpAndSettle();
+
+      expect(hydration.goalUpdateCalls, 0);
+      expect(hydration.goal?.targetMl, 2000);
+      expect(
+        find.descendant(
+          of: section,
+          matching: find.text('All history vs current targets'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('goal_completion_hydration')),
+          matching: find.text('Target: ≥ 2,000 ml'),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'hydration goal remains readable and manageable when daily history repository is null',
+    (tester) async {
+      final now = DateTime(2026, 12, 10, 12);
+      final today = DateTime.utc(2026, 12, 10);
+      final hydration = FakeHydrationRepository()
+        ..goal = HydrationGoal(
+          userId: hydrationUiOwner,
+          targetMl: 2000,
+          createdAt: today,
+          updatedAt: today,
+        );
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: ProgressPage(
+                clock: () => now,
+                hydrationRepository: null,
+                hydrationGoalRepository: hydration.goalRepository,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final section = find.byKey(const Key('progress_goal_completion'));
+      expect(
+        find.descendant(
+          of: section,
+          matching: find.text('Hydration: target 2,000 ml'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: section,
+          matching: find.text('Hydration: target unavailable.'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: section,
+          matching: find.text('History is unavailable; completion cannot be verified.'),
+        ),
+        findsWidgets,
+      );
+      // Missing history repository must not offer a non-functional Retry action.
+      expect(
+        find.descendant(of: section, matching: find.text('Retry')),
+        findsNothing,
+      );
+
+      final manageButton = find.descendant(
+        of: section,
+        matching: find.text('Manage hydration goal'),
+      );
+      expect(manageButton, findsOneWidget);
+      await _scrollProgressUntil(tester, manageButton);
+      await tester.tap(manageButton);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(HydrationGoalFormPage), findsOneWidget);
+      expect(find.byType(HydrationPage), findsNothing);
+      await tester.enterText(
+        find.byKey(const Key('hydration_goal_field')),
+        '2500',
+      );
+      await tester.tap(find.byKey(const Key('save_hydration_goal')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: section,
+          matching: find.text('Hydration: target 2,500 ml'),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'hydration goal remains manageable after page-1 history failure and saving refreshes displayed target',
+    (tester) async {
+      final now = DateTime(2026, 12, 10, 12);
+      final today = DateTime.utc(2026, 12, 10);
+      final hydration = FakeHydrationRepository()
+        ..goal = HydrationGoal(
+          userId: hydrationUiOwner,
+          targetMl: 2000,
+          createdAt: today,
+          updatedAt: today,
+        )
+        ..readHistoryFailure = HydrationFailureKind.unavailable;
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: ProgressPage(
+                clock: () => now,
+                hydrationRepository: hydration.entryRepository,
+                hydrationGoalRepository: hydration.goalRepository,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final section = find.byKey(const Key('progress_goal_completion'));
+      expect(
+        find.descendant(
+          of: section,
+          matching: find.text('Hydration: target 2,000 ml'),
+        ),
+        findsOneWidget,
+      );
+
+      final manageButton = find.descendant(
+        of: section,
+        matching: find.text('Manage hydration goal'),
+      );
+      await _scrollProgressUntil(tester, manageButton);
+      await tester.tap(manageButton);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(HydrationGoalFormPage), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('hydration_goal_field')),
+        '2600',
+      );
+      await tester.tap(find.byKey(const Key('save_hydration_goal')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: section,
+          matching: find.text('Hydration: target 2,600 ml'),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Manage hydration goal is hidden when hydration goal repository is null',
+    (tester) async {
+      final now = DateTime(2026, 12, 10, 12);
+      final hydration = FakeHydrationRepository();
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: ProgressPage(
+                clock: () => now,
+                hydrationRepository: hydration.entryRepository,
+                hydrationGoalRepository: null,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final section = find.byKey(const Key('progress_goal_completion'));
+      expect(
+        find.descendant(
+          of: section,
+          matching: find.text('Manage hydration goal'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: section,
+          matching: find.text('Target unavailable; completion is not assessed.'),
+        ),
+        findsWidgets,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Manage hydration goal does not reload previous user data if session signs out while editor is open',
+    (tester) async {
+      final now = DateTime(2026, 12, 10, 12);
+      final today = DateTime.utc(2026, 12, 10);
+      final events = StreamController<AuthSession>.broadcast();
+      final authRepository = _ProgressAuthRepository(
+        events.stream,
+        initialUserId: hydrationUiOwner,
+      );
+      final controller = AuthSessionController(authRepository);
+      await controller.start();
+
+      final hydration = FakeHydrationRepository()
+        ..goal = HydrationGoal(
+          userId: hydrationUiOwner,
+          targetMl: 2000,
+          createdAt: today,
+          updatedAt: today,
+        );
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: AuthRepositoryScope(
+                repository: authRepository,
+                sessionController: controller,
+                child: ProgressPage(
+                  clock: () => now,
+                  hydrationRepository: null,
+                  hydrationGoalRepository: hydration.goalRepository,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final section = find.byKey(const Key('progress_goal_completion'));
+      final manageButton = find.descendant(
+        of: section,
+        matching: find.text('Manage hydration goal'),
+      );
+      await _scrollProgressUntil(tester, manageButton);
+      await tester.tap(manageButton);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(HydrationGoalFormPage), findsOneWidget);
+
+      events.add(const AuthSession(AuthSessionStatus.unauthenticated));
+      await tester.pump();
+      await tester.enterText(
+        find.byKey(const Key('hydration_goal_field')),
+        '2900',
+      );
+      await tester.tap(find.byKey(const Key('save_hydration_goal')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: section,
+          matching: find.text('Sign in to view goal completion.'),
+        ),
+        findsNWidgets(3),
+      );
+      expect(
+        find.descendant(
+          of: section,
+          matching: find.textContaining('2,900 ml'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: section,
+          matching: find.text('Manage hydration goal'),
+        ),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+      await events.close();
     },
   );
 }

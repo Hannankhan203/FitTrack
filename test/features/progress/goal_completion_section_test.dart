@@ -692,6 +692,84 @@ void main() {
   );
 
   testWidgets(
+    '30-day segmented bar keeps 1 met, 1 missed, and 28 unrecorded days strictly proportional without minimum-width inflation',
+    (tester) async {
+      final today = DateTime.utc(2026, 12, 10);
+      final semanticsHandle = tester.ensureSemantics();
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      try {
+        for (final dark in [false, true]) {
+          await tester.binding.setSurfaceSize(const Size(320, 900));
+          await tester.pumpWidget(
+            _app(
+              range: ProgressAnalyticsRange.thirtyDays,
+              now: today,
+              dark: dark,
+              hydration: _source(
+                title: 'Hydration goal',
+                targets: const {DailyProgressGoalMetric.hydration: 2000},
+                days: {
+                  DailyProgressGoalMetric.hydration: [
+                    DailyGoalObservation(date: today, actual: 2200),
+                    DailyGoalObservation(
+                      date: today.subtract(const Duration(days: 1)),
+                      actual: 1200,
+                    ),
+                  ],
+                },
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final trackWidth = tester
+              .getSize(
+                find.byKey(const Key('goal_completion_hydration_window_track')),
+              )
+              .width;
+          final metWidth = tester
+              .getSize(
+                find.byKey(const Key('goal_completion_hydration_window_met')),
+              )
+              .width;
+          final missedWidth = tester
+              .getSize(
+                find.byKey(
+                  const Key('goal_completion_hydration_window_missed'),
+                ),
+              )
+              .width;
+          final unrecordedWidth = tester
+              .getSize(
+                find.byKey(
+                  const Key('goal_completion_hydration_window_unrecorded'),
+                ),
+              )
+              .width;
+
+          expect(metWidth, closeTo(trackWidth * (1 / 30), 0.05));
+          expect(missedWidth, closeTo(trackWidth * (1 / 30), 0.05));
+          expect(unrecordedWidth, closeTo(trackWidth * (28 / 30), 0.05));
+          expect(metWidth, closeTo(missedWidth, 0.05));
+          expect(
+            metWidth + missedWidth + unrecordedWidth,
+            closeTo(trackWidth, 0.05),
+          );
+          expect(
+            find.bySemanticsLabel(
+              'Hydration, 30-day window: 1 met, 1 missed, 28 unrecorded.',
+            ),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull, reason: 'dark=$dark');
+        }
+      } finally {
+        semanticsHandle.dispose();
+      }
+    },
+  );
+
+  testWidgets(
     'segmented bar allocates zero visual space to categories with zero days',
     (tester) async {
       final today = DateTime.utc(2026, 12, 10);
