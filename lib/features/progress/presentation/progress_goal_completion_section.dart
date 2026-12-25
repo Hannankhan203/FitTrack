@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
@@ -48,7 +50,7 @@ final class DailyGoalSourceSnapshot {
   final VoidCallback? onManage;
 }
 
-/// Read-only summary view; goal edits stay in their existing feature screens.
+/// Read-only historical adherence summary; goal edits stay in feature screens.
 class ProgressGoalCompletionSection extends StatelessWidget {
   const ProgressGoalCompletionSection({
     required this.range,
@@ -75,17 +77,14 @@ class ProgressGoalCompletionSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final surfaces = theme.extension<AppSurfaceColors>();
     final semanticColors = theme.extension<AppSemanticColors>();
     final isDark = theme.brightness == Brightness.dark;
     final effectiveNow = now ?? DateTime.now();
     final ({DateTime? from, DateTime through}) bounds = dateRange != null
         ? (from: dateRange!.from, through: dateRange!.through)
         : range.analyticsBounds(now: effectiveNow);
-    final groupDividerColor = colors.outlineVariant.withValues(alpha: 0.55);
-    final dailyContainerColor = isDark
-        ? (surfaces?.raised ?? colors.surfaceContainer).withValues(alpha: 0.65)
-        : colors.surfaceContainerLow;
+    final groupDividerColor = colors.outlineVariant.withValues(alpha: 0.45);
+    final showWindowLegend = bounds.from != null;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
@@ -126,67 +125,59 @@ class ProgressGoalCompletionSection extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              'Adherence measures how often recorded days met their goals. Days without recorded data are excluded.',
+              'Recorded-day adherence reflects logged days only; unrecorded days are shown separately.',
               key: const Key('goal_completion_overview_note'),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
               ),
             ),
+            const SizedBox(height: AppSpacing.sm),
+            _StatusLegend(
+              key: const Key('goal_completion_legend'),
+              includeUnrecorded: showWindowLegend,
+            ),
             const SizedBox(height: AppSpacing.md),
-            Container(
+            Column(
               key: const Key('goal_completion_daily_group'),
-              padding: const EdgeInsets.all(AppSpacing.sm + AppSpacing.xs),
-              decoration: BoxDecoration(
-                color: dailyContainerColor,
-                borderRadius: BorderRadius.circular(AppRadii.control),
-                border: Border.all(
-                  color: colors.outlineVariant.withValues(alpha: 0.5),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _DailyGoalGroup(
+                  source: nutrition,
+                  now: effectiveNow,
+                  from: bounds.from,
+                  through: bounds.through,
+                  metrics: const [
+                    DailyProgressGoalMetric.calories,
+                    DailyProgressGoalMetric.protein,
+                    DailyProgressGoalMetric.carbohydrates,
+                    DailyProgressGoalMetric.fat,
+                  ],
                 ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _DailyGoalGroup(
-                    range: range,
-                    source: nutrition,
-                    now: effectiveNow,
-                    from: bounds.from,
-                    through: bounds.through,
-                    metrics: const [
-                      DailyProgressGoalMetric.calories,
-                      DailyProgressGoalMetric.protein,
-                      DailyProgressGoalMetric.carbohydrates,
-                      DailyProgressGoalMetric.fat,
-                    ],
-                  ),
-                  Divider(
-                    height: AppSpacing.lg,
-                    thickness: 1,
-                    color: groupDividerColor,
-                  ),
-                  _DailyGoalGroup(
-                    range: range,
-                    source: hydration,
-                    now: effectiveNow,
-                    from: bounds.from,
-                    through: bounds.through,
-                    metrics: const [DailyProgressGoalMetric.hydration],
-                  ),
-                  Divider(
-                    height: AppSpacing.lg,
-                    thickness: 1,
-                    color: groupDividerColor,
-                  ),
-                  _DailyGoalGroup(
-                    range: range,
-                    source: steps,
-                    now: effectiveNow,
-                    from: bounds.from,
-                    through: bounds.through,
-                    metrics: const [DailyProgressGoalMetric.steps],
-                  ),
-                ],
-              ),
+                Divider(
+                  height: AppSpacing.lg,
+                  thickness: 1,
+                  color: groupDividerColor,
+                ),
+                _DailyGoalGroup(
+                  source: hydration,
+                  now: effectiveNow,
+                  from: bounds.from,
+                  through: bounds.through,
+                  metrics: const [DailyProgressGoalMetric.hydration],
+                ),
+                Divider(
+                  height: AppSpacing.lg,
+                  thickness: 1,
+                  color: groupDividerColor,
+                ),
+                _DailyGoalGroup(
+                  source: steps,
+                  now: effectiveNow,
+                  from: bounds.from,
+                  through: bounds.through,
+                  metrics: const [DailyProgressGoalMetric.steps],
+                ),
+              ],
             ),
           ],
         ),
@@ -195,9 +186,86 @@ class ProgressGoalCompletionSection extends StatelessWidget {
   }
 }
 
+class _StatusLegend extends StatelessWidget {
+  const _StatusLegend({required this.includeUnrecorded, super.key});
+
+  final bool includeUnrecorded;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semanticColors = theme.extension<AppSemanticColors>();
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final labelStyle = theme.textTheme.labelSmall?.copyWith(
+      color: colors.onSurfaceVariant,
+    );
+
+    return ExcludeSemantics(
+      child: Wrap(
+        spacing: AppSpacing.md,
+        runSpacing: AppSpacing.xs,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          _LegendItem(
+            swatch: _DayStatusSwatch.met(
+              colors: colors,
+              semanticColors: semanticColors,
+              size: 14,
+              iconSize: 10,
+            ),
+            label: 'Met',
+            style: labelStyle,
+          ),
+          _LegendItem(
+            swatch: _DayStatusSwatch.missed(
+              colors: colors,
+              size: 14,
+              iconSize: 10,
+            ),
+            label: 'Missed',
+            style: labelStyle,
+          ),
+          if (includeUnrecorded)
+            _LegendItem(
+              swatch: _DayStatusSwatch.unrecorded(
+                colors: colors,
+                surfaces: surfaces,
+                size: 14,
+              ),
+              label: 'Unrecorded',
+              style: labelStyle,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LegendItem extends StatelessWidget {
+  const _LegendItem({
+    required this.swatch,
+    required this.label,
+    required this.style,
+  });
+
+  final Widget swatch;
+  final String label;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      swatch,
+      const SizedBox(width: AppSpacing.xs),
+      Text(label, style: style),
+    ],
+  );
+}
+
 class _DailyGoalGroup extends StatelessWidget {
   const _DailyGoalGroup({
-    required this.range,
     required this.source,
     required this.now,
     required this.from,
@@ -205,7 +273,6 @@ class _DailyGoalGroup extends StatelessWidget {
     required this.metrics,
   });
 
-  final ProgressAnalyticsRange range;
   final DailyGoalSourceSnapshot source;
   final DateTime now;
   final DateTime? from;
@@ -217,7 +284,7 @@ class _DailyGoalGroup extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final semanticColors = theme.extension<AppSemanticColors>();
-    final rowDividerColor = colors.outlineVariant.withValues(alpha: 0.45);
+    final rowDividerColor = colors.outlineVariant.withValues(alpha: 0.35);
     final retryAction = source.unauthenticated ? null : source.onRetry;
     final manageAction = source.unauthenticated ? null : source.onManage;
 
@@ -227,7 +294,8 @@ class _DailyGoalGroup extends StatelessWidget {
           metric: DailyGoalCompletionAnalytics.calculate(
             metric: metric,
             target: source.targets[metric],
-            observations: source.days[metric] ?? const <DailyGoalObservation>[],
+            observations:
+                source.days[metric] ?? const <DailyGoalObservation>[],
             from: from,
             through: through,
             now: now,
@@ -238,8 +306,7 @@ class _DailyGoalGroup extends StatelessWidget {
         !source.targetUnavailable &&
         metrics.any(
           (metric) =>
-              metric.isAtOrBelowTarget &&
-              _isValidTarget(source.targets[metric]),
+              metric.isAtOrBelowTarget && _isValidTarget(source.targets[metric]),
         );
 
     return Column(
@@ -247,7 +314,8 @@ class _DailyGoalGroup extends StatelessWidget {
       children: [
         _GroupHeader(
           title: source.title,
-          action: !source.loading && !source.unauthenticated && manageAction != null
+          action:
+              !source.loading && !source.unauthenticated && manageAction != null
               ? _GoalActionButton(
                   icon: Icons.tune,
                   label: source.manageLabel,
@@ -339,21 +407,23 @@ class _DailyGoalGroup extends StatelessWidget {
             if (index > 0)
               Divider(height: 1, thickness: 1, color: rowDividerColor),
             _DailyGoalRow(
-              range: range,
               source: source,
               metric: metrics[index],
               summary: summaries[metrics[index]]!,
+              from: from,
+              through: through,
+              now: now,
               targetUnavailable: source.targetUnavailable,
             ),
           ],
           if (hasConfiguredUpperBoundTarget) ...[
             const SizedBox(height: AppSpacing.xs),
-            _GoalNotice(
+            Text(
+              'Calories, carbs, and fat: met when positive intake ≤ target. Protein, hydration, and steps: ≥ target.',
               key: const Key('goal_completion_threshold_notice'),
-              icon: Icons.info_outline,
-              iconColor: colors.onSurfaceVariant,
-              text:
-                  'Calories, carbs, and fat count as met when positive and at or below target. Protein, hydration, and steps count when at or above target.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
             ),
           ],
         ],
@@ -362,201 +432,187 @@ class _DailyGoalGroup extends StatelessWidget {
   }
 }
 
+enum _DayGoalStatus {
+  met('Met'),
+  missed('Missed'),
+  unrecorded('Unrecorded');
+
+  const _DayGoalStatus(this.label);
+
+  final String label;
+}
+
 class _DailyGoalRow extends StatelessWidget {
   const _DailyGoalRow({
-    required this.range,
     required this.source,
     required this.metric,
     required this.summary,
+    required this.from,
+    required this.through,
+    required this.now,
     required this.targetUnavailable,
   });
 
-  final ProgressAnalyticsRange range;
   final DailyGoalSourceSnapshot source;
   final DailyProgressGoalMetric metric;
   final DailyGoalCompletionAnalytics summary;
+  final DateTime? from;
+  final DateTime through;
+  final DateTime now;
   final bool targetUnavailable;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final semanticColors = theme.extension<AppSemanticColors>();
-    final surfaces = theme.extension<AppSurfaceColors>();
-    final localizations = MaterialLocalizations.of(context);
     final rawTarget = source.targets[metric];
     final hasValidTarget = !targetUnavailable && _isValidTarget(rawTarget);
     final target = hasValidTarget ? rawTarget : null;
-    final latest = summary.latest;
-    final isFixedWindow = summary.windowDays != null;
+
+    if (targetUnavailable || !hasValidTarget) {
+      final statusLabel = targetUnavailable
+          ? 'Target unavailable'
+          : 'Not configured';
+      return Semantics(
+        key: Key('goal_completion_${metric.name}'),
+        container: true,
+        excludeSemantics: true,
+        label: '${metric.label} daily goal. $statusLabel.',
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs / 2,
+            children: [
+              Text(metric.label, style: theme.textTheme.titleSmall),
+              Text(
+                statusLabel,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     final isUpperBound = metric.isAtOrBelowTarget;
-    final completionRate = hasValidTarget ? summary.completionRate : null;
+    final formattedTarget = _formatMetricValue(metric, target!);
+    final targetRuleText = 'Target: ${isUpperBound ? '≤' : '≥'} $formattedTarget';
+    final targetRuleSemantic =
+        'target ${isUpperBound ? 'at or below' : 'at least'} $formattedTarget';
+
+    final windowDays = summary.windowDays;
+    final isFixedWindow = windowDays != null;
+    final hasEmptyClippedWindow = windowDays == 0;
+    final eligibleDays = summary.eligibleDays;
+    final metDays = summary.completedDays ?? 0;
+    final missedDays = math.max(0, eligibleDays - metDays);
+    final unrecordedDays = summary.unrecordedDays ?? 0;
+    final completionRate = summary.completionRate;
     final adherencePercent = completionRate == null
         ? null
         : (completionRate * 100).round();
-    final isFullAdherence = completionRate != null && completionRate >= 1.0;
-    final isSingleDaySample = summary.eligibleDays == 1;
-    final hasMultiDaySuccess = isFullAdherence && summary.eligibleDays > 1;
-    final hasEmptyClippedWindow = summary.windowDays == 0;
-    final latestDateText = latest == null
-        ? null
-        : localizations.formatMediumDate(latest.date);
-    final latestMet =
-        hasValidTarget &&
-        target != null &&
-        latest != null &&
-        metric.isMet(actual: latest.actual, target: target);
-    final latestOverUpperBound =
-        hasValidTarget &&
-        isUpperBound &&
-        target != null &&
-        latest != null &&
-        latest.actual > target;
-    final latestZeroUpperBound =
-        hasValidTarget && isUpperBound && latest != null && latest.actual == 0;
-    final formattedTarget = target == null
-        ? null
-        : _formatMetricValue(metric, target);
-    final targetRuleText = formattedTarget == null
-        ? null
-        : 'Target: ${isUpperBound ? '≤' : '≥'} $formattedTarget';
-    final targetRuleSemantic = formattedTarget == null
-        ? null
-        : 'target ${isUpperBound ? 'at or below' : 'at least'} $formattedTarget';
+    final dayWord = eligibleDays == 1 ? 'day' : 'days';
 
-    final String primaryValueText;
-    if (targetUnavailable) {
-      primaryValueText = 'Target unavailable';
-    } else if (!hasValidTarget) {
-      primaryValueText = 'Not configured';
-    } else if (adherencePercent != null) {
-      primaryValueText = '$adherencePercent%';
-    } else if (source.partial && summary.eligibleDays > 0) {
-      primaryValueText = 'Partial';
+    final String rightTitle;
+    final String? rightSubtitle;
+    if (hasEmptyClippedWindow) {
+      rightTitle = 'No eligible days';
+      rightSubtitle = null;
+    } else if (source.partial) {
+      rightTitle = 'Partial history';
+      rightSubtitle = eligibleDays == 0
+          ? 'No confirmed days'
+          : 'At least $metDays of $eligibleDays $dayWord met';
+    } else if (eligibleDays == 0) {
+      rightTitle = 'No recorded days';
+      rightSubtitle = null;
     } else {
-      primaryValueText = '—';
-    }
-
-    final comparisonPhrase = isUpperBound ? 'within target' : 'on target';
-    final String? adherenceCountText;
-    if (!hasValidTarget || target == null) {
-      adherenceCountText = null;
-    } else if (hasEmptyClippedWindow) {
-      adherenceCountText = null;
-    } else if (summary.eligibleDays == 0) {
-      adherenceCountText = source.partial
-          ? 'No confirmed days · partial history'
-          : 'No recorded days';
-    } else {
-      final dayWord = summary.eligibleDays == 1 ? 'day' : 'days';
-      adherenceCountText = source.partial
-          ? 'At least ${summary.completedDays} of ${summary.eligibleDays} recorded $dayWord $comparisonPhrase · partial history'
-          : '${summary.completedDays} of ${summary.eligibleDays} recorded $dayWord $comparisonPhrase';
+      rightTitle = '$metDays of $eligibleDays $dayWord met';
+      rightSubtitle = '$adherencePercent% of recorded days';
     }
 
     final String? coverageText;
-    if (!hasValidTarget && summary.eligibleDays == 0) {
-      coverageText = null;
-    } else if (hasEmptyClippedWindow) {
+    if (hasEmptyClippedWindow) {
       coverageText = 'No eligible days in this range';
-    } else if (isFixedWindow && summary.windowDays != null) {
-      final windowDays = summary.windowDays!;
-      final unrecordedDays = summary.unrecordedDays ?? 0;
+    } else if (isFixedWindow) {
       if (source.partial) {
         coverageText =
-            'Logging coverage: at least ${summary.eligibleDays} of $windowDays days recorded · partial history';
+            'At least $eligibleDays of $windowDays days recorded · partial history';
       } else {
         final coveragePercent = summary.loggingCoverage == null
-            ? null
+            ? 0
             : (summary.loggingCoverage! * 100).round();
-        final coverageBase = coveragePercent == null
-            ? 'Logging coverage: ${summary.eligibleDays} of $windowDays days'
-            : 'Logging coverage: ${summary.eligibleDays} of $windowDays days ($coveragePercent%)';
-        coverageText = unrecordedDays > 0
-            ? '$coverageBase · $unrecordedDays unrecorded (excluded)'
-            : coverageBase;
+        coverageText =
+            '$metDays met · $missedDays missed · $unrecordedDays unrecorded ($coveragePercent% of $windowDays days)';
       }
-    } else if (summary.eligibleDays > 0) {
-      coverageText = source.partial
-          ? 'Logging coverage: at least ${_daysLabel(summary.eligibleDays)} recorded · partial history'
-          : 'Logging coverage: ${_daysLabel(summary.eligibleDays)} recorded';
     } else {
-      coverageText = source.partial
-          ? 'Logging coverage: no confirmed days recorded · partial history'
-          : 'Logging coverage: 0 recorded days';
+      if (source.partial) {
+        coverageText = eligibleDays == 0
+            ? 'No confirmed days recorded · partial history'
+            : 'At least ${_daysLabel(eligibleDays)} recorded · partial history';
+      } else if (eligibleDays == 0) {
+        coverageText = '0 recorded days';
+      } else {
+        coverageText =
+            '$metDays met · $missedDays missed · ${_daysLabel(eligibleDays)} recorded';
+      }
     }
 
     final currentStreak = summary.currentStreak;
     final bestStreak = summary.bestStreak;
     final String? streakText;
     if (!source.partial &&
-        hasValidTarget &&
-        summary.eligibleDays > 0 &&
-        bestStreak != null) {
-      final sampleContext = isSingleDaySample
-          ? ' (1 recorded day so far; consecutive qualifying days)'
-          : ' (consecutive qualifying days)';
+        eligibleDays > 0 &&
+        bestStreak != null &&
+        bestStreak >= 2) {
       streakText = currentStreak == null
-          ? 'Best streak: ${_daysLabel(bestStreak)}$sampleContext'
-          : 'Current streak: ${_daysLabel(currentStreak)} · Best streak: ${_daysLabel(bestStreak)}$sampleContext';
+          ? 'Best streak: ${_daysLabel(bestStreak)}'
+          : 'Current streak: ${_daysLabel(currentStreak)} · Best: ${_daysLabel(bestStreak)}';
     } else {
       streakText = null;
     }
 
-    final String? latestText;
-    if (latest == null) {
-      latestText = null;
-    } else if (hasValidTarget && target != null) {
-      final base =
-          'Latest recorded day ($latestDateText): ${_formatMetricValue(metric, latest.actual)} / $formattedTarget';
-      if (latestOverUpperBound) {
-        latestText = '$base · Above target';
-      } else if (latestZeroUpperBound) {
-        latestText = '$base · Zero logged';
-      } else if (latestMet) {
-        latestText =
-            '$base · ${isUpperBound ? 'Within target' : 'Goal reached'}';
-      } else {
-        latestText = '$base · Below target';
-      }
-    } else {
-      latestText =
-          'Latest recorded day ($latestDateText): ${_formatMetricValue(metric, latest.actual)}';
-    }
-
-    final String summarySemanticLabel;
-    if (targetUnavailable) {
-      summarySemanticLabel =
-          '${metric.label} daily goal. Target unavailable.${coverageText != null ? ' $coverageText.' : ''}${latestText != null ? ' $latestText.' : ''}';
-    } else if (!hasValidTarget) {
-      summarySemanticLabel =
-          '${metric.label} daily goal. Not configured.${coverageText != null ? ' $coverageText.' : ''}${latestText != null ? ' $latestText.' : ''}';
-    } else if (hasEmptyClippedWindow) {
-      summarySemanticLabel =
-          '${metric.label} daily goal, $targetRuleSemantic. No eligible days in this range.';
-    } else if (summary.eligibleDays == 0) {
-      summarySemanticLabel =
-          '${metric.label} daily goal, $targetRuleSemantic. ${adherenceCountText ?? 'No recorded days'}.${coverageText != null ? ' $coverageText.' : ''}';
-    } else if (source.partial) {
-      summarySemanticLabel =
-          '${metric.label} daily goal, $targetRuleSemantic. $adherenceCountText.${coverageText != null ? ' $coverageText.' : ''}';
-    } else {
-      summarySemanticLabel =
-          '${metric.label} daily goal, $targetRuleSemantic. $adherencePercent% of recorded days (recorded-day adherence). $adherenceCountText.${coverageText != null ? ' $coverageText.' : ''}';
-    }
-
-    final completedColor = semanticColors?.success ?? colors.primary;
-    final warningColor = semanticColors?.warning ?? colors.onSurfaceVariant;
-    final primaryValueStyle = adherencePercent != null
-        ? AppTypography.metricSmall(theme.brightness).copyWith(
-            color: hasMultiDaySuccess ? completedColor : colors.onSurface,
+    final dayEntries =
+        (!source.partial &&
+            !hasEmptyClippedWindow &&
+            isFixedWindow &&
+            windowDays > 0)
+        ? _buildWindowDays(
+            metric: metric,
+            target: target,
+            observations:
+                source.days[metric] ?? const <DailyGoalObservation>[],
+            from: from!,
+            through: through,
+            now: now,
           )
-        : targetUnavailable || !hasValidTarget
+        : const <({DateTime date, _DayGoalStatus status})>[];
+
+    final String headerSemanticLabel;
+    if (hasEmptyClippedWindow) {
+      headerSemanticLabel =
+          '${metric.label} daily goal, $targetRuleSemantic. No eligible days in this range.';
+    } else if (source.partial) {
+      headerSemanticLabel =
+          '${metric.label} daily goal, $targetRuleSemantic. $rightSubtitle. $coverageText.';
+    } else if (eligibleDays == 0) {
+      headerSemanticLabel =
+          '${metric.label} daily goal, $targetRuleSemantic. No recorded days. $coverageText.';
+    } else {
+      headerSemanticLabel =
+          '${metric.label} daily goal, $targetRuleSemantic. $metDays of $eligibleDays recorded $dayWord met, $adherencePercent% of recorded days. $coverageText.';
+    }
+
+    final textScale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
+    final rightTitleStyle =
+        (eligibleDays == 0 || source.partial || hasEmptyClippedWindow)
         ? theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)
-        : AppTypography.metricSmall(theme.brightness).copyWith(
-            color: colors.onSurfaceVariant,
-            fontWeight: FontWeight.w600,
-          );
+        : AppTypography.metricSmall(theme.brightness);
 
     return Padding(
       key: Key('goal_completion_${metric.name}'),
@@ -567,190 +623,109 @@ class _DailyGoalRow extends StatelessWidget {
           Semantics(
             container: true,
             excludeSemantics: true,
-            label: summarySemanticLabel,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.xs / 2,
+            label: headerSemanticLabel,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final stackHeader =
+                    constraints.maxWidth < 280 || textScale >= 1.5;
+                final leftBlock = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (hasMultiDaySuccess) ...[
-                          ExcludeSemantics(
-                            child: Icon(
-                              Icons.check_circle_outline,
-                              size: AppIconSizes.small,
-                              color: completedColor,
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.xs),
-                        ],
-                        Flexible(
-                          child: Text(
-                            metric.label,
-                            style: theme.textTheme.titleSmall,
-                          ),
-                        ),
-                      ],
-                    ),
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: AppSpacing.xs,
-                      runSpacing: AppSpacing.xs / 2,
-                      children: [
-                        Text(
-                          primaryValueText,
-                          key: adherencePercent != null
-                              ? Key('goal_completion_${metric.name}_adherence_rate')
-                              : null,
-                          style: primaryValueStyle,
-                        ),
-                        if (adherencePercent != null)
-                          Text(
-                            'of recorded days',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-                if (targetRuleText != null) ...[
-                  const SizedBox(height: AppSpacing.xs / 2),
-                  Text(
-                    targetRuleText,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          if (completionRate != null && adherencePercent != null) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Container(
-              key: Key('goal_completion_${metric.name}_adherence_panel'),
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              decoration: BoxDecoration(
-                color: surfaces?.base ?? colors.surface,
-                borderRadius: BorderRadius.circular(AppRadii.compact),
-                border: Border.all(
-                  color: colors.outlineVariant.withValues(alpha: 0.45),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: AppSpacing.sm,
-                    runSpacing: AppSpacing.xs / 2,
-                    children: [
-                      Text(
-                        'Recorded-day adherence',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                      if (isSingleDaySample)
-                        Text(
-                          '1-day sample',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(AppRadii.pill),
-                    child: LinearProgressIndicator(
-                      key: Key('goal_completion_${metric.name}_indicator'),
-                      minHeight: 6,
-                      value: completionRate.clamp(0.0, 1.0).toDouble(),
-                      backgroundColor: colors.surfaceContainerHighest,
-                      color: hasMultiDaySuccess ? completedColor : null,
-                      semanticsLabel: '${metric.label} recorded-day adherence',
-                      semanticsValue: '$adherencePercent%',
-                    ),
-                  ),
-                  if (adherenceCountText != null) ...[
-                    const SizedBox(height: AppSpacing.xs),
                     Text(
-                      adherenceCountText,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: hasMultiDaySuccess
-                            ? completedColor
-                            : colors.onSurfaceVariant,
-                        fontWeight: hasMultiDaySuccess ? FontWeight.w600 : null,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
+                      metric.label,
+                      softWrap: true,
+                      style: theme.textTheme.titleSmall,
                     ),
-                  ],
-                  if (coverageText != null) ...[
-                    const SizedBox(height: AppSpacing.xs / 2),
+                    const SizedBox(height: 2),
                     Text(
-                      coverageText,
-                      key: Key('goal_completion_${metric.name}_coverage'),
+                      targetRuleText,
+                      softWrap: true,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
-                ],
-              ),
+                );
+                final rightBlock = Column(
+                  crossAxisAlignment: stackHeader
+                      ? CrossAxisAlignment.start
+                      : CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      rightTitle,
+                      softWrap: true,
+                      style: rightTitleStyle,
+                    ),
+                    if (rightSubtitle != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        rightSubtitle,
+                        key: adherencePercent != null
+                            ? Key('goal_completion_${metric.name}_adherence_rate')
+                            : null,
+                        softWrap: true,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ],
+                );
+                if (stackHeader) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      leftBlock,
+                      const SizedBox(height: AppSpacing.xs),
+                      rightBlock,
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: leftBlock),
+                    const SizedBox(width: AppSpacing.sm),
+                    Flexible(child: rightBlock),
+                  ],
+                );
+              },
             ),
-          ] else ...[
-            if (adherenceCountText != null) ...[
-              const SizedBox(height: AppSpacing.xs),
-              if (source.partial && hasValidTarget && summary.eligibleDays > 0)
-                _GoalNotice(
-                  icon: Icons.incomplete_circle,
-                  iconColor:
-                      semanticColors?.onWarningContainer ??
-                      colors.onTertiaryContainer,
-                  backgroundColor:
-                      semanticColors?.warningContainer ??
-                      colors.tertiaryContainer,
-                  foregroundColor:
-                      semanticColors?.onWarningContainer ??
-                      colors.onTertiaryContainer,
-                  liveRegion: true,
-                  text: adherenceCountText,
-                )
-              else
-                Text(
-                  adherenceCountText,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-            ],
-            if (coverageText != null) ...[
-              const SizedBox(height: AppSpacing.xs / 2),
-              Text(
-                coverageText,
-                key: Key('goal_completion_${metric.name}_coverage'),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
+          ),
+          if (dayEntries.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.sm),
+            if (dayEntries.length <= 7)
+              _DayIndicatorsStrip(
+                key: Key('goal_completion_${metric.name}_day_indicators'),
+                metricLabel: metric.label,
+                entries: dayEntries,
+              )
+            else
+              _WindowBreakdownBar(
+                key: Key('goal_completion_${metric.name}_window_bar'),
+                metric: metric,
+                metricLabel: metric.label,
+                windowDays: dayEntries.length,
+                metDays: metDays,
+                missedDays: missedDays,
+                unrecordedDays: unrecordedDays,
               ),
-            ],
           ],
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            coverageText,
+            key: Key('goal_completion_${metric.name}_coverage'),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
           if (streakText != null) ...[
-            const SizedBox(height: AppSpacing.xs),
+            const SizedBox(height: AppSpacing.xs / 2),
             Text(
               streakText,
               key: Key('goal_completion_${metric.name}_streak'),
@@ -760,44 +735,301 @@ class _DailyGoalRow extends StatelessWidget {
               ),
             ),
           ],
-          if (latestText != null) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (latestOverUpperBound) ...[
-                  Padding(
-                    padding: const EdgeInsets.only(top: 1),
-                    child: ExcludeSemantics(
-                      child: Icon(
-                        Icons.info_outline,
-                        size: AppIconSizes.small,
-                        color: warningColor,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                ],
-                Expanded(
-                  child: Text(
-                    latestText,
-                    key: Key('goal_completion_${metric.name}_latest'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: latestOverUpperBound
-                          ? warningColor
-                          : colors.onSurfaceVariant,
-                      fontWeight: latestOverUpperBound ? FontWeight.w600 : null,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
         ],
       ),
     );
   }
+}
+
+class _DayIndicatorsStrip extends StatelessWidget {
+  const _DayIndicatorsStrip({
+    required this.metricLabel,
+    required this.entries,
+    super.key,
+  });
+
+  final String metricLabel;
+  final List<({DateTime date, _DayGoalStatus status})> entries;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semanticColors = theme.extension<AppSemanticColors>();
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final localizations = MaterialLocalizations.of(context);
+
+    return Row(
+      children: [
+        for (var index = 0; index < entries.length; index++) ...[
+          if (index > 0) const SizedBox(width: AppSpacing.xs),
+          Expanded(
+            child: Builder(
+              builder: (context) {
+                final entry = entries[index];
+                final localDate = DateTime(
+                  entry.date.year,
+                  entry.date.month,
+                  entry.date.day,
+                );
+                final shortDate = localizations.formatShortMonthDay(localDate);
+                final fullDate = localizations.formatMediumDate(localDate);
+                final semantic =
+                    '$metricLabel, $shortDate: ${entry.status.label}';
+                final swatch = switch (entry.status) {
+                  _DayGoalStatus.met => _DayStatusSwatch.met(
+                    colors: colors,
+                    semanticColors: semanticColors,
+                    height: 22,
+                    iconSize: 13,
+                  ),
+                  _DayGoalStatus.missed => _DayStatusSwatch.missed(
+                    colors: colors,
+                    height: 22,
+                    iconSize: 13,
+                  ),
+                  _DayGoalStatus.unrecorded => _DayStatusSwatch.unrecorded(
+                    colors: colors,
+                    surfaces: surfaces,
+                    height: 22,
+                  ),
+                };
+                return Semantics(
+                  container: true,
+                  excludeSemantics: true,
+                  label: semantic,
+                  child: Tooltip(
+                    message: '$fullDate · ${entry.status.label}',
+                    child: swatch,
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _DayStatusSwatch extends StatelessWidget {
+  const _DayStatusSwatch({
+    required this.backgroundColor,
+    required this.borderColor,
+    required this.child,
+    this.size,
+    this.height,
+  });
+
+  factory _DayStatusSwatch.met({
+    required ColorScheme colors,
+    required AppSemanticColors? semanticColors,
+    double? size,
+    double? height,
+    required double iconSize,
+  }) => _DayStatusSwatch(
+    size: size,
+    height: height,
+    backgroundColor:
+        semanticColors?.successContainer ?? colors.secondaryContainer,
+    borderColor: semanticColors?.success ?? colors.primary,
+    child: Icon(
+      Icons.check_rounded,
+      size: iconSize,
+      color: semanticColors?.onSuccessContainer ?? colors.onSecondaryContainer,
+    ),
+  );
+
+  factory _DayStatusSwatch.missed({
+    required ColorScheme colors,
+    double? size,
+    double? height,
+    required double iconSize,
+  }) => _DayStatusSwatch(
+    size: size,
+    height: height,
+    backgroundColor: colors.tertiaryContainer,
+    borderColor: colors.tertiary,
+    child: Icon(
+      Icons.close_rounded,
+      size: iconSize,
+      color: colors.onTertiaryContainer,
+    ),
+  );
+
+  factory _DayStatusSwatch.unrecorded({
+    required ColorScheme colors,
+    required AppSurfaceColors? surfaces,
+    double? size,
+    double? height,
+  }) => _DayStatusSwatch(
+    size: size,
+    height: height,
+    backgroundColor: (surfaces?.raised ?? colors.surfaceContainerHighest)
+        .withValues(alpha: 0.45),
+    borderColor: colors.outlineVariant.withValues(alpha: 0.8),
+    child: Container(
+      width: 4,
+      height: 4,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: colors.onSurfaceVariant.withValues(alpha: 0.35),
+      ),
+    ),
+  );
+
+  final Color backgroundColor;
+  final Color borderColor;
+  final Widget child;
+  final double? size;
+  final double? height;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size ?? height,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: backgroundColor,
+      borderRadius: BorderRadius.circular(size != null ? 4 : 6),
+      border: Border.all(color: borderColor, width: 1.1),
+    ),
+    child: child,
+  );
+}
+
+class _WindowBreakdownBar extends StatelessWidget {
+  const _WindowBreakdownBar({
+    required this.metric,
+    required this.metricLabel,
+    required this.windowDays,
+    required this.metDays,
+    required this.missedDays,
+    required this.unrecordedDays,
+    super.key,
+  });
+
+  final DailyProgressGoalMetric metric;
+  final String metricLabel;
+  final int windowDays;
+  final int metDays;
+  final int missedDays;
+  final int unrecordedDays;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semanticColors = theme.extension<AppSemanticColors>();
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final safeMetDays = math.max(0, metDays);
+    final safeMissedDays = math.max(0, missedDays);
+    final safeUnrecordedDays = math.max(0, unrecordedDays);
+    final totalDays = safeMetDays + safeMissedDays + safeUnrecordedDays;
+    final metLabel = '$safeMetDays met';
+    final missedLabel = '$safeMissedDays missed';
+    final unrecordedLabel = '$safeUnrecordedDays unrecorded';
+    final keyPrefix = 'goal_completion_${metric.name}_window';
+    final metColor = semanticColors?.success ?? colors.primary;
+    final unrecordedFillColor =
+        (surfaces?.raised ?? colors.surfaceContainerHighest).withValues(
+          alpha: 0.72,
+        );
+
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label:
+          '$metricLabel, $windowDays-day window: $metLabel, $missedLabel, $unrecordedLabel.',
+      child: Container(
+        height: 12,
+        width: double.infinity,
+        padding: const EdgeInsets.all(1),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(3),
+          border: Border.all(
+            color: colors.outlineVariant.withValues(alpha: 0.8),
+            width: 1.0,
+          ),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(2),
+          child: totalDays <= 0
+              ? DecoratedBox(
+                  decoration: BoxDecoration(color: unrecordedFillColor),
+                )
+              : Row(
+                  key: Key('${keyPrefix}_track'),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (safeMetDays > 0)
+                      Expanded(
+                        flex: safeMetDays,
+                        child: DecoratedBox(
+                          key: Key('${keyPrefix}_met'),
+                          decoration: BoxDecoration(color: metColor),
+                        ),
+                      ),
+                    if (safeMissedDays > 0)
+                      Expanded(
+                        flex: safeMissedDays,
+                        child: CustomPaint(
+                          key: Key('${keyPrefix}_missed'),
+                          painter: _MissedSegmentHatchPainter(
+                            fillColor: colors.tertiaryContainer,
+                            strokeColor: colors.tertiary,
+                          ),
+                        ),
+                      ),
+                    if (safeUnrecordedDays > 0)
+                      Expanded(
+                        flex: safeUnrecordedDays,
+                        child: DecoratedBox(
+                          key: Key('${keyPrefix}_unrecorded'),
+                          decoration: BoxDecoration(color: unrecordedFillColor),
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MissedSegmentHatchPainter extends CustomPainter {
+  const _MissedSegmentHatchPainter({
+    required this.fillColor,
+    required this.strokeColor,
+  });
+
+  final Color fillColor;
+  final Color strokeColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
+    final rect = Offset.zero & size;
+    canvas.save();
+    canvas.clipRect(rect);
+    canvas.drawRect(rect, Paint()..color = fillColor);
+    final hatchPaint = Paint()
+      ..color = strokeColor
+      ..strokeWidth = 1.4;
+    for (var x = -size.height; x < size.width + size.height; x += 4.0) {
+      canvas.drawLine(
+        Offset(x, size.height),
+        Offset(x + size.height, 0),
+        hatchPaint,
+      );
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _MissedSegmentHatchPainter oldDelegate) =>
+      oldDelegate.fillColor != fillColor ||
+      oldDelegate.strokeColor != strokeColor;
 }
 
 class _GroupHeader extends StatelessWidget {
@@ -808,20 +1040,12 @@ class _GroupHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.xs,
-          children: [
-            _GroupHeading(title: title),
-            ?action,
-          ],
-        ),
-      ],
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.xs,
+      children: [_GroupHeading(title: title), ?action],
     );
   }
 }
@@ -934,6 +1158,47 @@ ButtonStyle _goalActionButtonStyle() => TextButton.styleFrom(
   tapTargetSize: MaterialTapTargetSize.padded,
 );
 
+List<({DateTime date, _DayGoalStatus status})> _buildWindowDays({
+  required DailyProgressGoalMetric metric,
+  required double target,
+  required List<DailyGoalObservation> observations,
+  required DateTime from,
+  required DateTime through,
+  required DateTime now,
+}) {
+  final start = _calendarDate(from);
+  final today = _calendarDate(now);
+  final requestedEnd = _calendarDate(through);
+  final end = requestedEnd.isAfter(today) ? today : requestedEnd;
+  if (end.isBefore(start)) return const [];
+
+  final byDate = <DateTime, DailyGoalObservation>{};
+  for (final observation in observations) {
+    if (observation.date.isBefore(start) || observation.date.isAfter(end)) {
+      continue;
+    }
+    byDate.putIfAbsent(observation.date, () => observation);
+  }
+
+  final windowDays = end.difference(start).inDays + 1;
+  return [
+    for (var offset = 0; offset < windowDays; offset++)
+      () {
+        final date = start.add(Duration(days: offset));
+        final observation = byDate[date];
+        final status = observation == null
+            ? _DayGoalStatus.unrecorded
+            : metric.isMet(actual: observation.actual, target: target)
+            ? _DayGoalStatus.met
+            : _DayGoalStatus.missed;
+        return (date: date, status: status);
+      }(),
+  ];
+}
+
+DateTime _calendarDate(DateTime value) =>
+    DateTime.utc(value.year, value.month, value.day);
+
 String _unavailableMetricText(
   DailyProgressGoalMetric metric,
   DailyGoalSourceSnapshot source,
@@ -953,10 +1218,7 @@ bool _isValidTarget(double? value) =>
 
 String _formatMetricValue(DailyProgressGoalMetric metric, double value) {
   if (metric == DailyProgressGoalMetric.hydration) {
-    final rounded = value.round();
-    return rounded >= 1000
-        ? '${(rounded / 1000).toStringAsFixed(rounded % 1000 == 0 ? 0 : 2)} L'
-        : '$rounded ml';
+    return '${_format(value)} ml';
   }
   return '${_format(value)} ${metric.unit}';
 }

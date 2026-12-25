@@ -4436,7 +4436,7 @@ void main() {
       expect(
         find.descendant(
           of: section,
-          matching: find.text('Hydration: target 2 L'),
+          matching: find.text('Hydration: target 2,000 ml'),
         ),
         findsOneWidget,
       );
@@ -4499,7 +4499,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const Key('goal_completion_hydration')),
-          matching: find.text('1 of 1 recorded day on target'),
+          matching: find.text('1 of 1 day met'),
         ),
         findsOneWidget,
       );
@@ -4645,7 +4645,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const Key('goal_completion_calories')),
-          matching: find.text('1 of 1 recorded day within target'),
+          matching: find.text('1 of 1 day met'),
         ),
         findsOneWidget,
       );
@@ -4881,7 +4881,7 @@ void main() {
       expect(
         find.descendant(
           of: stepsRow,
-          matching: find.text('Logging coverage: 1 day recorded'),
+          matching: find.text('1 met · 0 missed · 1 day recorded'),
         ),
         findsOneWidget,
       );

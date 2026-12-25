@@ -421,15 +421,29 @@ void main() {
           find.byKey(const Key('goal_completion_source_loading')),
           findsOneWidget,
         );
-        final indicator = tester.widget<LinearProgressIndicator>(
-          find.byKey(const Key('goal_completion_calories_indicator')),
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('progress_goal_completion')),
+            matching: find.byType(LinearProgressIndicator),
+          ),
+          findsOneWidget, // Only the loading indicator in steps.
         );
-        expect(indicator.color, isNull);
+        expect(
+          find.byKey(const Key('goal_completion_calories_window_bar')),
+          findsOneWidget,
+        );
         final caloriesRow = find.byKey(const Key('goal_completion_calories'));
         expect(
           find.descendant(
             of: caloriesRow,
-            matching: find.byIcon(Icons.info_outline),
+            matching: find.text('0 of 1 day met'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: caloriesRow,
+            matching: find.text('0 met · 1 missed · 29 unrecorded (3% of 30 days)'),
           ),
           findsOneWidget,
         );

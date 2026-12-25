@@ -511,11 +511,14 @@ void main() {
 
       for (final metric in ['calories', 'carbohydrates', 'fat']) {
         final row = find.byKey(Key('goal_completion_$metric'));
-        expect(find.descendant(of: row, matching: find.text('100%')), findsOneWidget);
+        expect(
+          find.descendant(of: row, matching: find.text('1 of 1 day met')),
+          findsOneWidget,
+        );
         expect(
           find.descendant(
             of: row,
-            matching: find.text('1 of 1 recorded day within target'),
+            matching: find.text('100% of recorded days'),
           ),
           findsOneWidget,
         );
@@ -523,14 +526,14 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const Key('goal_completion_protein')),
-          matching: find.text('0%'),
+          matching: find.text('0 of 1 day met'),
         ),
         findsOneWidget,
       );
       expect(
         find.descendant(
           of: find.byKey(const Key('goal_completion_protein')),
-          matching: find.text('0 of 1 recorded day on target'),
+          matching: find.text('0% of recorded days'),
         ),
         findsOneWidget,
       );
@@ -632,21 +635,21 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const Key('goal_completion_calories')),
-          matching: find.text('100%'),
+          matching: find.text('1 of 1 day met'),
         ),
         findsOneWidget,
       );
       expect(
         find.descendant(
           of: find.byKey(const Key('goal_completion_calories')),
-          matching: find.text('1 of 1 recorded day within target'),
+          matching: find.text('100% of recorded days'),
         ),
         findsOneWidget,
       );
       expect(
         find.descendant(
           of: find.byKey(const Key('goal_completion_protein')),
-          matching: find.text('0 of 1 recorded day on target'),
+          matching: find.text('0 of 1 day met'),
         ),
         findsOneWidget,
       );
