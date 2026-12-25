@@ -511,7 +511,10 @@ void main() {
 
       for (final metric in ['calories', 'carbohydrates', 'fat']) {
         final row = find.byKey(Key('goal_completion_$metric'));
-        expect(find.descendant(of: row, matching: find.text('100%')), findsOneWidget);
+        expect(
+          find.descendant(of: row, matching: find.text('100%')),
+          findsOneWidget,
+        );
         expect(
           find.descendant(
             of: row,
@@ -542,42 +545,36 @@ void main() {
       );
 
       expect(
-        find.descendant(
-          of: find.byKey(const Key('progress_nutrition_goal_calories')),
-          matching: find.text(
-            'Calories avg 611 / 1900 kcal (32%) · 1/1 within target',
-          ),
-        ),
-        findsOneWidget,
+        tester
+            .widget<Text>(
+              find.byKey(const Key('progress_nutrition_goal_calories')),
+            )
+            .data,
+        'Calories avg 611 / 1900 kcal (32%) · 1/1 within target',
       );
       expect(
-        find.descendant(
-          of: find.byKey(const Key('progress_nutrition_goal_protein')),
-          matching: find.text(
-            'Protein avg 7.1 / 180 g (4%) · 0/1 on target · 1 under',
-          ),
-        ),
-        findsOneWidget,
+        tester
+            .widget<Text>(
+              find.byKey(const Key('progress_nutrition_goal_protein')),
+            )
+            .data,
+        'Protein avg 7.1 / 180 g (4%) · 0/1 on target · 1 under',
       );
       expect(
-        find.descendant(
-          of: find.byKey(const Key('progress_nutrition_goal_carbohydrates')),
-          matching: find.text(
-            'Carbohydrates avg 156 / 200 g (78%) · 1/1 within target',
-          ),
-        ),
-        findsOneWidget,
+        tester
+            .widget<Text>(
+              find.byKey(const Key('progress_nutrition_goal_carbohydrates')),
+            )
+            .data,
+        'Carbohydrates avg 156 / 200 g (78%) · 1/1 within target',
       );
       expect(
-        find.descendant(
-          of: find.byKey(const Key('progress_nutrition_goal_fat')),
-          matching: find.text(
-            'Fat avg 2.9 / 50 g (6%) · 1/1 within target',
-          ),
-        ),
-        findsOneWidget,
+        tester
+            .widget<Text>(find.byKey(const Key('progress_nutrition_goal_fat')))
+            .data,
+        'Fat avg 2.9 / 50 g (6%) · 1/1 within target',
       );
-      expect(find.takeException(), isNull);
+      expect(tester.takeException(), isNull);
     },
   );
 }
