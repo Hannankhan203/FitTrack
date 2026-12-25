@@ -254,6 +254,7 @@ class _DailyGoalGroup extends StatelessWidget {
       if (!source.loading && !source.unavailable)
         for (final metric in metrics)
           metric: DailyGoalCompletionAnalytics.calculate(
+            metric: metric,
             target: source.targets[metric],
             observations: source.days[metric] ?? const <DailyGoalObservation>[],
             from: from,
@@ -265,7 +266,7 @@ class _DailyGoalGroup extends StatelessWidget {
     final hasOverThresholdSensitive =
         !source.targetUnavailable &&
         metrics.any((metric) {
-          if (!_isThresholdSensitiveNutritionMetric(metric)) return false;
+          if (!metric.isAtOrBelowTarget) return false;
           final target = source.targets[metric];
           final latest = summaries[metric]?.latest;
           return target != null && latest != null && latest.actual > target;
@@ -404,8 +405,8 @@ class _DailyGoalRow extends StatelessWidget {
         !targetUnavailable &&
         target != null &&
         latest != null &&
-        latest.actual >= target;
-    final thresholdSensitive = _isThresholdSensitiveNutritionMetric(metric);
+        metric.isMet(actual: latest.actual, target: target);
+    final thresholdSensitive = metric.isAtOrBelowTarget;
     final isOverThresholdSensitive =
         !targetUnavailable &&
         thresholdSensitive &&
@@ -469,7 +470,7 @@ class _DailyGoalRow extends StatelessWidget {
           : 'No recorded days';
     } else {
       final comparisonPhrase = thresholdSensitive
-          ? 'at or above target'
+          ? 'within target'
           : 'on target';
       final dayWord = summary.eligibleDays == 1 ? 'day' : 'days';
       rangeSummaryText = source.partial
@@ -1202,16 +1203,6 @@ String _unavailableMetricText(
   }
   return '${metric.label}: target ${_format(target)} ${metric.unit}';
 }
-
-bool _isThresholdSensitiveNutritionMetric(DailyProgressGoalMetric metric) =>
-    switch (metric) {
-      DailyProgressGoalMetric.calories ||
-      DailyProgressGoalMetric.carbohydrates ||
-      DailyProgressGoalMetric.fat => true,
-      DailyProgressGoalMetric.protein ||
-      DailyProgressGoalMetric.hydration ||
-      DailyProgressGoalMetric.steps => false,
-    };
 
 String _daysLabel(int count) => count == 1 ? '1 day' : '$count days';
 

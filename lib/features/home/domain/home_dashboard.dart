@@ -6,6 +6,7 @@ import '../../hydration/domain/hydration_values.dart';
 import '../../nutrition/domain/daily_nutrition_summary.dart';
 import '../../nutrition/domain/nutrition_goals.dart';
 import '../../profile/domain/fitness_targets.dart';
+import '../../progress/domain/goal_completion_analytics.dart';
 import '../../steps/domain/daily_step_record.dart';
 import '../../steps/domain/step_goal.dart';
 import '../../steps/domain/step_goal_progress.dart';
@@ -164,20 +165,32 @@ final class HomeDashboardDailySummary {
             hasUnavailableData = true;
           case HomeDashboardAvailable<NutritionGoals?>(value: final goals?):
             final goalValues = [
-              (goals.dailyCaloriesKcal, value.intake.caloriesKcal),
-              (goals.dailyProteinG, value.intake.proteinG),
-              (goals.dailyCarbohydratesG, value.intake.carbohydratesG),
-              (goals.dailyFatG, value.intake.fatG),
+              (
+                DailyProgressGoalMetric.calories,
+                goals.dailyCaloriesKcal,
+                value.intake.caloriesKcal,
+              ),
+              (
+                DailyProgressGoalMetric.protein,
+                goals.dailyProteinG,
+                value.intake.proteinG,
+              ),
+              (
+                DailyProgressGoalMetric.carbohydrates,
+                goals.dailyCarbohydratesG,
+                value.intake.carbohydratesG,
+              ),
+              (
+                DailyProgressGoalMetric.fat,
+                goals.dailyFatG,
+                value.intake.fatG,
+              ),
             ];
-            for (final (target, actual) in goalValues) {
-              if (target == null) continue;
-              final progress = NutritionProgress(
-                consumed: actual,
-                target: target,
-              );
+            for (final (metric, target, actual) in goalValues) {
+              if (target == null || !target.isFinite || target <= 0) continue;
               addGoal(
                 actualAvailable: !partial && value.intake.entryCount > 0,
-                isAchieved: progress.consumed >= target,
+                isAchieved: metric.isMet(actual: actual, target: target),
               );
             }
           case HomeDashboardAvailable<NutritionGoals?>(value: null):
@@ -193,15 +206,15 @@ final class HomeDashboardDailySummary {
           case HomeDashboardUnavailable<HydrationGoal?>():
             hasUnavailableData = true;
           case HomeDashboardAvailable<HydrationGoal?>(value: final goal?):
-            final progress = HydrationGoalProgress.calculate(
-              consumedMl: value.consumedMl,
-              targetMl: goal.targetMl,
-            );
+            if (goal.targetMl <= 0) break;
             // Hydration entries must have a positive amount, so a total of
             // zero means the user has not logged today's intake yet.
             addGoal(
               actualAvailable: value.consumedMl > 0,
-              isAchieved: progress.isAchieved,
+              isAchieved: DailyProgressGoalMetric.hydration.isMet(
+                actual: value.consumedMl.toDouble(),
+                target: goal.targetMl.toDouble(),
+              ),
             );
           case HomeDashboardAvailable<HydrationGoal?>(value: null):
             break;
@@ -216,15 +229,18 @@ final class HomeDashboardDailySummary {
           case HomeDashboardUnavailable<StepGoal?>():
             hasUnavailableData = true;
           case HomeDashboardAvailable<StepGoal?>(value: final goal?):
+            if (goal.dailyTarget <= 0) break;
             final record = value.record;
             if (record == null) {
               addGoal(actualAvailable: false, isAchieved: false);
             } else {
-              final progress = StepGoalProgress.calculate(
-                recordedSteps: record.stepCount,
-                goal: goal.dailyTarget,
+              addGoal(
+                actualAvailable: true,
+                isAchieved: DailyProgressGoalMetric.steps.isMet(
+                  actual: record.stepCount.toDouble(),
+                  target: goal.dailyTarget.toDouble(),
+                ),
               );
-              addGoal(actualAvailable: true, isAchieved: progress.goalReached);
             }
           case HomeDashboardAvailable<StepGoal?>(value: null):
             break;

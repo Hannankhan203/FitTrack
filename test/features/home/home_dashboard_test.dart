@@ -5,6 +5,8 @@ import 'package:fittrack/features/home/domain/home_dashboard.dart';
 import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
 import 'package:fittrack/features/nutrition/domain/daily_nutrition_summary.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals.dart';
+import 'package:fittrack/features/progress/domain/goal_completion_analytics.dart';
+import 'package:fittrack/features/steps/domain/daily_step_record.dart';
 import 'package:fittrack/features/steps/domain/step_goal.dart';
 
 void main() {
@@ -243,5 +245,226 @@ void main() {
     expect(summary.date, DateTime.utc(2025, 1, 1));
     expect(summary.isPartial, isTrue);
     expect(summary.isEmptyActivity, isFalse);
+  });
+
+  group('dailyGoalCompletion consistency with Progress analytics', () {
+    const owner = '123e4567-e89b-42d3-a456-426614174099';
+    final day = DateTime.utc(2026, 12, 10);
+    final created = DateTime.utc(2026, 12, 1);
+
+    HomeDashboardDailySummary buildSummary({
+      required double calories,
+      required double protein,
+      required double carbs,
+      required double fat,
+      required int entryCount,
+      required int hydrationMl,
+      required DailyStepRecord? stepRecord,
+      bool partialNutrition = false,
+      NutritionGoals? nutritionGoals,
+      HydrationGoal? hydrationGoal,
+      StepGoal? stepGoal,
+    }) => HomeDashboardDailySummary(
+      date: day,
+      workouts: const HomeDashboardUnavailable(
+        HomeDashboardUnavailableReason.notConfigured,
+      ),
+      nutrition: HomeDashboardAvailable(
+        HomeDashboardNutritionSummary(
+          intake: DailyNutritionSummary(
+            date: day,
+            caloriesKcal: calories,
+            proteinG: protein,
+            carbohydratesG: carbs,
+            fatG: fat,
+            entryCount: entryCount,
+            mealCounts: const {},
+            mealCalories: const {},
+          ),
+          goals: HomeDashboardAvailable(
+            nutritionGoals ??
+                NutritionGoals(
+                  userId: owner,
+                  dailyCaloriesKcal: 2000,
+                  dailyProteinG: 120,
+                  dailyCarbohydratesG: 250,
+                  dailyFatG: 70,
+                  createdAt: created,
+                  updatedAt: day,
+                ),
+          ),
+        ),
+        partial: partialNutrition,
+      ),
+      hydration: HomeDashboardAvailable(
+        HomeDashboardHydrationSummary(
+          consumedMl: hydrationMl,
+          goal: HomeDashboardAvailable(
+            hydrationGoal ??
+                HydrationGoal(
+                  userId: owner,
+                  targetMl: 2000,
+                  createdAt: created,
+                  updatedAt: day,
+                ),
+          ),
+        ),
+      ),
+      steps: HomeDashboardAvailable(
+        HomeDashboardStepsSummary(
+          record: stepRecord,
+          goal: HomeDashboardAvailable(
+            stepGoal ??
+                StepGoal(
+                  userId: owner,
+                  dailyTarget: 10000,
+                  createdAt: created,
+                  updatedAt: day,
+                ),
+          ),
+        ),
+      ),
+      weight: const HomeDashboardUnavailable(
+        HomeDashboardUnavailableReason.notConfigured,
+      ),
+      fitnessTargets: const HomeDashboardUnavailable(
+        HomeDashboardUnavailableReason.notConfigured,
+      ),
+    );
+
+    DailyStepRecord steps(int count) => DailyStepRecord(
+      id: '123e4567-e89b-42d3-a456-426614174100',
+      ownerUserId: owner,
+      calendarDate: day,
+      stepCount: count,
+      source: StepRecordingSource.manual,
+      createdAt: created,
+      updatedAt: day,
+    );
+
+    test('counts positive intake within target and rejects zero or over-target', () {
+      // Below/at target for upper-bound goals; above/at target for minimum goals.
+      final within = buildSummary(
+        calories: 1800,
+        protein: 120,
+        carbs: 250,
+        fat: 60,
+        entryCount: 3,
+        hydrationMl: 2200,
+        stepRecord: steps(10000),
+      );
+      expect(within.dailyGoalCompletion.configuredGoals, 6);
+      expect(within.dailyGoalCompletion.evaluableGoals, 6);
+      expect(within.dailyGoalCompletion.achievedGoals, 6);
+      expect(within.dailyGoalCompletion.awaitingDataGoals, 0);
+
+      // Logged zero nutrition fails upper-bound goals; over-target fails too.
+      final zeroAndOver = buildSummary(
+        calories: 0,
+        protein: 80,
+        carbs: 260,
+        fat: 71,
+        entryCount: 1,
+        hydrationMl: 1500,
+        stepRecord: steps(9999),
+      );
+      expect(zeroAndOver.dailyGoalCompletion.evaluableGoals, 6);
+      expect(zeroAndOver.dailyGoalCompletion.achievedGoals, 0);
+    });
+
+    test('missing and partial records await data instead of counting as met', () {
+      final missing = buildSummary(
+        calories: 0,
+        protein: 0,
+        carbs: 0,
+        fat: 0,
+        entryCount: 0,
+        hydrationMl: 0,
+        stepRecord: null,
+      );
+      expect(missing.dailyGoalCompletion.configuredGoals, 6);
+      expect(missing.dailyGoalCompletion.evaluableGoals, 0);
+      expect(missing.dailyGoalCompletion.achievedGoals, 0);
+      expect(missing.dailyGoalCompletion.awaitingDataGoals, 6);
+
+      final partial = buildSummary(
+        calories: 1800,
+        protein: 130,
+        carbs: 200,
+        fat: 50,
+        entryCount: 2,
+        hydrationMl: 2000,
+        stepRecord: steps(12000),
+        partialNutrition: true,
+      );
+      expect(partial.dailyGoalCompletion.evaluableGoals, 2);
+      expect(partial.dailyGoalCompletion.achievedGoals, 2);
+      expect(partial.dailyGoalCompletion.awaitingDataGoals, 4);
+    });
+
+    test('matches DailyGoalCompletionAnalytics.calculate on identical single-day inputs', () {
+      const cases = [
+        (
+          calories: 1900.0,
+          protein: 120.0,
+          carbs: 260.0,
+          fat: 0.0,
+          hydration: 1999,
+          steps: 10000,
+        ),
+        (
+          calories: 2000.0,
+          protein: 119.5,
+          carbs: 250.0,
+          fat: 70.0,
+          hydration: 2000,
+          steps: 12000,
+        ),
+        (
+          calories: 2100.0,
+          protein: 140.0,
+          carbs: 0.0,
+          fat: 80.0,
+          hydration: 2500,
+          steps: 5000,
+        ),
+      ];
+
+      for (final c in cases) {
+        final summary = buildSummary(
+          calories: c.calories,
+          protein: c.protein,
+          carbs: c.carbs,
+          fat: c.fat,
+          entryCount: 2,
+          hydrationMl: c.hydration,
+          stepRecord: steps(c.steps),
+        );
+        final progressCompleted = [
+          (DailyProgressGoalMetric.calories, 2000.0, c.calories),
+          (DailyProgressGoalMetric.protein, 120.0, c.protein),
+          (DailyProgressGoalMetric.carbohydrates, 250.0, c.carbs),
+          (DailyProgressGoalMetric.fat, 70.0, c.fat),
+          (DailyProgressGoalMetric.hydration, 2000.0, c.hydration.toDouble()),
+          (DailyProgressGoalMetric.steps, 10000.0, c.steps.toDouble()),
+        ].fold<int>(
+          0,
+          (sum, entry) =>
+              sum +
+              (DailyGoalCompletionAnalytics.calculate(
+                    metric: entry.$1,
+                    target: entry.$2,
+                    observations: [
+                      DailyGoalObservation(date: day, actual: entry.$3),
+                    ],
+                    from: day,
+                    through: day,
+                    now: day,
+                  ).completedDays ??
+                  0),
+        );
+        expect(summary.dailyGoalCompletion.achievedGoals, progressCompleted);
+      }
+    });
   });
 }

@@ -3,16 +3,37 @@ import '../../weight/domain/weight_goal_baseline.dart';
 import '../../weight/domain/weight_record.dart';
 
 enum DailyProgressGoalMetric {
-  calories('Calories', 'kcal'),
-  protein('Protein', 'g'),
-  carbohydrates('Carbohydrates', 'g'),
-  fat('Fat', 'g'),
-  hydration('Hydration', 'ml'),
-  steps('Steps', 'steps');
+  calories('Calories', 'kcal', isAtOrBelowTarget: true),
+  protein('Protein', 'g', isAtOrBelowTarget: false),
+  carbohydrates('Carbohydrates', 'g', isAtOrBelowTarget: true),
+  fat('Fat', 'g', isAtOrBelowTarget: true),
+  hydration('Hydration', 'ml', isAtOrBelowTarget: false),
+  steps('Steps', 'steps', isAtOrBelowTarget: false);
 
-  const DailyProgressGoalMetric(this.label, this.unit);
+  const DailyProgressGoalMetric(
+    this.label,
+    this.unit, {
+    required this.isAtOrBelowTarget,
+  });
+
   final String label;
   final String unit;
+
+  /// True for upper-bound goals (`calories`, `carbohydrates`, `fat`) where a
+  /// successful day records positive intake at or below the target. False for
+  /// minimum goals (`protein`, `hydration`, `steps`) where a successful day
+  /// reaches or exceeds the target.
+  final bool isAtOrBelowTarget;
+
+  /// Shared daily goal-success rule used by both Home and Progress.
+  /// Invalid, non-finite, or non-positive targets never count as met.
+  bool isMet({required double actual, required double? target}) {
+    if (target == null || !target.isFinite || target <= 0) return false;
+    if (!actual.isFinite) return false;
+    return isAtOrBelowTarget
+        ? actual > 0 && actual <= target
+        : actual >= target;
+  }
 }
 
 /// One persisted daily aggregate. A row exists only when that feature recorded
@@ -29,15 +50,19 @@ final class DailyGoalObservation {
   final double actual;
 }
 
-/// Completion counts use persisted, eligible dates as their denominator.
+/// Completion counts use persisted, eligible dates as their denominator while
+/// exposing effective calendar-window coverage separately.
 /// Partial input keeps known counts but suppresses claims that require a
-/// complete history, including rates and streaks.
+/// complete history, including rates, logging coverage, and streaks.
 final class DailyGoalCompletionAnalytics {
   const DailyGoalCompletionAnalytics({
     required this.target,
     required this.eligibleDays,
+    required this.windowDays,
+    required this.unrecordedDays,
     required this.completedDays,
     required this.completionRate,
+    required this.loggingCoverage,
     required this.latest,
     required this.currentStreak,
     required this.bestStreak,
@@ -45,6 +70,7 @@ final class DailyGoalCompletionAnalytics {
   });
 
   factory DailyGoalCompletionAnalytics.calculate({
+    required DailyProgressGoalMetric metric,
     required double? target,
     required Iterable<DailyGoalObservation> observations,
     required DateTime from,
@@ -62,6 +88,7 @@ final class DailyGoalCompletionAnalytics {
       throw ArgumentError('The goal completion range is invalid.');
     }
     final end = requestedEnd.isAfter(today) ? today : requestedEnd;
+    final windowDays = end.isBefore(start) ? 0 : end.difference(start).inDays + 1;
     final byDate = <DateTime, DailyGoalObservation>{};
     for (final observation in observations) {
       if (observation.date.isBefore(start) || observation.date.isAfter(end)) {
@@ -71,13 +98,20 @@ final class DailyGoalCompletionAnalytics {
     }
     final days = byDate.values.toList()
       ..sort((a, b) => a.date.compareTo(b.date));
+    final unrecordedDays =
+        windowDays > days.length ? windowDays - days.length : 0;
+    final loggingCoverage =
+        !isPartial && windowDays > 0 ? days.length / windowDays : null;
     final latest = days.isEmpty ? null : days.last;
     if (target == null) {
       return DailyGoalCompletionAnalytics(
         target: null,
         eligibleDays: days.length,
+        windowDays: windowDays,
+        unrecordedDays: unrecordedDays,
         completedDays: null,
         completionRate: null,
+        loggingCoverage: loggingCoverage,
         latest: latest,
         currentStreak: null,
         bestStreak: null,
@@ -85,7 +119,9 @@ final class DailyGoalCompletionAnalytics {
       );
     }
 
-    final completed = days.where((day) => day.actual >= target).length;
+    final completed = days
+        .where((day) => metric.isMet(actual: day.actual, target: target))
+        .length;
     final rate = !isPartial && days.isNotEmpty ? completed / days.length : null;
     int? bestStreak;
     int? currentStreak;
@@ -97,9 +133,10 @@ final class DailyGoalCompletionAnalytics {
         final isConsecutive =
             previousDate == null ||
             day.date.difference(previousDate).inDays == 1;
-        if (day.actual >= target && isConsecutive) {
+        final isMet = metric.isMet(actual: day.actual, target: target);
+        if (isMet && isConsecutive) {
           run++;
-        } else if (day.actual >= target) {
+        } else if (isMet) {
           run = 1;
         } else {
           run = 0;
@@ -110,10 +147,10 @@ final class DailyGoalCompletionAnalytics {
       bestStreak = best;
       if (latest!.date == today) {
         var trailing = 0;
-        if (latest.actual >= target) {
+        if (metric.isMet(actual: latest.actual, target: target)) {
           for (var index = days.length - 1; index >= 0; index--) {
             final day = days[index];
-            if (day.actual < target) break;
+            if (!metric.isMet(actual: day.actual, target: target)) break;
             if (index < days.length - 1 &&
                 days[index + 1].date.difference(day.date).inDays != 1) {
               break;
@@ -127,8 +164,11 @@ final class DailyGoalCompletionAnalytics {
     return DailyGoalCompletionAnalytics(
       target: target,
       eligibleDays: days.length,
+      windowDays: windowDays,
+      unrecordedDays: unrecordedDays,
       completedDays: completed,
       completionRate: rate,
+      loggingCoverage: loggingCoverage,
       latest: latest,
       currentStreak: currentStreak,
       bestStreak: bestStreak,
@@ -138,8 +178,11 @@ final class DailyGoalCompletionAnalytics {
 
   final double? target;
   final int eligibleDays;
+  final int windowDays;
+  final int unrecordedDays;
   final int? completedDays;
   final double? completionRate;
+  final double? loggingCoverage;
   final DailyGoalObservation? latest;
   final int? currentStreak;
   final int? bestStreak;
@@ -232,7 +275,7 @@ final class WeightGoalTrackingAnalytics {
             delta.abs() < .005
         ? null
         : (latest - start) * (delta > 0 ? 1 : -1);
-    final remaining = baselineUnknown || latest == null
+    final remaining = baselineUnknown || insufficient || latest == null
         ? null
         : reached
         ? 0.0

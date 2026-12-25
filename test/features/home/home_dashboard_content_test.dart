@@ -106,7 +106,7 @@ void main() {
     expect(find.text('4,000 steps'), findsNothing);
     expect(find.text('2.50 kg above target'), findsOneWidget);
     expect(find.text('1,379.5 kcal'), findsNothing);
-    expect(find.text('0 of 6 configured daily goals achieved'), findsOneWidget);
+    expect(find.text('3 of 6 configured daily goals achieved'), findsOneWidget);
     expect(
       find.byKey(const Key('home_daily_goal_progress_calories')),
       findsOneWidget,

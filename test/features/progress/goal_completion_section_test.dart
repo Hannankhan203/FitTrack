@@ -50,7 +50,7 @@ void main() {
         find.text('30 days vs current targets · Weight goal since target date'),
         findsOneWidget,
       );
-      expect(find.text('1/2 days at or above target · 50%'), findsOneWidget);
+      expect(find.text('0/2 days within target · 0%'), findsOneWidget);
       expect(find.text('2,200 / 2,000 kcal · 110%'), findsOneWidget);
       expect(find.text('Not configured'), findsWidgets);
       expect(
@@ -335,7 +335,7 @@ void main() {
         );
         expect(barLabel.data, '2,500 / 2,000 kcal · 125%');
         expect(find.textContaining('Above target'), findsOneWidget);
-        expect(find.text('1/1 day at or above target · 100%'), findsOneWidget);
+        expect(find.text('0/1 day within target · 0%'), findsOneWidget);
         expect(
           find.text('Targets are comparisons, not upper limits.'),
           findsOneWidget,
