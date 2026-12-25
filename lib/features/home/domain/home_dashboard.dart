@@ -197,7 +197,10 @@ final class HomeDashboardDailySummary {
     switch (hydration) {
       case HomeDashboardUnavailable<HomeDashboardHydrationSummary>():
         hasUnavailableData = true;
-      case HomeDashboardAvailable<HomeDashboardHydrationSummary>(:final value):
+      case HomeDashboardAvailable<HomeDashboardHydrationSummary>(
+        :final value,
+        :final partial,
+      ):
         switch (value.goal) {
           case HomeDashboardUnavailable<HydrationGoal?>():
             hasUnavailableData = true;
@@ -206,7 +209,7 @@ final class HomeDashboardDailySummary {
             // Hydration entries must have a positive amount, so a total of
             // zero means the user has not logged today's intake yet.
             addGoal(
-              actualAvailable: value.consumedMl > 0,
+              actualAvailable: !partial && value.consumedMl > 0,
               isAchieved: DailyProgressGoalMetric.hydration.isMet(
                 actual: value.consumedMl.toDouble(),
                 target: goal.targetMl.toDouble(),

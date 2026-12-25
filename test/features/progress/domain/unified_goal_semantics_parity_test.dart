@@ -33,6 +33,12 @@ void main() {
         expect(metric.evaluate(actual: 2000.01, target: target), DailyProgressGoalStatus.met);
         expect(metric.evaluate(actual: 100, target: null), DailyProgressGoalStatus.unavailable);
         expect(metric.evaluate(actual: 100, target: 0), DailyProgressGoalStatus.unavailable);
+        expect(metric.evaluate(actual: 100, target: -1), DailyProgressGoalStatus.unavailable);
+        expect(metric.evaluate(actual: -1, target: target), DailyProgressGoalStatus.unavailable);
+        expect(
+          metric.evaluate(actual: 0, target: kGoalComparisonEpsilon * 0.5),
+          DailyProgressGoalStatus.notMet,
+        );
         expect(metric.evaluate(actual: 100, target: double.nan), DailyProgressGoalStatus.unavailable);
         expect(metric.evaluate(actual: double.infinity, target: target), DailyProgressGoalStatus.unavailable);
       }
@@ -84,6 +90,8 @@ void main() {
       expect(zero.isExplicitZero, isTrue);
       expect(zero.isAtOrAbove(2000), isFalse);
       expect(zero.isAbove(2000), isFalse);
+      expect(zero.isAtOrAbove(kGoalComparisonEpsilon * 0.5), isFalse);
+      expect(zero.isAtOrAbove(0), isFalse);
 
       final epsilonBelow = series.buckets[1];
       expect(epsilonBelow.isAtOrAbove(2000), isTrue);
@@ -96,6 +104,10 @@ void main() {
       final strictlyAbove = series.buckets[3];
       expect(strictlyAbove.isAtOrAbove(2000), isTrue);
       expect(strictlyAbove.isAbove(2000), isTrue);
+      expect(strictlyAbove.isAtOrAbove(0), isFalse);
+      expect(strictlyAbove.isAtOrAbove(-10), isFalse);
+      expect(strictlyAbove.isAbove(0), isFalse);
+      expect(strictlyAbove.isAbove(-10), isFalse);
 
       final missing = series.buckets[4];
       expect(missing.hasData, isFalse);

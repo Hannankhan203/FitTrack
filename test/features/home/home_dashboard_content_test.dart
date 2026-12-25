@@ -4239,6 +4239,68 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'partial hydration with configured goal suppresses completion verdicts on Home',
+    (tester) async {
+      final completeSummary = _populatedSummary(
+        hydrationSection: HomeDashboardAvailable(
+          HomeDashboardHydrationSummary(
+            consumedMl: 1500,
+            goal: HomeDashboardAvailable(_hydrationGoal(2000)),
+          ),
+        ),
+      );
+      final partialSummary = _populatedSummary(
+        hydrationSection: HomeDashboardAvailable(
+          HomeDashboardHydrationSummary(
+            consumedMl: 1500,
+            goal: HomeDashboardAvailable(_hydrationGoal(2000)),
+          ),
+          partial: true,
+        ),
+      );
+      expect(
+        partialSummary.dailyGoalCompletion.evaluableGoals,
+        completeSummary.dailyGoalCompletion.evaluableGoals - 1,
+      );
+      expect(
+        partialSummary.dailyGoalCompletion.awaitingDataGoals,
+        completeSummary.dailyGoalCompletion.awaitingDataGoals + 1,
+      );
+
+      await _pumpContent(tester, partialSummary);
+      final hydrationRow = find.byKey(const Key('home_daily_goal_hydration'));
+      expect(hydrationRow, findsOneWidget);
+      expect(
+        find.descendant(
+          of: hydrationRow,
+          matching: find.text('Partial intake'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: hydrationRow, matching: find.text('Not met')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: hydrationRow, matching: find.text('Met')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: hydrationRow,
+          matching: find.textContaining('remaining'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('home_hydration_partial_notice')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 Future<void> _pumpContent(

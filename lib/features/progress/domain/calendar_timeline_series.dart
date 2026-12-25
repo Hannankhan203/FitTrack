@@ -146,14 +146,17 @@ final class CalendarTimelineBucket {
 
   bool isAtOrAbove(double? target) =>
       hasData &&
+      !isExplicitZero &&
       target != null &&
       target.isFinite &&
+      target > 0 &&
       (value! - target) >= -kGoalComparisonEpsilon;
 
   bool isAbove(double? target) =>
       hasData &&
       target != null &&
       target.isFinite &&
+      target > 0 &&
       (value! - target) > kGoalComparisonEpsilon;
 }
 

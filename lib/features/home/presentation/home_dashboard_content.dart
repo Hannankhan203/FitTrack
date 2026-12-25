@@ -395,9 +395,12 @@ class HomeDashboardContent extends StatelessWidget {
             style: mutedStyle,
           ),
         ];
-      case HomeDashboardAvailable<HomeDashboardHydrationSummary>(:final value):
+      case HomeDashboardAvailable<HomeDashboardHydrationSummary>(
+        :final value,
+        :final partial,
+      ):
         final partialNotice =
-            value.goal is HomeDashboardAvailable && summary.hydration.isPartial
+            value.goal is HomeDashboardAvailable && partial
             ? Text(
                 'Partial hydration records loaded. Displayed total may be incomplete.',
                 key: const Key('home_hydration_partial_notice'),
@@ -434,28 +437,31 @@ class HomeDashboardContent extends StatelessWidget {
             );
             final targetMl = goal.targetMl;
             final recorded = value.consumedMl > 0;
-            final goalStatus = recorded
+            final canEvaluate = !partial && recorded;
+            final goalStatus = canEvaluate
                 ? DailyProgressGoalMetric.hydration.evaluate(
                     actual: value.consumedMl.toDouble(),
                     target: targetMl.toDouble(),
                   )
                 : DailyProgressGoalStatus.unavailable;
-            final isMet = goalStatus.isAchieved;
+            final isMet = canEvaluate && goalStatus.isAchieved;
             final isOverTarget =
-                recorded && isMet && (progress.exceededMl ?? 0) > 0;
-            final status = !recorded
+                canEvaluate && isMet && (progress.exceededMl ?? 0) > 0;
+            final status = partial
+                ? 'Partial intake'
+                : !recorded
                 ? 'No water logged today'
                 : isMet
                 ? 'Met'
                 : 'Not met';
-            final statusDetail = !recorded
+            final statusDetail = !canEvaluate
                 ? null
                 : isOverTarget
                 ? '${_water(progress.exceededMl!)} over target'
                 : isMet
                 ? null
                 : '${_water(progress.remainingMl!)} remaining';
-            final statusSemanticsSuffix = !recorded
+            final statusSemanticsSuffix = !canEvaluate
                 ? null
                 : isOverTarget
                 ? 'met, ${_water(progress.exceededMl!)} over target'
@@ -470,15 +476,16 @@ class HomeDashboardContent extends StatelessWidget {
                     ? 'Not recorded'
                     : _water(value.consumedMl),
                 targetText: _water(targetMl),
-                achievedPercent: !recorded ? null : progress.achievedPercent!,
-                visualProgress: progress.visualProgress,
-                progressAvailable: recorded,
-                unavailableMessage:
-                    'Progress unavailable: no water logged today.',
+                achievedPercent: !canEvaluate ? null : progress.achievedPercent!,
+                visualProgress: canEvaluate ? progress.visualProgress : 0,
+                progressAvailable: canEvaluate,
+                unavailableMessage: partial
+                    ? 'Progress unavailable: partial hydration records loaded.'
+                    : 'Progress unavailable: no water logged today.',
                 status: status,
                 statusDetail: statusDetail,
                 statusSemanticsSuffix: statusSemanticsSuffix,
-                isMet: !recorded ? null : isMet,
+                isMet: !canEvaluate ? null : isMet,
                 accentColor: AppColors.dataBlueOf(theme.brightness),
                 badgeColor: AppColors.dataBlueContainerOf(theme.brightness),
                 badgeForeground: AppColors.onDataBlueContainerOf(
