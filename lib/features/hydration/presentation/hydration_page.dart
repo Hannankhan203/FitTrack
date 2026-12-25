@@ -598,18 +598,34 @@ class _HydrationPageState extends State<HydrationPage> {
                 const SizedBox(height: AppSpacing.md),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(AppRadii.pill),
-                  child: LinearProgressIndicator(
-                    key: const Key('hydration_summary_progress'),
-                    value: hasEntries ? progress.visualProgress : 0,
-                    minHeight: 8,
-                    backgroundColor: trackColor,
-                    valueColor: AlwaysStoppedAnimation<Color>(fillColor),
-                    semanticsLabel:
-                        'Water goal progress: ${hasEntries ? '$totalMl' : 'no water logged'} of ${goal.targetMl} ml$statusSemantics',
-                    semanticsValue: hasEntries
-                        ? '${_percentage(progress.visualProgress * 100)}%'
-                        : 'No water logged',
-                  ),
+                  child: hasEntries
+                      ? LinearProgressIndicator(
+                          key: const Key('hydration_summary_progress'),
+                          value: progress.visualProgress,
+                          minHeight: 8,
+                          backgroundColor: trackColor,
+                          valueColor: AlwaysStoppedAnimation<Color>(fillColor),
+                          semanticsLabel:
+                              'Water goal progress: $totalMl of ${goal.targetMl} ml$statusSemantics',
+                          semanticsValue:
+                              '${_percentage(progress.visualProgress * 100)}%',
+                        )
+                      : Semantics(
+                          container: true,
+                          label:
+                              'Water goal progress: no water logged of ${goal.targetMl} ml$statusSemantics',
+                          child: ExcludeSemantics(
+                            child: LinearProgressIndicator(
+                              key: const Key('hydration_summary_progress'),
+                              value: 0,
+                              minHeight: 8,
+                              backgroundColor: trackColor,
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                fillColor,
+                              ),
+                            ),
+                          ),
+                        ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(

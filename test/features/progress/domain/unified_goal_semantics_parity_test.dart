@@ -16,37 +16,82 @@ void main() {
       DailyProgressGoalMetric.hydration,
     ];
 
-    test('all five metrics evaluate raw values identically across boundaries', () {
-      const target = 2000.0;
-      for (final metric in metrics) {
-        expect(metric.evaluate(actual: 0, target: target), DailyProgressGoalStatus.notMet);
-        expect(metric.evaluate(actual: 1999.99, target: target), DailyProgressGoalStatus.notMet);
-        expect(
-          metric.evaluate(actual: target - kGoalComparisonEpsilon * 0.5, target: target),
-          DailyProgressGoalStatus.met,
-        );
-        expect(metric.evaluate(actual: target, target: target), DailyProgressGoalStatus.met);
-        expect(
-          metric.evaluate(actual: target + kGoalComparisonEpsilon * 0.5, target: target),
-          DailyProgressGoalStatus.met,
-        );
-        expect(metric.evaluate(actual: 2000.01, target: target), DailyProgressGoalStatus.met);
-        expect(metric.evaluate(actual: 100, target: null), DailyProgressGoalStatus.unavailable);
-        expect(metric.evaluate(actual: 100, target: 0), DailyProgressGoalStatus.unavailable);
-        expect(metric.evaluate(actual: 100, target: -1), DailyProgressGoalStatus.unavailable);
-        expect(metric.evaluate(actual: -1, target: target), DailyProgressGoalStatus.unavailable);
-        expect(
-          metric.evaluate(actual: 0, target: kGoalComparisonEpsilon * 0.5),
-          DailyProgressGoalStatus.notMet,
-        );
-        expect(metric.evaluate(actual: 100, target: double.nan), DailyProgressGoalStatus.unavailable);
-        expect(metric.evaluate(actual: double.infinity, target: target), DailyProgressGoalStatus.unavailable);
-      }
-    });
+    test(
+      'all five metrics evaluate raw values identically across boundaries',
+      () {
+        const target = 2000.0;
+        for (final metric in metrics) {
+          expect(
+            metric.evaluate(actual: 0, target: target),
+            DailyProgressGoalStatus.notMet,
+          );
+          expect(
+            metric.evaluate(actual: 1999.99, target: target),
+            DailyProgressGoalStatus.notMet,
+          );
+          expect(
+            metric.evaluate(
+              actual: target - kGoalComparisonEpsilon * 0.5,
+              target: target,
+            ),
+            DailyProgressGoalStatus.met,
+          );
+          expect(
+            metric.evaluate(actual: target, target: target),
+            DailyProgressGoalStatus.met,
+          );
+          expect(
+            metric.evaluate(
+              actual: target + kGoalComparisonEpsilon * 0.5,
+              target: target,
+            ),
+            DailyProgressGoalStatus.met,
+          );
+          expect(
+            metric.evaluate(actual: 2000.01, target: target),
+            DailyProgressGoalStatus.met,
+          );
+          expect(
+            metric.evaluate(actual: 100, target: null),
+            DailyProgressGoalStatus.unavailable,
+          );
+          expect(
+            metric.evaluate(actual: 100, target: 0),
+            DailyProgressGoalStatus.unavailable,
+          );
+          expect(
+            metric.evaluate(actual: 100, target: -1),
+            DailyProgressGoalStatus.unavailable,
+          );
+          expect(
+            metric.evaluate(actual: -1, target: target),
+            DailyProgressGoalStatus.unavailable,
+          );
+          expect(
+            metric.evaluate(actual: 0, target: kGoalComparisonEpsilon * 0.5),
+            DailyProgressGoalStatus.notMet,
+          );
+          expect(
+            metric.evaluate(actual: 100, target: double.nan),
+            DailyProgressGoalStatus.unavailable,
+          );
+          expect(
+            metric.evaluate(actual: double.infinity, target: target),
+            DailyProgressGoalStatus.unavailable,
+          );
+        }
+      },
+    );
 
     test('NutritionProgress matches DailyProgressGoalMetric and keeps over-target independent', () {
-      for (final metric in metrics.where((m) => m != DailyProgressGoalMetric.hydration)) {
-        final below = NutritionProgress(consumed: 1999.6, target: 2000, metric: metric);
+      for (final metric in metrics.where(
+        (m) => m != DailyProgressGoalMetric.hydration,
+      )) {
+        final below = NutritionProgress(
+          consumed: 1999.6,
+          target: 2000,
+          metric: metric,
+        );
         expect(below.status, DailyProgressGoalStatus.notMet);
         expect(below.isComplete, isFalse);
         expect(below.isOverTarget, isFalse);
@@ -62,7 +107,11 @@ void main() {
         expect(epsilonExact.isOverTarget, isFalse);
         expect(epsilonExact.remaining, 0.0);
 
-        final above = NutritionProgress(consumed: 2000.4, target: 2000, metric: metric);
+        final above = NutritionProgress(
+          consumed: 2000.4,
+          target: 2000,
+          metric: metric,
+        );
         expect(above.status, DailyProgressGoalStatus.met);
         expect(above.isComplete, isTrue);
         expect(above.isOverTarget, isTrue);
@@ -76,8 +125,14 @@ void main() {
       final series = CalendarTimelineSeries.build(
         observations: [
           (date: start, value: 0.0),
-          (date: start.add(const Duration(days: 1)), value: 2000 - kGoalComparisonEpsilon * 0.5),
-          (date: start.add(const Duration(days: 2)), value: 2000 + kGoalComparisonEpsilon * 0.5),
+          (
+            date: start.add(const Duration(days: 1)),
+            value: 2000 - kGoalComparisonEpsilon * 0.5,
+          ),
+          (
+            date: start.add(const Duration(days: 2)),
+            value: 2000 + kGoalComparisonEpsilon * 0.5,
+          ),
           (date: start.add(const Duration(days: 3)), value: 2000.2),
         ],
         range: ProgressAnalyticsRange.sevenDays,
@@ -158,30 +213,24 @@ void main() {
       final hydrationRow = matrix.rows.firstWhere(
         (r) => r.kind == WeeklyConsistencyRowKind.hydration,
       );
-      expect(
-        hydrationRow.cells.map((c) => c.status).toList(),
-        [
-          WeeklyConsistencyStatus.notRecorded,
-          WeeklyConsistencyStatus.notRecorded,
-          WeeklyConsistencyStatus.belowTarget,
-          WeeklyConsistencyStatus.goalMet,
-          WeeklyConsistencyStatus.goalMet,
-        ],
-      );
+      expect(hydrationRow.cells.map((c) => c.status).toList(), [
+        WeeklyConsistencyStatus.notRecorded,
+        WeeklyConsistencyStatus.notRecorded,
+        WeeklyConsistencyStatus.belowTarget,
+        WeeklyConsistencyStatus.goalMet,
+        WeeklyConsistencyStatus.goalMet,
+      ]);
 
       final stepsRow = matrix.rows.firstWhere(
         (r) => r.kind == WeeklyConsistencyRowKind.steps,
       );
-      expect(
-        stepsRow.cells.map((c) => c.status).toList(),
-        [
-          WeeklyConsistencyStatus.notRecorded,
-          WeeklyConsistencyStatus.belowTarget,
-          WeeklyConsistencyStatus.belowTarget,
-          WeeklyConsistencyStatus.goalMet,
-          WeeklyConsistencyStatus.goalMet,
-        ],
-      );
+      expect(stepsRow.cells.map((c) => c.status).toList(), [
+        WeeklyConsistencyStatus.notRecorded,
+        WeeklyConsistencyStatus.belowTarget,
+        WeeklyConsistencyStatus.belowTarget,
+        WeeklyConsistencyStatus.goalMet,
+        WeeklyConsistencyStatus.goalMet,
+      ]);
     });
 
     test('DailyGoalCompletionAnalytics keeps overTargetDays separate from completedDays', () {
@@ -190,9 +239,18 @@ void main() {
         metric: DailyProgressGoalMetric.calories,
         target: 2000,
         observations: [
-          DailyGoalObservation(date: today.subtract(const Duration(days: 3)), actual: 0),
-          DailyGoalObservation(date: today.subtract(const Duration(days: 2)), actual: 1999.9),
-          DailyGoalObservation(date: today.subtract(const Duration(days: 1)), actual: 2000),
+          DailyGoalObservation(
+            date: today.subtract(const Duration(days: 3)),
+            actual: 0,
+          ),
+          DailyGoalObservation(
+            date: today.subtract(const Duration(days: 2)),
+            actual: 1999.9,
+          ),
+          DailyGoalObservation(
+            date: today.subtract(const Duration(days: 1)),
+            actual: 2000,
+          ),
           DailyGoalObservation(date: today, actual: 2000.4),
         ],
         from: today.subtract(const Duration(days: 6)),

@@ -399,8 +399,7 @@ class HomeDashboardContent extends StatelessWidget {
         :final value,
         :final partial,
       ):
-        final partialNotice =
-            value.goal is HomeDashboardAvailable && partial
+        final partialNotice = value.goal is HomeDashboardAvailable && partial
             ? Text(
                 'Partial hydration records loaded. Displayed total may be incomplete.',
                 key: const Key('home_hydration_partial_notice'),
@@ -476,7 +475,9 @@ class HomeDashboardContent extends StatelessWidget {
                     ? 'Not recorded'
                     : _water(value.consumedMl),
                 targetText: _water(targetMl),
-                achievedPercent: !canEvaluate ? null : progress.achievedPercent!,
+                achievedPercent: !canEvaluate
+                    ? null
+                    : progress.achievedPercent!,
                 visualProgress: canEvaluate ? progress.visualProgress : 0,
                 progressAvailable: canEvaluate,
                 unavailableMessage: partial
@@ -1051,8 +1052,7 @@ class _NutritionCaloriesGoalBlock extends StatelessWidget {
     final goalStatus = !partial && recorded
         ? (progress.status ?? DailyProgressGoalStatus.unavailable)
         : DailyProgressGoalStatus.unavailable;
-    final progressAvailable =
-        goalStatus != DailyProgressGoalStatus.unavailable;
+    final progressAvailable = goalStatus != DailyProgressGoalStatus.unavailable;
     final actualText = recorded ? '${_number(actual)} kcal' : 'Not recorded';
     final targetText = '${_number(target)} kcal';
     final isMet = progressAvailable && goalStatus.isAchieved;
@@ -1061,7 +1061,9 @@ class _NutritionCaloriesGoalBlock extends StatelessWidget {
     final percentageText = progressAvailable
         ? _goalPercentage(progress.percentage!, isMet: isMet)
         : null;
-    final excessText = isOverTarget ? _goalDelta(actual - target, 'kcal') : null;
+    final excessText = isOverTarget
+        ? _goalDelta(actual - target, 'kcal')
+        : null;
     final remainingText = progressAvailable && !isMet
         ? _goalDelta(progress.remaining ?? target, 'kcal')
         : null;
@@ -1310,8 +1312,7 @@ class _NutritionMacroGoalItem extends StatelessWidget {
     final goalStatus = !partial && recorded
         ? (progress.status ?? DailyProgressGoalStatus.unavailable)
         : DailyProgressGoalStatus.unavailable;
-    final progressAvailable =
-        goalStatus != DailyProgressGoalStatus.unavailable;
+    final progressAvailable = goalStatus != DailyProgressGoalStatus.unavailable;
     final isMet = progressAvailable && goalStatus.isAchieved;
     final isOverTarget = progressAvailable && isMet && progress.isOverTarget;
     final isZeroLogged = progressAvailable && data.actual == 0;

@@ -393,9 +393,12 @@ void main() {
           final caloriesBar = tester.widget<LinearProgressIndicator>(
             caloriesBarFinder,
           );
-          // Over-target calories uses semantic warning amber, never error red.
-          expect(caloriesBar.color, semantic.warning);
+          // Met calories (including above target) uses semantic success green,
+          // never warning amber or error red.
+          expect(caloriesBar.color, semantic.success);
+          expect(caloriesBar.color, isNot(equals(semantic.warning)));
           expect(caloriesBar.color, isNot(equals(theme.colorScheme.error)));
+          expect(find.byIcon(Icons.warning_amber_rounded), findsNothing);
 
           final proteinBarFinder = find.byKey(
             const ValueKey('nutrition_macro_progress_protein'),

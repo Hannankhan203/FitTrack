@@ -169,138 +169,150 @@ void main() {
       expect(summary.bestStreak, 1);
     });
 
-    test(
-      'all five nutrition metrics share actual >= target completion while preserving unavailable and precision rules',
-      () {
-        const nutritionMetrics = [
-          DailyProgressGoalMetric.calories,
-          DailyProgressGoalMetric.protein,
-          DailyProgressGoalMetric.carbohydrates,
-          DailyProgressGoalMetric.fat,
-          DailyProgressGoalMetric.hydration,
-        ];
-        const expectedTable = <(double, DailyProgressGoalStatus, bool)>[
-          (0, DailyProgressGoalStatus.notMet, false),
-          (50, DailyProgressGoalStatus.notMet, false),
-          (99.99, DailyProgressGoalStatus.notMet, false),
-          (100, DailyProgressGoalStatus.met, true),
-          (100.01, DailyProgressGoalStatus.met, true),
-          (150, DailyProgressGoalStatus.met, true),
-        ];
+    test('all five nutrition metrics share actual >= target completion while preserving unavailable and precision rules', () {
+      const nutritionMetrics = [
+        DailyProgressGoalMetric.calories,
+        DailyProgressGoalMetric.protein,
+        DailyProgressGoalMetric.carbohydrates,
+        DailyProgressGoalMetric.fat,
+        DailyProgressGoalMetric.hydration,
+      ];
+      const expectedTable = <(double, DailyProgressGoalStatus, bool)>[
+        (0, DailyProgressGoalStatus.notMet, false),
+        (50, DailyProgressGoalStatus.notMet, false),
+        (99.99, DailyProgressGoalStatus.notMet, false),
+        (100, DailyProgressGoalStatus.met, true),
+        (100.01, DailyProgressGoalStatus.met, true),
+        (150, DailyProgressGoalStatus.met, true),
+      ];
 
-        for (final metric in nutritionMetrics) {
-          expect(metric.isAtOrBelowTarget, isFalse, reason: metric.name);
-          for (final (actual, expectedStatus, expectedMet) in expectedTable) {
-            expect(
-              metric.evaluate(actual: actual, target: 100),
-              expectedStatus,
-              reason: '${metric.name} actual=$actual vs 100',
-            );
-            expect(
-              metric.isMet(actual: actual, target: 100),
-              expectedMet,
-              reason: '${metric.name} isMet actual=$actual vs 100',
-            );
-          }
-
-          // Missing/invalid targets and invalid actuals stay unavailable, distinct from zero.
+      for (final metric in nutritionMetrics) {
+        expect(metric.isAtOrBelowTarget, isFalse, reason: metric.name);
+        for (final (actual, expectedStatus, expectedMet) in expectedTable) {
           expect(
-            metric.evaluate(actual: 0, target: null),
-            DailyProgressGoalStatus.unavailable,
-            reason: '${metric.name} zero with null target',
+            metric.evaluate(actual: actual, target: 100),
+            expectedStatus,
+            reason: '${metric.name} actual=$actual vs 100',
           );
           expect(
-            metric.evaluate(actual: 80, target: null),
-            DailyProgressGoalStatus.unavailable,
+            metric.isMet(actual: actual, target: 100),
+            expectedMet,
+            reason: '${metric.name} isMet actual=$actual vs 100',
           );
-          expect(
-            metric.evaluate(actual: 80, target: 0),
-            DailyProgressGoalStatus.unavailable,
-          );
-          expect(
-            metric.evaluate(actual: 80, target: -10),
-            DailyProgressGoalStatus.unavailable,
-          );
-          expect(
-            metric.evaluate(actual: 80, target: double.nan),
-            DailyProgressGoalStatus.unavailable,
-          );
-          expect(
-            metric.evaluate(actual: 80, target: double.infinity),
-            DailyProgressGoalStatus.unavailable,
-          );
-          expect(
-            metric.evaluate(actual: -1, target: 100),
-            DailyProgressGoalStatus.unavailable,
-          );
-          expect(
-            metric.evaluate(actual: double.nan, target: 100),
-            DailyProgressGoalStatus.unavailable,
-          );
-          expect(metric.isMet(actual: 80, target: null), isFalse);
-          expect(metric.isMet(actual: 80, target: 0), isFalse);
-
-          // Zero actual with any positive target (even tiny) is never met.
-          expect(
-            metric.evaluate(actual: 0, target: 1e-7),
-            DailyProgressGoalStatus.notMet,
-            reason: '${metric.name} zero vs tiny positive target',
-          );
-
-          // IEEE 754 drift still resolves exact sums cleanly without false negatives.
-          expect(
-            metric.evaluate(actual: 0.1 + 0.2, target: 0.3),
-            DailyProgressGoalStatus.met,
-            reason: metric.name,
-          );
-          expect(
-            metric.evaluate(actual: 159.999999999, target: 160),
-            DailyProgressGoalStatus.met,
-            reason: metric.name,
-          );
-
-          final summary = DailyGoalCompletionAnalytics.calculate(
-            metric: metric,
-            target: 100,
-            observations: [
-              DailyGoalObservation(date: today, actual: 100),
-              DailyGoalObservation(
-                date: today.subtract(const Duration(days: 1)),
-                actual: 90,
-              ),
-              DailyGoalObservation(
-                date: today.subtract(const Duration(days: 2)),
-                actual: 120,
-              ),
-              DailyGoalObservation(
-                date: today.subtract(const Duration(days: 3)),
-                actual: 0,
-              ),
-            ],
-            from: from,
-            through: today,
-            now: today,
-          );
-          expect(summary.eligibleDays, 4, reason: metric.name);
-          expect(summary.completedDays, 2, reason: metric.name);
-          expect(summary.withinLimitDays, 0, reason: metric.name);
-          expect(summary.exceededDays, 0, reason: metric.name);
-          expect(summary.overTargetDays, 1, reason: metric.name);
-          expect(summary.completionRate, .5, reason: metric.name);
-          expect(summary.currentStreak, 1, reason: metric.name);
-          expect(summary.bestStreak, 1, reason: metric.name);
         }
-      },
-    );
+
+        // Missing/invalid targets and invalid actuals stay unavailable, distinct from zero.
+        expect(
+          metric.evaluate(actual: 0, target: null),
+          DailyProgressGoalStatus.unavailable,
+          reason: '${metric.name} zero with null target',
+        );
+        expect(
+          metric.evaluate(actual: 80, target: null),
+          DailyProgressGoalStatus.unavailable,
+        );
+        expect(
+          metric.evaluate(actual: 80, target: 0),
+          DailyProgressGoalStatus.unavailable,
+        );
+        expect(
+          metric.evaluate(actual: 80, target: -10),
+          DailyProgressGoalStatus.unavailable,
+        );
+        expect(
+          metric.evaluate(actual: 80, target: double.nan),
+          DailyProgressGoalStatus.unavailable,
+        );
+        expect(
+          metric.evaluate(actual: 80, target: double.infinity),
+          DailyProgressGoalStatus.unavailable,
+        );
+        expect(
+          metric.evaluate(actual: -1, target: 100),
+          DailyProgressGoalStatus.unavailable,
+        );
+        expect(
+          metric.evaluate(actual: double.nan, target: 100),
+          DailyProgressGoalStatus.unavailable,
+        );
+        expect(metric.isMet(actual: 80, target: null), isFalse);
+        expect(metric.isMet(actual: 80, target: 0), isFalse);
+
+        // Zero actual with any positive target (even tiny) is never met.
+        expect(
+          metric.evaluate(actual: 0, target: 1e-7),
+          DailyProgressGoalStatus.notMet,
+          reason: '${metric.name} zero vs tiny positive target',
+        );
+
+        // IEEE 754 drift still resolves exact sums cleanly without false negatives.
+        expect(
+          metric.evaluate(actual: 0.1 + 0.2, target: 0.3),
+          DailyProgressGoalStatus.met,
+          reason: metric.name,
+        );
+        expect(
+          metric.evaluate(actual: 159.999999999, target: 160),
+          DailyProgressGoalStatus.met,
+          reason: metric.name,
+        );
+
+        final summary = DailyGoalCompletionAnalytics.calculate(
+          metric: metric,
+          target: 100,
+          observations: [
+            DailyGoalObservation(date: today, actual: 100),
+            DailyGoalObservation(
+              date: today.subtract(const Duration(days: 1)),
+              actual: 90,
+            ),
+            DailyGoalObservation(
+              date: today.subtract(const Duration(days: 2)),
+              actual: 120,
+            ),
+            DailyGoalObservation(
+              date: today.subtract(const Duration(days: 3)),
+              actual: 0,
+            ),
+          ],
+          from: from,
+          through: today,
+          now: today,
+        );
+        expect(summary.eligibleDays, 4, reason: metric.name);
+        expect(summary.completedDays, 2, reason: metric.name);
+        expect(summary.withinLimitDays, 0, reason: metric.name);
+        expect(summary.exceededDays, 0, reason: metric.name);
+        expect(summary.overTargetDays, 1, reason: metric.name);
+        expect(summary.completionRate, .5, reason: metric.name);
+        expect(summary.currentStreak, 1, reason: metric.name);
+        expect(summary.bestStreak, 1, reason: metric.name);
+      }
+    });
 
     test('steps retains minimum-target semantics unchanged', () {
       const metric = DailyProgressGoalMetric.steps;
       expect(metric.isAtOrBelowTarget, isFalse);
-      expect(metric.evaluate(actual: 0, target: 10000), DailyProgressGoalStatus.notMet);
-      expect(metric.evaluate(actual: 9999, target: 10000), DailyProgressGoalStatus.notMet);
-      expect(metric.evaluate(actual: 10000, target: 10000), DailyProgressGoalStatus.met);
-      expect(metric.evaluate(actual: 12500, target: 10000), DailyProgressGoalStatus.met);
-      expect(metric.evaluate(actual: 5000, target: null), DailyProgressGoalStatus.unavailable);
+      expect(
+        metric.evaluate(actual: 0, target: 10000),
+        DailyProgressGoalStatus.notMet,
+      );
+      expect(
+        metric.evaluate(actual: 9999, target: 10000),
+        DailyProgressGoalStatus.notMet,
+      );
+      expect(
+        metric.evaluate(actual: 10000, target: 10000),
+        DailyProgressGoalStatus.met,
+      );
+      expect(
+        metric.evaluate(actual: 12500, target: 10000),
+        DailyProgressGoalStatus.met,
+      );
+      expect(
+        metric.evaluate(actual: 5000, target: null),
+        DailyProgressGoalStatus.unavailable,
+      );
       expect(metric.isMet(actual: 9999, target: 10000), isFalse);
       expect(metric.isMet(actual: 10000, target: 10000), isTrue);
       expect(metric.isMet(actual: 12500, target: 10000), isTrue);
@@ -329,138 +341,146 @@ void main() {
       expect(summary.bestStreak, 0);
     });
 
-    test('separates recorded-day adherence from calendar-window logging coverage', () {
-      final thirtyDayFrom = today.subtract(const Duration(days: 29));
-      final observations = [
-        for (var offset = 0; offset < 18; offset++)
-          DailyGoalObservation(
-            date: today.subtract(Duration(days: offset)),
-            actual: offset < 12 ? 2000 : 2300,
-          ),
-      ];
-      final summary = DailyGoalCompletionAnalytics.calculate(
-        metric: DailyProgressGoalMetric.calories,
-        target: 2000,
-        observations: observations,
-        from: thirtyDayFrom,
-        through: today,
-        now: today,
-      );
-      expect(summary.eligibleDays, 18);
-      expect(summary.windowDays, 30);
-      expect(summary.unrecordedDays, 12);
-      expect(summary.completedDays, 18);
-      expect(summary.withinLimitDays, 0);
-      expect(summary.exceededDays, 0);
-      expect(summary.overTargetDays, 6);
-      expect(summary.completionRate, 1.0);
-      expect(summary.loggingCoverage, closeTo(18 / 30, 1e-9));
-    });
-
-    test('handles unrecorded window, future-clipped window, and invalid targets', () {
-      final empty = DailyGoalCompletionAnalytics.calculate(
-        metric: DailyProgressGoalMetric.hydration,
-        target: 2000,
-        observations: const [],
-        from: from,
-        through: today,
-        now: today,
-      );
-      expect(empty.eligibleDays, 0);
-      expect(empty.windowDays, 10);
-      expect(empty.unrecordedDays, 10);
-      expect(empty.completedDays, 0);
-      expect(empty.completionRate, isNull);
-      expect(empty.loggingCoverage, 0);
-
-      final futureOnly = DailyGoalCompletionAnalytics.calculate(
-        metric: DailyProgressGoalMetric.steps,
-        target: 8000,
-        observations: [
-          DailyGoalObservation(
-            date: today.add(const Duration(days: 2)),
-            actual: 10000,
-          ),
-        ],
-        from: today.add(const Duration(days: 1)),
-        through: today.add(const Duration(days: 5)),
-        now: today,
-      );
-      expect(futureOnly.eligibleDays, 0);
-      expect(futureOnly.windowDays, 0);
-      expect(futureOnly.unrecordedDays, 0);
-      expect(futureOnly.loggingCoverage, isNull);
-      expect(futureOnly.completionRate, isNull);
-
-      for (final badTarget in const [0.0, -50.0, double.nan, double.infinity]) {
-        expect(
-          () => DailyGoalCompletionAnalytics.calculate(
-            metric: DailyProgressGoalMetric.calories,
-            target: badTarget,
-            observations: const [],
-            from: from,
-            through: today,
-            now: today,
-          ),
-          throwsArgumentError,
-        );
-      }
-    });
-
     test(
-      'open all-history bounds omit fixed calendar denominator while preserving adherence and streaks',
+      'separates recorded-day adherence from calendar-window logging coverage',
       () {
+        final thirtyDayFrom = today.subtract(const Duration(days: 29));
+        final observations = [
+          for (var offset = 0; offset < 18; offset++)
+            DailyGoalObservation(
+              date: today.subtract(Duration(days: offset)),
+              actual: offset < 12 ? 2000 : 2300,
+            ),
+        ];
         final summary = DailyGoalCompletionAnalytics.calculate(
           metric: DailyProgressGoalMetric.calories,
           target: 2000,
-          observations: [
-            DailyGoalObservation(date: DateTime.utc(2024, 1, 15), actual: 2000),
-            DailyGoalObservation(
-              date: today.subtract(const Duration(days: 1)),
-              actual: 2150,
-            ),
-            DailyGoalObservation(date: today, actual: 2000),
-            DailyGoalObservation(
-              date: today.add(const Duration(days: 2)),
-              actual: 1700,
-            ),
-          ],
-          from: null,
-          through: today.add(const Duration(days: 3)),
+          observations: observations,
+          from: thirtyDayFrom,
+          through: today,
           now: today,
         );
-        expect(summary.windowDays, isNull);
-        expect(summary.unrecordedDays, isNull);
-        expect(summary.loggingCoverage, isNull);
-        expect(summary.eligibleDays, 3);
-        expect(summary.completedDays, 3);
+        expect(summary.eligibleDays, 18);
+        expect(summary.windowDays, 30);
+        expect(summary.unrecordedDays, 12);
+        expect(summary.completedDays, 18);
         expect(summary.withinLimitDays, 0);
         expect(summary.exceededDays, 0);
-        expect(summary.overTargetDays, 1);
+        expect(summary.overTargetDays, 6);
         expect(summary.completionRate, 1.0);
-        expect(summary.latest?.date, today);
-        expect(summary.latest?.actual, 2000);
-        expect(summary.currentStreak, 2);
-        expect(summary.bestStreak, 2);
+        expect(summary.loggingCoverage, closeTo(18 / 30, 1e-9));
+      },
+    );
 
+    test(
+      'handles unrecorded window, future-clipped window, and invalid targets',
+      () {
         final empty = DailyGoalCompletionAnalytics.calculate(
           metric: DailyProgressGoalMetric.hydration,
           target: 2000,
           observations: const [],
-          from: null,
+          from: from,
           through: today,
           now: today,
         );
-        expect(empty.windowDays, isNull);
-        expect(empty.unrecordedDays, isNull);
-        expect(empty.loggingCoverage, isNull);
         expect(empty.eligibleDays, 0);
+        expect(empty.windowDays, 10);
+        expect(empty.unrecordedDays, 10);
         expect(empty.completedDays, 0);
         expect(empty.completionRate, isNull);
-        expect(empty.currentStreak, isNull);
-        expect(empty.bestStreak, isNull);
+        expect(empty.loggingCoverage, 0);
+
+        final futureOnly = DailyGoalCompletionAnalytics.calculate(
+          metric: DailyProgressGoalMetric.steps,
+          target: 8000,
+          observations: [
+            DailyGoalObservation(
+              date: today.add(const Duration(days: 2)),
+              actual: 10000,
+            ),
+          ],
+          from: today.add(const Duration(days: 1)),
+          through: today.add(const Duration(days: 5)),
+          now: today,
+        );
+        expect(futureOnly.eligibleDays, 0);
+        expect(futureOnly.windowDays, 0);
+        expect(futureOnly.unrecordedDays, 0);
+        expect(futureOnly.loggingCoverage, isNull);
+        expect(futureOnly.completionRate, isNull);
+
+        for (final badTarget in const [
+          0.0,
+          -50.0,
+          double.nan,
+          double.infinity,
+        ]) {
+          expect(
+            () => DailyGoalCompletionAnalytics.calculate(
+              metric: DailyProgressGoalMetric.calories,
+              target: badTarget,
+              observations: const [],
+              from: from,
+              through: today,
+              now: today,
+            ),
+            throwsArgumentError,
+          );
+        }
       },
     );
+
+    test('open all-history bounds omit fixed calendar denominator while preserving adherence and streaks', () {
+      final summary = DailyGoalCompletionAnalytics.calculate(
+        metric: DailyProgressGoalMetric.calories,
+        target: 2000,
+        observations: [
+          DailyGoalObservation(date: DateTime.utc(2024, 1, 15), actual: 2000),
+          DailyGoalObservation(
+            date: today.subtract(const Duration(days: 1)),
+            actual: 2150,
+          ),
+          DailyGoalObservation(date: today, actual: 2000),
+          DailyGoalObservation(
+            date: today.add(const Duration(days: 2)),
+            actual: 1700,
+          ),
+        ],
+        from: null,
+        through: today.add(const Duration(days: 3)),
+        now: today,
+      );
+      expect(summary.windowDays, isNull);
+      expect(summary.unrecordedDays, isNull);
+      expect(summary.loggingCoverage, isNull);
+      expect(summary.eligibleDays, 3);
+      expect(summary.completedDays, 3);
+      expect(summary.withinLimitDays, 0);
+      expect(summary.exceededDays, 0);
+      expect(summary.overTargetDays, 1);
+      expect(summary.completionRate, 1.0);
+      expect(summary.latest?.date, today);
+      expect(summary.latest?.actual, 2000);
+      expect(summary.currentStreak, 2);
+      expect(summary.bestStreak, 2);
+
+      final empty = DailyGoalCompletionAnalytics.calculate(
+        metric: DailyProgressGoalMetric.hydration,
+        target: 2000,
+        observations: const [],
+        from: null,
+        through: today,
+        now: today,
+      );
+      expect(empty.windowDays, isNull);
+      expect(empty.unrecordedDays, isNull);
+      expect(empty.loggingCoverage, isNull);
+      expect(empty.eligibleDays, 0);
+      expect(empty.completedDays, 0);
+      expect(empty.completionRate, isNull);
+      expect(empty.currentStreak, isNull);
+      expect(empty.bestStreak, isNull);
+    });
   });
 
   group('long-term weight goal tracking', () {
@@ -821,34 +841,31 @@ void main() {
       expect(gainToward.targetReached, isFalse);
     });
 
-    test(
-      'historyUnavailable suppresses baseline fallback and comparison metrics while preserving latestRecordedKg',
-      () {
-        final summary = WeightGoalTrackingAnalytics.calculate(
-          goal: _goal(70, goalDate),
-          records: [_weight(1, today, 75)],
-          profileWeightKg: 82,
-          fitnessTargetsWeightKg: 83,
-          historyUnavailable: true,
-          now: today,
-        );
-        expect(summary.historyUnavailable, isTrue);
-        expect(summary.baselineUnavailable, isTrue);
-        expect(summary.insufficientMeasurementHistory, isFalse);
-        expect(summary.targetKg, 70);
-        expect(summary.startingKg, isNull);
-        expect(summary.latestKg, isNull);
-        expect(summary.latestRecordedKg, 75);
-        expect(summary.direction, WeightGoalDirection.undetermined);
-        expect(summary.amountAchievedKg, isNull);
-        expect(summary.remainingKg, isNull);
-        expect(summary.progressFraction, isNull);
-        expect(summary.targetReached, isFalse);
-        expect(summary.baselineSource, isNull);
-        expect(summary.snapshotSource, isNull);
-        expect(summary.baselineRecordDate, isNull);
-      },
-    );
+    test('historyUnavailable suppresses baseline fallback and comparison metrics while preserving latestRecordedKg', () {
+      final summary = WeightGoalTrackingAnalytics.calculate(
+        goal: _goal(70, goalDate),
+        records: [_weight(1, today, 75)],
+        profileWeightKg: 82,
+        fitnessTargetsWeightKg: 83,
+        historyUnavailable: true,
+        now: today,
+      );
+      expect(summary.historyUnavailable, isTrue);
+      expect(summary.baselineUnavailable, isTrue);
+      expect(summary.insufficientMeasurementHistory, isFalse);
+      expect(summary.targetKg, 70);
+      expect(summary.startingKg, isNull);
+      expect(summary.latestKg, isNull);
+      expect(summary.latestRecordedKg, 75);
+      expect(summary.direction, WeightGoalDirection.undetermined);
+      expect(summary.amountAchievedKg, isNull);
+      expect(summary.remainingKg, isNull);
+      expect(summary.progressFraction, isNull);
+      expect(summary.targetReached, isFalse);
+      expect(summary.baselineSource, isNull);
+      expect(summary.snapshotSource, isNull);
+      expect(summary.baselineRecordDate, isNull);
+    });
   });
 
   group('GoalCompletionRange', () {

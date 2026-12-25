@@ -768,22 +768,26 @@ class _DailyGoalRow extends StatelessWidget {
               ),
           ],
           const SizedBox(height: AppSpacing.xs),
-          Text(
-            coverageText,
-            key: Key('goal_completion_${metric.name}_coverage'),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-              fontFeatures: const [FontFeature.tabularFigures()],
+          ExcludeSemantics(
+            child: Text(
+              coverageText,
+              key: Key('goal_completion_${metric.name}_coverage'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
           if (overTargetText != null) ...[
             const SizedBox(height: AppSpacing.xs / 2),
-            Text(
-              overTargetText,
-              key: Key('goal_completion_${metric.name}_over_target'),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-                fontFeatures: const [FontFeature.tabularFigures()],
+            ExcludeSemantics(
+              child: Text(
+                overTargetText,
+                key: Key('goal_completion_${metric.name}_over_target'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ),
           ],

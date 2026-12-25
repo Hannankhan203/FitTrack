@@ -569,35 +569,36 @@ void main() {
     expect(find.byKey(const Key('progress_workout_partial')), findsOneWidget);
   });
 
-  testWidgets(
-    'selected date ranges and all history use consistent repository bounds',
-    (tester) async {
-      final repository = _Analytics([_record(exercise)]);
-      await tester.pumpWidget(
-        _reducedMotionApp(
-          MaterialApp(
-            home: Scaffold(
-              body: ProgressPage(repository: repository, exercises: exercises),
-            ),
+  testWidgets('selected date ranges use consistent repository bounds', (
+    tester,
+  ) async {
+    final repository = _Analytics([_record(exercise)]);
+    await tester.pumpWidget(
+      _reducedMotionApp(
+        MaterialApp(
+          home: Scaffold(
+            body: ProgressPage(repository: repository, exercises: exercises),
           ),
         ),
-      );
-      await tester.pumpAndSettle();
-      expect(repository.from, isNotNull);
-      expect(repository.through, isNotNull);
-      await _scrollProgressUntil(
-        tester,
-        find.byKey(const Key('analytics_range_ninetyDays')),
-      );
-      await tester.tap(find.byKey(const Key('analytics_range_ninetyDays')));
-      await tester.pumpAndSettle();
-      expect(repository.through!.difference(repository.from!).inDays, 90);
-      await tester.tap(find.byKey(const Key('analytics_range_allHistory')));
-      await tester.pumpAndSettle();
-      expect(repository.from, isNull);
-      expect(repository.through, isNull);
-    },
-  );
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(repository.from, isNotNull);
+    expect(repository.through, isNotNull);
+    expect(repository.through!.difference(repository.from!).inDays, 30);
+    expect(find.byKey(const Key('analytics_range_ninetyDays')), findsNothing);
+    expect(find.byKey(const Key('analytics_range_allHistory')), findsNothing);
+    await _scrollProgressUntil(
+      tester,
+      find.byKey(const Key('analytics_range_sevenDays')),
+    );
+    await tester.tap(find.byKey(const Key('analytics_range_sevenDays')));
+    await tester.pumpAndSettle();
+    expect(repository.through!.difference(repository.from!).inDays, 7);
+    await tester.tap(find.byKey(const Key('analytics_range_thirtyDays')));
+    await tester.pumpAndSettle();
+    expect(repository.through!.difference(repository.from!).inDays, 30);
+  });
 
   testWidgets('empty and sanitized error states allow retry', (tester) async {
     tester.view.physicalSize = const Size(800, 900);
@@ -1158,10 +1159,10 @@ void main() {
     await tester.pump();
     await _scrollProgressUntil(
       tester,
-      find.byKey(const Key('analytics_range_ninetyDays')),
+      find.byKey(const Key('analytics_range_sevenDays')),
       settle: false,
     );
-    await tester.tap(find.byKey(const Key('analytics_range_ninetyDays')));
+    await tester.tap(find.byKey(const Key('analytics_range_sevenDays')));
     await tester.pump();
     second.complete(CardioSuccess(_summary(2)));
     await tester.pumpAndSettle();
@@ -2695,13 +2696,46 @@ void main() {
           findsOneWidget,
         );
 
-        // Verify all four range chips meet 48 px minimum height, expose
-        // selected state, preserve active section, and ignore no-op re-taps.
+        // Verify only 7-day and 30-day chips are rendered, meet 48 px minimum
+        // height, default to 30 days, preserve active section, and ignore no-op re-taps.
+        expect(
+          find.byKey(const Key('analytics_range_ninetyDays')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('analytics_range_allHistory')),
+          findsNothing,
+        );
+        expect(
+          find.descendant(of: selectorFinder, matching: find.text('90 days')),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: selectorFinder,
+            matching: find.text('All history'),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.descendant(of: selectorFinder, matching: find.text('7 days')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: selectorFinder, matching: find.text('30 days')),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<ChoiceChip>(
+                find.byKey(const Key('analytics_range_thirtyDays')),
+              )
+              .selected,
+          isTrue,
+        );
         for (final rangeKey in const [
           'analytics_range_sevenDays',
           'analytics_range_thirtyDays',
-          'analytics_range_ninetyDays',
-          'analytics_range_allHistory',
         ]) {
           final chip = find.byKey(Key(rangeKey));
           await Scrollable.ensureVisible(tester.element(chip), alignment: 0.5);
@@ -2747,28 +2781,14 @@ void main() {
         );
 
         await tester.ensureVisible(
-          find.byKey(const Key('analytics_range_ninetyDays')),
+          find.byKey(const Key('analytics_range_thirtyDays')),
         );
-        await tester.tap(find.byKey(const Key('analytics_range_ninetyDays')));
+        await tester.tap(find.byKey(const Key('analytics_range_thirtyDays')));
         await tester.pumpAndSettle();
         expect(
           tester
               .widget<ChoiceChip>(
-                find.byKey(const Key('analytics_range_ninetyDays')),
-              )
-              .selected,
-          isTrue,
-        );
-
-        await tester.ensureVisible(
-          find.byKey(const Key('analytics_range_allHistory')),
-        );
-        await tester.tap(find.byKey(const Key('analytics_range_allHistory')));
-        await tester.pumpAndSettle();
-        expect(
-          tester
-              .widget<ChoiceChip>(
-                find.byKey(const Key('analytics_range_allHistory')),
+                find.byKey(const Key('analytics_range_thirtyDays')),
               )
               .selected,
           isTrue,
@@ -2846,8 +2866,20 @@ void main() {
         expect(selectorFinder, findsOneWidget);
         expect(tester.widget(selectorFinder), isA<Column>());
         expect(
-          find.byKey(const Key('analytics_range_allHistory')),
+          find.byKey(const Key('analytics_range_sevenDays')),
           findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('analytics_range_thirtyDays')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('analytics_range_ninetyDays')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('analytics_range_allHistory')),
+          findsNothing,
         );
         expect(tester.takeException(), isNull);
       }
@@ -4849,7 +4881,7 @@ void main() {
   );
 
   testWidgets(
-    'clock snapshot stays consistent across allHistory and refreshes across midnight without shifting range',
+    'clock snapshot stays consistent across 7-day range and refreshes across midnight without shifting range',
     (tester) async {
       var currentClock = DateTime(2026, 12, 10, 23, 55);
       final day1 = DateTime.utc(2026, 12, 10);
@@ -4885,11 +4917,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final allHistoryRange = find.byKey(
-        const Key('analytics_range_allHistory'),
+      final sevenDaysRange = find.byKey(
+        const Key('analytics_range_sevenDays'),
       );
-      await _scrollProgressUntil(tester, allHistoryRange);
-      await tester.tap(allHistoryRange);
+      await _scrollProgressUntil(tester, sevenDaysRange);
+      await tester.tap(sevenDaysRange);
       await tester.pumpAndSettle();
 
       final stepsRow = find.byKey(const Key('goal_completion_steps'));
@@ -4900,9 +4932,9 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('All history vs current targets'), findsNothing);
+      expect(find.text('All history'), findsNothing);
+      expect(find.text('90 days'), findsNothing);
       expect(find.text('7 days vs current targets'), findsOneWidget);
-      expect(find.textContaining('740'), findsNothing);
       expect(steps.requestedRanges.last.$2, DateTime.utc(2026, 12, 10));
 
       currentClock = DateTime(2026, 12, 11, 0, 5);
@@ -4910,9 +4942,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(steps.requestedRanges.last.$2, DateTime.utc(2026, 12, 11));
-      expect(tester.widget<ChoiceChip>(allHistoryRange).selected, isTrue);
+      expect(tester.widget<ChoiceChip>(sevenDaysRange).selected, isTrue);
       expect(find.text('7 days vs current targets'), findsOneWidget);
-      expect(find.text('All history vs current targets'), findsNothing);
+      expect(find.text('All history'), findsNothing);
+      expect(find.text('90 days'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -5064,11 +5097,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final allHistoryRange = find.byKey(
-        const Key('analytics_range_allHistory'),
+      final sevenDaysRange = find.byKey(
+        const Key('analytics_range_sevenDays'),
       );
-      await _scrollProgressUntil(tester, allHistoryRange);
-      await tester.tap(allHistoryRange);
+      await _scrollProgressUntil(tester, sevenDaysRange);
+      await tester.tap(sevenDaysRange);
       await tester.pumpAndSettle();
 
       final goalThirtyDays = find.byKey(
@@ -5097,6 +5130,7 @@ void main() {
 
       expect(hydration.goalUpdateCalls, 0);
       expect(hydration.goal?.targetMl, 2000);
+      expect(tester.widget<ChoiceChip>(sevenDaysRange).selected, isTrue);
       expect(
         find.descendant(
           of: section,
@@ -5104,7 +5138,8 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('All history vs current targets'), findsNothing);
+      expect(find.text('All history'), findsNothing);
+      expect(find.text('90 days'), findsNothing);
       expect(
         find.descendant(
           of: find.byKey(const Key('goal_completion_hydration')),
@@ -5549,20 +5584,36 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Long-term keeps all four range options while Goal Completion exposes only 7 and 30 days.
+      // Both Long-term and Goal Completion expose only 7 and 30 days.
       final longTermSelector = find.byKey(
         const Key('progress_long_term_range_selector'),
       );
       expect(
-        find.descendant(of: longTermSelector, matching: find.text('90 days')),
+        find.descendant(of: longTermSelector, matching: find.text('7 days')),
         findsOneWidget,
+      );
+      expect(
+        find.descendant(of: longTermSelector, matching: find.text('30 days')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: longTermSelector, matching: find.text('90 days')),
+        findsNothing,
       );
       expect(
         find.descendant(
           of: longTermSelector,
           matching: find.text('All history'),
         ),
-        findsOneWidget,
+        findsNothing,
+      );
+      expect(
+        tester
+            .widget<ChoiceChip>(
+              find.byKey(const Key('analytics_range_thirtyDays')),
+            )
+            .selected,
+        isTrue,
       );
       final goalSection = find.byKey(const Key('progress_goal_completion'));
       final goalSeven = find.byKey(const Key('goal_completion_range_sevenDays'));

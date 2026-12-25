@@ -324,6 +324,7 @@ final class DailyGoalCompletionAnalytics {
   final int? windowDays;
   final int? unrecordedDays;
   final int? completedDays;
+
   /// Legacy upper-limit day count retained for backward compatibility; `0` when
   /// evaluated with a valid target, `null` when [target] is unavailable.
   final int? withinLimitDays;

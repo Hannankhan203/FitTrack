@@ -449,7 +449,9 @@ class _TimelineBarPainter extends CustomPainter {
           (highlightMode == TimelineHighlightMode.aboveTarget
               ? bucket.isAbove(target)
               : (goalMetric != null
-                    ? goalMetric!.evaluate(actual: value, target: target).isAchieved
+                    ? goalMetric!
+                          .evaluate(actual: value, target: target)
+                          .isAchieved
                     : bucket.isAtOrAbove(target)));
       final barColor = isHighlighted ? highlightColor! : color;
 

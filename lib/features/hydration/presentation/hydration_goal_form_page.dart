@@ -201,11 +201,9 @@ class _HydrationGoalFormPageState extends State<HydrationGoalFormPage> {
   };
 
   String _saveFailureMessage(HydrationFailureKind kind) => switch (kind) {
-    HydrationFailureKind.unauthenticated =>
-      'Sign in again before saving your goal. Your entered value is still here.',
+    HydrationFailureKind.unauthenticated => 'Sign in again before saving your goal. Your entered value is still here.',
     HydrationFailureKind.permissionDenied ||
-    HydrationFailureKind.ownershipMismatch =>
-      'Your account changed. Reopen goal management to continue. Your entered value is still here.',
+    HydrationFailureKind.ownershipMismatch => 'Your account changed. Reopen goal management to continue. Your entered value is still here.',
     HydrationFailureKind.invalidData =>
       'Enter a whole-number daily target from 1 to '
           '${formatHydrationMl(maxHydrationGoalMl)} ml.',
@@ -368,8 +366,8 @@ class _HydrationGoalFormPageState extends State<HydrationGoalFormPage> {
                             actionLabel: _loadFailed
                                 ? 'Retry loading'
                                 : 'Reload goal',
-                            onAction: (_loadFailed && !_loading) ||
-                                    showConflictReload
+                            onAction:
+                                (_loadFailed && !_loading) || showConflictReload
                                 ? _load
                                 : null,
                           ),

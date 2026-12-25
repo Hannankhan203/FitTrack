@@ -1230,54 +1230,72 @@ void main() {
   testWidgets(
     'HydrationPage distinguishes missing entries from recorded intake and suppresses goal status when goal is unavailable',
     (tester) async {
-      for (final mode in [ThemeMode.light, ThemeMode.dark]) {
-        final repo = FakeHydrationRepository()
-          ..goal = HydrationGoal(
-            userId: hydrationUiOwner,
-            targetMl: 2000,
-            createdAt: hydrationUiNow,
-            updatedAt: hydrationUiNow,
+      final semantics = tester.ensureSemantics();
+      try {
+        for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+          final repo = FakeHydrationRepository()
+            ..goal = HydrationGoal(
+              userId: hydrationUiOwner,
+              targetMl: 2000,
+              createdAt: hydrationUiNow,
+              updatedAt: hydrationUiNow,
+            );
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpWidget(_themedApp(repo, mode: mode));
+          await tester.pumpAndSettle();
+
+          expect(
+            tester
+                .widget<Text>(find.byKey(const Key('hydration_goal_no_entries')))
+                .data,
+            'No water logged',
           );
+          expect(find.byKey(const Key('hydration_goal_not_met')), findsNothing);
+          expect(find.byKey(const Key('hydration_goal_achieved')), findsNothing);
+          expect(
+            find.byKey(const Key('hydration_goal_over_target')),
+            findsNothing,
+          );
+          expect(find.textContaining('remaining'), findsNothing);
+          final progressBar = tester.widget<LinearProgressIndicator>(
+            find.byKey(const Key('hydration_summary_progress')),
+          );
+          expect(progressBar.value, 0);
+          expect(progressBar.semanticsLabel, isNull);
+          expect(progressBar.semanticsValue, isNull);
+          final semanticsNode = tester.getSemantics(
+            find.bySemanticsLabel(
+              'Water goal progress: no water logged of 2000 ml, no water logged',
+            ),
+          );
+          expect(
+            semanticsNode.label,
+            'Water goal progress: no water logged of 2000 ml, no water logged',
+          );
+          expect(semanticsNode.value, isEmpty);
 
-        await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pumpWidget(_themedApp(repo, mode: mode));
-        await tester.pumpAndSettle();
-
-        expect(
-          tester
-              .widget<Text>(find.byKey(const Key('hydration_goal_no_entries')))
-              .data,
-          'No water logged',
-        );
-        expect(find.byKey(const Key('hydration_goal_not_met')), findsNothing);
-        expect(find.byKey(const Key('hydration_goal_achieved')), findsNothing);
-        expect(
-          find.byKey(const Key('hydration_goal_over_target')),
-          findsNothing,
-        );
-        expect(find.textContaining('remaining'), findsNothing);
-        final progressBar = tester.widget<LinearProgressIndicator>(
-          find.byKey(const Key('hydration_summary_progress')),
-        );
-        expect(progressBar.value, 0);
-        expect(
-          progressBar.semanticsLabel,
-          'Water goal progress: no water logged of 2000 ml, no water logged',
-        );
-        expect(progressBar.semanticsValue, 'No water logged');
-
-        // Goal unavailable suppresses completion status without hiding logging.
-        repo.readGoalFailure = HydrationFailureKind.unavailable;
-        await tester.tap(find.byKey(const Key('hydration_refresh')));
-        await tester.pumpAndSettle();
-        expect(find.byKey(const Key('hydration_goal_load_error')), findsOneWidget);
-        expect(find.byKey(const Key('hydration_summary_progress')), findsNothing);
-        expect(find.byKey(const Key('hydration_goal_not_met')), findsNothing);
-        expect(find.byKey(const Key('hydration_goal_achieved')), findsNothing);
-        expect(
-          find.byKey(const Key('hydration_goal_over_target')),
-          findsNothing,
-        );
+          // Goal unavailable suppresses completion status without hiding logging.
+          repo.readGoalFailure = HydrationFailureKind.unavailable;
+          await tester.tap(find.byKey(const Key('hydration_refresh')));
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(const Key('hydration_goal_load_error')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const Key('hydration_summary_progress')),
+            findsNothing,
+          );
+          expect(find.byKey(const Key('hydration_goal_not_met')), findsNothing);
+          expect(find.byKey(const Key('hydration_goal_achieved')), findsNothing);
+          expect(
+            find.byKey(const Key('hydration_goal_over_target')),
+            findsNothing,
+          );
+        }
+      } finally {
+        semantics.dispose();
       }
     },
   );

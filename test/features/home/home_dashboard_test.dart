@@ -261,6 +261,7 @@ void main() {
       required int hydrationMl,
       required DailyStepRecord? stepRecord,
       bool partialNutrition = false,
+      bool includeNutritionGoals = true,
       NutritionGoals? nutritionGoals,
       HydrationGoal? hydrationGoal,
       StepGoal? stepGoal,
@@ -282,16 +283,18 @@ void main() {
             mealCalories: const {},
           ),
           goals: HomeDashboardAvailable(
-            nutritionGoals ??
-                NutritionGoals(
-                  userId: owner,
-                  dailyCaloriesKcal: 2000,
-                  dailyProteinG: 120,
-                  dailyCarbohydratesG: 250,
-                  dailyFatG: 70,
-                  createdAt: created,
-                  updatedAt: day,
-                ),
+            !includeNutritionGoals
+                ? null
+                : (nutritionGoals ??
+                      NutritionGoals(
+                        userId: owner,
+                        dailyCaloriesKcal: 2000,
+                        dailyProteinG: 120,
+                        dailyCarbohydratesG: 250,
+                        dailyFatG: 70,
+                        createdAt: created,
+                        updatedAt: day,
+                      )),
           ),
         ),
         partial: partialNutrition,
@@ -341,6 +344,33 @@ void main() {
       createdAt: created,
       updatedAt: day,
     );
+
+    List<NutritionProgress> nutritionProgresses(
+      HomeDashboardNutritionSummary summary,
+    ) {
+      final goals = switch (summary.goals) {
+        HomeDashboardAvailable<NutritionGoals?>(:final value) => value,
+        _ => null,
+      };
+      return [
+        summary.calories,
+        NutritionProgress(
+          consumed: summary.intake.proteinG,
+          target: goals?.dailyProteinG,
+          metric: DailyProgressGoalMetric.protein,
+        ),
+        NutritionProgress(
+          consumed: summary.intake.carbohydratesG,
+          target: goals?.dailyCarbohydratesG,
+          metric: DailyProgressGoalMetric.carbohydrates,
+        ),
+        NutritionProgress(
+          consumed: summary.intake.fatG,
+          target: goals?.dailyFatG,
+          metric: DailyProgressGoalMetric.fat,
+        ),
+      ];
+    }
 
     test(
       'counts met goals uniformly when actual reaches or exceeds target while keeping below-target unachieved',
@@ -528,12 +558,11 @@ void main() {
                 .value;
         expect(justBelow.dailyGoalCompletion.evaluableGoals, 6);
         expect(justBelow.dailyGoalCompletion.achievedGoals, 0);
-        for (final progress in [
-          justBelowNutrition.calories,
-          justBelowNutrition.protein,
-          justBelowNutrition.carbohydrates,
-          justBelowNutrition.fat,
-        ]) {
+        expect(justBelowNutrition.intake.caloriesKcal, 1999.96);
+        expect(justBelowNutrition.intake.proteinG, 119.96);
+        expect(justBelowNutrition.intake.carbohydratesG, 249.96);
+        expect(justBelowNutrition.intake.fatG, 69.96);
+        for (final progress in nutritionProgresses(justBelowNutrition)) {
           expect(progress.status, DailyProgressGoalStatus.notMet);
           expect(progress.isComplete, isFalse);
           expect(progress.isOverTarget, isFalse);
@@ -554,12 +583,7 @@ void main() {
                     as HomeDashboardAvailable<HomeDashboardNutritionSummary>)
                 .value;
         expect(withinEpsilon.dailyGoalCompletion.achievedGoals, 6);
-        for (final progress in [
-          withinEpsilonNutrition.calories,
-          withinEpsilonNutrition.protein,
-          withinEpsilonNutrition.carbohydrates,
-          withinEpsilonNutrition.fat,
-        ]) {
+        for (final progress in nutritionProgresses(withinEpsilonNutrition)) {
           expect(progress.status, DailyProgressGoalStatus.met);
           expect(progress.isComplete, isTrue);
           expect(progress.isOverTarget, isFalse);
@@ -580,12 +604,7 @@ void main() {
                     as HomeDashboardAvailable<HomeDashboardNutritionSummary>)
                 .value;
         expect(justAbove.dailyGoalCompletion.achievedGoals, 6);
-        for (final progress in [
-          justAboveNutrition.calories,
-          justAboveNutrition.protein,
-          justAboveNutrition.carbohydrates,
-          justAboveNutrition.fat,
-        ]) {
+        for (final progress in nutritionProgresses(justAboveNutrition)) {
           expect(progress.status, DailyProgressGoalStatus.met);
           expect(progress.isComplete, isTrue);
           expect(progress.isOverTarget, isTrue);
@@ -600,24 +619,48 @@ void main() {
           entryCount: 1,
           hydrationMl: 1000,
           stepRecord: steps(5000),
-          nutritionGoals: NutritionGoals(
-            userId: owner,
-            createdAt: created,
-            updatedAt: day,
-          ),
+          includeNutritionGoals: false,
         );
         final unsetNutrition =
             (unsetTargets.nutrition
                     as HomeDashboardAvailable<HomeDashboardNutritionSummary>)
                 .value;
         expect(unsetTargets.dailyGoalCompletion.configuredGoals, 2);
-        expect(unsetNutrition.calories.status, DailyProgressGoalStatus.unavailable);
-        expect(unsetNutrition.protein.status, DailyProgressGoalStatus.unavailable);
-        expect(
-          unsetNutrition.carbohydrates.status,
-          DailyProgressGoalStatus.unavailable,
+        for (final progress in nutritionProgresses(unsetNutrition)) {
+          expect(progress.status, DailyProgressGoalStatus.unavailable);
+          expect(progress.isComplete, isFalse);
+          expect(progress.isOverTarget, isFalse);
+        }
+
+        final partialNutritionTargets = buildSummary(
+          calories: 1000,
+          protein: 60,
+          carbs: 120,
+          fat: 30,
+          entryCount: 1,
+          hydrationMl: 1000,
+          stepRecord: steps(5000),
+          nutritionGoals: NutritionGoals(
+            userId: owner,
+            dailyCaloriesKcal: null,
+            dailyProteinG: 60,
+            dailyCarbohydratesG: null,
+            dailyFatG: null,
+            createdAt: created,
+            updatedAt: day,
+          ),
         );
-        expect(unsetNutrition.fat.status, DailyProgressGoalStatus.unavailable);
+        final partialNutritionSummary =
+            (partialNutritionTargets.nutrition
+                    as HomeDashboardAvailable<HomeDashboardNutritionSummary>)
+                .value;
+        final partialProgress = nutritionProgresses(partialNutritionSummary);
+        expect(partialNutritionTargets.dailyGoalCompletion.configuredGoals, 3);
+        expect(partialNutritionTargets.dailyGoalCompletion.achievedGoals, 1);
+        expect(partialProgress[0].status, DailyProgressGoalStatus.unavailable);
+        expect(partialProgress[1].status, DailyProgressGoalStatus.met);
+        expect(partialProgress[2].status, DailyProgressGoalStatus.unavailable);
+        expect(partialProgress[3].status, DailyProgressGoalStatus.unavailable);
       },
     );
   });

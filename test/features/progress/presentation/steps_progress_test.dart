@@ -231,45 +231,47 @@ void main() {
     },
   );
 
-  testWidgets('all-history progress uses bounded pages and exclusive cursors', (
+  testWidgets('step progress uses bounded pages and exclusive cursors', (
     tester,
   ) async {
     final repository = FakeDailyStepsRepository()..goal = _goal(5000);
-    for (var offset = 0; offset < 105; offset++) {
+    final page1 = List.generate(100, (offset) {
       final date = _today().subtract(Duration(days: offset));
-      repository.records[formatStepsDate(date)] = _record(
-        date,
-        offset == 104 ? 0 : 100,
-        offset,
-      );
-    }
+      return _record(date, offset == 29 ? 0 : 100, offset);
+    });
+    final page2 = List.generate(5, (index) {
+      final offset = 100 + index;
+      final date = _today().subtract(Duration(days: offset));
+      return _record(date, 100, offset);
+    });
+    repository.listPageOverride = (call, _) => switch (call) {
+      1 => page1,
+      2 => page2,
+      _ => const <DailyStepRecord>[],
+    };
     await _pumpProgress(tester, repository);
-    final allHistoryChip = find.byKey(const Key('analytics_range_allHistory'));
-    await Scrollable.ensureVisible(
-      tester.element(allHistoryChip),
-      alignment: 0.5,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(allHistoryChip);
-    await tester.pumpAndSettle();
 
-    expect(repository.requestedRanges.last.$1, earliestStepsCalendarDate);
-    expect(repository.requestedRanges.last.$1.year, 1);
+    expect(find.byKey(const Key('analytics_range_ninetyDays')), findsNothing);
+    expect(find.byKey(const Key('analytics_range_allHistory')), findsNothing);
+    expect(
+      repository.requestedRanges.last.$1,
+      _today().subtract(const Duration(days: 29)),
+    );
+    expect(repository.requestedRanges.last.$2, _today());
     expect(repository.requestedLimits.every((limit) => limit == 100), isTrue);
-    expect(repository.listCalls, 3); // 30-day initial + two all-history pages.
-    final allHistoryCursors = repository.requestedCursors.skip(1).toList();
-    expect(allHistoryCursors.first, isNull);
-    expect(allHistoryCursors[1], isNotNull);
-    expect(allHistoryCursors, hasLength(2));
+    expect(repository.listCalls, 2);
+    expect(repository.requestedCursors.first, isNull);
+    expect(repository.requestedCursors[1], page1.last.calendarDate);
+    expect(repository.requestedCursors, hasLength(2));
     await tester.scrollUntilVisible(
       find.byKey(const Key('progress_daily_steps_section')),
       300,
       scrollable: _progressScrollable(),
     );
     await tester.pumpAndSettle();
-    expect(find.text('10,400'), findsOneWidget);
-    expect(find.text('105'), findsOneWidget);
-    expect(find.text('99.0'), findsOneWidget);
+    expect(find.text('2,900'), findsOneWidget);
+    expect(find.text('30'), findsOneWidget);
+    expect(find.text('96.7'), findsOneWidget);
   });
 
   testWidgets('repeated step page stops and marks known totals partial', (
@@ -282,13 +284,13 @@ void main() {
     });
     repository.listPageOverride = (_, _) => page;
     await _pumpProgress(tester, repository);
-    final allHistoryChip = find.byKey(const Key('analytics_range_allHistory'));
+    final sevenDaysChip = find.byKey(const Key('analytics_range_sevenDays'));
     await Scrollable.ensureVisible(
-      tester.element(allHistoryChip),
+      tester.element(sevenDaysChip),
       alignment: 0.5,
     );
     await tester.pumpAndSettle();
-    await tester.tap(allHistoryChip);
+    await tester.tap(sevenDaysChip);
     await tester.pumpAndSettle();
 
     expect(repository.listCalls, 4);
@@ -306,7 +308,7 @@ void main() {
         )
         .first;
     expect(
-      find.descendant(of: totalTile, matching: find.text('100')),
+      find.descendant(of: totalTile, matching: find.text('7')),
       findsOneWidget,
     );
   });

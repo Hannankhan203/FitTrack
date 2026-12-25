@@ -495,12 +495,13 @@ final class WeeklyProgressAnalytics {
         else if (target != null)
           WeeklyConsistencyCell(
             date: day.date,
-            status: DailyProgressGoalMetric.hydration
-                .evaluate(
-                  actual: day.hydrationMl!.toDouble(),
-                  target: target.toDouble(),
-                )
-                .isAchieved
+            status:
+                DailyProgressGoalMetric.hydration
+                    .evaluate(
+                      actual: day.hydrationMl!.toDouble(),
+                      target: target.toDouble(),
+                    )
+                    .isAchieved
                 ? WeeklyConsistencyStatus.goalMet
                 : WeeklyConsistencyStatus.belowTarget,
             value: day.hydrationMl,

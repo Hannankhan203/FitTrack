@@ -1649,8 +1649,7 @@ void main() {
                     latestUnavailable: false,
                     goal: goal,
                     goalContextStatus: WeightGoalContextStatus.neutral,
-                    goalContextLabel:
-                        'Log another measurement to compare progress toward your target.',
+                    goalContextLabel: 'Log another measurement to compare progress toward your target.',
                     loading: false,
                     goalUnavailable: false,
                     error: null,
@@ -1686,10 +1685,7 @@ void main() {
         );
         expect(find.text('Start: 82.00 kg'), findsOneWidget);
         expect(find.text('Loss goal'), findsOneWidget);
-        expect(
-          find.textContaining('(before goal date)'),
-          findsOneWidget,
-        );
+        expect(find.textContaining('(before goal date)'), findsOneWidget);
 
         // Case 2: Profile-weight fallback remains distinguishable from measurement baseline.
         await tester.pumpWidget(

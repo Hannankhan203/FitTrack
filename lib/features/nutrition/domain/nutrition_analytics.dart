@@ -43,6 +43,7 @@ final class NutritionTargetSummary {
   final double? averageIntake;
   final double? averagePercent;
   final int? achievedDays;
+
   /// Retained for backward compatibility; `0` when evaluated under unified
   /// minimum-target semantics and `null` when partial or empty.
   final int? withinLimitDays;

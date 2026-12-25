@@ -323,10 +323,7 @@ void main() {
         through: _day1,
         now: _today,
       );
-      expect(
-        analytics.goals[metric]!.achievedDays,
-        completion.completedDays,
-      );
+      expect(analytics.goals[metric]!.achievedDays, completion.completedDays);
       expect(
         analytics.goals[metric]!.withinLimitDays,
         completion.withinLimitDays,
@@ -342,43 +339,46 @@ void main() {
     }
   });
 
-  test('zero recorded intake does not count as met for any nutrition metric', () {
-    final analytics = NutritionRangeAnalytics.calculate(
-      entries: [
-        _entry(
-          id: '123e4567-e89b-42d3-a456-426614174080',
-          date: _day2,
-          meal: MealType.snacks,
-          kcal: 0,
-          protein: 0,
-          carbs: 0,
-          fat: 0,
-        ),
-        _entry(
-          id: '123e4567-e89b-42d3-a456-426614174081',
-          date: _day1,
-          meal: MealType.breakfast,
-          kcal: 100,
-          protein: 20,
-          carbs: 15,
-          fat: 2,
-        ),
-      ],
-      from: _day2,
-      through: _day1,
-      currentGoals: _goal(calories: 1900, protein: 180, carbs: 200, fat: 50),
-      now: _today,
-    );
+  test(
+    'zero recorded intake does not count as met for any nutrition metric',
+    () {
+      final analytics = NutritionRangeAnalytics.calculate(
+        entries: [
+          _entry(
+            id: '123e4567-e89b-42d3-a456-426614174080',
+            date: _day2,
+            meal: MealType.snacks,
+            kcal: 0,
+            protein: 0,
+            carbs: 0,
+            fat: 0,
+          ),
+          _entry(
+            id: '123e4567-e89b-42d3-a456-426614174081',
+            date: _day1,
+            meal: MealType.breakfast,
+            kcal: 100,
+            protein: 20,
+            carbs: 15,
+            fat: 2,
+          ),
+        ],
+        from: _day2,
+        through: _day1,
+        currentGoals: _goal(calories: 1900, protein: 180, carbs: 200, fat: 50),
+        now: _today,
+      );
 
-    for (final metric in NutritionMetric.values) {
-      final summary = analytics.goals[metric]!;
-      expect(summary.achievedDays, 0, reason: metric.name);
-      expect(summary.withinLimitDays, 0, reason: metric.name);
-      expect(summary.underTargetDays, 2, reason: metric.name);
-      expect(summary.overTargetDays, 0, reason: metric.name);
-      expect(summary.totalComparedDays, 2, reason: metric.name);
-    }
-  });
+      for (final metric in NutritionMetric.values) {
+        final summary = analytics.goals[metric]!;
+        expect(summary.achievedDays, 0, reason: metric.name);
+        expect(summary.withinLimitDays, 0, reason: metric.name);
+        expect(summary.underTargetDays, 2, reason: metric.name);
+        expect(summary.overTargetDays, 0, reason: metric.name);
+        expect(summary.totalComparedDays, 2, reason: metric.name);
+      }
+    },
+  );
 
   test('partial history suppresses day-goal achievement counts', () {
     final analytics = NutritionRangeAnalytics.calculate(

@@ -67,9 +67,21 @@ void main() {
         DailyProgressGoalMetric.carbohydrates,
         DailyProgressGoalMetric.fat,
       ]) {
-        final below = NutritionProgress(consumed: 80, target: 100, metric: metric);
-        final exact = NutritionProgress(consumed: 100, target: 100, metric: metric);
-        final above = NutritionProgress(consumed: 125, target: 100, metric: metric);
+        final below = NutritionProgress(
+          consumed: 80,
+          target: 100,
+          metric: metric,
+        );
+        final exact = NutritionProgress(
+          consumed: 100,
+          target: 100,
+          metric: metric,
+        );
+        final above = NutritionProgress(
+          consumed: 125,
+          target: 100,
+          metric: metric,
+        );
 
         expect(below.status, DailyProgressGoalStatus.notMet);
         expect(below.isComplete, isFalse);
@@ -123,8 +135,14 @@ void main() {
         metric: DailyProgressGoalMetric.protein,
         target: 120,
         observations: [
-          DailyGoalObservation(date: today.subtract(const Duration(days: 2)), actual: 90),
-          DailyGoalObservation(date: today.subtract(const Duration(days: 1)), actual: 120),
+          DailyGoalObservation(
+            date: today.subtract(const Duration(days: 2)),
+            actual: 90,
+          ),
+          DailyGoalObservation(
+            date: today.subtract(const Duration(days: 1)),
+            actual: 120,
+          ),
           DailyGoalObservation(date: today, actual: 150),
         ],
         from: today.subtract(const Duration(days: 6)),
@@ -151,22 +169,34 @@ void main() {
     });
 
     test('HydrationGoalProgress and HydrationDailyAnalytics delegate completion to canonical evaluator', () {
-      final below = HydrationGoalProgress.calculate(consumedMl: 1500, targetMl: 2000);
+      final below = HydrationGoalProgress.calculate(
+        consumedMl: 1500,
+        targetMl: 2000,
+      );
       expect(below.isAchieved, isFalse);
       expect(below.remainingMl, 500);
       expect(below.exceededMl, 0);
 
-      final exact = HydrationGoalProgress.calculate(consumedMl: 2000, targetMl: 2000);
+      final exact = HydrationGoalProgress.calculate(
+        consumedMl: 2000,
+        targetMl: 2000,
+      );
       expect(exact.isAchieved, isTrue);
       expect(exact.remainingMl, 0);
       expect(exact.exceededMl, 0);
 
-      final above = HydrationGoalProgress.calculate(consumedMl: 2450, targetMl: 2000);
+      final above = HydrationGoalProgress.calculate(
+        consumedMl: 2450,
+        targetMl: 2000,
+      );
       expect(above.isAchieved, isTrue);
       expect(above.remainingMl, 0);
       expect(above.exceededMl, 450);
 
-      final unset = HydrationGoalProgress.calculate(consumedMl: 1200, targetMl: null);
+      final unset = HydrationGoalProgress.calculate(
+        consumedMl: 1200,
+        targetMl: null,
+      );
       expect(unset.isAchieved, isFalse);
       expect(unset.remainingMl, isNull);
       expect(unset.exceededMl, isNull);
@@ -244,16 +274,13 @@ void main() {
       final stepsRow = matrix.rows.firstWhere(
         (r) => r.kind == WeeklyConsistencyRowKind.steps,
       );
-      expect(
-        stepsRow.cells.map((c) => c.status).toList(),
-        [
-          WeeklyConsistencyStatus.notRecorded,
-          WeeklyConsistencyStatus.belowTarget,
-          WeeklyConsistencyStatus.belowTarget,
-          WeeklyConsistencyStatus.goalMet,
-          WeeklyConsistencyStatus.goalMet,
-        ],
-      );
+      expect(stepsRow.cells.map((c) => c.status).toList(), [
+        WeeklyConsistencyStatus.notRecorded,
+        WeeklyConsistencyStatus.belowTarget,
+        WeeklyConsistencyStatus.belowTarget,
+        WeeklyConsistencyStatus.goalMet,
+        WeeklyConsistencyStatus.goalMet,
+      ]);
     });
   });
 }

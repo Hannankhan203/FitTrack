@@ -102,7 +102,12 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('limit reached'), findsNothing);
-    expect(find.textContaining('zero intake'), findsNothing);
+    expect(
+      find.textContaining(
+        'count intake at or above target as met and below target (including zero intake) as not met',
+      ),
+      findsOneWidget,
+    );
     expect(find.textContaining('within limit'), findsNothing);
     expect(
       find.textContaining('1/2 met · 1 not met · 1 over target'),
@@ -310,18 +315,28 @@ void main() {
       final entries = List.generate(
         100,
         (index) =>
-            _entry(index + 100, _today.subtract(Duration(days: index)), 500),
+            _entry(index + 100, _today.subtract(Duration(days: index % 30)), 500),
       );
       final meals = _Meals(_ownerA, entries)..failOnContinuation = true;
       await tester.pumpWidget(
         _app(meals, _Goals(_ownerA, _goal(_ownerA, calories: 500))),
       );
       await tester.pumpAndSettle();
-      final allHistory = find.byKey(const Key('analytics_range_allHistory'));
-      await tester.ensureVisible(allHistory);
-      await tester.tap(allHistory);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('progress_nutrition_section')),
+        400,
+        scrollable: _progressScrollable(),
+      );
       await tester.pumpAndSettle();
 
+      expect(
+        find.byKey(const Key('analytics_range_ninetyDays')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('analytics_range_allHistory')),
+        findsNothing,
+      );
       expect(
         find.byKey(const Key('progress_nutrition_partial')),
         findsOneWidget,
@@ -883,7 +898,12 @@ void main() {
 
         expect(find.textContaining('limit reached'), findsNothing);
         expect(find.textContaining('within limit'), findsNothing);
-        expect(find.textContaining('zero intake'), findsNothing);
+        expect(
+          find.textContaining(
+            'count intake at or above target as met and below target (including zero intake) as not met',
+          ),
+          findsOneWidget,
+        );
         expect(find.textContaining('Upper limit'), findsNothing);
         expect(tester.takeException(), isNull);
       }
@@ -1254,7 +1274,6 @@ class _Meals implements MealRepository {
       return const MealRepositoryFailure(MealRepositoryFailureKind.unavailable);
     }
     if (failOnContinuation) {
-      if (from.year != 1) return const MealRepositorySuccess(<MealEntry>[]);
       if (before != null) {
         return const MealRepositoryFailure(
           MealRepositoryFailureKind.unavailable,

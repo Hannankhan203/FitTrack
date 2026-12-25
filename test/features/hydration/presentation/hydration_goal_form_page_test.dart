@@ -20,9 +20,8 @@ Widget _reducedMotionApp(
   child: MaterialApp(
     theme: theme ?? AppTheme.light,
     builder: (context, child) => MediaQuery(
-      data: MediaQuery.of(
-        context,
-      ).copyWith(textScaler: TextScaler.linear(textScale)),
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(textScale)),
       child: child ?? const SizedBox.shrink(),
     ),
     home: home,
@@ -30,10 +29,7 @@ Widget _reducedMotionApp(
 );
 
 class _ControlledHydrationGoalRepository implements HydrationGoalRepository {
-  _ControlledHydrationGoalRepository({
-    this.loadGate,
-    required this.delegate,
-  });
+  _ControlledHydrationGoalRepository({this.loadGate, required this.delegate});
 
   Completer<void>? loadGate;
   bool throwOnSave = false;
@@ -100,7 +96,9 @@ void main() {
       );
       expect(
         tester
-            .widget<TextFormField>(find.byKey(const Key('hydration_goal_field')))
+            .widget<TextFormField>(
+              find.byKey(const Key('hydration_goal_field')),
+            )
             .enabled,
         isFalse,
       );
@@ -119,19 +117,22 @@ void main() {
       gate.complete();
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('hydration_goal_form_loading')), findsNothing);
+      expect(
+        find.byKey(const Key('hydration_goal_form_loading')),
+        findsNothing,
+      );
       expect(
         tester
-            .widget<Text>(
-              find.byKey(const Key('hydration_goal_current_value')),
-            )
+            .widget<Text>(find.byKey(const Key('hydration_goal_current_value')))
             .data,
         '2,250 ml',
       );
       expect(find.text('2,250 ml'), findsOneWidget);
       expect(
         tester
-            .widget<TextFormField>(find.byKey(const Key('hydration_goal_field')))
+            .widget<TextFormField>(
+              find.byKey(const Key('hydration_goal_field')),
+            )
             .controller
             ?.text,
         '2250',
@@ -139,63 +140,62 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets(
-      'creates a new goal when unset and pops true with feedback',
-      (tester) async {
-        final fake = FakeHydrationRepository();
-        bool? result;
+    testWidgets('creates a new goal when unset and pops true with feedback', (
+      tester,
+    ) async {
+      final fake = FakeHydrationRepository();
+      bool? result;
 
-        await tester.pumpWidget(
-          _reducedMotionApp(
-            Builder(
-              builder: (context) => Scaffold(
-                body: TextButton(
-                  onPressed: () async {
-                    result = await Navigator.of(context).push<bool>(
-                      MaterialPageRoute<bool>(
-                        builder: (_) => HydrationGoalFormPage(
-                          repository: fake.goalRepository,
-                        ),
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () async {
+                  result = await Navigator.of(context).push<bool>(
+                    MaterialPageRoute<bool>(
+                      builder: (_) => HydrationGoalFormPage(
+                        repository: fake.goalRepository,
                       ),
-                    );
-                  },
-                  child: const Text('Open'),
-                ),
+                    ),
+                  );
+                },
+                child: const Text('Open'),
               ),
             ),
           ),
-        );
-        await tester.tap(find.text('Open'));
-        await tester.pumpAndSettle();
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
 
-        expect(find.text('Daily hydration goal'), findsOneWidget);
-        expect(find.text('Not set'), findsOneWidget);
-        expect(find.text('Set goal'), findsOneWidget);
-        expect(
-          tester
-              .widget<TextFormField>(
-                find.byKey(const Key('hydration_goal_field')),
-              )
-              .controller
-              ?.text,
-          isEmpty,
-        );
+      expect(find.text('Daily hydration goal'), findsOneWidget);
+      expect(find.text('Not set'), findsOneWidget);
+      expect(find.text('Set goal'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.byKey(const Key('hydration_goal_field')),
+            )
+            .controller
+            ?.text,
+        isEmpty,
+      );
 
-        await tester.enterText(
-          find.byKey(const Key('hydration_goal_field')),
-          '2400',
-        );
-        await tester.tap(find.byKey(const Key('save_hydration_goal')));
-        await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('hydration_goal_field')),
+        '2400',
+      );
+      await tester.tap(find.byKey(const Key('save_hydration_goal')));
+      await tester.pumpAndSettle();
 
-        expect(result, isTrue);
-        expect(fake.goalCreateCalls, 1);
-        expect(fake.goalUpdateCalls, 0);
-        expect(fake.goal?.targetMl, 2400);
-        expect(find.text('Daily hydration goal set.'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-      },
-    );
+      expect(result, isTrue);
+      expect(fake.goalCreateCalls, 1);
+      expect(fake.goalUpdateCalls, 0);
+      expect(fake.goal?.targetMl, 2400);
+      expect(find.text('Daily hydration goal set.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets(
       'updates existing goal with optimistic concurrency timestamp and pops true',
@@ -291,9 +291,7 @@ void main() {
           await tester.tap(find.byKey(const Key('save_hydration_goal')));
           await tester.pumpAndSettle();
           expect(
-            find.text(
-              'Enter a whole-number daily target from 1 to 15,000 ml.',
-            ),
+            find.text('Enter a whole-number daily target from 1 to 15,000 ml.'),
             findsOneWidget,
             reason: 'invalid="$raw"',
           );
@@ -359,104 +357,103 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets(
-      'blocks duplicate submissions and dismissal while saving',
-      (tester) async {
-        final gate = Completer<void>();
-        final fake = FakeHydrationRepository()
-          ..goalSaveGate = gate
-          ..goal = HydrationGoal(
-            userId: hydrationUiOwner,
-            targetMl: 2000,
-            createdAt: hydrationUiNow,
-            updatedAt: hydrationUiNow,
-          );
-        bool? result;
+    testWidgets('blocks duplicate submissions and dismissal while saving', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      final fake = FakeHydrationRepository()
+        ..goalSaveGate = gate
+        ..goal = HydrationGoal(
+          userId: hydrationUiOwner,
+          targetMl: 2000,
+          createdAt: hydrationUiNow,
+          updatedAt: hydrationUiNow,
+        );
+      bool? result;
 
-        await tester.pumpWidget(
-          _reducedMotionApp(
-            Builder(
-              builder: (context) => Scaffold(
-                body: TextButton(
-                  onPressed: () async {
-                    result = await Navigator.of(context).push<bool>(
-                      MaterialPageRoute<bool>(
-                        builder: (_) => HydrationGoalFormPage(
-                          repository: fake.goalRepository,
-                        ),
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () async {
+                  result = await Navigator.of(context).push<bool>(
+                    MaterialPageRoute<bool>(
+                      builder: (_) => HydrationGoalFormPage(
+                        repository: fake.goalRepository,
                       ),
-                    );
-                  },
-                  child: const Text('Open'),
-                ),
+                    ),
+                  );
+                },
+                child: const Text('Open'),
               ),
             ),
           ),
-        );
-        await tester.tap(find.text('Open'));
-        await tester.pumpAndSettle();
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
 
-        await tester.enterText(
-          find.byKey(const Key('hydration_goal_field')),
-          '2600',
-        );
-        await tester.tap(find.byKey(const Key('save_hydration_goal')));
-        await tester.pump();
+      await tester.enterText(
+        find.byKey(const Key('hydration_goal_field')),
+        '2600',
+      );
+      await tester.tap(find.byKey(const Key('save_hydration_goal')));
+      await tester.pump();
 
-        expect(find.text('Saving…'), findsOneWidget);
-        expect(
-          tester
-              .widget<TextFormField>(
-                find.byKey(const Key('hydration_goal_field')),
-              )
-              .enabled,
-          isFalse,
-        );
-        expect(
-          tester
-              .widget<OutlinedButton>(
-                find.descendant(
-                  of: find.byKey(const Key('cancel_hydration_goal')),
-                  matching: find.byType(OutlinedButton),
-                ),
-              )
-              .onPressed,
-          isNull,
-        );
+      expect(find.text('Saving…'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.byKey(const Key('hydration_goal_field')),
+            )
+            .enabled,
+        isFalse,
+      );
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.descendant(
+                of: find.byKey(const Key('cancel_hydration_goal')),
+                matching: find.byType(OutlinedButton),
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
 
-        // Duplicate tap and back dismissal are ignored during save.
-        await tester.tap(
-          find.byKey(const Key('save_hydration_goal')),
-          warnIfMissed: false,
-        );
-        expect(
-          find.descendant(
-            of: find.byType(HydrationGoalFormPage),
-            matching: find.byWidgetPredicate(
-              (widget) => widget is PopScope && !widget.canPop,
-            ),
+      // Duplicate tap and back dismissal are ignored during save.
+      await tester.tap(
+        find.byKey(const Key('save_hydration_goal')),
+        warnIfMissed: false,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(HydrationGoalFormPage),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is PopScope && !widget.canPop,
           ),
-          findsOneWidget,
-        );
-        final navigator = tester.state<NavigatorState>(find.byType(Navigator));
-        // With PopScope(canPop: false), maybePop() returns true because the
-        // route handled and vetoed the pop request instead of bubbling it.
-        final popHandled = await navigator.maybePop();
-        await tester.pump();
-        expect(popHandled, isTrue);
-        expect(find.byType(HydrationGoalFormPage), findsOneWidget);
-        expect(result, isNull);
-        expect(fake.goalUpdateCalls, 1);
+        ),
+        findsOneWidget,
+      );
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      // With PopScope(canPop: false), maybePop() returns true because the
+      // route handled and vetoed the pop request instead of bubbling it.
+      final popHandled = await navigator.maybePop();
+      await tester.pump();
+      expect(popHandled, isTrue);
+      expect(find.byType(HydrationGoalFormPage), findsOneWidget);
+      expect(result, isNull);
+      expect(fake.goalUpdateCalls, 1);
 
-        gate.complete();
-        await tester.pumpAndSettle();
+      gate.complete();
+      await tester.pumpAndSettle();
 
-        expect(find.byType(HydrationGoalFormPage), findsNothing);
-        expect(result, isTrue);
-        expect(fake.goal?.targetMl, 2600);
-        expect(tester.takeException(), isNull);
-      },
-    );
+      expect(find.byType(HydrationGoalFormPage), findsNothing);
+      expect(result, isTrue);
+      expect(fake.goal?.targetMl, 2600);
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets(
       'preserves entered value and shows live-region error on save failures, allowing retry',
@@ -599,7 +596,10 @@ void main() {
               ?.text,
           '2800',
         );
-        expect(find.byKey(const Key('hydration_goal_save_error')), findsNothing);
+        expect(
+          find.byKey(const Key('hydration_goal_save_error')),
+          findsNothing,
+        );
         expect(tester.takeException(), isNull);
       },
     );
@@ -702,7 +702,10 @@ void main() {
           final cancelSize = tester.getSize(
             find.byKey(const Key('cancel_hydration_goal')),
           );
-          expect(saveSize.height, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
+          expect(
+            saveSize.height,
+            greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+          );
           expect(
             cancelSize.height,
             greaterThanOrEqualTo(AppSizes.minimumTapTarget),

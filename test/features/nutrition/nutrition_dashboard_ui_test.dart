@@ -2270,7 +2270,9 @@ void main() {
 
         // Non-color-only checkmarks appear on all Met tiles (exact and above target),
         // never on below-target tiles, and warning icons never appear for over-target nutrition intake.
-        final calorieHero = find.byKey(const ValueKey('nutrition_calorie_hero'));
+        final calorieHero = find.byKey(
+          const ValueKey('nutrition_calorie_hero'),
+        );
         final proteinTile = find.byKey(
           const ValueKey('nutrition_macro_tile_protein'),
         );
@@ -2515,9 +2517,8 @@ void main() {
                   darkTheme: AppTheme.dark,
                   themeMode: dark ? ThemeMode.dark : ThemeMode.light,
                   builder: (context, child) => MediaQuery(
-                    data: MediaQuery.of(
-                      context,
-                    ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                    data: MediaQuery.of(context)
+                        .copyWith(textScaler: const TextScaler.linear(2.0)),
                     child: child ?? const SizedBox.shrink(),
                   ),
                   home: Scaffold(
@@ -2612,9 +2613,8 @@ void main() {
                   darkTheme: AppTheme.dark,
                   themeMode: dark ? ThemeMode.dark : ThemeMode.light,
                   builder: (context, child) => MediaQuery(
-                    data: MediaQuery.of(
-                      context,
-                    ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                    data: MediaQuery.of(context)
+                        .copyWith(textScaler: const TextScaler.linear(2.0)),
                     child: child ?? const SizedBox.shrink(),
                   ),
                   home: Scaffold(
@@ -2731,10 +2731,7 @@ void main() {
             tester.getSemantics(calorieBar).label,
             contains('No meals logged.'),
           );
-          expect(
-            tester.widget<LinearProgressIndicator>(calorieBar).value,
-            0.0,
-          );
+          expect(tester.widget<LinearProgressIndicator>(calorieBar).value, 0.0);
           final proteinBar = find.byKey(
             const ValueKey('nutrition_macro_progress_protein'),
           );
@@ -3002,10 +2999,7 @@ IconButton _buttonWithIcon(WidgetTester tester, IconData icon) => tester.widget(
   find.ancestor(of: find.byIcon(icon), matching: find.byType(IconButton)).first,
 );
 
-Future<void> _ensureVisibleVertical(
-  WidgetTester tester,
-  Finder finder,
-) async {
+Future<void> _ensureVisibleVertical(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
   if (finder.evaluate().isEmpty) {
     final verticalScrollables = find

@@ -295,10 +295,19 @@ void main() {
           find.bySemanticsLabel('Calories, Dec 19: Unrecorded'),
           findsOneWidget,
         );
-        expect(
-          find.bySemanticsLabel(RegExp(r'1 day over target')),
-          findsOneWidget,
+        final overTargetSemantics = find.bySemanticsLabel(
+          RegExp(r'1 day over target'),
         );
+        expect(overTargetSemantics, findsOneWidget);
+        expect(
+          tester.getSemantics(overTargetSemantics).label,
+          allOf(
+            contains('1 of 1 recorded day met'),
+            contains('1 day over target.'),
+            contains('1 met · 0 not met · 6 unrecorded'),
+          ),
+        );
+        expect(find.bySemanticsLabel('1 day over target'), findsNothing);
         expect(find.byType(LinearProgressIndicator), findsNothing);
       } finally {
         semanticsHandle.dispose();

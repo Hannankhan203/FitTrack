@@ -637,7 +637,9 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
                               const SizedBox(height: AppSpacing.xs),
                               Text(
                                 'Calories, protein, carbohydrates, and fat are daily targets: intake at or above your target is Met, and intake above target is shown neutrally.',
-                                key: const Key('nutrition_goals_evaluation_note'),
+                                key: const Key(
+                                  'nutrition_goals_evaluation_note',
+                                ),
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: colors.onSurfaceVariant,
                                 ),
@@ -730,8 +732,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
                                       label: 'Daily calories',
                                       unit: 'kcal',
                                       max: _maxCaloriesKcal,
-                                      helperText:
-                                          'Daily target. Intake at or above this is Met.',
+                                      helperText: 'Daily target. Intake at or above this is Met.',
                                     ),
                                   ],
                                 ),
@@ -762,8 +763,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
                                       label: 'Protein',
                                       unit: 'g',
                                       max: _maxMacroGrams,
-                                      helperText:
-                                          'Daily target. Intake at or above this is Met.',
+                                      helperText: 'Daily target. Intake at or above this is Met.',
                                     ),
                                     const SizedBox(
                                       height: AppSpacing.sm + AppSpacing.xs,
@@ -779,8 +779,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
                                       label: 'Carbohydrates',
                                       unit: 'g',
                                       max: _maxMacroGrams,
-                                      helperText:
-                                          'Daily target. Intake at or above this is Met.',
+                                      helperText: 'Daily target. Intake at or above this is Met.',
                                     ),
                                     const SizedBox(
                                       height: AppSpacing.sm + AppSpacing.xs,
@@ -795,8 +794,7 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
                                       label: 'Fat',
                                       unit: 'g',
                                       max: _maxMacroGrams,
-                                      helperText:
-                                          'Daily target. Intake at or above this is Met.',
+                                      helperText: 'Daily target. Intake at or above this is Met.',
                                       textInputAction: TextInputAction.done,
                                     ),
                                   ],

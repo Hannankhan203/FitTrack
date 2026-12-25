@@ -3395,11 +3395,17 @@ class _ProgressPageState extends State<ProgressPage>
     }
   }
 
+  String _rangeLabel(ProgressAnalyticsRange range) =>
+      _rangeLabels[range] ?? _rangeLabels[ProgressAnalyticsRange.thirtyDays]!;
+
   void _selectRange(ProgressAnalyticsRange range) {
-    if (_range == range) return;
+    final normalizedRange = _rangeLabels.containsKey(range)
+        ? range
+        : ProgressAnalyticsRange.thirtyDays;
+    if (_range == normalizedRange) return;
     final snapshotNow = _resolveSnapshotNowForCycle(captureFresh: true);
     final shouldClearDedicatedGoalWindow =
-        !(range == ProgressAnalyticsRange.sevenDays &&
+        !(normalizedRange == ProgressAnalyticsRange.sevenDays &&
             _goalCompletionRange == GoalCompletionRange.thirtyDays);
     if (shouldClearDedicatedGoalWindow) {
       _goalNutritionRequest++;
@@ -3407,7 +3413,7 @@ class _ProgressPageState extends State<ProgressPage>
       _goalStepsRequest++;
     }
     setState(() {
-      _range = range;
+      _range = normalizedRange;
       if (shouldClearDedicatedGoalWindow) {
         _resetDedicatedGoalCompletionFields(
           unavailableAfterReset: false,
@@ -3877,7 +3883,7 @@ class _ProgressPageState extends State<ProgressPage>
                         child: SectionHeader(
                           title: 'Workout analysis',
                           subtitle:
-                              'Completed workout records · ${_rangeLabels[_range]} selected',
+                              'Completed workout records · ${_rangeLabel(_range)} selected',
                         ),
                       ),
                     ),
@@ -4142,7 +4148,7 @@ class _ProgressPageState extends State<ProgressPage>
                         key: _cardioSectionAnchor,
                         child: _CardioProgressSection(
                           range: _range,
-                          rangeLabel: _rangeLabels[_range]!,
+                          rangeLabel: _rangeLabel(_range),
                           loading: _cardioLoading,
                           error: _cardioError,
                           summary: _cardioSummary,
@@ -4160,7 +4166,7 @@ class _ProgressPageState extends State<ProgressPage>
                         child: NutritionProgressSection(
                           loading: _nutritionLoading,
                           range: _range,
-                          rangeLabel: _rangeLabels[_range]!,
+                          rangeLabel: _rangeLabel(_range),
                           error: _nutritionError,
                           analytics: _nutritionAnalytics,
                           partial: _nutritionPartial,
@@ -4206,7 +4212,7 @@ class _ProgressPageState extends State<ProgressPage>
                       _constrainProgressWidth(
                         _DailyStepProgressSection(
                           range: _range,
-                          rangeLabel: _rangeLabels[_range]!,
+                          rangeLabel: _rangeLabel(_range),
                           loading: _stepsLoading,
                           error: _stepsError,
                           summary: _stepsSummary,
@@ -4224,7 +4230,7 @@ class _ProgressPageState extends State<ProgressPage>
                       _constrainProgressWidth(
                         _HydrationProgressSection(
                           range: _range,
-                          rangeLabel: _rangeLabels[_range]!,
+                          rangeLabel: _rangeLabel(_range),
                           loading: _hydrationLoading,
                           error: _hydrationError,
                           summary: _hydrationSummary,
@@ -6557,8 +6563,6 @@ class _WorkoutTimelineChartCard extends StatelessWidget {
 const _rangeLabels = {
   ProgressAnalyticsRange.sevenDays: '7 days',
   ProgressAnalyticsRange.thirtyDays: '30 days',
-  ProgressAnalyticsRange.ninetyDays: '90 days',
-  ProgressAnalyticsRange.allHistory: 'All history',
 };
 
 class _MetricGrid extends StatelessWidget {

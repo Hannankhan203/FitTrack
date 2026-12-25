@@ -3975,7 +3975,21 @@ void main() {
       expect(
         find.descendant(
           of: hydrationBlock,
-          matching: find.text('Not recorded'),
+          matching: find.text('Not recorded of 2 L'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: hydrationBlock,
+          matching: find.text('Not available'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: hydrationBlock,
+          matching: find.text('Progress unavailable: no water logged today.'),
         ),
         findsOneWidget,
       );
@@ -3985,6 +3999,10 @@ void main() {
           matching: find.text('No water logged today'),
         ),
         findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('home_daily_goal_progress_water')),
+        findsNothing,
       );
       expect(
         find.descendant(of: hydrationBlock, matching: find.text('Met')),
@@ -4004,6 +4022,18 @@ void main() {
         ),
         findsOneWidget,
       );
+      final semantics = tester.ensureSemantics();
+      try {
+        await tester.pump();
+        expect(
+          find.bySemanticsLabel(
+            RegExp(r'Water: Not recorded of 2 L; progress unavailable'),
+          ),
+          findsOneWidget,
+        );
+      } finally {
+        semantics.dispose();
+      }
       expect(tester.takeException(), isNull);
     },
   );
