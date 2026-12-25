@@ -478,7 +478,7 @@ class _TimelineBarPainter extends CustomPainter {
       );
       canvas.drawRRect(rect, Paint()..color = barColor);
 
-      // Non-color cue for highlighted over-target / goal-met bars.
+      // Non-color cue for legacy above-target highlighted bars.
       if (isHighlighted && highlightMode == TimelineHighlightMode.aboveTarget) {
         canvas.drawRRect(
           rect,

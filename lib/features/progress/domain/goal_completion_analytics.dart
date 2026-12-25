@@ -3,7 +3,7 @@ import '../../weight/domain/weight_goal_baseline.dart';
 import '../../weight/domain/weight_record.dart';
 
 /// Shared tolerance preventing IEEE 754 rounding drift (such as sums of
-/// decimal meal snapshots) from misclassifying an exact target/limit match.
+/// decimal meal snapshots) from misclassifying an exact target match.
 const double kGoalComparisonEpsilon = 1e-6;
 
 /// History windows supported by Goal Completion (30 days maximum; 90-day and
@@ -39,8 +39,9 @@ extension GoalCompletionRangeValues on GoalCompletionRange {
 /// Explicit daily goal evaluation status shared across Progress, Nutrition, and
 /// Home. Distinguishes achieving a goal ([met]) from below-target ([notMet]) and
 /// unavailable targets ([unavailable]). Legacy upper-limit enum values
-/// ([notAchieved], [withinLimit], [limitReached], [exceeded]) are preserved
-/// temporarily for downstream compatibility while Phase 1 domain migration runs.
+/// ([notAchieved], [withinLimit], [limitReached], [exceeded]) are retained
+/// for backward compatibility and are not emitted under unified minimum-target
+/// evaluation.
 enum DailyProgressGoalStatus {
   /// Target is null, non-finite, or non-positive, or actual is invalid.
   unavailable,
@@ -72,14 +73,14 @@ enum DailyProgressGoalStatus {
       this == DailyProgressGoalStatus.met ||
       this == DailyProgressGoalStatus.limitReached;
 
-  /// Legacy helper for upper-limit status checks; always false under unified
-  /// minimum-target evaluation.
+  /// Retained for backward compatibility with legacy upper-limit checks; always
+  /// false for statuses produced by [DailyProgressGoalMetric.evaluate].
   bool get isWithinLimit =>
       this == DailyProgressGoalStatus.withinLimit ||
       this == DailyProgressGoalStatus.limitReached;
 
-  /// Legacy helper for upper-limit status checks; always false under unified
-  /// minimum-target evaluation.
+  /// Retained for backward compatibility with legacy upper-limit checks; always
+  /// false for statuses produced by [DailyProgressGoalMetric.evaluate].
   bool get isExceeded => this == DailyProgressGoalStatus.exceeded;
 }
 
@@ -100,11 +101,11 @@ enum DailyProgressGoalMetric {
   final String label;
   final String unit;
 
-  /// Legacy polarity flag preserved for downstream compatibility during phased
-  /// migration. All daily nutrition and steps metrics now evaluate as minimum
-  /// targets (`isAtOrBelowTarget == false`) where reaching or exceeding the
-  /// target is [DailyProgressGoalStatus.met] and intake below target (including
-  /// zero with a positive target) is [DailyProgressGoalStatus.notMet].
+  /// Legacy polarity flag retained for backward compatibility. All daily
+  /// nutrition, hydration, and steps metrics evaluate as minimum targets
+  /// (`isAtOrBelowTarget == false`) where reaching or exceeding the target is
+  /// [DailyProgressGoalStatus.met] and intake below target (including zero with
+  /// a positive target) is [DailyProgressGoalStatus.notMet].
   final bool isAtOrBelowTarget;
 
   /// Shared daily goal evaluation rule used by Progress, Nutrition, and Home.
@@ -323,7 +324,13 @@ final class DailyGoalCompletionAnalytics {
   final int? windowDays;
   final int? unrecordedDays;
   final int? completedDays;
+  /// Legacy upper-limit day count retained for backward compatibility; `0` when
+  /// evaluated with a valid target, `null` when [target] is unavailable.
   final int? withinLimitDays;
+
+  /// Legacy upper-limit day count retained for backward compatibility; `0` when
+  /// evaluated with a valid target, `null` when [target] is unavailable. Use
+  /// [overTargetDays] for strictly above-target counts.
   final int? exceededDays;
   final int? overTargetDays;
   final double? completionRate;

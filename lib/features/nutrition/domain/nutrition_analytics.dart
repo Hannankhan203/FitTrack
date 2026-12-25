@@ -22,8 +22,8 @@ enum NutritionMetric {
 ///   ([DailyProgressGoalStatus.met]).
 /// - [underTargetDays] counts days strictly below target
 ///   ([DailyProgressGoalStatus.notMet]), including zero intake.
-/// - [withinLimitDays] is retained at `0` for backward compatibility while
-///   downstream screens migrate.
+/// - [withinLimitDays] is retained at `0` for backward compatibility (`null`
+///   when partial or empty).
 /// - [overTargetDays] independently counts days strictly above target
 ///   (`actual - target > kGoalComparisonEpsilon`) as a subset of
 ///   [achievedDays], preserving over-target visibility.
@@ -43,6 +43,8 @@ final class NutritionTargetSummary {
   final double? averageIntake;
   final double? averagePercent;
   final int? achievedDays;
+  /// Retained for backward compatibility; `0` when evaluated under unified
+  /// minimum-target semantics and `null` when partial or empty.
   final int? withinLimitDays;
   final int? underTargetDays;
   final int? overTargetDays;

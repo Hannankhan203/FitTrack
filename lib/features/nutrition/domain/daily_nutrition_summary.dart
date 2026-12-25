@@ -148,12 +148,14 @@ final class NutritionProgress {
     return (consumed - configuredTarget) >= -kGoalComparisonEpsilon;
   }
 
-  /// Legacy helper for upper-limit status checks; always false under unified
-  /// minimum-target evaluation.
+  /// Retained for backward compatibility with legacy upper-limit checks; always
+  /// false under unified minimum-target evaluation. Prefer [status] or
+  /// [isComplete].
   bool get isWithinLimit => status?.isWithinLimit ?? false;
 
-  /// Legacy helper for upper-limit status checks; always false under unified
-  /// minimum-target evaluation.
+  /// Retained for backward compatibility with legacy upper-limit checks; always
+  /// false under unified minimum-target evaluation. Prefer [status],
+  /// [isComplete], or [isOverTarget].
   bool get isLimitReached => status == DailyProgressGoalStatus.limitReached;
 
   bool get isOverTarget {

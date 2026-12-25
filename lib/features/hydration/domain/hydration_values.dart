@@ -1,4 +1,5 @@
 import '../../../core/constants/safe_integer.dart';
+import '../../progress/domain/goal_completion_analytics.dart';
 import '../../steps/domain/daily_steps_values.dart' as steps;
 
 /// Individual drink records are capped at 5 L; a manually chosen daily goal
@@ -91,7 +92,10 @@ final class HydrationGoalProgress {
     return consumedMl - target;
   }
 
-  bool get isAchieved => targetMl != null && consumedMl >= targetMl!;
+  bool get isAchieved => DailyProgressGoalMetric.hydration.isMet(
+    actual: consumedMl.toDouble(),
+    target: targetMl?.toDouble(),
+  );
 }
 
 /// A UTC-midnight carrier for local calendar components, matching Daily Steps.

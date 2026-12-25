@@ -1,3 +1,4 @@
+import '../../progress/domain/goal_completion_analytics.dart';
 import 'hydration_entry.dart';
 import 'hydration_values.dart';
 
@@ -15,7 +16,12 @@ final class HydrationDailyAnalytics {
   final int entryCount;
   final int? goalMl;
 
-  bool? get goalAchieved => goalMl == null ? null : totalMl >= goalMl!;
+  bool? get goalAchieved => goalMl == null
+      ? null
+      : DailyProgressGoalMetric.hydration.isMet(
+          actual: totalMl.toDouble(),
+          target: goalMl!.toDouble(),
+        );
   int? get remainingMl =>
       goalMl == null ? null : (goalMl! - totalMl).clamp(0, goalMl!);
   int? get exceededMl =>

@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 
 import '../../cardio/domain/cardio_analytics.dart';
 import '../../hydration/domain/hydration_goal.dart';
-import '../../hydration/domain/hydration_values.dart';
 import '../../nutrition/domain/daily_nutrition_summary.dart';
 import '../../nutrition/domain/nutrition_goals.dart';
 import '../../profile/domain/fitness_targets.dart';
@@ -532,10 +531,10 @@ final class HomeDashboardWeeklySummary {
             .where(
               (day) =>
                   day.hydrationMl != null &&
-                  HydrationGoalProgress.calculate(
-                    consumedMl: day.hydrationMl!,
-                    targetMl: hydrationGoalMl,
-                  ).isAchieved,
+                  DailyProgressGoalMetric.hydration.isMet(
+                    actual: day.hydrationMl!.toDouble(),
+                    target: hydrationGoalMl!.toDouble(),
+                  ),
             )
             .length;
   int get hydrationGoalEvaluableDays => hydrationGoalMl == null

@@ -1058,6 +1058,57 @@ void main() {
       expect(selectedBucket?.value, 12000);
       expect(find.textContaining('(target met)'), findsOneWidget);
       expect(find.textContaining('over target'), findsNothing);
+
+      // Legacy TimelineHighlightMode.aboveTarget stays source- and behavior-compatible.
+      final legacySeries = CalendarTimelineSeries.build(
+        observations: [
+          (date: today.subtract(const Duration(days: 1)), value: 2000),
+          (date: today, value: 2200),
+        ],
+        range: ProgressAnalyticsRange.sevenDays,
+        mode: TimelineBucketMode.average,
+        now: today,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 350,
+                child: ProgressTimelineChart(
+                  key: const Key('legacy_above_target_chart'),
+                  series: legacySeries,
+                  color: Colors.blue,
+                  unit: 'kcal',
+                  seriesLabel: 'Legacy calories',
+                  target: 2000,
+                  highlightColor: Colors.orange,
+                  highlightMode: TimelineHighlightMode.aboveTarget,
+                  onBucketSelected: (bucket) => selectedBucket = bucket,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tapSlot(
+        const Key('legacy_above_target_chart'),
+        legacySeries,
+        2000,
+        5,
+      );
+      expect(selectedBucket?.value, 2000);
+      expect(find.textContaining('(within target)'), findsOneWidget);
+      await tapSlot(
+        const Key('legacy_above_target_chart'),
+        legacySeries,
+        2000,
+        6,
+      );
+      expect(selectedBucket?.value, 2200);
+      expect(find.textContaining('(above target)'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
