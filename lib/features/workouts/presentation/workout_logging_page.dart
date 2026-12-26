@@ -91,6 +91,8 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
   final _cardioCalories = TextEditingController();
   final _cardioNotes = TextEditingController();
   final List<_TemplateLogEntry> _templateEntries = [];
+  final List<_SetControllers> _pendingControllerDisposals = [];
+  bool _controllerDisposalScheduled = false;
   WorkoutTemplate? _seededTemplate;
   bool _exitedTemplateLocally = false;
   bool _discardDialogOpen = false;
@@ -228,6 +230,7 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     for (final entry in _templateEntries) {
       entry.dispose();
     }
+    _flushPendingControllerDisposals();
     _manualSetRevision.dispose();
     super.dispose();
   }
@@ -609,18 +612,45 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     });
   }
 
+  void _scheduleControllerDisposals(Iterable<_SetControllers> controllers) {
+    final list = controllers.toList(growable: false);
+    if (list.isEmpty) return;
+    _pendingControllerDisposals.addAll(list);
+    if (_controllerDisposalScheduled) return;
+    _controllerDisposalScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _controllerDisposalScheduled = false;
+      if (!mounted) return;
+      _flushPendingControllerDisposals();
+    });
+  }
+
+  void _scheduleEntryDisposals(Iterable<_TemplateLogEntry> entries) {
+    _scheduleControllerDisposals(
+      entries.expand((entry) => entry.takeSets()),
+    );
+  }
+
+  void _flushPendingControllerDisposals() {
+    if (_pendingControllerDisposals.isEmpty) return;
+    final toDispose = List<_SetControllers>.of(_pendingControllerDisposals);
+    _pendingControllerDisposals.clear();
+    for (final set in toDispose) {
+      set.dispose();
+    }
+  }
+
   void _clearTemplateState({bool inSetState = false}) {
     void reset() {
-      for (final entry in _templateEntries) {
-        entry.dispose();
-      }
+      _templateFormKey.currentState?.reset();
+      final staleEntries = List<_TemplateLogEntry>.of(_templateEntries);
       _templateEntries.clear();
       _templateError = null;
       _templateHasLoadError = false;
       _templateFormError = null;
       _seededTemplate = null;
       _templateDurationMinutes.clear();
-      _templateFormKey.currentState?.reset();
+      _scheduleEntryDisposals(staleEntries);
     }
 
     if (inSetState) {
@@ -636,9 +666,8 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
       _clearTemplateState();
       return;
     }
-    for (final entry in _templateEntries) {
-      entry.dispose();
-    }
+    _templateFormKey.currentState?.reset();
+    final staleEntries = List<_TemplateLogEntry>.of(_templateEntries);
     final entries = <_TemplateLogEntry>[];
     final resolved = <Exercise?>[];
     for (final planned in template.exercises) {
@@ -647,7 +676,6 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
       entries.add(_TemplateLogEntry.fromPlan(planned, exercise));
     }
     final evaluation = _evaluateTemplateResolution(template, resolved);
-    _templateFormKey.currentState?.reset();
     setState(() {
       _seededTemplate = template;
       _templateDurationMinutes.clear();
@@ -657,6 +685,7 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
       _templateEntries
         ..clear()
         ..addAll(entries);
+      _scheduleEntryDisposals(staleEntries);
     });
   }
 
@@ -1541,7 +1570,7 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
           _templateDurationMinutes.clear();
           _templateFormError = null;
           for (final entry in _templateEntries) {
-            entry.clearSets();
+            _scheduleControllerDisposals(entry.takeSets());
             entry.markClean();
           }
         });
@@ -3077,7 +3106,9 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                         onPressed: !controlsEnabled
                             ? null
                             : () => setState(() {
-                                entry.removeSet(setIndex);
+                                _scheduleControllerDisposals([
+                                  entry.removeSet(setIndex),
+                                ]);
                                 entry.setsError = null;
                                 _templateFormError = null;
                               }),
@@ -5139,7 +5170,13 @@ class _TemplateLogEntry {
 
   void addSet() => sets.add(_SetControllers());
 
-  void removeSet(int index) => sets.removeAt(index).dispose();
+  _SetControllers removeSet(int index) => sets.removeAt(index);
+
+  List<_SetControllers> takeSets() {
+    final taken = List<_SetControllers>.of(sets);
+    sets.clear();
+    return taken;
+  }
 
   void clearSets() {
     for (final set in sets) {

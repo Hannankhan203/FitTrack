@@ -343,13 +343,15 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
               .toList(growable: false);
         });
         ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Template deleted.')));
+          ..clearSnackBars()
+          ..showSnackBar(const SnackBar(content: Text('Template deleted.')));
       case WorkoutFailure<void>(:final kind):
         setState(() {
           _deletingTemplateIds.remove(template.id);
         });
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(_deleteFailureMessage(kind))));
+          ..clearSnackBars()
+          ..showSnackBar(SnackBar(content: Text(_deleteFailureMessage(kind))));
     }
   }
 

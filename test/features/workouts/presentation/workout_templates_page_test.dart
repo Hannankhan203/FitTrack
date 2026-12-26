@@ -2626,7 +2626,7 @@ void main() {
             'name': 'Kettlebell Floor Press',
             'category_id': 'chest',
             'description': 'Custom press variation.',
-            'instructions': ['Press evenly.'],
+            'instructions': ['Press evenly.', 'Lower with control.'],
             'primary_muscles': ['Chest'],
             'secondary_muscles': const <String>[],
             'equipment': ['kettlebell'],
@@ -2822,7 +2822,7 @@ void main() {
             'name': 'Kettlebell Floor Press',
             'category_id': 'chest',
             'description': 'Custom press variation.',
-            'instructions': ['Press evenly.'],
+            'instructions': ['Press evenly.', 'Lower with control.'],
             'primary_muscles': ['Chest'],
             'secondary_muscles': const <String>[],
             'equipment': ['kettlebell'],
@@ -2859,7 +2859,7 @@ void main() {
           WorkoutTemplateExercise(
             id: '123e4567-e89b-42d3-a456-426614174012',
             templateId: templateKey,
-            exercise: const WorkoutExerciseReference(
+            exercise: WorkoutExerciseReference(
               exerciseId: '223e4567-e89b-42d3-a456-426614174088',
               isCustom: true,
               ownerUserId: ownerId,
@@ -3158,7 +3158,7 @@ void main() {
           WorkoutTemplateExercise(
             id: '123e4567-e89b-42d3-a456-426614174012',
             templateId: templateKey,
-            exercise: const WorkoutExerciseReference(
+            exercise: WorkoutExerciseReference(
               exerciseId: '223e4567-e89b-42d3-a456-426614174088',
               isCustom: true,
               ownerUserId: ownerId,
@@ -3424,7 +3424,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('template_add_actual_set_0')));
+      final directAddSet = find.byKey(const Key('template_add_actual_set_0'));
+      await Scrollable.ensureVisible(
+        tester.element(directAddSet),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(directAddSet);
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const Key('template_set_reps_0_0')),
@@ -3575,7 +3581,13 @@ void main() {
       expect(find.text('Log from Template'), findsOneWidget);
       expect(find.byKey(const Key('exit_template_mode')), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('exit_template_mode')));
+      final untouchedExitButton = find.byKey(const Key('exit_template_mode'));
+      await Scrollable.ensureVisible(
+        tester.element(untouchedExitButton),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(untouchedExitButton);
       await tester.pumpAndSettle();
       expect(
         find.byKey(const Key('template_log_discard_dialog')),
@@ -3713,7 +3725,7 @@ void main() {
             'name': 'Kettlebell Floor Press',
             'category_id': 'chest',
             'description': 'Custom press variation.',
-            'instructions': ['Press evenly.'],
+            'instructions': ['Press evenly.', 'Lower with control.'],
             'primary_muscles': ['Chest'],
             'secondary_muscles': const <String>[],
             'equipment': ['kettlebell'],
@@ -3734,7 +3746,7 @@ void main() {
           WorkoutTemplateExercise(
             id: exerciseKey,
             templateId: templateKey,
-            exercise: const WorkoutExerciseReference(
+            exercise: WorkoutExerciseReference(
               exerciseId: '223e4567-e89b-42d3-a456-426614174088',
               isCustom: true,
               ownerUserId: ownerId,
@@ -4025,19 +4037,19 @@ void main() {
     'coordinated template save validates all errors without SnackBar spam, preserves values, and scrolls first invalid item into view',
     (tester) async {
       final semantics = tester.ensureSemantics();
-      addTearDown(semantics.dispose);
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(360, 640);
+      try {
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(360, 640);
 
-      final catalog = const LocalExerciseRepository().getAllBuiltInExercises();
-      final bench = catalog.firstWhere(
-        (item) => item.id == 'barbell_bench_press',
-      );
-      final press = catalog.firstWhere(
-        (item) => item.id == 'dumbbell_shoulder_press',
-      );
+        final catalog = const LocalExerciseRepository().getAllBuiltInExercises();
+        final bench = catalog.firstWhere(
+          (item) => item.id == 'barbell_bench_press',
+        );
+        final press = catalog.firstWhere(
+          (item) => item.id == 'seated_dumbbell_shoulder_press',
+        );
       final curl = catalog.firstWhere((item) => item.id == 'barbell_curl');
       final template = WorkoutTemplate(
         id: templateKey,
@@ -4069,7 +4081,11 @@ void main() {
             ),
             order: 2,
             plannedSets: 2,
-            targetWeightKg: 20, // legacy unspecified => loadBasis == null
+            targetWeightKg: 20,
+            targetLoadType: WorkoutLoadType.mass,
+            targetLoadValue: 20,
+            targetLoadUnit: WorkoutLoadUnit.kg,
+            targetLoadBasis: WorkoutLoadBasis.legacyUnspecified,
           ),
           WorkoutTemplateExercise(
             id: '123e4567-e89b-42d3-a456-426614174013',
@@ -4121,11 +4137,17 @@ void main() {
         find.byKey(const Key('template_set_weight_0_0')),
         '-5',
       );
+      FocusManager.instance.primaryFocus?.unfocus();
+      await _dismissKeyboard(tester);
 
       // Exercise 1: add valid set values while legacy loadBasis remains unselected.
       final add1 = find.byKey(const Key('template_add_actual_set_1'));
-      await Scrollable.ensureVisible(tester.element(add1), alignment: 0.5);
+      expect(add1, findsOneWidget);
+      await Scrollable.ensureVisible(tester.element(add1), alignment: 0.3);
       await tester.pumpAndSettle();
+      final add1Rect = tester.getRect(add1);
+      expect(add1Rect.top, greaterThanOrEqualTo(0));
+      expect(add1Rect.bottom, lessThanOrEqualTo(640));
       await tester.tap(add1);
       await tester.pumpAndSettle();
       await tester.enterText(
@@ -4145,6 +4167,8 @@ void main() {
         ),
       );
       expect(editable1Weight.focusNode.hasFocus, isTrue);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await _dismissKeyboard(tester);
 
       // Exercise 2 intentionally has 0 actual sets; duration gets invalid input.
       final durationField = find.byKey(
@@ -4215,15 +4239,18 @@ void main() {
             .text,
         '8',
       );
-      expect(
-        tester
-            .widget<TextFormField>(
-              find.byKey(const Key('template_set_weight_1_0')),
-            )
-            .controller!
-            .text,
-        '12',
-      );
+        expect(
+          tester
+              .widget<TextFormField>(
+                find.byKey(const Key('template_set_weight_1_0')),
+              )
+              .controller!
+              .text,
+          '12',
+        );
+      } finally {
+        semantics.dispose();
+      }
     },
   );
 
@@ -4464,6 +4491,12 @@ void main() {
         tester.getRect(find.byKey(const Key('workout_templates_heading'))).left,
         closeTo(AppSpacing.md, 0.5),
       );
+      await tester.scrollUntilVisible(
+        find.byKey(Key('workout_template_$templateKey')),
+        200,
+        scrollable: _templatesScrollable(),
+      );
+      await tester.pumpAndSettle();
       expect(
         tester.getRect(find.byKey(const Key('workout_template_$templateKey'))).left,
         closeTo(AppSpacing.md, 0.5),
@@ -4637,7 +4670,7 @@ void main() {
             'name': 'Kettlebell Floor Press',
             'category_id': 'chest',
             'description': 'Custom press variation.',
-            'instructions': ['Press evenly.'],
+            'instructions': ['Press evenly.', 'Lower with control.'],
             'primary_muscles': ['Chest'],
             'secondary_muscles': const <String>[],
             'equipment': ['kettlebell'],
@@ -4658,7 +4691,7 @@ void main() {
           WorkoutTemplateExercise(
             id: exerciseKey,
             templateId: templateKey,
-            exercise: const WorkoutExerciseReference(
+            exercise: WorkoutExerciseReference(
               exerciseId: '223e4567-e89b-42d3-a456-426614174088',
               isCustom: true,
               ownerUserId: ownerId,
@@ -4669,12 +4702,23 @@ void main() {
         ],
       );
       final repository = _TemplateRepository()..values = [customTemplate];
-      await _pump(
-        tester,
-        repository,
-        exercises: LocalExerciseRepository(customGateway: gateway),
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: WorkoutRepositoryScope(
+                repositories: WorkoutRepositories(templates: repository),
+                child: ExerciseRepositoryScope(
+                  repository: LocalExerciseRepository(customGateway: gateway),
+                  child: const WorkoutTemplatesPage(),
+                ),
+              ),
+            ),
+          ),
+        ),
       );
-      await _openTemplates(tester);
+      await tester.pumpAndSettle();
 
       expect(repository.listCalls, 1);
       expect(gateway.readCalls, 1);
@@ -4911,11 +4955,11 @@ void main() {
     'empty templates disable Log from Template with accessible tooltip while populated templates stay enabled and timeline spans wrapped rows',
     (tester) async {
       final semantics = tester.ensureSemantics();
-      addTearDown(semantics.dispose);
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(320, 840);
+      try {
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 840);
 
       final catalog = const LocalExerciseRepository().getAllBuiltInExercises();
       final incline = catalog.firstWhere(
@@ -5046,8 +5090,11 @@ void main() {
       expect(find.byTooltip('Manually log a completed workout from Upper Split'), findsOneWidget);
       await tester.tap(populatedLogButton);
       await tester.pumpAndSettle();
-      expect(loggedTemplate?.id, templateKey);
-      expect(tester.takeException(), isNull);
+        expect(loggedTemplate?.id, templateKey);
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
     },
   );
 }

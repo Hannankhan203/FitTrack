@@ -6797,6 +6797,8 @@ String _failure(WorkoutFailureKind kind) => switch (kind) {
   WorkoutFailureKind.notFound => 'Some workout data is no longer available.',
   WorkoutFailureKind.invalidData =>
     'Some saved workout data could not be read.',
+  WorkoutFailureKind.referenceConflict =>
+    'Referenced workout data changed while loading. Refresh and retry.',
   WorkoutFailureKind.conflict =>
     'Workout data changed while loading. Refresh and retry.',
   WorkoutFailureKind.unavailable || WorkoutFailureKind.unexpected =>

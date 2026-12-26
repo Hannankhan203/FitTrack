@@ -1023,6 +1023,7 @@ HomeDashboardUnavailableReason _workoutReason(
   WorkoutFailureKind.ownershipMismatch =>
     HomeDashboardUnavailableReason.ownershipMismatch,
   WorkoutFailureKind.invalidData => HomeDashboardUnavailableReason.invalidData,
+  WorkoutFailureKind.referenceConflict ||
   WorkoutFailureKind.conflict => HomeDashboardUnavailableReason.conflict,
   WorkoutFailureKind.notFound ||
   WorkoutFailureKind.unavailable => HomeDashboardUnavailableReason.unavailable,
