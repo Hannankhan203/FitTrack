@@ -28,12 +28,11 @@ final class TrackingCategoryDraft {
             daysPerWeek: daysPerWeek,
             weekdays: const {},
           ),
-        FixedWeekdaysTrackingSchedule(:final weekdays) =>
-          TrackingCategoryDraft(
-            kind: TrackingScheduleKind.fixedWeekdays,
-            daysPerWeek: weekdays.length.clamp(1, 7),
-            weekdays: Set<int>.unmodifiable(weekdays),
-          ),
+        FixedWeekdaysTrackingSchedule(:final weekdays) => TrackingCategoryDraft(
+          kind: TrackingScheduleKind.fixedWeekdays,
+          daysPerWeek: weekdays.length.clamp(1, 7),
+          weekdays: Set<int>.unmodifiable(weekdays),
+        ),
       };
 
   final TrackingScheduleKind kind;
@@ -94,17 +93,17 @@ final class TrackingCategoryDraft {
   }) => TrackingCategoryDraft(
     kind: kind ?? this.kind,
     daysPerWeek: daysPerWeek ?? this.daysPerWeek,
-    weekdays: weekdays == null ? this.weekdays : Set<int>.unmodifiable(weekdays),
+    weekdays: weekdays == null
+        ? this.weekdays
+        : Set<int>.unmodifiable(weekdays),
   );
 }
 
 /// Manages loading, per-category editing, effective-date calculation, saving,
 /// clearing, and session-change isolation for tracking schedule preferences.
 class TrackingPreferencesController extends ChangeNotifier {
-  TrackingPreferencesController(
-    this._repository, {
-    DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now {
+  TrackingPreferencesController(this._repository, {DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now {
     _activeOwnerId = _repository.currentUserId;
     _authSubscription = _repository.authenticatedUserChanges.listen(
       _handleAuthenticatedUserChange,
@@ -260,10 +259,8 @@ class TrackingPreferencesController extends ChangeNotifier {
     }
     _categoryErrors.remove(category);
     _categorySuccesses.remove(category);
-    _drafts[category] = draftFor(category).copyWith(
-      kind: TrackingScheduleKind.flexibleWeekly,
-      daysPerWeek: days,
-    );
+    _drafts[category] = draftFor(category)
+        .copyWith(kind: TrackingScheduleKind.flexibleWeekly, daysPerWeek: days);
     notifyListeners();
   }
 
@@ -295,9 +292,7 @@ class TrackingPreferencesController extends ChangeNotifier {
 
     final draft = draftFor(category);
     if (!draft.isValid) {
-      _categoryErrors[category] =
-          draft.validationMessage ??
-          'Choose a valid tracking frequency or at least one weekday before saving.';
+      _categoryErrors[category] = draft.validationMessage ?? 'Choose a valid tracking frequency or at least one weekday before saving.';
       _categorySuccesses.remove(category);
       notifyListeners();
       return false;

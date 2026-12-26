@@ -16,11 +16,7 @@ enum TrackingScheduleCategory {
     label: 'Nutrition',
     description: 'Meals, calories, and macro logs',
   ),
-  steps(
-    storageKey: 'steps',
-    label: 'Steps',
-    description: 'Daily step counts',
-  ),
+  steps(storageKey: 'steps', label: 'Steps', description: 'Daily step counts'),
   hydration(
     storageKey: 'hydration',
     label: 'Hydration',
@@ -67,29 +63,31 @@ DateTime nextTrackingScheduleEffectiveDate(DateTime referenceDate) {
 }
 
 /// Short Monday-first ISO weekday labels (`1 = Mon .. 7 = Sun`).
-String trackingScheduleWeekdayShortLabel(int isoWeekday) => switch (isoWeekday) {
-  DateTime.monday => 'Mon',
-  DateTime.tuesday => 'Tue',
-  DateTime.wednesday => 'Wed',
-  DateTime.thursday => 'Thu',
-  DateTime.friday => 'Fri',
-  DateTime.saturday => 'Sat',
-  DateTime.sunday => 'Sun',
-  _ => throw ArgumentError.value(
-    isoWeekday,
-    'isoWeekday',
-    'Must be between 1 (Monday) and 7 (Sunday).',
-  ),
-};
+String trackingScheduleWeekdayShortLabel(int isoWeekday) =>
+    switch (isoWeekday) {
+      DateTime.monday => 'Mon',
+      DateTime.tuesday => 'Tue',
+      DateTime.wednesday => 'Wed',
+      DateTime.thursday => 'Thu',
+      DateTime.friday => 'Fri',
+      DateTime.saturday => 'Sat',
+      DateTime.sunday => 'Sun',
+      _ => throw ArgumentError.value(
+        isoWeekday,
+        'isoWeekday',
+        'Must be between 1 (Monday) and 7 (Sunday).',
+      ),
+    };
 
 /// Human-readable description of a [TrackingSchedule] configuration.
-String describeTrackingSchedule(TrackingSchedule schedule) => switch (schedule) {
-  UnconfiguredTrackingSchedule() => 'No schedule set',
-  FlexibleWeeklyTrackingSchedule(:final daysPerWeek) =>
-    daysPerWeek == 1 ? '1 day per week' : '$daysPerWeek days per week',
-  FixedWeekdaysTrackingSchedule(:final sortedWeekdays) =>
-    sortedWeekdays.map(trackingScheduleWeekdayShortLabel).join(', '),
-};
+String describeTrackingSchedule(TrackingSchedule schedule) =>
+    switch (schedule) {
+      UnconfiguredTrackingSchedule() => 'No schedule set',
+      FlexibleWeeklyTrackingSchedule(:final daysPerWeek) =>
+        daysPerWeek == 1 ? '1 day per week' : '$daysPerWeek days per week',
+      FixedWeekdaysTrackingSchedule(:final sortedWeekdays) =>
+        sortedWeekdays.map(trackingScheduleWeekdayShortLabel).join(', '),
+    };
 
 final class TrackingSchedulePreferenceValidationException implements Exception {
   const TrackingSchedulePreferenceValidationException(this.field);
@@ -212,7 +210,9 @@ final class TrackingScheduleEntry {
         );
       }(),
       TrackingScheduleKind.fixedWeekdays => () {
-        if (daysPerWeek != null || rawWeekdays is! List || rawWeekdays.isEmpty) {
+        if (daysPerWeek != null ||
+            rawWeekdays is! List ||
+            rawWeekdays.isEmpty) {
           throw const TrackingSchedulePreferenceValidationException('weekdays');
         }
         final weekdays = <int>{};
@@ -267,7 +267,8 @@ final class TrackingScheduleEntry {
 @immutable
 final class TrackingScheduleHistory {
   TrackingScheduleHistory._(
-    Map<TrackingScheduleCategory, List<TrackingScheduleEntry>> entriesByCategory,
+    Map<TrackingScheduleCategory, List<TrackingScheduleEntry>>
+    entriesByCategory,
   ) : _entriesByCategory = Map.unmodifiable({
         for (final category in TrackingScheduleCategory.values)
           category: List<TrackingScheduleEntry>.unmodifiable(
@@ -275,7 +276,8 @@ final class TrackingScheduleHistory {
           ),
       });
 
-  factory TrackingScheduleHistory.empty() => TrackingScheduleHistory._(const {});
+  factory TrackingScheduleHistory.empty() =>
+      TrackingScheduleHistory._(const {});
 
   factory TrackingScheduleHistory.fromEntries(
     Iterable<TrackingScheduleEntry> entries,
@@ -339,7 +341,9 @@ final class TrackingScheduleHistory {
         category: entriesFor(category).toList(),
     };
     final list = updated[entry.category]!;
-    list.removeWhere((existing) => existing.effectiveFrom == entry.effectiveFrom);
+    list.removeWhere(
+      (existing) => existing.effectiveFrom == entry.effectiveFrom,
+    );
     list.add(entry);
     return TrackingScheduleHistory._(updated);
   }
@@ -372,12 +376,9 @@ final class TrackingScheduleFailure<T> extends TrackingScheduleResult<T> {
     TrackingScheduleFailureKind.unauthenticated =>
       'Sign in to manage tracking preferences.',
     TrackingScheduleFailureKind.permissionDenied ||
-    TrackingScheduleFailureKind.ownershipMismatch =>
-      'Your account session changed. Refresh tracking preferences and try again.',
-    TrackingScheduleFailureKind.invalidData =>
-      'Choose a valid tracking frequency or at least one weekday before saving.',
-    TrackingScheduleFailureKind.conflict =>
-      'A schedule is already saved for this effective date. Existing entries cannot be overwritten.',
+    TrackingScheduleFailureKind.ownershipMismatch => 'Your account session changed. Refresh tracking preferences and try again.',
+    TrackingScheduleFailureKind.invalidData => 'Choose a valid tracking frequency or at least one weekday before saving.',
+    TrackingScheduleFailureKind.conflict => 'A schedule is already saved for this effective date. Existing entries cannot be overwritten.',
     TrackingScheduleFailureKind.unavailable =>
       'Tracking preferences are temporarily unavailable. Please try again.',
     TrackingScheduleFailureKind.unexpected =>

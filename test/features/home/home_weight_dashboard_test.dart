@@ -243,51 +243,53 @@ void main() {
         Navigator.of(tester.element(find.byType(WeightManagementPage))).pop();
         await _pumpSettleSafe(tester);
 
-        expect(find.bySemanticsLabel('Latest weight: 79.50 kg'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('Latest weight: 79.50 kg'),
+          findsOneWidget,
+        );
         expect(records.latestCalls, 2);
       },
     );
 
-    testWidgets(
-      'displays preferred pound weight unit in Daily overview',
-      (tester) async {
-        final records = _Records(latest: _record(78.25));
-        final repositories = _repositories(records, _Goals(null));
-        final profiles = FakeProfileRepositories(
-          existingFitnessProfile: FitnessProfile(
-            userId: _ownerA,
-            preferredWeightUnit: WeightUnit.lb,
-          ),
-        )..fitness.ownerUserId = _ownerA;
+    testWidgets('displays preferred pound weight unit in Daily overview', (
+      tester,
+    ) async {
+      final records = _Records(latest: _record(78.25));
+      final repositories = _repositories(records, _Goals(null));
+      final profiles = FakeProfileRepositories(
+        existingFitnessProfile: FitnessProfile(
+          userId: _ownerA,
+          preferredWeightUnit: WeightUnit.lb,
+        ),
+      )..fitness.ownerUserId = _ownerA;
 
-        await tester.pumpWidget(
-          _reducedMotionApp(
-            MaterialApp(
-              theme: AppTheme.light,
-              darkTheme: AppTheme.dark,
-              home: ProfileRepositoryScope(
-                repositories: profiles.bundle,
-                child: WeightRepositoryScope(
-                  repositories: repositories,
-                  child: HomePage(dashboardRepository: _dashboard(repositories)),
-                ),
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            home: ProfileRepositoryScope(
+              repositories: profiles.bundle,
+              child: WeightRepositoryScope(
+                repositories: repositories,
+                child: HomePage(dashboardRepository: _dashboard(repositories)),
               ),
             ),
           ),
-        );
-        await _pumpSettleSafe(tester);
+        ),
+      );
+      await _pumpSettleSafe(tester);
 
-        expect(find.bySemanticsLabel('Latest weight: 172.51 lb'), findsOneWidget);
-        expect(
-          find.descendant(
-            of: find.byKey(const Key('home_overview_weight')),
-            matching: find.text('172.51 lb'),
-          ),
-          findsOneWidget,
-        );
-        expect(find.byKey(const Key('home_log_weight')), findsNothing);
-      },
-    );
+      expect(find.bySemanticsLabel('Latest weight: 172.51 lb'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home_overview_weight')),
+          matching: find.text('172.51 lb'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('home_log_weight')), findsNothing);
+    });
 
     testWidgets(
       'falls back safely to kg when profile weight unit settings are unavailable',
@@ -309,7 +311,9 @@ void main() {
                 repositories: profiles.bundle,
                 child: WeightRepositoryScope(
                   repositories: repositories,
-                  child: HomePage(dashboardRepository: _dashboard(repositories)),
+                  child: HomePage(
+                    dashboardRepository: _dashboard(repositories),
+                  ),
                 ),
               ),
             ),
@@ -317,7 +321,10 @@ void main() {
         );
         await _pumpSettleSafe(tester);
 
-        expect(find.bySemanticsLabel('Latest weight: 78.25 kg'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('Latest weight: 78.25 kg'),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
       },
     );

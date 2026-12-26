@@ -10,10 +10,7 @@ class TrackingPreferencesControllerScope
     super.key,
   }) : super(notifier: controller);
 
-  static TrackingPreferencesController? maybeOf(BuildContext context) =>
-      context
-          .dependOnInheritedWidgetOfExactType<
-            TrackingPreferencesControllerScope
-          >()
-          ?.notifier;
+  static TrackingPreferencesController? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<TrackingPreferencesControllerScope>()
+      ?.notifier;
 }

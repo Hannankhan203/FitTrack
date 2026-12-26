@@ -184,6 +184,12 @@ void main() {
           .value,
       1200,
     );
+    expect(
+      (workoutSummary.estimatedStrengthDurationSeconds
+              as HomeDashboardAvailable<int?>)
+          .value,
+      900,
+    );
 
     final weekly = (await repository.loadWeekly(
       date,
@@ -193,6 +199,85 @@ void main() {
     );
     expect(day.completedStrengthWorkouts, 3);
     expect(day.strengthDurationSeconds, 1200);
+    expect(day.estimatedStrengthDurationSeconds, 900);
+  });
+
+  test('Friday regression keeps 4 estimated strength logs separate from 10m recorded cardio', () async {
+    final now = DateTime.now();
+    final date = DateTime(now.year, now.month, now.day);
+    final started = DateTime(now.year, now.month, now.day, 9).toUtc();
+    final estimatedSessions = [
+      for (var i = 0; i < 4; i++)
+        WorkoutSession(
+          id: '11111111-1111-4111-8111-11111111120$i',
+          ownerId: _ownerA,
+          name: 'Strength Exercise ${i + 1}',
+          startedAt: started.add(Duration(minutes: i * 10)),
+          completedAt: started.add(Duration(minutes: i * 10)),
+          recordedDurationSeconds: 210,
+          durationSource: WorkoutDurationSource.estimated,
+          isManualLog: true,
+          status: WorkoutSessionStatus.completed,
+        ),
+    ];
+    final cardio = CardioActivity(
+      id: '22222222-2222-4222-8222-222222222201',
+      ownerUserId: _ownerA,
+      activityType: CardioActivityType.running,
+      activityAt: started.add(const Duration(hours: 1)),
+      durationSeconds: 600,
+      createdAt: started.add(const Duration(hours: 1)),
+      updatedAt: started.add(const Duration(hours: 1)),
+    );
+    final repository = HomeDashboardRepository(
+      currentUserId: () => _ownerA,
+      workouts: _WorkoutHistory(estimatedSessions),
+      cardio: FakeCardioActivityRepository(ownerId: _ownerA, initial: [cardio]),
+    );
+
+    final daily =
+        (await repository.loadDaily(date) as HomeDashboardLoaded).summary;
+    final workoutSummary =
+        (daily.workouts as HomeDashboardAvailable<HomeDashboardWorkoutSummary>)
+            .value;
+    expect(
+      (workoutSummary.completedStrengthSessions as HomeDashboardAvailable<int>)
+          .value,
+      4,
+    );
+    expect(
+      (workoutSummary.completedStrengthDurationSeconds
+              as HomeDashboardAvailable<int?>)
+          .value,
+      isNull,
+    );
+    expect(
+      (workoutSummary.estimatedStrengthDurationSeconds
+              as HomeDashboardAvailable<int?>)
+          .value,
+      840,
+    );
+    expect(
+      (workoutSummary.cardio as HomeDashboardAvailable<CardioAnalytics>)
+          .value
+          .durationSeconds,
+      600,
+    );
+
+    final weekly = (await repository.loadWeekly(
+      date,
+    ) as HomeDashboardWeeklyLoaded).summary;
+    final day = weekly.days.singleWhere(
+      (item) => item.date == DateTime.utc(date.year, date.month, date.day),
+    );
+    expect(day.completedStrengthWorkouts, 4);
+    expect(day.cardioActivities, 1);
+    expect(day.strengthDurationSeconds, isNull);
+    expect(day.estimatedStrengthDurationSeconds, 840);
+    expect(day.cardioDurationSeconds, 600);
+    expect(day.workoutDurationSeconds, 600);
+    expect(weekly.estimatedStrengthDurationSeconds, 840);
+    expect(weekly.workoutDurationSeconds, 600);
   });
 
   test(

@@ -54,12 +54,19 @@ final class HomeDashboardWorkoutSummary {
   const HomeDashboardWorkoutSummary({
     required this.completedStrengthSessions,
     required this.completedStrengthDurationSeconds,
+    this.estimatedStrengthDurationSeconds = const HomeDashboardAvailable<int?>(
+      null,
+    ),
     required this.recentStrengthWorkoutName,
     required this.cardio,
   });
 
   final HomeDashboardSection<int> completedStrengthSessions;
   final HomeDashboardSection<int?> completedStrengthDurationSeconds;
+
+  /// Sum of completed strength sessions with [WorkoutDurationSource.estimated],
+  /// kept strictly separate from [completedStrengthDurationSeconds].
+  final HomeDashboardSection<int?> estimatedStrengthDurationSeconds;
   final HomeDashboardSection<String?> recentStrengthWorkoutName;
   final HomeDashboardSection<CardioAnalytics> cardio;
 }
@@ -339,6 +346,7 @@ final class HomeDashboardWeeklyDay {
     this.cardioActivities,
     this.workoutDurationSeconds,
     this.strengthDurationSeconds,
+    this.estimatedStrengthDurationSeconds,
     this.cardioDurationSeconds,
     this.cardioDistanceKm,
     this.cardioDistanceRecordedActivities,
@@ -359,6 +367,8 @@ final class HomeDashboardWeeklyDay {
         (cardioActivities != null && cardioActivities! < 0) ||
         (workoutDurationSeconds != null && workoutDurationSeconds! < 0) ||
         (strengthDurationSeconds != null && strengthDurationSeconds! < 0) ||
+        (estimatedStrengthDurationSeconds != null &&
+            estimatedStrengthDurationSeconds! < 0) ||
         (cardioDurationSeconds != null && cardioDurationSeconds! < 0) ||
         (cardioDistanceKm != null &&
             (!cardioDistanceKm!.isFinite || cardioDistanceKm! < 0)) ||
@@ -391,6 +401,10 @@ final class HomeDashboardWeeklyDay {
   final int? cardioActivities;
   final int? workoutDurationSeconds;
   final int? strengthDurationSeconds;
+
+  /// Sum of estimated-only strength durations for this day; never included in
+  /// [strengthDurationSeconds] or [workoutDurationSeconds].
+  final int? estimatedStrengthDurationSeconds;
   final int? cardioDurationSeconds;
   final double? cardioDistanceKm;
   final int? cardioDistanceRecordedActivities;
@@ -496,6 +510,8 @@ final class HomeDashboardWeeklySummary {
       _sumKnown(days.map((day) => day.workoutDurationSeconds));
   int? get strengthDurationSeconds =>
       _sumKnown(days.map((day) => day.strengthDurationSeconds));
+  int? get estimatedStrengthDurationSeconds =>
+      _sumKnown(days.map((day) => day.estimatedStrengthDurationSeconds));
   int? get cardioDurationSeconds =>
       _sumKnown(days.map((day) => day.cardioDurationSeconds));
   double? get cardioDistanceKm =>

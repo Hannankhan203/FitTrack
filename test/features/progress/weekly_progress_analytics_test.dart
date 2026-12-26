@@ -1852,6 +1852,719 @@ void main() {
       }
     },
   );
+
+  group('estimated strength duration visibility in Progress', () {
+    HomeDashboardWeeklySummary weekWithDays(
+      DateTime start,
+      List<HomeDashboardWeeklyDay> days, {
+      bool workoutsAvailable = true,
+      bool cardioAvailable = true,
+      bool workoutsPartial = false,
+      bool cardioPartial = false,
+    }) => HomeDashboardWeeklySummary(
+      from: start,
+      through: start.add(const Duration(days: 6)),
+      workoutsAvailable: workoutsAvailable,
+      cardioAvailable: cardioAvailable,
+      workoutsPartial: workoutsPartial,
+      cardioPartial: cardioPartial,
+      days: days,
+    );
+
+    testWidgets(
+      'cardio plus estimated strength keeps recorded total unchanged and discloses estimate separately',
+      (tester) async {
+        final semanticsHandle = tester.ensureSemantics();
+        try {
+          final start = DateTime.utc(2025, 1, 6);
+          final summary = weekWithDays(start, [
+            for (var i = 0; i < 7; i++)
+              if (i == 4)
+                HomeDashboardWeeklyDay(
+                  date: start.add(Duration(days: i)),
+                  completedStrengthWorkouts: 4,
+                  cardioActivities: 1,
+                  workoutDurationSeconds: 1800,
+                  cardioDurationSeconds: 1800,
+                  estimatedStrengthDurationSeconds: 840,
+                )
+              else
+                HomeDashboardWeeklyDay(
+                  date: start.add(Duration(days: i)),
+                  completedStrengthWorkouts: 0,
+                  cardioActivities: 0,
+                ),
+          ]);
+          final analytics = WeeklyProgressAnalytics(
+            current: summary,
+            previous: null,
+            comparisonDayCount: 7,
+          );
+
+          expect(
+            analytics.metric(WeeklyProgressMetricKind.cardioDuration).currentTotal,
+            1800,
+          );
+          expect(
+            analytics.metric(WeeklyProgressMetricKind.strengthDuration).currentTotal,
+            isNull,
+          );
+          expect(analytics.current.workoutDurationSeconds, 1800);
+          expect(analytics.current.estimatedStrengthDurationSeconds, 840);
+
+          await tester.pumpWidget(
+            _host(
+              analytics,
+              selectedDate: DateTime(2025, 1, 12),
+              currentWeekStart: DateTime(2025, 1, 6),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final trainingTile = find.byKey(const Key('weekly_snapshot_training'));
+          expect(
+            find.descendant(of: trainingTile, matching: find.text('30 min')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: trainingTile,
+              matching: find.text(
+                '1 / 7 active days · ~14 min est. strength excluded',
+              ),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            tester.getSemantics(trainingTile).label,
+            contains(
+              'estimated strength ~14 min excluded from recorded total',
+            ),
+          );
+
+          final chart = find.byKey(const Key('weekly_training_duration_chart'));
+          expect(chart, findsOneWidget);
+          expect(
+            find.descendant(of: chart, matching: find.text('Recorded')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: chart,
+              matching: find.text('Estimated strength (excluded)'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: chart, matching: find.text('30m')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: chart, matching: find.text('~14m')),
+            findsOneWidget,
+          );
+          expect(
+            tester
+                .getSemantics(
+                  find.bySemanticsLabel(RegExp('Weekly activity duration')),
+                )
+                .label,
+            'Weekly activity duration, estimated strength excluded from recorded totals',
+          );
+          expect(
+            tester
+                .getSemantics(
+                  find.byKey(const Key('weekly_training_duration_day_5')),
+                )
+                .label,
+            'Friday recorded activity: 30 min; estimated strength: ~14 min (excluded from recorded total)',
+          );
+          expect(
+            tester
+                .getSemantics(
+                  find.byKey(const Key('weekly_training_duration_day_1')),
+                )
+                .label,
+            'Monday: no activity',
+          );
+          expect(
+            tester
+                .getSemantics(
+                  find.bySemanticsLabel(RegExp('Daily activity sessions')),
+                )
+                .label,
+            contains(
+              'estimated strength ~14 min excluded from recorded total',
+            ),
+          );
+          expect(tester.takeException(), isNull);
+        } finally {
+          semanticsHandle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'estimated-only strength week is distinguishable from empty, missing, and unavailable states',
+      (tester) async {
+        final semanticsHandle = tester.ensureSemantics();
+        try {
+          final start = DateTime.utc(2025, 1, 6);
+          final summary = weekWithDays(start, [
+            HomeDashboardWeeklyDay(
+              date: start,
+              completedStrengthWorkouts: 1,
+              cardioActivities: 0,
+              estimatedStrengthDurationSeconds: 600,
+            ),
+            for (var i = 1; i < 7; i++)
+              HomeDashboardWeeklyDay(
+                date: start.add(Duration(days: i)),
+                completedStrengthWorkouts: 0,
+                cardioActivities: 0,
+              ),
+          ]);
+
+          await tester.pumpWidget(
+            _host(
+              WeeklyProgressAnalytics(
+                current: summary,
+                previous: null,
+                comparisonDayCount: 7,
+              ),
+              selectedDate: DateTime(2025, 1, 12),
+              currentWeekStart: DateTime(2025, 1, 6),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final trainingTile = find.byKey(const Key('weekly_snapshot_training'));
+          expect(
+            find.descendant(
+              of: trainingTile,
+              matching: find.text('Estimated only'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: trainingTile,
+              matching: find.text('Not recorded'),
+            ),
+            findsNothing,
+          );
+          expect(
+            find.descendant(
+              of: trainingTile,
+              matching: find.text('Unavailable'),
+            ),
+            findsNothing,
+          );
+          expect(
+            find.descendant(of: trainingTile, matching: find.text('0 min')),
+            findsNothing,
+          );
+          expect(
+            find.descendant(
+              of: trainingTile,
+              matching: find.text(
+                '1 / 7 active days · ~10 min est. strength excluded',
+              ),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            tester.getSemantics(trainingTile).label,
+            contains(
+              'no recorded duration; estimated strength ~10 min excluded from recorded total',
+            ),
+          );
+
+          final chart = find.byKey(const Key('weekly_training_duration_chart'));
+          expect(chart, findsOneWidget);
+          expect(
+            find.descendant(of: chart, matching: find.text('~10m')),
+            findsOneWidget,
+          );
+          expect(
+            tester
+                .getSemantics(
+                  find.byKey(const Key('weekly_training_duration_day_1')),
+                )
+                .label,
+            'Monday: no recorded duration; estimated strength: ~10 min (excluded from recorded total)',
+          );
+          expect(
+            tester
+                .getSemantics(
+                  find.byKey(const Key('weekly_training_duration_day_2')),
+                )
+                .label,
+            'Tuesday: no activity',
+          );
+          expect(tester.takeException(), isNull);
+        } finally {
+          semanticsHandle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'cardio-only and recorded-strength-only weeks remain unchanged without estimate disclosures',
+      (tester) async {
+        final start = DateTime.utc(2025, 1, 6);
+        final trainingTile = find.byKey(const Key('weekly_snapshot_training'));
+        final chart = find.byKey(const Key('weekly_training_duration_chart'));
+
+        final cardioOnly = weekWithDays(start, [
+          HomeDashboardWeeklyDay(
+            date: start,
+            cardioActivities: 1,
+            workoutDurationSeconds: 1800,
+            cardioDurationSeconds: 1800,
+          ),
+          for (var i = 1; i < 7; i++)
+            HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
+        ]);
+        await tester.pumpWidget(
+          _host(
+            WeeklyProgressAnalytics(
+              current: cardioOnly,
+              previous: null,
+              comparisonDayCount: 7,
+            ),
+            selectedDate: DateTime(2025, 1, 12),
+            currentWeekStart: DateTime(2025, 1, 6),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(of: trainingTile, matching: find.text('30 min')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: trainingTile,
+            matching: find.textContaining('est. strength'),
+          ),
+          findsNothing,
+        );
+        expect(chart, findsNothing);
+
+        final recordedStrengthOnly = weekWithDays(start, [
+          HomeDashboardWeeklyDay(
+            date: start,
+            completedStrengthWorkouts: 1,
+            workoutDurationSeconds: 1500,
+            strengthDurationSeconds: 1500,
+          ),
+          for (var i = 1; i < 7; i++)
+            HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
+        ]);
+        await tester.pumpWidget(
+          _host(
+            WeeklyProgressAnalytics(
+              current: recordedStrengthOnly,
+              previous: null,
+              comparisonDayCount: 7,
+            ),
+            selectedDate: DateTime(2025, 1, 12),
+            currentWeekStart: DateTime(2025, 1, 6),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(of: trainingTile, matching: find.text('25 min')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: trainingTile,
+            matching: find.textContaining('est. strength'),
+          ),
+          findsNothing,
+        );
+        expect(chart, findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'mixed recorded and estimated strength on same day keeps recorded total exact',
+      (tester) async {
+        final semanticsHandle = tester.ensureSemantics();
+        try {
+          final start = DateTime.utc(2025, 1, 6);
+          final mixed = weekWithDays(start, [
+            for (var i = 0; i < 7; i++)
+              if (i == 2)
+                HomeDashboardWeeklyDay(
+                  date: start.add(Duration(days: i)),
+                  completedStrengthWorkouts: 2,
+                  workoutDurationSeconds: 1200,
+                  strengthDurationSeconds: 1200,
+                  estimatedStrengthDurationSeconds: 600,
+                )
+              else
+                HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
+          ]);
+          final analytics = WeeklyProgressAnalytics(
+            current: mixed,
+            previous: null,
+            comparisonDayCount: 7,
+          );
+          expect(
+            analytics
+                .metric(WeeklyProgressMetricKind.strengthDuration)
+                .currentTotal,
+            1200,
+          );
+
+          await tester.pumpWidget(
+            _host(
+              analytics,
+              selectedDate: DateTime(2025, 1, 12),
+              currentWeekStart: DateTime(2025, 1, 6),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final trainingTile = find.byKey(const Key('weekly_snapshot_training'));
+          expect(
+            find.descendant(of: trainingTile, matching: find.text('20 min')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: trainingTile, matching: find.text('30 min')),
+            findsNothing,
+          );
+          final chart = find.byKey(const Key('weekly_training_duration_chart'));
+          expect(
+            find.descendant(of: chart, matching: find.text('20m')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: chart, matching: find.text('~10m')),
+            findsOneWidget,
+          );
+          expect(
+            tester
+                .getSemantics(
+                  find.byKey(const Key('weekly_training_duration_day_3')),
+                )
+                .label,
+            'Wednesday recorded activity: 20 min; estimated strength: ~10 min (excluded from recorded total)',
+          );
+          expect(tester.takeException(), isNull);
+        } finally {
+          semanticsHandle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'previous week navigation updates and hides estimated duration chart accurately',
+      (tester) async {
+        final week0Start = DateTime.utc(2025, 1, 6);
+        final week1Start = week0Start.subtract(const Duration(days: 7));
+        final week2Start = week1Start.subtract(const Duration(days: 7));
+        final weeks = [
+          WeeklyProgressAnalytics(
+            current: weekWithDays(week0Start, [
+              HomeDashboardWeeklyDay(
+                date: week0Start,
+                completedStrengthWorkouts: 1,
+                cardioActivities: 1,
+                workoutDurationSeconds: 1800,
+                cardioDurationSeconds: 1800,
+                estimatedStrengthDurationSeconds: 840,
+              ),
+              for (var i = 1; i < 7; i++)
+                HomeDashboardWeeklyDay(date: week0Start.add(Duration(days: i))),
+            ]),
+            previous: null,
+            comparisonDayCount: 7,
+          ),
+          WeeklyProgressAnalytics(
+            current: weekWithDays(week1Start, [
+              for (var i = 0; i < 7; i++)
+                if (i == 3)
+                  HomeDashboardWeeklyDay(
+                    date: week1Start.add(Duration(days: i)),
+                    completedStrengthWorkouts: 1,
+                    estimatedStrengthDurationSeconds: 600,
+                  )
+                else
+                  HomeDashboardWeeklyDay(
+                    date: week1Start.add(Duration(days: i)),
+                  ),
+            ]),
+            previous: null,
+            comparisonDayCount: 7,
+          ),
+          WeeklyProgressAnalytics(
+            current: weekWithDays(week2Start, [
+              HomeDashboardWeeklyDay(
+                date: week2Start,
+                cardioActivities: 1,
+                workoutDurationSeconds: 1200,
+                cardioDurationSeconds: 1200,
+              ),
+              for (var i = 1; i < 7; i++)
+                HomeDashboardWeeklyDay(date: week2Start.add(Duration(days: i))),
+            ]),
+            previous: null,
+            comparisonDayCount: 7,
+          ),
+        ];
+        final selectedDates = [
+          DateTime(2025, 1, 12),
+          DateTime(2025, 1, 5),
+          DateTime(2024, 12, 29),
+        ];
+        var index = 0;
+
+        await tester.pumpWidget(
+          StatefulBuilder(
+            builder: (context, setState) => _host(
+              weeks[index],
+              selectedDate: selectedDates[index],
+              currentWeekStart: DateTime(2025, 1, 6),
+              onPrevious: () => setState(() => index++),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final chart = find.byKey(const Key('weekly_training_duration_chart'));
+        final trainingTile = find.byKey(const Key('weekly_snapshot_training'));
+        expect(chart, findsOneWidget);
+        expect(
+          find.descendant(of: chart, matching: find.text('~14m')),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.byTooltip('Previous week'));
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: trainingTile,
+            matching: find.text('Estimated only'),
+          ),
+          findsOneWidget,
+        );
+        expect(chart, findsOneWidget);
+        expect(
+          find.descendant(of: chart, matching: find.text('~10m')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: chart, matching: find.text('~14m')),
+          findsNothing,
+        );
+
+        await tester.tap(find.byTooltip('Previous week'));
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(of: trainingTile, matching: find.text('20 min')),
+          findsOneWidget,
+        );
+        expect(chart, findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'genuine unavailable, partial-source, and error states remain distinct from estimated-only',
+      (tester) async {
+        final semanticsHandle = tester.ensureSemantics();
+        try {
+          final start = DateTime.utc(2025, 1, 6);
+          final trainingTile = find.byKey(const Key('weekly_snapshot_training'));
+          final chart = find.byKey(const Key('weekly_training_duration_chart'));
+
+          final bothUnavailable = weekWithDays(
+            start,
+            [
+              for (var i = 0; i < 7; i++)
+                HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
+            ],
+            workoutsAvailable: false,
+            cardioAvailable: false,
+          );
+          await tester.pumpWidget(
+            _host(
+              WeeklyProgressAnalytics(
+                current: bothUnavailable,
+                previous: null,
+                comparisonDayCount: 7,
+              ),
+              selectedDate: DateTime(2025, 1, 12),
+              currentWeekStart: DateTime(2025, 1, 6),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            find.descendant(
+              of: trainingTile,
+              matching: find.text('Unavailable'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: trainingTile,
+              matching: find.text('Active days unavailable'),
+            ),
+            findsOneWidget,
+          );
+          expect(chart, findsNothing);
+
+          final cardioUnavailableWithEstimate = weekWithDays(
+            start,
+            [
+              HomeDashboardWeeklyDay(
+                date: start,
+                completedStrengthWorkouts: 1,
+                estimatedStrengthDurationSeconds: 600,
+              ),
+              for (var i = 1; i < 7; i++)
+                HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
+            ],
+            workoutsAvailable: true,
+            cardioAvailable: false,
+          );
+          await tester.pumpWidget(
+            _host(
+              WeeklyProgressAnalytics(
+                current: cardioUnavailableWithEstimate,
+                previous: null,
+                comparisonDayCount: 7,
+              ),
+              selectedDate: DateTime(2025, 1, 12),
+              currentWeekStart: DateTime(2025, 1, 6),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            find.descendant(
+              of: trainingTile,
+              matching: find.text('Unavailable'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: trainingTile,
+              matching: find.text(
+                '1 / 7 active days · ~10 min est. strength excluded',
+              ),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            tester
+                .getSemantics(
+                  find.byKey(const Key('weekly_training_duration_day_1')),
+                )
+                .label,
+            'Monday: no recorded duration; estimated strength: ~10 min (excluded from recorded total); cardio data unavailable',
+          );
+
+          await tester.pumpWidget(
+            _host(
+              null,
+              selectedDate: DateTime(2025, 1, 12),
+              currentWeekStart: DateTime(2025, 1, 6),
+              error: 'Could not load weekly summary.',
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            find.text('Could not load weekly summary.'),
+            findsOneWidget,
+          );
+          expect(find.text('Retry'), findsOneWidget);
+          expect(chart, findsNothing);
+          expect(tester.takeException(), isNull);
+        } finally {
+          semanticsHandle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'weekly training duration chart renders cleanly at 320px width and 200% text scale',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final start = DateTime.utc(2025, 1, 6);
+        final analytics = WeeklyProgressAnalytics(
+          current: weekWithDays(start, [
+            HomeDashboardWeeklyDay(
+              date: start,
+              completedStrengthWorkouts: 1,
+              cardioActivities: 1,
+              workoutDurationSeconds: 1800,
+              cardioDurationSeconds: 1800,
+              estimatedStrengthDurationSeconds: 840,
+            ),
+            HomeDashboardWeeklyDay(
+              date: start.add(const Duration(days: 1)),
+              completedStrengthWorkouts: 1,
+              estimatedStrengthDurationSeconds: 600,
+            ),
+            HomeDashboardWeeklyDay(
+              date: start.add(const Duration(days: 2)),
+              cardioActivities: 1,
+              workoutDurationSeconds: 3665,
+              cardioDurationSeconds: 3665,
+            ),
+            for (var i = 3; i < 7; i++)
+              HomeDashboardWeeklyDay(date: start.add(Duration(days: i))),
+          ]),
+          previous: null,
+          comparisonDayCount: 7,
+        );
+
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: const TextScaler.linear(2.0),
+                ),
+                child: child!,
+              ),
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: WeeklyProgressSection(
+                    analytics: analytics,
+                    selectedDate: DateTime(2025, 1, 12),
+                    currentWeekStart: DateTime(2025, 1, 6),
+                    loading: false,
+                    error: null,
+                    onPrevious: () {},
+                    onNext: () {},
+                    onRetry: () {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('weekly_training_duration_chart')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
 }
 
 Widget _host(

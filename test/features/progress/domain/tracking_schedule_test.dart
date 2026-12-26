@@ -220,7 +220,10 @@ void main() {
       expect(evaluation.bonusDays, 1);
       expect(evaluation.missedDays, 1);
       expect(evaluation.scheduleSummaryLabel, '1/2 scheduled');
-      expect(evaluation.days.firstWhere((d) => d.date == tuesday).isBonus, isTrue);
+      expect(
+        evaluation.days.firstWhere((d) => d.date == tuesday).isBonus,
+        isTrue,
+      );
       expect(
         evaluation.days.firstWhere((d) => d.date == tuesday).status,
         TrackingScheduleDayStatus.logged,
@@ -259,48 +262,51 @@ void main() {
       );
     });
 
-    test('treats partial and unavailable sources without marking missed days', () {
-      final schedule = FixedWeekdaysTrackingSchedule(
-        weekdays: {DateTime.monday, DateTime.wednesday},
-      );
-      final partial = TrackingScheduleEvaluator.evaluateRange(
-        schedule: schedule,
-        from: monday,
-        through: sunday,
-        today: sunday,
-        loggedDates: {monday},
-        sourcePartial: true,
-      );
-      expect(partial.partial, isTrue);
-      expect(partial.missedDays, 0);
-      expect(
-        partial.days.firstWhere((d) => d.date == wednesday).status,
-        TrackingScheduleDayStatus.partial,
-      );
-      expect(
-        partial.days.firstWhere((d) => d.date == tuesday).status,
-        TrackingScheduleDayStatus.notScheduled,
-      );
+    test(
+      'treats partial and unavailable sources without marking missed days',
+      () {
+        final schedule = FixedWeekdaysTrackingSchedule(
+          weekdays: {DateTime.monday, DateTime.wednesday},
+        );
+        final partial = TrackingScheduleEvaluator.evaluateRange(
+          schedule: schedule,
+          from: monday,
+          through: sunday,
+          today: sunday,
+          loggedDates: {monday},
+          sourcePartial: true,
+        );
+        expect(partial.partial, isTrue);
+        expect(partial.missedDays, 0);
+        expect(
+          partial.days.firstWhere((d) => d.date == wednesday).status,
+          TrackingScheduleDayStatus.partial,
+        );
+        expect(
+          partial.days.firstWhere((d) => d.date == tuesday).status,
+          TrackingScheduleDayStatus.notScheduled,
+        );
 
-      final unavailable = TrackingScheduleEvaluator.evaluateRange(
-        schedule: schedule,
-        from: monday,
-        through: sunday,
-        today: sunday,
-        loggedDates: {monday},
-        sourceAvailable: false,
-      );
-      expect(unavailable.available, isFalse);
-      expect(unavailable.missedDays, 0);
-      expect(unavailable.loggedDays, 0);
-      expect(unavailable.scheduleSummaryLabel, 'Unavailable');
-      expect(
-        unavailable.days.every(
-          (d) => d.status == TrackingScheduleDayStatus.unavailable,
-        ),
-        isTrue,
-      );
-    });
+        final unavailable = TrackingScheduleEvaluator.evaluateRange(
+          schedule: schedule,
+          from: monday,
+          through: sunday,
+          today: sunday,
+          loggedDates: {monday},
+          sourceAvailable: false,
+        );
+        expect(unavailable.available, isFalse);
+        expect(unavailable.missedDays, 0);
+        expect(unavailable.loggedDays, 0);
+        expect(unavailable.scheduleSummaryLabel, 'Unavailable');
+        expect(
+          unavailable.days.every(
+            (d) => d.status == TrackingScheduleDayStatus.unavailable,
+          ),
+          isTrue,
+        );
+      },
+    );
   });
 
   group('Historical compatibility', () {
@@ -384,53 +390,62 @@ void main() {
   });
 
   group('Validation, immutability, and value equality', () {
-    test('rejects invalid weekly frequencies, weekdays, and inverted ranges', () {
-      for (final invalid in [-1, 0, 8, 100]) {
+    test(
+      'rejects invalid weekly frequencies, weekdays, and inverted ranges',
+      () {
+        for (final invalid in [-1, 0, 8, 100]) {
+          expect(
+            () => FlexibleWeeklyTrackingSchedule(daysPerWeek: invalid),
+            throwsArgumentError,
+          );
+        }
         expect(
-          () => FlexibleWeeklyTrackingSchedule(daysPerWeek: invalid),
+          () => FixedWeekdaysTrackingSchedule(weekdays: {}),
           throwsArgumentError,
         );
-      }
-      expect(
-        () => FixedWeekdaysTrackingSchedule(weekdays: {}),
-        throwsArgumentError,
-      );
-      for (final invalid in [-1, 0, 8]) {
+        for (final invalid in [-1, 0, 8]) {
+          expect(
+            () => FixedWeekdaysTrackingSchedule(weekdays: {invalid}),
+            throwsArgumentError,
+          );
+        }
         expect(
-          () => FixedWeekdaysTrackingSchedule(weekdays: {invalid}),
+          () => TrackingScheduleEvaluator.evaluateRange(
+            schedule: const UnconfiguredTrackingSchedule(),
+            from: sunday,
+            through: monday,
+            today: sunday,
+            loggedDates: const {},
+          ),
           throwsArgumentError,
         );
-      }
-      expect(
-        () => TrackingScheduleEvaluator.evaluateRange(
-          schedule: const UnconfiguredTrackingSchedule(),
-          from: sunday,
-          through: monday,
+      },
+    );
+
+    test(
+      'defensively copies mutable sets and enforces unmodifiable outputs',
+      () {
+        final input = {DateTime.monday, DateTime.friday};
+        final schedule = FixedWeekdaysTrackingSchedule(weekdays: input);
+        input.add(DateTime.sunday);
+
+        expect(schedule.weekdays, {DateTime.monday, DateTime.friday});
+        expect(
+          () => schedule.weekdays.add(DateTime.tuesday),
+          throwsUnsupportedError,
+        );
+        expect(() => schedule.sortedWeekdays.add(7), throwsUnsupportedError);
+
+        final evaluation = TrackingScheduleEvaluator.evaluateRange(
+          schedule: schedule,
+          from: monday,
+          through: sunday,
           today: sunday,
-          loggedDates: const {},
-        ),
-        throwsArgumentError,
-      );
-    });
-
-    test('defensively copies mutable sets and enforces unmodifiable outputs', () {
-      final input = {DateTime.monday, DateTime.friday};
-      final schedule = FixedWeekdaysTrackingSchedule(weekdays: input);
-      input.add(DateTime.sunday);
-
-      expect(schedule.weekdays, {DateTime.monday, DateTime.friday});
-      expect(() => schedule.weekdays.add(DateTime.tuesday), throwsUnsupportedError);
-      expect(() => schedule.sortedWeekdays.add(7), throwsUnsupportedError);
-
-      final evaluation = TrackingScheduleEvaluator.evaluateRange(
-        schedule: schedule,
-        from: monday,
-        through: sunday,
-        today: sunday,
-        loggedDates: {monday},
-      );
-      expect(() => evaluation.days.clear(), throwsUnsupportedError);
-    });
+          loggedDates: {monday},
+        );
+        expect(() => evaluation.days.clear(), throwsUnsupportedError);
+      },
+    );
 
     test('implements deterministic value equality and hashCode', () {
       expect(
@@ -439,7 +454,9 @@ void main() {
       );
       expect(
         UnconfiguredTrackingSchedule.fromDate(monday),
-        UnconfiguredTrackingSchedule.fromDate(DateTime.utc(2026, 12, 7, 23, 59)),
+        UnconfiguredTrackingSchedule.fromDate(
+          DateTime.utc(2026, 12, 7, 23, 59),
+        ),
       );
       expect(
         FlexibleWeeklyTrackingSchedule(daysPerWeek: 3, effectiveFrom: monday),

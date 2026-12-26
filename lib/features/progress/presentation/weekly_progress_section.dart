@@ -12,6 +12,7 @@ import '../../../shared/widgets/app_card.dart';
 
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 
+import '../../home/domain/home_dashboard.dart';
 import '../domain/weekly_progress_analytics.dart';
 
 class WeeklyProgressSection extends StatelessWidget {
@@ -229,6 +230,10 @@ class WeeklyProgressSection extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.sm),
             _WeeklySnapshotGrid(analytics: data),
+            if ((data.current.estimatedStrengthDurationSeconds ?? 0) > 0) ...[
+              const SizedBox(height: AppSpacing.sm),
+              _WeeklyTrainingDurationChart(summary: data.current),
+            ],
             if (showComparisonFooter) ...[
               const SizedBox(height: AppSpacing.sm),
               Padding(
@@ -281,9 +286,14 @@ class _WeeklySnapshotGrid extends StatelessWidget {
         summary.workoutsAvailable && summary.cardioAvailable;
     final trainingPartial = summary.workoutsPartial || summary.cardioPartial;
     final totalDurationSeconds = summary.workoutDurationSeconds;
+    final estimatedStrengthSeconds = summary.estimatedStrengthDurationSeconds;
+    final hasEstimatedStrength =
+        estimatedStrengthSeconds != null && estimatedStrengthSeconds > 0;
     final durationDisplay = totalDurationSeconds == null
         ? (!bothTrainingSourcesAvailable
               ? _StatDisplay.unavailable()
+              : hasEstimatedStrength
+              ? _StatDisplay.estimatedOnly()
               : _StatDisplay.missing(partial: trainingPartial))
         : _StatDisplay.value(_formatDurationSeconds(totalDurationSeconds));
     final activeDays = summary.activeDays;
@@ -302,10 +312,18 @@ class _WeeklySnapshotGrid extends StatelessWidget {
     final trainingComparisonText = durationComparisonMetric == null
         ? null
         : _durationComparisonText(durationComparisonMetric);
-    final trainingSupportText =
+    final baseSupportText =
         totalDurationSeconds != null && !bothTrainingSourcesAvailable
         ? '$activeDaysText · One source unavailable'
         : activeDaysText;
+    final trainingSupportText = hasEstimatedStrength
+        ? '$baseSupportText · ~${_formatDurationSeconds(estimatedStrengthSeconds)} est. strength excluded'
+        : baseSupportText;
+    final trainingSemanticSupportingText = hasEstimatedStrength
+        ? (totalDurationSeconds == null && bothTrainingSourcesAvailable
+              ? '$baseSupportText, no recorded duration; estimated strength ~${_formatDurationSeconds(estimatedStrengthSeconds)} excluded from recorded total'
+              : '$baseSupportText, estimated strength ~${_formatDurationSeconds(estimatedStrengthSeconds)} excluded from recorded total')
+        : trainingSupportText;
 
     final calories = analytics.metric(WeeklyProgressMetricKind.calories);
     final caloriesAvg = _averagePerRecordedDay(calories);
@@ -353,6 +371,7 @@ class _WeeklySnapshotGrid extends StatelessWidget {
         accentColor: trainingAccent,
         display: durationDisplay,
         supportingText: trainingSupportText,
+        semanticSupportingText: trainingSemanticSupportingText,
         comparisonText: trainingComparisonText,
         partial: trainingPartial,
       ),
@@ -417,6 +436,7 @@ class _WeeklySnapshotTile extends StatelessWidget {
     required this.accentColor,
     required this.display,
     this.supportingText,
+    this.semanticSupportingText,
     this.comparisonText,
     this.partial = false,
     super.key,
@@ -427,6 +447,7 @@ class _WeeklySnapshotTile extends StatelessWidget {
   final Color accentColor;
   final _StatDisplay display;
   final String? supportingText;
+  final String? semanticSupportingText;
   final String? comparisonText;
   final bool partial;
 
@@ -435,10 +456,11 @@ class _WeeklySnapshotTile extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final surfaces = theme.extension<AppSurfaceColors>();
+    final effectiveSemanticSupport = semanticSupportingText ?? supportingText;
     final semanticLabel = [
       label,
       display.text,
-      ?supportingText,
+      ?effectiveSemanticSupport,
       ?comparisonText,
       if (partial) 'Partial subtotal',
     ].join(', ');
@@ -516,6 +538,396 @@ class _WeeklySnapshotTile extends StatelessWidget {
       ),
     );
   }
+}
+
+class _WeeklyTrainingDurationChart extends StatelessWidget {
+  const _WeeklyTrainingDurationChart({required this.summary});
+
+  final HomeDashboardWeeklySummary summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final accentColor = _accentColor(context, AppIconRole.workout);
+    final days = summary.days;
+    final textScale = MediaQuery.textScalerOf(context)
+        .scale(1)
+        .clamp(1.0, 2.0)
+        .toDouble();
+
+    int recordedForDay(HomeDashboardWeeklyDay day) =>
+        (day.strengthDurationSeconds ?? 0) + (day.cardioDurationSeconds ?? 0);
+
+    final maximum = days
+        .map(
+          (day) =>
+              recordedForDay(day) + (day.estimatedStrengthDurationSeconds ?? 0),
+        )
+        .fold<int>(1, (a, b) => a > b ? a : b);
+    final hasStackedDay = days.any(
+      (day) =>
+          recordedForDay(day) > 0 &&
+          (day.estimatedStrengthDurationSeconds ?? 0) > 0,
+    );
+    final topLabelHeight = (hasStackedDay ? 30.0 : 18.0) * textScale;
+    final barAreaHeight = 76.0 * textScale;
+    final dayLabelHeight = 16.0 * textScale;
+
+    return DecoratedBox(
+      key: const Key('weekly_training_duration_chart'),
+      decoration: BoxDecoration(
+        color: surfaces?.raised ?? colors.surfaceContainer,
+        borderRadius: BorderRadius.circular(AppRadii.control),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              container: true,
+              header: true,
+              label: 'Weekly activity duration, estimated strength excluded from recorded totals',
+              child: ExcludeSemantics(
+                child: Text(
+                  'Weekly activity duration',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Wrap(
+              key: const Key('weekly_training_duration_legend'),
+              spacing: AppSpacing.md,
+              runSpacing: AppSpacing.xs,
+              children: [
+                _DurationLegendItem(color: accentColor, label: 'Recorded'),
+                _DurationLegendItem(
+                  color: accentColor,
+                  label: 'Estimated strength (excluded)',
+                  outlined: true,
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            SizedBox(
+              key: const Key('weekly_training_duration_bars'),
+              height:
+                  topLabelHeight +
+                  AppSpacing.xs +
+                  barAreaHeight +
+                  4 +
+                  dayLabelHeight,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (final day in days)
+                    Expanded(
+                      child: _WeeklyTrainingDurationBarColumn(
+                        key: Key(
+                          'weekly_training_duration_day_${day.date.weekday}',
+                        ),
+                        day: day,
+                        workoutsAvailable: summary.workoutsAvailable,
+                        cardioAvailable: summary.cardioAvailable,
+                        maximum: maximum,
+                        accentColor: accentColor,
+                        topLabelHeight: topLabelHeight,
+                        dayLabelHeight: dayLabelHeight,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WeeklyTrainingDurationBarColumn extends StatelessWidget {
+  const _WeeklyTrainingDurationBarColumn({
+    required this.day,
+    required this.workoutsAvailable,
+    required this.cardioAvailable,
+    required this.maximum,
+    required this.accentColor,
+    required this.topLabelHeight,
+    required this.dayLabelHeight,
+    super.key,
+  });
+
+  final HomeDashboardWeeklyDay day;
+  final bool workoutsAvailable;
+  final bool cardioAvailable;
+  final int maximum;
+  final Color accentColor;
+  final double topLabelHeight;
+  final double dayLabelHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final recorded =
+        (day.strengthDurationSeconds ?? 0) + (day.cardioDurationSeconds ?? 0);
+    final estimated = day.estimatedStrengthDurationSeconds ?? 0;
+    final hasRecorded = recorded > 0;
+    final hasEstimated = estimated > 0;
+    final hasCounts =
+        (day.completedStrengthWorkouts ?? 0) > 0 ||
+        (day.cardioActivities ?? 0) > 0;
+    final bothSourcesUnavailable = !workoutsAvailable && !cardioAvailable;
+    final daySourcesAllNull =
+        day.completedStrengthWorkouts == null &&
+        day.cardioActivities == null &&
+        day.strengthDurationSeconds == null &&
+        day.cardioDurationSeconds == null &&
+        !hasEstimated;
+    final sourceUnavailable = bothSourcesUnavailable || daySourcesAllNull;
+    final noActivity =
+        !sourceUnavailable && !hasCounts && !hasRecorded && !hasEstimated;
+
+    final dayName = _fullWeekday(day.date.weekday - 1);
+    final missingSourceNote = !sourceUnavailable
+        ? (!workoutsAvailable
+              ? '; strength data unavailable'
+              : !cardioAvailable
+              ? '; cardio data unavailable'
+              : '')
+        : '';
+
+    final String semanticsLabel;
+    if (sourceUnavailable) {
+      semanticsLabel = '$dayName activity: unavailable';
+    } else if (hasRecorded && hasEstimated) {
+      semanticsLabel =
+          '$dayName recorded activity: ${_formatDurationSeconds(recorded)}; estimated strength: ~${_formatDurationSeconds(estimated)} (excluded from recorded total)$missingSourceNote';
+    } else if (!hasRecorded && hasEstimated) {
+      semanticsLabel =
+          '$dayName: no recorded duration; estimated strength: ~${_formatDurationSeconds(estimated)} (excluded from recorded total)$missingSourceNote';
+    } else if (hasCounts && !hasRecorded) {
+      semanticsLabel =
+          '$dayName: activity logged, duration not recorded$missingSourceNote';
+    } else if (noActivity) {
+      semanticsLabel = '$dayName: no activity$missingSourceNote';
+    } else {
+      semanticsLabel =
+          '$dayName recorded activity: ${_formatDurationSeconds(recorded)}$missingSourceNote';
+    }
+
+    final labelStyle = theme.textTheme.labelSmall?.copyWith(
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+
+    final Widget topLabel;
+    if (sourceUnavailable || (hasCounts && !hasRecorded && !hasEstimated)) {
+      topLabel = Text(
+        '—',
+        maxLines: 1,
+        style: labelStyle?.copyWith(color: colors.onSurfaceVariant),
+      );
+    } else if (noActivity) {
+      topLabel = const SizedBox.shrink();
+    } else if (hasRecorded && hasEstimated) {
+      topLabel = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            _formatCompactDurationSeconds(recorded),
+            maxLines: 1,
+            style: labelStyle?.copyWith(color: colors.onSurface),
+          ),
+          Text(
+            '~${_formatCompactDurationSeconds(estimated)}',
+            maxLines: 1,
+            style: labelStyle?.copyWith(color: colors.onSurfaceVariant),
+          ),
+        ],
+      );
+    } else if (!hasRecorded && hasEstimated) {
+      topLabel = Text(
+        '~${_formatCompactDurationSeconds(estimated)}',
+        maxLines: 1,
+        style: labelStyle?.copyWith(color: colors.onSurfaceVariant),
+      );
+    } else {
+      topLabel = Text(
+        _formatCompactDurationSeconds(recorded),
+        maxLines: 1,
+        style: labelStyle?.copyWith(color: colors.onSurface),
+      );
+    }
+
+    return Semantics(
+      container: true,
+      label: semanticsLabel,
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              SizedBox(
+                height: topLabelHeight,
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: FittedBox(fit: BoxFit.scaleDown, child: topLabel),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final maxHeight = constraints.maxHeight;
+                    final recordedMin = maxHeight < 2.0 ? maxHeight : 2.0;
+                    final recordedHeight =
+                        sourceUnavailable || !hasRecorded || maxHeight <= 0
+                        ? 0.0
+                        : (maxHeight * recorded / maximum).clamp(
+                            recordedMin,
+                            maxHeight,
+                          );
+                    final remainingHeight = (maxHeight - recordedHeight).clamp(
+                      0.0,
+                      maxHeight,
+                    );
+                    final estimatedMin = remainingHeight < 2.0
+                        ? remainingHeight
+                        : 2.0;
+                    final estimatedHeight =
+                        sourceUnavailable ||
+                            !hasEstimated ||
+                            remainingHeight <= 0
+                        ? 0.0
+                        : (maxHeight * estimated / maximum).clamp(
+                            estimatedMin,
+                            remainingHeight,
+                          );
+                    if (recordedHeight == 0 && estimatedHeight == 0) {
+                      return Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Container(
+                          width: 10,
+                          height: 2,
+                          decoration: BoxDecoration(
+                            color: colors.outlineVariant.withValues(
+                              alpha: sourceUnavailable ? 0.55 : 0.75,
+                            ),
+                            borderRadius: BorderRadius.circular(AppRadii.pill),
+                          ),
+                        ),
+                      );
+                    }
+                    return Align(
+                      alignment: Alignment.bottomCenter,
+                      child: FractionallySizedBox(
+                        widthFactor: 0.62,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            if (estimatedHeight > 0)
+                              Container(
+                                height: estimatedHeight,
+                                decoration: BoxDecoration(
+                                  color: accentColor.withValues(alpha: 0.25),
+                                  border: Border.all(
+                                    color: accentColor,
+                                    width: 1,
+                                  ),
+                                  borderRadius: BorderRadius.vertical(
+                                    top: const Radius.circular(AppSpacing.xs),
+                                    bottom: recordedHeight > 0
+                                        ? Radius.zero
+                                        : const Radius.circular(AppSpacing.xs),
+                                  ),
+                                ),
+                              ),
+                            if (recordedHeight > 0)
+                              Container(
+                                height: recordedHeight,
+                                decoration: BoxDecoration(
+                                  color: accentColor,
+                                  borderRadius: BorderRadius.vertical(
+                                    top: estimatedHeight > 0
+                                        ? Radius.zero
+                                        : const Radius.circular(AppSpacing.xs),
+                                    bottom: const Radius.circular(
+                                      AppSpacing.xs,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 4),
+              SizedBox(
+                height: dayLabelHeight,
+                child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      _weekdayShort(day.date.weekday - 1),
+                      maxLines: 1,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DurationLegendItem extends StatelessWidget {
+  const _DurationLegendItem({
+    required this.color,
+    required this.label,
+    this.outlined = false,
+  });
+
+  final Color color;
+  final String label;
+  final bool outlined;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: 10,
+        height: 10,
+        decoration: BoxDecoration(
+          color: outlined ? color.withValues(alpha: 0.25) : color,
+          border: outlined ? Border.all(color: color, width: 1) : null,
+          shape: BoxShape.circle,
+        ),
+      ),
+      const SizedBox(width: 6),
+      Flexible(
+        child: Text(
+          label,
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ),
+      ),
+    ],
+  );
 }
 
 WeeklyProgressMetric? _trainingDurationComparisonMetric(
@@ -818,6 +1230,11 @@ class _WeeklyConsistencyScorecard extends StatelessWidget {
                       if (i > 0) const SizedBox(height: AppSpacing.xs + 2),
                       _ConsistencyMatrixRow(
                         row: matrix.rows[i],
+                        trainingDays:
+                            matrix.rows[i].kind ==
+                                WeeklyConsistencyRowKind.training
+                            ? analytics.current.days
+                            : null,
                         accentColor: rowAccent(matrix.rows[i].kind),
                         successColor: successColor,
                         onSuccessColor: onSuccessColor,
@@ -960,6 +1377,7 @@ class _WeeklyConsistencyScorecard extends StatelessWidget {
 class _ConsistencyMatrixRow extends StatelessWidget {
   const _ConsistencyMatrixRow({
     required this.row,
+    this.trainingDays,
     required this.accentColor,
     required this.successColor,
     required this.onSuccessColor,
@@ -970,6 +1388,7 @@ class _ConsistencyMatrixRow extends StatelessWidget {
   });
 
   final WeeklyConsistencyRow row;
+  final List<HomeDashboardWeeklyDay>? trainingDays;
   final Color accentColor;
   final Color successColor;
   final Color onSuccessColor;
@@ -986,9 +1405,9 @@ class _ConsistencyMatrixRow extends StatelessWidget {
       row.semanticTitle,
       if (row.available) row.summaryLabel else 'unavailable',
       if (row.partialNotice != null) row.partialNotice!,
-      for (final cell in row.cells)
-        '${_fullWeekday(cell.date.weekday - 1)}: '
-            '${_consistencyCellSemantic(row, cell)}',
+      for (var index = 0; index < row.cells.length; index++)
+        '${_fullWeekday(row.cells[index].date.weekday - 1)}: '
+            '${_consistencyCellSemantic(row, row.cells[index], trainingDay: trainingDays != null && index < trainingDays!.length ? trainingDays![index] : null)}',
     ];
 
     final cellStrip = Row(
@@ -1337,8 +1756,9 @@ class _ConsistencyLegendItem extends StatelessWidget {
 
 String _consistencyCellSemantic(
   WeeklyConsistencyRow row,
-  WeeklyConsistencyCell cell,
-) {
+  WeeklyConsistencyCell cell, {
+  HomeDashboardWeeklyDay? trainingDay,
+}) {
   final missingText = switch (row.kind) {
     WeeklyConsistencyRowKind.training => 'no workouts recorded',
     WeeklyConsistencyRowKind.nutrition => 'no meals recorded',
@@ -1368,10 +1788,14 @@ String _consistencyCellSemantic(
           ? 'below goal'
           : '${_exactChartValue(cell.value!)} ${row.unitLabel}, below goal',
   };
-  if (cell.isBonus && cell.isRecorded) {
-    return '$base, bonus';
+  final withBonus = cell.isBonus && cell.isRecorded ? '$base, bonus' : base;
+  final estimatedStrength = row.kind == WeeklyConsistencyRowKind.training
+      ? trainingDay?.estimatedStrengthDurationSeconds
+      : null;
+  if (estimatedStrength != null && estimatedStrength > 0) {
+    return '$withBonus, estimated strength ~${_formatDurationSeconds(estimatedStrength)} excluded from recorded total';
   }
-  return base;
+  return withBonus;
 }
 
 enum _StatKind { value, missing, unavailable }
@@ -1381,6 +1805,9 @@ class _StatDisplay {
 
   factory _StatDisplay.value(String text) =>
       _StatDisplay._(text, _StatKind.value);
+
+  factory _StatDisplay.estimatedOnly() =>
+      const _StatDisplay._('Estimated only', _StatKind.missing);
 
   factory _StatDisplay.missing({required bool partial}) => _StatDisplay._(
     partial ? 'No confirmed records' : 'Not recorded',
@@ -1700,6 +2127,18 @@ String _formatDurationSeconds(int seconds) {
     return minutes == 0 ? '${hours}h' : '${hours}h ${minutes}m';
   }
   return remSeconds == 0 ? '$minutes min' : '${minutes}m ${remSeconds}s';
+}
+
+String _formatCompactDurationSeconds(int seconds) {
+  if (seconds <= 0) return '0s';
+  if (seconds < 60) return '${seconds}s';
+  final hours = seconds ~/ 3600;
+  final minutes = (seconds % 3600) ~/ 60;
+  final remSeconds = seconds % 60;
+  if (hours > 0) {
+    return minutes == 0 ? '${hours}h' : '${hours}h ${minutes}m';
+  }
+  return remSeconds == 0 ? '${minutes}m' : '${minutes}m ${remSeconds}s';
 }
 
 String _exactChartValue(num value) => value is int

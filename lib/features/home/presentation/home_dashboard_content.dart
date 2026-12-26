@@ -606,10 +606,7 @@ class HomeDashboardLoadingContent extends StatelessWidget {
 }
 
 class _LoadingBlock extends StatelessWidget {
-  const _LoadingBlock({
-    required this.width,
-    required this.height,
-  });
+  const _LoadingBlock({required this.width, required this.height});
 
   final double width;
   final double height;
@@ -628,10 +625,7 @@ class _LoadingBlock extends StatelessWidget {
 }
 
 class _LoadingSection extends StatelessWidget {
-  const _LoadingSection({
-    required this.title,
-    required this.blocks,
-  });
+  const _LoadingSection({required this.title, required this.blocks});
 
   final String title;
   final int blocks;
@@ -1321,7 +1315,9 @@ class _GoalProgressRow extends StatelessWidget {
                         vertical: 2,
                       ),
                       child: Text(
-                        percent == null ? 'Not available' : '$formattedPercent%',
+                        percent == null
+                            ? 'Not available'
+                            : '$formattedPercent%',
                         style: theme.textTheme.labelMedium?.copyWith(
                           color: percent == null
                               ? colors.onSurface
@@ -1363,7 +1359,10 @@ class _GoalProgressRow extends StatelessWidget {
                   // amount are available in the parent semantics label.
                   semanticsValue: isMet == null
                       ? _percentage(visualProgress * 100)
-                      : _goalPercentage(visualProgress * 100, isMet: isAchieved),
+                      : _goalPercentage(
+                          visualProgress * 100,
+                          isMet: isAchieved,
+                        ),
                 )
               else
                 Text(
@@ -1575,11 +1574,7 @@ class _OverviewMetric extends StatelessWidget {
             color: iconWellColor,
             borderRadius: BorderRadius.circular(AppRadii.compact),
           ),
-          child: Icon(
-            icon,
-            size: AppIconSizes.small,
-            color: iconColor,
-          ),
+          child: Icon(icon, size: AppIconSizes.small, color: iconColor),
         ),
       );
       final chevron = onTap == null
@@ -1606,10 +1601,7 @@ class _OverviewMetric extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     iconWell,
-                    if (chevron != null) ...[
-                      const Spacer(),
-                      chevron,
-                    ],
+                    if (chevron != null) ...[const Spacer(), chevron],
                   ],
                 ),
                 const SizedBox(height: AppSpacing.xs),
@@ -1635,10 +1627,7 @@ class _OverviewMetric extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (chevron != null) ...[
-                      const SizedBox(width: 2),
-                      chevron,
-                    ],
+                    if (chevron != null) ...[const SizedBox(width: 2), chevron],
                   ],
                 ),
               const SizedBox(height: AppSpacing.xs + 2),
@@ -1732,7 +1721,6 @@ String? _stepSourceLabel(StepRecordingSource? source) => switch (source) {
   null => null,
 };
 
-
 class _SectionIcon extends StatelessWidget {
   const _SectionIcon({required this.icon});
 
@@ -1759,7 +1747,6 @@ class _SectionIcon extends StatelessWidget {
     );
   }
 }
-
 
 T? _sectionValue<T>(HomeDashboardSection<T> section) => switch (section) {
   HomeDashboardAvailable<T>(:final value) => value,
@@ -1902,4 +1889,3 @@ String _goalPercentage(double value, {required bool isMet}) {
       : null;
   return (primary: primary, secondary: secondary);
 }
-

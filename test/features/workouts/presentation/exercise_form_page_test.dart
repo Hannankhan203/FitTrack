@@ -23,68 +23,74 @@ void main() {
     expect(find.text('This field is required.'), findsWidgets);
   });
 
-  testWidgets('unavailable save explains remote requirement and keeps entries', (
-    tester,
-  ) async {
-    await _open(tester);
-    await tester.enterText(
-      find.byKey(const Key('custom_exercise_name')),
-      'My saved movement',
-    );
-    await tester.ensureVisible(
-      find.byKey(const Key('custom_exercise_description')),
-    );
-    await tester.pump();
-    await tester.enterText(
-      find.byKey(const Key('custom_exercise_description')),
-      'A description entered by the user.',
-    );
-    await tester.ensureVisible(
-      find.byKey(const Key('custom_exercise_primary_muscles')),
-    );
-    await tester.pump();
-    await tester.enterText(
-      find.byKey(const Key('custom_exercise_primary_muscles')),
-      'Chest',
-    );
-    await tester.ensureVisible(
-      find.byKey(const Key('custom_exercise_instruction_1')),
-    );
-    await tester.pump();
-    await tester.enterText(
-      find.byKey(const Key('custom_exercise_instruction_1')),
-      'Set up carefully.',
-    );
-    await tester.ensureVisible(
-      find.byKey(const Key('custom_exercise_instruction_2')),
-    );
-    await tester.pump();
-    await tester.enterText(
-      find.byKey(const Key('custom_exercise_instruction_2')),
-      'Move with control.',
-    );
-    await _scrollToControl(
-      tester,
-      find.byKey(const Key('custom_exercise_save')),
-    );
-    await tester.tap(find.byKey(const Key('custom_exercise_save')));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'unavailable save explains remote requirement and keeps entries',
+    (tester) async {
+      await _open(tester);
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_name')),
+        'My saved movement',
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('custom_exercise_description')),
+      );
+      await tester.pump();
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_description')),
+        'A description entered by the user.',
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('custom_exercise_primary_muscles')),
+      );
+      await tester.pump();
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_primary_muscles')),
+        'Chest',
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('custom_exercise_instruction_1')),
+      );
+      await tester.pump();
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_instruction_1')),
+        'Set up carefully.',
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('custom_exercise_instruction_2')),
+      );
+      await tester.pump();
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_instruction_2')),
+        'Move with control.',
+      );
+      await _scrollToControl(
+        tester,
+        find.byKey(const Key('custom_exercise_save')),
+      );
+      await tester.tap(find.byKey(const Key('custom_exercise_save')));
+      await tester.pumpAndSettle();
 
-    expect(find.textContaining('authenticated account'), findsOneWidget);
-    expect(
-      find.textContaining('Custom exercises are temporarily unavailable'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('Supabase'), findsNothing);
-    expect(
-      tester
-          .widget<TextFormField>(find.byKey(const Key('custom_exercise_name')))
-          .controller!
-          .text,
-      'My saved movement',
-    );
-    expect(find.textContaining('Your changes are still here'), findsOneWidget);
-  });
+      expect(find.textContaining('authenticated account'), findsOneWidget);
+      expect(
+        find.textContaining('Custom exercises are temporarily unavailable'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Supabase'), findsNothing);
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.byKey(const Key('custom_exercise_name')),
+            )
+            .controller!
+            .text,
+        'My saved movement',
+      );
+      expect(
+        find.textContaining('Your changes are still here'),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets(
     'renders all five structured sections and required/optional labels',

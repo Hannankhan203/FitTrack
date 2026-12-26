@@ -311,7 +311,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
       viewportWidth < 600 ? AppSpacing.md : AppSpacing.lg;
 
   bool _shouldPinSwitcher(BuildContext context, BoxConstraints constraints) {
-    final horizontalPadding = _selectedSection == 0
+    final horizontalPadding = (_selectedSection == 0 || _selectedSection == 1)
         ? _libraryHorizontalPadding(constraints.maxWidth)
         : AppSpacing.lg;
     final availableWidth = math.min(
@@ -419,7 +419,8 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
           final libraryHorizontalPadding = _libraryHorizontalPadding(
             constraints.maxWidth,
           );
-          final switcherHorizontalPadding = _selectedSection == 0
+          final switcherHorizontalPadding =
+              (_selectedSection == 0 || _selectedSection == 1)
               ? libraryHorizontalPadding
               : AppSpacing.lg;
           return Column(
@@ -509,7 +510,6 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                                     !pinSwitcher && _selectedSection == 1
                                     ? switcher
                                     : null,
-                                onLibraryPressed: () => _selectSection(0),
                                 onTemplatesPressed: () => _selectSection(2),
                               )
                             : const SizedBox.shrink(),

@@ -100,6 +100,7 @@ class WorkoutAnalyticsSummary {
   final int activeWorkoutDays;
   final bool isPartial;
   final double weightedVolumeKgReps;
+
   /// Average completed strength workouts per week across the reporting span,
   /// or `null` when [isPartial] is `true`.
   ///

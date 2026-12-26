@@ -68,14 +68,8 @@ void main() {
           'grant select, insert\n  on table public.tracking_schedule_preferences\n  to authenticated;',
         ),
       );
-      expect(
-        migration,
-        isNot(contains('grant select, insert, update')),
-      );
-      expect(
-        migration,
-        isNot(contains('for update to authenticated')),
-      );
+      expect(migration, isNot(contains('grant select, insert, update')));
+      expect(migration, isNot(contains('for update to authenticated')));
       expect(
         migration,
         contains(
@@ -85,10 +79,7 @@ void main() {
     });
 
     test('enforces uniqueness, validation constraints, and owner-only RLS', () {
-      expect(
-        migration,
-        contains('unique (user_id, category, effective_from)'),
-      );
+      expect(migration, contains('unique (user_id, category, effective_from)'));
       expect(
         migration,
         contains('create policy tracking_schedule_preferences_owner_select'),
@@ -107,16 +98,21 @@ void main() {
       );
       expect(
         migration,
-        contains('check (days_per_week is null or days_per_week between 1 and 7)'),
+        contains(
+          'check (days_per_week is null or days_per_week between 1 and 7)',
+        ),
       );
     });
 
-    test('gateway and repository perform append-only inserts without upsert', () {
-      expect(gateway, contains('.insert({...values, \'user_id\': ownerId})'));
-      expect(gateway, isNot(contains('.upsert(')));
-      expect(gateway, isNot(contains('onConflict:')));
-      expect(repository, contains('_gateway.insertPreference('));
-      expect(repository, isNot(contains('upsertPreference')));
-    });
+    test(
+      'gateway and repository perform append-only inserts without upsert',
+      () {
+        expect(gateway, contains('.insert({...values, \'user_id\': ownerId})'));
+        expect(gateway, isNot(contains('.upsert(')));
+        expect(gateway, isNot(contains('onConflict:')));
+        expect(repository, contains('_gateway.insertPreference('));
+        expect(repository, isNot(contains('upsertPreference')));
+      },
+    );
   });
 }

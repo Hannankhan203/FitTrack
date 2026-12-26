@@ -37,8 +37,21 @@ String formatWorkoutLoadBasis(WorkoutLoadBasis basis) => switch (basis) {
 };
 
 String formatWorkoutDurationValue(int seconds) {
-  final minutes = seconds ~/ 60;
-  return '${minutes ~/ 60}h ${minutes % 60}m';
+  if (seconds <= 0) return '0s';
+  final hours = seconds ~/ 3600;
+  final minutes = (seconds % 3600) ~/ 60;
+  final remainingSeconds = seconds % 60;
+  if (hours > 0) {
+    if (minutes == 0 && remainingSeconds == 0) return '${hours}h';
+    if (remainingSeconds == 0) return '${hours}h ${minutes}m';
+    return '${hours}h ${minutes}m ${remainingSeconds}s';
+  }
+  if (minutes > 0) {
+    return remainingSeconds == 0
+        ? '${minutes}m'
+        : '${minutes}m ${remainingSeconds}s';
+  }
+  return '${remainingSeconds}s';
 }
 
 String formatWorkoutDurationSourceLabel(WorkoutDurationSource source) =>

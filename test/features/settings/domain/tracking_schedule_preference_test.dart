@@ -83,7 +83,11 @@ void main() {
       final fixedPayload = TrackingScheduleEntry.toDatabaseJson(
         category: TrackingScheduleCategory.training,
         schedule: FixedWeekdaysTrackingSchedule(
-          weekdays: const {DateTime.friday, DateTime.monday, DateTime.wednesday},
+          weekdays: const {
+            DateTime.friday,
+            DateTime.monday,
+            DateTime.wednesday,
+          },
           effectiveFrom: date,
         ),
         effectiveFrom: date,
@@ -149,19 +153,28 @@ void main() {
       );
       expect(
         () => TrackingScheduleEntry.fromJson(
-          baseRow({'schedule_kind': 'fixed_weekdays', 'weekdays': [0, 3]}),
+          baseRow({
+            'schedule_kind': 'fixed_weekdays',
+            'weekdays': [0, 3],
+          }),
         ),
         throwsA(isA<TrackingSchedulePreferenceValidationException>()),
       );
       expect(
         () => TrackingScheduleEntry.fromJson(
-          baseRow({'schedule_kind': 'fixed_weekdays', 'weekdays': [1, 8]}),
+          baseRow({
+            'schedule_kind': 'fixed_weekdays',
+            'weekdays': [1, 8],
+          }),
         ),
         throwsA(isA<TrackingSchedulePreferenceValidationException>()),
       );
       expect(
         () => TrackingScheduleEntry.fromJson(
-          baseRow({'schedule_kind': 'fixed_weekdays', 'weekdays': [2, 2]}),
+          baseRow({
+            'schedule_kind': 'fixed_weekdays',
+            'weekdays': [2, 2],
+          }),
         ),
         throwsA(isA<TrackingSchedulePreferenceValidationException>()),
       );

@@ -1247,12 +1247,17 @@ void main() {
 
           expect(
             tester
-                .widget<Text>(find.byKey(const Key('hydration_goal_no_entries')))
+                .widget<Text>(
+                  find.byKey(const Key('hydration_goal_no_entries')),
+                )
                 .data,
             'No water logged',
           );
           expect(find.byKey(const Key('hydration_goal_not_met')), findsNothing);
-          expect(find.byKey(const Key('hydration_goal_achieved')), findsNothing);
+          expect(
+            find.byKey(const Key('hydration_goal_achieved')),
+            findsNothing,
+          );
           expect(
             find.byKey(const Key('hydration_goal_over_target')),
             findsNothing,
@@ -1288,7 +1293,10 @@ void main() {
             findsNothing,
           );
           expect(find.byKey(const Key('hydration_goal_not_met')), findsNothing);
-          expect(find.byKey(const Key('hydration_goal_achieved')), findsNothing);
+          expect(
+            find.byKey(const Key('hydration_goal_achieved')),
+            findsNothing,
+          );
           expect(
             find.byKey(const Key('hydration_goal_over_target')),
             findsNothing,

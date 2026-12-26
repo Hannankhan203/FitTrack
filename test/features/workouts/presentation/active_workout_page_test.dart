@@ -1376,14 +1376,11 @@ void main() {
       );
       await _pumpSettleSafe(tester);
 
-      expect(
-        find.textContaining('Legacy (unspecified) 0h 45m'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Legacy (unspecified) 45m'), findsOneWidget);
       await tester.tap(find.byKey(Key('history_$sessionId')));
       await _pumpSettleSafe(tester);
       expect(find.text('Legacy duration'), findsOneWidget);
-      expect(find.text('0h 45m'), findsOneWidget);
+      expect(find.text('45m'), findsOneWidget);
       expect(
         find.textContaining('8 reps · 40 kg (legacy unspecified)'),
         findsOneWidget,

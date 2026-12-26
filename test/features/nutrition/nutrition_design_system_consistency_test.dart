@@ -1064,10 +1064,7 @@ Future<void> _pumpSettleSafe(WidgetTester tester) async {
   await tester.pump();
 }
 
-Future<void> _ensureVisibleVertical(
-  WidgetTester tester,
-  Finder finder,
-) async {
+Future<void> _ensureVisibleVertical(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
   if (finder.evaluate().isEmpty) {
     final verticalScrollables = find

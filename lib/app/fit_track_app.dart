@@ -212,7 +212,8 @@ class _FitTrackAppState extends State<FitTrackApp> {
                                       debugShowCheckedModeBanner: false,
                                       theme: AppTheme.light,
                                       darkTheme: AppTheme.dark,
-                                      themeMode: _appearanceController.themeMode,
+                                      themeMode:
+                                          _appearanceController.themeMode,
                                       home: _appearanceController.initialized
                                           ? const _AuthGate()
                                           : const _AppearanceLoadingPage(),

@@ -148,7 +148,9 @@ void main() {
         );
         expect(
           tester
-              .widget<Text>(find.byKey(const Key('weight_chart_selected_value')))
+              .widget<Text>(
+                find.byKey(const Key('weight_chart_selected_value')),
+              )
               .data,
           contains('78.40 kg'),
         );
@@ -381,9 +383,12 @@ void main() {
       (tester) async {
         final now = DateTime.now();
         final todayNoon = DateTime(now.year, now.month, now.day, 12);
-        DateTime localDaysAgo(int days) =>
-            DateTime(todayNoon.year, todayNoon.month, todayNoon.day - days, 12)
-                .toUtc();
+        DateTime localDaysAgo(int days) => DateTime(
+          todayNoon.year,
+          todayNoon.month,
+          todayNoon.day - days,
+          12,
+        ).toUtc();
 
         final repo = _FakeCardioRepository([
           _cardioActivity(

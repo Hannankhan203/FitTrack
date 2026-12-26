@@ -228,10 +228,7 @@ class _TrackingCategoryCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        category.label,
-                        style: theme.textTheme.titleSmall,
-                      ),
+                      Text(category.label, style: theme.textTheme.titleSmall),
                       Text(
                         category.description,
                         style: theme.textTheme.bodySmall?.copyWith(
@@ -328,7 +325,9 @@ class _TrackingCategoryCard extends StatelessWidget {
                 children: [
                   for (var days = 1; days <= 7; days++)
                     Semantics(
-                      label: days == 1 ? '1 day per week' : '$days days per week',
+                      label: days == 1
+                          ? '1 day per week'
+                          : '$days days per week',
                       selected: draft.daysPerWeek == days,
                       child: ChoiceChip(
                         key: Key('${keyPrefix}_days_$days'),

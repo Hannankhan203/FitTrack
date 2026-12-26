@@ -171,80 +171,86 @@ void main() {
     expect(hasJpegPrivacyMetadata(_jpegWithComment(base, 'private')), isTrue);
   });
 
-  test('prepareProgressPhotoUploadAsync sanitizes JPEG, PNG, and WebP', () async {
-    final jpegSource = image_lib.Image(width: 3, height: 2)
-      ..exif.imageIfd[0x0112] = 6
-      ..exif.imageIfd[0x010e] = 'GPS_PRIVATE_MARKER';
-    final jpegBytes = image_lib.encodeJpg(jpegSource);
-    final jpegPayload = await prepareProgressPhotoUploadAsync(
-      jpegBytes,
-      mimeType: 'image/jpeg',
-    );
-    final jpegInfo = image_lib.JpegDecoder().startDecode(jpegPayload.bytes);
-    expect(jpegPayload.mimeType, 'image/jpeg');
-    expect(jpegInfo, isNotNull);
-    expect(jpegInfo!.width, 2);
-    expect(jpegInfo.height, 3);
-    expect(hasJpegPrivacyMetadata(jpegPayload.bytes), isFalse);
-    expect(_contains(jpegPayload.bytes, 'GPS_PRIVATE_MARKER'), isFalse);
-
-    final pngPixels = image_lib.Image(width: 2, height: 2)
-      ..setPixelRgb(0, 0, 11, 22, 33);
-    final pngSource = _insertPngChunks(image_lib.encodePng(pngPixels), [
-      _pngChunk('eXIf', 'GPS_PRIVATE_MARKER'.codeUnits),
-      _pngChunk('tEXt', 'Author=private'.codeUnits),
-    ]);
-    final pngPayload = await prepareProgressPhotoUploadAsync(
-      pngSource,
-      mimeType: 'image/png',
-    );
-    expect(pngPayload.mimeType, 'image/png');
-    expect(_contains(pngPayload.bytes, 'eXIf'), isFalse);
-    expect(_contains(pngPayload.bytes, 'GPS_PRIVATE_MARKER'), isFalse);
-    final pngDecoded = image_lib.decodePng(pngPayload.bytes);
-    expect(pngDecoded, isNotNull);
-    expect(pngDecoded!.getPixel(0, 0).r, closeTo(11, 1));
-
-    final extendedHeader = List<int>.filled(10, 0)
-      ..[0] = 0x0c
-      ..[4] = 1
-      ..[7] = 1;
-    final webpSource = _webp([
-      _webpChunk('VP8X', extendedHeader),
-      _webpChunk('EXIF', 'GPS_PRIVATE_MARKER'.codeUnits),
-      _webpChunk('VP8 ', [0x10, 0, 0, 0x9d, 0x01, 0x2a, 2, 0, 2, 0]),
-    ]);
-    final webpSnapshot = Uint8List.fromList(webpSource);
-    final webpPayload = await prepareProgressPhotoUploadAsync(
-      webpSource,
-      mimeType: 'image/webp',
-    );
-    expect(webpPayload.mimeType, 'image/webp');
-    expect(_contains(webpPayload.bytes, 'EXIF'), isFalse);
-    expect(webpPayload.bytes[20] & 0x0c, 0);
-    expect(_readLe(webpPayload.bytes, 4), webpPayload.bytes.length - 8);
-    expect(webpSource, webpSnapshot);
-  });
-
-  test('prepareProgressPhotoUploadAsync fails closed on truncated inputs', () async {
-    await expectLater(
-      prepareProgressPhotoUploadAsync(
-        Uint8List.fromList([0xff, 0xd8, 0xff]),
+  test(
+    'prepareProgressPhotoUploadAsync sanitizes JPEG, PNG, and WebP',
+    () async {
+      final jpegSource = image_lib.Image(width: 3, height: 2)
+        ..exif.imageIfd[0x0112] = 6
+        ..exif.imageIfd[0x010e] = 'GPS_PRIVATE_MARKER';
+      final jpegBytes = image_lib.encodeJpg(jpegSource);
+      final jpegPayload = await prepareProgressPhotoUploadAsync(
+        jpegBytes,
         mimeType: 'image/jpeg',
-      ),
-      throwsA(isA<ProgressPhotoValidationException>()),
-    );
-    final truncatedPng = image_lib.encodePng(
-      image_lib.Image(width: 2, height: 2),
-    );
-    await expectLater(
-      prepareProgressPhotoUploadAsync(
-        Uint8List.sublistView(truncatedPng, 0, truncatedPng.length - 6),
+      );
+      final jpegInfo = image_lib.JpegDecoder().startDecode(jpegPayload.bytes);
+      expect(jpegPayload.mimeType, 'image/jpeg');
+      expect(jpegInfo, isNotNull);
+      expect(jpegInfo!.width, 2);
+      expect(jpegInfo.height, 3);
+      expect(hasJpegPrivacyMetadata(jpegPayload.bytes), isFalse);
+      expect(_contains(jpegPayload.bytes, 'GPS_PRIVATE_MARKER'), isFalse);
+
+      final pngPixels = image_lib.Image(width: 2, height: 2)
+        ..setPixelRgb(0, 0, 11, 22, 33);
+      final pngSource = _insertPngChunks(image_lib.encodePng(pngPixels), [
+        _pngChunk('eXIf', 'GPS_PRIVATE_MARKER'.codeUnits),
+        _pngChunk('tEXt', 'Author=private'.codeUnits),
+      ]);
+      final pngPayload = await prepareProgressPhotoUploadAsync(
+        pngSource,
         mimeType: 'image/png',
-      ),
-      throwsA(isA<ProgressPhotoValidationException>()),
-    );
-  });
+      );
+      expect(pngPayload.mimeType, 'image/png');
+      expect(_contains(pngPayload.bytes, 'eXIf'), isFalse);
+      expect(_contains(pngPayload.bytes, 'GPS_PRIVATE_MARKER'), isFalse);
+      final pngDecoded = image_lib.decodePng(pngPayload.bytes);
+      expect(pngDecoded, isNotNull);
+      expect(pngDecoded!.getPixel(0, 0).r, closeTo(11, 1));
+
+      final extendedHeader = List<int>.filled(10, 0)
+        ..[0] = 0x0c
+        ..[4] = 1
+        ..[7] = 1;
+      final webpSource = _webp([
+        _webpChunk('VP8X', extendedHeader),
+        _webpChunk('EXIF', 'GPS_PRIVATE_MARKER'.codeUnits),
+        _webpChunk('VP8 ', [0x10, 0, 0, 0x9d, 0x01, 0x2a, 2, 0, 2, 0]),
+      ]);
+      final webpSnapshot = Uint8List.fromList(webpSource);
+      final webpPayload = await prepareProgressPhotoUploadAsync(
+        webpSource,
+        mimeType: 'image/webp',
+      );
+      expect(webpPayload.mimeType, 'image/webp');
+      expect(_contains(webpPayload.bytes, 'EXIF'), isFalse);
+      expect(webpPayload.bytes[20] & 0x0c, 0);
+      expect(_readLe(webpPayload.bytes, 4), webpPayload.bytes.length - 8);
+      expect(webpSource, webpSnapshot);
+    },
+  );
+
+  test(
+    'prepareProgressPhotoUploadAsync fails closed on truncated inputs',
+    () async {
+      await expectLater(
+        prepareProgressPhotoUploadAsync(
+          Uint8List.fromList([0xff, 0xd8, 0xff]),
+          mimeType: 'image/jpeg',
+        ),
+        throwsA(isA<ProgressPhotoValidationException>()),
+      );
+      final truncatedPng = image_lib.encodePng(
+        image_lib.Image(width: 2, height: 2),
+      );
+      await expectLater(
+        prepareProgressPhotoUploadAsync(
+          Uint8List.sublistView(truncatedPng, 0, truncatedPng.length - 6),
+          mimeType: 'image/png',
+        ),
+        throwsA(isA<ProgressPhotoValidationException>()),
+      );
+    },
+  );
 }
 
 bool _contains(List<int> bytes, String value) =>

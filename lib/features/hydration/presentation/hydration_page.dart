@@ -540,9 +540,7 @@ class _HydrationPageState extends State<HydrationPage> {
     final waterContainer = AppColors.dataBlueContainerOf(theme.brightness);
     final foreground = AppColors.onDataBlueContainerOf(theme.brightness);
     final trackColor = foreground.withValues(alpha: 0.24);
-    final fillColor = isAchieved
-        ? (semantic?.success ?? waterBlue)
-        : waterBlue;
+    final fillColor = isAchieved ? (semantic?.success ?? waterBlue) : waterBlue;
     final isDark = theme.brightness == Brightness.dark;
     final statusSemantics = goal == null || progress == null
         ? ''

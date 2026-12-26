@@ -36,10 +36,7 @@ class SupabaseTrackingScheduleRepository
         TrackingScheduleFailureKind.unauthenticated,
       );
     }
-    final result = await _capture(
-      owner,
-      () => _gateway.selectHistory(owner),
-    );
+    final result = await _capture(owner, () => _gateway.selectHistory(owner));
     if (result case TrackingScheduleFailure<List<TrackingScheduleDataRow>>(
       :final kind,
     )) {

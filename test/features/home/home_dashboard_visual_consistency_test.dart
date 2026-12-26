@@ -102,7 +102,10 @@ void main() {
         final heroSize = tester.getSize(
           find.byKey(const Key('home_overview_workouts')),
         );
-        expect(heroSize.height, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
+        expect(
+          heroSize.height,
+          greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+        );
         expect(heroSize.height, lessThan(110));
 
         // Secondary tiles keep restrained tonal surfaces (not Midnight Navy).

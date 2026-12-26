@@ -21,8 +21,10 @@ enum WeeklyConsistencyRowKind { training, nutrition, steps, hydration, weight }
 /// Resolves the effective [TrackingSchedule] for a consistency row on a given
 /// calendar date. Kept as a callback so `progress/domain` stays independent
 /// of Settings persistence models.
-typedef WeeklyConsistencyScheduleResolver =
-    TrackingSchedule Function(WeeklyConsistencyRowKind kind, DateTime date);
+typedef WeeklyConsistencyScheduleResolver = TrackingSchedule Function(
+  WeeklyConsistencyRowKind kind,
+  DateTime date,
+);
 
 final class WeeklyConsistencyCell {
   const WeeklyConsistencyCell({
@@ -354,16 +356,20 @@ final class WeeklyProgressAnalytics {
       weekStart.month,
       weekStart.day + 6,
     );
-    final cellDates = [for (final cell in row.cells) stepsCalendarDate(cell.date)];
+    final cellDates = [
+      for (final cell in row.cells) stepsCalendarDate(cell.date),
+    ];
 
     // Resolve schedules per date so mid-week effective dates never leak
     // retroactively onto earlier days in the same week.
     final startSchedule = resolver(row.kind, weekStart);
     final hasAnyFixedDay = <DateTime>[
       ...cellDates,
-      for (var d = stepsCalendarDate(summary.through).add(const Duration(days: 1));
-          !d.isAfter(weekEnd);
-          d = d.add(const Duration(days: 1)))
+      for (
+        var d = stepsCalendarDate(summary.through).add(const Duration(days: 1));
+        !d.isAfter(weekEnd);
+        d = d.add(const Duration(days: 1))
+      )
         d,
     ].any((date) => resolver(row.kind, date) is FixedWeekdaysTrackingSchedule);
 
@@ -470,9 +476,11 @@ final class WeeklyProgressAnalytics {
       final lastCellDate = cellDates.isEmpty
           ? weekStart.subtract(const Duration(days: 1))
           : cellDates.last;
-      for (var d = lastCellDate.add(const Duration(days: 1));
-          !d.isAfter(weekEnd);
-          d = d.add(const Duration(days: 1))) {
+      for (
+        var d = lastCellDate.add(const Duration(days: 1));
+        !d.isAfter(weekEnd);
+        d = d.add(const Duration(days: 1))
+      ) {
         final schedule = resolver(row.kind, d);
         if (schedule.isDateScheduled(d) == true) {
           upcomingBeyondSummary++;

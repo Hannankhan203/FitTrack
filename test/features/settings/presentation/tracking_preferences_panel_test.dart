@@ -39,10 +39,7 @@ void main() {
         await tester.pumpWidget(_wrapPanel(wedController));
         await tester.pumpAndSettle();
 
-        expect(
-          find.textContaining('next Monday (2026-12-28)'),
-          findsOneWidget,
-        );
+        expect(find.textContaining('next Monday (2026-12-28)'), findsOneWidget);
 
         // Monday -> takes effect today (2026-12-28).
         final monRepo = _FakeTrackingScheduleRepository(userId: userA);
@@ -213,10 +210,7 @@ void main() {
       // Retry succeeds.
       await tester.tap(find.byKey(const Key('tracking_preferences_retry')));
       await tester.pumpAndSettle();
-      expect(
-        find.byKey(const Key('tracking_training_card')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('tracking_training_card')), findsOneWidget);
 
       // Save failure shows inline error without silently mutating saved state.
       repo.nextSaveFailure = TrackingScheduleFailureKind.unavailable;

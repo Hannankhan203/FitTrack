@@ -97,8 +97,7 @@ sealed class TrackingSchedule {
         continue;
       }
       if (!start.isAfter(target)) {
-        if (latestDated == null ||
-            start.isAfter(latestDated.effectiveFrom!)) {
+        if (latestDated == null || start.isAfter(latestDated.effectiveFrom!)) {
           latestDated = entry;
         }
       }

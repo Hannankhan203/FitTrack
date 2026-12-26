@@ -492,15 +492,15 @@ final class HomeDashboardRepository {
           ? null
           : ([...weightForDay]
               ..sort((a, b) => a.createdAt.compareTo(b.createdAt)));
-      final recordedStrengthDurations = sessionsForDay
-          ?.where((session) => session.hasMeasuredOrUserDuration)
-          .map((session) => session.recordedDurationSeconds!)
-          .toList(growable: false);
+      final strengthDurations = sessionsForDay == null
+          ? null
+          : _strengthDurationTotals(sessionsForDay);
       final recordedCardioDurations = cardioForDay
           ?.map((activity) => activity.durationSeconds)
           .toList(growable: false);
       final knownDurations = [
-        ...?recordedStrengthDurations,
+        if (strengthDurations?.recordedSeconds != null)
+          strengthDurations!.recordedSeconds!,
         ...?recordedCardioDurations,
       ];
       days.add(
@@ -513,14 +513,8 @@ final class HomeDashboardRepository {
               : knownDurations.isEmpty
               ? null
               : knownDurations.fold<int>(0, (sum, seconds) => sum + seconds),
-          strengthDurationSeconds:
-              recordedStrengthDurations == null ||
-                  recordedStrengthDurations.isEmpty
-              ? null
-              : recordedStrengthDurations.fold<int>(
-                  0,
-                  (sum, seconds) => sum + seconds,
-                ),
+          strengthDurationSeconds: strengthDurations?.recordedSeconds,
+          estimatedStrengthDurationSeconds: strengthDurations?.estimatedSeconds,
           cardioDurationSeconds:
               recordedCardioDurations == null || recordedCardioDurations.isEmpty
               ? null
@@ -659,12 +653,16 @@ final class HomeDashboardRepository {
       final cardioResult = results[1] as CardioResult<CardioAnalytics>?;
       HomeDashboardSection<int> strength;
       HomeDashboardSection<int?> strengthDuration;
+      HomeDashboardSection<int?> estimatedStrengthDuration;
       HomeDashboardSection<String?> recentStrengthWorkout;
       if (sessionsRepository == null) {
         strength = const HomeDashboardUnavailable(
           HomeDashboardUnavailableReason.notConfigured,
         );
         strengthDuration = const HomeDashboardUnavailable(
+          HomeDashboardUnavailableReason.notConfigured,
+        );
+        estimatedStrengthDuration = const HomeDashboardUnavailable(
           HomeDashboardUnavailableReason.notConfigured,
         );
         recentStrengthWorkout = const HomeDashboardUnavailable(
@@ -674,6 +672,7 @@ final class HomeDashboardRepository {
         final reason = _workoutReason(sessionResult.kind);
         strength = HomeDashboardUnavailable(reason);
         strengthDuration = HomeDashboardUnavailable(reason);
+        estimatedStrengthDuration = HomeDashboardUnavailable(reason);
         recentStrengthWorkout = HomeDashboardUnavailable(reason);
       } else {
         final sessions =
@@ -688,6 +687,9 @@ final class HomeDashboardRepository {
             HomeDashboardUnavailableReason.ownershipMismatch,
           );
           strengthDuration = const HomeDashboardUnavailable(
+            HomeDashboardUnavailableReason.ownershipMismatch,
+          );
+          estimatedStrengthDuration = const HomeDashboardUnavailable(
             HomeDashboardUnavailableReason.ownershipMismatch,
           );
           recentStrengthWorkout = const HomeDashboardUnavailable(
@@ -705,16 +707,12 @@ final class HomeDashboardRepository {
             sessions.length,
             partial: partial,
           );
-          final durationSessions = sessions
-              .where((session) => session.hasMeasuredOrUserDuration)
-              .toList(growable: false);
+          final durationTotals = _strengthDurationTotals(sessions);
           strengthDuration = HomeDashboardAvailable<int?>(
-            durationSessions.isEmpty
-                ? null
-                : durationSessions.fold<int>(
-                    0,
-                    (sum, session) => sum + session.recordedDurationSeconds!,
-                  ),
+            durationTotals.recordedSeconds,
+          );
+          estimatedStrengthDuration = HomeDashboardAvailable<int?>(
+            durationTotals.estimatedSeconds,
           );
           recentStrengthWorkout = HomeDashboardAvailable<String?>(
             latest?.name,
@@ -740,6 +738,7 @@ final class HomeDashboardRepository {
         HomeDashboardWorkoutSummary(
           completedStrengthSessions: strength,
           completedStrengthDurationSeconds: strengthDuration,
+          estimatedStrengthDurationSeconds: estimatedStrengthDuration,
           recentStrengthWorkoutName: recentStrengthWorkout,
           cardio: cardioSection,
         ),
@@ -748,6 +747,8 @@ final class HomeDashboardRepository {
             strength.isPartial ||
             !strengthDuration.isAvailable ||
             strengthDuration.isPartial ||
+            !estimatedStrengthDuration.isAvailable ||
+            estimatedStrengthDuration.isPartial ||
             !recentStrengthWorkout.isAvailable ||
             recentStrengthWorkout.isPartial ||
             !cardioSection.isAvailable ||
@@ -1256,4 +1257,26 @@ int _compareMeal(MealEntry left, MealEntry right) {
   if (byDate != 0) return byDate;
   final byCreated = left.createdAt.compareTo(right.createdAt);
   return byCreated == 0 ? left.id.compareTo(right.id) : byCreated;
+}
+
+({int? recordedSeconds, int? estimatedSeconds}) _strengthDurationTotals(
+  Iterable<WorkoutSession> sessions,
+) {
+  var recorded = 0;
+  var hasRecorded = false;
+  var estimated = 0;
+  var hasEstimated = false;
+  for (final session in sessions) {
+    if (session.hasMeasuredOrUserDuration) {
+      recorded += session.recordedDurationSeconds!;
+      hasRecorded = true;
+    } else if (session.isEstimatedDuration) {
+      estimated += session.recordedDurationSeconds!;
+      hasEstimated = true;
+    }
+  }
+  return (
+    recordedSeconds: hasRecorded ? recorded : null,
+    estimatedSeconds: hasEstimated ? estimated : null,
+  );
 }

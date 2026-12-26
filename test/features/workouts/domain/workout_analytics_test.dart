@@ -634,175 +634,163 @@ void main() {
   });
 
   group('exercise performance completed-set filtering', () {
-    test(
-      'mixed completed and incomplete sets count only completed sets and match summary totals',
-      () {
-        final incompleteHeavy = _set(
-          id: '123e4567-e89b-42d3-a456-426614174060',
-          parent: rowA,
-          kg: 120,
-          reps: 15,
-          complete: false,
-        );
-        final completedSet = _set(
-          id: setA,
-          parent: rowA,
-          kg: 80,
-          reps: 6,
-          complete: true,
-        );
-        final laterCompleted = _set(
-          id: '123e4567-e89b-42d3-a456-426614174061',
-          parent: rowB,
-          kg: 85,
-          reps: 4,
-          complete: true,
-        );
+    test('mixed completed and incomplete sets count only completed sets and match summary totals', () {
+      final incompleteHeavy = _set(
+        id: '123e4567-e89b-42d3-a456-426614174060',
+        parent: rowA,
+        kg: 120,
+        reps: 15,
+        complete: false,
+      );
+      final completedSet = _set(
+        id: setA,
+        parent: rowA,
+        kg: 80,
+        reps: 6,
+        complete: true,
+      );
+      final laterCompleted = _set(
+        id: '123e4567-e89b-42d3-a456-426614174061',
+        parent: rowB,
+        kg: 85,
+        reps: 4,
+        complete: true,
+      );
 
-        final result = calculator.calculate(
-          [
-            _record(
-              session: current,
-              exerciseId: 'bench_press',
-              set: completedSet,
-            ),
-            _record(
-              session: current,
-              exerciseId: 'bench_press',
-              set: incompleteHeavy,
-            ),
-            _record(
-              session: later,
-              exerciseId: 'bench_press',
-              order: 2,
-              set: laterCompleted,
-            ),
-          ],
-          periodStart: dayOne,
-          periodEndExclusive: later.startedAt.add(const Duration(days: 1)),
-          allHistory: false,
-        );
+      final result = calculator.calculate(
+        [
+          _record(
+            session: current,
+            exerciseId: 'bench_press',
+            set: completedSet,
+          ),
+          _record(
+            session: current,
+            exerciseId: 'bench_press',
+            set: incompleteHeavy,
+          ),
+          _record(
+            session: later,
+            exerciseId: 'bench_press',
+            order: 2,
+            set: laterCompleted,
+          ),
+        ],
+        periodStart: dayOne,
+        periodEndExclusive: later.startedAt.add(const Duration(days: 1)),
+        allHistory: false,
+      );
 
-        final perf = result.performanceByIdentity['built_in:bench_press:']!;
-        expect(perf.sessions, 2);
-        expect(perf.loggedSets, result.completedSets);
-        expect(perf.loggedSets, 2);
-        expect(perf.repetitions, result.repetitions);
-        expect(perf.repetitions, 10);
-        expect(perf.heaviest?.value, 85);
-        expect(perf.highestRepetitions?.value, 6);
-        expect(
-          perf.bestEstimatedOneRepMax?.value,
-          closeTo(85 * (1 + 4 / 30), 0.0001),
-        );
-      },
-    );
+      final perf = result.performanceByIdentity['built_in:bench_press:']!;
+      expect(perf.sessions, 2);
+      expect(perf.loggedSets, result.completedSets);
+      expect(perf.loggedSets, 2);
+      expect(perf.repetitions, result.repetitions);
+      expect(perf.repetitions, 10);
+      expect(perf.heaviest?.value, 85);
+      expect(perf.highestRepetitions?.value, 6);
+      expect(
+        perf.bestEstimatedOneRepMax?.value,
+        closeTo(85 * (1 + 4 / 30), 0.0001),
+      );
+    });
 
-    test(
-      'duplicate joined rows for completed and incomplete sets deduplicate cleanly',
-      () {
-        final completed = _set(
-          id: setA,
-          parent: rowA,
-          kg: 70,
-          reps: 5,
-          complete: true,
-        );
-        final incomplete = _set(
-          id: '123e4567-e89b-42d3-a456-426614174062',
-          parent: rowA,
-          kg: 90,
-          reps: 10,
-          complete: false,
-        );
+    test('duplicate joined rows for completed and incomplete sets deduplicate cleanly', () {
+      final completed = _set(
+        id: setA,
+        parent: rowA,
+        kg: 70,
+        reps: 5,
+        complete: true,
+      );
+      final incomplete = _set(
+        id: '123e4567-e89b-42d3-a456-426614174062',
+        parent: rowA,
+        kg: 90,
+        reps: 10,
+        complete: false,
+      );
 
-        final result = calculator.calculate(
-          [
-            _record(session: current, exerciseId: 'squat', set: completed),
-            _record(session: current, exerciseId: 'squat', set: completed),
-            _record(session: current, exerciseId: 'squat', set: incomplete),
-            _record(session: current, exerciseId: 'squat', set: incomplete),
-          ],
-          periodStart: dayOne,
-          periodEndExclusive: dayOne.add(const Duration(days: 1)),
-          allHistory: false,
-        );
+      final result = calculator.calculate(
+        [
+          _record(session: current, exerciseId: 'squat', set: completed),
+          _record(session: current, exerciseId: 'squat', set: completed),
+          _record(session: current, exerciseId: 'squat', set: incomplete),
+          _record(session: current, exerciseId: 'squat', set: incomplete),
+        ],
+        periodStart: dayOne,
+        periodEndExclusive: dayOne.add(const Duration(days: 1)),
+        allHistory: false,
+      );
 
-        final perf = result.performanceByIdentity['built_in:squat:']!;
-        expect(result.completedWorkouts, 1);
-        expect(result.completedSets, 1);
-        expect(result.repetitions, 5);
-        expect(perf.sessions, 1);
-        expect(perf.loggedSets, 1);
-        expect(perf.repetitions, 5);
-        expect(perf.heaviest?.value, 70);
-        expect(perf.highestRepetitions?.value, 5);
-      },
-    );
+      final perf = result.performanceByIdentity['built_in:squat:']!;
+      expect(result.completedWorkouts, 1);
+      expect(result.completedSets, 1);
+      expect(result.repetitions, 5);
+      expect(perf.sessions, 1);
+      expect(perf.loggedSets, 1);
+      expect(perf.repetitions, 5);
+      expect(perf.heaviest?.value, 70);
+      expect(perf.highestRepetitions?.value, 5);
+    });
 
-    test(
-      'all-incomplete sets preserve session identity and exclude incomplete bests and set totals',
-      () {
-        final incompleteOne = _set(
-          id: '123e4567-e89b-42d3-a456-426614174063',
-          parent: rowA,
-          kg: 100,
-          reps: 8,
-          complete: false,
-        );
-        final incompleteTwo = _set(
-          id: '123e4567-e89b-42d3-a456-426614174064',
-          parent: rowA,
-          kg: 105,
-          reps: 3,
-          complete: false,
-        );
+    test('all-incomplete sets preserve session identity and exclude incomplete bests and set totals', () {
+      final incompleteOne = _set(
+        id: '123e4567-e89b-42d3-a456-426614174063',
+        parent: rowA,
+        kg: 100,
+        reps: 8,
+        complete: false,
+      );
+      final incompleteTwo = _set(
+        id: '123e4567-e89b-42d3-a456-426614174064',
+        parent: rowA,
+        kg: 105,
+        reps: 3,
+        complete: false,
+      );
 
-        final result = calculator.calculate(
-          [
-            _record(session: current, exerciseId: 'deadlift', set: incompleteOne),
-            _record(session: current, exerciseId: 'deadlift', set: incompleteTwo),
-          ],
-          periodStart: dayOne,
-          periodEndExclusive: dayOne.add(const Duration(days: 1)),
-          allHistory: false,
-        );
+      final result = calculator.calculate(
+        [
+          _record(session: current, exerciseId: 'deadlift', set: incompleteOne),
+          _record(session: current, exerciseId: 'deadlift', set: incompleteTwo),
+        ],
+        periodStart: dayOne,
+        periodEndExclusive: dayOne.add(const Duration(days: 1)),
+        allHistory: false,
+      );
 
-        final perf = result.performanceByIdentity['built_in:deadlift:']!;
-        expect(result.completedWorkouts, 1);
-        expect(result.completedSets, 0);
-        expect(result.repetitions, 0);
-        expect(perf.sessions, 1);
-        expect(perf.loggedSets, 0);
-        expect(perf.repetitions, 0);
-        expect(perf.heaviest, isNull);
-        expect(perf.highestRepetitions, isNull);
-        expect(perf.bestEstimatedOneRepMax, isNull);
-        expect(perf.trend, isEmpty);
-      },
-    );
+      final perf = result.performanceByIdentity['built_in:deadlift:']!;
+      expect(result.completedWorkouts, 1);
+      expect(result.completedSets, 0);
+      expect(result.repetitions, 0);
+      expect(perf.sessions, 1);
+      expect(perf.loggedSets, 0);
+      expect(perf.repetitions, 0);
+      expect(perf.heaviest, isNull);
+      expect(perf.highestRepetitions, isNull);
+      expect(perf.bestEstimatedOneRepMax, isNull);
+      expect(perf.trend, isEmpty);
+    });
 
-    test(
-      'exercise with no sets at all reports zero completed sets and zero reps while keeping session count',
-      () {
-        final result = calculator.calculate(
-          [_record(session: current, exerciseId: 'overhead_press')],
-          periodStart: dayOne,
-          periodEndExclusive: dayOne.add(const Duration(days: 1)),
-          allHistory: false,
-        );
+    test('exercise with no sets at all reports zero completed sets and zero reps while keeping session count', () {
+      final result = calculator.calculate(
+        [_record(session: current, exerciseId: 'overhead_press')],
+        periodStart: dayOne,
+        periodEndExclusive: dayOne.add(const Duration(days: 1)),
+        allHistory: false,
+      );
 
-        final perf = result.performanceByIdentity['built_in:overhead_press:']!;
-        expect(result.exerciseFrequency['built_in:overhead_press:'], 1);
-        expect(perf.sessions, 1);
-        expect(perf.loggedSets, 0);
-        expect(perf.repetitions, 0);
-        expect(perf.heaviest, isNull);
-        expect(perf.highestRepetitions, isNull);
-        expect(perf.bestEstimatedOneRepMax, isNull);
-        expect(perf.trend, isEmpty);
-      },
-    );
+      final perf = result.performanceByIdentity['built_in:overhead_press:']!;
+      expect(result.exerciseFrequency['built_in:overhead_press:'], 1);
+      expect(perf.sessions, 1);
+      expect(perf.loggedSets, 0);
+      expect(perf.repetitions, 0);
+      expect(perf.heaviest, isNull);
+      expect(perf.highestRepetitions, isNull);
+      expect(perf.bestEstimatedOneRepMax, isNull);
+      expect(perf.trend, isEmpty);
+    });
   });
 
   group('Epley estimated 1RM calculation', () {
@@ -833,13 +821,7 @@ void main() {
           _record(
             session: current,
             exerciseId: 'squat',
-            set: _set(
-              id: setA,
-              parent: rowA,
-              kg: 100,
-              reps: 5,
-              complete: true,
-            ),
+            set: _set(id: setA, parent: rowA, kg: 100, reps: 5, complete: true),
           ),
           _record(
             session: later,
@@ -869,62 +851,65 @@ void main() {
       expect(perf.trend.last.value, closeTo(80 * (1 + 2 / 30), 0.0001));
     });
 
-    test('incomplete single-repetition set is excluded from E1RM and trend', () {
-      final result = calculator.calculate(
-        [
-          _record(
-            session: current,
-            exerciseId: 'bench_press',
-            set: _set(
-              id: setA,
-              parent: rowA,
-              kg: 140,
-              reps: 1,
-              complete: false,
+    test(
+      'incomplete single-repetition set is excluded from E1RM and trend',
+      () {
+        final result = calculator.calculate(
+          [
+            _record(
+              session: current,
+              exerciseId: 'bench_press',
+              set: _set(
+                id: setA,
+                parent: rowA,
+                kg: 140,
+                reps: 1,
+                complete: false,
+              ),
             ),
-          ),
-          _record(
-            session: current,
-            exerciseId: 'bench_press',
-            set: _set(
-              id: '123e4567-e89b-42d3-a456-426614174066',
-              parent: rowA,
-              kg: 100,
-              reps: 1,
-              complete: true,
+            _record(
+              session: current,
+              exerciseId: 'bench_press',
+              set: _set(
+                id: '123e4567-e89b-42d3-a456-426614174066',
+                parent: rowA,
+                kg: 100,
+                reps: 1,
+                complete: true,
+              ),
             ),
-          ),
-          _record(
-            session: current,
-            exerciseId: 'overhead_press',
-            order: 2,
-            set: _set(
-              id: '123e4567-e89b-42d3-a456-426614174069',
-              parent: rowB,
-              kg: 90,
-              reps: 1,
-              complete: false,
+            _record(
+              session: current,
+              exerciseId: 'overhead_press',
+              order: 2,
+              set: _set(
+                id: '123e4567-e89b-42d3-a456-426614174069',
+                parent: rowB,
+                kg: 90,
+                reps: 1,
+                complete: false,
+              ),
             ),
-          ),
-        ],
-        periodStart: dayOne,
-        periodEndExclusive: dayOne.add(const Duration(days: 1)),
-        allHistory: false,
-      );
+          ],
+          periodStart: dayOne,
+          periodEndExclusive: dayOne.add(const Duration(days: 1)),
+          allHistory: false,
+        );
 
-      final perf = result.performanceByIdentity['built_in:bench_press:']!;
-      expect(perf.loggedSets, 1);
-      expect(perf.repetitions, 1);
-      expect(perf.bestEstimatedOneRepMax?.value, 100.0);
-      expect(perf.trend.single.value, 100.0);
+        final perf = result.performanceByIdentity['built_in:bench_press:']!;
+        expect(perf.loggedSets, 1);
+        expect(perf.repetitions, 1);
+        expect(perf.bestEstimatedOneRepMax?.value, 100.0);
+        expect(perf.trend.single.value, 100.0);
 
-      final onlyIncomplete =
-          result.performanceByIdentity['built_in:overhead_press:']!;
-      expect(onlyIncomplete.loggedSets, 0);
-      expect(onlyIncomplete.repetitions, 0);
-      expect(onlyIncomplete.bestEstimatedOneRepMax, isNull);
-      expect(onlyIncomplete.trend, isEmpty);
-    });
+        final onlyIncomplete =
+            result.performanceByIdentity['built_in:overhead_press:']!;
+        expect(onlyIncomplete.loggedSets, 0);
+        expect(onlyIncomplete.repetitions, 0);
+        expect(onlyIncomplete.bestEstimatedOneRepMax, isNull);
+        expect(onlyIncomplete.trend, isEmpty);
+      },
+    );
 
     test('unsupported repetition count over 12 returns null E1RM', () {
       final result = calculator.calculate(
@@ -1180,25 +1165,28 @@ void main() {
       expect(spread.averageWorkoutsPerWeek, closeTo(1.0, 0.0001));
     });
 
-    test('DST local-midnight 30-day window keeps exact 30/7 week denominator', () {
-      final result = calculator.calculate(
-        [
-          _record(
-            session: _session(
-              sessionA,
-              DateTime(2025, 3, 15, 9).toUtc(),
-              WorkoutSessionStatus.completed,
+    test(
+      'DST local-midnight 30-day window keeps exact 30/7 week denominator',
+      () {
+        final result = calculator.calculate(
+          [
+            _record(
+              session: _session(
+                sessionA,
+                DateTime(2025, 3, 15, 9).toUtc(),
+                WorkoutSessionStatus.completed,
+              ),
+              exerciseId: 'squat',
             ),
-            exerciseId: 'squat',
-          ),
-        ],
-        periodStart: DateTime(2025, 3, 1),
-        periodEndExclusive: DateTime(2025, 3, 31),
-        allHistory: false,
-        now: DateTime(2025, 3, 30, 23).toUtc(),
-      );
-      expect(result.averageWorkoutsPerWeek, closeTo(1 / (30 / 7), 0.0001));
-    });
+          ],
+          periodStart: DateTime(2025, 3, 1),
+          periodEndExclusive: DateTime(2025, 3, 31),
+          allHistory: false,
+          now: DateTime(2025, 3, 30, 23).toUtc(),
+        );
+        expect(result.averageWorkoutsPerWeek, closeTo(1 / (30 / 7), 0.0001));
+      },
+    );
   });
 
   group('duration source isolation without fallback promotion', () {

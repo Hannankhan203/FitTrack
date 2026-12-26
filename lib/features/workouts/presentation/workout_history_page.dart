@@ -21,6 +21,14 @@ import '../domain/workout_models.dart';
 import '../domain/workout_repositories.dart';
 import 'workout_load_formatting.dart';
 
+class WorkoutSessionDetailsResult {
+  const WorkoutSessionDetailsResult.updated([this.session]) : deleted = false;
+  const WorkoutSessionDetailsResult.deleted([this.session]) : deleted = true;
+
+  final WorkoutSession? session;
+  final bool deleted;
+}
+
 /// Bounded read-only history. All persistence calls remain behind repositories.
 class WorkoutHistoryPage extends StatefulWidget {
   const WorkoutHistoryPage({
