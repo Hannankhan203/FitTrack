@@ -304,14 +304,9 @@ void main() {
     expect(hydration.historyCalls, 2);
     await _jumpToProgressSection(tester, 'Daily activity');
     expect(find.byKey(const Key('progress_hydration_partial')), findsOneWidget);
-    final totalIntakeTile = find
-        .ancestor(
-          of: find.text('Total intake'),
-          matching: find.byType(DecoratedBox),
-        )
-        .first;
+    final totalIntakeItem = find.byKey(const Key('hydration_summary_total'));
     expect(
-      find.descendant(of: totalIntakeTile, matching: find.text('1,000 ml')),
+      find.descendant(of: totalIntakeItem, matching: find.text('1,000 ml')),
       findsOneWidget,
     );
   });
@@ -359,30 +354,36 @@ void main() {
       await tester.pumpAndSettle();
       await _jumpToProgressSection(tester, 'Daily activity');
       expect(find.text('Hydration progress'), findsOneWidget);
-      final totalIntakeTile = find
-          .ancestor(
-            of: find.text('Total intake'),
-            matching: find.byType(DecoratedBox),
-          )
-          .first;
+      final totalIntakeItem = find.byKey(const Key('hydration_summary_total'));
       expect(
-        find.descendant(of: totalIntakeTile, matching: find.text('650 ml')),
+        find.descendant(of: totalIntakeItem, matching: find.text('650 ml')),
         findsOneWidget,
       );
       expect(
-        find.textContaining('1 day met of 1 day with intake'),
+        find.text('Met current goal on 1 of 1 recorded day.'),
         findsOneWidget,
       );
-      expect(find.textContaining('1 days met'), findsNothing);
-      expect(find.textContaining('1 days with intake'), findsNothing);
-      expect(find.textContaining('Current configured goal:'), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const Key('progress_hydration_over_target_note')),
+            )
+            .data,
+        '1 recorded day exceeded the current goal.',
+      );
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const Key('progress_hydration_goal_context')),
+            )
+            .data,
+        'Current daily goal: 500 ml.',
+      );
+      expect(find.textContaining('not stored'), findsNothing);
       expect(find.text('Below current goal'), findsOneWidget);
       expect(find.text('Current goal met'), findsOneWidget);
-      expect(find.text('Recent recorded days'), findsOneWidget);
-      expect(
-        find.byKey(Key('progress_hydration_day_$todayKey')),
-        findsOneWidget,
-      );
+      expect(find.text('Recent recorded days'), findsNothing);
+      expect(find.byKey(Key('progress_hydration_day_$todayKey')), findsNothing);
     },
   );
 
@@ -1070,14 +1071,8 @@ void main() {
         find.byKey(const Key('open_cardio_history_from_progress')),
         findsNothing,
       );
-      expect(
-        find.byKey(const Key('open_cardio_history_error')),
-        findsNothing,
-      );
-      expect(
-        find.byKey(const Key('open_cardio_history_empty')),
-        findsNothing,
-      );
+      expect(find.byKey(const Key('open_cardio_history_error')), findsNothing);
+      expect(find.byKey(const Key('open_cardio_history_empty')), findsNothing);
       expect(
         find.byKey(
           const Key(
@@ -1117,10 +1112,7 @@ void main() {
         find.byKey(const Key('cardio_progress_error')),
       );
       expect(find.textContaining('temporarily unavailable'), findsOneWidget);
-      expect(
-        find.byKey(const Key('open_cardio_history_error')),
-        findsNothing,
-      );
+      expect(find.byKey(const Key('open_cardio_history_error')), findsNothing);
       expect(find.text('Cardio history'), findsNothing);
       await _scrollProgressUntil(
         tester,
@@ -1134,10 +1126,7 @@ void main() {
       await tester.tap(find.byKey(const Key('retry_cardio_progress')));
       await tester.pumpAndSettle();
       expect(find.text('No cardio activities in this range.'), findsOneWidget);
-      expect(
-        find.byKey(const Key('open_cardio_history_empty')),
-        findsNothing,
-      );
+      expect(find.byKey(const Key('open_cardio_history_empty')), findsNothing);
       expect(find.text('Cardio history'), findsNothing);
       await tester.drag(
         find.byKey(const Key('progress_analytics_list')),
@@ -1153,10 +1142,7 @@ void main() {
             .inDays,
         7,
       );
-      expect(
-        find.byKey(const Key('open_cardio_history_empty')),
-        findsNothing,
-      );
+      expect(find.byKey(const Key('open_cardio_history_empty')), findsNothing);
       expect(find.text('Cardio history'), findsNothing);
     },
   );
@@ -1695,14 +1681,8 @@ void main() {
         find.byKey(const Key('open_cardio_history_from_progress')),
         findsNothing,
       );
-      expect(
-        find.byKey(const Key('open_cardio_history_error')),
-        findsNothing,
-      );
-      expect(
-        find.byKey(const Key('open_cardio_history_empty')),
-        findsNothing,
-      );
+      expect(find.byKey(const Key('open_cardio_history_error')), findsNothing);
+      expect(find.byKey(const Key('open_cardio_history_empty')), findsNothing);
       expect(find.text('Cardio history'), findsNothing);
       expect(
         find.byKey(const Key('cardio_history_reference_note')),
@@ -1780,10 +1760,7 @@ void main() {
         find.byKey(const Key('progress_cardio_trend_partial')),
         findsOneWidget,
       );
-      expect(
-        find.byKey(const Key('cardio_trend_unavailable')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('cardio_trend_unavailable')), findsOneWidget);
       expect(find.byKey(const Key('cardio_recent_card')), findsNothing);
       expect(
         find.byKey(const Key('cardio_recent_partial_empty')),
@@ -2800,15 +2777,19 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          await _scrollProgressUntil(tester, find.text('Total steps'));
-          final stepsTotalFinder = find
-              .ancestor(
-                of: find.text('Total steps'),
-                matching: find.byType(DecoratedBox),
-              )
-              .first;
-          await _scrollProgressUntil(tester, stepsTotalFinder);
+          final stepsSummaryStrip = find.byKey(
+            const Key('steps_summary_strip'),
+          );
+          await _scrollProgressUntil(tester, stepsSummaryStrip);
           await tester.pumpAndSettle();
+          expect(
+            find.descendant(
+              of: stepsSummaryStrip,
+              matching: find.byType(AppCard),
+            ),
+            findsNothing,
+          );
+          final stepsTotalFinder = find.byKey(const Key('steps_summary_total'));
           final stepsTotalWidth = tester.getRect(stepsTotalFinder).width;
 
           final hydrationCard = find.byKey(
@@ -2832,32 +2813,30 @@ void main() {
             lessThanOrEqualTo(1.0),
           );
 
-          final totalIntakeTile = find
-              .ancestor(
-                of: find.text('Total intake'),
-                matching: find.byType(DecoratedBox),
-              )
-              .first;
-          await _scrollProgressUntil(tester, totalIntakeTile);
+          final hydrationSummaryStrip = find.byKey(
+            const Key('hydration_summary_strip'),
+          );
+          await _scrollProgressUntil(tester, hydrationSummaryStrip);
           await tester.pumpAndSettle();
-          final totalIntakeRect = tester.getRect(totalIntakeTile);
-
-          final avgTile = find
-              .ancestor(
-                of: find.descendant(
-                  of: hydrationCard,
-                  matching: find.text('Average per recorded day'),
-                ),
-                matching: find.byType(DecoratedBox),
-              )
-              .first;
-          final avgRect = tester.getRect(avgTile);
+          expect(
+            find.descendant(
+              of: hydrationSummaryStrip,
+              matching: find.byType(AppCard),
+            ),
+            findsNothing,
+          );
+          final totalIntakeRect = tester.getRect(
+            find.byKey(const Key('hydration_summary_total')),
+          );
+          final avgRect = tester.getRect(
+            find.byKey(const Key('hydration_summary_average')),
+          );
           expect(totalIntakeRect.width, closeTo(avgRect.width, 1.0));
           expect(totalIntakeRect.width, closeTo(stepsTotalWidth, 1.0));
           expect(avgRect.top, greaterThan(totalIntakeRect.bottom - 1.0));
           expect(find.text('3,350 ml'), findsOneWidget);
           expect(
-            find.textContaining('1 day met of 2 days with intake'),
+            find.text('Met current goal on 1 of 2 recorded days.'),
             findsOneWidget,
           );
           expect(
@@ -2866,8 +2845,17 @@ void main() {
                   find.byKey(const Key('progress_hydration_over_target_note')),
                 )
                 .data,
-            '1 day over target',
+            '1 recorded day exceeded the current goal.',
           );
+          expect(
+            tester
+                .widget<Text>(
+                  find.byKey(const Key('progress_hydration_goal_context')),
+                )
+                .data,
+            'Current daily goal: 2,000 ml.',
+          );
+          expect(find.textContaining('not stored'), findsNothing);
 
           final chart = find.byKey(
             const Key('progress_hydration_history_chart'),
@@ -2879,51 +2867,119 @@ void main() {
           expect(chartLabel, contains('2,100 ml, current goal met'));
           expect(chartLabel, contains('1,250 ml, current goal not met'));
           expect(chartLabel, contains('Dashed target line at 2,000 ml'));
-
-          final dayRow = find.byKey(Key('progress_hydration_day_$todayKey'));
-          await _scrollProgressUntil(tester, dayRow);
-          await tester.pumpAndSettle();
+          expect(chartLabel, isNot(contains('not stored')));
+          expect(find.text('Recent recorded days'), findsNothing);
           expect(
-            find.descendant(
-              of: dayRow,
-              matching: find.textContaining('1 entry · Not met · 750 ml remaining'),
-            ),
-            findsOneWidget,
+            find.byKey(Key('progress_hydration_day_$todayKey')),
+            findsNothing,
           );
           expect(
-            find.descendant(
-              of: dayRow,
-              matching: find.textContaining('1 entries'),
+            find.byKey(
+              Key(
+                'progress_hydration_day_${DateTime.utc(yesterday.year, yesterday.month, yesterday.day).toIso8601String()}',
+              ),
             ),
             findsNothing,
           );
-          final yesterdayRow = find.byKey(
-            Key(
-              'progress_hydration_day_${DateTime.utc(yesterday.year, yesterday.month, yesterday.day).toIso8601String()}',
-            ),
-          );
-          expect(
-            find.descendant(
-              of: yesterdayRow,
-              matching: find.textContaining('Met · 100 ml over target'),
-            ),
-            findsOneWidget,
-          );
-          expect(tester.getSize(dayRow).height, greaterThanOrEqualTo(48));
           expect(tester.takeException(), isNull);
         }
 
-        // Verify tapping a recent recorded day navigates to HydrationPage.
-        final dayRow = find.byKey(Key('progress_hydration_day_$todayKey'));
-        await tester.ensureVisible(dayRow);
+        // Verify selectable hydration chart readout preserves day details without HydrationPage navigation.
+        final chartWidget = tester.widget<ProgressTimelineChart>(
+          find.descendant(
+            of: find.byKey(const Key('progress_hydration_section')),
+            matching: find.byType(ProgressTimelineChart),
+          ),
+        );
+        chartWidget.onBucketSelected!(chartWidget.series.buckets.last);
         await tester.pumpAndSettle();
-        await tester.tap(dayRow);
-        await _pumpSettleSafe(tester);
-        expect(find.byType(HydrationPage), findsOneWidget);
+        final todayReadout = tester.widget<Text>(
+          find.byKey(const Key('progress_hydration_selected_readout')),
+        );
+        expect(todayReadout.data, contains('1,250 ml'));
+        expect(todayReadout.data, contains('1 entry'));
+        expect(todayReadout.data, isNot(contains('1 entries')));
+        expect(todayReadout.data, contains('not met · 750 ml remaining'));
+
+        final yesterdayBucket = chartWidget.series.buckets.firstWhere(
+          (bucket) =>
+              bucket.start.year == yesterday.year &&
+              bucket.start.month == yesterday.month &&
+              bucket.start.day == yesterday.day,
+        );
+        chartWidget.onBucketSelected!(yesterdayBucket);
+        await tester.pumpAndSettle();
+        final yesterdayReadout = tester.widget<Text>(
+          find.byKey(const Key('progress_hydration_selected_readout')),
+        );
+        expect(yesterdayReadout.data, contains('2,100 ml'));
+        expect(yesterdayReadout.data, contains('1 entry'));
+        expect(yesterdayReadout.data, contains('met · 100 ml over target'));
+
+        chartWidget.onBucketSelected!(chartWidget.series.buckets.first);
+        await tester.pumpAndSettle();
+        final missingReadout = tester.widget<Text>(
+          find.byKey(const Key('progress_hydration_selected_readout')),
+        );
+        expect(missingReadout.data, contains('no water logged'));
+        expect(find.byType(HydrationPage), findsNothing);
         expect(tester.takeException(), isNull);
       } finally {
         semanticsHandle.dispose();
       }
+    },
+  );
+
+  testWidgets(
+    'Hydration exact goal match marks met without showing exceeded-goal note',
+    (tester) async {
+      final hydration = FakeHydrationRepository();
+      final now = DateTime.now();
+      hydration.goal = HydrationGoal(
+        userId: hydrationUiOwner,
+        targetMl: 1000,
+        createdAt: hydrationUiNow,
+        updatedAt: hydrationUiNow,
+      );
+      hydration.records.add(
+        HydrationEntry(
+          id: '123e4567-e89b-42d3-a456-426614174088',
+          userId: hydrationUiOwner,
+          amountMl: 1000,
+          consumedDate: now,
+          consumedAt: hydrationUiNow,
+          createdAt: hydrationUiNow,
+          updatedAt: hydrationUiNow,
+        ),
+      );
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: HydrationRepositoryScope(
+                entries: hydration.entryRepository,
+                goals: hydration.goalRepository,
+                child: const ProgressPage(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _jumpToProgressSection(tester, 'Daily activity');
+
+      expect(
+        find.text('Met current goal on 1 of 1 recorded day.'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('progress_hydration_over_target_note')),
+        findsNothing,
+      );
+      expect(find.text('Current daily goal: 1,000 ml.'), findsOneWidget);
+      expect(find.textContaining('not stored'), findsNothing);
+      expect(tester.takeException(), isNull);
     },
   );
 
@@ -4481,7 +4537,10 @@ void main() {
         findsNWidgets(3),
       );
       expect(
-        find.descendant(of: goalSection, matching: find.text('No recorded days')),
+        find.descendant(
+          of: goalSection,
+          matching: find.text('No recorded days'),
+        ),
         findsNothing,
       );
       expect(
@@ -4525,7 +4584,9 @@ void main() {
       );
 
       // Re-signing in as userB loads userB's nutrition targets instead of stale userA targets.
-      events.add(const AuthSession(AuthSessionStatus.authenticated, userId: userB));
+      events.add(
+        const AuthSession(AuthSessionStatus.authenticated, userId: userB),
+      );
       await tester.pumpAndSettle();
 
       expect(
@@ -4704,9 +4765,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final sevenDaysRange = find.byKey(
-        const Key('analytics_range_sevenDays'),
-      );
+      final sevenDaysRange = find.byKey(const Key('analytics_range_sevenDays'));
       await _scrollProgressUntil(tester, sevenDaysRange);
       await tester.tap(sevenDaysRange);
       await tester.pumpAndSettle();
@@ -4715,7 +4774,9 @@ void main() {
       expect(
         find.descendant(
           of: stepsRow,
-          matching: find.text('1 met · 0 not met · 6 unrecorded (14% of 7 days)'),
+          matching: find.text(
+            '1 met · 0 not met · 6 unrecorded (14% of 7 days)',
+          ),
         ),
         findsOneWidget,
       );
@@ -4885,9 +4946,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final sevenDaysRange = find.byKey(
-        const Key('analytics_range_sevenDays'),
-      );
+      final sevenDaysRange = find.byKey(const Key('analytics_range_sevenDays'));
       await _scrollProgressUntil(tester, sevenDaysRange);
       await tester.tap(sevenDaysRange);
       await tester.pumpAndSettle();
@@ -4989,7 +5048,9 @@ void main() {
       expect(
         find.descendant(
           of: section,
-          matching: find.text('History is unavailable; completion cannot be verified.'),
+          matching: find.text(
+            'History is unavailable; completion cannot be verified.',
+          ),
         ),
         findsWidgets,
       );
@@ -5127,7 +5188,9 @@ void main() {
       expect(
         find.descendant(
           of: section,
-          matching: find.text('Target unavailable; completion is not assessed.'),
+          matching: find.text(
+            'Target unavailable; completion is not assessed.',
+          ),
         ),
         findsWidgets,
       );
@@ -5204,10 +5267,7 @@ void main() {
         findsNWidgets(3),
       );
       expect(
-        find.descendant(
-          of: section,
-          matching: find.textContaining('2,900 ml'),
-        ),
+        find.descendant(of: section, matching: find.textContaining('2,900 ml')),
         findsNothing,
       );
       expect(
@@ -5537,7 +5597,9 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const Key('goal_completion_calories')),
-          matching: find.text('0 met · 1 not met · 6 unrecorded (14% of 7 days)'),
+          matching: find.text(
+            '0 met · 1 not met · 6 unrecorded (14% of 7 days)',
+          ),
         ),
         findsOneWidget,
       );
@@ -5552,7 +5614,7 @@ void main() {
         find.byKey(const Key('goal_completion_steps_day_indicators')),
         findsOneWidget,
       );
-      expect(find.text('7 days · manually recorded entries'), findsOneWidget);
+      expect(find.text('7 days · recorded entries'), findsOneWidget);
 
       // Switching back to 30 days restores Goal Completion to 30 days with shared bounds.
       final mealRangesBeforeThirty = meals.requestedRanges.length;
@@ -5664,10 +5726,7 @@ void main() {
       );
       expect(selector, findsOneWidget);
       expect(
-        find.descendant(
-          of: selector,
-          matching: find.byType(ChoiceChip),
-        ),
+        find.descendant(of: selector, matching: find.byType(ChoiceChip)),
         findsNWidgets(2),
       );
       final sevenChip = find.byKey(const Key('analytics_range_sevenDays'));
@@ -5725,8 +5784,11 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('30 days · saved meal snapshots'), findsOneWidget);
-      expect(find.text('30 days · manually recorded entries'), findsOneWidget);
-      expect(find.text('30 days selected · recorded intake only'), findsOneWidget);
+      expect(find.text('30 days · recorded entries'), findsOneWidget);
+      expect(
+        find.text('30 days selected · recorded intake only'),
+        findsOneWidget,
+      );
       expect(find.text('Recorded activity · 30 days'), findsOneWidget);
 
       // Switch to 7 days and verify all shared-selector consumers update.
@@ -5756,8 +5818,11 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('7 days · saved meal snapshots'), findsOneWidget);
-      expect(find.text('7 days · manually recorded entries'), findsOneWidget);
-      expect(find.text('7 days selected · recorded intake only'), findsOneWidget);
+      expect(find.text('7 days · recorded entries'), findsOneWidget);
+      expect(
+        find.text('7 days selected · recorded intake only'),
+        findsOneWidget,
+      );
       expect(find.text('Recorded activity · 7 days'), findsOneWidget);
 
       // Switch back to 30 days and verify restoration.
@@ -6428,8 +6493,7 @@ class _ActivityWorkouts
     final sessions =
         <String, WorkoutSession>{
             for (final record in records) record.session.id: record.session,
-          }.values
-          .where((item) {
+          }.values.where((item) {
             if (status != null && item.status != status) return false;
             if (from != null && item.startedAt.isBefore(from)) return false;
             if (through != null && item.startedAt.isAfter(through)) {
@@ -6438,12 +6502,11 @@ class _ActivityWorkouts
             if (before == null) return true;
             final time = item.startedAt.compareTo(before.startedAt);
             return time < 0 || (time == 0 && item.id.compareTo(before.id) < 0);
-          })
-          .toList()
-        ..sort((a, b) {
-          final time = b.startedAt.compareTo(a.startedAt);
-          return time != 0 ? time : b.id.compareTo(a.id);
-        });
+          }).toList()
+          ..sort((a, b) {
+            final time = b.startedAt.compareTo(a.startedAt);
+            return time != 0 ? time : b.id.compareTo(a.id);
+          });
     return WorkoutSuccess(sessions.take(limit).toList());
   }
 

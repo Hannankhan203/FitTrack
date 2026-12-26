@@ -22,6 +22,7 @@ class ProgressActivityHistorySection extends StatefulWidget {
     required this.repository,
     required this.range,
     required this.onOpenActivity,
+    this.nonInteractiveCategories = const {},
     this.refreshVersion = 0,
     this.ownerChanges,
     this.visible = true,
@@ -31,6 +32,7 @@ class ProgressActivityHistorySection extends StatefulWidget {
   final ProgressActivityHistoryRepository? repository;
   final ProgressAnalyticsRange range;
   final ValueChanged<ProgressActivity> onOpenActivity;
+  final Set<ProgressActivityCategory> nonInteractiveCategories;
   final int refreshVersion;
   final Stream<String?>? ownerChanges;
   final bool visible;
@@ -42,12 +44,15 @@ class ProgressActivityHistorySection extends StatefulWidget {
 
 class _ProgressActivityHistorySectionState
     extends State<ProgressActivityHistorySection> {
+  static const int _initialVisibleCount = 10;
+  static const int _visibleCountStep = 15;
+
   StreamSubscription<String?>? _ownerSubscription;
   ActivityHistoryResult? _result;
   ProgressActivityCategory _category = ProgressActivityCategory.all;
   String? _owner, _error;
   bool _loading = true;
-  int _request = 0, _visibleCount = 30;
+  int _request = 0, _visibleCount = _initialVisibleCount;
 
   @override
   void initState() {
@@ -79,7 +84,7 @@ class _ProgressActivityHistorySectionState
         setState(() {
           _owner = null;
           _result = null;
-          _visibleCount = 30;
+          _visibleCount = _initialVisibleCount;
           _loading = false;
           _error = 'Sign in to view activity history.';
         });
@@ -87,7 +92,7 @@ class _ProgressActivityHistorySectionState
         setState(() {
           _owner = owner;
           _result = null;
-          _visibleCount = 30;
+          _visibleCount = _initialVisibleCount;
         });
         _load(clear: true);
       }
@@ -108,7 +113,7 @@ class _ProgressActivityHistorySectionState
       setState(() {
         _owner = owner;
         _result = null;
-        _visibleCount = 30;
+        _visibleCount = _initialVisibleCount;
       });
     }
     if (owner == null || repository == null) {
@@ -196,7 +201,10 @@ class _ProgressActivityHistorySectionState
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: AppCard(
         key: const Key('progress_activity_history_section'),
-        padding: const EdgeInsets.all(AppSpacing.md),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm + AppSpacing.xs,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -225,13 +233,13 @@ class _ProgressActivityHistorySectionState
                 ),
               ),
             ),
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: AppSpacing.xs),
             Semantics(
               container: true,
               label: 'Activity categories',
               child: Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.xs,
+                spacing: AppSpacing.xs,
+                runSpacing: 0,
                 children: [
                   for (final category in ProgressActivityCategory.values)
                     _CategoryFilterChip(
@@ -241,7 +249,7 @@ class _ProgressActivityHistorySectionState
                       isPartial: _isCategoryPartial(result, category),
                       onSelected: () => setState(() {
                         _category = category;
-                        _visibleCount = 30;
+                        _visibleCount = _initialVisibleCount;
                       }),
                     ),
                 ],
@@ -307,7 +315,7 @@ class _ProgressActivityHistorySectionState
                   ),
                 )
               else ...[
-                const SizedBox(height: AppSpacing.sm),
+                const SizedBox(height: AppSpacing.xs),
                 for (var index = 0; index < displayed.length; index++) ...[
                   if (index == 0 ||
                       !_sameDay(
@@ -316,8 +324,8 @@ class _ProgressActivityHistorySectionState
                       ))
                     Padding(
                       padding: EdgeInsets.only(
-                        top: index == 0 ? AppSpacing.xs : AppSpacing.md,
-                        bottom: AppSpacing.xs,
+                        top: index == 0 ? AppSpacing.xs : AppSpacing.sm,
+                        bottom: AppSpacing.xs / 2,
                       ),
                       child: Semantics(
                         container: true,
@@ -325,7 +333,8 @@ class _ProgressActivityHistorySectionState
                         child: Text(
                           MaterialLocalizations.of(context)
                               .formatMediumDate(displayed[index].calendarDate),
-                          style: theme.textTheme.titleSmall?.copyWith(
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: colors.onSurfaceVariant,
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
@@ -337,36 +346,77 @@ class _ProgressActivityHistorySectionState
                       thickness: 1,
                       color: colors.outlineVariant.withValues(alpha: 0.45),
                     ),
-                  _ActivityRow(
-                    activity: displayed[index],
-                    onTap: () => widget.onOpenActivity(displayed[index]),
+                  Builder(
+                    builder: (context) {
+                      final activity = displayed[index];
+                      final interactive = !widget.nonInteractiveCategories
+                          .contains(activity.category);
+                      return _ActivityRow(
+                        activity: activity,
+                        interactive: interactive,
+                        onTap: interactive
+                            ? () => widget.onOpenActivity(activity)
+                            : null,
+                      );
+                    },
                   ),
                 ],
-                if (items.length > displayed.length)
+                if (items.length > displayed.length ||
+                    (_visibleCount > _initialVisibleCount &&
+                        items.length > _initialVisibleCount))
                   Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.sm),
-                    child: Align(
-                      alignment: Alignment.center,
-                      child: TextButton.icon(
-                        key: const Key('progress_activity_load_more'),
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(
-                            AppSizes.minimumTapTarget,
-                            AppSizes.minimumTapTarget,
+                    padding: const EdgeInsets.only(top: AppSpacing.xs),
+                    child: Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.xs,
+                      children: [
+                        if (items.length > displayed.length)
+                          TextButton.icon(
+                            key: const Key('progress_activity_load_more'),
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(
+                                AppSizes.minimumTapTarget,
+                                AppSizes.minimumTapTarget,
+                              ),
+                              tapTargetSize: MaterialTapTargetSize.padded,
+                            ),
+                            onPressed: () => setState(
+                              () => _visibleCount += _visibleCountStep,
+                            ),
+                            icon: const ExcludeSemantics(
+                              child: Icon(
+                                Icons.expand_more,
+                                size: AppIconSizes.standard,
+                              ),
+                            ),
+                            label: Text(
+                              'Show more (${items.length - displayed.length} remaining)',
+                            ),
                           ),
-                          tapTargetSize: MaterialTapTargetSize.padded,
-                        ),
-                        onPressed: () => setState(() => _visibleCount += 30),
-                        icon: const ExcludeSemantics(
-                          child: Icon(
-                            Icons.expand_more,
-                            size: AppIconSizes.standard,
+                        if (_visibleCount > _initialVisibleCount &&
+                            items.length > _initialVisibleCount)
+                          TextButton.icon(
+                            key: const Key('progress_activity_show_less'),
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(
+                                AppSizes.minimumTapTarget,
+                                AppSizes.minimumTapTarget,
+                              ),
+                              tapTargetSize: MaterialTapTargetSize.padded,
+                            ),
+                            onPressed: () => setState(
+                              () => _visibleCount = _initialVisibleCount,
+                            ),
+                            icon: const ExcludeSemantics(
+                              child: Icon(
+                                Icons.expand_less,
+                                size: AppIconSizes.standard,
+                              ),
+                            ),
+                            label: const Text('Show less'),
                           ),
-                        ),
-                        label: Text(
-                          'Show more (${items.length - displayed.length} remaining)',
-                        ),
-                      ),
+                      ],
                     ),
                   ),
               ],
@@ -379,9 +429,14 @@ class _ProgressActivityHistorySectionState
 }
 
 class _ActivityRow extends StatelessWidget {
-  const _ActivityRow({required this.activity, required this.onTap});
+  const _ActivityRow({
+    required this.activity,
+    required this.interactive,
+    this.onTap,
+  });
   final ProgressActivity activity;
-  final VoidCallback onTap;
+  final bool interactive;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -407,23 +462,26 @@ class _ActivityRow extends StatelessWidget {
     ];
     return Semantics(
       container: true,
-      button: true,
+      button: interactive,
       excludeSemantics: true,
       label: semanticParts.join(', '),
-      hint: _navigationHint(activity.category),
-      onTap: onTap,
+      hint: interactive ? _navigationHint(activity.category) : null,
+      onTap: interactive ? onTap : null,
       child: ListTile(
         key: Key('progress_activity_${activity.stableKey}'),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.xs,
-          vertical: AppSpacing.xs,
-        ),
+        dense: true,
+        visualDensity: VisualDensity.compact,
+        minVerticalPadding: AppSpacing.xs,
+        minTileHeight: AppSizes.minimumTapTarget,
+        horizontalTitleGap: AppSpacing.sm,
+        contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
         leading: ExcludeSemantics(
           child: CircleAvatar(
+            radius: AppSpacing.md,
             backgroundColor: color.withValues(alpha: .14),
             child: Icon(
               _activityIcon(activity),
-              size: AppIconSizes.standard,
+              size: AppIconSizes.small,
               color: color,
             ),
           ),
@@ -431,8 +489,11 @@ class _ActivityRow extends StatelessWidget {
         title: Text(
           activity.title,
           softWrap: true,
-          maxLines: 3,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
         ),
         subtitle: Text(
           subtitle,
@@ -442,14 +503,16 @@ class _ActivityRow extends StatelessWidget {
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
-        trailing: ExcludeSemantics(
-          child: Icon(
-            Icons.chevron_right,
-            size: AppIconSizes.standard,
-            color: colors.onSurfaceVariant,
-          ),
-        ),
-        onTap: onTap,
+        trailing: interactive
+            ? ExcludeSemantics(
+                child: Icon(
+                  Icons.chevron_right,
+                  size: AppIconSizes.standard,
+                  color: colors.onSurfaceVariant,
+                ),
+              )
+            : null,
+        onTap: interactive ? onTap : null,
       ),
     );
   }

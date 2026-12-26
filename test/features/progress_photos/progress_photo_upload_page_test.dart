@@ -5,6 +5,7 @@ import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/progress_photos/domain/progress_photo.dart';
 import 'package:fittrack/features/progress_photos/domain/progress_photo_repository.dart';
+import 'package:fittrack/features/progress_photos/domain/progress_photo_values.dart';
 import 'package:fittrack/features/progress_photos/presentation/progress_photo_detail_page.dart';
 import 'package:fittrack/features/progress_photos/presentation/progress_photo_picker.dart';
 import 'package:fittrack/features/progress_photos/presentation/progress_photo_history_page.dart';
@@ -440,6 +441,342 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'valid image preview uses MemoryImage bytes with blob or missing path and reuses bytes on upload',
+    (tester) async {
+      final image = _TrackingImage(
+        'progress.jpg',
+        path: 'blob:https://example.invalid/progress-preview',
+        bytes: _validJpeg(),
+      );
+      final repository = _Repository();
+      final storage = _Storage();
+      await tester.pumpWidget(
+        _app(
+          _Picker(ProgressPhotoPicked(image)),
+          repository: repository,
+          storage: storage,
+        ),
+      );
+      await _showAction(tester, 'progress_photo_choose');
+      await tester.tap(find.byKey(const Key('progress_photo_choose')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Preview unavailable. The original may have moved.'),
+        findsNothing,
+      );
+      final previewImage = tester.widget<Image>(find.byType(Image));
+      expect(previewImage.image, isA<ResizeImage>());
+      final resized = previewImage.image as ResizeImage;
+      expect(resized.policy, ResizeImagePolicy.fit);
+      expect(resized.imageProvider, isA<MemoryImage>());
+      expect((resized.imageProvider as MemoryImage).bytes, image.lastBytes);
+      expect(image.readCalls, 1);
+
+      await _showAction(tester, 'progress_photo_upload');
+      await tester.tap(find.byKey(const Key('progress_photo_upload')));
+      await tester.pumpAndSettle();
+
+      expect(image.readCalls, 1);
+      expect(repository.created, 1);
+      expect(storage.uploadCalls, 1);
+      expect(storage.lastUploadedBytes, isNotNull);
+      expect(storage.lastUploadedBytes, isNotEmpty);
+      expect(image.lastBytes!.every((byte) => byte == 0), isTrue);
+      expect(find.text('Photo uploaded successfully'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'corrupted, mismatched, unreadable, and oversized selections show safe errors',
+    (tester) async {
+      // Mismatched content signature is rejected during selection and zeroed.
+      final mismatched = _TrackingImage(
+        'spoofed.jpg',
+        path: 'blob:https://example.invalid/spoofed',
+        bytes: Uint8List.fromList([1, 2, 3, 4]),
+      );
+      await tester.pumpWidget(_app(_Picker(ProgressPhotoPicked(mismatched))));
+      await _showAction(tester, 'progress_photo_choose');
+      await tester.tap(find.byKey(const Key('progress_photo_choose')));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('does not match its file type'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Preview unavailable. The original may have moved.'),
+        findsNothing,
+      );
+      expect(mismatched.lastBytes!.every((byte) => byte == 0), isTrue);
+      expect(find.text('No image selected'), findsOneWidget);
+
+      // Oversized file is rejected before reading bytes.
+      final oversized = _TrackingImage(
+        'huge.jpg',
+        declaredLength: maxProgressPhotoBytes + 1,
+        bytes: _validJpeg(),
+      );
+      await tester.pumpWidget(
+        _app(_Picker(ProgressPhotoPicked(oversized)), key: const ValueKey('s')),
+      );
+      await _showAction(tester, 'progress_photo_choose');
+      await tester.tap(find.byKey(const Key('progress_photo_choose')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('The image must be smaller than 10 MiB and not empty.'),
+        findsOneWidget,
+      );
+      expect(oversized.readCalls, 0);
+
+      // Unreadable bytes fail gracefully without leaving a broken preview.
+      final unreadable = _TrackingImage('broken.jpg', throwOnRead: true);
+      await tester.pumpWidget(
+        _app(
+          _Picker(ProgressPhotoPicked(unreadable)),
+          key: const ValueKey('u'),
+        ),
+      );
+      await _showAction(tester, 'progress_photo_choose');
+      await tester.tap(find.byKey(const Key('progress_photo_choose')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('This image is no longer available. Choose it again.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Preview unavailable. The original may have moved.'),
+        findsNothing,
+      );
+
+      // Valid JPEG header with undecodable body triggers safe preview fallback.
+      final undecodable = _TrackingImage(
+        'corrupt.jpg',
+        path: 'blob:https://example.invalid/corrupt',
+        bytes: Uint8List.fromList([0xff, 0xd8, 0xff, 0x00, 0x01, 0x02]),
+      );
+      await tester.pumpWidget(
+        _app(
+          _Picker(ProgressPhotoPicked(undecodable)),
+          key: const ValueKey('c'),
+        ),
+      );
+      await _showAction(tester, 'progress_photo_choose');
+      await tester.tap(find.byKey(const Key('progress_photo_choose')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Preview unavailable. This image could not be decoded.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Preview unavailable. The original may have moved.'),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'replacing selected image displays new bytes and clears previous buffer',
+    (tester) async {
+      final first = _TrackingImage(
+        'first.jpg',
+        path: 'blob:https://example.invalid/first',
+        bytes: _validJpeg(colorRgb: (200, 40, 40)),
+      );
+      final second = _TrackingImage(
+        'second.jpg',
+        path: 'blob:https://example.invalid/second',
+        bytes: _validJpeg(colorRgb: (40, 120, 220)),
+      );
+      final picker = _SequencePicker([
+        ProgressPhotoPicked(first),
+        ProgressPhotoPicked(second),
+      ]);
+      await tester.pumpWidget(_app(picker));
+
+      await _showAction(tester, 'progress_photo_choose');
+      await tester.tap(find.byKey(const Key('progress_photo_choose')));
+      await tester.pumpAndSettle();
+      final firstProvider =
+          (tester.widget<Image>(find.byType(Image)).image as ResizeImage)
+              .imageProvider as MemoryImage;
+      expect(identical(firstProvider.bytes, first.lastBytes), isTrue);
+
+      await _showAction(tester, 'progress_photo_choose');
+      await tester.tap(find.byKey(const Key('progress_photo_choose')));
+      await tester.pumpAndSettle();
+      final secondProvider =
+          (tester.widget<Image>(find.byType(Image)).image as ResizeImage)
+              .imageProvider as MemoryImage;
+      expect(identical(secondProvider.bytes, second.lastBytes), isTrue);
+      expect(first.lastBytes!.every((byte) => byte == 0), isTrue);
+
+      // Disposing the page clears the active preview buffer.
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(second.lastBytes!.every((byte) => byte == 0), isTrue);
+    },
+  );
+
+  testWidgets(
+    'stale image selection and account change clear sensitive preview bytes safely',
+    (tester) async {
+      final session = _PhotoSession();
+      addTearDown(session.dispose);
+      final slowRead = Completer<Uint8List>();
+      final staleImage = _TrackingImage(
+        'stale.jpg',
+        path: 'blob:https://example.invalid/stale',
+        readGate: slowRead,
+      );
+      final freshImage = _TrackingImage(
+        'fresh.jpg',
+        path: 'blob:https://example.invalid/fresh',
+        bytes: _validJpeg(colorRgb: (20, 180, 90)),
+      );
+      final picker = _SequencePicker([
+        ProgressPhotoPicked(staleImage),
+        ProgressPhotoPicked(freshImage),
+      ]);
+      await tester.pumpWidget(
+        _app(picker, session: session, subscribeToOwnerChanges: true),
+      );
+
+      // Start slow first selection, then start and finish a newer selection.
+      await _showAction(tester, 'progress_photo_choose');
+      await tester.tap(find.byKey(const Key('progress_photo_choose')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('progress_photo_choose')));
+      await tester.pumpAndSettle();
+
+      final staleBytes = _validJpeg(colorRgb: (250, 10, 10));
+      slowRead.complete(staleBytes);
+      await tester.pumpAndSettle();
+
+      expect(staleBytes.every((byte) => byte == 0), isTrue);
+      final previewProvider =
+          (tester.widget<Image>(find.byType(Image)).image as ResizeImage)
+              .imageProvider as MemoryImage;
+      expect(identical(previewProvider.bytes, freshImage.lastBytes), isTrue);
+
+      // Same-owner event keeps the selected preview intact.
+      session.changes.add(_owner.toUpperCase());
+      await tester.pumpAndSettle();
+      expect(find.byType(Image), findsOneWidget);
+      expect(freshImage.lastBytes!.any((byte) => byte != 0), isTrue);
+
+      // Genuine owner change clears and zeroes the selected preview buffer.
+      session.changeOwner(_otherOwner);
+      await tester.pumpAndSettle();
+      expect(find.text('No image selected'), findsOneWidget);
+      expect(find.textContaining('account changed'), findsOneWidget);
+      expect(freshImage.lastBytes!.every((byte) => byte == 0), isTrue);
+    },
+  );
+
+  testWidgets(
+    'upload displays actual staged labels through metadata save and upload',
+    (tester) async {
+      final createGate = Completer<ProgressPhotoResult<ProgressPhoto>>();
+      final uploadGate = Completer<ProgressPhotoStorageResult<void>>();
+      final repository = _Repository(createGate: createGate);
+      final storage = _Storage(uploadGate: uploadGate);
+      await tester.pumpWidget(
+        _app(
+          _Picker(const ProgressPhotoPicked(_Image('progress.jpg'))),
+          repository: repository,
+          storage: storage,
+        ),
+      );
+      await _showAction(tester, 'progress_photo_choose');
+      await tester.tap(find.byKey(const Key('progress_photo_choose')));
+      await tester.pumpAndSettle();
+      await _showAction(tester, 'progress_photo_upload');
+      await tester.tap(find.byKey(const Key('progress_photo_upload')));
+      await tester.pump();
+      await tester.pump();
+
+      expect(repository.created, 1);
+      expect(storage.uploadCalls, 0);
+      expect(find.text('Saving photo details…'), findsOneWidget);
+      expect(find.text('Uploading securely…'), findsNothing);
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('progress_photo_upload')))
+            .onPressed,
+        isNull,
+      );
+
+      final createdPhoto = _photo(_owner, _id, '');
+      createGate.complete(ProgressPhotoSuccess(createdPhoto));
+      await tester.pump();
+      await tester.pump();
+
+      expect(storage.uploadCalls, 1);
+      expect(find.text('Saving photo details…'), findsNothing);
+      expect(find.text('Uploading securely…'), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('progress_photo_upload')))
+            .onPressed,
+        isNull,
+      );
+
+      uploadGate.complete(const ProgressPhotoStorageSuccess(null));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Uploading securely…'), findsNothing);
+      expect(find.text('Photo uploaded successfully'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'storage failure keeps MemoryImage preview intact for retry and clears upload stage',
+    (tester) async {
+      final image = _TrackingImage(
+        'retry.jpg',
+        path: 'blob:https://example.invalid/retry',
+        bytes: _validJpeg(colorRgb: (80, 140, 200)),
+      );
+      final repository = _Repository();
+      final storage = _Storage(uploadFails: true);
+      await tester.pumpWidget(
+        _app(
+          _Picker(ProgressPhotoPicked(image)),
+          repository: repository,
+          storage: storage,
+        ),
+      );
+      await _showAction(tester, 'progress_photo_choose');
+      await tester.tap(find.byKey(const Key('progress_photo_choose')));
+      await tester.pumpAndSettle();
+      await _showAction(tester, 'progress_photo_upload');
+      await tester.tap(find.byKey(const Key('progress_photo_upload')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('temporary metadata was removed'),
+        findsOneWidget,
+      );
+      expect(find.text('Preparing photo…'), findsNothing);
+      expect(find.text('Removing image metadata…'), findsNothing);
+      expect(find.text('Saving photo details…'), findsNothing);
+      expect(find.text('Uploading securely…'), findsNothing);
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('progress_photo_upload')))
+            .onPressed,
+        isNotNull,
+      );
+      expect(find.byType(Image), findsOneWidget);
+      final provider =
+          (tester.widget<Image>(find.byType(Image)).image as ResizeImage)
+              .imageProvider as MemoryImage;
+      expect(identical(provider.bytes, image.lastBytes), isTrue);
+      expect(image.lastBytes!.any((byte) => byte != 0), isTrue);
+    },
+  );
 }
 
 Finder _scrollViewScrollable(Finder scrollView) => find.descendant(
@@ -506,16 +843,22 @@ Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
 
 Widget _app(
   ProgressPhotoPicker picker, {
+  Key? key,
   _Repository? repository,
   _Storage? storage,
   _PhotoSession? session,
+  bool subscribeToOwnerChanges = false,
 }) => _reducedMotionApp(
   MaterialApp(
     home: ProgressPhotoUploadPage(
+      key: key,
       repositories: ProgressPhotoRepositories(
         metadata: repository ?? _Repository(),
         storage: storage ?? _Storage(),
         authenticatedUserId: () => session?.userId ?? _owner,
+        authenticatedUserChanges: subscribeToOwnerChanges
+            ? session?.changes.stream
+            : null,
       ),
       picker: picker,
     ),
@@ -559,14 +902,67 @@ class _Image implements ProgressPhotoImage {
   Future<Uint8List> readAsBytes() async => _validJpeg();
 }
 
-Uint8List _validJpeg() =>
-    image_lib.encodeJpg(image_lib.Image(width: 2, height: 2));
+class _SequencePicker implements ProgressPhotoPicker {
+  _SequencePicker(this.results);
+  final List<ProgressPhotoPickResult> results;
+  int _index = 0;
+
+  @override
+  Future<ProgressPhotoPickResult> pickFromGallery() async =>
+      results[_index++ % results.length];
+}
+
+class _TrackingImage implements ProgressPhotoImage {
+  _TrackingImage(
+    this.name, {
+    this.path = 'missing-local-preview.jpg',
+    Uint8List? bytes,
+    this.declaredLength,
+    this.throwOnRead = false,
+    this.readGate,
+  }) : _bytes = bytes;
+
+  @override
+  final String name;
+  @override
+  final String path;
+  final Uint8List? _bytes;
+  final int? declaredLength;
+  final bool throwOnRead;
+  final Completer<Uint8List>? readGate;
+  int readCalls = 0;
+  Uint8List? lastBytes;
+
+  @override
+  Future<int> length() async =>
+      declaredLength ?? _bytes?.length ?? _validJpeg().length;
+
+  @override
+  Future<Uint8List> readAsBytes() async {
+    readCalls++;
+    if (throwOnRead) throw StateError('unreadable image');
+    final bytes = readGate != null
+        ? await readGate!.future
+        : (_bytes ?? _validJpeg());
+    lastBytes = bytes;
+    return bytes;
+  }
+}
+
+Uint8List _validJpeg({(int, int, int)? colorRgb}) {
+  final image = image_lib.Image(width: 2, height: 2);
+  if (colorRgb != null) {
+    image.setPixelRgb(0, 0, colorRgb.$1, colorRgb.$2, colorRgb.$3);
+  }
+  return Uint8List.fromList(image_lib.encodeJpg(image));
+}
 
 class _Repository implements ProgressPhotoRepository {
-  _Repository({this.session, List<ProgressPhoto>? photos}) {
+  _Repository({this.session, List<ProgressPhoto>? photos, this.createGate}) {
     if (photos != null) this.photos.addAll(photos);
   }
   final _PhotoSession? session;
+  final Completer<ProgressPhotoResult<ProgressPhoto>>? createGate;
   int created = 0;
   int deleteCalls = 0;
   int pageCalls = 0;
@@ -577,6 +973,7 @@ class _Repository implements ProgressPhotoRepository {
     ProgressPhotoDraft draft,
   ) async {
     created++;
+    if (createGate != null) return createGate!.future;
     final photo = ProgressPhoto(
       id: _id,
       ownerUserId: session?.userId ?? _owner,
@@ -680,12 +1077,14 @@ class _Storage implements ProgressPhotoStorageRepository {
   final _PhotoSession? session;
   int uploadCalls = 0;
   int deleteCalls = 0;
+  Uint8List? lastUploadedBytes;
   @override
   Future<ProgressPhotoStorageResult<void>> upload(
     ProgressPhoto photo,
     Uint8List bytes,
   ) async {
     uploadCalls++;
+    lastUploadedBytes = Uint8List.fromList(bytes);
     if (uploadGate != null) return uploadGate!.future;
     return uploadFails
         ? const ProgressPhotoStorageFailure(

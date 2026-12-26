@@ -36,7 +36,6 @@ import '../../hydration/domain/hydration_entry.dart';
 import '../../hydration/domain/hydration_goal.dart';
 import '../../hydration/domain/hydration_repository.dart';
 import '../../hydration/presentation/hydration_goal_form_page.dart';
-import '../../hydration/presentation/hydration_page.dart';
 import '../../hydration/presentation/hydration_repository_scope.dart';
 import '../../profile/domain/fitness_profile.dart';
 import '../../profile/domain/fitness_targets.dart';
@@ -269,10 +268,7 @@ class _ProgressPageState extends State<ProgressPage>
   }
 
   ({DateTime from, DateTime through}) _calendarBoundsFor(DateTime now) =>
-      _range.calendarBounds(
-        now: now,
-        earliestDate: earliestStepsCalendarDate,
-      );
+      _range.calendarBounds(now: now, earliestDate: earliestStepsCalendarDate);
 
   GoalCompletionRange get _derivedGoalCompletionRange => switch (_range) {
     ProgressAnalyticsRange.sevenDays => GoalCompletionRange.sevenDays,
@@ -460,7 +456,9 @@ class _ProgressPageState extends State<ProgressPage>
     final isInitial = !_started;
     _started = true;
 
-    final nextSessionController = AuthRepositoryScope.maybeControllerOf(context);
+    final nextSessionController = AuthRepositoryScope.maybeControllerOf(
+      context,
+    );
     final sessionControllerChanged = !identical(
       nextSessionController,
       _sessionController,
@@ -471,9 +469,8 @@ class _ProgressPageState extends State<ProgressPage>
       nextSessionController?.addListener(_handleSessionStatusChanged);
     }
 
-    final nextPreferencesController = TrackingPreferencesControllerScope.maybeOf(
-      context,
-    );
+    final nextPreferencesController =
+        TrackingPreferencesControllerScope.maybeOf(context);
     if (!identical(nextPreferencesController, _trackingPreferencesController)) {
       _trackingPreferencesController?.removeListener(
         _handleTrackingPreferencesChanged,
@@ -485,15 +482,18 @@ class _ProgressPageState extends State<ProgressPage>
     final workoutScope = WorkoutRepositoryScope.maybeOf(context);
     final nextRepository = widget.repository ?? workoutScope?.analytics;
     final nextWorkoutRepositories = workoutScope;
-    final nextExercises = widget.exercises ?? ExerciseRepositoryScope.maybeOf(context);
+    final nextExercises =
+        widget.exercises ?? ExerciseRepositoryScope.maybeOf(context);
     final nextCardioRepository =
         widget.cardioRepository ?? CardioRepositoryScope.maybeOf(context);
     final nextStepsRepository =
         widget.stepsRepository ?? DailyStepsRepositoryScope.maybeOf(context);
     final nextHydrationRepository =
-        widget.hydrationRepository ?? HydrationRepositoryScope.entriesOf(context);
+        widget.hydrationRepository ??
+        HydrationRepositoryScope.entriesOf(context);
     final nextHydrationGoalRepository =
-        widget.hydrationGoalRepository ?? HydrationRepositoryScope.goalsOf(context);
+        widget.hydrationGoalRepository ??
+        HydrationRepositoryScope.goalsOf(context);
     final nextWeightRepositories =
         widget.weightRepositories ?? WeightRepositoryScope.maybeOf(context);
     final nextProfileRepositories = ProfileRepositoryScope.maybeOf(context);
@@ -504,7 +504,8 @@ class _ProgressPageState extends State<ProgressPage>
         widget.nutritionGoalsRepository ?? FoodRepositoryScope.goalsOf(context);
     final nextWeeklyFromWidget = widget.weeklyRepository != null;
     final nextWeeklySource =
-        widget.weeklyRepository ?? HomeDashboardRepositoryScope.maybeOf(context);
+        widget.weeklyRepository ??
+        HomeDashboardRepositoryScope.maybeOf(context);
     final nextPhotoRepositories = ProgressPhotoRepositoryScope.maybeOf(context);
 
     final workoutChanged = !identical(nextRepository, _repository);
@@ -523,7 +524,10 @@ class _ProgressPageState extends State<ProgressPage>
       _hydrationGoalRepository,
     );
     final hydrationChanged = hydrationEntriesChanged || hydrationGoalsChanged;
-    final weightChanged = !identical(nextWeightRepositories, _weightRepositories);
+    final weightChanged = !identical(
+      nextWeightRepositories,
+      _weightRepositories,
+    );
     final profileChanged = !identical(
       nextProfileRepositories,
       _profileRepositories,
@@ -742,7 +746,9 @@ class _ProgressPageState extends State<ProgressPage>
     required bool notify,
   }) {
     final changed = !identical(next, _photoRepositories);
-    if (!changed && !rebuildActivityHistory && _activityHistoryRepository != null) {
+    if (!changed &&
+        !rebuildActivityHistory &&
+        _activityHistoryRepository != null) {
       return;
     }
     if (changed) {
@@ -899,8 +905,7 @@ class _ProgressPageState extends State<ProgressPage>
     final (from, through) = _bounds(snapshotNow);
     final result = await repository.analytics(from: from, through: through);
     if (!mounted || request != _workoutRequest) return;
-    if (_isSessionSignedOut ||
-        !_ownerMatches(_currentActivityOwner(), owner)) {
+    if (_isSessionSignedOut || !_ownerMatches(_currentActivityOwner(), owner)) {
       _clearWorkoutForOwnerChange();
       return;
     }
@@ -930,8 +935,7 @@ class _ProgressPageState extends State<ProgressPage>
       now: snapshotNow,
     );
     if (!mounted || request != _workoutRequest) return;
-    if (_isSessionSignedOut ||
-        !_ownerMatches(_currentActivityOwner(), owner)) {
+    if (_isSessionSignedOut || !_ownerMatches(_currentActivityOwner(), owner)) {
       _clearWorkoutForOwnerChange();
       return;
     }
@@ -999,8 +1003,7 @@ class _ProgressPageState extends State<ProgressPage>
     if (repository == null) {
       setState(() {
         _cardioLoading = false;
-        _cardioError =
-            'Cardio progress is unavailable. Check your signed-in connection and retry.';
+        _cardioError = 'Cardio progress is unavailable. Check your signed-in connection and retry.';
         _cardioSummary = null;
         _cardioTrends = null;
         _cardioHistoryPartial = false;
@@ -1026,8 +1029,7 @@ class _ProgressPageState extends State<ProgressPage>
       through: through,
     );
     if (!mounted || request != _cardioRequest) return;
-    if (_isSessionSignedOut ||
-        !_ownerMatches(_currentActivityOwner(), owner)) {
+    if (_isSessionSignedOut || !_ownerMatches(_currentActivityOwner(), owner)) {
       _clearCardioForOwnerChange();
       return;
     }
@@ -1124,8 +1126,7 @@ class _ProgressPageState extends State<ProgressPage>
       isPartial: historyPartial,
     );
     if (!mounted || request != _cardioRequest) return;
-    if (_isSessionSignedOut ||
-        !_ownerMatches(_currentActivityOwner(), owner)) {
+    if (_isSessionSignedOut || !_ownerMatches(_currentActivityOwner(), owner)) {
       _clearCardioForOwnerChange();
       return;
     }
@@ -1524,38 +1525,40 @@ class _ProgressPageState extends State<ProgressPage>
         });
       },
       onOwnerChanged: _clearNutritionForOwnerChange,
-      onFailure: ({
-        required error,
-        required goals,
-        required goalsUnavailable,
-        required unauthenticated,
-      }) {
-        setState(() {
-          _nutritionLoading = false;
-          _nutritionError = error;
-          _nutritionAnalytics = null;
-          _nutritionGoals = goals;
-          _nutritionGoalsUnavailable = goalsUnavailable;
-          _nutritionUnauthenticated = unauthenticated;
-        });
-      },
-      onLoaded: ({
-        required analytics,
-        required goals,
-        required partial,
-        required goalsUnavailable,
-        required error,
-      }) {
-        setState(() {
-          _nutritionAnalytics = analytics;
-          _nutritionGoals = goals;
-          _nutritionPartial = partial;
-          _nutritionGoalsUnavailable = goalsUnavailable;
-          _nutritionUnauthenticated = false;
-          _nutritionLoading = false;
-          _nutritionError = error;
-        });
-      },
+      onFailure:
+          ({
+            required error,
+            required goals,
+            required goalsUnavailable,
+            required unauthenticated,
+          }) {
+            setState(() {
+              _nutritionLoading = false;
+              _nutritionError = error;
+              _nutritionAnalytics = null;
+              _nutritionGoals = goals;
+              _nutritionGoalsUnavailable = goalsUnavailable;
+              _nutritionUnauthenticated = unauthenticated;
+            });
+          },
+      onLoaded:
+          ({
+            required analytics,
+            required goals,
+            required partial,
+            required goalsUnavailable,
+            required error,
+          }) {
+            setState(() {
+              _nutritionAnalytics = analytics;
+              _nutritionGoals = goals;
+              _nutritionPartial = partial;
+              _nutritionGoalsUnavailable = goalsUnavailable;
+              _nutritionUnauthenticated = false;
+              _nutritionLoading = false;
+              _nutritionError = error;
+            });
+          },
     );
   }
 
@@ -1574,14 +1577,16 @@ class _ProgressPageState extends State<ProgressPage>
       required NutritionGoals? goals,
       required bool goalsUnavailable,
       required bool unauthenticated,
-    }) onFailure,
+    })
+    onFailure,
     required void Function({
       required NutritionRangeAnalytics analytics,
       required NutritionGoals? goals,
       required bool partial,
       required bool goalsUnavailable,
       required String? error,
-    }) onLoaded,
+    })
+    onLoaded,
   }) async {
     if (_isSessionSignedOut) {
       onSignedOut();
@@ -2386,38 +2391,40 @@ class _ProgressPageState extends State<ProgressPage>
           _hydrationPartial = false;
         });
       },
-      onFailure: ({
-        required goal,
-        required goalUnavailable,
-        required unauthenticated,
-        required error,
-      }) {
-        setState(() {
-          _hydrationSummary = null;
-          _hydrationGoal = goal;
-          _hydrationPartial = false;
-          _hydrationLoading = false;
-          _hydrationUnauthenticated = unauthenticated;
-          _hydrationError = error;
-          _hydrationGoalUnavailable = goalUnavailable;
-        });
-      },
-      onLoaded: ({
-        required summary,
-        required goal,
-        required goalUnavailable,
-        required partial,
-      }) {
-        setState(() {
-          _hydrationSummary = summary;
-          _hydrationGoal = goal;
-          _hydrationGoalUnavailable = goalUnavailable;
-          _hydrationUnauthenticated = false;
-          _hydrationPartial = partial;
-          _hydrationLoading = false;
-          _hydrationError = null;
-        });
-      },
+      onFailure:
+          ({
+            required goal,
+            required goalUnavailable,
+            required unauthenticated,
+            required error,
+          }) {
+            setState(() {
+              _hydrationSummary = null;
+              _hydrationGoal = goal;
+              _hydrationPartial = false;
+              _hydrationLoading = false;
+              _hydrationUnauthenticated = unauthenticated;
+              _hydrationError = error;
+              _hydrationGoalUnavailable = goalUnavailable;
+            });
+          },
+      onLoaded:
+          ({
+            required summary,
+            required goal,
+            required goalUnavailable,
+            required partial,
+          }) {
+            setState(() {
+              _hydrationSummary = summary;
+              _hydrationGoal = goal;
+              _hydrationGoalUnavailable = goalUnavailable;
+              _hydrationUnauthenticated = false;
+              _hydrationPartial = partial;
+              _hydrationLoading = false;
+              _hydrationError = null;
+            });
+          },
     );
   }
 
@@ -2433,13 +2440,15 @@ class _ProgressPageState extends State<ProgressPage>
       required bool goalUnavailable,
       required bool unauthenticated,
       required String error,
-    }) onFailure,
+    })
+    onFailure,
     required void Function({
       required HydrationPeriodAnalytics summary,
       required HydrationGoal? goal,
       required bool goalUnavailable,
       required bool partial,
-    }) onLoaded,
+    })
+    onLoaded,
   }) async {
     if (_isSessionSignedOut) {
       onSignedOut();
@@ -2464,10 +2473,9 @@ class _ProgressPageState extends State<ProgressPage>
       );
       return;
     }
-    if (goalResult
-        case HydrationFailure<HydrationGoal?>(
-          kind: HydrationFailureKind.unauthenticated,
-        )) {
+    if (goalResult case HydrationFailure<HydrationGoal?>(
+      kind: HydrationFailureKind.unauthenticated,
+    )) {
       onFailure(
         goal: null,
         goalUnavailable: true,
@@ -2630,21 +2638,6 @@ class _ProgressPageState extends State<ProgressPage>
     }
   }
 
-  Future<void> _openHydrationDate(DateTime date) async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => HydrationPage(
-          entryRepository: _hydrationRepository,
-          goalRepository: _hydrationGoalRepository,
-          initialDate: date,
-        ),
-      ),
-    );
-    if (!mounted) return;
-    _invalidateWeeklyAndActivity();
-    unawaited(_loadHydration());
-  }
-
   (DateTime, DateTime) _stepBounds([DateTime? now]) {
     final bounds = _calendarBoundsFor(now ?? _snapshotNow);
     return (bounds.from, bounds.through);
@@ -2711,41 +2704,43 @@ class _ProgressPageState extends State<ProgressPage>
           _stepsRecords = const [];
         });
       },
-      onFailure: ({
-        required goal,
-        required goalUnavailable,
-        required unauthenticated,
-        required error,
-      }) {
-        setState(() {
-          _stepsSummary = null;
-          _stepsRecords = const [];
-          _stepsPartial = false;
-          _stepsLoading = false;
-          _stepsUnauthenticated = unauthenticated;
-          _stepsError = error;
-          _stepsGoal = goal;
-          _stepsGoalUnavailable = goalUnavailable;
-        });
-      },
-      onLoaded: ({
-        required summary,
-        required records,
-        required goal,
-        required goalUnavailable,
-        required partial,
-      }) {
-        setState(() {
-          _stepsSummary = summary;
-          _stepsRecords = records;
-          _stepsGoal = goal;
-          _stepsGoalUnavailable = goalUnavailable;
-          _stepsUnauthenticated = false;
-          _stepsPartial = partial;
-          _stepsLoading = false;
-          _stepsError = null;
-        });
-      },
+      onFailure:
+          ({
+            required goal,
+            required goalUnavailable,
+            required unauthenticated,
+            required error,
+          }) {
+            setState(() {
+              _stepsSummary = null;
+              _stepsRecords = const [];
+              _stepsPartial = false;
+              _stepsLoading = false;
+              _stepsUnauthenticated = unauthenticated;
+              _stepsError = error;
+              _stepsGoal = goal;
+              _stepsGoalUnavailable = goalUnavailable;
+            });
+          },
+      onLoaded:
+          ({
+            required summary,
+            required records,
+            required goal,
+            required goalUnavailable,
+            required partial,
+          }) {
+            setState(() {
+              _stepsSummary = summary;
+              _stepsRecords = records;
+              _stepsGoal = goal;
+              _stepsGoalUnavailable = goalUnavailable;
+              _stepsUnauthenticated = false;
+              _stepsPartial = partial;
+              _stepsLoading = false;
+              _stepsError = null;
+            });
+          },
     );
   }
 
@@ -2761,14 +2756,16 @@ class _ProgressPageState extends State<ProgressPage>
       required bool goalUnavailable,
       required bool unauthenticated,
       required String error,
-    }) onFailure,
+    })
+    onFailure,
     required void Function({
       required DailyStepsAnalytics summary,
       required List<DailyStepRecord> records,
       required StepGoal? goal,
       required bool goalUnavailable,
       required bool partial,
-    }) onLoaded,
+    })
+    onLoaded,
   }) async {
     if (_isSessionSignedOut) {
       onSignedOut();
@@ -2792,10 +2789,9 @@ class _ProgressPageState extends State<ProgressPage>
       );
       return;
     }
-    if (goalResult
-        case DailyStepsFailure<StepGoal?>(
-          kind: DailyStepsFailureKind.unauthenticated,
-        )) {
+    if (goalResult case DailyStepsFailure<StepGoal?>(
+      kind: DailyStepsFailureKind.unauthenticated,
+    )) {
       onFailure(
         goal: null,
         goalUnavailable: true,
@@ -2965,19 +2961,6 @@ class _ProgressPageState extends State<ProgressPage>
       'Daily step progress is temporarily unavailable. Please retry.',
   };
 
-  Future<void> _openStepsHistory() async {
-    final repository = _stepsRepository;
-    if (repository == null) return;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => DailyStepsHistoryPage(repository: repository),
-      ),
-    );
-    if (!mounted) return;
-    _invalidateWeeklyAndActivity();
-    unawaited(_loadSteps());
-  }
-
   String _cardioFailure(CardioFailureKind kind) => switch (kind) {
     CardioFailureKind.unauthenticated =>
       'Sign in again to view cardio progress.',
@@ -3026,7 +3009,7 @@ class _ProgressPageState extends State<ProgressPage>
       ProgressActivityCategory.workouts => _workoutActivityRoute(activity),
       ProgressActivityCategory.cardio => _cardioActivityRoute(activity),
       ProgressActivityCategory.steps => _stepsActivityRoute(activity),
-      ProgressActivityCategory.hydration => _hydrationActivityRoute(activity),
+      ProgressActivityCategory.hydration => null,
       ProgressActivityCategory.nutrition => _nutritionActivityRoute(activity),
       ProgressActivityCategory.weight => _weightActivityRoute(),
       ProgressActivityCategory.photos => _photoActivityRoute(activity),
@@ -3060,13 +3043,13 @@ class _ProgressPageState extends State<ProgressPage>
         unawaited(_loadCardio());
       case ProgressActivityCategory.weight:
         unawaited(_loadWeight());
-      case ProgressActivityCategory.hydration:
-        unawaited(_loadHydration());
       case ProgressActivityCategory.steps:
         unawaited(_loadSteps());
       case ProgressActivityCategory.nutrition:
         unawaited(_loadNutrition());
-      case ProgressActivityCategory.all || ProgressActivityCategory.photos:
+      case ProgressActivityCategory.all ||
+          ProgressActivityCategory.hydration ||
+          ProgressActivityCategory.photos:
         break;
     }
   }
@@ -3082,7 +3065,7 @@ class _ProgressPageState extends State<ProgressPage>
       ProgressActivityCategory.steps =>
         'Daily steps history is unavailable right now.',
       ProgressActivityCategory.hydration =>
-        'Hydration history is unavailable right now.',
+        'Hydration entries are managed on the Dashboard.',
       ProgressActivityCategory.nutrition =>
         'Daily meals are unavailable right now.',
       ProgressActivityCategory.weight =>
@@ -3130,17 +3113,6 @@ class _ProgressPageState extends State<ProgressPage>
     return MaterialPageRoute<void>(
       builder: (_) => DailyStepsHistoryPage(
         repository: repository,
-        initialDate: activity.calendarDate,
-      ),
-    );
-  }
-
-  Route<void>? _hydrationActivityRoute(ProgressActivity activity) {
-    if (_hydrationRepository == null) return null;
-    return MaterialPageRoute<void>(
-      builder: (_) => HydrationPage(
-        entryRepository: _hydrationRepository,
-        goalRepository: _hydrationGoalRepository,
         initialDate: activity.calendarDate,
       ),
     );
@@ -3496,8 +3468,7 @@ class _ProgressPageState extends State<ProgressPage>
         onRetry: nutritionUnauthenticated || _mealRepository == null
             ? null
             : _loadNutrition,
-        onManage:
-            nutritionUnauthenticated || _nutritionGoalsRepository == null
+        onManage: nutritionUnauthenticated || _nutritionGoalsRepository == null
             ? null
             : _manageNutritionGoals,
       ),
@@ -3526,8 +3497,7 @@ class _ProgressPageState extends State<ProgressPage>
         onRetry: hydrationUnauthenticated || _hydrationRepository == null
             ? null
             : _loadHydration,
-        onManage:
-            hydrationUnauthenticated || _hydrationGoalRepository == null
+        onManage: hydrationUnauthenticated || _hydrationGoalRepository == null
             ? null
             : _manageHydrationGoal,
       ),
@@ -3978,8 +3948,8 @@ class _ProgressPageState extends State<ProgressPage>
                           partial: _stepsPartial,
                           goal: _stepsGoal,
                           goalUnavailable: _stepsGoalUnavailable,
+                          now: _snapshotNow,
                           onRetry: _loadSteps,
-                          onOpenHistory: _openStepsHistory,
                         ),
                       ),
                       const SizedBox(height: AppSpacing.md),
@@ -3995,8 +3965,8 @@ class _ProgressPageState extends State<ProgressPage>
                           partial: _hydrationPartial,
                           goal: _hydrationGoal,
                           goalUnavailable: _hydrationGoalUnavailable,
+                          now: _snapshotNow,
                           onRetry: _loadHydration,
-                          onSelectDay: _openHydrationDate,
                         ),
                       ),
                       const SizedBox(height: AppSpacing.md),
@@ -4008,10 +3978,14 @@ class _ProgressPageState extends State<ProgressPage>
                           key: const Key('progress_activity_history'),
                           repository: _activityHistoryRepository,
                           range: _range,
+                          nonInteractiveCategories: const {
+                            ProgressActivityCategory.hydration,
+                          },
                           ownerChanges: _sessionController != null
                               ? _activityOwnerController.stream
                               : (_photoRepositories?.authenticatedUserChanges ??
-                                    _weeklyRepository?.authenticatedUserChanges),
+                                    _weeklyRepository
+                                        ?.authenticatedUserChanges),
                           onOpenActivity: _openProgressActivity,
                           refreshVersion: _activityRefreshVersion,
                           visible: widget.visible,
@@ -4340,8 +4314,8 @@ class _DailyStepProgressSection extends StatelessWidget {
     required this.partial,
     required this.goal,
     required this.goalUnavailable,
+    required this.now,
     required this.onRetry,
-    required this.onOpenHistory,
   });
 
   final ProgressAnalyticsRange range;
@@ -4353,8 +4327,8 @@ class _DailyStepProgressSection extends StatelessWidget {
   final bool partial;
   final StepGoal? goal;
   final bool goalUnavailable;
+  final DateTime now;
   final VoidCallback onRetry;
-  final VoidCallback onOpenHistory;
 
   @override
   Widget build(BuildContext context) {
@@ -4370,7 +4344,7 @@ class _DailyStepProgressSection extends StatelessWidget {
         children: [
           SectionHeader(
             title: 'Daily step progress',
-            subtitle: '$rangeLabel · manually recorded entries',
+            subtitle: '$rangeLabel · recorded entries',
             leading: ExcludeSemantics(
               child: Container(
                 width: AppSpacing.xl,
@@ -4491,20 +4465,9 @@ class _DailyStepProgressSection extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.sm),
             ],
-            LayoutBuilder(
-              builder: (context, constraints) {
-                const gap = AppSpacing.sm;
-                final textScale = MediaQuery.textScalerOf(context)
-                    .scale(1)
-                    .clamp(1.0, 2.0);
-                final effectiveMin = 132.0 * (textScale >= 1.4 ? 1.35 : 1.0);
-                final minTwoColWidth = effectiveMin * 2 + gap;
-                final columns =
-                    (constraints.maxWidth >= 680 && textScale <= 1.15)
-                    ? 4
-                    : (constraints.maxWidth >= minTwoColWidth ? 2 : 1);
-                final width =
-                    (constraints.maxWidth - (columns - 1) * gap) / columns;
+            Builder(
+              builder: (context) {
+                final hasRecords = value.recordedDays > 0;
                 final highest = value.highestRecord;
                 final dateText = highest == null
                     ? null
@@ -4515,37 +4478,41 @@ class _DailyStepProgressSection extends StatelessWidget {
                           highest.calendarDate.day,
                         ),
                       );
-                final tiles = <(String, String, bool)>[
-                  ('Total steps', formatStepCount(value.totalSteps), false),
-                  ('Days recorded', '${value.recordedDays}', false),
-                  (
-                    'Average per recorded day',
-                    value.averageStepsPerRecordedDay == null
-                        ? 'Not recorded'
-                        : formatStepAverage(value.averageStepsPerRecordedDay!),
-                    value.averageStepsPerRecordedDay == null,
-                  ),
-                  (
-                    'Highest day',
-                    highest == null
-                        ? 'Not recorded'
-                        : '${formatStepCount(highest.stepCount)} · $dateText',
-                    highest == null,
-                  ),
-                ];
-                return Wrap(
-                  spacing: gap,
-                  runSpacing: gap,
-                  children: [
-                    for (final tile in tiles)
-                      SizedBox(
-                        width: width,
-                        child: _StepMetricTile(
-                          label: tile.$1,
-                          value: tile.$2,
-                          missing: tile.$3,
-                        ),
-                      ),
+                return _DailyActivitySummaryStrip(
+                  stripKey: const Key('steps_summary_strip'),
+                  items: [
+                    (
+                      const Key('steps_summary_total'),
+                      'Total steps',
+                      hasRecords
+                          ? formatStepCount(value.totalSteps)
+                          : 'Not recorded',
+                      !hasRecords,
+                    ),
+                    (
+                      const Key('steps_summary_days'),
+                      'Days recorded',
+                      '${value.recordedDays}',
+                      false,
+                    ),
+                    (
+                      const Key('steps_summary_average'),
+                      'Average per recorded day',
+                      value.averageStepsPerRecordedDay == null
+                          ? 'Not recorded'
+                          : formatStepAverage(
+                              value.averageStepsPerRecordedDay!,
+                            ),
+                      value.averageStepsPerRecordedDay == null,
+                    ),
+                    (
+                      const Key('steps_summary_highest'),
+                      'Highest day',
+                      highest == null
+                          ? 'Not recorded'
+                          : '${formatStepCount(highest.stepCount)} · $dateText',
+                      highest == null,
+                    ),
                   ],
                 );
               },
@@ -4566,20 +4533,14 @@ class _DailyStepProgressSection extends StatelessWidget {
               ),
             ],
             if (records.isNotEmpty) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-                child: Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: colors.outlineVariant.withValues(alpha: 0.55),
-                ),
-              ),
+              const SizedBox(height: AppSpacing.sm),
               _StepHistoryChart(
                 records: records,
                 goal: goal,
                 range: range,
                 rangeLabel: rangeLabel,
                 isPartial: partial,
+                now: now,
               ),
             ],
             const SizedBox(height: AppSpacing.sm),
@@ -4621,34 +4582,37 @@ class _DailyStepProgressSection extends StatelessWidget {
                     ? (semantic?.onSuccessContainer ??
                           colors.onSecondaryContainer)
                     : colors.onSurfaceVariant,
-                child: Text(
-                  '${value.goalAchievedDays ?? 0} of ${value.recordedDays} recorded days met your ${goal!.dailyTarget}-step goal.',
-                  key: const Key('progress_steps_goal_days'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: (value.goalAchievedDays ?? 0) > 0
-                        ? (semantic?.onSuccessContainer ??
-                              colors.onSecondaryContainer)
-                        : colors.onSurfaceVariant,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Met current goal on ${value.goalAchievedDays ?? 0} of ${value.recordedDays} recorded ${value.recordedDays == 1 ? 'day' : 'days'}.',
+                      key: const Key('progress_steps_goal_days'),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: (value.goalAchievedDays ?? 0) > 0
+                            ? (semantic?.onSuccessContainer ??
+                                  colors.onSecondaryContainer)
+                            : colors.onSurface,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs / 2),
+                    Text(
+                      'Current daily goal: ${formatStepCount(goal!.dailyTarget)} steps.',
+                      key: const Key('progress_steps_goal_context'),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: (value.goalAchievedDays ?? 0) > 0
+                            ? (semantic?.onSuccessContainer ??
+                                  colors.onSecondaryContainer)
+                            : colors.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
                 ),
               ),
           ],
-          const SizedBox(height: AppSpacing.md),
-          OutlinedButton.icon(
-            key: const Key('progress_open_step_history'),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(
-                AppSizes.minimumTapTarget,
-                AppSizes.minimumTapTarget,
-              ),
-            ),
-            onPressed: onOpenHistory,
-            icon: const ExcludeSemantics(
-              child: Icon(Icons.history, size: AppIconSizes.standard),
-            ),
-            label: const Text('View step history'),
-          ),
         ],
       ),
     );
@@ -4727,62 +4691,93 @@ class _DailyStepsLoadingPlaceholder extends StatelessWidget {
   }
 }
 
-class _StepMetricTile extends StatelessWidget {
-  const _StepMetricTile({
-    required this.label,
-    required this.value,
-    this.missing = false,
+class _DailyActivitySummaryStrip extends StatelessWidget {
+  const _DailyActivitySummaryStrip({
+    required this.stripKey,
+    required this.items,
   });
 
-  final String label;
-  final String value;
-  final bool missing;
+  final Key stripKey;
+  final List<(Key, String, String, bool)> items;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final surfaces = theme.extension<AppSurfaceColors>();
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: surfaces?.raised ?? colors.surfaceContainer,
-        borderRadius: BorderRadius.circular(AppRadii.control),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.sm + AppSpacing.xs),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: colors.onSurfaceVariant,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = AppSpacing.sm;
+        final textScale = MediaQuery.textScalerOf(context)
+            .scale(1)
+            .clamp(1.0, 2.0);
+        final effectiveMin = 132.0 * (textScale >= 1.4 ? 1.45 : 1.0);
+        final minTwoColWidth = effectiveMin * 2 + gap;
+        final columns = (constraints.maxWidth >= 680 && textScale <= 1.15)
+            ? 4
+            : (constraints.maxWidth >= minTwoColWidth ? 2 : 1);
+        final width = (constraints.maxWidth - (columns - 1) * gap) / columns;
+        return Container(
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: colors.outlineVariant.withValues(alpha: 0.6),
               ),
             ),
-            const SizedBox(height: AppSpacing.xs / 2),
-            Text(
-              value,
-              style: missing
-                  ? theme.textTheme.titleSmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    )
-                  : AppTypography.metricCompact(theme.brightness),
-            ),
-          ],
-        ),
-      ),
+          ),
+          child: Wrap(
+            key: stripKey,
+            spacing: gap,
+            runSpacing: gap,
+            children: [
+              for (final item in items)
+                SizedBox(
+                  width: width,
+                  child: Semantics(
+                    container: true,
+                    label: '${item.$2}: ${item.$3}',
+                    child: ExcludeSemantics(
+                      child: Column(
+                        key: item.$1,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.$2,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xs / 2),
+                          Text(
+                            item.$3,
+                            style: item.$4
+                                ? theme.textTheme.titleSmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  )
+                                : AppTypography.metricCompact(theme.brightness)
+                                      .copyWith(color: colors.onSurface),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
 
-class _StepHistoryChart extends StatelessWidget {
+class _StepHistoryChart extends StatefulWidget {
   const _StepHistoryChart({
     required this.records,
     required this.goal,
     required this.range,
     required this.rangeLabel,
     required this.isPartial,
+    required this.now,
   });
 
   final List<DailyStepRecord> records;
@@ -4790,6 +4785,24 @@ class _StepHistoryChart extends StatelessWidget {
   final ProgressAnalyticsRange range;
   final String rangeLabel;
   final bool isPartial;
+  final DateTime now;
+
+  @override
+  State<_StepHistoryChart> createState() => _StepHistoryChartState();
+}
+
+class _StepHistoryChartState extends State<_StepHistoryChart> {
+  CalendarTimelineBucket? _selectedBucket;
+
+  @override
+  void didUpdateWidget(covariant _StepHistoryChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.range != widget.range ||
+        oldWidget.goal?.dailyTarget != widget.goal?.dailyTarget ||
+        !identical(oldWidget.records, widget.records)) {
+      _selectedBucket = null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -4797,17 +4810,21 @@ class _StepHistoryChart extends StatelessWidget {
     final colors = theme.colorScheme;
     final semantic = theme.extension<AppSemanticColors>();
     final localizations = MaterialLocalizations.of(context);
-    final aggregation = CalendarTimelineSeries.defaultAggregationFor(range);
+    final aggregation = CalendarTimelineSeries.defaultAggregationFor(
+      widget.range,
+    );
     final series = CalendarTimelineSeries.build(
       observations: [
-        for (final record in records)
+        for (final record in widget.records)
           (date: record.calendarDate, value: record.stepCount.toDouble()),
       ],
-      range: range,
+      range: widget.range,
       aggregation: aggregation,
       mode: TimelineBucketMode.average,
-      isPartial: isPartial,
+      now: widget.now,
+      isPartial: widget.isPartial,
     );
+    final goal = widget.goal;
     final goalTarget = goal?.dailyTarget.toDouble();
     final recordedDetails = series.buckets
         .where((bucket) => bucket.hasData)
@@ -4833,13 +4850,13 @@ class _StepHistoryChart extends StatelessWidget {
         : ' $missingCount unrecorded $unitWord preserved as gaps (not counted as zero).';
     final goalDescription = goal == null
         ? ''
-        : ' Current configured target: ${goal!.dailyTarget} steps; historical target settings are not stored.';
+        : ' Current daily goal: ${formatStepCount(goal.dailyTarget)} steps.';
     final subtitle = aggregation == TimelineAggregation.weekly
-        ? 'Weekly average on recorded days in $rangeLabel · unrecorded weeks marked.'
-        : 'Calendar timeline for $rangeLabel · unrecorded dates marked separately from 0 steps.';
+        ? 'Weekly average on recorded days in ${widget.rangeLabel} · unrecorded weeks marked.'
+        : 'Calendar timeline for ${widget.rangeLabel} · unrecorded dates marked separately from 0 steps.';
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
           'Step history',
@@ -4870,22 +4887,20 @@ class _StepHistoryChart extends StatelessWidget {
               ),
               _ChartLegendItem(
                 color: colors.tertiary,
-                label: 'Current goal · ${goal!.dailyTarget} steps',
+                label:
+                    'Current goal · ${formatStepCount(goal.dailyTarget)} steps',
                 line: true,
                 dashed: true,
               ),
             ],
+            _ChartLegendItem(
+              color: colors.outlineVariant,
+              label: 'No recorded data',
+              line: true,
+              dashed: true,
+            ),
           ],
         ),
-        if (goal != null) ...[
-          const SizedBox(height: AppSpacing.xs / 2),
-          Text(
-            'The target line uses your current configured goal; historical target changes are not stored.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-        ],
         const SizedBox(height: AppSpacing.xs),
         ProgressTimelineChart(
           semanticsKey: const Key('progress_steps_history_chart'),
@@ -4897,18 +4912,70 @@ class _StepHistoryChart extends StatelessWidget {
           targetColor: colors.tertiary,
           highlightColor: semantic?.success ?? colors.secondary,
           highlightMode: TimelineHighlightMode.atOrAboveTarget,
+          goalMetric: DailyProgressGoalMetric.steps,
           integer: true,
           formatValue: (value) => formatStepCount(value.round()),
           missingSlotLabel: 'not recorded',
+          showSelectedReadout: false,
+          onBucketSelected: (bucket) {
+            setState(() => _selectedBucket = bucket);
+          },
           emptyMessage: 'No recorded step days in this range.',
           semanticsLabel:
-              'Step history chart. $rangeLabel. '
+              'Step history chart. ${widget.rangeLabel}. '
               '${aggregation == TimelineAggregation.weekly ? 'Weekly average steps on recorded days' : 'Recorded daily steps'}: '
               '$recordedDetails.$missingDescription$goalDescription',
         ),
+        if (_selectedBucket case final bucket?) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            _formatStepsBucketReadout(
+              localizations: localizations,
+              bucket: bucket,
+              dailyGoal: goal?.dailyTarget,
+            ),
+            key: const Key('progress_steps_selected_readout'),
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurface,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
       ],
     );
   }
+}
+
+String _formatStepsBucketReadout({
+  required MaterialLocalizations localizations,
+  required CalendarTimelineBucket bucket,
+  required int? dailyGoal,
+}) {
+  final start = DateTime(
+    bucket.start.year,
+    bucket.start.month,
+    bucket.start.day,
+  );
+  final dateText = bucket.isSingleDay
+      ? localizations.formatMediumDate(start)
+      : '${localizations.formatShortMonthDay(start)}–${localizations.formatShortMonthDay(DateTime(bucket.end.year, bucket.end.month, bucket.end.day))}';
+  if (!bucket.hasData) return '$dateText · not recorded';
+  final count = bucket.value!.round();
+  final base = '$dateText · ${formatStepCount(count)} steps';
+  if (dailyGoal == null) return base;
+  final status = DailyProgressGoalMetric.steps.evaluate(
+    actual: bucket.value!,
+    target: dailyGoal.toDouble(),
+  );
+  if (status.isAchieved) {
+    final over = count - dailyGoal;
+    return over > 0
+        ? '$base · met · ${formatStepCount(over)} steps over goal'
+        : '$base · met';
+  }
+  final remaining = dailyGoal - count;
+  return '$base · not met · ${formatStepCount(remaining)} steps remaining';
 }
 
 class _ChartLegendItem extends StatelessWidget {
@@ -5399,9 +5466,8 @@ class _CardioSummaryStrip extends StatelessWidget {
                                 ? theme.textTheme.titleMedium?.copyWith(
                                     color: colors.onSurfaceVariant,
                                   )
-                                : AppTypography.metricCompact(
-                                    theme.brightness,
-                                  ).copyWith(color: colors.onSurface),
+                                : AppTypography.metricCompact(theme.brightness)
+                                      .copyWith(color: colors.onSurface),
                           ),
                         ],
                       ),
@@ -5473,7 +5539,9 @@ String _formatCardioBucketReadout({
     }
   }
 
-  final sessionLabel = sessionCount == 1 ? '1 session' : '$sessionCount sessions';
+  final sessionLabel = sessionCount == 1
+      ? '1 session'
+      : '$sessionCount sessions';
   final distanceText = distanceRecordedCount == 0
       ? 'distance not recorded'
       : _measurement(
@@ -5537,8 +5605,8 @@ class _HydrationProgressSection extends StatelessWidget {
     required this.partial,
     required this.goal,
     required this.goalUnavailable,
+    required this.now,
     required this.onRetry,
-    required this.onSelectDay,
   });
 
   final ProgressAnalyticsRange range;
@@ -5548,8 +5616,8 @@ class _HydrationProgressSection extends StatelessWidget {
   final HydrationPeriodAnalytics? summary;
   final bool partial;
   final HydrationGoal? goal;
+  final DateTime now;
   final VoidCallback onRetry;
-  final ValueChanged<DateTime> onSelectDay;
 
   @override
   Widget build(BuildContext context) {
@@ -5703,60 +5771,40 @@ class _HydrationProgressSection extends StatelessWidget {
                         ),
                       );
                 final avgMl = value.averageMlPerRecordedDay;
-                final tiles = <(String, String, bool)>[
-                  (
-                    'Total intake',
-                    hasRecords
-                        ? '${formatStepCount(value.totalMl)} ml'
-                        : 'Not recorded',
-                    !hasRecords,
-                  ),
-                  ('Days with intake', '${value.recordedDays}', false),
-                  (
-                    'Average per recorded day',
-                    avgMl == null
-                        ? 'Not recorded'
-                        : '${formatStepCount(int.parse(avgMl.toStringAsFixed(0)))} ml',
-                    avgMl == null,
-                  ),
-                  (
-                    'Highest day',
-                    bestDay == null
-                        ? 'Not recorded'
-                        : '${formatStepCount(bestDay.totalMl)} ml · $bestDayDate',
-                    bestDay == null,
-                  ),
-                ];
-                return LayoutBuilder(
-                  builder: (context, constraints) {
-                    const gap = AppSpacing.sm;
-                    final textScale = MediaQuery.textScalerOf(context)
-                        .scale(1)
-                        .clamp(1.0, 2.0);
-                    final effectiveMin =
-                        132.0 * (textScale >= 1.4 ? 1.35 : 1.0);
-                    final minTwoColWidth = effectiveMin * 2 + gap;
-                    final columns = constraints.maxWidth >= minTwoColWidth
-                        ? 2
-                        : 1;
-                    final width =
-                        (constraints.maxWidth - (columns - 1) * gap) / columns;
-                    return Wrap(
-                      spacing: gap,
-                      runSpacing: gap,
-                      children: [
-                        for (final tile in tiles)
-                          SizedBox(
-                            width: width,
-                            child: _StepMetricTile(
-                              label: tile.$1,
-                              value: tile.$2,
-                              missing: tile.$3,
-                            ),
-                          ),
-                      ],
-                    );
-                  },
+                return _DailyActivitySummaryStrip(
+                  stripKey: const Key('hydration_summary_strip'),
+                  items: [
+                    (
+                      const Key('hydration_summary_total'),
+                      'Total intake',
+                      hasRecords
+                          ? '${formatStepCount(value.totalMl)} ml'
+                          : 'Not recorded',
+                      !hasRecords,
+                    ),
+                    (
+                      const Key('hydration_summary_days'),
+                      'Days with intake',
+                      '${value.recordedDays}',
+                      false,
+                    ),
+                    (
+                      const Key('hydration_summary_average'),
+                      'Average per recorded day',
+                      avgMl == null
+                          ? 'Not recorded'
+                          : '${formatStepCount(int.parse(avgMl.toStringAsFixed(0)))} ml',
+                      avgMl == null,
+                    ),
+                    (
+                      const Key('hydration_summary_highest'),
+                      'Highest day',
+                      bestDay == null
+                          ? 'Not recorded'
+                          : '${formatStepCount(bestDay.totalMl)} ml · $bestDayDate',
+                      bestDay == null,
+                    ),
+                  ],
                 );
               },
             ),
@@ -5773,6 +5821,44 @@ class _HydrationProgressSection extends StatelessWidget {
                     color: colors.onSurfaceVariant,
                   ),
                 ),
+              ),
+            ],
+            if (value.days.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Wrap(
+                spacing: AppSpacing.md,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  if (goal == null)
+                    _ChartLegendItem(
+                      color: AppColors.dataBlueOf(theme.brightness),
+                      label: 'Recorded intake · ml',
+                    )
+                  else ...[
+                    _ChartLegendItem(
+                      color: AppColors.dataBlueOf(theme.brightness),
+                      label: 'Below current goal',
+                    ),
+                    _ChartLegendItem(
+                      color: semantic?.success ?? colors.tertiary,
+                      label: 'Current goal met',
+                    ),
+                    _ChartLegendItem(
+                      color: colors.tertiary,
+                      label: 'Target · ${formatStepCount(goal.targetMl)} ml',
+                      line: true,
+                      dashed: true,
+                    ),
+                  ],
+                ],
+              ),
+              _HydrationBars(
+                days: value.days,
+                range: range,
+                rangeLabel: rangeLabel,
+                goal: goal,
+                isPartial: partial,
+                now: now,
               ),
             ],
             const SizedBox(height: AppSpacing.sm),
@@ -5815,154 +5901,60 @@ class _HydrationProgressSection extends StatelessWidget {
                     ? (semantic?.onSuccessContainer ??
                           colors.onSecondaryContainer)
                     : colors.onSurfaceVariant,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${value.goalAchievedDays ?? 0} ${(value.goalAchievedDays ?? 0) == 1 ? 'day' : 'days'} met '
-                      'of ${value.recordedDays} ${value.recordedDays == 1 ? 'day' : 'days'} with intake',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                        color: (value.goalAchievedDays ?? 0) > 0
-                            ? (semantic?.onSuccessContainer ??
-                                  colors.onSecondaryContainer)
-                            : colors.onSurface,
-                      ),
-                    ),
-                    if (value.days.any((day) => (day.exceededMl ?? 0) > 0)) ...[
-                      const SizedBox(height: AppSpacing.xs / 2),
-                      Text(
-                        '${value.days.where((day) => (day.exceededMl ?? 0) > 0).length} '
-                        '${value.days.where((day) => (day.exceededMl ?? 0) > 0).length == 1 ? 'day' : 'days'} over target',
-                        key: const Key('progress_hydration_over_target_note'),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                          color: (value.goalAchievedDays ?? 0) > 0
-                              ? (semantic?.onSuccessContainer ??
-                                    colors.onSecondaryContainer)
-                              : colors.onSurfaceVariant,
+                child: Builder(
+                  builder: (context) {
+                    final achievedDays = value.goalAchievedDays ?? 0;
+                    final exceededDays = value.days
+                        .where((day) => (day.exceededMl ?? 0) > 0)
+                        .length;
+                    final primaryColor = achievedDays > 0
+                        ? (semantic?.onSuccessContainer ??
+                              colors.onSecondaryContainer)
+                        : colors.onSurface;
+                    final secondaryColor = achievedDays > 0
+                        ? (semantic?.onSuccessContainer ??
+                              colors.onSecondaryContainer)
+                        : colors.onSurfaceVariant;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Met current goal on $achievedDays of ${value.recordedDays} recorded ${value.recordedDays == 1 ? 'day' : 'days'}.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: primaryColor,
+                          ),
                         ),
-                      ),
-                    ],
-                    const SizedBox(height: AppSpacing.xs / 2),
-                    Text(
-                      'Current configured goal: ${formatStepCount(goal.targetMl)} ml/day. Historical goal changes are not stored.',
-                      key: const Key('progress_hydration_goal_context'),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                        color: (value.goalAchievedDays ?? 0) > 0
-                            ? (semantic?.onSuccessContainer ??
-                                  colors.onSecondaryContainer)
-                            : colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+                        if (exceededDays > 0) ...[
+                          const SizedBox(height: AppSpacing.xs / 2),
+                          Text(
+                            '$exceededDays recorded ${exceededDays == 1 ? 'day' : 'days'} exceeded the current goal.',
+                            key: const Key(
+                              'progress_hydration_over_target_note',
+                            ),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                              color: secondaryColor,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: AppSpacing.xs / 2),
+                        Text(
+                          'Current daily goal: ${formatStepCount(goal.targetMl)} ml.',
+                          key: const Key('progress_hydration_goal_context'),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: secondaryColor,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
-            if (value.days.isNotEmpty) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-                child: Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: colors.outlineVariant.withValues(alpha: 0.55),
-                ),
-              ),
-              Wrap(
-                spacing: AppSpacing.md,
-                runSpacing: AppSpacing.xs,
-                children: [
-                  if (goal == null)
-                    _ChartLegendItem(
-                      color: AppColors.dataBlueOf(theme.brightness),
-                      label: 'Recorded intake · ml',
-                    )
-                  else ...[
-                    _ChartLegendItem(
-                      color: AppColors.dataBlueOf(theme.brightness),
-                      label: 'Below current goal',
-                    ),
-                    _ChartLegendItem(
-                      color: semantic?.success ?? colors.tertiary,
-                      label: 'Current goal met',
-                    ),
-                    _ChartLegendItem(
-                      color: colors.tertiary,
-                      label: 'Target · ${formatStepCount(goal.targetMl)} ml',
-                      line: true,
-                      dashed: true,
-                    ),
-                  ],
-                ],
-              ),
-              _HydrationBars(
-                days: value.days,
-                range: range,
-                rangeLabel: rangeLabel,
-                goal: goal,
-                isPartial: partial,
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-                child: Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: colors.outlineVariant.withValues(alpha: 0.55),
-                ),
-              ),
-              Text(
-                'Recent recorded days',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xs / 2),
-              Text(
-                'Select a date to view or update entries.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              for (final day in value.days.reversed.take(7))
-                ListTile(
-                  key: Key(
-                    'progress_hydration_day_${day.date.toIso8601String()}',
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.xs,
-                  ),
-                  minTileHeight: AppSizes.minimumTapTarget,
-                  title: Text(
-                    localizations.formatMediumDate(
-                      DateTime(day.date.year, day.date.month, day.date.day),
-                    ),
-                  ),
-                  subtitle: Text(
-                    '${formatStepCount(day.totalMl)} ml · ${day.entryCount} ${day.entryCount == 1 ? 'entry' : 'entries'}${switch (DailyProgressGoalMetric.hydration.evaluate(actual: day.totalMl.toDouble(), target: day.goalMl?.toDouble())) {
-                      DailyProgressGoalStatus.unavailable => '',
-                      final s when s.isAchieved && (day.exceededMl ?? 0) > 0 =>
-                        ' · Met · ${formatStepCount(day.exceededMl!)} ml over target',
-                      final s when s.isAchieved => ' · Met',
-                      _ =>
-                        ' · Not met · ${formatStepCount(day.remainingMl!)} ml remaining',
-                    }}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  trailing: ExcludeSemantics(
-                    child: Icon(
-                      Icons.chevron_right,
-                      size: AppIconSizes.standard,
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                  onTap: () => onSelectDay(day.date),
-                ),
-            ],
           ],
         ],
       ),
@@ -5970,13 +5962,14 @@ class _HydrationProgressSection extends StatelessWidget {
   }
 }
 
-class _HydrationBars extends StatelessWidget {
+class _HydrationBars extends StatefulWidget {
   const _HydrationBars({
     required this.days,
     required this.range,
     required this.rangeLabel,
     required this.goal,
     required this.isPartial,
+    required this.now,
   });
 
   final List<HydrationDailyAnalytics> days;
@@ -5984,6 +5977,24 @@ class _HydrationBars extends StatelessWidget {
   final String rangeLabel;
   final HydrationGoal? goal;
   final bool isPartial;
+  final DateTime now;
+
+  @override
+  State<_HydrationBars> createState() => _HydrationBarsState();
+}
+
+class _HydrationBarsState extends State<_HydrationBars> {
+  CalendarTimelineBucket? _selectedBucket;
+
+  @override
+  void didUpdateWidget(covariant _HydrationBars oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.range != widget.range ||
+        oldWidget.goal?.targetMl != widget.goal?.targetMl ||
+        !identical(oldWidget.days, widget.days)) {
+      _selectedBucket = null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -5991,16 +6002,21 @@ class _HydrationBars extends StatelessWidget {
     final colors = theme.colorScheme;
     final semantic = theme.extension<AppSemanticColors>();
     final localizations = MaterialLocalizations.of(context);
-    final aggregation = CalendarTimelineSeries.defaultAggregationFor(range);
+    final aggregation = CalendarTimelineSeries.defaultAggregationFor(
+      widget.range,
+    );
     final series = CalendarTimelineSeries.build(
       observations: [
-        for (final day in days) (date: day.date, value: day.totalMl.toDouble()),
+        for (final day in widget.days)
+          (date: day.date, value: day.totalMl.toDouble()),
       ],
-      range: range,
+      range: widget.range,
       aggregation: aggregation,
       mode: TimelineBucketMode.average,
-      isPartial: isPartial,
+      now: widget.now,
+      isPartial: widget.isPartial,
     );
+    final goal = widget.goal;
     final goalTarget = goal?.targetMl.toDouble();
     final recordedDetails = series.buckets
         .where((bucket) => bucket.hasData)
@@ -6025,11 +6041,11 @@ class _HydrationBars extends StatelessWidget {
         })
         .join('; ');
     final subtitle = aggregation == TimelineAggregation.weekly
-        ? 'Weekly average on recorded days in $rangeLabel · unrecorded weeks marked.'
-        : 'Calendar timeline for $rangeLabel · unrecorded dates marked without zero-fill.';
+        ? 'Weekly average on recorded days in ${widget.rangeLabel} · unrecorded weeks marked.'
+        : 'Calendar timeline for ${widget.rangeLabel} · unrecorded dates marked without zero-fill.';
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: const EdgeInsets.only(top: AppSpacing.xs),
@@ -6056,14 +6072,85 @@ class _HydrationBars extends StatelessWidget {
           integer: true,
           formatValue: (value) => formatStepCount(value.round()),
           missingSlotLabel: 'no water logged',
+          showSelectedReadout: false,
+          onBucketSelected: (bucket) {
+            setState(() => _selectedBucket = bucket);
+          },
           emptyMessage: 'No recorded hydration days in this range.',
           semanticsLabel:
-              'Daily hydration history ($rangeLabel). $recordedDetails.'
+              'Daily hydration history (${widget.rangeLabel}). $recordedDetails.'
               '${goalTarget == null ? '' : ' Dashed target line at ${formatStepCount(goal!.targetMl)} ml.'}',
         ),
+        if (_selectedBucket case final bucket?) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            _formatHydrationBucketReadout(
+              localizations: localizations,
+              bucket: bucket,
+              days: widget.days,
+              dailyGoalMl: goal?.targetMl,
+            ),
+            key: const Key('progress_hydration_selected_readout'),
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurface,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
       ],
     );
   }
+}
+
+String _formatHydrationBucketReadout({
+  required MaterialLocalizations localizations,
+  required CalendarTimelineBucket bucket,
+  required List<HydrationDailyAnalytics> days,
+  required int? dailyGoalMl,
+}) {
+  final start = DateTime(
+    bucket.start.year,
+    bucket.start.month,
+    bucket.start.day,
+  );
+  final dateText = bucket.isSingleDay
+      ? localizations.formatMediumDate(start)
+      : '${localizations.formatShortMonthDay(start)}–${localizations.formatShortMonthDay(DateTime(bucket.end.year, bucket.end.month, bucket.end.day))}';
+  if (!bucket.hasData) return '$dateText · no water logged';
+  final totalMl = bucket.value!.round();
+  final parts = <String>[dateText, '${formatStepCount(totalMl)} ml'];
+  if (bucket.isSingleDay) {
+    final matchingDay = days
+        .where(
+          (day) =>
+              day.date.year == bucket.start.year &&
+              day.date.month == bucket.start.month &&
+              day.date.day == bucket.start.day,
+        )
+        .firstOrNull;
+    if (matchingDay != null) {
+      parts.add(
+        '${matchingDay.entryCount} ${matchingDay.entryCount == 1 ? 'entry' : 'entries'}',
+      );
+    }
+  }
+  if (dailyGoalMl != null) {
+    final status = DailyProgressGoalMetric.hydration.evaluate(
+      actual: bucket.value!,
+      target: dailyGoalMl.toDouble(),
+    );
+    if (status.isAchieved) {
+      final over = totalMl - dailyGoalMl;
+      parts.add(
+        over > 0 ? 'met · ${formatStepCount(over)} ml over target' : 'met',
+      );
+    } else {
+      final remaining = dailyGoalMl - totalMl;
+      parts.add('not met · ${formatStepCount(remaining)} ml remaining');
+    }
+  }
+  return parts.join(' · ');
 }
 
 /// Calendar-aligned frequency chart for completed strength workouts.
@@ -6256,9 +6343,8 @@ class _WorkoutFrequencySummaryStrip extends StatelessWidget {
                           ? theme.textTheme.titleMedium?.copyWith(
                               color: colors.onSurfaceVariant,
                             )
-                          : AppTypography.metricCompact(
-                              theme.brightness,
-                            ).copyWith(color: colors.onSurface),
+                          : AppTypography.metricCompact(theme.brightness)
+                                .copyWith(color: colors.onSurface),
                     ),
                   ],
                 ),

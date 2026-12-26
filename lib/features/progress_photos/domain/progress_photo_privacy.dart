@@ -2,10 +2,27 @@ import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
 
+import 'progress_photo_jpeg_sanitizer_stub.dart'
+    if (dart.library.js_interop) 'progress_photo_jpeg_sanitizer_web.dart'
+    as jpeg_platform;
 import 'progress_photo_values.dart';
 
 const _pngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
 const _maxImagePixels = 16_000_000;
+
+final Uint32List _crc32Table = _buildCrc32Table();
+
+Uint32List _buildCrc32Table() {
+  final table = Uint32List(256);
+  for (var i = 0; i < 256; i++) {
+    var crc = i;
+    for (var bit = 0; bit < 8; bit++) {
+      crc = (crc & 1) == 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1;
+    }
+    table[i] = crc & 0xffffffff;
+  }
+  return table;
+}
 
 /// A sanitized payload can only be constructed in this library, after the
 /// supported container has been validated and its privacy metadata removed.
@@ -23,6 +40,37 @@ SanitizedProgressPhotoPayload prepareProgressPhotoUpload(
   sanitizeProgressPhotoMetadata(input, mimeType: mimeType),
   mimeType,
 );
+
+/// Async upload preparation that uses the browser-native JPEG canvas pipeline
+/// on Flutter Web when safe, falling back to the verified Dart sanitizer on
+/// native platforms or when orientation/API checks require it.
+Future<SanitizedProgressPhotoPayload> prepareProgressPhotoUploadAsync(
+  Uint8List input, {
+  required String mimeType,
+}) async {
+  if (input.length > maxProgressPhotoBytes) {
+    throw const ProgressPhotoValidationException('file_size_bytes');
+  }
+  if (!progressPhotoContentMatches(input, mimeType)) {
+    throw const ProgressPhotoValidationException('content');
+  }
+  if (mimeType == 'image/jpeg') {
+    try {
+      final output = await _sanitizeJpegAsync(input);
+      if (output.length > maxProgressPhotoBytes ||
+          !progressPhotoContentMatches(output, mimeType)) {
+        output.fillRange(0, output.length, 0);
+        throw const ProgressPhotoValidationException('sanitized_image');
+      }
+      return SanitizedProgressPhotoPayload._(output, mimeType);
+    } on ProgressPhotoValidationException {
+      rethrow;
+    } on Object {
+      throw const ProgressPhotoValidationException('image_metadata');
+    }
+  }
+  return prepareProgressPhotoUpload(input, mimeType: mimeType);
+}
 
 /// Re-encodes JPEGs and removes privacy-bearing metadata chunks from the
 /// supported lossless container formats before any bytes reach Storage.
@@ -56,6 +104,49 @@ Uint8List sanitizeProgressPhotoMetadata(
   }
 }
 
+Future<Uint8List> _sanitizeJpegAsync(Uint8List input) async {
+  final info = img.JpegDecoder().startDecode(input);
+  if (info == null || info.width < 1 || info.height < 1) {
+    throw const ProgressPhotoValidationException('image_decode');
+  }
+  if (info.width > maxProgressPhotoDimension ||
+      info.height > maxProgressPhotoDimension ||
+      info.width * info.height > _maxImagePixels) {
+    throw const ProgressPhotoValidationException('image_dimensions');
+  }
+  final orientation = readJpegExifOrientation(input);
+  if (orientation != null) {
+    final browserOutput = await jpeg_platform.sanitizeJpegInBrowser(
+      input,
+      rawWidth: info.width,
+      rawHeight: info.height,
+      exifOrientation: orientation,
+      maxOutputBytes: maxProgressPhotoBytes,
+    );
+    if (browserOutput != null) {
+      final swapsDimensions =
+          orientation == 5 ||
+          orientation == 6 ||
+          orientation == 7 ||
+          orientation == 8;
+      final expectedWidth = swapsDimensions ? info.height : info.width;
+      final expectedHeight = swapsDimensions ? info.width : info.height;
+      final outputInfo = img.JpegDecoder().startDecode(browserOutput);
+      if (outputInfo == null ||
+          outputInfo.width != expectedWidth ||
+          outputInfo.height != expectedHeight ||
+          outputInfo.width * outputInfo.height > _maxImagePixels ||
+          !progressPhotoContentMatches(browserOutput, 'image/jpeg') ||
+          hasJpegPrivacyMetadata(browserOutput)) {
+        browserOutput.fillRange(0, browserOutput.length, 0);
+        throw const ProgressPhotoValidationException('sanitized_image');
+      }
+      return browserOutput;
+    }
+  }
+  return _sanitizeJpeg(input);
+}
+
 Uint8List _sanitizeJpeg(Uint8List input) {
   final decoder = img.JpegDecoder();
   final info = decoder.startDecode(input);
@@ -63,7 +154,9 @@ Uint8List _sanitizeJpeg(Uint8List input) {
     throw const ProgressPhotoValidationException('image_decode');
   }
   final pixels = info.width * info.height;
-  if (pixels > _maxImagePixels) {
+  if (info.width > maxProgressPhotoDimension ||
+      info.height > maxProgressPhotoDimension ||
+      pixels > _maxImagePixels) {
     throw const ProgressPhotoValidationException('image_dimensions');
   }
   final decoded = decoder.decode(input);
@@ -74,7 +167,124 @@ Uint8List _sanitizeJpeg(Uint8List input) {
     ..exif = img.ExifData()
     ..iccProfile = null
     ..textData = null;
-  return img.encodeJpg(oriented, quality: 95);
+  final output = img.encodeJpg(oriented, quality: 95);
+  if (hasJpegPrivacyMetadata(output)) {
+    output.fillRange(0, output.length, 0);
+    throw const ProgressPhotoValidationException('sanitized_image');
+  }
+  return output;
+}
+
+/// Parses the EXIF Orientation tag (`0x0112`) from a JPEG APP1 segment without
+/// decoding pixels. Returns `1` when absent, `1..8` when valid, or `null` if
+/// an orientation tag is present with an invalid value.
+int? readJpegExifOrientation(Uint8List input) {
+  if (!progressPhotoContentMatches(input, 'image/jpeg')) return 1;
+  var offset = 2;
+  while (offset + 1 < input.length) {
+    while (offset < input.length && input[offset] == 0xff) {
+      offset++;
+    }
+    if (offset >= input.length) break;
+    final marker = input[offset++];
+    if (marker == 0xda || marker == 0xd9) break;
+    if (marker == 0x00 ||
+        marker == 0x01 ||
+        (marker >= 0xd0 && marker <= 0xd7)) {
+      continue;
+    }
+    if (offset + 2 > input.length) break;
+    final segmentLength = (input[offset] << 8) | input[offset + 1];
+    final segmentStart = offset + 2;
+    final segmentEnd = offset + segmentLength;
+    if (segmentLength < 2 || segmentEnd > input.length) break;
+
+    if (marker == 0xe1 &&
+        segmentEnd - segmentStart >= 14 &&
+        input[segmentStart] == 0x45 && // E
+        input[segmentStart + 1] == 0x78 && // x
+        input[segmentStart + 2] == 0x69 && // i
+        input[segmentStart + 3] == 0x66 && // f
+        input[segmentStart + 4] == 0x00 &&
+        input[segmentStart + 5] == 0x00) {
+      final tiff = segmentStart + 6;
+      final isLittleEndian = input[tiff] == 0x49 && input[tiff + 1] == 0x49;
+      final isBigEndian = input[tiff] == 0x4d && input[tiff + 1] == 0x4d;
+      if (!isLittleEndian && !isBigEndian) return 1;
+
+      int readU16(int pos) => isLittleEndian
+          ? input[pos] | (input[pos + 1] << 8)
+          : (input[pos] << 8) | input[pos + 1];
+      int readU32(int pos) => isLittleEndian
+          ? _readLittleEndian(input, pos)
+          : _readBigEndian(input, pos);
+
+      if (readU16(tiff + 2) != 0x002a) return 1;
+      final ifd0 = tiff + readU32(tiff + 4);
+      if (ifd0 < tiff || ifd0 + 2 > segmentEnd) return 1;
+      final entryCount = readU16(ifd0);
+      for (var i = 0; i < entryCount; i++) {
+        final entry = ifd0 + 2 + i * 12;
+        if (entry + 12 > segmentEnd) break;
+        if (readU16(entry) == 0x0112 &&
+            readU16(entry + 2) == 3 &&
+            readU32(entry + 4) == 1) {
+          final value = readU16(entry + 8);
+          return (value >= 1 && value <= 8) ? value : null;
+        }
+      }
+      return 1;
+    }
+    offset = segmentEnd;
+  }
+  return 1;
+}
+
+/// Scans JPEG marker segments prior to image scan data (`SOS`) and reports
+/// whether privacy-bearing metadata segments (EXIF/GPS/XMP `APP1`, IPTC
+/// `APP13`, comments `COM`, or known metadata signatures in `APP2..APP15`)
+/// are present.
+bool hasJpegPrivacyMetadata(Uint8List input) {
+  if (!progressPhotoContentMatches(input, 'image/jpeg')) return true;
+  var offset = 2;
+  while (offset + 1 < input.length) {
+    while (offset < input.length && input[offset] == 0xff) {
+      offset++;
+    }
+    if (offset >= input.length) break;
+    final marker = input[offset++];
+    if (marker == 0xda || marker == 0xd9) break;
+    if (marker == 0x00 ||
+        marker == 0x01 ||
+        (marker >= 0xd0 && marker <= 0xd7)) {
+      continue;
+    }
+    if (offset + 2 > input.length) return true;
+    final segmentLength = (input[offset] << 8) | input[offset + 1];
+    final segmentStart = offset + 2;
+    final segmentEnd = offset + segmentLength;
+    if (segmentLength < 2 || segmentEnd > input.length) return true;
+
+    if (marker == 0xe1 || marker == 0xed || marker == 0xfe) {
+      return true;
+    }
+    if (marker >= 0xe2 && marker <= 0xef) {
+      final header = String.fromCharCodes(
+        Uint8List.sublistView(
+          input,
+          segmentStart,
+          segmentEnd - segmentStart > 32 ? segmentStart + 32 : segmentEnd,
+        ),
+      );
+      if (header.startsWith('Exif\u0000') ||
+          header.startsWith('http://ns.adobe.com/xap') ||
+          header.startsWith('Photoshop ')) {
+        return true;
+      }
+    }
+    offset = segmentEnd;
+  }
+  return false;
 }
 
 Uint8List _sanitizePng(Uint8List input) {
@@ -92,6 +302,8 @@ Uint8List _sanitizePng(Uint8List input) {
   if (info.width * info.height > _maxImagePixels) {
     throw const ProgressPhotoValidationException('image_dimensions');
   }
+  // Retain full pixel decode verification so zlib-corrupted IDAT payloads with
+  // valid chunk CRCs continue to fail closed.
   if (decoder.decode(input) == null) {
     throw const ProgressPhotoValidationException('image_decode');
   }
@@ -111,7 +323,7 @@ Uint8List _sanitizePng(Uint8List input) {
     if (length < 0 || chunkEnd < dataEnd || chunkEnd > input.length) {
       throw const ProgressPhotoValidationException('image_metadata');
     }
-    final type = String.fromCharCodes(input.sublist(offset + 4, offset + 8));
+    final type = _readAscii4(input, offset + 4);
     if (!foundHeader) {
       if (type != 'IHDR' || length != 13 || offset != _pngSignature.length) {
         throw const ProgressPhotoValidationException('image_metadata');
@@ -140,7 +352,9 @@ Uint8List _sanitizePng(Uint8List input) {
       'zTXt',
       'tIME',
     }.contains(type);
-    if (!isMetadata) output.add(input.sublist(offset, chunkEnd));
+    if (!isMetadata) {
+      output.add(Uint8List.sublistView(input, offset, chunkEnd));
+    }
     offset = chunkEnd;
     if (type == 'IEND') {
       foundEnd = true;
@@ -155,8 +369,8 @@ Uint8List _sanitizePng(Uint8List input) {
 
 Uint8List _sanitizeWebp(Uint8List input) {
   if (input.length < 12 ||
-      String.fromCharCodes(input.sublist(0, 4)) != 'RIFF' ||
-      String.fromCharCodes(input.sublist(8, 12)) != 'WEBP' ||
+      !_matchesAscii4(input, 0, 0x52, 0x49, 0x46, 0x46) || // RIFF
+      !_matchesAscii4(input, 8, 0x57, 0x45, 0x42, 0x50) || // WEBP
       _readLittleEndian(input, 4) != input.length - 8) {
     throw const ProgressPhotoValidationException('image_decode');
   }
@@ -167,7 +381,7 @@ Uint8List _sanitizeWebp(Uint8List input) {
   if (info.width * info.height > _maxImagePixels) {
     throw const ProgressPhotoValidationException('image_dimensions');
   }
-  final chunks = <({String type, Uint8List bytes})>[];
+  final chunks = <({String type, Uint8List view})>[];
   var offset = 12;
   var removedExif = false;
   var removedXmp = false;
@@ -175,7 +389,7 @@ Uint8List _sanitizeWebp(Uint8List input) {
     if (input.length - offset < 8) {
       throw const ProgressPhotoValidationException('image_metadata');
     }
-    final type = String.fromCharCodes(input.sublist(offset, offset + 4));
+    final type = _readAscii4(input, offset);
     final length = _readLittleEndian(input, offset + 4);
     final paddedLength = length + (length.isOdd ? 1 : 0);
     final end = offset + 8 + paddedLength;
@@ -187,7 +401,7 @@ Uint8List _sanitizeWebp(Uint8List input) {
     } else if (type == 'XMP ') {
       removedXmp = true;
     } else {
-      chunks.add((type: type, bytes: input.sublist(offset, end)));
+      chunks.add((type: type, view: Uint8List.sublistView(input, offset, end)));
     }
     offset = end;
   }
@@ -199,19 +413,37 @@ Uint8List _sanitizeWebp(Uint8List input) {
     ..add([0, 0, 0, 0])
     ..add('WEBP'.codeUnits);
   for (final chunk in chunks) {
-    final bytes = Uint8List.fromList(chunk.bytes);
     if (chunk.type == 'VP8X' &&
-        bytes.length >= 9 &&
+        chunk.view.length >= 9 &&
         (removedExif || removedXmp)) {
-      if (removedXmp) bytes[8] &= ~0x04;
-      if (removedExif) bytes[8] &= ~0x08;
+      final headerCopy = Uint8List.fromList(chunk.view);
+      if (removedXmp) headerCopy[8] &= ~0x04;
+      if (removedExif) headerCopy[8] &= ~0x08;
+      output.add(headerCopy);
+    } else {
+      output.add(chunk.view);
     }
-    output.add(bytes);
   }
   final result = output.takeBytes();
   _writeLittleEndian(result, 4, result.length - 8);
   return result;
 }
+
+bool _matchesAscii4(
+  Uint8List bytes,
+  int offset,
+  int b0,
+  int b1,
+  int b2,
+  int b3,
+) =>
+    bytes[offset] == b0 &&
+    bytes[offset + 1] == b1 &&
+    bytes[offset + 2] == b2 &&
+    bytes[offset + 3] == b3;
+
+String _readAscii4(Uint8List bytes, int offset) =>
+    String.fromCharCodes(Uint8List.sublistView(bytes, offset, offset + 4));
 
 int _readBigEndian(Uint8List bytes, int offset) =>
     (bytes[offset] << 24) |
@@ -228,10 +460,7 @@ int _readLittleEndian(Uint8List bytes, int offset) =>
 int _pngChunkCrc(Uint8List bytes, int typeOffset, int dataEnd) {
   var crc = 0xffffffff;
   for (var offset = typeOffset; offset < dataEnd; offset++) {
-    crc ^= bytes[offset];
-    for (var bit = 0; bit < 8; bit++) {
-      crc = (crc & 1) == 1 ? (crc >> 1) ^ 0xedb88320 : crc >> 1;
-    }
+    crc = _crc32Table[(crc ^ bytes[offset]) & 0xff] ^ (crc >>> 8);
   }
   return (crc ^ 0xffffffff) & 0xffffffff;
 }

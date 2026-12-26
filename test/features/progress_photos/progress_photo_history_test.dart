@@ -1563,6 +1563,224 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'detail page keeps photo visible on same-owner auth events while loading and after load',
+    (tester) async {
+      final session = _Session();
+      addTearDown(session.dispose);
+      final gate = Completer<ProgressPhotoResult<ProgressPhoto?>>();
+      final photo = _photo(_id1, DateTime.utc(2026, 12, 2), note: 'kept note');
+      final metadata = _Metadata([photo])
+        ..ownerId = () => session.userId
+        ..getGate = gate;
+      final storage = _Storage();
+      final repositories = ProgressPhotoRepositories(
+        metadata: metadata,
+        storage: storage,
+        authenticatedUserId: () => session.userId,
+        authenticatedUserChanges: session.changes.stream,
+      );
+      await tester.pumpWidget(
+        _app(
+          ProgressPhotoDetailPage(
+            photoId: _id1,
+            repositories: repositories,
+            urlCache: ProgressPhotoUrlCache(
+              storage: storage,
+              currentOwnerId: () => session.userId,
+            ),
+          ),
+        ),
+      );
+
+      // Same-owner event (exact and uppercase) during metadata load keeps load alive.
+      session.changeOwner(_owner);
+      session.changeOwner(_owner.toUpperCase());
+      await tester.pump();
+
+      gate.complete(ProgressPhotoSuccess(photo));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('This photo is unavailable for the current account.'),
+        findsNothing,
+      );
+      expect(find.text('Photo details'), findsOneWidget);
+      final detailList = find.descendant(
+        of: find.byType(ProgressPhotoDetailPage),
+        matching: find.byType(ListView),
+      );
+      final noteFinder = find.descendant(
+        of: detailList,
+        matching: find.text('kept note'),
+      );
+      await tester.scrollUntilVisible(
+        noteFinder,
+        100,
+        scrollable: _scrollViewScrollable(detailList),
+      );
+      expect(noteFinder, findsOneWidget);
+
+      // Same-owner events after load (exact and uppercase) do not clear photo.
+      session.changeOwner(_owner);
+      session.changeOwner(_owner.toUpperCase());
+      await tester.pumpAndSettle();
+      expect(
+        find.text('This photo is unavailable for the current account.'),
+        findsNothing,
+      );
+      expect(noteFinder, findsOneWidget);
+      // Signed URL was loaded and refreshed once after test-network image failure.
+      expect(storage.urlCalls, greaterThanOrEqualTo(1));
+    },
+  );
+
+  testWidgets(
+    'detail page clears photo on genuine switch or sign-out and rejects stale metadata',
+    (tester) async {
+      final session = _Session();
+      addTearDown(session.dispose);
+      final gate = Completer<ProgressPhotoResult<ProgressPhoto?>>();
+      final oldPhoto = _photo(
+        _id1,
+        DateTime.utc(2026, 12, 1),
+        note: 'old owner private',
+      );
+      final metadata = _Metadata([oldPhoto])
+        ..ownerId = () => session.userId
+        ..getGate = gate;
+      final storage = _Storage();
+      final cache = ProgressPhotoUrlCache(
+        storage: storage,
+        currentOwnerId: () => session.userId,
+      );
+      await tester.pumpWidget(
+        _app(
+          ProgressPhotoDetailPage(
+            photoId: _id1,
+            repositories: ProgressPhotoRepositories(
+              metadata: metadata,
+              storage: storage,
+              authenticatedUserId: () => session.userId,
+              authenticatedUserChanges: session.changes.stream,
+            ),
+            urlCache: cache,
+          ),
+        ),
+      );
+
+      // Genuine switch before metadata resolves clears and rejects stale result.
+      session.changeOwner(_other);
+      await tester.pump();
+      gate.complete(ProgressPhotoSuccess(oldPhoto));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('This photo is unavailable for the current account.'),
+        findsOneWidget,
+      );
+      expect(find.text('old owner private'), findsNothing);
+
+      // Sign-out clears an already-loaded photo.
+      session.changeOwner(_owner);
+      await tester.pumpWidget(
+        _app(
+          ProgressPhotoDetailPage(
+            key: const ValueKey('sign-out-detail'),
+            photoId: _id1,
+            repositories: ProgressPhotoRepositories(
+              metadata: metadata,
+              storage: storage,
+              authenticatedUserId: () => session.userId,
+              authenticatedUserChanges: session.changes.stream,
+            ),
+            urlCache: cache,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('This photo is unavailable for the current account.'),
+        findsNothing,
+      );
+
+      session.signOut();
+      await tester.pumpAndSettle();
+      expect(
+        find.text('This photo is unavailable for the current account.'),
+        findsOneWidget,
+      );
+      expect(find.text('old owner private'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'opening detail from history and comparison survives same-owner auth event',
+    (tester) async {
+      final session = _Session();
+      addTearDown(session.dispose);
+      final photos = [
+        _photo(_id1, DateTime.utc(2026, 12, 1), note: 'earlier note'),
+        _photo(_id2, DateTime.utc(2026, 12, 2), note: 'newest note'),
+      ];
+      final metadata = _Metadata(photos)..ownerId = () => session.userId;
+      final storage = _Storage();
+      final repositories = ProgressPhotoRepositories(
+        metadata: metadata,
+        storage: storage,
+        authenticatedUserId: () => session.userId,
+        authenticatedUserChanges: session.changes.stream,
+      );
+
+      await tester.pumpWidget(
+        _app(ProgressPhotoHistoryPage(repositories: repositories)),
+      );
+      await tester.pumpAndSettle();
+
+      // Open from History and emit same-owner event (simulating initialSession/tokenRefresh).
+      await tester.tap(find.byKey(const ValueKey(_id2)));
+      await tester.pump();
+      session.changeOwner(_owner.toUpperCase());
+      await tester.pumpAndSettle();
+      expect(find.text('Photo details'), findsOneWidget);
+      expect(
+        find.text('This photo is unavailable for the current account.'),
+        findsNothing,
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // Open from Comparison and emit same-owner event.
+      await tester.tap(find.byKey(const Key('progress_photo_history_compare')));
+      await tester.pumpAndSettle();
+      final comparisonScrollable = _scrollViewScrollable(
+        find.byKey(const Key('progress_photo_comparison_scroll')),
+      );
+      final row = find.byKey(const Key('comparison_timeline_$_id2'));
+      final detailsButton = find.descendant(
+        of: row,
+        matching: find.byTooltip('View photo details'),
+      );
+      if (detailsButton.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(
+          row,
+          150,
+          scrollable: comparisonScrollable,
+        );
+      }
+      await tester.ensureVisible(detailsButton);
+      await tester.pumpAndSettle();
+      await tester.tap(detailsButton);
+      await tester.pump();
+      session.changeOwner(_owner);
+      await tester.pumpAndSettle();
+      expect(find.text('Photo details'), findsOneWidget);
+      expect(
+        find.text('This photo is unavailable for the current account.'),
+        findsNothing,
+      );
+    },
+  );
 }
 
 Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
@@ -1599,11 +1817,16 @@ ProgressPhoto _photo(
 );
 
 class _Session {
-  String userId = _owner;
+  String? userId = _owner;
   final changes = StreamController<String?>.broadcast();
   void changeOwner(String id) {
     userId = id;
     changes.add(id);
+  }
+
+  void signOut() {
+    userId = null;
+    changes.add(null);
   }
 
   void dispose() => changes.close();

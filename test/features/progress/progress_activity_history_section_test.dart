@@ -529,14 +529,48 @@ void main() {
         );
         expect(rowSemantics.hint, 'Open cardio activity details');
 
-        // Show more meets 48x48 accessible tap target on All activities.
+        // Show more / Show less cap initial rows at 10, expand by 15, and collapse cleanly.
         await tester.tap(find.byKey(const Key('activity_filter_all')));
         await tester.pumpAndSettle();
+        final sectionFinder = find.byKey(
+          const Key('progress_activity_history_section'),
+        );
+        expect(
+          find.descendant(of: sectionFinder, matching: find.byType(ListTile)),
+          findsNWidgets(10),
+        );
+        expect(
+          find.byKey(const Key('progress_activity_show_less')),
+          findsNothing,
+        );
         final showMore = find.byKey(const Key('progress_activity_load_more'));
+        expect(find.text('Show more (22 remaining)'), findsOneWidget);
         await tester.ensureVisible(showMore);
         await tester.pumpAndSettle();
         expect(tester.getSize(showMore).height, greaterThanOrEqualTo(48));
         expect(tester.getSize(showMore).width, greaterThanOrEqualTo(48));
+
+        await tester.tap(showMore);
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(of: sectionFinder, matching: find.byType(ListTile)),
+          findsNWidgets(25),
+        );
+        expect(find.text('Show more (7 remaining)'), findsOneWidget);
+        final showLess = find.byKey(const Key('progress_activity_show_less'));
+        expect(showLess, findsOneWidget);
+        await tester.ensureVisible(showLess);
+        await tester.pumpAndSettle();
+        expect(tester.getSize(showLess).height, greaterThanOrEqualTo(48));
+        expect(tester.getSize(showLess).width, greaterThanOrEqualTo(48));
+
+        await tester.tap(showLess);
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(of: sectionFinder, matching: find.byType(ListTile)),
+          findsNWidgets(10),
+        );
+        expect(find.text('Show more (22 remaining)'), findsOneWidget);
       } finally {
         semanticsHandle.dispose();
       }
@@ -590,12 +624,70 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
     },
   );
+
+  testWidgets(
+    'non-interactive hydration rows hide affordances and do not open callbacks',
+    (tester) async {
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        final day = DateTime.utc(2026, 12, 9);
+        ProgressActivity? opened;
+        final repository = _HistoryRepository(
+          ActivityHistoryResult(
+            activities: [
+              ProgressActivity(
+                category: ProgressActivityCategory.hydration,
+                recordId: 'hyd-1',
+                calendarDate: day,
+                title: 'Water logged',
+                description: '500 ml · 1 entry',
+              ),
+            ],
+            sources: const {
+              ProgressActivityCategory.hydration: ActivitySourceState.loaded,
+            },
+          ),
+        );
+
+        await tester.pumpWidget(
+          _app(
+            repository,
+            onOpen: (activity) => opened = activity,
+            nonInteractiveCategories: const {
+              ProgressActivityCategory.hydration,
+            },
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final rowFinder = find.byKey(
+          const Key('progress_activity_hydration:hyd-1'),
+        );
+        final tile = tester.widget<ListTile>(rowFinder);
+        expect(tile.onTap, isNull);
+        expect(tile.trailing, isNull);
+        final rowSemantics = tester.getSemantics(
+          find.bySemanticsLabel(RegExp('Water logged')),
+        );
+        expect(rowSemantics.flagsCollection.isButton, isFalse);
+        expect(rowSemantics.hint, isEmpty);
+
+        await tester.tap(rowFinder);
+        await tester.pumpAndSettle();
+        expect(opened, isNull);
+        expect(tester.takeException(), isNull);
+      } finally {
+        semanticsHandle.dispose();
+      }
+    },
+  );
 }
 
 Widget _app(
   ProgressActivityHistoryRepository repository, {
   ProgressAnalyticsRange range = ProgressAnalyticsRange.thirtyDays,
   ValueChanged<ProgressActivity>? onOpen,
+  Set<ProgressActivityCategory> nonInteractiveCategories = const {},
   bool dark = false,
   TextScaler? textScaler,
 }) => FitTrackMotionScope(
@@ -614,6 +706,7 @@ Widget _app(
         child: ProgressActivityHistorySection(
           repository: repository,
           range: range,
+          nonInteractiveCategories: nonInteractiveCategories,
           onOpenActivity: onOpen ?? (_) {},
         ),
       ),

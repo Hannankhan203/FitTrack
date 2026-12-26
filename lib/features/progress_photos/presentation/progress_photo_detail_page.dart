@@ -30,6 +30,7 @@ class ProgressPhotoDetailPage extends StatefulWidget {
 class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
   StreamSubscription<String?>? _ownerSubscription;
   ProgressPhoto? _photo;
+  String? _owner;
   String? _url;
   String? _error;
   bool _loading = true;
@@ -44,6 +45,7 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
   @override
   void initState() {
     super.initState();
+    _owner = widget.repositories.currentUserId;
     _ownerSubscription = widget.repositories.authenticatedUserChanges?.listen(
       (_) => _handleOwnerChange(),
     );
@@ -57,6 +59,7 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
         oldWidget.urlCache != widget.urlCache ||
         oldWidget.photoId != widget.photoId) {
       unawaited(_ownerSubscription?.cancel());
+      _owner = widget.repositories.currentUserId;
       _ownerSubscription = widget.repositories.authenticatedUserChanges?.listen(
         (_) => _handleOwnerChange(),
       );
@@ -83,9 +86,12 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
 
   void _handleOwnerChange() {
     if (!mounted) return;
+    final owner = widget.repositories.currentUserId;
+    if (_sameOwner(owner, _owner)) return;
+    _owner = owner;
     _request++;
     _imageRequest++;
-    widget.urlCache.bindOwner(widget.repositories.currentUserId);
+    widget.urlCache.bindOwner(owner);
     setState(() {
       _photo = null;
       _url = null;
@@ -107,6 +113,7 @@ class _ProgressPhotoDetailPageState extends State<ProgressPhotoDetailPage> {
     final repositories = widget.repositories;
     final urlCache = widget.urlCache;
     final owner = repositories.currentUserId;
+    _owner = owner;
     urlCache.bindOwner(owner);
     if (owner == null) {
       setState(() {

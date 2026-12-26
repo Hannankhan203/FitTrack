@@ -85,6 +85,14 @@ final class ProgressPhotoStorageFailure<T>
   final ProgressPhotoFailureKind kind;
 }
 
+/// Ordered stages matching the actual upload pipeline execution order.
+enum ProgressPhotoUploadStage {
+  preparing,
+  sanitizing,
+  savingMetadata,
+  uploading,
+}
+
 /// Coordinates metadata and object mutations. Failed object uploads compensate
 /// the metadata row; storage deletion must succeed before metadata is removed.
 final class ProgressPhotoLifecycleService {
@@ -125,15 +133,56 @@ final class ProgressPhotoLifecycleService {
     }
   }
 
+  /// Async variant of [create] that uses [prepareProgressPhotoUploadAsync]
+  /// (browser-native JPEG sanitization on Flutter Web) and reports actual
+  /// lifecycle stages via [onStage].
+  Future<ProgressPhotoResult<ProgressPhoto>> createWithProgress(
+    ProgressPhotoDraft draft,
+    Uint8List bytes, {
+    void Function(ProgressPhotoUploadStage stage)? onStage,
+  }) async {
+    onStage?.call(ProgressPhotoUploadStage.preparing);
+    if (bytes.length != draft.fileSizeBytes ||
+        !progressPhotoContentMatches(bytes, draft.mimeType)) {
+      return const ProgressPhotoFailure(ProgressPhotoFailureKind.invalidData);
+    }
+    onStage?.call(ProgressPhotoUploadStage.sanitizing);
+    late final SanitizedProgressPhotoPayload payload;
+    try {
+      payload = await prepareProgressPhotoUploadAsync(
+        bytes,
+        mimeType: draft.mimeType,
+      );
+    } on ProgressPhotoValidationException {
+      return const ProgressPhotoFailure(ProgressPhotoFailureKind.invalidData);
+    }
+    try {
+      final sanitizedDraft = ProgressPhotoDraft(
+        captureDate: draft.captureDate,
+        mimeType: draft.mimeType,
+        fileSizeBytes: payload.bytes.length,
+        imageWidth: draft.imageWidth,
+        imageHeight: draft.imageHeight,
+        note: draft.note,
+      );
+      return await _createSanitized(sanitizedDraft, payload, onStage: onStage);
+    } finally {
+      payload.bytes.fillRange(0, payload.bytes.length, 0);
+    }
+  }
+
   Future<ProgressPhotoResult<ProgressPhoto>> _createSanitized(
     ProgressPhotoDraft draft,
-    SanitizedProgressPhotoPayload payload,
-  ) async {
+    SanitizedProgressPhotoPayload payload, {
+    void Function(ProgressPhotoUploadStage stage)? onStage,
+  }) async {
+    onStage?.call(ProgressPhotoUploadStage.savingMetadata);
     final created = await metadata.create(draft);
     if (created case ProgressPhotoFailure<ProgressPhoto>(:final kind)) {
       return ProgressPhotoFailure(kind);
     }
     final photo = (created as ProgressPhotoSuccess<ProgressPhoto>).value;
+    onStage?.call(ProgressPhotoUploadStage.uploading);
     final storageRepository = storage;
     final uploaded =
         storageRepository is SanitizedProgressPhotoStorageRepository

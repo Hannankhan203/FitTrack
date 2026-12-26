@@ -2,12 +2,15 @@ import 'dart:async';
 
 import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/features/progress/domain/goal_completion_analytics.dart';
 import 'package:fittrack/features/progress/presentation/progress_page.dart';
+import 'package:fittrack/features/progress/presentation/progress_timeline_chart.dart';
 import 'package:fittrack/features/steps/domain/daily_step_record.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_values.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_repository.dart';
 import 'package:fittrack/features/steps/domain/step_goal.dart';
 import 'package:fittrack/features/steps/presentation/daily_steps_history_page.dart';
+import 'package:fittrack/shared/widgets/app_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -89,9 +92,10 @@ void main() {
   testWidgets('shows historical totals, average, highest day, and goal days', (
     tester,
   ) async {
+    final todayRecord = _record(_today(), 1000, 0);
     final repository = FakeDailyStepsRepository()
       ..goal = _goal(900)
-      ..records[formatStepsDate(_today())] = _record(_today(), 1000, 0)
+      ..records[formatStepsDate(_today())] = todayRecord
       ..records[formatStepsDate(_today().subtract(const Duration(days: 1)))] =
           _record(_today().subtract(const Duration(days: 1)), 0, 1)
       ..records[formatStepsDate(_today().subtract(const Duration(days: 8)))] =
@@ -121,22 +125,29 @@ void main() {
     expect(find.text('500'), findsOneWidget);
     expect(find.textContaining('1,000 ·'), findsOneWidget);
     expect(
-      find.text('1 of 2 recorded days met your 900-step goal.'),
+      find.text('Met current goal on 1 of 2 recorded days.'),
       findsOneWidget,
     );
+    expect(find.text('Current daily goal: 900 steps.'), findsOneWidget);
+    expect(find.byKey(const Key('progress_open_step_history')), findsNothing);
+    expect(find.text('View step history'), findsNothing);
     expect(
       repository.requestedRanges.last.$1,
       _today().subtract(const Duration(days: 6)),
     );
     expect(repository.requestedRanges.last.$2, _today());
 
+    // Individual Steps rows in Activity History still open DailyStepsHistoryPage.
+    final activityStepRow = find.byKey(
+      Key('progress_activity_steps:${todayRecord.id}'),
+    );
     await tester.scrollUntilVisible(
-      find.byKey(const Key('progress_open_step_history')),
+      activityStepRow,
       400,
       scrollable: _progressScrollable(),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('progress_open_step_history')));
+    await tester.tap(activityStepRow);
     await tester.pumpAndSettle();
     expect(find.byType(DailyStepsHistoryPage), findsOneWidget);
   });
@@ -207,9 +218,11 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(find.text('7 days · manually recorded entries'), findsOneWidget);
+        expect(find.text('7 days · recorded entries'), findsOneWidget);
         expect(find.text('Recorded steps · steps'), findsOneWidget);
         expect(find.text('Current goal · 900 steps'), findsOneWidget);
+        expect(find.text('No recorded data'), findsOneWidget);
+        expect(find.textContaining('not stored'), findsNothing);
         final label = tester
             .getSemantics(find.byKey(const Key('progress_steps_history_chart')))
             .label;
@@ -223,7 +236,52 @@ void main() {
         expect(label, isNot(contains(missingDateLabel)));
         expect(label, contains('5 unrecorded dates preserved as gaps'));
         expect(label, contains('not counted as zero'));
-        expect(label, contains('historical target settings are not stored'));
+        expect(label, contains('Current daily goal: 900 steps.'));
+        expect(label, isNot(contains('not stored')));
+        expect(label, isNot(contains('historical target')));
+
+        final chartWidget = tester.widget<ProgressTimelineChart>(
+          find.descendant(
+            of: find.byKey(const Key('progress_daily_steps_section')),
+            matching: find.byType(ProgressTimelineChart),
+          ),
+        );
+        expect(chartWidget.goalMetric, DailyProgressGoalMetric.steps);
+        final todayBucket = chartWidget.series.buckets.last;
+        chartWidget.onBucketSelected!(todayBucket);
+        await tester.pumpAndSettle();
+        final zeroReadout = tester.widget<Text>(
+          find.byKey(const Key('progress_steps_selected_readout')),
+        );
+        expect(zeroReadout.data, contains('0 steps'));
+        expect(zeroReadout.data, contains('not met · 900 steps remaining'));
+
+        final recordedBucket = chartWidget.series.buckets.firstWhere(
+          (bucket) =>
+              bucket.start.year == olderDate.year &&
+              bucket.start.month == olderDate.month &&
+              bucket.start.day == olderDate.day,
+        );
+        chartWidget.onBucketSelected!(recordedBucket);
+        await tester.pumpAndSettle();
+        final recordedReadout = tester.widget<Text>(
+          find.byKey(const Key('progress_steps_selected_readout')),
+        );
+        expect(recordedReadout.data, contains('1,200 steps'));
+        expect(recordedReadout.data, contains('met · 300 steps over goal'));
+
+        final missingBucket = chartWidget.series.buckets.firstWhere(
+          (bucket) =>
+              bucket.start.year == missingDate.year &&
+              bucket.start.month == missingDate.month &&
+              bucket.start.day == missingDate.day,
+        );
+        chartWidget.onBucketSelected!(missingBucket);
+        await tester.pumpAndSettle();
+        final missingReadout = tester.widget<Text>(
+          find.byKey(const Key('progress_steps_selected_readout')),
+        );
+        expect(missingReadout.data, contains('not recorded'));
         expect(tester.takeException(), isNull);
       } finally {
         semantics.dispose();
@@ -272,6 +330,8 @@ void main() {
     expect(find.text('2,900'), findsOneWidget);
     expect(find.text('30'), findsOneWidget);
     expect(find.text('96.7'), findsOneWidget);
+    expect(find.text('Current goal · 5,000 steps'), findsOneWidget);
+    expect(find.text('Current daily goal: 5,000 steps.'), findsOneWidget);
   });
 
   testWidgets('repeated step page stops and marks known totals partial', (
@@ -301,14 +361,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('progress_steps_partial')), findsOneWidget);
-    final totalTile = find
-        .ancestor(
-          of: find.text('Total steps'),
-          matching: find.byType(DecoratedBox),
-        )
-        .first;
+    final totalItem = find.byKey(const Key('steps_summary_total'));
     expect(
-      find.descendant(of: totalTile, matching: find.text('7')),
+      find.descendant(of: totalItem, matching: find.text('7')),
       findsOneWidget,
     );
   });
@@ -326,7 +381,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('No recorded step days in this range.'), findsOneWidget);
     expect(find.text('No daily step goal is set.'), findsOneWidget);
-    expect(find.text('Not recorded'), findsNWidgets(2));
+    expect(find.text('Not recorded'), findsNWidgets(3));
     expect(find.text('Not set'), findsNothing);
 
     repository.goalReadFailure = DailyStepsFailureKind.unavailable;
@@ -411,37 +466,32 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        final summaryStrip = find.byKey(const Key('steps_summary_strip'));
+        expect(
+          find.descendant(of: summaryStrip, matching: find.byType(AppCard)),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: summaryStrip,
+            matching: find.byType(DecoratedBox),
+          ),
+          findsNothing,
+        );
         final totalRect = tester.getRect(
-          find
-              .ancestor(
-                of: find.text('Total steps'),
-                matching: find.byType(DecoratedBox),
-              )
-              .first,
+          find.byKey(const Key('steps_summary_total')),
         );
         final averageRect = tester.getRect(
-          find
-              .ancestor(
-                of: find.text('Average per recorded day'),
-                matching: find.byType(DecoratedBox),
-              )
-              .first,
+          find.byKey(const Key('steps_summary_average')),
         );
         expect(totalRect.width, closeTo(averageRect.width, 1.0));
         expect(averageRect.top, greaterThan(totalRect.bottom - 1.0));
-
-        await tester.scrollUntilVisible(
+        expect(find.text('Current goal · 8,000 steps'), findsOneWidget);
+        expect(find.text('Current daily goal: 8,000 steps.'), findsOneWidget);
+        expect(
           find.byKey(const Key('progress_open_step_history')),
-          250,
-          scrollable: _progressScrollable(),
+          findsNothing,
         );
-        await tester.pumpAndSettle();
-
-        final historyButton = find.byKey(
-          const Key('progress_open_step_history'),
-        );
-        expect(tester.widget(historyButton), isA<OutlinedButton>());
-        expect(tester.getSize(historyButton).height, greaterThanOrEqualTo(48));
         expect(tester.takeException(), isNull);
       }
     },
