@@ -148,9 +148,7 @@ void main() {
         );
         expect(
           tester
-              .widget<Text>(
-                find.byKey(const Key('weight_chart_selected_value')),
-              )
+              .widget<Text>(find.byKey(const Key('weight_chart_selected_value')))
               .data,
           contains('78.40 kg'),
         );
@@ -383,12 +381,9 @@ void main() {
       (tester) async {
         final now = DateTime.now();
         final todayNoon = DateTime(now.year, now.month, now.day, 12);
-        DateTime localDaysAgo(int days) => DateTime(
-          todayNoon.year,
-          todayNoon.month,
-          todayNoon.day - days,
-          12,
-        ).toUtc();
+        DateTime localDaysAgo(int days) =>
+            DateTime(todayNoon.year, todayNoon.month, todayNoon.day - days, 12)
+                .toUtc();
 
         final repo = _FakeCardioRepository([
           _cardioActivity(
@@ -513,7 +508,13 @@ void main() {
           Offset(activityRect.right - 20, activityRect.center.dy),
         );
         await tester.pumpAndSettle();
-        expect(find.textContaining('· 1 sessions'), findsOneWidget);
+        final readout = tester.widget<Text>(
+          find.byKey(const Key('cardio_selected_bucket_readout')),
+        );
+        expect(readout.data, contains('· 1 session'));
+        expect(readout.data, contains('2s'));
+        expect(readout.data, contains('0.04 km'));
+        expect(readout.data, contains('calories not recorded'));
         expect(tester.takeException(), isNull);
       },
     );

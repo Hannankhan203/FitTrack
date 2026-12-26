@@ -295,23 +295,50 @@ void main() {
         expect(tester.getSize(iconWell).width, AppSpacing.xl);
         expect(tester.getSize(iconWell).height, AppSpacing.xl);
 
-        final completedWorkoutsLabel = find.text('Completed workouts');
+        final summaryStrip = find.byKey(
+          const Key('workout_frequency_summary_strip'),
+        );
         await tester.scrollUntilVisible(
-          completedWorkoutsLabel,
+          summaryStrip,
           250,
           scrollable: _progressScrollable(),
         );
         await tester.pumpAndSettle();
-        final metricsGrid = find
-            .ancestor(of: completedWorkoutsLabel, matching: find.byType(Wrap))
-            .first;
         expect(
-          find.descendant(of: metricsGrid, matching: find.byType(AppCard)),
-          findsNWidgets(3),
+          find.descendant(
+            of: find.byType(WorkoutFrequencyChartCard),
+            matching: summaryStrip,
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: summaryStrip, matching: find.byType(AppCard)),
+          findsNothing,
         );
         expect(
           find.descendant(
-            of: metricsGrid,
+            of: summaryStrip,
+            matching: find.text('Completed workouts'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: summaryStrip,
+            matching: find.text('Active strength days'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: summaryStrip,
+            matching: find.text('Average per week'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: summaryStrip,
             matching: find.text('Recorded duration'),
           ),
           findsNothing,
@@ -322,28 +349,21 @@ void main() {
         expect(find.text('Weighted volume'), findsNothing);
 
         if (width == 320.0 && scale >= 2.0) {
-          final activeDaysLabel = find.text('Active strength days');
+          final completedItem = find.byKey(
+            const Key('workout_summary_completed_workouts'),
+          );
+          final activeDaysItem = find.byKey(
+            const Key('workout_summary_active_days'),
+          );
           await tester.scrollUntilVisible(
-            activeDaysLabel,
+            activeDaysItem,
             250,
             scrollable: _progressScrollable(),
           );
           await tester.pumpAndSettle();
-          final sessionsTile = tester.getRect(
-            find
-                .ancestor(
-                  of: completedWorkoutsLabel,
-                  matching: find.byType(AppCard),
-                )
-                .first,
-          );
-          final activeDaysTile = tester.getRect(
-            find
-                .ancestor(of: activeDaysLabel, matching: find.byType(AppCard))
-                .first,
-          );
-          expect(activeDaysTile.width, closeTo(sessionsTile.width, 1.0));
-          expect(activeDaysTile.top, greaterThan(sessionsTile.bottom - 1.0));
+          final completedRect = tester.getRect(completedItem);
+          final activeDaysRect = tester.getRect(activeDaysItem);
+          expect(activeDaysRect.top, greaterThan(completedRect.bottom - 1.0));
         }
 
         final cardioGrid = find.byKey(const Key('cardio_summary_grid'));
@@ -355,7 +375,35 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           find.descendant(of: cardioGrid, matching: find.byType(AppCard)),
-          findsNWidgets(4),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: cardioGrid,
+            matching: find.byKey(const Key('cardio_summary_activities')),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: cardioGrid,
+            matching: find.byKey(const Key('cardio_summary_duration')),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: cardioGrid,
+            matching: find.byKey(const Key('cardio_summary_distance')),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: cardioGrid,
+            matching: find.byKey(const Key('cardio_summary_calories')),
+          ),
+          findsOneWidget,
         );
         expect(tester.takeException(), isNull);
       }

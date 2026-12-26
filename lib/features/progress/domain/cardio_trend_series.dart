@@ -8,13 +8,21 @@ final class CardioTrendSeries {
     required this.distanceKm,
     required this.isPartial,
     required this.activitiesWithDistance,
+    this.caloriesKcal = const [],
+    this.activitiesWithCalories = 0,
+    this.distanceRecordedCounts = const {},
+    this.caloriesRecordedCounts = const {},
   });
 
   final List<WorkoutMetricPoint> activities;
   final List<WorkoutMetricPoint> durationSeconds;
   final List<WorkoutMetricPoint> distanceKm;
+  final List<WorkoutMetricPoint> caloriesKcal;
   final bool isPartial;
   final int activitiesWithDistance;
+  final int activitiesWithCalories;
+  final Map<DateTime, int> distanceRecordedCounts;
+  final Map<DateTime, int> caloriesRecordedCounts;
 
   bool get hasAnyData => activities.isNotEmpty;
 
@@ -36,7 +44,11 @@ final class CardioTrendSeries {
     final points = <WorkoutMetricPoint>[];
     final durations = <WorkoutMetricPoint>[];
     final distances = <WorkoutMetricPoint>[];
+    final calories = <WorkoutMetricPoint>[];
+    final distanceCounts = <DateTime, int>{};
+    final calorieCounts = <DateTime, int>{};
     var activitiesWithDistance = 0;
+    var activitiesWithCalories = 0;
     for (final date in dates) {
       final rows = byDate[date]!;
       points.add(WorkoutMetricPoint(date, rows.length.toDouble()));
@@ -46,13 +58,34 @@ final class CardioTrendSeries {
           rows.fold<int>(0, (sum, row) => sum + row.durationSeconds).toDouble(),
         ),
       );
-      final measured = rows.where((row) => row.distanceKm != null).toList();
-      activitiesWithDistance += measured.length;
-      if (measured.isNotEmpty) {
+      final measuredDistance = rows
+          .where((row) => row.distanceKm != null)
+          .toList();
+      activitiesWithDistance += measuredDistance.length;
+      if (measuredDistance.isNotEmpty) {
+        distanceCounts[date] = measuredDistance.length;
         distances.add(
           WorkoutMetricPoint(
             date,
-            measured.fold<double>(0, (sum, row) => sum + row.distanceKm!),
+            measuredDistance.fold<double>(
+              0,
+              (sum, row) => sum + row.distanceKm!,
+            ),
+          ),
+        );
+      }
+      final measuredCalories = rows
+          .where((row) => row.caloriesBurnedKcal != null)
+          .toList();
+      activitiesWithCalories += measuredCalories.length;
+      if (measuredCalories.isNotEmpty) {
+        calorieCounts[date] = measuredCalories.length;
+        calories.add(
+          WorkoutMetricPoint(
+            date,
+            measuredCalories
+                .fold<int>(0, (sum, row) => sum + row.caloriesBurnedKcal!)
+                .toDouble(),
           ),
         );
       }
@@ -61,8 +94,12 @@ final class CardioTrendSeries {
       activities: List.unmodifiable(points),
       durationSeconds: List.unmodifiable(durations),
       distanceKm: List.unmodifiable(distances),
+      caloriesKcal: List.unmodifiable(calories),
       isPartial: isPartial,
       activitiesWithDistance: activitiesWithDistance,
+      activitiesWithCalories: activitiesWithCalories,
+      distanceRecordedCounts: Map.unmodifiable(distanceCounts),
+      caloriesRecordedCounts: Map.unmodifiable(calorieCounts),
     );
   }
 }

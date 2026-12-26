@@ -32,6 +32,40 @@ void main() {
     expect(trends.durationSeconds.map((point) => point.value), [600, 600]);
     expect(trends.distanceKm.single.value, 2.5);
     expect(trends.activitiesWithDistance, 1);
+    expect(trends.distanceRecordedCounts, {DateTime.utc(2025, 1, 5): 1});
+    expect(trends.caloriesKcal, isEmpty);
+    expect(trends.activitiesWithCalories, 0);
+    expect(trends.caloriesRecordedCounts, isEmpty);
+  });
+
+  test('aggregates multiple sessions per day and distinguishes explicit zero from missing', () {
+    final day = DateTime(2025, 3, 10, 9);
+    final trends = CardioTrendSeries.calculate([
+      _activity(
+        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaad1',
+        day,
+        distance: 0,
+        calories: 0,
+        durationSeconds: 300,
+      ),
+      _activity(
+        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaad2',
+        day.add(const Duration(hours: 6)),
+        distance: null,
+        calories: 180,
+        durationSeconds: 900,
+      ),
+    ]);
+
+    final key = DateTime.utc(2025, 3, 10);
+    expect(trends.activities.single.value, 2);
+    expect(trends.durationSeconds.single.value, 1200);
+    expect(trends.distanceKm.single.value, 0);
+    expect(trends.activitiesWithDistance, 1);
+    expect(trends.distanceRecordedCounts, {key: 1});
+    expect(trends.caloriesKcal.single.value, 180);
+    expect(trends.activitiesWithCalories, 2);
+    expect(trends.caloriesRecordedCounts, {key: 2});
   });
 
   test('retains known chart points and marks page-limited history partial', () {
@@ -41,18 +75,24 @@ void main() {
     expect(trends.activities, hasLength(1));
     expect(trends.isPartial, isTrue);
     expect(trends.distanceKm, isEmpty);
+    expect(trends.caloriesKcal, isEmpty);
   });
 }
 
-CardioActivity _activity(String id, DateTime local, {double? distance}) =>
-    CardioActivity(
-      id: id,
-      ownerUserId: _owner,
-      activityType: CardioActivityType.running,
-      activityAt: local.toUtc(),
-      durationSeconds: 600,
-      distanceKm: distance,
-      caloriesBurnedKcal: null,
-      createdAt: _created,
-      updatedAt: _created,
-    );
+CardioActivity _activity(
+  String id,
+  DateTime local, {
+  double? distance,
+  int? calories,
+  int durationSeconds = 600,
+}) => CardioActivity(
+  id: id,
+  ownerUserId: _owner,
+  activityType: CardioActivityType.running,
+  activityAt: local.toUtc(),
+  durationSeconds: durationSeconds,
+  distanceKm: distance,
+  caloriesBurnedKcal: calories,
+  createdAt: _created,
+  updatedAt: _created,
+);

@@ -131,7 +131,6 @@ class NutritionProgressSection extends StatelessWidget {
     required this.error,
     required this.analytics,
     required this.partial,
-    required this.goalsUnavailable,
     required this.onRetry,
     this.range,
     super.key,
@@ -142,7 +141,6 @@ class NutritionProgressSection extends StatelessWidget {
   final String? error;
   final NutritionRangeAnalytics? analytics;
   final bool partial;
-  final bool goalsUnavailable;
   final VoidCallback onRetry;
   final ProgressAnalyticsRange? range;
 
@@ -232,12 +230,6 @@ class NutritionProgressSection extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: AppSpacing.md),
-                _NutritionGoalSummary(
-                  analytics: data,
-                  goalsUnavailable: goalsUnavailable,
-                  isPartial: effectivePartial,
-                ),
               ] else ...[
                 const SizedBox(height: AppSpacing.md),
                 _NutritionMetricGrid(
@@ -249,12 +241,6 @@ class NutritionProgressSection extends StatelessWidget {
                   analytics: data,
                   range: range ?? _inferRangeFromLabel(rangeLabel),
                   rangeLabel: rangeLabel,
-                  isPartial: effectivePartial,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                _NutritionGoalSummary(
-                  analytics: data,
-                  goalsUnavailable: goalsUnavailable,
                   isPartial: effectivePartial,
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -380,290 +366,128 @@ class _NutritionMetricGrid extends StatelessWidget {
 
     final items = <(String, String, String)>[
       (
-        'calories_total',
-        isPartial ? 'Loaded calories (partial)' : 'Recorded calories',
-        '${_number(analytics.totalCaloriesKcal)} kcal',
-      ),
-      (
         'calories_avg',
-        isPartial ? 'Avg loaded kcal/day' : 'Avg per recorded day',
+        isPartial
+            ? 'Average calories per loaded day'
+            : 'Average calories per recorded day',
         '${_optional(analytics.averageCaloriesKcal)} kcal/day',
       ),
       (
-        'protein_total',
-        isPartial ? 'Loaded protein (partial)' : 'Recorded protein',
-        '${_number(analytics.totalProteinG)} g',
-      ),
-      (
         'protein_avg',
-        isPartial ? 'Avg loaded protein/day' : 'Avg protein per recorded day',
+        isPartial
+            ? 'Average protein per loaded day'
+            : 'Average protein per recorded day',
         '${_optional(analytics.averageProteinG)} g/day',
-      ),
-      (
-        'carbs_total',
-        isPartial ? 'Loaded carbs (partial)' : 'Recorded carbohydrates',
-        '${_number(analytics.totalCarbohydratesG)} g',
       ),
       (
         'carbs_avg',
         isPartial
-            ? 'Avg loaded carbs/day'
-            : 'Avg carbohydrates per recorded day',
+            ? 'Average carbs per loaded day'
+            : 'Average carbs per recorded day',
         '${_optional(analytics.averageCarbohydratesG)} g/day',
       ),
       (
-        'fat_total',
-        isPartial ? 'Loaded fat (partial)' : 'Recorded fat',
-        '${_number(analytics.totalFatG)} g',
-      ),
-      (
         'fat_avg',
-        isPartial ? 'Avg loaded fat/day' : 'Avg fat per recorded day',
+        isPartial
+            ? 'Average fat per loaded day'
+            : 'Average fat per recorded day',
         '${_optional(analytics.averageFatG)} g/day',
-      ),
-      (
-        'recorded_days',
-        isPartial ? 'Loaded days (partial)' : 'Recorded days',
-        '${analytics.recordedDays}',
-      ),
-      (
-        'meal_entries',
-        isPartial ? 'Loaded entries (partial)' : 'Meal entries',
-        '${analytics.entryCount}',
       ),
     ];
 
-    return LayoutBuilder(
-      key: const Key('progress_nutrition_kpi_grid'),
-      builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 600
-            ? 3
-            : (constraints.maxWidth < 300 ||
-                  (constraints.maxWidth < 360 && textScale >= 1.6))
-            ? 1
-            : 2;
-        final itemWidth =
-            (constraints.maxWidth - (columns - 1) * AppSpacing.sm) / columns;
-        return Wrap(
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.sm,
-          children: [
-            for (final item in items)
-              SizedBox(
-                width: itemWidth,
-                child: Semantics(
-                  container: true,
-                  label: '${item.$2}: ${item.$3}',
-                  child: ExcludeSemantics(
-                    child: Container(
-                      key: Key('progress_nutrition_kpi_${item.$1}'),
-                      padding: const EdgeInsets.all(
-                        AppSpacing.sm + AppSpacing.xs,
-                      ),
-                      decoration: BoxDecoration(
-                        color: tileColor,
-                        borderRadius: BorderRadius.circular(AppRadii.control),
-                        border: Border.all(color: colors.outlineVariant),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item.$2,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: colors.onSurfaceVariant,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(
+          key: const Key('progress_nutrition_kpi_grid'),
+          builder: (context, constraints) {
+            final columns = (constraints.maxWidth >= 680 && textScale <= 1.15)
+                ? 4
+                : (constraints.maxWidth < 300 ||
+                      (constraints.maxWidth < 360 && textScale >= 1.6))
+                ? 1
+                : 2;
+            final itemWidth =
+                (constraints.maxWidth - (columns - 1) * AppSpacing.sm) /
+                columns;
+            return Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: [
+                for (final item in items)
+                  SizedBox(
+                    width: itemWidth,
+                    child: Semantics(
+                      container: true,
+                      label: '${item.$2}: ${item.$3}',
+                      child: ExcludeSemantics(
+                        child: Container(
+                          key: Key('progress_nutrition_kpi_${item.$1}'),
+                          padding: const EdgeInsets.all(
+                            AppSpacing.sm + AppSpacing.xs,
+                          ),
+                          decoration: BoxDecoration(
+                            color: tileColor,
+                            borderRadius: BorderRadius.circular(
+                              AppRadii.control,
                             ),
+                            border: Border.all(color: colors.outlineVariant),
                           ),
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(
-                            item.$3,
-                            style: AppTypography.metricCompact(theme.brightness)
-                                .copyWith(color: colors.onSurface),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.$2,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.xs),
+                              Text(
+                                item.$3,
+                                style: AppTypography.metricCompact(
+                                  theme.brightness,
+                                ).copyWith(color: colors.onSurface),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _NutritionGoalSummary extends StatelessWidget {
-  const _NutritionGoalSummary({
-    required this.analytics,
-    required this.goalsUnavailable,
-    required this.isPartial,
-  });
-
-  final NutritionRangeAnalytics analytics;
-  final bool goalsUnavailable;
-  final bool isPartial;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final surfaces = theme.extension<AppSurfaceColors>();
-    final targets = analytics.goals;
-    final effectivePartial = isPartial || analytics.isPartial;
-
-    return Container(
-      key: const Key('progress_nutrition_goals_section'),
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: surfaces?.raised ?? colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(AppRadii.control),
-        border: Border.all(color: colors.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Semantics(
-            header: true,
-            child: Text('Nutrition goals', style: theme.textTheme.titleMedium),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          if (goalsUnavailable)
-            Text(
-              'Configured targets could not be loaded. Intake trends remain available.',
-              key: const Key('progress_nutrition_goals_unavailable'),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            )
-          else if (targets.isEmpty)
-            Text(
-              'No daily nutrition targets are configured. Set them in Nutrition.',
-              key: const Key('progress_nutrition_goals_unset'),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            )
-          else ...[
-            for (final metric in NutritionMetric.values)
-              if (targets[metric] case final target?) ...[
-                const SizedBox(height: AppSpacing.sm),
-                _NutritionGoalRow(
-                  metric: metric,
-                  target: target,
-                  color: _nutritionSeriesColor(context, metric),
-                ),
               ],
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              effectivePartial
-                  ? 'Comparisons use your current targets; averages reflect loaded meals only, and day counts are unavailable for partial history.'
-                  : 'Historical comparisons use your current targets; past target settings were not saved. All four nutrition metrics count intake at or above target as met and below target (including zero intake) as not met. Over-target days are counted separately as a subset of met days.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ],
-      ),
+            );
+          },
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          _formatCoverageSummary(
+            recordedDays: analytics.recordedDays,
+            entryCount: analytics.entryCount,
+            isPartial: isPartial,
+          ),
+          key: const Key('progress_nutrition_coverage_summary'),
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
     );
   }
 }
 
-class _NutritionGoalRow extends StatelessWidget {
-  const _NutritionGoalRow({
-    required this.metric,
-    required this.target,
-    required this.color,
-  });
-
-  final NutritionMetric metric;
-  final NutritionTargetSummary target;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final surfaces = theme.extension<AppSurfaceColors>();
-    final label = switch (metric) {
-      NutritionMetric.calories => 'Calories',
-      NutritionMetric.protein => 'Protein',
-      NutritionMetric.carbohydrates => 'Carbohydrates',
-      NutritionMetric.fat => 'Fat',
-    };
-    final unit = metric == NutritionMetric.calories ? 'kcal' : 'g';
-    final average = target.averageIntake;
-    final percent = target.averagePercent;
-    final onTargetDays = target.achievedDays;
-    final underDays = target.underTargetDays;
-    final overDays = target.overTargetDays;
-    final totalDays = target.totalComparedDays;
-
-    final completion =
-        onTargetDays == null ||
-            underDays == null ||
-            overDays == null ||
-            totalDays == null
-        ? 'day counts unavailable'
-        : _formatTargetDayCounts(
-            metDays: onTargetDays,
-            notMetDays: underDays,
-            overDays: overDays,
-            totalDays: totalDays,
-          );
-
-    final summaryText = average == null
-        ? '$label target: ${_number(target.target)} $unit · no recorded days to compare'
-        : '$label avg ${_number(average)} / ${_number(target.target)} $unit (${percent!.toStringAsFixed(0)}%) · $completion';
-
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.sm + AppSpacing.xs),
-      decoration: BoxDecoration(
-        color: surfaces?.base ?? colors.surface,
-        borderRadius: BorderRadius.circular(AppRadii.compact),
-        border: Border.all(color: colors.outlineVariant),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ExcludeSemantics(
-            child: Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.xs + 1),
-              child: Container(
-                width: AppSpacing.sm,
-                height: AppSpacing.sm,
-                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              ),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text(
-              summaryText,
-              key: Key('progress_nutrition_goal_${metric.name}'),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.onSurface,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-String _formatTargetDayCounts({
-  required int metDays,
-  required int notMetDays,
-  required int overDays,
-  required int totalDays,
+String _formatCoverageSummary({
+  required int recordedDays,
+  required int entryCount,
+  required bool isPartial,
 }) {
-  final parts = <String>['$metDays/$totalDays met'];
-  if (notMetDays > 0) parts.add('$notMetDays not met');
-  if (overDays > 0) parts.add('$overDays over target');
-  return parts.join(' · ');
+  final dayLabel = recordedDays == 1 ? 'day' : 'days';
+  final entryLabel = entryCount == 1 ? 'entry' : 'entries';
+  if (isPartial) {
+    return '$recordedDays loaded $dayLabel · $entryCount loaded meal $entryLabel (partial)';
+  }
+  return '$recordedDays recorded $dayLabel · $entryCount meal $entryLabel';
 }
 
 class _MealDistribution extends StatelessWidget {
@@ -1251,7 +1075,7 @@ String _metricShortLabel(NutritionMetric metric) => switch (metric) {
 String _metricChartTitle(NutritionMetric metric) => switch (metric) {
   NutritionMetric.calories => 'Daily calories',
   NutritionMetric.protein => 'Daily protein',
-  NutritionMetric.carbohydrates => 'Daily carbohydrates',
+  NutritionMetric.carbohydrates => 'Daily carbs',
   NutritionMetric.fat => 'Daily fat',
 };
 

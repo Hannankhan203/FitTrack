@@ -269,7 +269,10 @@ class _ProgressPageState extends State<ProgressPage>
   }
 
   ({DateTime from, DateTime through}) _calendarBoundsFor(DateTime now) =>
-      _range.calendarBounds(now: now, earliestDate: earliestStepsCalendarDate);
+      _range.calendarBounds(
+        now: now,
+        earliestDate: earliestStepsCalendarDate,
+      );
 
   GoalCompletionRange get _derivedGoalCompletionRange => switch (_range) {
     ProgressAnalyticsRange.sevenDays => GoalCompletionRange.sevenDays,
@@ -457,9 +460,7 @@ class _ProgressPageState extends State<ProgressPage>
     final isInitial = !_started;
     _started = true;
 
-    final nextSessionController = AuthRepositoryScope.maybeControllerOf(
-      context,
-    );
+    final nextSessionController = AuthRepositoryScope.maybeControllerOf(context);
     final sessionControllerChanged = !identical(
       nextSessionController,
       _sessionController,
@@ -470,8 +471,9 @@ class _ProgressPageState extends State<ProgressPage>
       nextSessionController?.addListener(_handleSessionStatusChanged);
     }
 
-    final nextPreferencesController =
-        TrackingPreferencesControllerScope.maybeOf(context);
+    final nextPreferencesController = TrackingPreferencesControllerScope.maybeOf(
+      context,
+    );
     if (!identical(nextPreferencesController, _trackingPreferencesController)) {
       _trackingPreferencesController?.removeListener(
         _handleTrackingPreferencesChanged,
@@ -483,18 +485,15 @@ class _ProgressPageState extends State<ProgressPage>
     final workoutScope = WorkoutRepositoryScope.maybeOf(context);
     final nextRepository = widget.repository ?? workoutScope?.analytics;
     final nextWorkoutRepositories = workoutScope;
-    final nextExercises =
-        widget.exercises ?? ExerciseRepositoryScope.maybeOf(context);
+    final nextExercises = widget.exercises ?? ExerciseRepositoryScope.maybeOf(context);
     final nextCardioRepository =
         widget.cardioRepository ?? CardioRepositoryScope.maybeOf(context);
     final nextStepsRepository =
         widget.stepsRepository ?? DailyStepsRepositoryScope.maybeOf(context);
     final nextHydrationRepository =
-        widget.hydrationRepository ??
-        HydrationRepositoryScope.entriesOf(context);
+        widget.hydrationRepository ?? HydrationRepositoryScope.entriesOf(context);
     final nextHydrationGoalRepository =
-        widget.hydrationGoalRepository ??
-        HydrationRepositoryScope.goalsOf(context);
+        widget.hydrationGoalRepository ?? HydrationRepositoryScope.goalsOf(context);
     final nextWeightRepositories =
         widget.weightRepositories ?? WeightRepositoryScope.maybeOf(context);
     final nextProfileRepositories = ProfileRepositoryScope.maybeOf(context);
@@ -505,8 +504,7 @@ class _ProgressPageState extends State<ProgressPage>
         widget.nutritionGoalsRepository ?? FoodRepositoryScope.goalsOf(context);
     final nextWeeklyFromWidget = widget.weeklyRepository != null;
     final nextWeeklySource =
-        widget.weeklyRepository ??
-        HomeDashboardRepositoryScope.maybeOf(context);
+        widget.weeklyRepository ?? HomeDashboardRepositoryScope.maybeOf(context);
     final nextPhotoRepositories = ProgressPhotoRepositoryScope.maybeOf(context);
 
     final workoutChanged = !identical(nextRepository, _repository);
@@ -525,10 +523,7 @@ class _ProgressPageState extends State<ProgressPage>
       _hydrationGoalRepository,
     );
     final hydrationChanged = hydrationEntriesChanged || hydrationGoalsChanged;
-    final weightChanged = !identical(
-      nextWeightRepositories,
-      _weightRepositories,
-    );
+    final weightChanged = !identical(nextWeightRepositories, _weightRepositories);
     final profileChanged = !identical(
       nextProfileRepositories,
       _profileRepositories,
@@ -747,9 +742,7 @@ class _ProgressPageState extends State<ProgressPage>
     required bool notify,
   }) {
     final changed = !identical(next, _photoRepositories);
-    if (!changed &&
-        !rebuildActivityHistory &&
-        _activityHistoryRepository != null) {
+    if (!changed && !rebuildActivityHistory && _activityHistoryRepository != null) {
       return;
     }
     if (changed) {
@@ -906,7 +899,8 @@ class _ProgressPageState extends State<ProgressPage>
     final (from, through) = _bounds(snapshotNow);
     final result = await repository.analytics(from: from, through: through);
     if (!mounted || request != _workoutRequest) return;
-    if (_isSessionSignedOut || !_ownerMatches(_currentActivityOwner(), owner)) {
+    if (_isSessionSignedOut ||
+        !_ownerMatches(_currentActivityOwner(), owner)) {
       _clearWorkoutForOwnerChange();
       return;
     }
@@ -936,7 +930,8 @@ class _ProgressPageState extends State<ProgressPage>
       now: snapshotNow,
     );
     if (!mounted || request != _workoutRequest) return;
-    if (_isSessionSignedOut || !_ownerMatches(_currentActivityOwner(), owner)) {
+    if (_isSessionSignedOut ||
+        !_ownerMatches(_currentActivityOwner(), owner)) {
       _clearWorkoutForOwnerChange();
       return;
     }
@@ -1004,7 +999,8 @@ class _ProgressPageState extends State<ProgressPage>
     if (repository == null) {
       setState(() {
         _cardioLoading = false;
-        _cardioError = 'Cardio progress is unavailable. Check your signed-in connection and retry.';
+        _cardioError =
+            'Cardio progress is unavailable. Check your signed-in connection and retry.';
         _cardioSummary = null;
         _cardioTrends = null;
         _cardioHistoryPartial = false;
@@ -1030,7 +1026,8 @@ class _ProgressPageState extends State<ProgressPage>
       through: through,
     );
     if (!mounted || request != _cardioRequest) return;
-    if (_isSessionSignedOut || !_ownerMatches(_currentActivityOwner(), owner)) {
+    if (_isSessionSignedOut ||
+        !_ownerMatches(_currentActivityOwner(), owner)) {
       _clearCardioForOwnerChange();
       return;
     }
@@ -1127,7 +1124,8 @@ class _ProgressPageState extends State<ProgressPage>
       isPartial: historyPartial,
     );
     if (!mounted || request != _cardioRequest) return;
-    if (_isSessionSignedOut || !_ownerMatches(_currentActivityOwner(), owner)) {
+    if (_isSessionSignedOut ||
+        !_ownerMatches(_currentActivityOwner(), owner)) {
       _clearCardioForOwnerChange();
       return;
     }
@@ -1526,40 +1524,38 @@ class _ProgressPageState extends State<ProgressPage>
         });
       },
       onOwnerChanged: _clearNutritionForOwnerChange,
-      onFailure:
-          ({
-            required error,
-            required goals,
-            required goalsUnavailable,
-            required unauthenticated,
-          }) {
-            setState(() {
-              _nutritionLoading = false;
-              _nutritionError = error;
-              _nutritionAnalytics = null;
-              _nutritionGoals = goals;
-              _nutritionGoalsUnavailable = goalsUnavailable;
-              _nutritionUnauthenticated = unauthenticated;
-            });
-          },
-      onLoaded:
-          ({
-            required analytics,
-            required goals,
-            required partial,
-            required goalsUnavailable,
-            required error,
-          }) {
-            setState(() {
-              _nutritionAnalytics = analytics;
-              _nutritionGoals = goals;
-              _nutritionPartial = partial;
-              _nutritionGoalsUnavailable = goalsUnavailable;
-              _nutritionUnauthenticated = false;
-              _nutritionLoading = false;
-              _nutritionError = error;
-            });
-          },
+      onFailure: ({
+        required error,
+        required goals,
+        required goalsUnavailable,
+        required unauthenticated,
+      }) {
+        setState(() {
+          _nutritionLoading = false;
+          _nutritionError = error;
+          _nutritionAnalytics = null;
+          _nutritionGoals = goals;
+          _nutritionGoalsUnavailable = goalsUnavailable;
+          _nutritionUnauthenticated = unauthenticated;
+        });
+      },
+      onLoaded: ({
+        required analytics,
+        required goals,
+        required partial,
+        required goalsUnavailable,
+        required error,
+      }) {
+        setState(() {
+          _nutritionAnalytics = analytics;
+          _nutritionGoals = goals;
+          _nutritionPartial = partial;
+          _nutritionGoalsUnavailable = goalsUnavailable;
+          _nutritionUnauthenticated = false;
+          _nutritionLoading = false;
+          _nutritionError = error;
+        });
+      },
     );
   }
 
@@ -1578,16 +1574,14 @@ class _ProgressPageState extends State<ProgressPage>
       required NutritionGoals? goals,
       required bool goalsUnavailable,
       required bool unauthenticated,
-    })
-    onFailure,
+    }) onFailure,
     required void Function({
       required NutritionRangeAnalytics analytics,
       required NutritionGoals? goals,
       required bool partial,
       required bool goalsUnavailable,
       required String? error,
-    })
-    onLoaded,
+    }) onLoaded,
   }) async {
     if (_isSessionSignedOut) {
       onSignedOut();
@@ -2392,40 +2386,38 @@ class _ProgressPageState extends State<ProgressPage>
           _hydrationPartial = false;
         });
       },
-      onFailure:
-          ({
-            required goal,
-            required goalUnavailable,
-            required unauthenticated,
-            required error,
-          }) {
-            setState(() {
-              _hydrationSummary = null;
-              _hydrationGoal = goal;
-              _hydrationPartial = false;
-              _hydrationLoading = false;
-              _hydrationUnauthenticated = unauthenticated;
-              _hydrationError = error;
-              _hydrationGoalUnavailable = goalUnavailable;
-            });
-          },
-      onLoaded:
-          ({
-            required summary,
-            required goal,
-            required goalUnavailable,
-            required partial,
-          }) {
-            setState(() {
-              _hydrationSummary = summary;
-              _hydrationGoal = goal;
-              _hydrationGoalUnavailable = goalUnavailable;
-              _hydrationUnauthenticated = false;
-              _hydrationPartial = partial;
-              _hydrationLoading = false;
-              _hydrationError = null;
-            });
-          },
+      onFailure: ({
+        required goal,
+        required goalUnavailable,
+        required unauthenticated,
+        required error,
+      }) {
+        setState(() {
+          _hydrationSummary = null;
+          _hydrationGoal = goal;
+          _hydrationPartial = false;
+          _hydrationLoading = false;
+          _hydrationUnauthenticated = unauthenticated;
+          _hydrationError = error;
+          _hydrationGoalUnavailable = goalUnavailable;
+        });
+      },
+      onLoaded: ({
+        required summary,
+        required goal,
+        required goalUnavailable,
+        required partial,
+      }) {
+        setState(() {
+          _hydrationSummary = summary;
+          _hydrationGoal = goal;
+          _hydrationGoalUnavailable = goalUnavailable;
+          _hydrationUnauthenticated = false;
+          _hydrationPartial = partial;
+          _hydrationLoading = false;
+          _hydrationError = null;
+        });
+      },
     );
   }
 
@@ -2441,15 +2433,13 @@ class _ProgressPageState extends State<ProgressPage>
       required bool goalUnavailable,
       required bool unauthenticated,
       required String error,
-    })
-    onFailure,
+    }) onFailure,
     required void Function({
       required HydrationPeriodAnalytics summary,
       required HydrationGoal? goal,
       required bool goalUnavailable,
       required bool partial,
-    })
-    onLoaded,
+    }) onLoaded,
   }) async {
     if (_isSessionSignedOut) {
       onSignedOut();
@@ -2474,9 +2464,10 @@ class _ProgressPageState extends State<ProgressPage>
       );
       return;
     }
-    if (goalResult case HydrationFailure<HydrationGoal?>(
-      kind: HydrationFailureKind.unauthenticated,
-    )) {
+    if (goalResult
+        case HydrationFailure<HydrationGoal?>(
+          kind: HydrationFailureKind.unauthenticated,
+        )) {
       onFailure(
         goal: null,
         goalUnavailable: true,
@@ -2720,43 +2711,41 @@ class _ProgressPageState extends State<ProgressPage>
           _stepsRecords = const [];
         });
       },
-      onFailure:
-          ({
-            required goal,
-            required goalUnavailable,
-            required unauthenticated,
-            required error,
-          }) {
-            setState(() {
-              _stepsSummary = null;
-              _stepsRecords = const [];
-              _stepsPartial = false;
-              _stepsLoading = false;
-              _stepsUnauthenticated = unauthenticated;
-              _stepsError = error;
-              _stepsGoal = goal;
-              _stepsGoalUnavailable = goalUnavailable;
-            });
-          },
-      onLoaded:
-          ({
-            required summary,
-            required records,
-            required goal,
-            required goalUnavailable,
-            required partial,
-          }) {
-            setState(() {
-              _stepsSummary = summary;
-              _stepsRecords = records;
-              _stepsGoal = goal;
-              _stepsGoalUnavailable = goalUnavailable;
-              _stepsUnauthenticated = false;
-              _stepsPartial = partial;
-              _stepsLoading = false;
-              _stepsError = null;
-            });
-          },
+      onFailure: ({
+        required goal,
+        required goalUnavailable,
+        required unauthenticated,
+        required error,
+      }) {
+        setState(() {
+          _stepsSummary = null;
+          _stepsRecords = const [];
+          _stepsPartial = false;
+          _stepsLoading = false;
+          _stepsUnauthenticated = unauthenticated;
+          _stepsError = error;
+          _stepsGoal = goal;
+          _stepsGoalUnavailable = goalUnavailable;
+        });
+      },
+      onLoaded: ({
+        required summary,
+        required records,
+        required goal,
+        required goalUnavailable,
+        required partial,
+      }) {
+        setState(() {
+          _stepsSummary = summary;
+          _stepsRecords = records;
+          _stepsGoal = goal;
+          _stepsGoalUnavailable = goalUnavailable;
+          _stepsUnauthenticated = false;
+          _stepsPartial = partial;
+          _stepsLoading = false;
+          _stepsError = null;
+        });
+      },
     );
   }
 
@@ -2772,16 +2761,14 @@ class _ProgressPageState extends State<ProgressPage>
       required bool goalUnavailable,
       required bool unauthenticated,
       required String error,
-    })
-    onFailure,
+    }) onFailure,
     required void Function({
       required DailyStepsAnalytics summary,
       required List<DailyStepRecord> records,
       required StepGoal? goal,
       required bool goalUnavailable,
       required bool partial,
-    })
-    onLoaded,
+    }) onLoaded,
   }) async {
     if (_isSessionSignedOut) {
       onSignedOut();
@@ -2805,9 +2792,10 @@ class _ProgressPageState extends State<ProgressPage>
       );
       return;
     }
-    if (goalResult case DailyStepsFailure<StepGoal?>(
-      kind: DailyStepsFailureKind.unauthenticated,
-    )) {
+    if (goalResult
+        case DailyStepsFailure<StepGoal?>(
+          kind: DailyStepsFailureKind.unauthenticated,
+        )) {
       onFailure(
         goal: null,
         goalUnavailable: true,
@@ -3508,7 +3496,8 @@ class _ProgressPageState extends State<ProgressPage>
         onRetry: nutritionUnauthenticated || _mealRepository == null
             ? null
             : _loadNutrition,
-        onManage: nutritionUnauthenticated || _nutritionGoalsRepository == null
+        onManage:
+            nutritionUnauthenticated || _nutritionGoalsRepository == null
             ? null
             : _manageNutritionGoals,
       ),
@@ -3537,7 +3526,8 @@ class _ProgressPageState extends State<ProgressPage>
         onRetry: hydrationUnauthenticated || _hydrationRepository == null
             ? null
             : _loadHydration,
-        onManage: hydrationUnauthenticated || _hydrationGoalRepository == null
+        onManage:
+            hydrationUnauthenticated || _hydrationGoalRepository == null
             ? null
             : _manageHydrationGoal,
       ),
@@ -3903,8 +3893,6 @@ class _ProgressPageState extends State<ProgressPage>
                         _error == null &&
                         summary != null &&
                         summary.completedWorkouts > 0) ...[
-                      _constrainProgressWidth(_MetricGrid(summary: summary)),
-                      const SizedBox(height: AppSpacing.md),
                       _constrainProgressWidth(
                         WorkoutFrequencyChartCard(
                           summary: summary,
@@ -3925,6 +3913,7 @@ class _ProgressPageState extends State<ProgressPage>
                           summary: _cardioSummary,
                           trends: _cardioTrends,
                           historyPartial: _cardioHistoryPartial,
+                          now: _snapshotNow,
                           onRetry: _loadCardio,
                         ),
                       ),
@@ -3940,7 +3929,6 @@ class _ProgressPageState extends State<ProgressPage>
                           error: _nutritionError,
                           analytics: _nutritionAnalytics,
                           partial: _nutritionPartial,
-                          goalsUnavailable: _nutritionGoalsUnavailable,
                           onRetry: _loadNutrition,
                         ),
                       ),
@@ -4023,8 +4011,7 @@ class _ProgressPageState extends State<ProgressPage>
                           ownerChanges: _sessionController != null
                               ? _activityOwnerController.stream
                               : (_photoRepositories?.authenticatedUserChanges ??
-                                    _weeklyRepository
-                                        ?.authenticatedUserChanges),
+                                    _weeklyRepository?.authenticatedUserChanges),
                           onOpenActivity: _openProgressActivity,
                           refreshVersion: _activityRefreshVersion,
                           visible: widget.visible,
@@ -5017,6 +5004,7 @@ class _CardioProgressSection extends StatelessWidget {
     required this.summary,
     required this.trends,
     required this.historyPartial,
+    required this.now,
     required this.onRetry,
   });
 
@@ -5027,13 +5015,13 @@ class _CardioProgressSection extends StatelessWidget {
   final CardioAnalytics? summary;
   final CardioTrendSeries? trends;
   final bool historyPartial;
+  final DateTime now;
   final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final semantic = theme.extension<AppSemanticColors>();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -5137,11 +5125,91 @@ class _CardioProgressSection extends StatelessWidget {
             ),
           )
         else ...[
-          _cardioMetrics(summary!),
-          if (summary!.distance.recordedCount < summary!.activityCount ||
-              summary!.calories.recordedCount < summary!.activityCount)
+          _CardioActivityTrendCard(
+            summary: summary!,
+            trends: trends,
+            range: range,
+            historyPartial: historyPartial,
+            now: now,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _CardioActivityTrendCard extends StatefulWidget {
+  const _CardioActivityTrendCard({
+    required this.summary,
+    required this.trends,
+    required this.range,
+    required this.historyPartial,
+    required this.now,
+  });
+
+  final CardioAnalytics summary;
+  final CardioTrendSeries? trends;
+  final ProgressAnalyticsRange range;
+  final bool historyPartial;
+  final DateTime now;
+
+  @override
+  State<_CardioActivityTrendCard> createState() =>
+      _CardioActivityTrendCardState();
+}
+
+class _CardioActivityTrendCardState extends State<_CardioActivityTrendCard> {
+  CalendarTimelineBucket? _selectedBucket;
+
+  @override
+  void didUpdateWidget(covariant _CardioActivityTrendCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.range != widget.range ||
+        !identical(oldWidget.trends, widget.trends)) {
+      _selectedBucket = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic = theme.extension<AppSemanticColors>();
+    final summary = widget.summary;
+    final trends = widget.trends;
+    final hasChartData = trends != null && trends.hasAnyData;
+    final isWeekly =
+        CalendarTimelineSeries.defaultAggregationFor(widget.range) ==
+        TimelineAggregation.weekly;
+    final hasMissingMeasurements =
+        summary.distance.recordedCount < summary.activityCount ||
+        summary.calories.recordedCount < summary.activityCount;
+
+    final series = hasChartData
+        ? CalendarTimelineSeries.build(
+            observations: [
+              for (final point in trends.activities)
+                (date: point.date, value: point.value),
+            ],
+            range: widget.range,
+            mode: TimelineBucketMode.sum,
+            now: widget.now,
+            isPartial: trends.isPartial,
+          )
+        : null;
+
+    return _ChartCard(
+      title: 'Cardio activity trend',
+      subtitle: isWeekly
+          ? 'Recorded sessions by week · unrecorded weeks marked'
+          : 'Recorded sessions by local date · unrecorded dates marked',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _CardioSummaryStrip(summary: summary),
+          if (hasMissingMeasurements)
             Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.xs),
+              padding: const EdgeInsets.only(top: AppSpacing.sm),
               child: Text(
                 'Missing distance or calorie entries are excluded from totals.',
                 key: const Key('cardio_missing_data_note'),
@@ -5150,7 +5218,7 @@ class _CardioProgressSection extends StatelessWidget {
                 ),
               ),
             ),
-          if (historyPartial)
+          if (widget.historyPartial)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.sm),
               child: _StepStatusPanel(
@@ -5171,73 +5239,112 @@ class _CardioProgressSection extends StatelessWidget {
                 ),
               ),
             ),
-          if (trends != null && trends!.hasAnyData) ...[
-            const SizedBox(height: AppSpacing.md),
-            if (trends!.activities.length == 1)
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: Text(
-                  '1 recorded cardio day in this range.',
-                  key: const Key('cardio_single_session_note'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
+          if (hasChartData && trends.activities.length == 1)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.sm),
+              child: Text(
+                '1 recorded cardio day in this range.',
+                key: const Key('cardio_single_session_note'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
                 ),
               ),
-            _WorkoutTimelineChartCard(
-              title: 'Cardio activity trend',
-              subtitle:
-                  CalendarTimelineSeries.defaultAggregationFor(range) ==
-                      TimelineAggregation.weekly
-                  ? 'Recorded sessions by week · unrecorded weeks marked'
-                  : 'Recorded sessions by local date · unrecorded dates marked',
-              series: CalendarTimelineSeries.build(
-                observations: [
-                  for (final point in trends!.activities)
-                    (date: point.date, value: point.value),
-                ],
-                range: range,
-                mode: TimelineBucketMode.sum,
-                isPartial: trends!.isPartial,
-              ),
+            ),
+          if (hasChartData && series != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: AppSpacing.md,
+              runSpacing: AppSpacing.xs,
+              children: [
+                _ChartLegendItem(
+                  color: colors.primary,
+                  label: 'Recorded cardio sessions · sessions',
+                ),
+                _ChartLegendItem(
+                  color: colors.outlineVariant,
+                  label: 'No recorded data',
+                  line: true,
+                  dashed: true,
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            ProgressTimelineChart(
+              semanticsKey: const Key('cardio_activity_chart'),
+              series: series,
               color: colors.primary,
               unit: 'sessions',
               seriesLabel: 'Recorded cardio sessions',
               integer: true,
               missingSlotLabel: 'no cardio recorded',
-              semanticsKey: const Key('cardio_activity_chart'),
+              showSelectedReadout: false,
+              onBucketSelected: (bucket) {
+                setState(() => _selectedBucket = bucket);
+              },
+            ),
+            if (_selectedBucket case final bucket?) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                _formatCardioBucketReadout(
+                  localizations: MaterialLocalizations.of(context),
+                  bucket: bucket,
+                  trends: trends,
+                ),
+                key: const Key('cardio_selected_bucket_readout'),
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurface,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ] else ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'Cardio activity trend history is unavailable.',
+              key: const Key('cardio_trend_unavailable'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
             ),
           ],
         ],
-      ],
+      ),
     );
   }
+}
 
-  Widget _cardioMetrics(CardioAnalytics value) {
+class _CardioSummaryStrip extends StatelessWidget {
+  const _CardioSummaryStrip({required this.summary});
+
+  final CardioAnalytics summary;
+
+  @override
+  Widget build(BuildContext context) {
     final items = <(Key, String, String, bool)>[
       (
         const Key('cardio_summary_activities'),
         'Recorded activities',
-        '${value.activityCount}',
+        '${summary.activityCount}',
         false,
       ),
       (
         const Key('cardio_summary_duration'),
         'Total duration',
-        _cardioDuration(value.durationSeconds),
+        _cardioDuration(summary.durationSeconds),
         false,
       ),
       (
         const Key('cardio_summary_distance'),
         'Recorded distance',
-        _measurement(value.distance, value.activityCount, 'km'),
-        !value.distance.hasRecordedValues,
+        _measurement(summary.distance, summary.activityCount, 'km'),
+        !summary.distance.hasRecordedValues,
       ),
       (
         const Key('cardio_summary_calories'),
         'Recorded calories',
-        _measurement(value.calories, value.activityCount, 'kcal'),
-        !value.calories.hasRecordedValues,
+        _measurement(summary.calories, summary.activityCount, 'kcal'),
+        !summary.calories.hasRecordedValues,
       ),
     ];
     return LayoutBuilder(
@@ -5254,44 +5361,141 @@ class _CardioProgressSection extends StatelessWidget {
             ? 4
             : (constraints.maxWidth >= minTwoColWidth ? 2 : 1);
         final width = (constraints.maxWidth - (columns - 1) * gap) / columns;
-        return Wrap(
-          key: const Key('cardio_summary_grid'),
-          spacing: gap,
-          runSpacing: gap,
-          children: [
-            for (final item in items)
-              SizedBox(
-                width: width,
-                child: AppCard(
-                  key: item.$1,
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.$2,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
+        return Container(
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: colors.outlineVariant.withValues(alpha: 0.6),
+              ),
+            ),
+          ),
+          child: Wrap(
+            key: const Key('cardio_summary_grid'),
+            spacing: gap,
+            runSpacing: gap,
+            children: [
+              for (final item in items)
+                SizedBox(
+                  width: width,
+                  child: Semantics(
+                    container: true,
+                    label: '${item.$2}: ${item.$3}',
+                    child: ExcludeSemantics(
+                      child: Column(
+                        key: item.$1,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.$2,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xs / 2),
+                          Text(
+                            item.$3,
+                            style: item.$4
+                                ? theme.textTheme.titleMedium?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  )
+                                : AppTypography.metricCompact(
+                                    theme.brightness,
+                                  ).copyWith(color: colors.onSurface),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        item.$3,
-                        style: item.$4
-                            ? theme.textTheme.titleMedium?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              )
-                            : AppTypography.metricMedium(theme.brightness),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         );
       },
     );
   }
+}
+
+String _formatCardioBucketReadout({
+  required MaterialLocalizations localizations,
+  required CalendarTimelineBucket bucket,
+  required CardioTrendSeries trends,
+}) {
+  final start = DateTime(
+    bucket.start.year,
+    bucket.start.month,
+    bucket.start.day,
+  );
+  final dateText = bucket.isSingleDay
+      ? localizations.formatMediumDate(start)
+      : '${localizations.formatShortMonthDay(start)}–${localizations.formatShortMonthDay(DateTime(bucket.end.year, bucket.end.month, bucket.end.day))}';
+  if (!bucket.hasData) return '$dateText · no cardio recorded';
+
+  final bucketStart = DateTime.utc(
+    bucket.start.year,
+    bucket.start.month,
+    bucket.start.day,
+  );
+  final bucketEnd = DateTime.utc(
+    bucket.end.year,
+    bucket.end.month,
+    bucket.end.day,
+  );
+  bool inBucket(DateTime date) =>
+      !date.isBefore(bucketStart) && !date.isAfter(bucketEnd);
+
+  var sessionCount = 0;
+  for (final point in trends.activities) {
+    if (inBucket(point.date)) sessionCount += point.value.round();
+  }
+  if (sessionCount == 0) return '$dateText · no cardio recorded';
+
+  var totalDurationSeconds = 0;
+  for (final point in trends.durationSeconds) {
+    if (inBucket(point.date)) totalDurationSeconds += point.value.round();
+  }
+
+  var distanceTotal = 0.0;
+  var distanceRecordedCount = 0;
+  for (final point in trends.distanceKm) {
+    if (inBucket(point.date)) {
+      distanceTotal += point.value;
+      distanceRecordedCount += trends.distanceRecordedCounts[point.date] ?? 1;
+    }
+  }
+
+  var caloriesTotal = 0;
+  var caloriesRecordedCount = 0;
+  for (final point in trends.caloriesKcal) {
+    if (inBucket(point.date)) {
+      caloriesTotal += point.value.round();
+      caloriesRecordedCount += trends.caloriesRecordedCounts[point.date] ?? 1;
+    }
+  }
+
+  final sessionLabel = sessionCount == 1 ? '1 session' : '$sessionCount sessions';
+  final distanceText = distanceRecordedCount == 0
+      ? 'distance not recorded'
+      : _measurement(
+          CardioMetricTotal(
+            value: distanceTotal,
+            recordedCount: distanceRecordedCount,
+          ),
+          sessionCount,
+          'km',
+        );
+  final caloriesText = caloriesRecordedCount == 0
+      ? 'calories not recorded'
+      : _measurement(
+          CardioMetricTotal(
+            value: caloriesTotal,
+            recordedCount: caloriesRecordedCount,
+          ),
+          sessionCount,
+          'kcal',
+        );
+
+  return '$dateText · $sessionLabel · ${_cardioDuration(totalDurationSeconds)} · $distanceText · $caloriesText';
 }
 
 String _formatCardioDistance(num value) =>
@@ -5738,9 +5942,11 @@ class _HydrationProgressSection extends StatelessWidget {
                   subtitle: Text(
                     '${formatStepCount(day.totalMl)} ml · ${day.entryCount} ${day.entryCount == 1 ? 'entry' : 'entries'}${switch (DailyProgressGoalMetric.hydration.evaluate(actual: day.totalMl.toDouble(), target: day.goalMl?.toDouble())) {
                       DailyProgressGoalStatus.unavailable => '',
-                      final s when s.isAchieved && (day.exceededMl ?? 0) > 0 => ' · Met · ${formatStepCount(day.exceededMl!)} ml over target',
+                      final s when s.isAchieved && (day.exceededMl ?? 0) > 0 =>
+                        ' · Met · ${formatStepCount(day.exceededMl!)} ml over target',
                       final s when s.isAchieved => ' · Met',
-                      _ => ' · Not met · ${formatStepCount(day.remainingMl!)} ml remaining',
+                      _ =>
+                        ' · Not met · ${formatStepCount(day.remainingMl!)} ml remaining',
                     }}',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colors.onSurfaceVariant,
@@ -5904,6 +6110,7 @@ class WorkoutFrequencyChartCard extends StatelessWidget {
       missingSlotLabel: isDaily
           ? 'rest day — no session recorded'
           : 'no session recorded',
+      summaryStrip: _WorkoutFrequencySummaryStrip(summary: summary),
     );
   }
 }
@@ -5919,6 +6126,7 @@ class _WorkoutTimelineChartCard extends StatelessWidget {
     this.integer = false,
     this.missingSlotLabel = 'no recorded data',
     this.semanticsKey,
+    this.summaryStrip,
   });
 
   final String title;
@@ -5930,6 +6138,7 @@ class _WorkoutTimelineChartCard extends StatelessWidget {
   final bool integer;
   final String missingSlotLabel;
   final Key? semanticsKey;
+  final Widget? summaryStrip;
 
   @override
   Widget build(BuildContext context) {
@@ -5940,6 +6149,10 @@ class _WorkoutTimelineChartCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (summaryStrip case final strip?) ...[
+            strip,
+            const SizedBox(height: AppSpacing.sm),
+          ],
           Wrap(
             spacing: AppSpacing.md,
             runSpacing: AppSpacing.xs,
@@ -5974,68 +6187,87 @@ final _rangeLabels = {
   ProgressAnalyticsRange.thirtyDays: ProgressAnalyticsRange.thirtyDays.label,
 };
 
-class _MetricGrid extends StatelessWidget {
-  const _MetricGrid({required this.summary});
+class _WorkoutFrequencySummaryStrip extends StatelessWidget {
+  const _WorkoutFrequencySummaryStrip({required this.summary});
+
   final WorkoutAnalyticsSummary summary;
+
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      const gap = AppSpacing.sm;
-      final textScale = MediaQuery.textScalerOf(context)
-          .scale(1)
-          .clamp(1.0, 2.0);
-      final effectiveMin = 132.0 * (textScale >= 1.4 ? 1.45 : 1.0);
-      final minTwoColWidth = effectiveMin * 2 + gap;
-      final columns = constraints.maxWidth >= minTwoColWidth ? 2 : 1;
-      final width = (constraints.maxWidth - (columns - 1) * gap) / columns;
-      final items = <(String, String, bool)>[
-        ('Completed workouts', '${summary.completedWorkouts}', false),
-        ('Active strength days', '${summary.activeWorkoutDays}', false),
-        (
-          'Average per week',
-          summary.averageWorkoutsPerWeek == null
-              ? 'Partial'
-              : '${summary.averageWorkoutsPerWeek!.toStringAsFixed(1)} workouts/week',
-          summary.averageWorkoutsPerWeek == null,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final items = <(Key, String, String, bool)>[
+      (
+        const Key('workout_summary_completed_workouts'),
+        'Completed workouts',
+        '${summary.completedWorkouts}',
+        false,
+      ),
+      (
+        const Key('workout_summary_active_days'),
+        'Active strength days',
+        '${summary.activeWorkoutDays}',
+        false,
+      ),
+      (
+        const Key('workout_summary_average_per_week'),
+        'Average per week',
+        summary.averageWorkoutsPerWeek == null
+            ? 'Partial'
+            : '${summary.averageWorkoutsPerWeek!.toStringAsFixed(1)} workouts/week',
+        summary.averageWorkoutsPerWeek == null,
+      ),
+    ];
+
+    return Container(
+      key: const Key('workout_frequency_summary_strip'),
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: colors.outlineVariant.withValues(alpha: 0.6),
+          ),
         ),
-      ];
-      final theme = Theme.of(context);
-      final colors = theme.colorScheme;
-      return Wrap(
-        spacing: gap,
-        runSpacing: gap,
+      ),
+      child: Wrap(
+        spacing: AppSpacing.lg,
+        runSpacing: AppSpacing.sm,
         children: [
           for (final item in items)
-            SizedBox(
-              width: width,
-              child: AppCard(
-                padding: const EdgeInsets.all(AppSpacing.md),
+            Semantics(
+              container: true,
+              label: '${item.$2}: ${item.$3}',
+              child: ExcludeSemantics(
                 child: Column(
+                  key: item.$1,
+                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      item.$1,
+                      item.$2,
                       style: theme.textTheme.labelMedium?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.xs),
+                    const SizedBox(height: AppSpacing.xs / 2),
                     Text(
-                      item.$2,
-                      style: item.$3
+                      item.$3,
+                      style: item.$4
                           ? theme.textTheme.titleMedium?.copyWith(
                               color: colors.onSurfaceVariant,
                             )
-                          : AppTypography.metricMedium(theme.brightness),
+                          : AppTypography.metricCompact(
+                              theme.brightness,
+                            ).copyWith(color: colors.onSurface),
                     ),
                   ],
                 ),
               ),
             ),
         ],
-      );
-    },
-  );
+      ),
+    );
+  }
 }
 
 class _ChartCard extends StatelessWidget {

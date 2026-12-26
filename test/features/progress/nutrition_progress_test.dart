@@ -73,10 +73,62 @@ void main() {
       find.textContaining('7 days · saved meal snapshots'),
       findsOneWidget,
     );
-    expect(find.text('Recorded calories'), findsOneWidget);
-    expect(find.text('1000 kcal'), findsOneWidget);
-    expect(find.text('Avg per recorded day'), findsOneWidget);
+    expect(
+      find.byKey(const Key('progress_nutrition_kpi_calories_total')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('progress_nutrition_kpi_protein_total')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('progress_nutrition_kpi_carbs_total')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('progress_nutrition_kpi_fat_total')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('progress_nutrition_kpi_recorded_days')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('progress_nutrition_kpi_meal_entries')),
+      findsNothing,
+    );
+    expect(find.text('Recorded calories'), findsNothing);
+    expect(find.text('Recorded protein'), findsNothing);
+    expect(find.text('Recorded carbohydrates'), findsNothing);
+    expect(find.text('Recorded fat'), findsNothing);
+    expect(find.text('Recorded days'), findsNothing);
+    expect(find.text('Meal entries'), findsNothing);
+    expect(
+      find.byKey(const Key('progress_nutrition_kpi_calories_avg')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('progress_nutrition_kpi_protein_avg')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('progress_nutrition_kpi_carbs_avg')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('progress_nutrition_kpi_fat_avg')),
+      findsOneWidget,
+    );
+    expect(find.text('Average calories per recorded day'), findsOneWidget);
+    expect(find.text('Average protein per recorded day'), findsOneWidget);
+    expect(find.text('Average carbs per recorded day'), findsOneWidget);
+    expect(find.text('Average fat per recorded day'), findsOneWidget);
     expect(find.textContaining('500 kcal/day'), findsOneWidget);
+    expect(
+      find.byKey(const Key('progress_nutrition_coverage_summary')),
+      findsOneWidget,
+    );
+    expect(find.text('2 recorded days · 3 meal entries'), findsOneWidget);
     expect(
       find.byKey(const Key('progress_nutrition_interactive_chart')),
       findsOneWidget,
@@ -98,21 +150,15 @@ void main() {
       findsNothing,
     );
     expect(
+      find.byKey(const Key('progress_nutrition_goals_section')),
+      findsNothing,
+    );
+    expect(
       find.byKey(const Key('progress_nutrition_goal_calories')),
-      findsOneWidget,
+      findsNothing,
     );
     expect(find.textContaining('limit reached'), findsNothing);
-    expect(
-      find.textContaining(
-        'count intake at or above target as met and below target (including zero intake) as not met',
-      ),
-      findsOneWidget,
-    );
     expect(find.textContaining('within limit'), findsNothing);
-    expect(
-      find.textContaining('1/2 met · 1 not met · 1 over target'),
-      findsOneWidget,
-    );
     final caloriesLegend = find.byKey(
       const Key('progress_nutrition_legend_daily_calories'),
     );
@@ -164,17 +210,11 @@ void main() {
     final missingDateLabel = MaterialLocalizations.of(
       tester.element(caloriesChart),
     ).formatMediumDate(today.subtract(const Duration(days: 1)));
-    expect(
-      chartLabel,
-      contains('$olderDateLabel: 1000 kcal (met, over target)'),
-    );
+    expect(chartLabel, contains('$olderDateLabel: 1000 kcal (met, over target)'));
     expect(chartLabel, contains('$todayLabel: 0 kcal (not met)'));
     expect(chartLabel, isNot(contains('$missingDateLabel:')));
     expect(chartLabel, contains('5 days with no meals recorded'));
-    expect(
-      chartLabel,
-      contains('Dashed reference is the daily target, 500 kcal.'),
-    );
+    expect(chartLabel, contains('Dashed reference is the daily target, 500 kcal.'));
     expect(chartLabel, contains('1 of 2 recorded days met.'));
     expect(chartLabel, contains('1 day over target.'));
     expect(
@@ -228,6 +268,8 @@ void main() {
       find.byKey(const Key('progress_nutrition_chart_daily_carbohydrates')),
       findsOneWidget,
     );
+    expect(find.text('Daily carbs'), findsOneWidget);
+    expect(find.text('Daily carbohydrates'), findsNothing);
 
     final fatToggle = find.byKey(const Key('progress_nutrition_metric_fat'));
     await tester.ensureVisible(fatToggle);
@@ -288,7 +330,7 @@ void main() {
       scrollable: _progressScrollable(),
     );
 
-    expect(find.text('900 kcal'), findsNothing);
+    expect(find.text('900 kcal/day'), findsNothing);
     expect(
       find.text('Nutrition history changed accounts. Retry to reload.'),
       findsOneWidget,
@@ -308,10 +350,13 @@ void main() {
     );
     expect(find.byKey(const Key('progress_nutrition_empty')), findsOneWidget);
     expect(
-      find.text(
-        'No daily nutrition targets are configured. Set them in Nutrition.',
-      ),
-      findsOneWidget,
+      find.byKey(const Key('progress_nutrition_goals_section')),
+      findsNothing,
+    );
+    expect(find.byKey(const Key('progress_nutrition_kpi_grid')), findsNothing);
+    expect(
+      find.byKey(const Key('progress_nutrition_coverage_summary')),
+      findsNothing,
     );
   });
 
@@ -320,11 +365,8 @@ void main() {
     (tester) async {
       final entries = List.generate(
         100,
-        (index) => _entry(
-          index + 100,
-          _today.subtract(Duration(days: index % 30)),
-          500,
-        ),
+        (index) =>
+            _entry(index + 100, _today.subtract(Duration(days: index % 30)), 500),
       );
       final meals = _Meals(_ownerA, entries)..failOnContinuation = true;
       await tester.pumpWidget(
@@ -338,19 +380,46 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('analytics_range_ninetyDays')), findsNothing);
-      expect(find.byKey(const Key('analytics_range_allHistory')), findsNothing);
+      expect(
+        find.byKey(const Key('analytics_range_ninetyDays')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('analytics_range_allHistory')),
+        findsNothing,
+      );
       expect(
         find.byKey(const Key('progress_nutrition_partial')),
         findsOneWidget,
       );
-      expect(find.text('Loaded calories (partial)'), findsOneWidget);
-      expect(find.text('Avg loaded kcal/day'), findsOneWidget);
-      expect(find.text('Loaded days (partial)'), findsOneWidget);
-      expect(find.text('Loaded entries (partial)'), findsOneWidget);
+      expect(find.text('Loaded calories (partial)'), findsNothing);
+      expect(find.text('Loaded protein (partial)'), findsNothing);
+      expect(find.text('Loaded carbs (partial)'), findsNothing);
+      expect(find.text('Loaded fat (partial)'), findsNothing);
+      expect(find.text('Loaded days (partial)'), findsNothing);
+      expect(find.text('Loaded entries (partial)'), findsNothing);
+      expect(find.text('Average calories per loaded day'), findsOneWidget);
+      expect(find.text('Average protein per loaded day'), findsOneWidget);
+      expect(find.text('Average carbs per loaded day'), findsOneWidget);
+      expect(find.text('Average fat per loaded day'), findsOneWidget);
+      expect(
+        find.byKey(const Key('progress_nutrition_coverage_summary')),
+        findsOneWidget,
+      );
+      expect(
+        find.text('30 loaded days · 100 loaded meal entries (partial)'),
+        findsOneWidget,
+      );
       expect(find.text('Recorded calories'), findsNothing);
-      expect(find.textContaining('day counts unavailable'), findsOneWidget);
-      expect(find.text('50000 kcal'), findsOneWidget);
+      expect(
+        find.byKey(const Key('progress_nutrition_goals_section')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('progress_nutrition_goal_calories')),
+        findsNothing,
+      );
+      expect(find.text('1666.7 kcal/day'), findsOneWidget);
     },
   );
 
@@ -444,7 +513,6 @@ void main() {
                     error: null,
                     analytics: analytics,
                     partial: false,
-                    goalsUnavailable: false,
                     onRetry: () {},
                   ),
                 ),
@@ -458,12 +526,12 @@ void main() {
         expect(find.byType(SectionHeader), findsOneWidget);
         expect(find.byType(Chip), findsNothing);
         expect(
-          find.byKey(const Key('progress_nutrition_goal_calories')),
-          findsOneWidget,
+          find.byKey(const Key('progress_nutrition_goals_section')),
+          findsNothing,
         );
         expect(
-          find.textContaining('2/3 met · 1 not met · 1 over target'),
-          findsOneWidget,
+          find.byKey(const Key('progress_nutrition_goal_calories')),
+          findsNothing,
         );
 
         final breakfast = find.byKey(
@@ -568,7 +636,10 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.descendant(of: row, matching: find.text('0% of recorded days')),
+          find.descendant(
+            of: row,
+            matching: find.text('0% of recorded days'),
+          ),
           findsOneWidget,
         );
       }
@@ -588,40 +659,30 @@ void main() {
       );
 
       await tester.scrollUntilVisible(
-        find.byKey(const Key('progress_nutrition_goals_section')),
+        find.byKey(const Key('progress_nutrition_section')),
         400,
         scrollable: _progressScrollable(),
       );
 
       expect(
-        tester
-            .widget<Text>(
-              find.byKey(const Key('progress_nutrition_goal_calories')),
-            )
-            .data,
-        'Calories avg 611 / 1900 kcal (32%) · 0/1 met · 1 not met',
+        find.byKey(const Key('progress_nutrition_goals_section')),
+        findsNothing,
       );
       expect(
-        tester
-            .widget<Text>(
-              find.byKey(const Key('progress_nutrition_goal_protein')),
-            )
-            .data,
-        'Protein avg 7.1 / 180 g (4%) · 0/1 met · 1 not met',
+        find.byKey(const Key('progress_nutrition_goal_calories')),
+        findsNothing,
       );
       expect(
-        tester
-            .widget<Text>(
-              find.byKey(const Key('progress_nutrition_goal_carbohydrates')),
-            )
-            .data,
-        'Carbohydrates avg 156 / 200 g (78%) · 0/1 met · 1 not met',
+        find.byKey(const Key('progress_nutrition_goal_protein')),
+        findsNothing,
       );
       expect(
-        tester
-            .widget<Text>(find.byKey(const Key('progress_nutrition_goal_fat')))
-            .data,
-        'Fat avg 2.9 / 50 g (6%) · 0/1 met · 1 not met',
+        find.byKey(const Key('progress_nutrition_goal_carbohydrates')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('progress_nutrition_goal_fat')),
+        findsNothing,
       );
       expect(tester.takeException(), isNull);
     },
@@ -630,7 +691,9 @@ void main() {
   testWidgets(
     'meal history failure preserves configured nutrition goals in Goal Completion and retry restores full state',
     (tester) async {
-      final meals = _Meals(_ownerA, [_entry(1, _today, 1450)])..failAll = true;
+      final meals = _Meals(_ownerA, [
+        _entry(1, _today, 1450),
+      ])..failAll = true;
       final goals = _Goals(
         _ownerA,
         NutritionGoals(
@@ -730,9 +793,7 @@ void main() {
       expect(
         find.descendant(
           of: goalSection,
-          matching: find.text(
-            'Target unavailable; completion is not assessed.',
-          ),
+          matching: find.text('Target unavailable; completion is not assessed.'),
         ),
         findsOneWidget,
       );
@@ -741,7 +802,8 @@ void main() {
         400,
         scrollable: _progressScrollable(),
       );
-      expect(find.text('1450 kcal'), findsOneWidget);
+      expect(find.text('1450 kcal/day'), findsOneWidget);
+      expect(find.text('1 recorded day · 1 meal entry'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -753,14 +815,7 @@ void main() {
       final analytics = NutritionRangeAnalytics.calculate(
         entries: [
           // Below target
-          _customEntry(
-            1,
-            today,
-            calories: 1000,
-            protein: 60,
-            carbs: 100,
-            fat: 30,
-          ),
+          _customEntry(1, today, calories: 1000, protein: 60, carbs: 100, fat: 30),
           // Recorded zero
           _customEntry(
             2,
@@ -818,7 +873,6 @@ void main() {
                     error: null,
                     analytics: analytics,
                     partial: false,
-                    goalsUnavailable: false,
                     onRetry: () {},
                   ),
                 ),
@@ -828,27 +882,13 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        for (final (metric, slug, label, unit, targetText) in const [
-          (
-            NutritionMetric.calories,
-            'calories',
-            'Calories',
-            'kcal',
-            '2000 kcal',
-          ),
-          (NutritionMetric.protein, 'protein', 'Protein', 'g', '120 g'),
-          (
-            NutritionMetric.carbohydrates,
-            'carbohydrates',
-            'Carbohydrates',
-            'g',
-            '200 g',
-          ),
-          (NutritionMetric.fat, 'fat', 'Fat', 'g', '60 g'),
+        for (final (metric, slug, unit, targetText) in const [
+          (NutritionMetric.calories, 'calories', 'kcal', '2000 kcal'),
+          (NutritionMetric.protein, 'protein', 'g', '120 g'),
+          (NutritionMetric.carbohydrates, 'carbohydrates', 'g', '200 g'),
+          (NutritionMetric.fat, 'fat', 'g', '60 g'),
         ]) {
-          final toggle = find.byKey(
-            Key('progress_nutrition_metric_${metric.name}'),
-          );
+          final toggle = find.byKey(Key('progress_nutrition_metric_${metric.name}'));
           await tester.ensureVisible(toggle);
           await tester.pumpAndSettle();
           await tester.tap(toggle);
@@ -864,14 +904,9 @@ void main() {
           expect(chart.goalMetric, metric.goalMetric);
           expect(chart.showOverTargetDetail, isTrue);
 
-          final legend = find.byKey(
-            Key('progress_nutrition_legend_daily_$slug'),
-          );
+          final legend = find.byKey(Key('progress_nutrition_legend_daily_$slug'));
           expect(
-            find.descendant(
-              of: legend,
-              matching: find.text('Recorded intake · $unit'),
-            ),
+            find.descendant(of: legend, matching: find.text('Recorded intake · $unit')),
             findsOneWidget,
           );
           expect(
@@ -879,10 +914,7 @@ void main() {
             findsOneWidget,
           );
           expect(
-            find.descendant(
-              of: legend,
-              matching: find.text('Daily target · $targetText'),
-            ),
+            find.descendant(of: legend, matching: find.text('Daily target · $targetText')),
             findsOneWidget,
           );
           expect(
@@ -910,24 +942,18 @@ void main() {
           expect(chartSemantics, contains('2 of 4 recorded days met.'));
           expect(chartSemantics, contains('1 day over target.'));
 
-          final summaryRow = tester.widget<Text>(
-            find.byKey(Key('progress_nutrition_goal_${metric.name}')),
-          );
-          expect(summaryRow.data, contains('$label avg '));
           expect(
-            summaryRow.data,
-            contains('2/4 met · 2 not met · 1 over target'),
+            find.byKey(Key('progress_nutrition_goal_${metric.name}')),
+            findsNothing,
           );
         }
 
+        expect(
+          find.byKey(const Key('progress_nutrition_goals_section')),
+          findsNothing,
+        );
         expect(find.textContaining('limit reached'), findsNothing);
         expect(find.textContaining('within limit'), findsNothing);
-        expect(
-          find.textContaining(
-            'count intake at or above target as met and below target (including zero intake) as not met',
-          ),
-          findsOneWidget,
-        );
         expect(find.textContaining('Upper limit'), findsNothing);
         expect(tester.takeException(), isNull);
       }
