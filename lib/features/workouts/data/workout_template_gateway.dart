@@ -6,6 +6,7 @@ typedef WorkoutDataRow = Map<String, dynamic>;
 enum WorkoutGatewayFailureKind {
   permissionDenied,
   notFound,
+  foreignKeyViolation,
   invalidData,
   unavailable,
   conflict,
@@ -243,7 +244,7 @@ class SupabaseWorkoutTemplateGateway implements WorkoutTemplateGateway {
       return WorkoutGatewayFailureKind.conflict;
     }
     if (code == '23503') {
-      return WorkoutGatewayFailureKind.notFound;
+      return WorkoutGatewayFailureKind.foreignKeyViolation;
     }
     if (code?.startsWith('22') == true || code?.startsWith('23') == true) {
       return WorkoutGatewayFailureKind.invalidData;

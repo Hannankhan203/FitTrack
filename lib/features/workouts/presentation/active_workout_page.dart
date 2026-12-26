@@ -1320,7 +1320,7 @@ String _failureMessage(WorkoutFailureKind kind) => switch (kind) {
   WorkoutFailureKind.unauthenticated => 'Sign in again to manage workouts.',
   WorkoutFailureKind.permissionDenied || WorkoutFailureKind.ownershipMismatch =>
     'This workout is not available for the current account.',
-  WorkoutFailureKind.notFound =>
+  WorkoutFailureKind.notFound || WorkoutFailureKind.referenceConflict =>
     'The workout or exercise is no longer available.',
   WorkoutFailureKind.invalidData =>
     'Check the entered workout details and try again.',

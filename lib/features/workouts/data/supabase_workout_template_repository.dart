@@ -284,6 +284,8 @@ class SupabaseWorkoutTemplateRepository implements WorkoutTemplateRepository {
         WorkoutGatewayFailureKind.permissionDenied =>
           WorkoutFailureKind.permissionDenied,
         WorkoutGatewayFailureKind.notFound => WorkoutFailureKind.notFound,
+        WorkoutGatewayFailureKind.foreignKeyViolation =>
+          WorkoutFailureKind.referenceConflict,
         WorkoutGatewayFailureKind.invalidData => WorkoutFailureKind.invalidData,
         WorkoutGatewayFailureKind.conflict => WorkoutFailureKind.conflict,
         WorkoutGatewayFailureKind.unavailable => WorkoutFailureKind.unavailable,

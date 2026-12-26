@@ -1570,7 +1570,7 @@ void main() {
       );
       expect(
         SupabaseWorkoutSessionGateway.mapPostgrestCode('23503'),
-        WorkoutGatewayFailureKind.notFound,
+        WorkoutGatewayFailureKind.foreignKeyViolation,
       );
       expect(
         SupabaseWorkoutSessionGateway.mapPostgrestCode('22P02'),
@@ -1682,38 +1682,35 @@ void main() {
     expect(gateway.sessions, hasLength(1));
   });
 
-  test(
-    'logManualExercise persists user-entered duration and provenance',
-    () async {
-      final draft = WorkoutManualExerciseDraft(
-        exercise: WorkoutExerciseReference(
-          exerciseId: 'barbell_bench_press',
-          isCustom: false,
+  test('logManualExercise persists user-entered duration and provenance', () async {
+    final draft = WorkoutManualExerciseDraft(
+      exercise: WorkoutExerciseReference(
+        exerciseId: 'barbell_bench_press',
+        isCustom: false,
+      ),
+      exerciseName: 'Barbell Bench Press',
+      recordedDurationSeconds: 2700,
+      durationSource: WorkoutDurationSource.userEntered,
+      sets: [
+        WorkoutSetDraft.mass(
+          repetitions: 8,
+          value: 60,
+          unit: WorkoutLoadUnit.kg,
+          basis: WorkoutLoadBasis.total,
+          isCompleted: true,
         ),
-        exerciseName: 'Barbell Bench Press',
-        recordedDurationSeconds: 2700,
-        durationSource: WorkoutDurationSource.userEntered,
-        sets: [
-          WorkoutSetDraft.mass(
-            repetitions: 8,
-            value: 60,
-            unit: WorkoutLoadUnit.kg,
-            basis: WorkoutLoadBasis.total,
-            isCompleted: true,
-          ),
-        ],
-      );
+      ],
+    );
 
-      final result = await sessions.logManualExercise(draft);
-      expect(result, isA<WorkoutSuccess<WorkoutSession>>());
-      final session = (result as WorkoutSuccess<WorkoutSession>).value;
-      expect(session.recordedDurationSeconds, 2700);
-      expect(session.durationSource, WorkoutDurationSource.userEntered);
-      expect(session.hasMeasuredOrUserDuration, isTrue);
-      expect(gateway.lastLogManualValues?['recorded_duration_seconds'], 2700);
-      expect(gateway.lastLogManualValues?['duration_source'], 'user_entered');
-    },
-  );
+    final result = await sessions.logManualExercise(draft);
+    expect(result, isA<WorkoutSuccess<WorkoutSession>>());
+    final session = (result as WorkoutSuccess<WorkoutSession>).value;
+    expect(session.recordedDurationSeconds, 2700);
+    expect(session.durationSource, WorkoutDurationSource.userEntered);
+    expect(session.hasMeasuredOrUserDuration, isTrue);
+    expect(gateway.lastLogManualValues?['recorded_duration_seconds'], 2700);
+    expect(gateway.lastLogManualValues?['duration_source'], 'user_entered');
+  });
 
   test('decodeSingleRpcRow and decodeRpcRowList validate single and list RPC shapes', () {
     final row = <String, dynamic>{

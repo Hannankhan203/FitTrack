@@ -944,7 +944,8 @@ String _historyFailure(WorkoutFailureKind kind) => switch (kind) {
     'Sign in again to view workout history.',
   WorkoutFailureKind.permissionDenied || WorkoutFailureKind.ownershipMismatch =>
     'These workouts are not available to the current account.',
-  WorkoutFailureKind.notFound => 'This workout is no longer available.',
+  WorkoutFailureKind.notFound || WorkoutFailureKind.referenceConflict =>
+    'This workout is no longer available.',
   WorkoutFailureKind.invalidData =>
     'Some saved workout data could not be read.',
   WorkoutFailureKind.conflict =>

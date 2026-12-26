@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_spacing.dart';
@@ -24,37 +26,88 @@ class TimelineRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final marker = leading ?? _TimelineMarker(isLast: isLast);
-    final content = Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          SizedBox(width: 28, child: Center(child: marker)),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: theme.textTheme.titleSmall),
-                if (metadata != null) ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    metadata!,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ],
+    final titleStyle = theme.textTheme.titleSmall;
+    final titleFontSize = titleStyle?.fontSize ?? 14;
+    final titleLineHeight = titleStyle?.height ?? 1.4;
+    final scaledFirstLine =
+        MediaQuery.textScalerOf(context).scale(titleFontSize) * titleLineHeight;
+    final dotTopOffset = math.max(
+      AppSpacing.xs,
+      (scaledFirstLine - AppSpacing.sm) / 2,
+    );
+
+    final textColumn = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: titleStyle),
+        if (metadata != null) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            metadata!,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
+        ],
+      ],
+    );
+
+    final Widget row;
+    if (leading != null) {
+      row = Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          SizedBox(width: 28, child: Center(child: leading!)),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(child: textColumn),
           if (trailing != null) ...[
             const SizedBox(width: AppSpacing.sm),
             Flexible(child: trailing!),
           ],
         ],
-      ),
+      );
+    } else {
+      row = IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(
+                minWidth: 28,
+                maxWidth: 28,
+                minHeight: 44,
+              ),
+              child: _TimelineMarker(
+                isLast: isLast,
+                dotTopOffset: dotTopOffset,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: textColumn,
+              ),
+            ),
+            if (trailing != null) ...[
+              const SizedBox(width: AppSpacing.sm),
+              Flexible(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [trailing!],
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      child: row,
     );
 
     if (onTap == null) return content;
@@ -88,9 +141,13 @@ class TimelineRow extends StatelessWidget {
 }
 
 class _TimelineMarker extends StatelessWidget {
-  const _TimelineMarker({required this.isLast});
+  const _TimelineMarker({
+    required this.isLast,
+    required this.dotTopOffset,
+  });
 
   final bool isLast;
+  final double dotTopOffset;
 
   @override
   Widget build(BuildContext context) {
@@ -98,9 +155,11 @@ class _TimelineMarker extends StatelessWidget {
     return ExcludeSemantics(
       child: SizedBox(
         width: AppSpacing.md,
-        height: 44,
         child: Column(
+          mainAxisSize: MainAxisSize.max,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
+            SizedBox(height: dotTopOffset),
             Container(
               width: AppSpacing.sm,
               height: AppSpacing.sm,

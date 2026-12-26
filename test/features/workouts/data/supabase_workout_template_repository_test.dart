@@ -20,10 +20,14 @@ class _MemoryGateway implements WorkoutTemplateGateway {
   final owners = <String, String>{};
   final templates = <String, WorkoutDataRow>{};
   final children = <String, List<WorkoutDataRow>>{};
+  // Fake in-memory simulation of workout_sessions / child records for verifying
+  // gateway-level reference handling (real DB behavior is in SQL migrations).
+  final historicalSessions = <String, WorkoutDataRow>{};
   final customExercises = <String, String>{customId: user};
   final ownerArguments = <String>[];
   bool failReads = false;
   bool failWrites = false;
+  WorkoutGatewayFailureKind? forcedDeleteFailure;
   int atomicUpdateCalls = 0;
   int exerciseBatchReads = 0;
   int exerciseSingleReads = 0;
@@ -111,9 +115,18 @@ class _MemoryGateway implements WorkoutTemplateGateway {
   @override
   Future<bool> deleteTemplate(String userId, String id) async {
     _record(userId);
+    if (forcedDeleteFailure case final kind?) {
+      throw WorkoutGatewayException(kind);
+    }
     if (templates[id]?['owner_user_id'] != userId) return false;
     templates.remove(id);
     children.remove(id);
+    for (final session in historicalSessions.values) {
+      if (session['owner_user_id'] == userId &&
+          session['source_template_id'] == id) {
+        session['source_template_id'] = null;
+      }
+    }
     return true;
   }
 
@@ -622,7 +635,7 @@ void main() {
     },
   );
 
-  test('decodeTemplateRpcRow, decodeNullableTemplateRpcRow, and mapPostgrestCode handle edge payloads and 23503 notFound', () {
+  test('decodeTemplateRpcRow, decodeNullableTemplateRpcRow, and mapPostgrestCode handle edge payloads and 23503 foreignKeyViolation', () {
     final row = <String, dynamic>{
       'id': templateId,
       'owner_user_id': user,
@@ -662,7 +675,7 @@ void main() {
     );
     expect(
       SupabaseWorkoutTemplateGateway.mapPostgrestCode('23503'),
-      WorkoutGatewayFailureKind.notFound,
+      WorkoutGatewayFailureKind.foreignKeyViolation,
     );
 
     for (final bad in <Object?>[
@@ -716,6 +729,85 @@ void main() {
       WorkoutFailureKind.unexpected,
     );
   });
+
+  test(
+    'maps SQLSTATE 23503 to referenceConflict instead of notFound on template deletion',
+    () async {
+      final created = await repository.createTemplate(
+        _draft(
+          exercise: WorkoutExerciseReference(
+            exerciseId: builtin.id,
+            isCustom: false,
+          ),
+        ),
+      );
+      final id = (created as WorkoutSuccess<WorkoutTemplate>).value.id;
+
+      final mappedKind = SupabaseWorkoutTemplateGateway.mapPostgrestCode('23503');
+      expect(mappedKind, WorkoutGatewayFailureKind.foreignKeyViolation);
+      gateway.forcedDeleteFailure = mappedKind;
+
+      final result = await repository.deleteTemplate(id);
+      expect(result, isA<WorkoutFailure<void>>());
+      expect(
+        (result as WorkoutFailure<void>).kind,
+        WorkoutFailureKind.referenceConflict,
+      );
+      expect(gateway.templates.containsKey(id), isTrue);
+
+      gateway.forcedDeleteFailure = null;
+      const missingId = '123e4567-e89b-42d3-a456-426614174098';
+      final missingResult = await repository.deleteTemplate(missingId);
+      expect(
+        (missingResult as WorkoutFailure<void>).kind,
+        WorkoutFailureKind.notFound,
+      );
+    },
+  );
+
+  test(
+    'fake-gateway simulation clears only source_template_id on historical sessions when template is deleted',
+    () async {
+      final created = await repository.createTemplate(
+        _draft(
+          exercise: WorkoutExerciseReference(
+            exerciseId: builtin.id,
+            isCustom: false,
+          ),
+        ),
+      );
+      final id = (created as WorkoutSuccess<WorkoutTemplate>).value.id;
+      const completedSessionId = '123e4567-e89b-42d3-a456-426614174201';
+      gateway.historicalSessions[completedSessionId] = {
+        'id': completedSessionId,
+        'owner_user_id': user,
+        'source_template_id': id,
+        'workout_name': 'Morning plan',
+        'status': 'completed',
+        'recorded_duration_seconds': 1800,
+        'duration_source': 'user_entered',
+        'started_at': now,
+        'completed_at': now,
+        'updated_at': now,
+      };
+
+      final deleted = await repository.deleteTemplate(id);
+      expect(deleted, isA<WorkoutSuccess<void>>());
+      expect(gateway.templates.containsKey(id), isFalse);
+      expect(gateway.children.containsKey(id), isFalse);
+
+      final preserved = gateway.historicalSessions[completedSessionId]!;
+      expect(preserved['source_template_id'], isNull);
+      expect(preserved['owner_user_id'], user);
+      expect(preserved['workout_name'], 'Morning plan');
+      expect(preserved['status'], 'completed');
+      expect(preserved['recorded_duration_seconds'], 1800);
+      expect(preserved['duration_source'], 'user_entered');
+      expect(preserved['started_at'], now);
+      expect(preserved['completed_at'], now);
+      expect(preserved['updated_at'], now);
+    },
+  );
 }
 
 class _Ft09TemplateGateway extends _MemoryGateway {

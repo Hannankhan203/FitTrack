@@ -363,6 +363,7 @@ enum WorkoutFailureKind {
   permissionDenied,
   ownershipMismatch,
   notFound,
+  referenceConflict,
   invalidData,
   conflict,
   unavailable,

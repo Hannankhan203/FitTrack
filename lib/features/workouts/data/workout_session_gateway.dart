@@ -536,7 +536,7 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
       return WorkoutGatewayFailureKind.conflict;
     }
     if (code == '23503') {
-      return WorkoutGatewayFailureKind.notFound;
+      return WorkoutGatewayFailureKind.foreignKeyViolation;
     }
     if (code?.startsWith('22') == true || code?.startsWith('23') == true) {
       return WorkoutGatewayFailureKind.invalidData;

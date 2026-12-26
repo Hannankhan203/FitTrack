@@ -54,10 +54,18 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
   List<WorkoutTemplate> _templates = const [];
   Map<String, Exercise> _exercisesByKey = const {};
   String? _customExercisesError;
+  bool _customExercisesLoading = false;
   bool _loading = true;
+  bool _refreshing = false;
+  bool _hasLoadedTemplates = false;
   String? _error;
+  String? _refreshError;
+  final Set<String> _deletingTemplateIds = <String>{};
+  final Map<int, Set<String>> _deletedDuringRequest = <int, Set<String>>{};
   bool _started = false;
   int _requestGeneration = 0;
+  bool _listFetchInFlight = false;
+  int _customRetryGeneration = 0;
 
   @override
   void didChangeDependencies() {
@@ -72,26 +80,53 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
   @override
   void didUpdateWidget(covariant WorkoutTemplatesPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.refreshVersion != widget.refreshVersion) _load();
+    if (oldWidget.refreshVersion != widget.refreshVersion) {
+      _load(force: true);
+    }
   }
 
-  Future<void> _load() async {
+  void _retryLoad() {
+    if (_listFetchInFlight) return;
+    _load();
+  }
+
+  Future<void> _load({bool force = false}) async {
+    if (!force && _listFetchInFlight) return;
     final request = ++_requestGeneration;
     final repository = _repository;
     if (repository == null) {
+      if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = 'Workout templates need an available Supabase connection.';
+        _refreshing = false;
+        _listFetchInFlight = false;
+        if (_hasLoadedTemplates) {
+          _refreshError =
+              'Workout templates need an available Supabase connection.';
+        } else {
+          _error = 'Workout templates need an available Supabase connection.';
+        }
       });
       return;
     }
+    _listFetchInFlight = true;
+    _deletedDuringRequest[request] = <String>{};
     setState(() {
-      _loading = true;
-      _error = null;
-      _customExercisesError = null;
+      if (_hasLoadedTemplates) {
+        _refreshing = true;
+        _refreshError = null;
+      } else {
+        _loading = true;
+        _error = null;
+        _refreshError = null;
+        _customExercisesError = null;
+      }
     });
     final result = await repository.listTemplates();
-    if (!mounted || request != _requestGeneration) return;
+    if (!mounted || request != _requestGeneration) {
+      _deletedDuringRequest.remove(request);
+      return;
+    }
     switch (result) {
       case WorkoutSuccess<List<WorkoutTemplate>>(:final value):
         final byKey = {
@@ -104,7 +139,10 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
               template.exercises.any((item) => item.exercise.isCustom),
         )) {
           final custom = await _exercises!.getCustomExercises();
-          if (!mounted || request != _requestGeneration) return;
+          if (!mounted || request != _requestGeneration) {
+            _deletedDuringRequest.remove(request);
+            return;
+          }
           switch (custom) {
             case ExerciseRepositorySuccess<List<Exercise>>(:final value):
               byKey.addAll({
@@ -112,21 +150,75 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
                   '${exercise.source.name}:${exercise.id}': exercise,
               });
             case ExerciseRepositoryFailure<List<Exercise>>():
-              customError = 'Custom exercises could not be loaded. Retry to verify custom template references.';
+              customError =
+                  'Custom exercises could not be loaded. Retry to verify custom template references.';
           }
         }
+        final deletedDuringThisFetch =
+            _deletedDuringRequest.remove(request) ?? const <String>{};
+        final reconciledTemplates = deletedDuringThisFetch.isEmpty
+            ? value
+            : value
+                  .where((item) => !deletedDuringThisFetch.contains(item.id))
+                  .toList(growable: false);
         setState(() {
-          _templates = value;
+          _templates = reconciledTemplates;
           _exercisesByKey = byKey;
           _customExercisesError = customError;
+          _hasLoadedTemplates = true;
           _loading = false;
+          _refreshing = false;
+          _error = null;
+          _refreshError = null;
+          _listFetchInFlight = false;
         });
       case WorkoutFailure<List<WorkoutTemplate>>(:final kind):
+        _deletedDuringRequest.remove(request);
+        final message = _listFailureMessage(kind);
         setState(() {
           _loading = false;
-          _error = _failureMessage(kind);
+          _refreshing = false;
+          _listFetchInFlight = false;
+          if (_hasLoadedTemplates) {
+            _refreshError = message;
+          } else {
+            _error = message;
+          }
         });
     }
+  }
+
+  Future<void> _retryCustomExercises() async {
+    final exercises = _exercises;
+    if (exercises == null || _customExercisesLoading || _listFetchInFlight) {
+      return;
+    }
+    final retryGeneration = ++_customRetryGeneration;
+    final listGenerationAtStart = _requestGeneration;
+    setState(() {
+      _customExercisesLoading = true;
+    });
+    final custom = await exercises.getCustomExercises();
+    if (!mounted ||
+        retryGeneration != _customRetryGeneration ||
+        listGenerationAtStart != _requestGeneration) {
+      return;
+    }
+    setState(() {
+      _customExercisesLoading = false;
+      switch (custom) {
+        case ExerciseRepositorySuccess<List<Exercise>>(:final value):
+          final nextByKey = Map<String, Exercise>.from(_exercisesByKey);
+          for (final exercise in value) {
+            nextByKey['${exercise.source.name}:${exercise.id}'] = exercise;
+          }
+          _exercisesByKey = nextByKey;
+          _customExercisesError = null;
+        case ExerciseRepositoryFailure<List<Exercise>>():
+          _customExercisesError =
+              'Custom exercises could not be loaded. Retry to verify custom template references.';
+      }
+    });
   }
 
   Future<void> _edit({
@@ -136,6 +228,11 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
     final repository = _repository;
     final exercises = _exercises;
     if (repository == null || exercises == null) return;
+    if (existing != null &&
+        !duplicate &&
+        _deletingTemplateIds.contains(existing.id)) {
+      return;
+    }
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => WorkoutTemplateEditorPage(
@@ -146,11 +243,15 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
         ),
       ),
     );
-    if (changed == true && mounted) await _load();
+    if (changed == true && mounted) await _load(force: true);
   }
 
-  Future<void> _duplicate(WorkoutTemplate template) =>
-      _edit(existing: template, duplicate: true);
+  Future<void> _duplicate(WorkoutTemplate template) {
+    if (_deletingTemplateIds.contains(template.id)) {
+      return Future<void>.value();
+    }
+    return _edit(existing: template, duplicate: true);
+  }
 
   int _plannedSetCount(WorkoutTemplate template) => template.exercises.fold(
     0,
@@ -195,6 +296,10 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
   }
 
   Future<void> _delete(WorkoutTemplate template) async {
+    final repository = _repository;
+    if (repository == null || _deletingTemplateIds.contains(template.id)) {
+      return;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -216,17 +321,35 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
-    final result = await _repository!.deleteTemplate(template.id);
+    if (confirmed != true ||
+        !mounted ||
+        _deletingTemplateIds.contains(template.id)) {
+      return;
+    }
+    setState(() {
+      _deletingTemplateIds.add(template.id);
+    });
+    final result = await repository.deleteTemplate(template.id);
     if (!mounted) return;
     switch (result) {
       case WorkoutSuccess<void>():
+        for (final deletedIds in _deletedDuringRequest.values) {
+          deletedIds.add(template.id);
+        }
+        setState(() {
+          _deletingTemplateIds.remove(template.id);
+          _templates = _templates
+              .where((item) => item.id != template.id)
+              .toList(growable: false);
+        });
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('Template deleted.')));
-        await _load();
       case WorkoutFailure<void>(:final kind):
+        setState(() {
+          _deletingTemplateIds.remove(template.id);
+        });
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(_failureMessage(kind))));
+            .showSnackBar(SnackBar(content: Text(_deleteFailureMessage(kind))));
     }
   }
 
@@ -273,193 +396,306 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return CustomScrollView(
-      key: const Key('workout_templates_scroll'),
-      slivers: [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              widget.sectionSwitcher == null ? AppSpacing.sm : AppSpacing.md,
-              AppSpacing.lg,
-              AppSpacing.sm,
-            ),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: AppSizes.pageContentWide,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (widget.sectionSwitcher != null) ...[
-                      widget.sectionSwitcher!,
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-                    _buildTemplatesHeaderWithMotion(theme),
-                    if (_customExercisesError != null) ...[
-                      const SizedBox(height: AppSpacing.xs),
-                      Semantics(
-                        liveRegion: true,
-                        child: Material(
-                          key: const Key('templates_custom_exercise_error'),
-                          color: theme.colorScheme.errorContainer,
-                          borderRadius: BorderRadius.circular(AppRadii.control),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.md,
-                              vertical: AppSpacing.sm,
-                            ),
-                            child: Wrap(
-                              spacing: AppSpacing.sm,
-                              runSpacing: AppSpacing.xs,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Text(
-                                  _customExercisesError!,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onErrorContainer,
-                                  ),
-                                ),
-                                TextButton.icon(
-                                  key: const Key(
-                                    'templates_custom_exercise_retry',
-                                  ),
-                                  onPressed: _load,
-                                  style: TextButton.styleFrom(
-                                    foregroundColor:
-                                        theme.colorScheme.onErrorContainer,
-                                  ),
-                                  icon: const ExcludeSemantics(
-                                    child: Icon(
-                                      Icons.refresh,
-                                      size: AppIconSizes.small,
-                                    ),
-                                  ),
-                                  label: const Text('Retry'),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-        if (_loading)
-          const SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(
-              child: AppLoadingIndicator(
-                message: 'Loading workout templates…',
-                presentation: LoadingPresentation.section,
-              ),
-            ),
-          )
-        else if (_error != null)
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(
+    final fullBodyError = !_hasLoadedTemplates
+        ? _error
+        : (_templates.isEmpty ? _refreshError : null);
+    final showRefreshBanner = _refreshError != null && _templates.isNotEmpty;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final horizontalPadding = constraints.maxWidth < 600
+            ? AppSpacing.md
+            : AppSpacing.lg;
+        return CustomScrollView(
+          key: const Key('workout_templates_scroll'),
+          slivers: [
+            SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ExcludeSemantics(
-                        child: Icon(
-                          Icons.cloud_off_outlined,
-                          size: AppIconSizes.emptyState,
-                          color: theme.colorScheme.error,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        _error!,
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      OutlinedButton.icon(
-                        onPressed: _load,
-                        icon: const ExcludeSemantics(
-                          child: Icon(
-                            Icons.refresh,
-                            size: AppIconSizes.standard,
-                          ),
-                        ),
-                        label: const Text('Retry'),
-                      ),
-                    ],
-                  ),
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPadding,
+                  widget.sectionSwitcher == null
+                      ? AppSpacing.sm
+                      : AppSpacing.md,
+                  horizontalPadding,
+                  AppSpacing.sm,
                 ),
-              ),
-            ),
-          )
-        else if (_templates.isEmpty)
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: DestinationEmptyState(
-                  icon: Icons.view_list_outlined,
-                  title: 'No workout templates yet.',
-                  message: 'Create a reusable plan by choosing exercises from your library.',
-                  action: FilledButton.icon(
-                    onPressed: _repository == null ? null : () => _edit(),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Create template'),
-                  ),
-                ),
-              ),
-            ),
-          )
-        else
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.sm,
-              AppSpacing.lg,
-              AppSpacing.lg,
-            ),
-            sliver: SliverList(
-              delegate: SliverChildBuilderDelegate((context, index) {
-                final template = _templates[index];
-                return Center(
+                child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(
                       maxWidth: AppSizes.pageContentWide,
                     ),
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                      child: _WorkoutTemplateCard(
-                        template: template,
-                        plannedSetCount: _plannedSetCount(template),
-                        containsCardio: _containsCardio(template),
-                        exerciseNameFor: _exerciseName,
-                        plannedDetailsFor: _plannedDetails,
-                        onEdit: () => _edit(existing: template),
-                        onDuplicate: () => _duplicate(template),
-                        onDelete: () => _delete(template),
-                        onLogTemplate: widget.onLogTemplate == null
-                            ? null
-                            : () => widget.onLogTemplate!(template),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (widget.sectionSwitcher != null) ...[
+                          widget.sectionSwitcher!,
+                          const SizedBox(height: AppSpacing.md),
+                        ],
+                        _buildTemplatesHeaderWithMotion(theme),
+                        SizedBox(
+                          key: const Key('templates_refresh_indicator_slot'),
+                          height: AppSpacing.sm,
+                          child: _refreshing
+                              ? Center(
+                                  child: Semantics(
+                                    label: 'Refreshing workout templates',
+                                    liveRegion: true,
+                                    child: const LinearProgressIndicator(
+                                      key: Key('templates_refresh_progress'),
+                                      minHeight: 2,
+                                    ),
+                                  ),
+                                )
+                              : null,
+                        ),
+                        if (showRefreshBanner) ...[
+                          Semantics(
+                            liveRegion: true,
+                            child: Material(
+                              key: const Key('templates_refresh_error'),
+                              color: theme.colorScheme.errorContainer,
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.control,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.md,
+                                  vertical: AppSpacing.sm,
+                                ),
+                                child: Wrap(
+                                  spacing: AppSpacing.sm,
+                                  runSpacing: AppSpacing.xs,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      _refreshError!,
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: theme
+                                                .colorScheme
+                                                .onErrorContainer,
+                                          ),
+                                    ),
+                                    TextButton.icon(
+                                      key: const Key('templates_refresh_retry'),
+                                      onPressed: (_loading || _refreshing)
+                                          ? null
+                                          : _retryLoad,
+                                      style: TextButton.styleFrom(
+                                        foregroundColor:
+                                            theme.colorScheme.onErrorContainer,
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.padded,
+                                      ),
+                                      icon: const ExcludeSemantics(
+                                        child: Icon(
+                                          Icons.refresh,
+                                          size: AppIconSizes.small,
+                                        ),
+                                      ),
+                                      label: const Text('Retry'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                        ],
+                        if (_customExercisesError != null) ...[
+                          Semantics(
+                            liveRegion: true,
+                            child: Material(
+                              key: const Key('templates_custom_exercise_error'),
+                              color: theme.colorScheme.errorContainer,
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.control,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.md,
+                                  vertical: AppSpacing.sm,
+                                ),
+                                child: Wrap(
+                                  spacing: AppSpacing.sm,
+                                  runSpacing: AppSpacing.xs,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      _customExercisesError!,
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: theme
+                                                .colorScheme
+                                                .onErrorContainer,
+                                          ),
+                                    ),
+                                    TextButton.icon(
+                                      key: const Key(
+                                        'templates_custom_exercise_retry',
+                                      ),
+                                      onPressed: (_customExercisesLoading ||
+                                              _loading ||
+                                              _refreshing)
+                                          ? null
+                                          : _retryCustomExercises,
+                                      style: TextButton.styleFrom(
+                                        foregroundColor:
+                                            theme.colorScheme.onErrorContainer,
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.padded,
+                                      ),
+                                      icon: const ExcludeSemantics(
+                                        child: Icon(
+                                          Icons.refresh,
+                                          size: AppIconSizes.small,
+                                        ),
+                                      ),
+                                      label: const Text('Retry'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (_loading && !_hasLoadedTemplates)
+              const SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: AppLoadingIndicator(
+                    message: 'Loading workout templates…',
+                    presentation: LoadingPresentation.section,
+                  ),
+                ),
+              )
+            else if (fullBodyError != null)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: horizontalPadding,
+                      vertical: AppSpacing.lg,
+                    ),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ExcludeSemantics(
+                            child: Icon(
+                              Icons.cloud_off_outlined,
+                              size: AppIconSizes.emptyState,
+                              color: theme.colorScheme.error,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          Text(
+                            fullBodyError,
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          OutlinedButton.icon(
+                            key: const Key('templates_initial_retry'),
+                            onPressed: (_loading || _refreshing)
+                                ? null
+                                : _retryLoad,
+                            icon: const ExcludeSemantics(
+                              child: Icon(
+                                Icons.refresh,
+                                size: AppIconSizes.standard,
+                              ),
+                            ),
+                            label: const Text('Retry'),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                );
-              }, childCount: _templates.length),
-            ),
-          ),
-      ],
+                ),
+              )
+            else if (_templates.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: horizontalPadding,
+                      vertical: AppSpacing.lg,
+                    ),
+                    child: DestinationEmptyState(
+                      icon: Icons.view_list_outlined,
+                      title: 'No workout templates yet.',
+                      message: 'Create a reusable plan by choosing exercises from your library.',
+                      action: FilledButton.icon(
+                        onPressed: _repository == null ? null : () => _edit(),
+                        icon: const Icon(Icons.add),
+                        label: const Text('Create template'),
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            else
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPadding,
+                  AppSpacing.sm,
+                  horizontalPadding,
+                  AppSpacing.lg,
+                ),
+                sliver: SliverList(
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    final template = _templates[index];
+                    final isDeleting = _deletingTemplateIds.contains(
+                      template.id,
+                    );
+                    return Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: AppSizes.pageContentWide,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                          child: _WorkoutTemplateCard(
+                            template: template,
+                            deleting: isDeleting,
+                            plannedSetCount: _plannedSetCount(template),
+                            containsCardio: _containsCardio(template),
+                            exerciseNameFor: _exerciseName,
+                            plannedDetailsFor: _plannedDetails,
+                            onEdit: isDeleting
+                                ? null
+                                : () => _edit(existing: template),
+                            onDuplicate: isDeleting
+                                ? null
+                                : () => _duplicate(template),
+                            onDelete: isDeleting
+                                ? null
+                                : () => _delete(template),
+                            onLogTemplate: widget.onLogTemplate == null
+                                ? null
+                                : () => widget.onLogTemplate!(template),
+                          ),
+                        ),
+                      ),
+                    );
+                  }, childCount: _templates.length),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
@@ -582,6 +818,7 @@ class _WorkoutTemplatesHeader extends StatelessWidget {
 class _WorkoutTemplateCard extends StatelessWidget {
   const _WorkoutTemplateCard({
     required this.template,
+    required this.deleting,
     required this.plannedSetCount,
     required this.containsCardio,
     required this.exerciseNameFor,
@@ -593,13 +830,14 @@ class _WorkoutTemplateCard extends StatelessWidget {
   });
 
   final WorkoutTemplate template;
+  final bool deleting;
   final int plannedSetCount;
   final bool containsCardio;
   final String Function(WorkoutTemplateExercise) exerciseNameFor;
   final String Function(WorkoutTemplateExercise) plannedDetailsFor;
-  final VoidCallback onEdit;
-  final VoidCallback onDuplicate;
-  final VoidCallback onDelete;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDuplicate;
+  final VoidCallback? onDelete;
   final VoidCallback? onLogTemplate;
 
   @override
@@ -745,6 +983,7 @@ class _WorkoutTemplateCard extends StatelessWidget {
             const SizedBox(height: AppSpacing.sm),
             _TemplateCardFooter(
               template: template,
+              deleting: deleting,
               onEdit: onEdit,
               onDuplicate: onDuplicate,
               onDelete: onDelete,
@@ -795,6 +1034,7 @@ class _TemplateMetadataItem extends StatelessWidget {
 class _TemplateCardFooter extends StatelessWidget {
   const _TemplateCardFooter({
     required this.template,
+    required this.deleting,
     required this.onEdit,
     required this.onDuplicate,
     required this.onDelete,
@@ -802,9 +1042,10 @@ class _TemplateCardFooter extends StatelessWidget {
   });
 
   final WorkoutTemplate template;
-  final VoidCallback onEdit;
-  final VoidCallback onDuplicate;
-  final VoidCallback onDelete;
+  final bool deleting;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDuplicate;
+  final VoidCallback? onDelete;
   final VoidCallback? onLogTemplate;
 
   static const double _iconSize = AppIconSizes.standard;
@@ -898,10 +1139,20 @@ class _TemplateCardFooter extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
+    const emptyTemplateLogReason =
+        'Add at least one supported exercise to log from this template.';
+    final isEmptyTemplate = template.exercises.isEmpty;
+    final logTooltipMessage = deleting
+        ? 'Deleting ${template.name}'
+        : isEmptyTemplate
+        ? emptyTemplateLogReason
+        : 'Manually log a completed workout from ${template.name}';
+
     final logButton = onLogTemplate == null
         ? null
         : Tooltip(
-            message: 'Manually log a completed workout from ${template.name}',
+            message: logTooltipMessage,
+            excludeFromSemantics: isEmptyTemplate,
             child: FilledButton.tonalIcon(
               key: Key('log_workout_template_${template.id}'),
               style: FilledButton.styleFrom(
@@ -912,9 +1163,14 @@ class _TemplateCardFooter extends StatelessWidget {
                 ),
                 tapTargetSize: MaterialTapTargetSize.padded,
               ),
-              onPressed: template.exercises.isEmpty ? null : onLogTemplate,
+              onPressed: deleting || isEmptyTemplate ? null : onLogTemplate,
               icon: const Icon(Icons.edit_note_outlined, size: _iconSize),
-              label: const Text('Log from Template'),
+              label: isEmptyTemplate
+                  ? Semantics(
+                      tooltip: emptyTemplateLogReason,
+                      child: const Text('Log from Template'),
+                    )
+                  : const Text('Log from Template'),
             ),
           );
 
@@ -923,7 +1179,7 @@ class _TemplateCardFooter extends StatelessWidget {
       child: TextButton.icon(
         key: Key('edit_workout_template_${template.id}'),
         style: _secondaryButtonStyle(colors.onSurfaceVariant),
-        onPressed: onEdit,
+        onPressed: deleting ? null : onEdit,
         icon: const Icon(Icons.edit_outlined, size: _iconSize),
         label: const Text('Edit'),
       ),
@@ -934,19 +1190,34 @@ class _TemplateCardFooter extends StatelessWidget {
       child: TextButton.icon(
         key: Key('duplicate_workout_template_${template.id}'),
         style: _secondaryButtonStyle(colors.onSurfaceVariant),
-        onPressed: onDuplicate,
+        onPressed: deleting ? null : onDuplicate,
         icon: const Icon(Icons.copy_outlined, size: _iconSize),
         label: const Text('Duplicate'),
       ),
     );
 
     final deleteButton = Tooltip(
-      message: 'Delete ${template.name}',
+      message: deleting
+          ? 'Deleting ${template.name}'
+          : 'Delete ${template.name}',
       child: TextButton.icon(
         key: Key('delete_workout_template_${template.id}'),
         style: _secondaryButtonStyle(colors.error),
-        onPressed: onDelete,
-        icon: const Icon(Icons.delete_outline, size: _iconSize),
+        onPressed: deleting ? null : onDelete,
+        icon: deleting
+            ? SizedBox.square(
+                key: Key('deleting_workout_template_${template.id}'),
+                dimension: _iconSize,
+                child: Padding(
+                  padding: const EdgeInsets.all(2),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: colors.error,
+                    semanticsLabel: 'Deleting ${template.name}',
+                  ),
+                ),
+              )
+            : const Icon(Icons.delete_outline, size: _iconSize),
         label: const Text('Delete'),
       ),
     );
@@ -1005,14 +1276,35 @@ class _TemplateCardFooter extends StatelessWidget {
   }
 }
 
-String _failureMessage(WorkoutFailureKind kind) => switch (kind) {
-  WorkoutFailureKind.unauthenticated => 'Sign in to manage workout templates.',
+String _listFailureMessage(WorkoutFailureKind kind) => switch (kind) {
+  WorkoutFailureKind.unauthenticated => 'Sign in to view workout templates.',
+  WorkoutFailureKind.permissionDenied || WorkoutFailureKind.ownershipMismatch =>
+    'Workout templates are not available for the current account.',
+  WorkoutFailureKind.notFound =>
+    'Workout templates could not be loaded. Refresh and try again.',
+  WorkoutFailureKind.referenceConflict =>
+    'Workout templates could not be loaded because a referenced record is unavailable. Refresh and try again.',
+  WorkoutFailureKind.invalidData =>
+    'Some saved workout template data could not be read. Retry to refresh.',
+  WorkoutFailureKind.conflict =>
+    'Workout templates changed while loading. Retry to refresh.',
+  WorkoutFailureKind.unavailable || WorkoutFailureKind.unexpected =>
+    'Workout templates are temporarily unavailable. Retry when connected.',
+};
+
+String _deleteFailureMessage(WorkoutFailureKind kind) => switch (kind) {
+  WorkoutFailureKind.unauthenticated =>
+    'Sign in to delete workout templates.',
   WorkoutFailureKind.permissionDenied || WorkoutFailureKind.ownershipMismatch =>
     'This template is not available to the current account.',
   WorkoutFailureKind.notFound =>
-    'The template could not be found. Refresh and try again.',
-  WorkoutFailureKind.invalidData => 'Some template information or exercise references are invalid. Check the entries and retry.',
+    'This template could not be found. Refresh and try again.',
+  WorkoutFailureKind.referenceConflict =>
+    'This template could not be deleted because a workout record still references it. Refresh and try again.',
+  WorkoutFailureKind.invalidData =>
+    'This template could not be deleted because its request was invalid. Refresh and try again.',
   WorkoutFailureKind.conflict =>
-    'A conflicting template update occurred. Reload and try again.',
-  WorkoutFailureKind.unavailable || WorkoutFailureKind.unexpected => 'Workout templates are temporarily unavailable. Your edits are still here; retry when connected.',
+    'This template changed while deleting. Refresh and try again.',
+  WorkoutFailureKind.unavailable || WorkoutFailureKind.unexpected =>
+    'This template could not be deleted right now. Retry when connected.',
 };

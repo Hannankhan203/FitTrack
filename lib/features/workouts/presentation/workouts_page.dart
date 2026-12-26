@@ -57,6 +57,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
   ];
 
   final _searchController = TextEditingController();
+  final _loggingPageKey = GlobalKey<WorkoutLoggingPageState>();
   ExerciseRepository? _repository;
   List<Exercise> _exercises = const [];
   List<Exercise> _customExercises = const [];
@@ -206,7 +207,8 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
             ExerciseRepositoryFailureKind.duplicateName =>
               'Duplicate custom exercise names need to be resolved.',
             ExerciseRepositoryFailureKind.unavailable ||
-            ExerciseRepositoryFailureKind.unexpected => 'Custom exercises are temporarily unavailable. Built-in exercises remain available offline.',
+            ExerciseRepositoryFailureKind.unexpected =>
+              'Custom exercises are temporarily unavailable. Built-in exercises remain available offline.',
           };
         });
     }
@@ -278,6 +280,36 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
       _category(categoryId)?.displayName ?? 'Exercise';
 
   void _selectSection(int value, {WorkoutTemplate? template}) {
+    final loggingState = _loggingPageKey.currentState;
+    final leavingTemplateMode =
+        _selectedSection == 1 &&
+        _templateForLogging != null &&
+        (value != 1 || !_sameTemplateContent(_templateForLogging, template));
+    if (leavingTemplateMode && loggingState != null) {
+      if (loggingState.isSavingTemplate) return;
+      if (loggingState.hasUnsavedTemplateDraft) {
+        _confirmAndSelectSection(
+          value,
+          template: template,
+          loggingState: loggingState,
+        );
+        return;
+      }
+    }
+    _applySelectSection(value, template: template);
+  }
+
+  Future<void> _confirmAndSelectSection(
+    int value, {
+    WorkoutTemplate? template,
+    required WorkoutLoggingPageState loggingState,
+  }) async {
+    final discard = await loggingState.confirmDiscardTemplateDraft();
+    if (!discard || !mounted || loggingState.isSavingTemplate) return;
+    _applySelectSection(value, template: template);
+  }
+
+  void _applySelectSection(int value, {WorkoutTemplate? template}) {
     final returningToLibrary = value == 0 && _selectedSection != 0;
     final returningToLogging =
         value == 1 && _selectedSection != 1 && _loggingVisited;
@@ -291,12 +323,14 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
           _loggingNeedsRefresh = false;
           _loggingRefreshVersion++;
         }
-      } else if (value == 2) {
-        _templatesVisited = true;
+      } else {
         _templateForLogging = null;
-        if (returningToTemplates && _templatesNeedsRefresh) {
-          _templatesNeedsRefresh = false;
-          _templatesRefreshVersion++;
+        if (value == 2) {
+          _templatesVisited = true;
+          if (returningToTemplates && _templatesNeedsRefresh) {
+            _templatesNeedsRefresh = false;
+            _templatesRefreshVersion++;
+          }
         }
       }
       _selectedSection = value;
@@ -307,13 +341,44 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
     }
   }
 
-  double _libraryHorizontalPadding(double viewportWidth) =>
+  bool _sameTemplateContent(WorkoutTemplate? a, WorkoutTemplate? b) {
+    if (identical(a, b)) return true;
+    if (a == null || b == null) return false;
+    if (a.id != b.id ||
+        a.ownerId != b.ownerId ||
+        a.name != b.name ||
+        a.description != b.description ||
+        a.exercises.length != b.exercises.length) {
+      return false;
+    }
+    for (var i = 0; i < a.exercises.length; i++) {
+      final left = a.exercises[i];
+      final right = b.exercises[i];
+      if (left.id != right.id ||
+          left.templateId != right.templateId ||
+          left.order != right.order ||
+          left.plannedSets != right.plannedSets ||
+          left.targetRepetitions != right.targetRepetitions ||
+          left.targetWeightKg != right.targetWeightKg ||
+          left.targetLoadType != right.targetLoadType ||
+          left.targetLoadValue != right.targetLoadValue ||
+          left.targetLoadUnit != right.targetLoadUnit ||
+          left.targetLoadBasis != right.targetLoadBasis ||
+          left.notes != right.notes ||
+          left.exercise.exerciseId != right.exercise.exerciseId ||
+          left.exercise.isCustom != right.exercise.isCustom ||
+          left.exercise.ownerUserId != right.exercise.ownerUserId) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  double _sectionHorizontalPadding(double viewportWidth) =>
       viewportWidth < 600 ? AppSpacing.md : AppSpacing.lg;
 
   bool _shouldPinSwitcher(BuildContext context, BoxConstraints constraints) {
-    final horizontalPadding = (_selectedSection == 0 || _selectedSection == 1)
-        ? _libraryHorizontalPadding(constraints.maxWidth)
-        : AppSpacing.lg;
+    final horizontalPadding = _sectionHorizontalPadding(constraints.maxWidth);
     final availableWidth = math.min(
       math.max(0.0, constraints.maxWidth - horizontalPadding * 2),
       AppSizes.pageContentWide,
@@ -416,13 +481,9 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final pinSwitcher = _shouldPinSwitcher(context, constraints);
-          final libraryHorizontalPadding = _libraryHorizontalPadding(
+          final sectionHorizontalPadding = _sectionHorizontalPadding(
             constraints.maxWidth,
           );
-          final switcherHorizontalPadding =
-              (_selectedSection == 0 || _selectedSection == 1)
-              ? libraryHorizontalPadding
-              : AppSpacing.lg;
           return Column(
             children: [
               pinSwitcher
@@ -430,9 +491,9 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                       children: [
                         Padding(
                           padding: EdgeInsets.fromLTRB(
-                            switcherHorizontalPadding,
+                            sectionHorizontalPadding,
                             AppSpacing.md,
-                            switcherHorizontalPadding,
+                            sectionHorizontalPadding,
                             AppSpacing.sm,
                           ),
                           child: Center(
@@ -479,7 +540,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                         _buildLibraryView(
                           theme,
                           visibleExercises,
-                          horizontalPadding: libraryHorizontalPadding,
+                          horizontalPadding: sectionHorizontalPadding,
                           sectionSwitcher: !pinSwitcher && _selectedSection == 0
                               ? switcher
                               : null,
@@ -492,6 +553,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                         1,
                         _loggingVisited
                             ? WorkoutLoggingPage(
+                                key: _loggingPageKey,
                                 visible:
                                     widget.visible && _selectedSection == 1,
                                 refreshVersion: _loggingRefreshVersion,
@@ -511,6 +573,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                                     ? switcher
                                     : null,
                                 onTemplatesPressed: () => _selectSection(2),
+                                onExitTemplateMode: () => _selectSection(1),
                               )
                             : const SizedBox.shrink(),
                       ),

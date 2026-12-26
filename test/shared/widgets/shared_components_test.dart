@@ -1394,5 +1394,143 @@ void main() {
         }
       },
     );
+
+    testWidgets(
+      'TimelineRow stretches connector across wrapped multiline content at 320px 2.0x while preserving normal layout and leading/trailing consumers',
+      (tester) async {
+        // Normal height layout retains compact 44+px height and connector only on non-last rows.
+        await tester.pumpWidget(
+          _app(
+            const SizedBox(
+              width: 400,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TimelineRow(
+                    key: Key('timeline_normal_first'),
+                    title: '1. Bench Press',
+                    metadata: '3 planned sets · 8 target reps',
+                    isLast: false,
+                  ),
+                  TimelineRow(
+                    key: Key('timeline_normal_last'),
+                    title: '2. Barbell Curl',
+                    metadata: '2 planned sets',
+                    isLast: true,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        final normalFirstRect = tester.getRect(
+          find.byKey(const Key('timeline_normal_first')),
+        );
+        expect(normalFirstRect.height, greaterThanOrEqualTo(44));
+        final normalConnector = find.descendant(
+          of: find.byKey(const Key('timeline_normal_first')),
+          matching: find.byWidgetPredicate((widget) {
+            if (widget is! Container) return false;
+            final deco = widget.decoration;
+            return widget.color != null && deco == null;
+          }),
+        );
+        expect(normalConnector, findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('timeline_normal_last')),
+            matching: find.byWidgetPredicate((widget) {
+              if (widget is! Container) return false;
+              return widget.color != null && widget.decoration == null;
+            }),
+          ),
+          findsNothing,
+        );
+
+        // Constrained 320px viewport with 2.0x text scaling and wrapped multiline content.
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await tester.pumpWidget(
+          _app(
+            const Padding(
+              padding: EdgeInsets.all(AppSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TimelineRow(
+                    key: Key('timeline_wrapped_first'),
+                    title: '1. Incline Barbell Bench Press With Controlled Eccentric Tempo',
+                    metadata:
+                        '4 planned sets · 10 target reps · 42.5 kg total target across working sets',
+                    trailing: Text('Completed'),
+                    isLast: false,
+                  ),
+                  TimelineRow(
+                    key: Key('timeline_leading_last'),
+                    title: 'Running',
+                    metadata: '2 activities · 35m 00s',
+                    leading: Icon(Icons.directions_run_outlined),
+                    trailing: Icon(Icons.chevron_right),
+                    isLast: true,
+                  ),
+                ],
+              ),
+            ),
+            textScale: 2.0,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        final wrappedRow = find.byKey(const Key('timeline_wrapped_first'));
+        final wrappedTitle = find.descendant(
+          of: wrappedRow,
+          matching: find.textContaining('Incline Barbell Bench Press'),
+        );
+        final wrappedMetadata = find.descendant(
+          of: wrappedRow,
+          matching: find.textContaining('4 planned sets'),
+        );
+        final wrappedTitleRect = tester.getRect(wrappedTitle);
+        final wrappedMetadataRect = tester.getRect(wrappedMetadata);
+        final wrappedConnector = find.descendant(
+          of: wrappedRow,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Container &&
+                widget.color != null &&
+                widget.decoration == null,
+          ),
+        );
+        final wrappedDot = find.descendant(
+          of: wrappedRow,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Container &&
+                widget.decoration is BoxDecoration &&
+                (widget.decoration as BoxDecoration).shape == BoxShape.circle,
+          ),
+        );
+        expect(wrappedConnector, findsOneWidget);
+        expect(wrappedDot, findsOneWidget);
+
+        final connectorRect = tester.getRect(wrappedConnector);
+        final dotRect = tester.getRect(wrappedDot);
+        expect(connectorRect.width, closeTo(1.0, 0.01));
+        expect(connectorRect.height, greaterThan(44));
+        expect(
+          connectorRect.bottom,
+          closeTo(wrappedMetadataRect.bottom, 1.5),
+        );
+        expect(dotRect.top, greaterThanOrEqualTo(wrappedTitleRect.top));
+        expect(dotRect.bottom, lessThanOrEqualTo(wrappedTitleRect.bottom));
+      },
+    );
   });
 }

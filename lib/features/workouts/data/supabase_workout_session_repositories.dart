@@ -1098,6 +1098,8 @@ class SupabaseWorkoutSessionRepository
     WorkoutGatewayFailureKind.permissionDenied =>
       WorkoutFailureKind.permissionDenied,
     WorkoutGatewayFailureKind.notFound => WorkoutFailureKind.notFound,
+    WorkoutGatewayFailureKind.foreignKeyViolation =>
+      WorkoutFailureKind.referenceConflict,
     WorkoutGatewayFailureKind.invalidData => WorkoutFailureKind.invalidData,
     WorkoutGatewayFailureKind.conflict => WorkoutFailureKind.conflict,
     WorkoutGatewayFailureKind.unavailable => WorkoutFailureKind.unavailable,
@@ -1304,6 +1306,8 @@ class SupabaseWorkoutSetRepository
     WorkoutGatewayFailureKind.permissionDenied =>
       WorkoutFailureKind.permissionDenied,
     WorkoutGatewayFailureKind.notFound => WorkoutFailureKind.notFound,
+    WorkoutGatewayFailureKind.foreignKeyViolation =>
+      WorkoutFailureKind.referenceConflict,
     WorkoutGatewayFailureKind.invalidData => WorkoutFailureKind.invalidData,
     WorkoutGatewayFailureKind.conflict => WorkoutFailureKind.conflict,
     WorkoutGatewayFailureKind.unavailable => WorkoutFailureKind.unavailable,
