@@ -270,8 +270,10 @@ void main() {
       );
       expect(find.text('1 recorded cardio day in this range.'), findsOneWidget);
       expect(find.byKey(const Key('cardio_activity_chart')), findsOneWidget);
-      expect(find.byKey(const Key('cardio_duration_chart')), findsOneWidget);
-      expect(find.byKey(const Key('cardio_distance_chart')), findsOneWidget);
+      expect(find.byKey(const Key('cardio_duration_chart')), findsNothing);
+      expect(find.byKey(const Key('cardio_distance_chart')), findsNothing);
+      expect(find.text('Cardio duration trend'), findsNothing);
+      expect(find.text('Cardio distance trend'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
@@ -368,27 +370,16 @@ void main() {
             .label!;
         expect(activityLabel, contains(': 2 sessions'));
         expect(activityLabel, contains('no cardio recorded'));
-
-        final durationChart = find.byKey(const Key('cardio_duration_chart'));
-        await tester.scrollUntilVisible(
-          durationChart,
-          400,
-          scrollable: scrollable,
-        );
-        await tester.pumpAndSettle();
-        final durationLabel = tester
-            .widget<Semantics>(durationChart)
-            .properties
-            .label!;
-        expect(durationLabel, contains(': 45s'));
-        expect(durationLabel, isNot(contains('0.0 min')));
-        expect(durationLabel, isNot(contains('45s minutes')));
+        expect(find.byKey(const Key('cardio_duration_chart')), findsNothing);
+        expect(find.byKey(const Key('cardio_distance_chart')), findsNothing);
+        expect(find.text('Cardio duration trend'), findsNothing);
+        expect(find.text('Cardio distance trend'), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );
 
     testWidgets(
-      'duration and distance trend charts match summary formatting, preserve missing vs zero, and support tap readouts',
+      'multiple cardio dates keep summary metrics and interactive activity trend while omitting duration and distance charts',
       (tester) async {
         final now = DateTime.now();
         final todayNoon = DateTime(now.year, now.month, now.day, 12);
@@ -400,34 +391,29 @@ void main() {
         ).toUtc();
 
         final repo = _FakeCardioRepository([
-          // Day 0 (today): tiny nonzero duration (2s) and tiny nonzero distance (0.04 km).
           _cardioActivity(
             '123e4567-e89b-42d3-a456-426614174061',
             activityAt: localDaysAgo(0),
             durationSeconds: 2,
             distanceKm: 0.04,
           ),
-          // Day -1: minute-level duration (1m 30s) and explicit 0 km.
           _cardioActivity(
             '123e4567-e89b-42d3-a456-426614174062',
             activityAt: localDaysAgo(1),
             durationSeconds: 90,
             distanceKm: 0,
           ),
-          // Day -2: exact minutes (30m) and missing distance.
           _cardioActivity(
             '123e4567-e89b-42d3-a456-426614174063',
             activityAt: localDaysAgo(2),
             durationSeconds: 1800,
           ),
-          // Day -3: hour-level duration (1h 5m 10s) and two-decimal distance (5.25 km).
           _cardioActivity(
             '123e4567-e89b-42d3-a456-426614174064',
             activityAt: localDaysAgo(3),
             durationSeconds: 3910,
             distanceKm: 5.25,
           ),
-          // Day -4: 45s duration and trailing-zero two-decimal distance (1.20 km).
           _cardioActivity(
             '123e4567-e89b-42d3-a456-426614174065',
             activityAt: localDaysAgo(4),
@@ -457,9 +443,46 @@ void main() {
             )
             .first;
 
-        final durationChart = find.byKey(const Key('cardio_duration_chart'));
+        final summaryGrid = find.byKey(const Key('cardio_summary_grid'));
         await tester.scrollUntilVisible(
-          durationChart,
+          summaryGrid,
+          400,
+          scrollable: scrollable,
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('cardio_summary_activities')),
+            matching: find.text('5'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('cardio_summary_duration')),
+            matching: find.text('1h 37m 27s'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('cardio_summary_distance')),
+            matching: find.text('6.49 km · 1 missing'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('cardio_summary_calories')),
+            matching: find.text('Not recorded'),
+          ),
+          findsOneWidget,
+        );
+
+        final activityChart = find.byKey(const Key('cardio_activity_chart'));
+        await tester.scrollUntilVisible(
+          activityChart,
           400,
           scrollable: scrollable,
         );
@@ -470,77 +493,27 @@ void main() {
           find.byKey(const Key('cardio_single_session_note')),
           findsNothing,
         );
+        expect(find.byKey(const Key('cardio_duration_chart')), findsNothing);
+        expect(find.byKey(const Key('cardio_distance_chart')), findsNothing);
+        expect(find.text('Cardio duration trend'), findsNothing);
+        expect(find.text('Cardio distance trend'), findsNothing);
 
-        final durationLabel = tester
-            .widget<Semantics>(durationChart)
-            .properties
-            .label!;
-        expect(durationLabel, contains(': 2s'));
-        expect(durationLabel, contains(': 45s'));
-        expect(durationLabel, contains(': 1m 30s'));
-        expect(durationLabel, contains(': 30m'));
-        expect(durationLabel, contains(': 1h 5m 10s'));
-        expect(durationLabel, contains('no cardio recorded'));
-        expect(durationLabel, isNot(contains('0.0 min')));
-        expect(durationLabel, isNot(contains('0.0 minutes')));
-        expect(durationLabel, isNot(contains('s minutes')));
-        expect(durationLabel, isNot(contains('m minutes')));
-
-        // Tap today's bucket (rightmost slot) to verify duration readout.
-        await tester.ensureVisible(durationChart);
-        await tester.pumpAndSettle();
-        final durationRect = tester.getRect(durationChart);
-        await tester.tapAt(
-          Offset(durationRect.right - 20, durationRect.center.dy),
-        );
-        await tester.pumpAndSettle();
-        expect(find.textContaining('· 2s'), findsOneWidget);
-        expect(find.textContaining('0.0 min'), findsNothing);
-
-        final distanceChart = find.byKey(const Key('cardio_distance_chart'));
-        await tester.scrollUntilVisible(
-          distanceChart,
-          400,
-          scrollable: scrollable,
-        );
-        await tester.pumpAndSettle();
-
-        final distanceLabel = tester
-            .widget<Semantics>(distanceChart)
-            .properties
-            .label!;
-        expect(distanceLabel, contains(': 0.04 km'));
-        expect(distanceLabel, contains(': 0 km'));
-        expect(distanceLabel, contains(': 5.25 km'));
-        expect(distanceLabel, contains(': 1.20 km'));
-        expect(distanceLabel, contains('no distance recorded'));
-        expect(distanceLabel, isNot(contains('0.0 km')));
-        expect(distanceLabel, isNot(contains('km km')));
-
-        // Tap today's bucket (rightmost slot) to verify distance readout.
-        await tester.ensureVisible(distanceChart);
-        await tester.pumpAndSettle();
-        final distanceRect = tester.getRect(distanceChart);
-        await tester.tapAt(
-          Offset(distanceRect.right - 20, distanceRect.center.dy),
-        );
-        await tester.pumpAndSettle();
-        expect(find.textContaining('· 0.04 km'), findsOneWidget);
-
-        // Activity Trend remains integer session counts with missing-date labels.
-        final activityChart = find.byKey(const Key('cardio_activity_chart'));
-        await tester.scrollUntilVisible(
-          activityChart,
-          -400,
-          scrollable: scrollable,
-        );
-        await tester.pumpAndSettle();
         final activityLabel = tester
             .widget<Semantics>(activityChart)
             .properties
             .label!;
         expect(activityLabel, contains(': 1 sessions'));
         expect(activityLabel, contains('no cardio recorded'));
+
+        // Tap today's bucket (rightmost slot) to verify interactive readout.
+        await tester.ensureVisible(activityChart);
+        await tester.pumpAndSettle();
+        final activityRect = tester.getRect(activityChart);
+        await tester.tapAt(
+          Offset(activityRect.right - 20, activityRect.center.dy),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('· 1 sessions'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

@@ -5207,51 +5207,6 @@ class _CardioProgressSection extends StatelessWidget {
               missingSlotLabel: 'no cardio recorded',
               semanticsKey: const Key('cardio_activity_chart'),
             ),
-            _WorkoutTimelineChartCard(
-              title: 'Cardio duration trend',
-              subtitle:
-                  CalendarTimelineSeries.defaultAggregationFor(range) ==
-                      TimelineAggregation.weekly
-                  ? 'Total recorded duration by week (minutes)'
-                  : 'Recorded duration by local date (minutes)',
-              series: CalendarTimelineSeries.build(
-                observations: [
-                  for (final point in trends!.durationSeconds)
-                    (date: point.date, value: point.value / 60),
-                ],
-                range: range,
-                mode: TimelineBucketMode.sum,
-                isPartial: trends!.isPartial,
-              ),
-              color: colors.tertiary,
-              unit: 'minutes',
-              seriesLabel: 'Recorded duration',
-              formatValue: (minutes) => _cardioDuration((minutes * 60).round()),
-              formatIncludesUnit: true,
-              missingSlotLabel: 'no cardio recorded',
-              semanticsKey: const Key('cardio_duration_chart'),
-            ),
-            if (trends!.distanceKm.isNotEmpty)
-              _WorkoutTimelineChartCard(
-                title: 'Cardio distance trend',
-                subtitle:
-                    'Recorded distance only · ${trends!.activitiesWithDistance} ${trends!.activitiesWithDistance == 1 ? 'activity' : 'activities'} had distance',
-                series: CalendarTimelineSeries.build(
-                  observations: [
-                    for (final point in trends!.distanceKm)
-                      (date: point.date, value: point.value),
-                  ],
-                  range: range,
-                  mode: TimelineBucketMode.sum,
-                  isPartial: trends!.isPartial,
-                ),
-                color: colors.secondary,
-                unit: 'km',
-                seriesLabel: 'Recorded distance',
-                formatValue: _formatCardioDistanceValue,
-                missingSlotLabel: 'no distance recorded',
-                semanticsKey: const Key('cardio_distance_chart'),
-              ),
           ],
         ],
       ],
@@ -5339,11 +5294,8 @@ class _CardioProgressSection extends StatelessWidget {
   }
 }
 
-String _formatCardioDistanceValue(num value) =>
-    value == 0 ? '0' : value.toDouble().toStringAsFixed(2);
-
 String _formatCardioDistance(num value) =>
-    '${_formatCardioDistanceValue(value)} km';
+    '${value == 0 ? '0' : value.toDouble().toStringAsFixed(2)} km';
 
 String _measurement(CardioMetricTotal metric, int activityCount, String unit) {
   if (!metric.hasRecordedValues) return 'Not recorded';
@@ -5965,8 +5917,6 @@ class _WorkoutTimelineChartCard extends StatelessWidget {
     required this.unit,
     required this.seriesLabel,
     this.integer = false,
-    this.formatValue,
-    this.formatIncludesUnit = false,
     this.missingSlotLabel = 'no recorded data',
     this.semanticsKey,
   });
@@ -5978,8 +5928,6 @@ class _WorkoutTimelineChartCard extends StatelessWidget {
   final String unit;
   final String seriesLabel;
   final bool integer;
-  final String Function(double value)? formatValue;
-  final bool formatIncludesUnit;
   final String missingSlotLabel;
   final Key? semanticsKey;
 
@@ -6013,8 +5961,6 @@ class _WorkoutTimelineChartCard extends StatelessWidget {
             unit: unit,
             seriesLabel: seriesLabel,
             integer: integer,
-            formatValue: formatValue,
-            formatIncludesUnit: formatIncludesUnit,
             missingSlotLabel: missingSlotLabel,
           ),
         ],

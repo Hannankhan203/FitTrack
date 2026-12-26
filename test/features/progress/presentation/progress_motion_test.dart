@@ -1000,7 +1000,12 @@ void main() {
       expect(find.textContaining('1.25 km'), findsWidgets);
       expect(find.textContaining('80 kcal'), findsWidgets);
       expect(find.text('Recorded cardio sessions · sessions'), findsOneWidget);
-      expect(find.text('Recorded duration · minutes'), findsOneWidget);
+      expect(find.byKey(const Key('cardio_duration_chart')), findsNothing);
+      expect(find.byKey(const Key('cardio_distance_chart')), findsNothing);
+      expect(find.text('Cardio duration trend'), findsNothing);
+      expect(find.text('Cardio distance trend'), findsNothing);
+      expect(find.text('Recorded duration · minutes'), findsNothing);
+      expect(find.text('Recorded distance · km'), findsNothing);
       expect(cardio.listQueries.single.limit, 100);
       expect(find.byKey(const Key('cardio_summary_calories')), findsOneWidget);
       expect(find.text('Recorded calories'), findsOneWidget);
@@ -1579,18 +1584,20 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final distanceChart = find.byKey(const Key('cardio_distance_chart'));
-      await _scrollProgressUntil(tester, distanceChart);
-      await tester.ensureVisible(distanceChart);
+      final activityChart = find.byKey(const Key('cardio_activity_chart'));
+      await _scrollProgressUntil(tester, activityChart);
+      await tester.ensureVisible(activityChart);
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('cardio_summary_grid')), findsOneWidget);
       expect(find.byKey(const Key('cardio_summary_calories')), findsOneWidget);
       expect(find.text('Recorded calories'), findsOneWidget);
       expect(find.text('Manually recorded calories'), findsNothing);
-      expect(find.byKey(const Key('cardio_activity_chart')), findsOneWidget);
-      expect(find.byKey(const Key('cardio_duration_chart')), findsOneWidget);
-      expect(distanceChart, findsOneWidget);
+      expect(activityChart, findsOneWidget);
+      expect(find.byKey(const Key('cardio_duration_chart')), findsNothing);
+      expect(find.byKey(const Key('cardio_distance_chart')), findsNothing);
+      expect(find.text('Cardio duration trend'), findsNothing);
+      expect(find.text('Cardio distance trend'), findsNothing);
 
       expect(find.byKey(const Key('cardio_type_breakdown')), findsNothing);
       expect(find.byKey(const Key('cardio_recent_card')), findsNothing);
