@@ -120,7 +120,20 @@ void main() {
         );
         expect(
           find.byKey(const Key('weight_chart_single_point')),
+          findsNothing,
+        );
+        expect(find.byKey(const Key('weight_chart_guidance')), findsNothing);
+        expect(
+          find.byKey(const Key('weight_chart_selected_value')),
           findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<Text>(
+                find.byKey(const Key('weight_chart_selected_value')),
+              )
+              .data,
+          contains('78.40 kg'),
         );
         expect(
           find.byKey(const Key('weight_chart_target_legend')),

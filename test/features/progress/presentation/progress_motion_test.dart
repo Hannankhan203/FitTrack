@@ -480,12 +480,28 @@ void main() {
         find.text('Completed workout records · 30 days selected'),
         findsOneWidget,
       );
-      expect(find.text('Recorded duration'), findsOneWidget);
+      expect(find.text('Recorded duration'), findsNothing);
       expect(find.text('Active strength days'), findsOneWidget);
       expect(find.text('Average per week'), findsOneWidget);
       expect(find.textContaining('workouts/week'), findsOneWidget);
       expect(
+        find.byKey(const Key('analytics_duration_semantics_note')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('analytics_duration_sources_toggle')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('analytics_strength_scope_note')),
+        findsNothing,
+      );
+      expect(
         find.byKey(const Key('analytics_duration_excluded_summary')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('analytics_duration_breakdown')),
         findsNothing,
       );
       expect(find.text('Workout frequency'), findsOneWidget);
@@ -550,8 +566,8 @@ void main() {
     expect(repository.from, isNotNull);
     expect(repository.through, isNotNull);
     expect(repository.through!.difference(repository.from!).inDays, 30);
-    expect(find.byKey(const Key('analytics_range_ninetyDays')), findsOneWidget);
-    expect(find.byKey(const Key('analytics_range_allHistory')), findsOneWidget);
+    expect(find.byKey(const Key('analytics_range_ninetyDays')), findsNothing);
+    expect(find.byKey(const Key('analytics_range_allHistory')), findsNothing);
     await _scrollProgressUntil(
       tester,
       find.byKey(const Key('analytics_range_sevenDays')),
@@ -559,13 +575,6 @@ void main() {
     await tester.tap(find.byKey(const Key('analytics_range_sevenDays')));
     await tester.pumpAndSettle();
     expect(repository.through!.difference(repository.from!).inDays, 7);
-    await tester.tap(find.byKey(const Key('analytics_range_ninetyDays')));
-    await tester.pumpAndSettle();
-    expect(repository.through!.difference(repository.from!).inDays, 90);
-    await tester.tap(find.byKey(const Key('analytics_range_allHistory')));
-    await tester.pumpAndSettle();
-    expect(repository.from, isNull);
-    expect(repository.through, isNull);
     await tester.tap(find.byKey(const Key('analytics_range_thirtyDays')));
     await tester.pumpAndSettle();
     expect(repository.through!.difference(repository.from!).inDays, 30);
@@ -2667,26 +2676,33 @@ void main() {
           findsOneWidget,
         );
 
-        // Verify all 4 range chips are rendered, meet 48 px minimum
+        // Verify only 7-day and 30-day range chips are rendered, meet 48 px minimum
         // height, default to 30 days, preserve active section, and ignore no-op re-taps.
         expect(
+          find.descendant(
+            of: selectorFinder,
+            matching: find.byType(ChoiceChip),
+          ),
+          findsNWidgets(2),
+        );
+        expect(
           find.byKey(const Key('analytics_range_ninetyDays')),
-          findsOneWidget,
+          findsNothing,
         );
         expect(
           find.byKey(const Key('analytics_range_allHistory')),
-          findsOneWidget,
+          findsNothing,
         );
         expect(
           find.descendant(of: selectorFinder, matching: find.text('90 days')),
-          findsOneWidget,
+          findsNothing,
         );
         expect(
           find.descendant(
             of: selectorFinder,
             matching: find.text('All history'),
           ),
-          findsOneWidget,
+          findsNothing,
         );
         expect(
           find.descendant(of: selectorFinder, matching: find.text('7 days')),
@@ -2707,8 +2723,6 @@ void main() {
         for (final rangeKey in const [
           'analytics_range_sevenDays',
           'analytics_range_thirtyDays',
-          'analytics_range_ninetyDays',
-          'analytics_range_allHistory',
         ]) {
           final chip = find.byKey(Key(rangeKey));
           await Scrollable.ensureVisible(tester.element(chip), alignment: 0.5);
@@ -2848,11 +2862,11 @@ void main() {
         );
         expect(
           find.byKey(const Key('analytics_range_ninetyDays')),
-          findsOneWidget,
+          findsNothing,
         );
         expect(
           find.byKey(const Key('analytics_range_allHistory')),
-          findsOneWidget,
+          findsNothing,
         );
         expect(tester.takeException(), isNull);
       }
@@ -3349,37 +3363,41 @@ void main() {
       await tester.pumpAndSettle();
       await _jumpToProgressSection(tester, 'Workouts');
 
+      expect(find.text('Recorded duration'), findsNothing);
+      expect(find.text('Average per week'), findsOneWidget);
       expect(
         find.byKey(const Key('analytics_duration_semantics_note')),
-        findsOneWidget,
+        findsNothing,
       );
       expect(
         find.text(
           'Duration metrics count active-timer and manual entries only.',
         ),
-        findsOneWidget,
+        findsNothing,
       );
       expect(
         find.byKey(const Key('analytics_duration_sources_toggle')),
-        findsOneWidget,
+        findsNothing,
       );
-      expect(find.text('Duration sources'), findsOneWidget);
-      expect(
-        tester
-            .getSize(find.byKey(const Key('analytics_duration_sources_toggle')))
-            .height,
-        greaterThanOrEqualTo(48),
-      );
+      expect(find.text('Duration sources'), findsNothing);
       expect(
         find.byKey(const Key('analytics_duration_excluded_summary')),
-        findsOneWidget,
+        findsNothing,
       );
       expect(
         find.text('Excluded: 1 estimated · 1 legacy unspecified'),
-        findsOneWidget,
+        findsNothing,
       );
       expect(
         find.byKey(const Key('analytics_duration_breakdown')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('analytics_strength_scope_note')),
+        findsNothing,
+      );
+      expect(
+        find.textContaining('Weekly average divides by elapsed days'),
         findsNothing,
       );
       expect(
@@ -3405,52 +3423,6 @@ void main() {
       expect(find.text('Training volume'), findsNothing);
       expect(find.text('Sessions with duration'), findsNothing);
       expect(find.text('2 of 5'), findsNothing);
-
-      await Scrollable.ensureVisible(
-        tester.element(
-          find.byKey(const Key('analytics_duration_sources_toggle')),
-        ),
-        alignment: 0.5,
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const Key('analytics_duration_sources_toggle')),
-      );
-      await tester.pumpAndSettle();
-
-      expect(
-        find.byKey(const Key('analytics_duration_breakdown')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const Key('analytics_duration_excluded_summary')),
-        findsNothing,
-      );
-      expect(find.textContaining('1 active timer (0h 30m)'), findsOneWidget);
-      expect(find.textContaining('1 user-entered (0h 20m)'), findsOneWidget);
-      expect(find.textContaining('1 estimated (0h 10m)'), findsOneWidget);
-      expect(
-        find.textContaining('1 legacy unspecified (0h 15m)'),
-        findsOneWidget,
-      );
-      expect(find.textContaining('1 not recorded'), findsOneWidget);
-      expect(
-        find.textContaining('excluded from recorded duration'),
-        findsNothing,
-      );
-
-      await tester.tap(
-        find.byKey(const Key('analytics_duration_sources_toggle')),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const Key('analytics_duration_breakdown')),
-        findsNothing,
-      );
-      expect(
-        find.byKey(const Key('analytics_duration_excluded_summary')),
-        findsOneWidget,
-      );
 
       for (final (sessionId, title, provenanceLabel) in const [
         (
@@ -4705,7 +4677,10 @@ void main() {
         findsNWidgets(3),
       );
       expect(
-        find.descendant(of: goalSection, matching: find.text('No recorded days')),
+        find.descendant(
+          of: goalSection,
+          matching: find.text('No recorded days'),
+        ),
         findsNothing,
       );
       expect(
@@ -4749,7 +4724,9 @@ void main() {
       );
 
       // Re-signing in as userB loads userB's nutrition targets instead of stale userA targets.
-      events.add(const AuthSession(AuthSessionStatus.authenticated, userId: userB));
+      events.add(
+        const AuthSession(AuthSessionStatus.authenticated, userId: userB),
+      );
       await tester.pumpAndSettle();
 
       expect(
@@ -4928,9 +4905,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final sevenDaysRange = find.byKey(
-        const Key('analytics_range_sevenDays'),
-      );
+      final sevenDaysRange = find.byKey(const Key('analytics_range_sevenDays'));
       await _scrollProgressUntil(tester, sevenDaysRange);
       await tester.tap(sevenDaysRange);
       await tester.pumpAndSettle();
@@ -4939,7 +4914,9 @@ void main() {
       expect(
         find.descendant(
           of: stepsRow,
-          matching: find.text('1 met · 0 not met · 6 unrecorded (14% of 7 days)'),
+          matching: find.text(
+            '1 met · 0 not met · 6 unrecorded (14% of 7 days)',
+          ),
         ),
         findsOneWidget,
       );
@@ -5109,9 +5086,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final sevenDaysRange = find.byKey(
-        const Key('analytics_range_sevenDays'),
-      );
+      final sevenDaysRange = find.byKey(const Key('analytics_range_sevenDays'));
       await _scrollProgressUntil(tester, sevenDaysRange);
       await tester.tap(sevenDaysRange);
       await tester.pumpAndSettle();
@@ -5213,7 +5188,9 @@ void main() {
       expect(
         find.descendant(
           of: section,
-          matching: find.text('History is unavailable; completion cannot be verified.'),
+          matching: find.text(
+            'History is unavailable; completion cannot be verified.',
+          ),
         ),
         findsWidgets,
       );
@@ -5351,7 +5328,9 @@ void main() {
       expect(
         find.descendant(
           of: section,
-          matching: find.text('Target unavailable; completion is not assessed.'),
+          matching: find.text(
+            'Target unavailable; completion is not assessed.',
+          ),
         ),
         findsWidgets,
       );
@@ -5428,10 +5407,7 @@ void main() {
         findsNWidgets(3),
       );
       expect(
-        find.descendant(
-          of: section,
-          matching: find.textContaining('2,900 ml'),
-        ),
+        find.descendant(of: section, matching: find.textContaining('2,900 ml')),
         findsNothing,
       );
       expect(
@@ -5613,14 +5589,14 @@ void main() {
       );
       expect(
         find.descendant(of: longTermSelector, matching: find.text('90 days')),
-        findsOneWidget,
+        findsNothing,
       );
       expect(
         find.descendant(
           of: longTermSelector,
           matching: find.text('All history'),
         ),
-        findsOneWidget,
+        findsNothing,
       );
       final thirtyDaysShared = find.byKey(
         const Key('analytics_range_thirtyDays'),
@@ -5761,7 +5737,9 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const Key('goal_completion_calories')),
-          matching: find.text('0 met · 1 not met · 6 unrecorded (14% of 7 days)'),
+          matching: find.text(
+            '0 met · 1 not met · 6 unrecorded (14% of 7 days)',
+          ),
         ),
         findsOneWidget,
       );
@@ -6062,8 +6040,7 @@ class _ActivityWorkouts
     final sessions =
         <String, WorkoutSession>{
             for (final record in records) record.session.id: record.session,
-          }.values
-          .where((item) {
+          }.values.where((item) {
             if (status != null && item.status != status) return false;
             if (from != null && item.startedAt.isBefore(from)) return false;
             if (through != null && item.startedAt.isAfter(through)) {
@@ -6072,12 +6049,11 @@ class _ActivityWorkouts
             if (before == null) return true;
             final time = item.startedAt.compareTo(before.startedAt);
             return time < 0 || (time == 0 && item.id.compareTo(before.id) < 0);
-          })
-          .toList()
-        ..sort((a, b) {
-          final time = b.startedAt.compareTo(a.startedAt);
-          return time != 0 ? time : b.id.compareTo(a.id);
-        });
+          }).toList()
+          ..sort((a, b) {
+            final time = b.startedAt.compareTo(a.startedAt);
+            return time != 0 ? time : b.id.compareTo(a.id);
+          });
     return WorkoutSuccess(sessions.take(limit).toList());
   }
 

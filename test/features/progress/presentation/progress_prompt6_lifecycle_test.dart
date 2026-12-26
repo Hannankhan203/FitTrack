@@ -466,7 +466,8 @@ class _FakePhotoStorage implements ProgressPhotoStorageRepository {
   Future<ProgressPhotoStorageResult<String>> signedViewUrl(
     ProgressPhoto photo, {
     Duration lifetime = const Duration(minutes: 10),
-  }) async => const ProgressPhotoStorageSuccess('https://private.invalid/photo');
+  }) async =>
+      const ProgressPhotoStorageSuccess('https://private.invalid/photo');
 
   @override
   Future<ProgressPhotoStorageResult<void>> upload(
@@ -620,10 +621,7 @@ void main() {
 
         // Switch directly A -> B while A1 is still pending.
         events.add(
-          const AuthSession(
-            AuthSessionStatus.authenticated,
-            userId: _ownerB,
-          ),
+          const AuthSession(AuthSessionStatus.authenticated, userId: _ownerB),
         );
         await tester.pump();
         expect(workoutRepo.analyticsCalls, 2);
@@ -684,8 +682,9 @@ void main() {
 
         await _jumpToSection(tester, 'Workouts');
         expect(find.text('Completed workouts'), findsOneWidget);
-        expect(find.text('0h 30m'), findsOneWidget);
-        expect(find.text('2h 15m'), findsNothing);
+        expect(find.text('Recorded duration'), findsNothing);
+        expect(find.text('0.2 workouts/week'), findsOneWidget);
+        expect(find.text('0.7 workouts/week'), findsNothing);
 
         // Next: start B2 via range switch to 7 days, switch B -> A, resolve A2 cleanly (1h 15m),
         // then complete stale B2 with failure: A2 data must remain intact with no retry error.
@@ -698,10 +697,7 @@ void main() {
         expect(workoutRepo.analyticsCalls, 3);
 
         events.add(
-          const AuthSession(
-            AuthSessionStatus.authenticated,
-            userId: _ownerA,
-          ),
+          const AuthSession(AuthSessionStatus.authenticated, userId: _ownerA),
         );
         await tester.pump();
         expect(workoutRepo.analyticsCalls, 4);
@@ -728,7 +724,7 @@ void main() {
         await tester.pumpAndSettle();
 
         await _jumpToSection(tester, 'Workouts');
-        expect(find.text('1h 15m'), findsOneWidget);
+        expect(find.text('1.0 workouts/week'), findsOneWidget);
         expect(find.byKey(const Key('retry_workout_analytics')), findsNothing);
         expect(tester.takeException(), isNull);
 
@@ -751,20 +747,21 @@ void main() {
 
         final cardioGateA = Completer<CardioResult<CardioAnalytics>>();
         final cardioGateB = Completer<CardioResult<CardioAnalytics>>();
-        final cardioRepo = FakeCardioActivityRepository(
-          ownerId: _ownerA,
-          clock: () => _fixedNow,
-        )
-          ..activities.add(
-            _cardioEntry(
-              id: '123e4567-e89b-42d3-a456-426614174201',
-              ownerId: _ownerA,
-              date: _fixedToday,
-              durationSeconds: 1800,
-              distanceKm: 5.0,
-            ),
-          )
-          ..analyticsResponses.addAll([cardioGateA, cardioGateB]);
+        final cardioRepo =
+            FakeCardioActivityRepository(
+                ownerId: _ownerA,
+                clock: () => _fixedNow,
+              )
+              ..activities.add(
+                _cardioEntry(
+                  id: '123e4567-e89b-42d3-a456-426614174201',
+                  ownerId: _ownerA,
+                  date: _fixedToday,
+                  durationSeconds: 1800,
+                  distanceKm: 5.0,
+                ),
+              )
+              ..analyticsResponses.addAll([cardioGateA, cardioGateB]);
 
         await tester.pumpWidget(
           _reducedMotionApp(
@@ -791,10 +788,7 @@ void main() {
 
         // Switch directly A -> B while A is pending.
         events.add(
-          const AuthSession(
-            AuthSessionStatus.authenticated,
-            userId: _ownerB,
-          ),
+          const AuthSession(AuthSessionStatus.authenticated, userId: _ownerB),
         );
         await tester.pump();
         expect(cardioRepo.analyticsCalls, 2);
@@ -847,14 +841,14 @@ void main() {
         expect(find.text('Outdoor cycling'), findsNothing);
         expect(find.byKey(const Key('cardio_progress_error')), findsNothing);
         expect(find.byKey(const Key('cardio_progress_empty')), findsOneWidget);
-        expect(find.text('No cardio activities in this range.'), findsOneWidget);
+        expect(
+          find.text('No cardio activities in this range.'),
+          findsOneWidget,
+        );
 
         // Sign back in reloads owner A data (no longer gated).
         events.add(
-          const AuthSession(
-            AuthSessionStatus.authenticated,
-            userId: _ownerA,
-          ),
+          const AuthSession(AuthSessionStatus.authenticated, userId: _ownerA),
         );
         await tester.pumpAndSettle();
         expect(cardioRepo.analyticsCalls, 3);
@@ -903,30 +897,42 @@ void main() {
               date: _fixedNow.subtract(const Duration(days: 1)),
               durationSeconds: 5100,
             ),
+            _workoutRecord(
+              squat,
+              sessionId: '123e4567-e89b-42d3-a456-426614174320',
+              ownerId: _ownerA,
+              name: 'Workout B2',
+              date: _fixedNow.subtract(const Duration(days: 2)),
+              durationSeconds: 2400,
+            ),
           ],
         );
-        final cardioA = FakeCardioActivityRepository(
-          ownerId: _ownerA,
-          clock: () => _fixedNow,
-        )..activities.add(
-          _cardioEntry(
-            id: '123e4567-e89b-42d3-a456-426614174303',
-            ownerId: _ownerA,
-            date: _fixedToday,
-            distanceKm: 3.3,
-          ),
-        );
-        final cardioB = FakeCardioActivityRepository(
-          ownerId: _ownerA,
-          clock: () => _fixedNow,
-        )..activities.add(
-          _cardioEntry(
-            id: '123e4567-e89b-42d3-a456-426614174304',
-            ownerId: _ownerA,
-            date: _fixedToday,
-            distanceKm: 7.7,
-          ),
-        );
+        final cardioA =
+            FakeCardioActivityRepository(
+                ownerId: _ownerA,
+                clock: () => _fixedNow,
+              )
+              ..activities.add(
+                _cardioEntry(
+                  id: '123e4567-e89b-42d3-a456-426614174303',
+                  ownerId: _ownerA,
+                  date: _fixedToday,
+                  distanceKm: 3.3,
+                ),
+              );
+        final cardioB =
+            FakeCardioActivityRepository(
+                ownerId: _ownerA,
+                clock: () => _fixedNow,
+              )
+              ..activities.add(
+                _cardioEntry(
+                  id: '123e4567-e89b-42d3-a456-426614174304',
+                  ownerId: _ownerA,
+                  date: _fixedToday,
+                  distanceKm: 7.7,
+                ),
+              );
 
         final stepsGateC = Completer<void>();
         final stepsA = FakeDailyStepsRepository(now: _fixedNow)
@@ -1019,7 +1025,9 @@ void main() {
           authenticatedUserId: () => sessionController.userId,
         );
 
-        final mealA = _FakeMealRepo(ownerProvider: () => sessionController.userId);
+        final mealA = _FakeMealRepo(
+          ownerProvider: () => sessionController.userId,
+        );
         final nutritionGoalsA = _FakeNutritionGoalsRepo(
           ownerProvider: () => sessionController.userId,
         );
@@ -1169,7 +1177,7 @@ void main() {
         expect(photoMetaA.pageCalls, 3);
 
         await _jumpToSection(tester, 'Workouts');
-        expect(find.text('1h 25m'), findsOneWidget);
+        expect(find.text('0.5 workouts/week'), findsOneWidget);
         await _jumpToSection(tester, 'Cardio');
         expect(find.text('7.70 km'), findsWidgets);
 
@@ -1285,30 +1293,42 @@ void main() {
               date: _fixedNow.subtract(const Duration(days: 1)),
               durationSeconds: 3600,
             ),
+            _workoutRecord(
+              squat,
+              sessionId: '123e4567-e89b-42d3-a456-426614174355',
+              ownerId: _ownerA,
+              name: 'Override B2',
+              date: _fixedNow.subtract(const Duration(days: 2)),
+              durationSeconds: 1800,
+            ),
           ],
         );
-        final cardioA = FakeCardioActivityRepository(
-          ownerId: _ownerA,
-          clock: () => _fixedNow,
-        )..activities.add(
-          _cardioEntry(
-            id: '123e4567-e89b-42d3-a456-426614174353',
-            ownerId: _ownerA,
-            date: _fixedToday,
-            distanceKm: 2.25,
-          ),
-        );
-        final cardioB = FakeCardioActivityRepository(
-          ownerId: _ownerA,
-          clock: () => _fixedNow,
-        )..activities.add(
-          _cardioEntry(
-            id: '123e4567-e89b-42d3-a456-426614174354',
-            ownerId: _ownerA,
-            date: _fixedToday,
-            distanceKm: 8.85,
-          ),
-        );
+        final cardioA =
+            FakeCardioActivityRepository(
+                ownerId: _ownerA,
+                clock: () => _fixedNow,
+              )
+              ..activities.add(
+                _cardioEntry(
+                  id: '123e4567-e89b-42d3-a456-426614174353',
+                  ownerId: _ownerA,
+                  date: _fixedToday,
+                  distanceKm: 2.25,
+                ),
+              );
+        final cardioB =
+            FakeCardioActivityRepository(
+                ownerId: _ownerA,
+                clock: () => _fixedNow,
+              )
+              ..activities.add(
+                _cardioEntry(
+                  id: '123e4567-e89b-42d3-a456-426614174354',
+                  ownerId: _ownerA,
+                  date: _fixedToday,
+                  distanceKm: 8.85,
+                ),
+              );
 
         await tester.pumpWidget(
           _reducedMotionApp(
@@ -1327,7 +1347,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         await _jumpToSection(tester, 'Workouts');
-        expect(find.text('0h 30m'), findsOneWidget);
+        expect(find.text('0.2 workouts/week'), findsOneWidget);
         await _jumpToSection(tester, 'Cardio');
         expect(find.text('2.25 km'), findsWidgets);
 
@@ -1348,7 +1368,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         await _jumpToSection(tester, 'Workouts');
-        expect(find.text('1h 0m'), findsOneWidget);
+        expect(find.text('0.5 workouts/week'), findsOneWidget);
         await _jumpToSection(tester, 'Cardio');
         expect(find.text('8.85 km'), findsWidgets);
         expect(tester.takeException(), isNull);
@@ -1459,10 +1479,7 @@ void main() {
         // Real account switch via AuthSessionController clears A immediately and loads B.
         // Pump once to flush async AuthSession/owner stream delivery, then once to render the frame.
         events.add(
-          const AuthSession(
-            AuthSessionStatus.authenticated,
-            userId: _ownerB,
-          ),
+          const AuthSession(AuthSessionStatus.authenticated, userId: _ownerB),
         );
         await tester.pump();
         await tester.pump();
@@ -1510,31 +1527,38 @@ void main() {
         final sessionController = AuthSessionController(authRepository);
         await sessionController.start();
 
+        final recentDate = DateTime.now().subtract(const Duration(days: 1));
         final recordA = _workoutRecord(
           bench,
           sessionId: '123e4567-e89b-42d3-a456-426614174411',
           ownerId: _ownerA,
           name: 'Pending Alpha Lift',
-          date: _fixedNow.subtract(const Duration(days: 1)),
+          date: recentDate,
         );
         final recordB = _workoutRecord(
           squat,
           sessionId: '123e4567-e89b-42d3-a456-426614174412',
           ownerId: _ownerB,
           name: 'Pending Bravo Squat',
-          date: _fixedNow.subtract(const Duration(days: 1)),
+          date: recentDate,
         );
 
         final historyGateA1 = Completer<WorkoutResult<List<WorkoutSession>>>();
         final historyGateA2 = Completer<WorkoutResult<List<WorkoutSession>>>();
         final historyGateB = Completer<WorkoutResult<List<WorkoutSession>>>();
-        final workouts = _ControlledWorkoutRepo(
-          ownerProvider: () => sessionController.userId,
-          recordsByOwner: {
-            _ownerA: [recordA],
-            _ownerB: [recordB],
-          },
-        )..historyResponses.addAll([historyGateA1, historyGateA2, historyGateB]);
+        final workouts =
+            _ControlledWorkoutRepo(
+                ownerProvider: () => sessionController.userId,
+                recordsByOwner: {
+                  _ownerA: [recordA],
+                  _ownerB: [recordB],
+                },
+              )
+              ..historyResponses.addAll([
+                historyGateA1,
+                historyGateA2,
+                historyGateB,
+              ]);
 
         await tester.pumpWidget(
           _reducedMotionApp(
@@ -1573,17 +1597,14 @@ void main() {
         // Start a fresh refresh for A that remains pending, then switch A -> B with B also pending.
         await _scrollTo(
           tester,
-          find.byKey(const Key('analytics_range_allHistory')),
+          find.byKey(const Key('analytics_range_sevenDays')),
         );
-        await tester.tap(find.byKey(const Key('analytics_range_allHistory')));
+        await tester.tap(find.byKey(const Key('analytics_range_sevenDays')));
         await tester.pump();
         expect(workouts.historyCalls, 2);
 
         events.add(
-          const AuthSession(
-            AuthSessionStatus.authenticated,
-            userId: _ownerB,
-          ),
+          const AuthSession(AuthSessionStatus.authenticated, userId: _ownerB),
         );
         await tester.pump();
         await tester.pump();
@@ -1623,11 +1644,11 @@ void main() {
     );
   });
 
-  group('Date-range selection & Goal Completion cap disclosure', () {
+  group('Date-range selection & Goal Completion 30-day policy', () {
     testWidgets(
-      'supports 7d/30d/90d/All history, switches Workout Frequency to weekly buckets for 90d/All, invalidates stale range switches, and discloses Goal Completion 30-day cap',
+      'supports only 7d/30d, invalidates stale range switches, and keeps Goal Completion 30-day policy without cap disclosure',
       (tester) async {
-        final workoutGate90 = Completer<WorkoutResult<WorkoutAnalyticsData>>();
+        final workoutGate30 = Completer<WorkoutResult<WorkoutAnalyticsData>>();
         final workoutRepo = _ControlledWorkoutRepo(
           staticRecords: [
             _workoutRecord(
@@ -1640,17 +1661,19 @@ void main() {
             ),
           ],
         );
-        final cardioRepo = FakeCardioActivityRepository(
-          ownerId: _ownerA,
-          clock: () => _fixedNow,
-        )..activities.add(
-          _cardioEntry(
-            id: '123e4567-e89b-42d3-a456-426614174502',
-            ownerId: _ownerA,
-            date: _fixedToday,
-            distanceKm: 4.2,
-          ),
-        );
+        final cardioRepo =
+            FakeCardioActivityRepository(
+                ownerId: _ownerA,
+                clock: () => _fixedNow,
+              )
+              ..activities.add(
+                _cardioEntry(
+                  id: '123e4567-e89b-42d3-a456-426614174502',
+                  ownerId: _ownerA,
+                  date: _fixedToday,
+                  distanceKm: 4.2,
+                ),
+              );
 
         await tester.pumpWidget(
           _reducedMotionApp(
@@ -1671,81 +1694,86 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        final selectorFinder = find.byKey(
+          const Key('progress_long_term_range_selector'),
+        );
+        final sevenChip = find.byKey(const Key('analytics_range_sevenDays'));
+        final thirtyChip = find.byKey(const Key('analytics_range_thirtyDays'));
+        expect(
+          find.descendant(
+            of: selectorFinder,
+            matching: find.byType(ChoiceChip),
+          ),
+          findsNWidgets(2),
+        );
+        expect(sevenChip, findsOneWidget);
+        expect(thirtyChip, findsOneWidget);
+        expect(
+          find.byKey(const Key('analytics_range_ninetyDays')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('analytics_range_allHistory')),
+          findsNothing,
+        );
+        expect(tester.widget<ChoiceChip>(thirtyChip).selected, isTrue);
+        expect(find.text('30 days vs current targets'), findsOneWidget);
         expect(
           find.byKey(const Key('goal_completion_range_cap_note')),
           findsNothing,
         );
+        expect(
+          cardioRepo.analyticsQueries.last.$1,
+          DateTime(_fixedNow.year, _fixedNow.month, _fixedNow.day + 1 - 30),
+        );
 
-        // Select 90 days -> verifies weekly Workout Frequency aggregation + cap disclosure.
-        final ninetyChip = find.byKey(const Key('analytics_range_ninetyDays'));
-        await _scrollTo(tester, ninetyChip);
-        await tester.tap(ninetyChip);
+        // Select 7 days -> verifies 7-day bounds and Goal Completion update.
+        await _scrollTo(tester, sevenChip);
+        await tester.tap(sevenChip);
         await tester.pumpAndSettle();
 
+        expect(tester.widget<ChoiceChip>(sevenChip).selected, isTrue);
+        expect(find.text('7 days vs current targets'), findsOneWidget);
         expect(
           find.byKey(const Key('goal_completion_range_cap_note')),
-          findsOneWidget,
-        );
-        expect(
-          find.text(
-            'Showing latest 30 days (maximum goal-completion window) while 90 days is selected.',
-          ),
-          findsOneWidget,
-        );
-        expect(find.text('30 days vs current targets'), findsOneWidget);
-        expect(
-          find.text('Completed strength sessions per week · rest weeks marked'),
-          findsOneWidget,
+          findsNothing,
         );
         expect(
           cardioRepo.analyticsQueries.last.$1,
-          DateTime(_fixedNow.year, _fixedNow.month, _fixedNow.day + 1 - 90),
+          DateTime(_fixedNow.year, _fixedNow.month, _fixedNow.day + 1 - 7),
         );
-
-        // Select All history -> verifies unbounded query + updated cap disclosure.
-        final allChip = find.byKey(const Key('analytics_range_allHistory'));
-        await _scrollTo(tester, allChip);
-        await tester.tap(allChip);
-        await tester.pumpAndSettle();
-
         expect(
-          find.text(
-            'Showing latest 30 days (maximum goal-completion window) while All history is selected.',
-          ),
-          findsOneWidget,
-        );
-        expect(cardioRepo.analyticsQueries.last.$1, isNull);
-        expect(workoutRepo.analyticsQueries.last.$1, isNull);
-        expect(
-          find.text('Completed strength sessions per week · rest weeks marked'),
-          findsOneWidget,
+          workoutRepo.analyticsQueries.last.$1,
+          DateTime(_fixedNow.year, _fixedNow.month, _fixedNow.day + 1 - 7),
         );
 
-        // Rapid range switch invalidation: gate 90d (call 4), immediately tap 7d (call 5).
+        // Rapid range switch invalidation: gate 30d (call 3), immediately tap 7d (call 4).
         workoutRepo.analyticsResponses
-          ..add(Completer<WorkoutResult<WorkoutAnalyticsData>>()) // call 1 unused
-          ..add(Completer<WorkoutResult<WorkoutAnalyticsData>>()) // call 2 unused
-          ..add(Completer<WorkoutResult<WorkoutAnalyticsData>>()) // call 3 unused
-          ..add(workoutGate90); // call 4 = 90 days
+          ..add(
+            Completer<WorkoutResult<WorkoutAnalyticsData>>(),
+          ) // call 1 unused
+          ..add(
+            Completer<WorkoutResult<WorkoutAnalyticsData>>(),
+          ) // call 2 unused
+          ..add(workoutGate30); // call 3 = 30 days
 
-        await _scrollTo(tester, ninetyChip);
-        await tester.tap(ninetyChip);
+        await _scrollTo(tester, thirtyChip);
+        await tester.tap(thirtyChip);
         await tester.pump();
-        expect(workoutRepo.analyticsCalls, 4);
+        expect(workoutRepo.analyticsCalls, 3);
 
-        final sevenChip = find.byKey(const Key('analytics_range_sevenDays'));
         await _scrollTo(tester, sevenChip, settle: false);
         expect(sevenChip.hitTestable(), findsOneWidget);
         await tester.tap(sevenChip);
         await tester.pumpAndSettle();
-        expect(workoutRepo.analyticsCalls, 5);
+        expect(workoutRepo.analyticsCalls, 4);
         expect(
           find.byKey(const Key('goal_completion_range_cap_note')),
           findsNothing,
         );
 
-        // Resolve stale 90d request with bogus 5h 0m -> 7d 1h 0m must remain intact.
-        workoutGate90.complete(
+        // Resolve stale 30d request with 2 sessions (0.5 workouts/week) -> 7d 1.0 workouts/week must remain intact.
+        workoutGate30.complete(
           WorkoutSuccess(
             WorkoutAnalyticsData(
               records: [
@@ -1753,9 +1781,17 @@ void main() {
                   bench,
                   sessionId: '123e4567-e89b-42d3-a456-426614174509',
                   ownerId: _ownerA,
-                  name: 'Stale 90d',
+                  name: 'Stale 30d',
                   date: _fixedNow.subtract(const Duration(days: 1)),
                   durationSeconds: 18000,
+                ),
+                _workoutRecord(
+                  bench,
+                  sessionId: '123e4567-e89b-42d3-a456-426614174510',
+                  ownerId: _ownerA,
+                  name: 'Stale 30d 2',
+                  date: _fixedNow.subtract(const Duration(days: 2)),
+                  durationSeconds: 3600,
                 ),
               ],
             ),
@@ -1764,8 +1800,8 @@ void main() {
         await tester.pumpAndSettle();
 
         await _jumpToSection(tester, 'Workouts');
-        expect(find.text('1h 0m'), findsOneWidget);
-        expect(find.text('5h 0m'), findsNothing);
+        expect(find.text('1.0 workouts/week'), findsOneWidget);
+        expect(find.text('0.5 workouts/week'), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );

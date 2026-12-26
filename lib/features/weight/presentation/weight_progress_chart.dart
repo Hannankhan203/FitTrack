@@ -240,44 +240,6 @@ class _WeightProgressChartState extends State<WeightProgressChart> {
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
-        if (scale.hasOffScaleReferences)
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.xs),
-            child: Text(
-              'Focused scale (${scale.low.toStringAsFixed(1)}–${scale.high.toStringAsFixed(1)} $unitSuffix) highlights recent measurements; off-scale references remain in the legend.',
-              key: const Key('weight_chart_off_scale_note'),
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ),
-        if (widget.records.length == 1)
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.xs),
-            child: Text(
-              'One measurement is available. Add another measurement to compare change over time.',
-              key: const Key('weight_chart_single_point'),
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ),
-        Padding(
-          padding: const EdgeInsets.only(top: AppSpacing.xs),
-          child: Text(
-            widget.records.length > 1
-                ? 'Line connects saved measurements chronologically. Tap the chart to inspect a point; intermediate dates are not estimated.'
-                : 'Single dot shows your saved measurement; no trend line is inferred.',
-            key: const Key('weight_chart_guidance'),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ),
       ],
     );
   }
@@ -706,7 +668,9 @@ class _WeightChartPainter extends CustomPainter {
     required bool dashed,
   }) {
     final y = above ? plot.top + 3 : plot.bottom - 3;
-    final startX = alignLeft ? plot.left + 6 : math.max(plot.left + 32, plot.right - 26);
+    final startX = alignLeft
+        ? plot.left + 6
+        : math.max(plot.left + 32, plot.right - 26);
     final stubStart = startX + 9;
     final stubEnd = stubStart + 14;
     final triCenterX = startX + 3.5;

@@ -270,10 +270,7 @@ class _ProgressPageState extends State<ProgressPage>
   }
 
   ({DateTime from, DateTime through}) _calendarBoundsFor(DateTime now) =>
-      _range.calendarBounds(
-        now: now,
-        earliestDate: earliestStepsCalendarDate,
-      );
+      _range.calendarBounds(now: now, earliestDate: earliestStepsCalendarDate);
 
   GoalCompletionRange get _derivedGoalCompletionRange => switch (_range) {
     ProgressAnalyticsRange.sevenDays => GoalCompletionRange.sevenDays,
@@ -461,7 +458,9 @@ class _ProgressPageState extends State<ProgressPage>
     final isInitial = !_started;
     _started = true;
 
-    final nextSessionController = AuthRepositoryScope.maybeControllerOf(context);
+    final nextSessionController = AuthRepositoryScope.maybeControllerOf(
+      context,
+    );
     final sessionControllerChanged = !identical(
       nextSessionController,
       _sessionController,
@@ -472,9 +471,8 @@ class _ProgressPageState extends State<ProgressPage>
       nextSessionController?.addListener(_handleSessionStatusChanged);
     }
 
-    final nextPreferencesController = TrackingPreferencesControllerScope.maybeOf(
-      context,
-    );
+    final nextPreferencesController =
+        TrackingPreferencesControllerScope.maybeOf(context);
     if (!identical(nextPreferencesController, _trackingPreferencesController)) {
       _trackingPreferencesController?.removeListener(
         _handleTrackingPreferencesChanged,
@@ -486,15 +484,18 @@ class _ProgressPageState extends State<ProgressPage>
     final workoutScope = WorkoutRepositoryScope.maybeOf(context);
     final nextRepository = widget.repository ?? workoutScope?.analytics;
     final nextWorkoutRepositories = workoutScope;
-    final nextExercises = widget.exercises ?? ExerciseRepositoryScope.maybeOf(context);
+    final nextExercises =
+        widget.exercises ?? ExerciseRepositoryScope.maybeOf(context);
     final nextCardioRepository =
         widget.cardioRepository ?? CardioRepositoryScope.maybeOf(context);
     final nextStepsRepository =
         widget.stepsRepository ?? DailyStepsRepositoryScope.maybeOf(context);
     final nextHydrationRepository =
-        widget.hydrationRepository ?? HydrationRepositoryScope.entriesOf(context);
+        widget.hydrationRepository ??
+        HydrationRepositoryScope.entriesOf(context);
     final nextHydrationGoalRepository =
-        widget.hydrationGoalRepository ?? HydrationRepositoryScope.goalsOf(context);
+        widget.hydrationGoalRepository ??
+        HydrationRepositoryScope.goalsOf(context);
     final nextWeightRepositories =
         widget.weightRepositories ?? WeightRepositoryScope.maybeOf(context);
     final nextProfileRepositories = ProfileRepositoryScope.maybeOf(context);
@@ -505,7 +506,8 @@ class _ProgressPageState extends State<ProgressPage>
         widget.nutritionGoalsRepository ?? FoodRepositoryScope.goalsOf(context);
     final nextWeeklyFromWidget = widget.weeklyRepository != null;
     final nextWeeklySource =
-        widget.weeklyRepository ?? HomeDashboardRepositoryScope.maybeOf(context);
+        widget.weeklyRepository ??
+        HomeDashboardRepositoryScope.maybeOf(context);
     final nextPhotoRepositories = ProgressPhotoRepositoryScope.maybeOf(context);
 
     final workoutChanged = !identical(nextRepository, _repository);
@@ -524,7 +526,10 @@ class _ProgressPageState extends State<ProgressPage>
       _hydrationGoalRepository,
     );
     final hydrationChanged = hydrationEntriesChanged || hydrationGoalsChanged;
-    final weightChanged = !identical(nextWeightRepositories, _weightRepositories);
+    final weightChanged = !identical(
+      nextWeightRepositories,
+      _weightRepositories,
+    );
     final profileChanged = !identical(
       nextProfileRepositories,
       _profileRepositories,
@@ -743,7 +748,9 @@ class _ProgressPageState extends State<ProgressPage>
     required bool notify,
   }) {
     final changed = !identical(next, _photoRepositories);
-    if (!changed && !rebuildActivityHistory && _activityHistoryRepository != null) {
+    if (!changed &&
+        !rebuildActivityHistory &&
+        _activityHistoryRepository != null) {
       return;
     }
     if (changed) {
@@ -900,8 +907,7 @@ class _ProgressPageState extends State<ProgressPage>
     final (from, through) = _bounds(snapshotNow);
     final result = await repository.analytics(from: from, through: through);
     if (!mounted || request != _workoutRequest) return;
-    if (_isSessionSignedOut ||
-        !_ownerMatches(_currentActivityOwner(), owner)) {
+    if (_isSessionSignedOut || !_ownerMatches(_currentActivityOwner(), owner)) {
       _clearWorkoutForOwnerChange();
       return;
     }
@@ -931,8 +937,7 @@ class _ProgressPageState extends State<ProgressPage>
       now: snapshotNow,
     );
     if (!mounted || request != _workoutRequest) return;
-    if (_isSessionSignedOut ||
-        !_ownerMatches(_currentActivityOwner(), owner)) {
+    if (_isSessionSignedOut || !_ownerMatches(_currentActivityOwner(), owner)) {
       _clearWorkoutForOwnerChange();
       return;
     }
@@ -1000,8 +1005,7 @@ class _ProgressPageState extends State<ProgressPage>
     if (repository == null) {
       setState(() {
         _cardioLoading = false;
-        _cardioError =
-            'Cardio progress is unavailable. Check your signed-in connection and retry.';
+        _cardioError = 'Cardio progress is unavailable. Check your signed-in connection and retry.';
         _cardioSummary = null;
         _cardioTrends = null;
         _cardioHistoryPartial = false;
@@ -1027,8 +1031,7 @@ class _ProgressPageState extends State<ProgressPage>
       through: through,
     );
     if (!mounted || request != _cardioRequest) return;
-    if (_isSessionSignedOut ||
-        !_ownerMatches(_currentActivityOwner(), owner)) {
+    if (_isSessionSignedOut || !_ownerMatches(_currentActivityOwner(), owner)) {
       _clearCardioForOwnerChange();
       return;
     }
@@ -1125,8 +1128,7 @@ class _ProgressPageState extends State<ProgressPage>
       isPartial: historyPartial,
     );
     if (!mounted || request != _cardioRequest) return;
-    if (_isSessionSignedOut ||
-        !_ownerMatches(_currentActivityOwner(), owner)) {
+    if (_isSessionSignedOut || !_ownerMatches(_currentActivityOwner(), owner)) {
       _clearCardioForOwnerChange();
       return;
     }
@@ -1525,38 +1527,40 @@ class _ProgressPageState extends State<ProgressPage>
         });
       },
       onOwnerChanged: _clearNutritionForOwnerChange,
-      onFailure: ({
-        required error,
-        required goals,
-        required goalsUnavailable,
-        required unauthenticated,
-      }) {
-        setState(() {
-          _nutritionLoading = false;
-          _nutritionError = error;
-          _nutritionAnalytics = null;
-          _nutritionGoals = goals;
-          _nutritionGoalsUnavailable = goalsUnavailable;
-          _nutritionUnauthenticated = unauthenticated;
-        });
-      },
-      onLoaded: ({
-        required analytics,
-        required goals,
-        required partial,
-        required goalsUnavailable,
-        required error,
-      }) {
-        setState(() {
-          _nutritionAnalytics = analytics;
-          _nutritionGoals = goals;
-          _nutritionPartial = partial;
-          _nutritionGoalsUnavailable = goalsUnavailable;
-          _nutritionUnauthenticated = false;
-          _nutritionLoading = false;
-          _nutritionError = error;
-        });
-      },
+      onFailure:
+          ({
+            required error,
+            required goals,
+            required goalsUnavailable,
+            required unauthenticated,
+          }) {
+            setState(() {
+              _nutritionLoading = false;
+              _nutritionError = error;
+              _nutritionAnalytics = null;
+              _nutritionGoals = goals;
+              _nutritionGoalsUnavailable = goalsUnavailable;
+              _nutritionUnauthenticated = unauthenticated;
+            });
+          },
+      onLoaded:
+          ({
+            required analytics,
+            required goals,
+            required partial,
+            required goalsUnavailable,
+            required error,
+          }) {
+            setState(() {
+              _nutritionAnalytics = analytics;
+              _nutritionGoals = goals;
+              _nutritionPartial = partial;
+              _nutritionGoalsUnavailable = goalsUnavailable;
+              _nutritionUnauthenticated = false;
+              _nutritionLoading = false;
+              _nutritionError = error;
+            });
+          },
     );
   }
 
@@ -1575,14 +1579,16 @@ class _ProgressPageState extends State<ProgressPage>
       required NutritionGoals? goals,
       required bool goalsUnavailable,
       required bool unauthenticated,
-    }) onFailure,
+    })
+    onFailure,
     required void Function({
       required NutritionRangeAnalytics analytics,
       required NutritionGoals? goals,
       required bool partial,
       required bool goalsUnavailable,
       required String? error,
-    }) onLoaded,
+    })
+    onLoaded,
   }) async {
     if (_isSessionSignedOut) {
       onSignedOut();
@@ -2387,38 +2393,40 @@ class _ProgressPageState extends State<ProgressPage>
           _hydrationPartial = false;
         });
       },
-      onFailure: ({
-        required goal,
-        required goalUnavailable,
-        required unauthenticated,
-        required error,
-      }) {
-        setState(() {
-          _hydrationSummary = null;
-          _hydrationGoal = goal;
-          _hydrationPartial = false;
-          _hydrationLoading = false;
-          _hydrationUnauthenticated = unauthenticated;
-          _hydrationError = error;
-          _hydrationGoalUnavailable = goalUnavailable;
-        });
-      },
-      onLoaded: ({
-        required summary,
-        required goal,
-        required goalUnavailable,
-        required partial,
-      }) {
-        setState(() {
-          _hydrationSummary = summary;
-          _hydrationGoal = goal;
-          _hydrationGoalUnavailable = goalUnavailable;
-          _hydrationUnauthenticated = false;
-          _hydrationPartial = partial;
-          _hydrationLoading = false;
-          _hydrationError = null;
-        });
-      },
+      onFailure:
+          ({
+            required goal,
+            required goalUnavailable,
+            required unauthenticated,
+            required error,
+          }) {
+            setState(() {
+              _hydrationSummary = null;
+              _hydrationGoal = goal;
+              _hydrationPartial = false;
+              _hydrationLoading = false;
+              _hydrationUnauthenticated = unauthenticated;
+              _hydrationError = error;
+              _hydrationGoalUnavailable = goalUnavailable;
+            });
+          },
+      onLoaded:
+          ({
+            required summary,
+            required goal,
+            required goalUnavailable,
+            required partial,
+          }) {
+            setState(() {
+              _hydrationSummary = summary;
+              _hydrationGoal = goal;
+              _hydrationGoalUnavailable = goalUnavailable;
+              _hydrationUnauthenticated = false;
+              _hydrationPartial = partial;
+              _hydrationLoading = false;
+              _hydrationError = null;
+            });
+          },
     );
   }
 
@@ -2434,13 +2442,15 @@ class _ProgressPageState extends State<ProgressPage>
       required bool goalUnavailable,
       required bool unauthenticated,
       required String error,
-    }) onFailure,
+    })
+    onFailure,
     required void Function({
       required HydrationPeriodAnalytics summary,
       required HydrationGoal? goal,
       required bool goalUnavailable,
       required bool partial,
-    }) onLoaded,
+    })
+    onLoaded,
   }) async {
     if (_isSessionSignedOut) {
       onSignedOut();
@@ -2465,10 +2475,9 @@ class _ProgressPageState extends State<ProgressPage>
       );
       return;
     }
-    if (goalResult
-        case HydrationFailure<HydrationGoal?>(
-          kind: HydrationFailureKind.unauthenticated,
-        )) {
+    if (goalResult case HydrationFailure<HydrationGoal?>(
+      kind: HydrationFailureKind.unauthenticated,
+    )) {
       onFailure(
         goal: null,
         goalUnavailable: true,
@@ -2712,41 +2721,43 @@ class _ProgressPageState extends State<ProgressPage>
           _stepsRecords = const [];
         });
       },
-      onFailure: ({
-        required goal,
-        required goalUnavailable,
-        required unauthenticated,
-        required error,
-      }) {
-        setState(() {
-          _stepsSummary = null;
-          _stepsRecords = const [];
-          _stepsPartial = false;
-          _stepsLoading = false;
-          _stepsUnauthenticated = unauthenticated;
-          _stepsError = error;
-          _stepsGoal = goal;
-          _stepsGoalUnavailable = goalUnavailable;
-        });
-      },
-      onLoaded: ({
-        required summary,
-        required records,
-        required goal,
-        required goalUnavailable,
-        required partial,
-      }) {
-        setState(() {
-          _stepsSummary = summary;
-          _stepsRecords = records;
-          _stepsGoal = goal;
-          _stepsGoalUnavailable = goalUnavailable;
-          _stepsUnauthenticated = false;
-          _stepsPartial = partial;
-          _stepsLoading = false;
-          _stepsError = null;
-        });
-      },
+      onFailure:
+          ({
+            required goal,
+            required goalUnavailable,
+            required unauthenticated,
+            required error,
+          }) {
+            setState(() {
+              _stepsSummary = null;
+              _stepsRecords = const [];
+              _stepsPartial = false;
+              _stepsLoading = false;
+              _stepsUnauthenticated = unauthenticated;
+              _stepsError = error;
+              _stepsGoal = goal;
+              _stepsGoalUnavailable = goalUnavailable;
+            });
+          },
+      onLoaded:
+          ({
+            required summary,
+            required records,
+            required goal,
+            required goalUnavailable,
+            required partial,
+          }) {
+            setState(() {
+              _stepsSummary = summary;
+              _stepsRecords = records;
+              _stepsGoal = goal;
+              _stepsGoalUnavailable = goalUnavailable;
+              _stepsUnauthenticated = false;
+              _stepsPartial = partial;
+              _stepsLoading = false;
+              _stepsError = null;
+            });
+          },
     );
   }
 
@@ -2762,14 +2773,16 @@ class _ProgressPageState extends State<ProgressPage>
       required bool goalUnavailable,
       required bool unauthenticated,
       required String error,
-    }) onFailure,
+    })
+    onFailure,
     required void Function({
       required DailyStepsAnalytics summary,
       required List<DailyStepRecord> records,
       required StepGoal? goal,
       required bool goalUnavailable,
       required bool partial,
-    }) onLoaded,
+    })
+    onLoaded,
   }) async {
     if (_isSessionSignedOut) {
       onSignedOut();
@@ -2793,10 +2806,9 @@ class _ProgressPageState extends State<ProgressPage>
       );
       return;
     }
-    if (goalResult
-        case DailyStepsFailure<StepGoal?>(
-          kind: DailyStepsFailureKind.unauthenticated,
-        )) {
+    if (goalResult case DailyStepsFailure<StepGoal?>(
+      kind: DailyStepsFailureKind.unauthenticated,
+    )) {
       onFailure(
         goal: null,
         goalUnavailable: true,
@@ -3423,9 +3435,12 @@ class _ProgressPageState extends State<ProgressPage>
       _rangeLabels[range] ?? _rangeLabels[ProgressAnalyticsRange.thirtyDays]!;
 
   void _selectRange(ProgressAnalyticsRange range) {
-    if (_range == range) return;
+    final normalizedRange = _rangeLabels.containsKey(range)
+        ? range
+        : ProgressAnalyticsRange.thirtyDays;
+    if (_range == normalizedRange) return;
     final snapshotNow = _resolveSnapshotNowForCycle(captureFresh: true);
-    setState(() => _range = range);
+    setState(() => _range = normalizedRange);
     _load(snapshotNow: snapshotNow);
     _loadCardio(snapshotNow: snapshotNow);
     _loadSteps(snapshotNow: snapshotNow);
@@ -3507,8 +3522,7 @@ class _ProgressPageState extends State<ProgressPage>
         onRetry: nutritionUnauthenticated || _mealRepository == null
             ? null
             : _loadNutrition,
-        onManage:
-            nutritionUnauthenticated || _nutritionGoalsRepository == null
+        onManage: nutritionUnauthenticated || _nutritionGoalsRepository == null
             ? null
             : _manageNutritionGoals,
       ),
@@ -3537,8 +3551,7 @@ class _ProgressPageState extends State<ProgressPage>
         onRetry: hydrationUnauthenticated || _hydrationRepository == null
             ? null
             : _loadHydration,
-        onManage:
-            hydrationUnauthenticated || _hydrationGoalRepository == null
+        onManage: hydrationUnauthenticated || _hydrationGoalRepository == null
             ? null
             : _manageHydrationGoal,
       ),
@@ -4025,7 +4038,8 @@ class _ProgressPageState extends State<ProgressPage>
                           ownerChanges: _sessionController != null
                               ? _activityOwnerController.stream
                               : (_photoRepositories?.authenticatedUserChanges ??
-                                    _weeklyRepository?.authenticatedUserChanges),
+                                    _weeklyRepository
+                                        ?.authenticatedUserChanges),
                           onOpenActivity: _openProgressActivity,
                           refreshVersion: _activityRefreshVersion,
                           visible: widget.visible,
@@ -5956,11 +5970,9 @@ class _HydrationProgressSection extends StatelessWidget {
                   subtitle: Text(
                     '${formatStepCount(day.totalMl)} ml · ${day.entryCount} ${day.entryCount == 1 ? 'entry' : 'entries'}${switch (DailyProgressGoalMetric.hydration.evaluate(actual: day.totalMl.toDouble(), target: day.goalMl?.toDouble())) {
                       DailyProgressGoalStatus.unavailable => '',
-                      final s when s.isAchieved && (day.exceededMl ?? 0) > 0 =>
-                        ' · Met · ${formatStepCount(day.exceededMl!)} ml over target',
+                      final s when s.isAchieved && (day.exceededMl ?? 0) > 0 => ' · Met · ${formatStepCount(day.exceededMl!)} ml over target',
                       final s when s.isAchieved => ' · Met',
-                      _ =>
-                        ' · Not met · ${formatStepCount(day.remainingMl!)} ml remaining',
+                      _ => ' · Not met · ${formatStepCount(day.remainingMl!)} ml remaining',
                     }}',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colors.onSurfaceVariant,
@@ -6190,20 +6202,9 @@ class _WorkoutTimelineChartCard extends StatelessWidget {
 }
 
 final _rangeLabels = {
-  for (final range in ProgressAnalyticsRange.values) range: range.label,
+  ProgressAnalyticsRange.sevenDays: ProgressAnalyticsRange.sevenDays.label,
+  ProgressAnalyticsRange.thirtyDays: ProgressAnalyticsRange.thirtyDays.label,
 };
-
-String _recordedDurationValue(WorkoutAnalyticsSummary summary) {
-  if (summary.durationRecords > 0) {
-    return _durationTotal(summary.duration);
-  }
-  final hasEstimated = summary.estimatedDurationRecords > 0;
-  final hasLegacy = summary.legacyUnspecifiedDurationRecords > 0;
-  if (hasEstimated && hasLegacy) return 'Estimated & legacy only';
-  if (hasEstimated) return 'Estimated only';
-  if (hasLegacy) return 'Legacy only';
-  return 'Not recorded';
-}
 
 class _MetricGrid extends StatelessWidget {
   const _MetricGrid({required this.summary});
@@ -6221,11 +6222,6 @@ class _MetricGrid extends StatelessWidget {
       final width = (constraints.maxWidth - (columns - 1) * gap) / columns;
       final items = <(String, String, bool)>[
         ('Completed workouts', '${summary.completedWorkouts}', false),
-        (
-          'Recorded duration',
-          _recordedDurationValue(summary),
-          summary.durationRecords == 0,
-        ),
         ('Active strength days', '${summary.activeWorkoutDays}', false),
         (
           'Average per week',
@@ -6237,185 +6233,41 @@ class _MetricGrid extends StatelessWidget {
       ];
       final theme = Theme.of(context);
       final colors = theme.colorScheme;
-      final mutedStyle = theme.textTheme.bodySmall?.copyWith(
-        color: colors.onSurfaceVariant,
-      );
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      return Wrap(
+        spacing: gap,
+        runSpacing: gap,
         children: [
-          Wrap(
-            spacing: gap,
-            runSpacing: gap,
-            children: [
-              for (final item in items)
-                SizedBox(
-                  width: width,
-                  child: AppCard(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.$1,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(
-                          item.$2,
-                          style: item.$3
-                              ? theme.textTheme.titleMedium?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                )
-                              : AppTypography.metricMedium(theme.brightness),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'Duration metrics count active-timer and manual entries only.',
-            key: const Key('analytics_duration_semantics_note'),
-            style: mutedStyle,
-          ),
-          _DurationSourcesDisclosure(summary: summary),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'Counts completed strength workouts and active strength days only (separate from cardio). Weekly average divides by elapsed days in the selected window or since your first logged workout.',
-            key: const Key('analytics_strength_scope_note'),
-            style: mutedStyle,
-          ),
-        ],
-      );
-    },
-  );
-}
-
-class _DurationSourcesDisclosure extends StatefulWidget {
-  const _DurationSourcesDisclosure({required this.summary});
-
-  final WorkoutAnalyticsSummary summary;
-
-  @override
-  State<_DurationSourcesDisclosure> createState() =>
-      _DurationSourcesDisclosureState();
-}
-
-class _DurationSourcesDisclosureState
-    extends State<_DurationSourcesDisclosure> {
-  var _expanded = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final summary = widget.summary;
-    final provenanceParts = <String>[
-      if (summary.activeTimerDurationRecords > 0)
-        '${summary.activeTimerDurationRecords} active timer (${_durationTotal(summary.activeTimerDuration)})',
-      if (summary.userEnteredDurationRecords > 0)
-        '${summary.userEnteredDurationRecords} user-entered (${_durationTotal(summary.userEnteredDuration)})',
-      if (summary.estimatedDurationRecords > 0)
-        '${summary.estimatedDurationRecords} estimated (${_durationTotal(summary.estimatedDuration)})',
-      if (summary.legacyUnspecifiedDurationRecords > 0)
-        '${summary.legacyUnspecifiedDurationRecords} legacy unspecified (${_durationTotal(summary.legacyUnspecifiedDuration)})',
-      if (summary.unrecordedDurationRecords > 0)
-        '${summary.unrecordedDurationRecords} not recorded',
-    ];
-    if (provenanceParts.isEmpty) return const SizedBox.shrink();
-
-    final excludedParts = <String>[
-      if (summary.estimatedDurationRecords > 0)
-        '${summary.estimatedDurationRecords} estimated',
-      if (summary.legacyUnspecifiedDurationRecords > 0)
-        '${summary.legacyUnspecifiedDurationRecords} legacy unspecified',
-    ];
-
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final mutedStyle = theme.textTheme.bodySmall?.copyWith(
-      color: colors.onSurfaceVariant,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Semantics(
-          button: true,
-          expanded: _expanded,
-          child: InkWell(
-            key: const Key('analytics_duration_sources_toggle'),
-            borderRadius: BorderRadius.circular(AppRadii.compact),
-            onTap: () => setState(() => _expanded = !_expanded),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                minHeight: AppSizes.minimumTapTarget,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.xs,
-                  vertical: AppSpacing.xs,
-                ),
-                child: Row(
+          for (final item in items)
+            SizedBox(
+              width: width,
+              child: AppCard(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            'Duration sources',
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: colors.onSurface,
-                            ),
-                          ),
-                          if (excludedParts.isNotEmpty && !_expanded) ...[
-                            const SizedBox(height: AppSpacing.xs / 2),
-                            Text(
-                              'Excluded: ${excludedParts.join(' · ')}',
-                              key: const Key(
-                                'analytics_duration_excluded_summary',
-                              ),
-                              style: mutedStyle,
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    ExcludeSemantics(
-                      child: Icon(
-                        _expanded ? Icons.expand_less : Icons.expand_more,
-                        size: AppIconSizes.standard,
+                    Text(
+                      item.$1,
+                      style: theme.textTheme.labelMedium?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      item.$2,
+                      style: item.$3
+                          ? theme.textTheme.titleMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            )
+                          : AppTypography.metricMedium(theme.brightness),
                     ),
                   ],
                 ),
               ),
             ),
-          ),
-        ),
-        if (_expanded)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.xs,
-              0,
-              AppSpacing.xs,
-              AppSpacing.xs,
-            ),
-            child: Text(
-              '${provenanceParts.join(' · ')}.',
-              key: const Key('analytics_duration_breakdown'),
-              style: mutedStyle,
-            ),
-          ),
-      ],
-    );
-  }
+        ],
+      );
+    },
+  );
 }
 
 class _ChartCard extends StatelessWidget {
@@ -6583,8 +6435,6 @@ String _failure(WorkoutFailureKind kind) => switch (kind) {
   WorkoutFailureKind.unavailable || WorkoutFailureKind.unexpected =>
     'Workout analytics are temporarily unavailable. Please retry.',
 };
-String _durationTotal(Duration d) =>
-    '${d.inHours}h ${d.inMinutes.remainder(60)}m';
 
 int _compareMealHistory(MealEntry left, MealEntry right) {
   final byDate = left.calendarDate.compareTo(right.calendarDate);

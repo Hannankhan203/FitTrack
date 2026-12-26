@@ -307,7 +307,14 @@ void main() {
             .first;
         expect(
           find.descendant(of: metricsGrid, matching: find.byType(AppCard)),
-          findsNWidgets(4),
+          findsNWidgets(3),
+        );
+        expect(
+          find.descendant(
+            of: metricsGrid,
+            matching: find.text('Recorded duration'),
+          ),
+          findsNothing,
         );
         expect(find.text('Average recorded duration'), findsNothing);
         expect(find.text('Completed sets'), findsNothing);

@@ -515,10 +515,13 @@ void main() {
           ),
         ),
       );
+      expect(find.byKey(const Key('weight_chart_plot')), findsOneWidget);
       expect(
-        find.byKey(const Key('weight_chart_single_point')),
+        find.byKey(const Key('weight_chart_selected_value')),
         findsOneWidget,
       );
+      expect(find.byKey(const Key('weight_chart_single_point')), findsNothing);
+      expect(find.byKey(const Key('weight_chart_guidance')), findsNothing);
       expect(find.textContaining('70.00 kg'), findsOneWidget);
       await tester.pumpWidget(
         _reducedMotionApp(
@@ -568,7 +571,7 @@ void main() {
               .label,
           allOf(contains('kilograms'), contains('focused scale')),
         );
-        expect(find.byKey(const Key('weight_chart_guidance')), findsOneWidget);
+        expect(find.byKey(const Key('weight_chart_guidance')), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );
@@ -1392,7 +1395,10 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('40% · Loss goal'), findsOneWidget);
-        expect(find.textContaining('Progress from starting weight'), findsNothing);
+        expect(
+          find.textContaining('Progress from starting weight'),
+          findsNothing,
+        );
         final indicator = tester.widget<LinearProgressIndicator>(
           find.byKey(const Key('progress_weight_goal_indicator')),
         );
@@ -2027,12 +2033,9 @@ void main() {
 
         expect(
           find.byKey(const Key('weight_chart_off_scale_note')),
-          findsOneWidget,
+          findsNothing,
         );
-        expect(
-          find.text('Target · 80.0 kg (below scale)'),
-          findsOneWidget,
-        );
+        expect(find.text('Target · 80.0 kg (below scale)'), findsOneWidget);
         expect(
           find.text('Starting baseline (profile) · 96.7 kg (above scale)'),
           findsOneWidget,
@@ -2100,7 +2103,11 @@ void main() {
                 body: SingleChildScrollView(
                   child: WeightProgressChart(
                     records: [
-                      _record(5, 80.0, date: _today.subtract(const Duration(days: 5))),
+                      _record(
+                        5,
+                        80.0,
+                        date: _today.subtract(const Duration(days: 5)),
+                      ),
                       _record(0, 75.0, date: _today),
                     ],
                     targetWeightKg: 70.0,

@@ -164,11 +164,17 @@ void main() {
     final missingDateLabel = MaterialLocalizations.of(
       tester.element(caloriesChart),
     ).formatMediumDate(today.subtract(const Duration(days: 1)));
-    expect(chartLabel, contains('$olderDateLabel: 1000 kcal (met, over target)'));
+    expect(
+      chartLabel,
+      contains('$olderDateLabel: 1000 kcal (met, over target)'),
+    );
     expect(chartLabel, contains('$todayLabel: 0 kcal (not met)'));
     expect(chartLabel, isNot(contains('$missingDateLabel:')));
     expect(chartLabel, contains('5 days with no meals recorded'));
-    expect(chartLabel, contains('Dashed reference is the daily target, 500 kcal.'));
+    expect(
+      chartLabel,
+      contains('Dashed reference is the daily target, 500 kcal.'),
+    );
     expect(chartLabel, contains('1 of 2 recorded days met.'));
     expect(chartLabel, contains('1 day over target.'));
     expect(
@@ -314,8 +320,11 @@ void main() {
     (tester) async {
       final entries = List.generate(
         100,
-        (index) =>
-            _entry(index + 100, _today.subtract(Duration(days: index % 30)), 500),
+        (index) => _entry(
+          index + 100,
+          _today.subtract(Duration(days: index % 30)),
+          500,
+        ),
       );
       final meals = _Meals(_ownerA, entries)..failOnContinuation = true;
       await tester.pumpWidget(
@@ -329,14 +338,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(
-        find.byKey(const Key('analytics_range_ninetyDays')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const Key('analytics_range_allHistory')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('analytics_range_ninetyDays')), findsNothing);
+      expect(find.byKey(const Key('analytics_range_allHistory')), findsNothing);
       expect(
         find.byKey(const Key('progress_nutrition_partial')),
         findsOneWidget,
@@ -565,10 +568,7 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.descendant(
-            of: row,
-            matching: find.text('0% of recorded days'),
-          ),
+          find.descendant(of: row, matching: find.text('0% of recorded days')),
           findsOneWidget,
         );
       }
@@ -619,9 +619,7 @@ void main() {
       );
       expect(
         tester
-            .widget<Text>(
-              find.byKey(const Key('progress_nutrition_goal_fat')),
-            )
+            .widget<Text>(find.byKey(const Key('progress_nutrition_goal_fat')))
             .data,
         'Fat avg 2.9 / 50 g (6%) · 0/1 met · 1 not met',
       );
@@ -632,9 +630,7 @@ void main() {
   testWidgets(
     'meal history failure preserves configured nutrition goals in Goal Completion and retry restores full state',
     (tester) async {
-      final meals = _Meals(_ownerA, [
-        _entry(1, _today, 1450),
-      ])..failAll = true;
+      final meals = _Meals(_ownerA, [_entry(1, _today, 1450)])..failAll = true;
       final goals = _Goals(
         _ownerA,
         NutritionGoals(
@@ -734,7 +730,9 @@ void main() {
       expect(
         find.descendant(
           of: goalSection,
-          matching: find.text('Target unavailable; completion is not assessed.'),
+          matching: find.text(
+            'Target unavailable; completion is not assessed.',
+          ),
         ),
         findsOneWidget,
       );
@@ -755,7 +753,14 @@ void main() {
       final analytics = NutritionRangeAnalytics.calculate(
         entries: [
           // Below target
-          _customEntry(1, today, calories: 1000, protein: 60, carbs: 100, fat: 30),
+          _customEntry(
+            1,
+            today,
+            calories: 1000,
+            protein: 60,
+            carbs: 100,
+            fat: 30,
+          ),
           // Recorded zero
           _customEntry(
             2,
@@ -824,12 +829,26 @@ void main() {
         await tester.pumpAndSettle();
 
         for (final (metric, slug, label, unit, targetText) in const [
-          (NutritionMetric.calories, 'calories', 'Calories', 'kcal', '2000 kcal'),
+          (
+            NutritionMetric.calories,
+            'calories',
+            'Calories',
+            'kcal',
+            '2000 kcal',
+          ),
           (NutritionMetric.protein, 'protein', 'Protein', 'g', '120 g'),
-          (NutritionMetric.carbohydrates, 'carbohydrates', 'Carbohydrates', 'g', '200 g'),
+          (
+            NutritionMetric.carbohydrates,
+            'carbohydrates',
+            'Carbohydrates',
+            'g',
+            '200 g',
+          ),
           (NutritionMetric.fat, 'fat', 'Fat', 'g', '60 g'),
         ]) {
-          final toggle = find.byKey(Key('progress_nutrition_metric_${metric.name}'));
+          final toggle = find.byKey(
+            Key('progress_nutrition_metric_${metric.name}'),
+          );
           await tester.ensureVisible(toggle);
           await tester.pumpAndSettle();
           await tester.tap(toggle);
@@ -845,9 +864,14 @@ void main() {
           expect(chart.goalMetric, metric.goalMetric);
           expect(chart.showOverTargetDetail, isTrue);
 
-          final legend = find.byKey(Key('progress_nutrition_legend_daily_$slug'));
+          final legend = find.byKey(
+            Key('progress_nutrition_legend_daily_$slug'),
+          );
           expect(
-            find.descendant(of: legend, matching: find.text('Recorded intake · $unit')),
+            find.descendant(
+              of: legend,
+              matching: find.text('Recorded intake · $unit'),
+            ),
             findsOneWidget,
           );
           expect(
@@ -855,7 +879,10 @@ void main() {
             findsOneWidget,
           );
           expect(
-            find.descendant(of: legend, matching: find.text('Daily target · $targetText')),
+            find.descendant(
+              of: legend,
+              matching: find.text('Daily target · $targetText'),
+            ),
             findsOneWidget,
           );
           expect(
@@ -886,10 +913,7 @@ void main() {
           final summaryRow = tester.widget<Text>(
             find.byKey(Key('progress_nutrition_goal_${metric.name}')),
           );
-          expect(
-            summaryRow.data,
-            contains('$label avg '),
-          );
+          expect(summaryRow.data, contains('$label avg '));
           expect(
             summaryRow.data,
             contains('2/4 met · 2 not met · 1 over target'),
