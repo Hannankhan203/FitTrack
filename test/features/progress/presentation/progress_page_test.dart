@@ -13,6 +13,7 @@ import 'package:fittrack/features/progress/domain/progress_analytics_range.dart'
 import 'package:fittrack/features/progress/domain/weekly_progress_analytics.dart';
 import 'package:fittrack/features/progress/presentation/progress_activity_history_section.dart';
 import 'package:fittrack/features/progress/presentation/progress_page.dart';
+import 'package:fittrack/features/progress/presentation/progress_timeline_chart.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity_repository.dart';
 import 'package:fittrack/features/cardio/domain/cardio_analytics.dart';
@@ -3224,11 +3225,12 @@ void main() {
       final dumbbell = exercises.getBuiltInExerciseById(
         'incline_dumbbell_chest_press',
       )!;
-      final t1 = DateTime.utc(2026, 12, 1, 9);
-      final t2 = DateTime.utc(2026, 12, 2, 9);
-      final t3 = DateTime.utc(2026, 12, 3, 9);
-      final t4 = DateTime.utc(2026, 12, 4, 9);
-      final t5 = DateTime.utc(2026, 12, 5, 9);
+      final now = DateTime.now().toUtc();
+      final t1 = now.subtract(const Duration(days: 5));
+      final t2 = now.subtract(const Duration(days: 4));
+      final t3 = now.subtract(const Duration(days: 3));
+      final t4 = now.subtract(const Duration(days: 2));
+      final t5 = now.subtract(const Duration(days: 1));
 
       WorkoutAnalyticsRecord buildRecord({
         required String sessionId,
@@ -3287,7 +3289,15 @@ void main() {
         );
       }
 
-      final repository = _Analytics([
+      final events = StreamController<AuthSession>.broadcast();
+      final authRepository = _ProgressAuthRepository(
+        events.stream,
+        initialUserId: owner,
+      );
+      final controller = AuthSessionController(authRepository);
+      await controller.start();
+
+      final repository = _ActivityWorkouts([
         buildRecord(
           sessionId: '123e4567-e89b-42d3-a456-426614175001',
           entryId: '123e4567-e89b-42d3-a456-426614175101',
@@ -3364,7 +3374,21 @@ void main() {
         _reducedMotionApp(
           MaterialApp(
             home: Scaffold(
-              body: ProgressPage(repository: repository, exercises: exercises),
+              body: AuthRepositoryScope(
+                repository: authRepository,
+                sessionController: controller,
+                child: WorkoutRepositoryScope(
+                  repositories: WorkoutRepositories(
+                    templates: _ActivityTemplates(),
+                    sessions: repository,
+                    sets: _ActivitySets(const {}),
+                  ),
+                  child: ProgressPage(
+                    repository: repository,
+                    exercises: exercises,
+                  ),
+                ),
+              ),
             ),
           ),
         ),
@@ -3475,19 +3499,55 @@ void main() {
         findsOneWidget,
       );
 
-      for (final (name, duration) in const [
-        ('Active timer', '0h 30m'),
-        ('User-entered', '0h 20m'),
-        ('Estimated', '0h 10m'),
-        ('Legacy (unspecified)', '0h 15m'),
-        ('Duration not recorded', ''),
+      for (final (sessionId, title, provenanceLabel) in const [
+        (
+          '123e4567-e89b-42d3-a456-426614175001',
+          'Timer Press',
+          'Completed workout · recorded 30 min',
+        ),
+        (
+          '123e4567-e89b-42d3-a456-426614175002',
+          'User Press',
+          'Completed workout · recorded 20 min',
+        ),
+        (
+          '123e4567-e89b-42d3-a456-426614175003',
+          'Estimated Press',
+          'Completed workout · estimated 10 min',
+        ),
+        (
+          '123e4567-e89b-42d3-a456-426614175004',
+          'Legacy Press',
+          'Completed workout · saved 15 min',
+        ),
+        (
+          '123e4567-e89b-42d3-a456-426614175005',
+          'No Duration Press',
+          'Completed workout · duration not recorded',
+        ),
       ]) {
-        final label = find.textContaining('$name $duration'.trim());
-        await Scrollable.ensureVisible(tester.element(label), alignment: 0.5);
-        await tester.pumpAndSettle();
-        expect(label, findsOneWidget);
+        final rowFinder = find.byKey(
+          Key('progress_activity_workouts:$sessionId'),
+        );
+        await _scrollProgressUntil(tester, rowFinder);
+        expect(rowFinder, findsOneWidget);
+        expect(
+          find.descendant(of: rowFinder, matching: find.text(title)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: rowFinder,
+            matching: find.textContaining(provenanceLabel),
+          ),
+          findsOneWidget,
+        );
       }
       expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+      await events.close();
     },
   );
 
@@ -6195,8 +6255,8 @@ void main() {
     'WorkoutFrequencyChartCard renders weekly aggregation without rest-day labels for 90d and allHistory',
     (tester) async {
       final fixedNow = DateTime(2026, 6, 25, 14);
-      final earliest = DateTime.utc(2026, 1, 8, 10);
-      final recent = DateTime.utc(2026, 6, 25, 10);
+      final earliest = DateTime(2026, 1, 8, 10).toUtc();
+      final recent = DateTime(2026, 6, 25, 10).toUtc();
       final records = [
         _record(exercise, date: earliest),
         WorkoutAnalyticsRecord(
@@ -6315,6 +6375,7 @@ void main() {
       await _scrollProgressUntil(
         tester,
         find.byKey(const Key('analytics_loading')),
+        settle: false,
       );
       expect(find.byKey(const Key('analytics_loading')), findsOneWidget);
 
@@ -6329,14 +6390,21 @@ void main() {
       await tester.tapAt(Offset(rect.right - 20, rect.center.dy));
       await tester.pumpAndSettle();
       expect(find.textContaining(' · '), findsWidgets);
+      final chartTimeline = find.descendant(
+        of: find.byType(WorkoutFrequencyChartCard),
+        matching: find.byType(ProgressTimelineChart),
+      );
       expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is Text &&
-              (widget.data?.contains('workouts') == true ||
-                  widget.data?.contains('rest day — no session recorded') ==
-                      true) &&
-              widget.data?.contains(' · ') == true,
+        find.descendant(
+          of: chartTimeline,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Text &&
+                (widget.data?.contains('workouts') == true ||
+                    widget.data?.contains('rest day — no session recorded') ==
+                        true) &&
+                widget.data?.contains(' · ') == true,
+          ),
         ),
         findsOneWidget,
       );
@@ -6579,10 +6647,26 @@ class _ActivityWorkouts
     int limit = 20,
   }) async {
     historyCalls++;
-    final sessions = <String, WorkoutSession>{
-      for (final record in records) record.session.id: record.session,
-    }.values.where((item) => before == null).take(limit).toList();
-    return WorkoutSuccess(sessions);
+    final sessions =
+        <String, WorkoutSession>{
+            for (final record in records) record.session.id: record.session,
+          }.values
+          .where((item) {
+            if (status != null && item.status != status) return false;
+            if (from != null && item.startedAt.isBefore(from)) return false;
+            if (through != null && item.startedAt.isAfter(through)) {
+              return false;
+            }
+            if (before == null) return true;
+            final time = item.startedAt.compareTo(before.startedAt);
+            return time < 0 || (time == 0 && item.id.compareTo(before.id) < 0);
+          })
+          .toList()
+        ..sort((a, b) {
+          final time = b.startedAt.compareTo(a.startedAt);
+          return time != 0 ? time : b.id.compareTo(a.id);
+        });
+    return WorkoutSuccess(sessions.take(limit).toList());
   }
 
   @override

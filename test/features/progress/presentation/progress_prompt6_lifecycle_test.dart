@@ -34,7 +34,6 @@ import 'package:fittrack/features/weight/domain/weight_repository.dart';
 import 'package:fittrack/features/weight/presentation/weight_repository_scope.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
 import 'package:fittrack/features/workouts/domain/exercise.dart';
-import 'package:fittrack/features/workouts/domain/workout_analytics.dart';
 import 'package:fittrack/features/workouts/domain/workout_models.dart';
 import 'package:fittrack/features/workouts/domain/workout_repositories.dart';
 import 'package:fittrack/features/workouts/presentation/workout_history_page.dart';
@@ -56,7 +55,11 @@ Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
   child: app,
 );
 
-Future<void> _scrollTo(WidgetTester tester, Finder target) async {
+Future<void> _scrollTo(
+  WidgetTester tester,
+  Finder target, {
+  bool settle = true,
+}) async {
   final elements = target.evaluate();
   if (elements.isEmpty) {
     throw TestFailure('Could not find $target in ProgressPage.');
@@ -75,7 +78,12 @@ Future<void> _scrollTo(WidgetTester tester, Finder target) async {
     }
     return true;
   });
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+    await tester.pump();
+  }
 }
 
 Future<void> _jumpToSection(WidgetTester tester, String label) async {
@@ -98,6 +106,11 @@ Future<void> _jumpToSection(WidgetTester tester, String label) async {
   await tester.pumpAndSettle();
 }
 
+var _workoutFixtureSequence = 0;
+
+String _fixtureUuid(int bucket, int sequence) =>
+    '123e4567-e89b-42d3-a456-${bucket.toRadixString(16).padLeft(4, '0')}${sequence.toRadixString(16).padLeft(8, '0')}';
+
 WorkoutAnalyticsRecord _workoutRecord(
   Exercise exercise, {
   required String sessionId,
@@ -108,8 +121,9 @@ WorkoutAnalyticsRecord _workoutRecord(
   int repetitions = 8,
   double weightKg = 50,
 }) {
-  final entryId = '$sessionId-entry';
-  final setId = '$sessionId-set';
+  final sequence = ++_workoutFixtureSequence;
+  final entryId = _fixtureUuid(1, sequence);
+  final setId = _fixtureUuid(2, sequence);
   final session = WorkoutSession(
     id: sessionId,
     ownerId: ownerId,
@@ -240,6 +254,8 @@ class _ControlledWorkoutRepo
   final List<WorkoutAnalyticsRecord> staticRecords;
   final List<Completer<WorkoutResult<WorkoutAnalyticsData>>>
   analyticsResponses = [];
+  final List<Completer<WorkoutResult<List<WorkoutSession>>>> historyResponses =
+      [];
   final List<(DateTime?, DateTime?)> analyticsQueries = [];
   int analyticsCalls = 0;
   int historyCalls = 0;
@@ -281,6 +297,9 @@ class _ControlledWorkoutRepo
   }) async {
     historyCalls++;
     if (before != null) return const WorkoutSuccess([]);
+    if (historyResponses.length >= historyCalls) {
+      return historyResponses[historyCalls - 1].future;
+    }
     final sessions = <String, WorkoutSession>{
       for (final record in _activeRecords()) record.session.id: record.session,
     }.values.take(limit).toList();
@@ -321,10 +340,9 @@ class _FakeFoodRepo implements FoodRepository {
 }
 
 class _FakeMealRepo implements MealRepository {
-  _FakeMealRepo({required this.ownerProvider, this.entries = const []});
+  _FakeMealRepo({required this.ownerProvider});
 
   final String? Function() ownerProvider;
-  final List<MealEntry> entries;
   int listCalls = 0;
 
   @override
@@ -345,17 +363,7 @@ class _FakeMealRepo implements MealRepository {
         MealRepositoryFailureKind.unauthenticated,
       );
     }
-    if (before != null) return const MealRepositorySuccess([]);
-    final rows = entries
-        .where(
-          (entry) =>
-              entry.ownerUserId == owner &&
-              !entry.calendarDate.isBefore(from) &&
-              !entry.calendarDate.isAfter(through),
-        )
-        .take(limit)
-        .toList();
-    return MealRepositorySuccess(rows);
+    return const MealRepositorySuccess([]);
   }
 
   @override
@@ -363,22 +371,23 @@ class _FakeMealRepo implements MealRepository {
 }
 
 class _FakeNutritionGoalsRepo implements NutritionGoalsRepository {
-  _FakeNutritionGoalsRepo({required this.ownerProvider, this.goal});
+  _FakeNutritionGoalsRepo({required this.ownerProvider});
 
   final String? Function() ownerProvider;
-  final NutritionGoals? goal;
+  int loadCalls = 0;
 
   @override
   String? get currentUserId => ownerProvider();
 
   @override
   Future<NutritionGoalsResult<NutritionGoals?>> loadCurrent() async {
+    loadCalls++;
     if (currentUserId == null) {
       return const NutritionGoalsFailure(
         NutritionGoalsFailureKind.unauthenticated,
       );
     }
-    return NutritionGoalsSuccess(goal);
+    return const NutritionGoalsSuccess(null);
   }
 
   @override
@@ -416,9 +425,13 @@ class _FakeWeightRecords implements WeightRecordRepository {
 }
 
 class _FakeWeightGoals implements WeightGoalRepository {
+  int getCurrentCalls = 0;
+
   @override
-  Future<WeightResult<WeightGoal?>> getCurrent() async =>
-      const WeightSuccess(null);
+  Future<WeightResult<WeightGoal?>> getCurrent() async {
+    getCurrentCalls++;
+    return const WeightSuccess(null);
+  }
 
   @override
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -426,15 +439,17 @@ class _FakeWeightGoals implements WeightGoalRepository {
 
 class _FakePhotoMetadata implements ProgressPhotoRepository {
   int pageCalls = 0;
+  int previewPageCalls = 0;
 
   @override
   Future<ProgressPhotoResult<ProgressPhotoPage>> page(
     ProgressPhotoFilter filter,
   ) async {
     pageCalls++;
-    return const ProgressPhotoSuccess(
+    if (filter.limit == 4) previewPageCalls++;
+    return ProgressPhotoSuccess(
       ProgressPhotoPage(
-        photos: [],
+        photos: const [],
         hasMore: false,
         nextDate: null,
         nextId: null,
@@ -462,6 +477,79 @@ class _FakePhotoStorage implements ProgressPhotoStorageRepository {
   @override
   Future<ProgressPhotoStorageResult<void>> delete(ProgressPhoto photo) async =>
       const ProgressPhotoStorageSuccess(null);
+}
+
+class _TrackedBroadcastStream<T> extends Stream<T> {
+  _TrackedBroadcastStream(this._source);
+
+  final Stream<T> _source;
+  int listenCalls = 0;
+  int cancelCalls = 0;
+
+  int get activeListeners => listenCalls - cancelCalls;
+
+  @override
+  bool get isBroadcast => true;
+
+  @override
+  StreamSubscription<T> listen(
+    void Function(T event)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) {
+    listenCalls++;
+    final subscription = _source.listen(
+      onData,
+      onError: onError,
+      onDone: onDone,
+      cancelOnError: cancelOnError,
+    );
+    return _TrackedStreamSubscription<T>(
+      subscription,
+      onCancel: () {
+        cancelCalls++;
+      },
+    );
+  }
+}
+
+class _TrackedStreamSubscription<T> implements StreamSubscription<T> {
+  _TrackedStreamSubscription(this._inner, {required this._onCancel});
+
+  final StreamSubscription<T> _inner;
+  final VoidCallback _onCancel;
+  bool _cancelled = false;
+
+  @override
+  Future<void> cancel() {
+    if (!_cancelled) {
+      _cancelled = true;
+      _onCancel();
+    }
+    return _inner.cancel();
+  }
+
+  @override
+  void onData(void Function(T data)? handleData) => _inner.onData(handleData);
+
+  @override
+  void onError(Function? handleError) => _inner.onError(handleError);
+
+  @override
+  void onDone(void Function()? handleDone) => _inner.onDone(handleDone);
+
+  @override
+  void pause([Future<void>? resumeSignal]) => _inner.pause(resumeSignal);
+
+  @override
+  void resume() => _inner.resume();
+
+  @override
+  Future<E> asFuture<E>([E? futureValue]) => _inner.asFuture<E>(futureValue);
+
+  @override
+  bool get isPaused => _inner.isPaused;
 }
 
 CardioActivity _cardioEntry({
@@ -720,7 +808,7 @@ void main() {
               calories: CardioMetricTotal(value: 95, recordedCount: 1),
               byType: [
                 CardioActivityTypeAnalytics(
-                  activityType: CardioActivityType.cycling,
+                  activityType: CardioActivityType.outdoorCycling,
                   activityCount: 1,
                   durationSeconds: 420,
                   distance: CardioMetricTotal(value: 1.5, recordedCount: 1),
@@ -750,14 +838,16 @@ void main() {
         expect(find.text('1.50 km'), findsWidgets);
         expect(find.text('90.00 km'), findsNothing);
 
-        // Sign out clears sensitive account-specific cardio analytics.
+        // Sign out clears sensitive account-specific cardio analytics to the empty state.
         events.add(const AuthSession(AuthSessionStatus.unauthenticated));
         await tester.pumpAndSettle();
         expect(find.text('1.50 km'), findsNothing);
-        expect(
-          find.text('Sign in again to view cardio progress.'),
-          findsOneWidget,
-        );
+        await _jumpToSection(tester, 'Cardio');
+        expect(find.text('1.50 km'), findsNothing);
+        expect(find.text('Outdoor cycling'), findsNothing);
+        expect(find.byKey(const Key('cardio_progress_error')), findsNothing);
+        expect(find.byKey(const Key('cardio_progress_empty')), findsOneWidget);
+        expect(find.text('No cardio activities in this range.'), findsOneWidget);
 
         // Sign back in reloads owner A data (no longer gated).
         events.add(
@@ -916,14 +1006,16 @@ void main() {
             updatedAt: _fixedToday,
           ),
         ]);
+        final weightGoalsA = _FakeWeightGoals();
+        final weightGoalsB = _FakeWeightGoals();
         final weightRepoA = WeightRepositories(
           records: weightRecordsA,
-          goals: _FakeWeightGoals(),
+          goals: weightGoalsA,
           authenticatedUserId: () => sessionController.userId,
         );
         final weightRepoB = WeightRepositories(
           records: weightRecordsB,
-          goals: _FakeWeightGoals(),
+          goals: weightGoalsB,
           authenticatedUserId: () => sessionController.userId,
         );
 
@@ -940,16 +1032,22 @@ void main() {
 
         final weeklyOwnerStreamA = StreamController<String?>.broadcast();
         final weeklyOwnerStreamB = StreamController<String?>.broadcast();
+        final trackedWeeklyStreamA = _TrackedBroadcastStream<String?>(
+          weeklyOwnerStreamA.stream,
+        );
+        final trackedWeeklyStreamB = _TrackedBroadcastStream<String?>(
+          weeklyOwnerStreamB.stream,
+        );
         final weeklyRepoA = HomeDashboardRepository(
           currentUserId: () => sessionController.userId,
           cardio: cardioA,
-          authenticatedUserChanges: weeklyOwnerStreamA.stream,
+          authenticatedUserChanges: trackedWeeklyStreamA,
           clock: () => _fixedNow,
         );
         final weeklyRepoB = HomeDashboardRepository(
           currentUserId: () => sessionController.userId,
           cardio: cardioB,
-          authenticatedUserChanges: weeklyOwnerStreamB.stream,
+          authenticatedUserChanges: trackedWeeklyStreamB,
           clock: () => _fixedNow,
         );
 
@@ -1026,16 +1124,25 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        // Initial build mounts each Progress slice once plus Activity History once (2 total list/page calls).
         expect(workoutA.analyticsCalls, 1);
+        expect(workoutA.historyCalls, 1);
         expect(cardioA.analyticsCalls, 1);
-        expect(stepsA.listCalls, 1);
-        expect(hydrationA.historyCalls, 1);
-        expect(weightRecordsA.listCalls, 1);
-        expect(mealA.listCalls, 1);
-        expect(photoMetaA.pageCalls, 1);
+        expect(stepsA.getGoalCalls, 1);
+        expect(stepsA.listCalls, 2);
+        expect(hydrationA.historyCalls, 2);
+        expect(weightGoalsA.getCurrentCalls, 1);
+        expect(weightRecordsA.listCalls, 2);
+        expect(nutritionGoalsA.loadCalls, 1);
+        expect(mealA.listCalls, 2);
+        expect(photoMetaA.previewPageCalls, 1);
+        expect(photoMetaA.pageCalls, 2);
+        // weeklyRepoA holds 1 constructor listener; ProgressPage adds its owned repo + listener (3 total).
+        expect(trackedWeeklyStreamA.activeListeners, 3);
         expect(weeklyOwnerStreamA.hasListener, isTrue);
 
-        // 1. Replace ONLY workout + cardio: steps/hydration/weight/nutrition/photo must NOT reload.
+        // 1. Replace ONLY workout + cardio: unaffected slices (Steps/Hydration/Weight/Nutrition/Photos)
+        // must NOT reload; only Activity History refreshes once (+1) with the replaced workout/cardio repos.
         await tester.pumpWidget(
           harness(
             workouts: workoutReposB,
@@ -1049,12 +1156,17 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(workoutB.analyticsCalls, 1);
+        expect(workoutB.historyCalls, 1);
         expect(cardioB.analyticsCalls, 1);
-        expect(stepsA.listCalls, 1);
-        expect(hydrationA.historyCalls, 1);
-        expect(weightRecordsA.listCalls, 1);
-        expect(mealA.listCalls, 1);
-        expect(photoMetaA.pageCalls, 1);
+        expect(stepsA.getGoalCalls, 1);
+        expect(stepsA.listCalls, 3);
+        expect(hydrationA.historyCalls, 3);
+        expect(weightGoalsA.getCurrentCalls, 1);
+        expect(weightRecordsA.listCalls, 3);
+        expect(nutritionGoalsA.loadCalls, 1);
+        expect(mealA.listCalls, 3);
+        expect(photoMetaA.previewPageCalls, 1);
+        expect(photoMetaA.pageCalls, 3);
 
         await _jumpToSection(tester, 'Workouts');
         expect(find.text('1h 25m'), findsOneWidget);
@@ -1073,7 +1185,8 @@ void main() {
           ),
         );
         await tester.pump();
-        expect(stepsC.listCalls, 1);
+        expect(stepsC.getGoalCalls, 1);
+        expect(stepsC.listCalls, 2);
 
         await tester.pumpWidget(
           harness(
@@ -1086,6 +1199,8 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        expect(stepsD.getGoalCalls, 1);
+        expect(stepsD.listCalls, 2);
 
         stepsGateC.complete();
         await tester.pumpAndSettle();
@@ -1107,9 +1222,15 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(hydrationB.historyCalls, 1);
-        expect(weightRecordsB.listCalls, 1);
-        expect(weeklyOwnerStreamA.hasListener, isFalse);
+        expect(hydrationB.historyCalls, 2);
+        expect(weightGoalsB.getCurrentCalls, 1);
+        expect(weightRecordsB.listCalls, 2);
+        expect(stepsD.getGoalCalls, 1);
+        // ProgressPage detaches both its owned repo and owner-change subscription on stream A,
+        // leaving only test-owned weeklyRepoA's constructor listener (1), and binds stream B (3).
+        expect(trackedWeeklyStreamA.cancelCalls, 2);
+        expect(trackedWeeklyStreamA.activeListeners, 1);
+        expect(trackedWeeklyStreamB.activeListeners, 3);
         expect(weeklyOwnerStreamB.hasListener, isTrue);
 
         await _jumpToSection(tester, 'Weight');
@@ -1124,9 +1245,14 @@ void main() {
         expect(tester.takeException(), isNull);
 
         await tester.pumpWidget(const SizedBox.shrink());
-        expect(weeklyOwnerStreamB.hasListener, isFalse);
+        expect(trackedWeeklyStreamB.cancelCalls, 2);
+        expect(trackedWeeklyStreamB.activeListeners, 1);
         weeklyRepoA.dispose();
         weeklyRepoB.dispose();
+        expect(trackedWeeklyStreamA.activeListeners, 0);
+        expect(trackedWeeklyStreamB.activeListeners, 0);
+        expect(weeklyOwnerStreamA.hasListener, isFalse);
+        expect(weeklyOwnerStreamB.hasListener, isFalse);
         sessionController.dispose();
         await weeklyOwnerStreamA.close();
         await weeklyOwnerStreamB.close();
@@ -1331,12 +1457,14 @@ void main() {
         expect(historyA, findsOneWidget);
 
         // Real account switch via AuthSessionController clears A immediately and loads B.
+        // Pump once to flush async AuthSession/owner stream delivery, then once to render the frame.
         events.add(
           const AuthSession(
             AuthSessionStatus.authenticated,
             userId: _ownerB,
           ),
         );
+        await tester.pump();
         await tester.pump();
         expect(historyA, findsNothing);
 
@@ -1367,6 +1495,129 @@ void main() {
         sessionController.dispose();
         await photoOwnerStream.close();
         await weeklyOwnerStream.close();
+        await events.close();
+      },
+    );
+
+    testWidgets(
+      'clears previous owner history before new owner completes and discards stale previous-owner responses',
+      (tester) async {
+        final events = StreamController<AuthSession>.broadcast();
+        final authRepository = _FakeAuthRepository(
+          events.stream,
+          initialUserId: _ownerA,
+        );
+        final sessionController = AuthSessionController(authRepository);
+        await sessionController.start();
+
+        final recordA = _workoutRecord(
+          bench,
+          sessionId: '123e4567-e89b-42d3-a456-426614174411',
+          ownerId: _ownerA,
+          name: 'Pending Alpha Lift',
+          date: _fixedNow.subtract(const Duration(days: 1)),
+        );
+        final recordB = _workoutRecord(
+          squat,
+          sessionId: '123e4567-e89b-42d3-a456-426614174412',
+          ownerId: _ownerB,
+          name: 'Pending Bravo Squat',
+          date: _fixedNow.subtract(const Duration(days: 1)),
+        );
+
+        final historyGateA1 = Completer<WorkoutResult<List<WorkoutSession>>>();
+        final historyGateA2 = Completer<WorkoutResult<List<WorkoutSession>>>();
+        final historyGateB = Completer<WorkoutResult<List<WorkoutSession>>>();
+        final workouts = _ControlledWorkoutRepo(
+          ownerProvider: () => sessionController.userId,
+          recordsByOwner: {
+            _ownerA: [recordA],
+            _ownerB: [recordB],
+          },
+        )..historyResponses.addAll([historyGateA1, historyGateA2, historyGateB]);
+
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: AuthRepositoryScope(
+                  repository: authRepository,
+                  sessionController: sessionController,
+                  child: WorkoutRepositoryScope(
+                    repositories: WorkoutRepositories(
+                      templates: _FakeTemplates(),
+                      sessions: workouts,
+                      sets: _FakeWorkoutSets(),
+                    ),
+                    child: ProgressPage(
+                      clock: () => _fixedNow,
+                      exercises: exercises,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        historyGateA1.complete(WorkoutSuccess([recordA.session]));
+        await tester.pumpAndSettle();
+
+        final historyA = find.byKey(
+          Key('progress_activity_workouts:${recordA.session.id}'),
+        );
+        await _scrollTo(tester, historyA);
+        expect(historyA, findsOneWidget);
+
+        // Start a fresh refresh for A that remains pending, then switch A -> B with B also pending.
+        await _scrollTo(
+          tester,
+          find.byKey(const Key('analytics_range_allHistory')),
+        );
+        await tester.tap(find.byKey(const Key('analytics_range_allHistory')));
+        await tester.pump();
+        expect(workouts.historyCalls, 2);
+
+        events.add(
+          const AuthSession(
+            AuthSessionStatus.authenticated,
+            userId: _ownerB,
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+
+        // Scroll back to Activity History while B is still pending (avoid pumpAndSettle due to spinner).
+        await _scrollTo(
+          tester,
+          find.byKey(const Key('progress_activity_history')),
+          settle: false,
+        );
+        expect(historyA, findsNothing);
+        expect(
+          find.byKey(const Key('progress_activity_loading')),
+          findsOneWidget,
+        );
+
+        // Late owner A response must not restore owner A data.
+        historyGateA2.complete(WorkoutSuccess([recordA.session]));
+        await tester.pump();
+        await tester.pump();
+        expect(historyA, findsNothing);
+
+        historyGateB.complete(WorkoutSuccess([recordB.session]));
+        await tester.pumpAndSettle();
+
+        final historyB = find.byKey(
+          Key('progress_activity_workouts:${recordB.session.id}'),
+        );
+        expect(historyB, findsOneWidget);
+        expect(historyA, findsNothing);
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        sessionController.dispose();
         await events.close();
       },
     );
@@ -1483,7 +1734,8 @@ void main() {
         expect(workoutRepo.analyticsCalls, 4);
 
         final sevenChip = find.byKey(const Key('analytics_range_sevenDays'));
-        await _scrollTo(tester, sevenChip);
+        await _scrollTo(tester, sevenChip, settle: false);
+        expect(sevenChip.hitTestable(), findsOneWidget);
         await tester.tap(sevenChip);
         await tester.pumpAndSettle();
         expect(workoutRepo.analyticsCalls, 5);
