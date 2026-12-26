@@ -599,6 +599,7 @@ const _orderedMigrationFiles = <String>[
   '202612240026_fix_workout_set_compaction_definer.sql',
   '202612240027_weight_goal_baseline_snapshot.sql',
   '202612250028_tracking_schedules.sql',
+  '202612260029_workout_template_delete_set_null.sql',
 ];
 
 void main() {
@@ -618,7 +619,7 @@ void main() {
   };
 
   test('ordered source migrations and all application tables stay inventoried', () {
-    expect(migrationFiles, hasLength(28));
+    expect(migrationFiles, hasLength(29));
     expect(migrationByName.keys.toList(), _orderedMigrationFiles);
     expect(_tableColumns, hasLength(21));
     for (final table in _tableColumns.keys) {
@@ -2385,6 +2386,227 @@ void main() {
     );
     expect(snapshotMigration, isNot(contains('grant ')));
     expect(snapshotMigration, isNot(contains('create policy')));
+  });
+
+  test('migration 029 preserves historical workout sessions on template delete with column-specific set null', () {
+    final migration029 =
+        migrationByName['202612260029_workout_template_delete_set_null.sql']!;
+    final migration004 =
+        migrationByName['202612080004_workout_foundation.sql']!;
+
+    // Replaces any existing workout_sessions -> workout_templates FK with
+    // column-specific ON DELETE SET NULL (source_template_id), keeping
+    // owner_user_id NOT NULL and excluded from the SET NULL target.
+    expect(
+      migration029,
+      contains(
+        "c.conrelid = 'public.workout_sessions'::regclass "
+        "and c.confrelid = 'public.workout_templates'::regclass "
+        "and c.contype = 'f'",
+      ),
+    );
+    expect(
+      migration029,
+      contains(
+        "alter table public.workout_sessions drop constraint if exists %i",
+      ),
+    );
+    expect(
+      migration029,
+      contains(
+        'alter table public.workout_sessions '
+        'add constraint workout_sessions_source_template_id_owner_user_id_fkey '
+        'foreign key (source_template_id, owner_user_id) '
+        'references public.workout_templates(id, owner_user_id) '
+        'on delete set null (source_template_id);',
+      ),
+    );
+    expect(migration029, isNot(contains('on delete restrict')));
+    expect(migration029, isNot(contains('on delete cascade')));
+    expect(
+      migration029,
+      isNot(contains('on delete set null (source_template_id, owner_user_id)')),
+    );
+    expect(migration029, isNot(contains('drop not null')));
+
+    // Partial index covers owned sessions with non-null source_template_id.
+    expect(
+      migration029,
+      contains(
+        'create index if not exists workout_sessions_owner_source_template_idx '
+        'on public.workout_sessions (owner_user_id, source_template_id) '
+        'where source_template_id is not null;',
+      ),
+    );
+
+    // No historical session/exercise/set mutations or RLS/grant changes.
+    expect(migration029, isNot(contains('delete from')));
+    expect(migration029, isNot(contains('update public.workout_sessions')));
+    expect(
+      migration029,
+      isNot(contains('update public.workout_session_exercises')),
+    );
+    expect(migration029, isNot(contains('update public.workout_sets')));
+    expect(migration029, isNot(contains('drop column')));
+    expect(migration029, isNot(contains('create policy')));
+    expect(migration029, isNot(contains('drop policy')));
+    expect(migration029, isNot(contains('grant ')));
+    expect(migration029, isNot(contains('revoke ')));
+    expect(migration029, isNot(contains('security definer')));
+
+    // Lifecycle protection trigger function permits only internal RI
+    // source_template_id nullification after template deletion, preserves
+    // updated_at, and keeps direct-update guards and SQLSTATE classes intact.
+    expect(
+      migration029,
+      contains(
+        'create or replace function public.fittrack_protect_workout_session() '
+        'returns trigger language plpgsql set search_path = pg_catalog, public as \$\$',
+      ),
+    );
+    expect(
+      migration029,
+      contains(
+        'if pg_trigger_depth() > 1 '
+        'and old.source_template_id is not null '
+        'and new.source_template_id is null '
+        'and new.id = old.id '
+        'and new.owner_user_id = old.owner_user_id '
+        'and new.workout_name is not distinct from old.workout_name '
+        'and new.started_at is not distinct from old.started_at '
+        'and new.completed_at is not distinct from old.completed_at '
+        'and new.abandoned_at is not distinct from old.abandoned_at '
+        'and new.status is not distinct from old.status '
+        'and new.notes is not distinct from old.notes '
+        'and new.recorded_duration_seconds is not distinct from old.recorded_duration_seconds '
+        'and new.duration_source is not distinct from old.duration_source '
+        'and new.is_manual_log is not distinct from old.is_manual_log '
+        'and new.created_at is not distinct from old.created_at '
+        'and new.updated_at is not distinct from old.updated_at '
+        'and not exists ( '
+        'select 1 from public.workout_templates t '
+        'where t.id = old.source_template_id '
+        'and t.owner_user_id = old.owner_user_id ) then '
+        'new.updated_at := old.updated_at; return new; end if;',
+      ),
+    );
+    expect(
+      migration029,
+      contains(
+        "if old.status <> 'unfinished' then "
+        "raise insufficient_privilege using message = 'workout is no longer active.'; end if;",
+      ),
+    );
+    expect(
+      migration029,
+      contains(
+        'if new.id <> old.id '
+        'or new.owner_user_id <> old.owner_user_id '
+        'or new.started_at <> old.started_at '
+        'or new.source_template_id is distinct from old.source_template_id '
+        'or new.is_manual_log is distinct from old.is_manual_log then '
+        "raise check_violation using message = 'workout identity is immutable.'; end if;",
+      ),
+    );
+    expect(
+      migration029,
+      contains(
+        "if new.duration_source = 'legacy_unspecified' then "
+        "raise check_violation using message = 'legacy_unspecified duration provenance is reserved for historical rows.'; end if;",
+      ),
+    );
+    expect(
+      migration029,
+      contains(
+        "raise check_violation using message = 'invalid workout completion duration provenance.';",
+      ),
+    );
+    expect(
+      migration029,
+      contains(
+        "raise check_violation using message = 'workout duration can only be recorded when completing a session.';",
+      ),
+    );
+
+    // updated_at trigger skips only internal RI source_template_id nullification.
+    expect(
+      migration029,
+      contains(
+        'drop trigger if exists workout_sessions_set_updated_at on public.workout_sessions; '
+        'create trigger workout_sessions_set_updated_at '
+        'before update on public.workout_sessions for each row when ( '
+        'pg_trigger_depth() <= 1 '
+        'or old.source_template_id is null '
+        'or new.source_template_id is not null '
+        'or new.id is distinct from old.id '
+        'or new.owner_user_id is distinct from old.owner_user_id '
+        'or new.workout_name is distinct from old.workout_name '
+        'or new.started_at is distinct from old.started_at '
+        'or new.completed_at is distinct from old.completed_at '
+        'or new.abandoned_at is distinct from old.abandoned_at '
+        'or new.status is distinct from old.status '
+        'or new.notes is distinct from old.notes '
+        'or new.recorded_duration_seconds is distinct from old.recorded_duration_seconds '
+        'or new.duration_source is distinct from old.duration_source '
+        'or new.is_manual_log is distinct from old.is_manual_log '
+        'or new.created_at is distinct from old.created_at ) '
+        'execute function public.fittrack_set_updated_at();',
+      ),
+    );
+
+    // Postcondition block verifies nullability, single FK, confdeltype = 'n',
+    // and column-specific confdelsetcols = ['source_template_id'].
+    expect(
+      migration029,
+      contains(r'do $workout_template_delete_set_null_postcondition$'),
+    );
+    expect(
+      migration029,
+      contains("'public.workout_sessions.owner_user_id must remain not null'"),
+    );
+    expect(
+      migration029,
+      contains(
+        "'public.workout_sessions.source_template_id must remain nullable'",
+      ),
+    );
+    expect(
+      migration029,
+      contains(
+        'if fk_count <> 1 then raise exception '
+        "'expected exactly 1 fk from public.workout_sessions to public.workout_templates, found %', fk_count; end if;",
+      ),
+    );
+    expect(
+      migration029,
+      contains(
+        'select c.conname, c.confdeltype, c.conkey, c.confkey, c.confdelsetcols into fk_row',
+      ),
+    );
+    expect(
+      migration029,
+      contains(
+        'from unnest(fk_row.confdelsetcols) with ordinality as k(attnum, ord)',
+      ),
+    );
+    expect(migration029, isNot(contains('confdelcols')));
+    expect(migration029, contains("if fk_row.confdeltype <> 'n' then"));
+    expect(
+      migration029,
+      contains(
+        "if con_cols <> array['source_template_id', 'owner_user_id'] "
+        "or ref_cols <> array['id', 'owner_user_id'] "
+        "or del_cols <> array['source_template_id'] then",
+      ),
+    );
+
+    // Historical migration 004 stays unmodified.
+    expect(
+      migration004,
+      contains(
+        'references public.workout_templates(id, owner_user_id) on delete restrict',
+      ),
+    );
   });
 }
 

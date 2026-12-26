@@ -196,7 +196,7 @@ begin
     raise exception 'Expected exactly 1 FK from public.workout_sessions to public.workout_templates, found %', fk_count;
   end if;
 
-  select c.conname, c.confdeltype, c.conkey, c.confkey, c.confdelcols
+  select c.conname, c.confdeltype, c.conkey, c.confkey, c.confdelsetcols
   into fk_row
   from pg_constraint c
   where c.conrelid = sessions_rel
@@ -220,7 +220,7 @@ begin
 
   select array_agg(a.attname::text order by k.ord)
   into del_cols
-  from unnest(fk_row.confdelcols) with ordinality as k(attnum, ord)
+  from unnest(fk_row.confdelsetcols) with ordinality as k(attnum, ord)
   join pg_attribute a on a.attrelid = sessions_rel and a.attnum = k.attnum;
 
   if con_cols <> array['source_template_id', 'owner_user_id']
