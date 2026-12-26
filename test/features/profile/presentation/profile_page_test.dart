@@ -11,6 +11,7 @@ import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/auth/presentation/login_page.dart';
+import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
 import 'package:fittrack/features/profile/domain/profile_data_result.dart';
 import 'package:fittrack/features/profile/domain/fitness_profile.dart';
 import 'package:fittrack/features/profile/domain/fitness_profile_repository.dart';
@@ -1170,7 +1171,7 @@ void main() {
               width: 360,
               scale: 1.0,
               dark: true,
-              expectStackedEdit: true,
+              expectStackedEdit: false,
               expectAvatarStacked: false,
             ),
             (
@@ -2049,17 +2050,29 @@ void main() {
         of: find.text('Account'),
         matching: find.byType(AppCard),
       );
-      final accountLabel = tester.widget<Text>(
+      expect(
+        tester.widget<AppCard>(accountCard).padding,
+        const EdgeInsets.all(AppSpacing.md),
+      );
+      // When synced with Personal information, the redundant name is omitted.
+      expect(
         find.descendant(
           of: accountCard,
           matching: find.text('Account display name'),
         ),
+        findsNothing,
       );
-      final accountValue = tester.widget<Text>(
+      expect(
         find.descendant(of: accountCard, matching: find.text('Alex Morgan')),
+        findsNothing,
       );
-      expect(accountLabel.style?.color, theme.colorScheme.onSurfaceVariant);
-      expect(accountValue.style?.color, theme.colorScheme.onSurface);
+      expect(
+        find.descendant(
+          of: accountCard,
+          matching: find.byKey(const Key('profile_account_name_note')),
+        ),
+        findsOneWidget,
+      );
 
       // Weight unit preference remains visible even when a weight value exists.
       final fitnessCard = find.ancestor(
@@ -2090,11 +2103,16 @@ void main() {
       expect(noticeText.data, contains('not synchronized'));
 
       double topY(Finder f) => tester.getTopLeft(f).dy;
+      double leftX(Finder f) => tester.getTopLeft(f).dx;
       expect(topY(find.text('Profile weight')), lessThan(topY(noticeFinder)));
       expect(topY(noticeFinder), lessThan(topY(find.text('Activity level'))));
       expect(
         topY(find.text('Activity level')),
-        lessThan(topY(find.text('Fitness experience'))),
+        equals(topY(find.text('Fitness experience'))),
+      );
+      expect(
+        leftX(find.text('Activity level')),
+        lessThan(leftX(find.text('Fitness experience'))),
       );
       expect(
         topY(find.text('Fitness experience')),
@@ -3258,15 +3276,23 @@ void main() {
           ),
         );
 
+      final weightRepositories = WeightRepositories(
+        records: records,
+        goals: _TestWeightGoals(),
+        authenticatedUserId: () => fakeProfileUserId,
+      );
+      final dashboardRepository = HomeDashboardRepository(
+        currentUserId: () => fakeProfileUserId,
+        weight: weightRepositories,
+      );
+
       await tester.pumpWidget(
         _reducedMotionApp(
           FitTrackApp(
             authRepository: auth,
             profileRepositories: data.bundle,
-            weightRepositories: WeightRepositories(
-              records: records,
-              goals: _TestWeightGoals(),
-            ),
+            weightRepositories: weightRepositories,
+            homeDashboardRepository: dashboardRepository,
             appearancePreferenceRepository:
                 FakeAppearancePreferenceRepository(),
             notificationPreferencesRepository:
@@ -3276,10 +3302,8 @@ void main() {
       );
       await _pumpSettleSafe(tester);
 
-      await tester.ensureVisible(
-        find.byKey(const Key('home_open_weight_management')),
-      );
-      await tester.tap(find.byKey(const Key('home_open_weight_management')));
+      await tester.ensureVisible(find.byKey(const Key('home_overview_weight')));
+      await tester.tap(find.byKey(const Key('home_overview_weight')));
       await tester.pumpAndSettle();
       expect(find.byType(WeightManagementPage), findsOneWidget);
 
@@ -3778,6 +3802,832 @@ void main() {
       expect(find.byType(NavigationBar), findsNothing);
     },
   );
+
+  testWidgets(
+    'superseded load failure does not overwrite newer successful profile load',
+    (tester) async {
+      for (final throwException in const [true, false]) {
+        final auth = FakeAuthRepository(
+          initialStatus: AuthSessionStatus.authenticated,
+          accountProfile: const AuthAccountProfile(
+            email: 'taylor@example.com',
+            fullName: 'Taylor Brooks',
+          ),
+        );
+        final controller = AuthSessionController(auth);
+        await controller.start();
+        addTearDown(controller.dispose);
+        addTearDown(auth.changes.close);
+
+        final firstPersonal = Completer<ProfileDataResult<PersonalProfile?>>();
+        final secondPersonal = Completer<ProfileDataResult<PersonalProfile?>>();
+        final firstFitness = Completer<ProfileDataResult<FitnessProfile?>>();
+        final secondFitness = Completer<ProfileDataResult<FitnessProfile?>>();
+
+        final data = FakeProfileRepositories(
+          existingProfile: existingPersonalProfile(),
+          existingFitnessProfile: existingFitnessProfile(),
+        );
+        final queuedProfile = _QueuedProfileRepository(data.profile, [
+          firstPersonal.future,
+          secondPersonal.future,
+        ]);
+        final queuedFitness = _QueuedFitnessProfileRepository(data.fitness, [
+          firstFitness.future,
+          secondFitness.future,
+        ]);
+        final refreshVersion = ValueNotifier(0);
+        addTearDown(refreshVersion.dispose);
+        final pageKey = ValueKey('stale_load_$throwException');
+
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: AuthRepositoryScope(
+                repository: auth,
+                sessionController: controller,
+                child: ProfileRepositoryScope(
+                  repositories: ProfileDataRepositories(
+                    profile: queuedProfile,
+                    fitnessProfile: queuedFitness,
+                    fitnessTargets: data.targets,
+                  ),
+                  child: Scaffold(
+                    body: ValueListenableBuilder<int>(
+                      valueListenable: refreshVersion,
+                      builder: (context, version, _) =>
+                          ProfilePage(key: pageKey, refreshVersion: version),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(find.byKey(const Key('profile_loading')), findsOneWidget);
+
+        // Start a newer load before the initial load finishes.
+        refreshVersion.value++;
+        await tester.pump();
+
+        // Complete the newer load successfully.
+        secondPersonal.complete(
+          ProfileDataSuccess(
+            PersonalProfile(
+              userId: fakeProfileUserId,
+              fullName: 'Taylor Brooks',
+              preferredMeasurementUnit: MeasurementSystem.metric,
+              heightCm: 175,
+            ),
+          ),
+        );
+        secondFitness.complete(
+          ProfileDataSuccess(
+            FitnessProfile(
+              userId: fakeProfileUserId,
+              currentWeightKg: 68,
+              preferredWeightUnit: WeightUnit.kg,
+              activityLevel: ActivityLevel.veryActive,
+              experienceLevel: FitnessExperience.intermediate,
+              goalCategory: FitnessGoalCategory.gainMuscle,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Taylor Brooks'), findsWidgets);
+        expect(find.text('175 cm'), findsOneWidget);
+        expect(find.text('68 kg'), findsOneWidget);
+        expect(find.text('Very active'), findsOneWidget);
+        expect(find.byKey(const Key('profile_loading')), findsNothing);
+        expect(find.byKey(const Key('profile_refreshing')), findsNothing);
+        expect(find.byKey(const Key('profile_error')), findsNothing);
+
+        // Now fail the superseded first load; complete fitness normally to
+        // avoid an unawaited future error when personal fails first.
+        firstFitness.complete(ProfileDataSuccess(existingFitnessProfile()));
+        if (throwException) {
+          firstPersonal.completeError(StateError('stale load failure'));
+        } else {
+          firstPersonal.complete(
+            const ProfileDataFailure(ProfileFailureKind.unavailable),
+          );
+        }
+        await tester.pumpAndSettle();
+
+        expect(find.text('Taylor Brooks'), findsWidgets);
+        expect(find.text('175 cm'), findsOneWidget);
+        expect(find.text('68 kg'), findsOneWidget);
+        expect(find.text('Very active'), findsOneWidget);
+        expect(find.byKey(const Key('profile_error')), findsNothing);
+        expect(find.byKey(const Key('profile_loading')), findsNothing);
+        expect(find.byKey(const Key('profile_refreshing')), findsNothing);
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets(
+    'successful save preserves confirmation and shows refresh warning when post-save refresh fails',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      await _openProfile(tester, auth, data);
+      await _tapEdit(tester);
+      await tester.enterText(
+        find.byKey(const Key('profile_display_name')),
+        'Jordan Lee',
+      );
+      // Let saveProfile succeed while causing the follow-up refresh to fail.
+      data.profile.loadOverride = const ProfileDataFailure(
+        ProfileFailureKind.unavailable,
+      );
+      await tester.ensureVisible(find.text('Save changes'));
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+
+      expect(data.profile.saveCalls, 1);
+      expect(data.profile.existingProfile?.fullName, 'Jordan Lee');
+      expect(auth.updatedName, 'Jordan Lee');
+
+      final successBanner = find.byKey(const Key('profile_status_success'));
+      expect(successBanner, findsOneWidget);
+      expect(find.text('Display name saved.'), findsOneWidget);
+      _expectLiveRegion(tester, successBanner);
+
+      final warningBanner = find.byKey(const Key('profile_refresh_warning'));
+      expect(warningBanner, findsOneWidget);
+      expect(
+        find.text(
+          'The latest profile view could not be refreshed. Retry to load the newest values.',
+        ),
+        findsOneWidget,
+      );
+      final warningDecor = tester.widget<DecoratedBox>(
+        find.descendant(of: warningBanner, matching: find.byType(DecoratedBox)),
+      );
+      expect(
+        (warningDecor.decoration as BoxDecoration).color,
+        AppTheme.light.extension<AppSemanticColors>()!.warningContainer,
+      );
+      _expectLiveRegion(tester, warningBanner);
+
+      expect(find.byKey(const Key('profile_error')), findsNothing);
+      expect(find.textContaining('could not save'), findsNothing);
+      expect(find.text('Jordan Lee'), findsWidgets);
+      expect(find.text('Alex Morgan'), findsNothing);
+
+      // Recovery retry works and keeps the saved profile intact.
+      data.profile.loadOverride = null;
+      final retryButton = find.byKey(const Key('profile_retry_load'));
+      expect(retryButton, findsOneWidget);
+      await tester.ensureVisible(retryButton);
+      await tester.tap(retryButton);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('profile_refresh_warning')), findsNothing);
+      expect(find.byKey(const Key('profile_error')), findsNothing);
+      expect(find.text('Jordan Lee'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'Personal information and Fitness details use compact 16px cards with responsive two-column view mode and preserve single-column edit mode',
+    (tester) async {
+      const cases = [
+        (size: Size(320, 720), scale: 1.0, expectTwoColumns: false),
+        (size: Size(360, 800), scale: 1.0, expectTwoColumns: true),
+        (size: Size(400, 900), scale: 1.0, expectTwoColumns: true),
+        (size: Size(720, 1600), scale: 1.0, expectTwoColumns: true),
+        (size: Size(320, 720), scale: 2.0, expectTwoColumns: false),
+      ];
+
+      for (final c in cases) {
+        final label = 'size=${c.size.width}x${c.size.height}, scale=${c.scale}';
+        final auth = FakeAuthRepository(
+          initialStatus: AuthSessionStatus.authenticated,
+        );
+        final data = FakeProfileRepositories(
+          existingProfile: PersonalProfile(
+            userId: fakeProfileUserId,
+            fullName: 'Alex Morgan',
+            dateOfBirth: DateTime(1994, 5, 12),
+            gender: 'woman',
+            preferredMeasurementUnit: MeasurementSystem.metric,
+            heightCm: 170,
+          ),
+          existingFitnessProfile: existingFitnessProfile(),
+        );
+        await _openProfile(
+          tester,
+          auth,
+          data,
+          size: c.size,
+          textScale: c.scale,
+        );
+
+        expect(tester.takeException(), isNull, reason: label);
+
+        final personalCardFinder = find.ancestor(
+          of: find.text('Personal information'),
+          matching: find.byType(AppCard),
+        );
+        final fitnessCardFinder = find.ancestor(
+          of: find.text('Fitness details'),
+          matching: find.byType(AppCard),
+        );
+        final personalCard = tester.widget<AppCard>(personalCardFinder);
+        final fitnessCard = tester.widget<AppCard>(fitnessCardFinder);
+        expect(
+          personalCard.padding,
+          const EdgeInsets.all(AppSpacing.md),
+          reason: label,
+        );
+        expect(
+          fitnessCard.padding,
+          const EdgeInsets.all(AppSpacing.md),
+          reason: label,
+        );
+        if (c.size.width == 720) {
+          expect(
+            tester.getSize(personalCardFinder).width,
+            lessThanOrEqualTo(AppSizes.pageContentReading),
+            reason: label,
+          );
+        }
+
+        // All 5 Personal information and 5 Fitness details labels remain shown.
+        for (final text in const [
+          'Full name',
+          'Date of birth',
+          'Gender',
+          'Height',
+          'Height preference',
+          'Profile weight',
+          'Weight unit preference',
+          'Activity level',
+          'Fitness experience',
+          'Fitness goal',
+        ]) {
+          expect(find.text(text), findsOneWidget, reason: '$label ($text)');
+        }
+        expect(
+          find.byKey(const Key('profile_weight_legacy_notice')),
+          findsOneWidget,
+          reason: label,
+        );
+
+        final pairs = [
+          (find.text('Date of birth'), find.text('Gender')),
+          (find.text('Height'), find.text('Height preference')),
+          (find.text('Profile weight'), find.text('Weight unit preference')),
+          (find.text('Activity level'), find.text('Fitness experience')),
+        ];
+        for (final (left, right) in pairs) {
+          final leftTopLeft = tester.getTopLeft(left);
+          final rightTopLeft = tester.getTopLeft(right);
+          if (c.expectTwoColumns) {
+            expect(rightTopLeft.dy, equals(leftTopLeft.dy), reason: label);
+            expect(rightTopLeft.dx, greaterThan(leftTopLeft.dx), reason: label);
+          } else {
+            expect(rightTopLeft.dy, greaterThan(leftTopLeft.dy), reason: label);
+          }
+        }
+        expect(
+          tester.getTopLeft(find.text('Fitness goal')).dy,
+          greaterThan(tester.getTopLeft(find.text('Activity level')).dy),
+          reason: label,
+        );
+      }
+
+      // Edit mode retains its single-column form layout at 400x900 1.0x.
+      final editAuth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final editData = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      await _openProfile(
+        tester,
+        editAuth,
+        editData,
+        size: const Size(400, 900),
+      );
+      await _tapEdit(tester);
+      double topY(Finder f) => tester.getTopLeft(f).dy;
+      expect(
+        topY(find.byKey(const Key('profile_weight'))),
+        lessThan(topY(find.byKey(const Key('profile_weight_unit')))),
+      );
+      expect(
+        topY(find.byKey(const Key('profile_activity'))),
+        lessThan(topY(find.byKey(const Key('profile_experience')))),
+      );
+      expect(
+        topY(find.byKey(const Key('profile_experience'))),
+        lessThan(topY(find.byKey(const Key('profile_goal')))),
+      );
+    },
+  );
+
+  testWidgets(
+    'compact header keeps 56x56 avatar and inline Edit at 360x800, stacks safely at 320x720 2.0x, and Account card surfaces out-of-sync name and warning',
+    (tester) async {
+      // 1. Synced profile at 360x800 1.0x, 400x900 1.0x, and 320x720 2.0x.
+      const cases = [
+        (size: Size(360, 800), scale: 1.0, expectStacked: false),
+        (size: Size(400, 900), scale: 1.0, expectStacked: false),
+        (size: Size(320, 720), scale: 2.0, expectStacked: true),
+      ];
+      for (final c in cases) {
+        final label = 'size=${c.size.width}x${c.size.height}, scale=${c.scale}';
+        final auth = FakeAuthRepository(
+          initialStatus: AuthSessionStatus.authenticated,
+        );
+        final data = FakeProfileRepositories(
+          existingProfile: existingPersonalProfile(),
+          existingFitnessProfile: existingFitnessProfile(),
+        );
+        await _openProfile(
+          tester,
+          auth,
+          data,
+          size: c.size,
+          textScale: c.scale,
+        );
+        expect(tester.takeException(), isNull, reason: label);
+
+        final headerCard = find.ancestor(
+          of: find.byKey(const Key('profile_header_name')),
+          matching: find.byType(AppCard),
+        );
+        expect(
+          tester.widget<AppCard>(headerCard).padding,
+          const EdgeInsets.all(AppSpacing.md),
+          reason: label,
+        );
+        final avatar = find.descendant(
+          of: find.byKey(const Key('profile_header_avatar')),
+          matching: find.byType(CircleAvatar),
+        );
+        expect(tester.getSize(avatar), const Size(56, 56), reason: label);
+
+        final editFinder = find.byKey(const Key('profile_edit'));
+        final editSize = tester.getSize(editFinder);
+        expect(editSize.width, greaterThanOrEqualTo(48), reason: label);
+        expect(editSize.height, greaterThanOrEqualTo(48), reason: label);
+
+        final emailBottom = tester
+            .getBottomLeft(find.byKey(const Key('profile_header_email')))
+            .dy;
+        final editTop = tester.getTopLeft(editFinder).dy;
+        if (c.expectStacked) {
+          expect(editTop, greaterThanOrEqualTo(emailBottom), reason: label);
+        } else {
+          expect(editTop, lessThan(emailBottom), reason: label);
+        }
+
+        final accountCard = find.ancestor(
+          of: find.text('Account'),
+          matching: find.byType(AppCard),
+        );
+        expect(
+          tester.widget<AppCard>(accountCard).padding,
+          const EdgeInsets.all(AppSpacing.md),
+          reason: label,
+        );
+        expect(
+          find.descendant(
+            of: accountCard,
+            matching: find.text('Account display name'),
+          ),
+          findsNothing,
+          reason: label,
+        );
+        expect(
+          find.byKey(const Key('profile_account_name_note')),
+          findsOneWidget,
+          reason: label,
+        );
+        expect(
+          find.byKey(const Key('profile_sign_out')),
+          findsOneWidget,
+          reason: label,
+        );
+      }
+
+      // 2. Out-of-sync >80-character saved profile name displays both the
+      //    differing account display name and the warning box.
+      final theme = AppTheme.light;
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: PersonalProfile(
+          userId: fakeProfileUserId,
+          fullName: 'A' * 85,
+          preferredMeasurementUnit: MeasurementSystem.metric,
+          heightCm: 175,
+        ),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      await _openProfile(tester, auth, data, size: const Size(360, 800));
+      final accountCard = find.ancestor(
+        of: find.text('Account'),
+        matching: find.byType(AppCard),
+      );
+      final accountLabel = tester.widget<Text>(
+        find.descendant(
+          of: accountCard,
+          matching: find.text('Account display name'),
+        ),
+      );
+      final accountValue = tester.widget<Text>(
+        find.descendant(of: accountCard, matching: find.text('Alex Morgan')),
+      );
+      expect(accountLabel.style?.color, theme.colorScheme.onSurfaceVariant);
+      expect(accountValue.style?.color, theme.colorScheme.onSurface);
+      expect(
+        find.byKey(const Key('profile_account_name_note')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('profile_name_length_warning')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'repeated post-save refresh failures keep warning banner and recover on retry',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      await _openProfile(tester, auth, data);
+      await _tapEdit(tester);
+      await tester.enterText(
+        find.byKey(const Key('profile_display_name')),
+        'Jordan Lee',
+      );
+      data.profile.loadOverride = const ProfileDataFailure(
+        ProfileFailureKind.unavailable,
+      );
+      await tester.ensureVisible(find.text('Save changes'));
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+
+      expect(data.profile.saveCalls, 1);
+      expect(find.byKey(const Key('profile_status_success')), findsOneWidget);
+      expect(find.text('Display name saved.'), findsOneWidget);
+      expect(find.byKey(const Key('profile_refresh_warning')), findsOneWidget);
+      expect(find.byKey(const Key('profile_error')), findsNothing);
+      expect(find.text('Jordan Lee'), findsWidgets);
+      expect(find.text('Alex Morgan'), findsNothing);
+
+      // Second consecutive refresh failure keeps amber warning and success banner.
+      final retryButton = find.byKey(const Key('profile_retry_load'));
+      expect(retryButton, findsOneWidget);
+      await tester.ensureVisible(retryButton);
+      await tester.tap(retryButton);
+      await tester.pumpAndSettle();
+
+      expect(data.profile.loadCalls, 3);
+      expect(find.byKey(const Key('profile_status_success')), findsOneWidget);
+      expect(find.text('Display name saved.'), findsOneWidget);
+      _expectLiveRegion(
+        tester,
+        find.byKey(const Key('profile_status_success')),
+      );
+      expect(find.byKey(const Key('profile_refresh_warning')), findsOneWidget);
+      _expectLiveRegion(
+        tester,
+        find.byKey(const Key('profile_refresh_warning')),
+      );
+      expect(find.byKey(const Key('profile_error')), findsNothing);
+      expect(find.text('Jordan Lee'), findsWidgets);
+      expect(find.text('Alex Morgan'), findsNothing);
+
+      // Third retry succeeds, clears warning, and shows newest profile data.
+      data.profile.existingProfile = PersonalProfile(
+        userId: fakeProfileUserId,
+        fullName: 'Jordan Lee',
+        preferredMeasurementUnit: MeasurementSystem.metric,
+        heightCm: 182,
+      );
+      data.profile.loadOverride = null;
+      await tester.ensureVisible(retryButton);
+      await tester.tap(retryButton);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('profile_refresh_warning')), findsNothing);
+      expect(find.byKey(const Key('profile_error')), findsNothing);
+      expect(find.text('Jordan Lee'), findsWidgets);
+      expect(find.text('182 cm'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'account switch during post-save refresh with successful new-account load clears prior save feedback',
+    (tester) async {
+      const accountBId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+      final accountARefreshAccount = Completer<AuthAccountResult>();
+      final accountARefreshProfile =
+          Completer<ProfileDataResult<PersonalProfile?>>();
+      final accountARefreshFitness =
+          Completer<ProfileDataResult<FitnessProfile?>>();
+
+      final auth = _QueuedAuthRepository(
+        accountQueue: [accountARefreshAccount.future],
+        initialStatus: AuthSessionStatus.authenticated,
+        initialUserId: fakeProfileUserId,
+      );
+      final controller = AuthSessionController(auth);
+      await controller.start();
+      addTearDown(controller.dispose);
+      addTearDown(auth.changes.close);
+
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      final queuedProfile = _QueuedProfileRepository(data.profile, [
+        Future.value(ProfileDataSuccess(existingPersonalProfile())),
+        accountARefreshProfile.future,
+      ]);
+      final queuedFitness = _QueuedFitnessProfileRepository(data.fitness, [
+        Future.value(ProfileDataSuccess(existingFitnessProfile())),
+        accountARefreshFitness.future,
+      ]);
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: AuthRepositoryScope(
+              repository: auth,
+              sessionController: controller,
+              child: ProfileRepositoryScope(
+                repositories: ProfileDataRepositories(
+                  profile: queuedProfile,
+                  fitnessProfile: queuedFitness,
+                  fitnessTargets: data.targets,
+                ),
+                child: const Scaffold(body: ProfilePage()),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _tapEdit(tester);
+      await tester.enterText(
+        find.byKey(const Key('profile_display_name')),
+        'Jordan Lee',
+      );
+      await tester.ensureVisible(find.text('Save changes'));
+      await tester.tap(find.text('Save changes'));
+      for (
+        var i = 0;
+        i < 5 && find.byKey(const Key('profile_refreshing')).evaluate().isEmpty;
+        i++
+      ) {
+        await tester.pump();
+      }
+      expect(data.profile.saveCalls, 1);
+      expect(find.byKey(const Key('profile_refreshing')), findsOneWidget);
+
+      // Switch to Account B while the post-save refresh is still in flight.
+      const accountBProfile = AuthAccountProfile(
+        email: 'sam@example.com',
+        fullName: 'Sam Rivera',
+      );
+      auth.accountProfile = accountBProfile;
+      data.profile.ownerUserId = accountBId;
+      data.fitness.ownerUserId = accountBId;
+      auth.emitSession(AuthSessionStatus.authenticated, userId: accountBId);
+
+      accountARefreshAccount.complete(const AuthAccountLoaded(accountBProfile));
+      accountARefreshProfile.complete(
+        ProfileDataSuccess(
+          PersonalProfile(
+            userId: accountBId,
+            fullName: 'Sam Rivera',
+            preferredMeasurementUnit: MeasurementSystem.metric,
+            heightCm: 165,
+          ),
+        ),
+      );
+      accountARefreshFitness.complete(
+        ProfileDataSuccess(
+          FitnessProfile(
+            userId: accountBId,
+            currentWeightKg: 62,
+            preferredWeightUnit: WeightUnit.kg,
+            activityLevel: ActivityLevel.veryActive,
+            experienceLevel: FitnessExperience.intermediate,
+            goalCategory: FitnessGoalCategory.gainMuscle,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Sam Rivera'), findsWidgets);
+      expect(find.text('sam@example.com'), findsOneWidget);
+      expect(find.text('165 cm'), findsOneWidget);
+      expect(find.text('62 kg'), findsOneWidget);
+      expect(find.byKey(const Key('profile_status_success')), findsNothing);
+      expect(find.byKey(const Key('profile_refresh_warning')), findsNothing);
+      expect(find.byKey(const Key('profile_error')), findsNothing);
+      expect(find.text('Jordan Lee'), findsNothing);
+      expect(find.text('Alex Morgan'), findsNothing);
+      expect(find.text('alex@example.com'), findsNothing);
+      expect(find.text('180 cm'), findsNothing);
+      expect(find.text('75 kg'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'account switch during post-save refresh with failed new-account load clears prior data and feedback',
+    (tester) async {
+      const accountBId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+      final refreshAccount = Completer<AuthAccountResult>();
+      final refreshProfile = Completer<ProfileDataResult<PersonalProfile?>>();
+      final refreshFitness = Completer<ProfileDataResult<FitnessProfile?>>();
+
+      final auth = _QueuedAuthRepository(
+        accountQueue: [refreshAccount.future],
+        initialStatus: AuthSessionStatus.authenticated,
+        initialUserId: fakeProfileUserId,
+      );
+      final controller = AuthSessionController(auth);
+      await controller.start();
+      addTearDown(controller.dispose);
+      addTearDown(auth.changes.close);
+
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      final accountBPersonal = PersonalProfile(
+        userId: accountBId,
+        fullName: 'Sam Rivera',
+        preferredMeasurementUnit: MeasurementSystem.metric,
+        heightCm: 165,
+      );
+      final accountBFitness = FitnessProfile(
+        userId: accountBId,
+        currentWeightKg: 62,
+        preferredWeightUnit: WeightUnit.kg,
+        activityLevel: ActivityLevel.veryActive,
+        experienceLevel: FitnessExperience.intermediate,
+        goalCategory: FitnessGoalCategory.gainMuscle,
+      );
+      final queuedProfile = _QueuedProfileRepository(data.profile, [
+        Future.value(ProfileDataSuccess(existingPersonalProfile())),
+        refreshProfile.future,
+      ]);
+      final queuedFitness = _QueuedFitnessProfileRepository(data.fitness, [
+        Future.value(ProfileDataSuccess(existingFitnessProfile())),
+        refreshFitness.future,
+      ]);
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: AuthRepositoryScope(
+              repository: auth,
+              sessionController: controller,
+              child: ProfileRepositoryScope(
+                repositories: ProfileDataRepositories(
+                  profile: queuedProfile,
+                  fitnessProfile: queuedFitness,
+                  fitnessTargets: data.targets,
+                ),
+                child: const Scaffold(body: ProfilePage()),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _tapEdit(tester);
+      await tester.enterText(
+        find.byKey(const Key('profile_display_name')),
+        'Jordan Lee',
+      );
+      await tester.ensureVisible(find.text('Save changes'));
+      await tester.tap(find.text('Save changes'));
+      for (
+        var i = 0;
+        i < 5 && find.byKey(const Key('profile_refreshing')).evaluate().isEmpty;
+        i++
+      ) {
+        await tester.pump();
+      }
+      expect(data.profile.saveCalls, 1);
+      expect(find.byKey(const Key('profile_refreshing')), findsOneWidget);
+
+      // Switch to Account B and fail Account B's load.
+      const accountBProfile = AuthAccountProfile(
+        email: 'sam@example.com',
+        fullName: 'Sam Rivera',
+      );
+      auth.accountProfile = accountBProfile;
+      data.profile.ownerUserId = accountBId;
+      data.fitness.ownerUserId = accountBId;
+      data.profile.existingProfile = accountBPersonal;
+      data.fitness.existingProfile = accountBFitness;
+      auth.emitSession(AuthSessionStatus.authenticated, userId: accountBId);
+
+      refreshAccount.complete(const AuthAccountLoaded(accountBProfile));
+      refreshProfile.complete(
+        const ProfileDataFailure(ProfileFailureKind.unavailable),
+      );
+      refreshFitness.complete(const ProfileDataSuccess(null));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('profile_status_success')), findsNothing);
+      expect(find.byKey(const Key('profile_refresh_warning')), findsNothing);
+      expect(find.byKey(const Key('profile_error')), findsOneWidget);
+      expect(find.byKey(const Key('profile_retry_load')), findsOneWidget);
+      expect(find.text('Jordan Lee'), findsNothing);
+      expect(find.text('Alex Morgan'), findsNothing);
+      expect(find.text('alex@example.com'), findsNothing);
+      expect(find.text('180 cm'), findsNothing);
+      expect(find.text('75 kg'), findsNothing);
+
+      // Retrying recovers cleanly into Account B's profile without stale feedback.
+      await tester.tap(find.byKey(const Key('profile_retry_load')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Sam Rivera'), findsWidgets);
+      expect(find.text('sam@example.com'), findsOneWidget);
+      expect(find.text('165 cm'), findsOneWidget);
+      expect(find.text('62 kg'), findsOneWidget);
+      expect(find.byKey(const Key('profile_status_success')), findsNothing);
+      expect(find.byKey(const Key('profile_refresh_warning')), findsNothing);
+      expect(find.byKey(const Key('profile_error')), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'ordinary refresh failure continues to show destructive error banner and recovers on retry',
+    (tester) async {
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final data = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      final refreshVersion = ValueNotifier(0);
+      addTearDown(refreshVersion.dispose);
+      await _openProfile(tester, auth, data, refreshVersion: refreshVersion);
+
+      data.profile.loadOverride = const ProfileDataFailure(
+        ProfileFailureKind.unavailable,
+      );
+      refreshVersion.value++;
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('profile_error')), findsOneWidget);
+      expect(find.byKey(const Key('profile_refresh_warning')), findsNothing);
+      expect(find.byKey(const Key('profile_status_success')), findsNothing);
+      expect(find.text('Alex Morgan'), findsWidgets);
+      expect(find.text('alex@example.com'), findsOneWidget);
+      expect(find.text('180 cm'), findsOneWidget);
+
+      data.profile.loadOverride = null;
+      await tester.ensureVisible(find.byKey(const Key('profile_retry_load')));
+      await tester.tap(find.byKey(const Key('profile_retry_load')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('profile_error')), findsNothing);
+      expect(find.byKey(const Key('profile_refresh_warning')), findsNothing);
+      expect(find.text('Alex Morgan'), findsWidgets);
+      expect(find.text('180 cm'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 void _expectLiveRegion(WidgetTester tester, Finder finder) {
@@ -3878,6 +4728,69 @@ class _GatedProfileRepository implements ProfileRepository {
     }
     return _inner.saveProfile(profile);
   }
+}
+
+class _QueuedAuthRepository extends FakeAuthRepository {
+  _QueuedAuthRepository({
+    required this.accountQueue,
+    super.initialStatus,
+    super.initialUserId,
+  });
+
+  final List<Future<AuthAccountResult>> accountQueue;
+  bool _initialAccountServed = false;
+
+  @override
+  Future<AuthAccountResult> getAccountProfile() {
+    if (!_initialAccountServed) {
+      _initialAccountServed = true;
+      return Future.value(AuthAccountLoaded(accountProfile));
+    }
+    if (accountQueue.isNotEmpty) return accountQueue.removeAt(0);
+    return Future.value(AuthAccountLoaded(accountProfile));
+  }
+}
+
+class _QueuedProfileRepository implements ProfileRepository {
+  _QueuedProfileRepository(this._inner, this._loadQueue);
+
+  final FakeProfileRepository _inner;
+  final List<Future<ProfileDataResult<PersonalProfile?>>> _loadQueue;
+
+  @override
+  String? get currentUserId => _inner.currentUserId;
+
+  @override
+  Future<ProfileDataResult<PersonalProfile?>> loadCurrentProfile() {
+    if (_loadQueue.isNotEmpty) return _loadQueue.removeAt(0);
+    return _inner.loadCurrentProfile();
+  }
+
+  @override
+  Future<ProfileDataResult<PersonalProfile>> saveProfile(
+    PersonalProfile profile,
+  ) => _inner.saveProfile(profile);
+}
+
+class _QueuedFitnessProfileRepository implements FitnessProfileRepository {
+  _QueuedFitnessProfileRepository(this._inner, this._loadQueue);
+
+  final FakeFitnessProfileRepository _inner;
+  final List<Future<ProfileDataResult<FitnessProfile?>>> _loadQueue;
+
+  @override
+  String? get currentUserId => _inner.currentUserId;
+
+  @override
+  Future<ProfileDataResult<FitnessProfile?>> loadCurrentFitnessProfile() {
+    if (_loadQueue.isNotEmpty) return _loadQueue.removeAt(0);
+    return _inner.loadCurrentFitnessProfile();
+  }
+
+  @override
+  Future<ProfileDataResult<FitnessProfile>> saveFitnessProfile(
+    FitnessProfile profile,
+  ) => _inner.saveFitnessProfile(profile);
 }
 
 class _VersionedFitnessProfileRepository implements FitnessProfileRepository {

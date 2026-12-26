@@ -10,14 +10,13 @@ import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
-import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
 import 'package:fittrack/features/cardio/domain/cardio_analytics.dart';
 import 'package:fittrack/features/home/domain/home_dashboard.dart';
 import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
 import 'package:fittrack/features/home/presentation/home_dashboard_content.dart';
 import 'package:fittrack/features/home/presentation/home_page.dart';
 import 'package:fittrack/features/hydration/domain/hydration_goal.dart';
-import 'package:fittrack/features/nutrition/data/built_in_food_catalog.dart';
+import 'package:fittrack/features/hydration/presentation/hydration_page.dart';
 import 'package:fittrack/features/nutrition/domain/daily_nutrition_summary.dart';
 import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';
 import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
@@ -25,17 +24,16 @@ import 'package:fittrack/features/nutrition/domain/meal_repository.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals_repository.dart';
 import 'package:fittrack/features/nutrition/presentation/daily_nutrition_dashboard_page.dart';
-import 'package:fittrack/features/nutrition/presentation/food_repository_scope.dart';
-import 'package:fittrack/features/nutrition/presentation/nutrition_goals_page.dart';
 import 'package:fittrack/features/profile/domain/fitness_targets.dart';
+import 'package:fittrack/features/profile/domain/profile_values.dart';
 import 'package:fittrack/features/progress/domain/goal_completion_analytics.dart';
 import 'package:fittrack/features/steps/domain/daily_step_record.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_repository.dart';
 import 'package:fittrack/features/steps/domain/step_goal.dart';
-import 'package:fittrack/features/steps/presentation/daily_steps_repository_scope.dart';
-import 'package:fittrack/features/steps/presentation/step_goal_form_page.dart';
+import 'package:fittrack/features/steps/presentation/daily_steps_page.dart';
 import 'package:fittrack/features/weight/domain/weight_goal.dart';
 import 'package:fittrack/features/weight/domain/weight_record.dart';
+import 'package:fittrack/features/weight/presentation/weight_management_page.dart';
 import 'package:fittrack/shared/widgets/app_card.dart';
 import 'package:fittrack/shared/widgets/feature_surface.dart';
 import 'package:flutter/material.dart';
@@ -61,29 +59,6 @@ void main() {
     expect(find.text('750 ml'), findsWidgets);
     expect(find.text('6,000 steps'), findsWidgets);
     expect(find.textContaining('72.50 kg'), findsWidgets);
-    expect(find.text('45 min'), findsOneWidget);
-    expect(find.text('Upper Body Strength'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('home_strength_sessions_metric')),
-        matching: find.text('Strength sessions'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('home_cardio_activities_metric')),
-        matching: find.text('Cardio activities'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('home_cardio_activities_metric')),
-        matching: find.text('30 min'),
-      ),
-      findsOneWidget,
-    );
     expect(find.text('Protein'), findsWidgets);
     expect(find.text('Carbs'), findsOneWidget);
     expect(find.text('40.5 g'), findsOneWidget);
@@ -124,9 +99,10 @@ void main() {
     );
     expect(find.text('1.25 L'), findsNothing);
     expect(find.text('4,000 steps'), findsNothing);
-    expect(find.text('2.50 kg above target'), findsOneWidget);
+    expect(find.text('2.50 kg above target'), findsNothing);
     expect(find.text('1,379.5 kcal'), findsNothing);
-    expect(find.text('0 of 6 configured daily goals achieved'), findsOneWidget);
+    expect(find.text('0 of 6 daily goals met'), findsOneWidget);
+    expect(find.byKey(const Key('home_daily_goal_unlogged')), findsNothing);
     expect(
       find.byKey(const Key('home_daily_goal_progress_calories')),
       findsOneWidget,
@@ -156,20 +132,20 @@ void main() {
       findsNothing,
     );
     expect(find.byKey(const Key('home_nutrition_macro_summary')), findsNothing);
-    expect(find.text('Meals recorded today.'), findsOneWidget);
-    expect(
-      find.byKey(const Key('home_nutrition_meal_fallback')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const Key('home_strength_sessions_metric')),
-      findsOneWidget,
-    );
-    expect(find.byKey(const Key('home_weight_latest_metric')), findsOneWidget);
-    expect(
-      find.byKey(const Key('home_progress_snapshot_card')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const Key('home_overview_weight')), findsOneWidget);
+    expect(find.text('Quick actions'), findsNothing);
+    expect(find.byKey(const Key('home_open_hydration')), findsNothing);
+    expect(find.byKey(const Key('home_open_daily_steps')), findsNothing);
+    expect(find.byKey(const Key('home_log_weight')), findsNothing);
+    expect(find.byKey(const Key('home_manage_nutrition_goals')), findsNothing);
+    expect(find.byKey(const Key('home_manage_hydration_goal')), findsNothing);
+    expect(find.byKey(const Key('home_manage_steps_goal')), findsNothing);
+    expect(find.text('Today’s activity'), findsNothing);
+    expect(find.text('Workout activity'), findsNothing);
+    expect(find.text('Meals recorded today.'), findsNothing);
+    expect(find.text('Weight management'), findsNothing);
+    expect(find.byKey(const Key('home_progress_snapshot_card')), findsNothing);
+    expect(find.text('Progress & weekly trends'), findsNothing);
   });
 
   testWidgets('step and hydration metrics show progress only with valid data', (
@@ -245,15 +221,7 @@ void main() {
       findsNothing,
     );
     expect(find.byKey(const Key('home_steps_goal_indicator')), findsNothing);
-    expect(find.byKey(const Key('home_weight_latest_metric')), findsOneWidget);
-    expect(
-      find.byKey(const Key('home_strength_sessions_metric')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const Key('home_cardio_activities_metric')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const Key('home_overview_weight')), findsOneWidget);
     expect(find.byKey(const Key('home_daily_goal_hydration')), findsOneWidget);
     expect(find.byKey(const Key('home_daily_goal_steps')), findsOneWidget);
   });
@@ -423,10 +391,7 @@ void main() {
           stepGoal: _stepGoal(10000),
         ),
       );
-      expect(
-        find.text('0 of 3 configured daily goals achieved'),
-        findsOneWidget,
-      );
+      expect(find.text('0 of 3 daily goals met'), findsOneWidget);
       expect(
         find.descendant(
           of: find.byKey(const Key('home_daily_goal_calories')),
@@ -465,9 +430,10 @@ void main() {
           weightGoal: _weightGoal(65),
         ),
       );
-      expect(find.text('No daily goals configured'), findsOneWidget);
-      expect(find.text('Weight goal'), findsOneWidget);
-      expect(find.text('65.00 kg'), findsOneWidget);
+      expect(find.text('No daily goals set'), findsOneWidget);
+      expect(find.byKey(const Key('home_daily_goal_unlogged')), findsNothing);
+      expect(find.byKey(const Key('home_overview_weight')), findsOneWidget);
+      expect(find.text('Weight management'), findsNothing);
       expect(find.byType(LinearProgressIndicator), findsNothing);
     },
   );
@@ -487,12 +453,8 @@ void main() {
         ),
       );
 
-      expect(
-        find.text(
-          '0 of 1 evaluable daily goals achieved · 2 awaiting today’s data',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('0 of 3 daily goals met'), findsOneWidget);
+      expect(find.text('2 goals haven’t been logged today.'), findsOneWidget);
       expect(
         find.descendant(
           of: find.byKey(const Key('home_daily_goal_calories')),
@@ -507,14 +469,8 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('No meals logged today.'), findsNWidgets(2));
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('home_nutrition_empty_state')),
-          matching: find.text('No meals logged today.'),
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('No meals logged today.'), findsOneWidget);
+      expect(find.byKey(const Key('home_nutrition_empty_state')), findsNothing);
       expect(find.text('Not recorded of 2 L'), findsOneWidget);
       expect(find.text('No water logged today'), findsWidgets);
       expect(find.text('0 steps of 10,000 steps'), findsOneWidget);
@@ -559,18 +515,16 @@ void main() {
       tester
           .widget<Text>(find.byKey(const Key('home_daily_goal_completion')))
           .data,
-      '0 of 1 evaluable daily goals achieved · 1 awaiting today’s data · Some data unavailable',
+      '0 of 2 loaded daily goals met',
     );
     expect(
-      find.byKey(const Key('home_progress_snapshot_card')),
-      findsOneWidget,
+      tester
+          .widget<Text>(find.byKey(const Key('home_daily_goal_unlogged')))
+          .data,
+      '1 goal hasn’t been logged today.',
     );
-    expect(find.byKey(const Key('home_open_progress')), findsOneWidget);
-    expect(
-      find.byKey(const Key('home_progress_snapshot_summary')),
-      findsNothing,
-    );
-    expect(find.textContaining('Some data unavailable'), findsOneWidget);
+    expect(find.byKey(const Key('home_progress_snapshot_card')), findsNothing);
+    expect(find.byKey(const Key('home_open_progress')), findsNothing);
     expect(find.byKey(const Key('home_daily_goals_partial')), findsOneWidget);
     expect(
       find.byKey(const Key('home_daily_goal_progress_calories')),
@@ -578,10 +532,7 @@ void main() {
     );
   });
 
-  testWidgets('goal setup and management actions use existing feature routes', (
-    tester,
-  ) async {
-    final opened = <String>[];
+  testWidgets('unset daily goals omit management buttons', (tester) async {
     await _pumpContent(
       tester,
       _populatedSummary(
@@ -590,23 +541,14 @@ void main() {
         noHydrationGoal: true,
         noStepGoal: true,
       ),
-      onOpen: (section) => opened.add(section),
     );
-    expect(find.text('Manage nutrition goals'), findsOneWidget);
-    expect(find.text('Manage hydration goal'), findsOneWidget);
-    expect(find.text('Manage step goal'), findsOneWidget);
+    expect(find.text('Manage nutrition goals'), findsNothing);
+    expect(find.text('Manage hydration goal'), findsNothing);
+    expect(find.text('Manage step goal'), findsNothing);
     expect(find.text('Manage steps goal'), findsNothing);
-    for (final entry in [
-      (const Key('home_manage_nutrition_goals'), 'nutrition'),
-      (const Key('home_manage_hydration_goal'), 'hydration'),
-      (const Key('home_manage_steps_goal'), 'steps'),
-    ]) {
-      final button = find.byKey(entry.$1);
-      await tester.ensureVisible(button);
-      await tester.tap(button);
-      await tester.pump();
-    }
-    expect(opened, ['nutrition', 'hydration', 'steps']);
+    expect(find.byKey(const Key('home_manage_nutrition_goals')), findsNothing);
+    expect(find.byKey(const Key('home_manage_hydration_goal')), findsNothing);
+    expect(find.byKey(const Key('home_manage_steps_goal')), findsNothing);
   });
 
   testWidgets('refresh and Home reactivation reload updated goal data', (
@@ -642,13 +584,25 @@ void main() {
     await tester.tap(find.byKey(const Key('home_dashboard_refresh')));
     await _pumpSettleSafe(tester);
     expect(steps.goalReads, 2);
-    expect(find.textContaining('8,000 step goal'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('home_daily_goal_steps')),
+        matching: find.text('Not recorded of 8,000 steps'),
+      ),
+      findsOneWidget,
+    );
 
     steps.goal = _stepGoal(9000);
     updateParent(() => refreshVersion++);
     await _pumpSettleSafe(tester);
     expect(steps.goalReads, 3);
-    expect(find.textContaining('9,000 step goal'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('home_daily_goal_steps')),
+        matching: find.text('Not recorded of 9,000 steps'),
+      ),
+      findsOneWidget,
+    );
 
     await tester.pumpWidget(const SizedBox.shrink());
     repository.dispose();
@@ -698,7 +652,7 @@ void main() {
         for (final placeholder in placeholders) {
           final size = tester.getSize(find.byWidget(placeholder));
           expect(size.width, greaterThan(0), reason: 'at $width px');
-          expect(size.height, 96, reason: 'at $width px');
+          expect(size.height, 68, reason: 'at $width px');
         }
         expect(tester.takeException(), isNull, reason: 'at $width px');
       }
@@ -748,7 +702,11 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Progress & weekly trends'), findsOneWidget);
+      expect(find.text('Daily overview'), findsOneWidget);
+      expect(find.text('Daily goals'), findsOneWidget);
+      expect(find.text('Quick actions'), findsNothing);
+      expect(find.text('Today’s activity'), findsNothing);
+      expect(find.text('Progress & weekly trends'), findsNothing);
       final listFinder = find.byKey(const Key('home_dashboard_scroll_view'));
       expect(find.byType(SingleChildScrollView), findsOneWidget);
       expect(find.byType(ListView), findsNothing);
@@ -777,9 +735,9 @@ void main() {
       );
       expect(
         find.byKey(const Key('home_progress_snapshot_card')),
-        findsOneWidget,
+        findsNothing,
       );
-      expect(find.text('Progress & weekly trends'), findsOneWidget);
+      expect(find.text('Progress & weekly trends'), findsNothing);
       expect(controller.offset, closeTo(offsetBeforeDaily, 1));
       expect(tester.takeException(), isNull);
 
@@ -789,7 +747,7 @@ void main() {
         controller.offset,
         closeTo(controller.position.maxScrollExtent, 1),
       );
-      expect(find.text('Weight management'), findsOneWidget);
+      expect(find.text('Daily goals'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       expect(controller.hasClients, isFalse);
@@ -819,14 +777,17 @@ void main() {
     await _pumpSettleSafe(tester);
     steps.pending = secondDaily;
 
-    await tester.tap(find.byKey(const Key('home_dashboard_refresh')));
-    await tester.pump();
-    expect(steps.dateReads, 2);
     final listFinder = find.byKey(const Key('home_dashboard_scroll_view'));
     final controller = tester
         .widget<SingleChildScrollView>(listFinder)
         .controller!;
-    controller.jumpTo(360);
+    final targetOffset = controller.position.maxScrollExtent / 2;
+    expect(targetOffset, greaterThan(0));
+
+    await tester.tap(find.byKey(const Key('home_dashboard_refresh')));
+    await tester.pump();
+    expect(steps.dateReads, 2);
+    controller.jumpTo(targetOffset);
     await tester.pump();
     final offsetBeforeCompletion = controller.offset;
 
@@ -954,7 +915,10 @@ void main() {
     expect(find.text('No meals logged'), findsWidgets);
     expect(find.text('No water logged'), findsWidgets);
     expect(find.text('Not recorded'), findsWidgets);
-    expect(find.text('Not set'), findsWidgets);
+    expect(find.text('No daily goals set'), findsOneWidget);
+    expect(find.text('No nutrition targets set.'), findsOneWidget);
+    expect(find.text('Daily water goal not set.'), findsOneWidget);
+    expect(find.text('Daily steps goal not set.'), findsOneWidget);
     expect(find.text('0 steps'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -1017,28 +981,29 @@ void main() {
       );
 
       for (final entry in [
-        ('Open Workouts', 'workouts'),
-        ('Open Nutrition', 'nutrition'),
-        ('Open Hydration', 'hydration'),
-        ('Open Daily Steps', 'steps'),
-        ('Open Weight Management', 'weight'),
+        (const Key('home_overview_workouts'), 'workouts'),
+        (const Key('home_overview_calories'), 'nutrition'),
+        (const Key('home_overview_water'), 'hydration'),
+        (const Key('home_overview_steps'), 'steps'),
+        (const Key('home_overview_weight'), 'weight'),
       ]) {
-        final button = find.widgetWithText(OutlinedButton, entry.$1);
-        await tester.ensureVisible(button);
+        final target = find.byKey(entry.$1);
+        await tester.ensureVisible(target);
         await _pumpSettleSafe(tester);
-        await tester.tap(button);
+        await tester.tap(target);
         await tester.pump();
       }
 
       expect(opened, ['workouts', 'nutrition', 'hydration', 'steps', 'weight']);
-      for (final key in [
+      for (final removedKey in [
         'home_open_workouts',
         'home_open_nutrition',
         'home_open_hydration',
         'home_open_daily_steps',
+        'home_log_weight',
         'home_open_weight_management',
       ]) {
-        expect(find.byKey(Key(key)), findsOneWidget);
+        expect(find.byKey(Key(removedKey)), findsNothing);
       }
       expect(
         find.bySemanticsLabel(RegExp(r'Steps: 6,000\s*steps')),
@@ -1144,57 +1109,57 @@ void main() {
     },
   );
 
-  testWidgets('Home sections follow the editorial hierarchy', (tester) async {
-    await _pumpContent(tester, _populatedSummary());
-    final orderedHeadings = [
-      'Daily overview',
-      'Daily goals',
-      'Quick actions',
-      'Today’s activity',
-      'Workout activity',
-      'Progress & weekly trends',
-    ];
-    final offsets = orderedHeadings
-        .map((heading) => tester.getTopLeft(find.text(heading).first).dy)
-        .toList();
-    for (var index = 1; index < offsets.length; index++) {
-      expect(offsets[index], greaterThan(offsets[index - 1]));
-    }
-    expect(find.text('Nutrition'), findsWidgets);
-    expect(find.text('Hydration'), findsWidgets);
-    expect(find.text('Steps'), findsWidgets);
-    expect(find.text('Weight management'), findsOneWidget);
-    expect(find.byKey(const Key('home_open_progress')), findsOneWidget);
-    expect(find.text('Weekly activity'), findsNothing);
-  });
-
-  testWidgets('Home supporting sections adapt to mobile tablet and desktop', (
-    tester,
-  ) async {
-    const sizes = [Size(320, 760), Size(768, 900), Size(1280, 900)];
-    tester.view.physicalSize = sizes.first;
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await _pumpContent(tester, _populatedSummary());
-
-    for (final size in sizes) {
-      tester.view.physicalSize = size;
-      await _pumpSettleSafe(tester);
+  testWidgets(
+    'Home sections show only Daily overview and Daily goals in order',
+    (tester) async {
+      await _pumpContent(tester, _populatedSummary());
+      final overviewTop = tester.getTopLeft(find.text('Daily overview')).dy;
+      final goalsTop = tester.getTopLeft(find.text('Daily goals')).dy;
+      expect(goalsTop, greaterThan(overviewTop));
+      expect(find.text('Quick actions'), findsNothing);
+      expect(find.text('Today’s activity'), findsNothing);
+      expect(find.text('Workout activity'), findsNothing);
+      expect(find.text('Progress & weekly trends'), findsNothing);
+      expect(find.byKey(const Key('home_open_progress')), findsNothing);
       expect(
-        find.byKey(
-          Key(
-            size.width >= 720
-                ? 'home_activity_sections_wide'
-                : 'home_activity_sections_compact',
-          ),
-        ),
-        findsOneWidget,
+        find.byKey(const Key('home_progress_snapshot_card')),
+        findsNothing,
       );
-      expect(tester.takeException(), isNull);
-    }
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+      expect(find.text('Hydration'), findsWidgets);
+      expect(find.text('Steps'), findsWidgets);
+      expect(find.text('Weight management'), findsNothing);
+      expect(find.text('Weekly activity'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Home sections adapt to mobile tablet and desktop without overflow',
+    (tester) async {
+      const sizes = [Size(320, 760), Size(768, 900), Size(1280, 900)];
+      tester.view.physicalSize = sizes.first;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await _pumpContent(tester, _populatedSummary());
+
+      for (final size in sizes) {
+        tester.view.physicalSize = size;
+        await _pumpSettleSafe(tester);
+        expect(find.text('Daily overview'), findsOneWidget);
+        expect(find.text('Daily goals'), findsOneWidget);
+        expect(
+          find.byKey(const Key('home_activity_sections_wide')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('home_activity_sections_compact')),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('dashboard sections fit a narrow dark theme without overflow', (
     tester,
@@ -1218,7 +1183,6 @@ void main() {
               onOpenHydration: () {},
               onOpenSteps: () {},
               onOpenWeight: () {},
-              onLogWeight: () {},
             ),
           ),
         ),
@@ -1259,7 +1223,6 @@ void main() {
                 onOpenHydration: () {},
                 onOpenSteps: () {},
                 onOpenWeight: () {},
-                onLogWeight: () {},
               ),
             ),
           ),
@@ -1268,8 +1231,9 @@ void main() {
       await _pumpSettleSafe(tester);
 
       expect(find.text('Daily overview'), findsOneWidget);
-      expect(find.text('Progress & weekly trends'), findsOneWidget);
-      expect(find.text('Open Progress'), findsOneWidget);
+      expect(find.text('Daily goals'), findsOneWidget);
+      expect(find.text('Progress & weekly trends'), findsNothing);
+      expect(find.text('Open Progress'), findsNothing);
       expect(tester.takeException(), isNull);
     }
 
@@ -1306,7 +1270,6 @@ void main() {
                   onOpenHydration: () {},
                   onOpenSteps: () {},
                   onOpenWeight: () {},
-                  onLogWeight: () {},
                 ),
               ),
             ),
@@ -1326,13 +1289,13 @@ void main() {
         expect(find.text('Steps'), findsWidgets);
         expect(
           find.byKey(const Key('home_manage_nutrition_goals')),
-          findsOneWidget,
+          findsNothing,
         );
         expect(
           find.byKey(const Key('home_manage_hydration_goal')),
-          findsOneWidget,
+          findsNothing,
         );
-        expect(find.byKey(const Key('home_manage_steps_goal')), findsOneWidget);
+        expect(find.byKey(const Key('home_manage_steps_goal')), findsNothing);
         expect(find.text('Carbs'), findsOneWidget);
         expect(find.text('No water logged today'), findsOneWidget);
         expect(find.text('Not available'), findsWidgets);
@@ -1496,13 +1459,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('home_nutrition_empty_state')),
-          matching: find.text('No meals logged today.'),
-        ),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('home_nutrition_empty_state')), findsNothing);
       expect(
         find.byKey(const Key('home_daily_goal_progress_calories')),
         findsNothing,
@@ -1554,24 +1511,24 @@ void main() {
         (320, 1.0, 2),
         (320, 1.5, 1),
         (320, 2.0, 1),
-        (360, 1.0, 2),
+        (360, 1.0, 3),
         (360, 1.5, 1),
         (360, 2.0, 1),
-        (375, 1.0, 2),
+        (375, 1.0, 3),
         (375, 1.5, 1),
         (375, 2.0, 1),
         (430, 1.0, 3),
-        (430, 1.5, 1),
+        (430, 1.5, 2),
         (430, 2.0, 1),
         (480, 1.0, 3),
         (480, 1.5, 2),
         (480, 2.0, 1),
         (768, 1.0, 3),
         (768, 1.5, 3),
-        (768, 2.0, 2),
+        (768, 2.0, 3),
         (840, 1.0, 3),
         (840, 1.5, 3),
-        (840, 2.0, 2),
+        (840, 2.0, 3),
         (1280, 1.0, 3),
         (1280, 1.5, 3),
         (1280, 2.0, 3),
@@ -1596,7 +1553,6 @@ void main() {
                   onOpenHydration: () {},
                   onOpenSteps: () {},
                   onOpenWeight: () {},
-                  onLogWeight: () {},
                 ),
               ),
             ),
@@ -1963,7 +1919,6 @@ void main() {
                     onOpenHydration: () {},
                     onOpenSteps: () {},
                     onOpenWeight: () {},
-                    onLogWeight: () {},
                   ),
                 ),
               ),
@@ -2127,7 +2082,6 @@ void main() {
                     onOpenHydration: () {},
                     onOpenSteps: () {},
                     onOpenWeight: () {},
-                    onLogWeight: () {},
                   ),
                 ),
               ),
@@ -2249,827 +2203,6 @@ void main() {
     expect(find.byKey(const Key('home_daily_goal_calories')), findsNothing);
     expect(find.byKey(const Key('home_daily_goal_protein')), findsNothing);
   });
-
-  testWidgets(
-    'Workout Activity renders Strength sessions, recent workout, and cardio byType breakdown with optional metrics',
-    (tester) async {
-      final semantics = tester.ensureSemantics();
-      try {
-        final summary = _populatedSummary(
-          strengthCount: 2,
-          strengthDuration: 5400,
-          recentWorkout: 'Push Day Hypertrophy',
-          cardioAnalytics: const CardioAnalytics(
-            activityCount: 3,
-            durationSeconds: 3600,
-            distance: CardioMetricTotal(value: 8.25, recordedCount: 2),
-            calories: CardioMetricTotal(value: 450, recordedCount: 2),
-            byType: [
-              CardioActivityTypeAnalytics(
-                activityType: CardioActivityType.running,
-                activityCount: 2,
-                durationSeconds: 2400,
-                distance: CardioMetricTotal(value: 8.25, recordedCount: 1),
-                calories: CardioMetricTotal(value: 320, recordedCount: 2),
-              ),
-              CardioActivityTypeAnalytics(
-                activityType: CardioActivityType.outdoorCycling,
-                activityCount: 1,
-                durationSeconds: 1200,
-                distance: CardioMetricTotal(value: 0, recordedCount: 0),
-                calories: CardioMetricTotal(value: 0, recordedCount: 0),
-              ),
-            ],
-          ),
-        );
-        await _pumpContent(tester, summary);
-
-        expect(
-          find.text('Your strength and cardio sessions today.'),
-          findsOneWidget,
-        );
-        expect(find.text('Completed workouts'), findsNothing);
-        expect(
-          find.descendant(
-            of: find.byKey(const Key('home_strength_sessions_metric')),
-            matching: find.text('Strength sessions'),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: find.byKey(const Key('home_strength_sessions_metric')),
-            matching: find.text('2'),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: find.byKey(const Key('home_strength_sessions_metric')),
-            matching: find.text('90 min'),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: find.byKey(const Key('home_cardio_activities_metric')),
-            matching: find.text('3'),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: find.byKey(const Key('home_cardio_activities_metric')),
-            matching: find.text('60 min'),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: find.byKey(const Key('home_recent_workout_row')),
-            matching: find.text('Push Day Hypertrophy'),
-          ),
-          findsOneWidget,
-        );
-        expect(find.text('Cardio breakdown'), findsOneWidget);
-        final runningRow = find.byKey(const Key('home_cardio_type_running'));
-        expect(runningRow, findsOneWidget);
-        expect(
-          find.descendant(of: runningRow, matching: find.text('Running')),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: runningRow,
-            matching: find.text(
-              '2 sessions · 40 min · 8.25 km (1 of 2) · 320 kcal burned',
-            ),
-          ),
-          findsOneWidget,
-        );
-        final cyclingRow = find.byKey(
-          const Key('home_cardio_type_outdoor_cycling'),
-        );
-        expect(cyclingRow, findsOneWidget);
-        expect(
-          find.descendant(
-            of: cyclingRow,
-            matching: find.text('Outdoor cycling'),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: cyclingRow,
-            matching: find.text('1 session · 20 min'),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const Key('home_cardio_aggregate_metrics')),
-          findsNothing,
-        );
-        expect(
-          find.bySemanticsLabel(RegExp(r'Strength sessions: 2, 90 min')),
-          findsOneWidget,
-        );
-        expect(
-          find.bySemanticsLabel(RegExp(r'Cardio activities: 3, 60 min')),
-          findsOneWidget,
-        );
-      } finally {
-        semantics.dispose();
-      }
-    },
-  );
-
-  testWidgets(
-    'Workout Activity falls back to aggregate cardio totals when byType is empty',
-    (tester) async {
-      final summaryWithTotals = _populatedSummary(
-        strengthCount: 0,
-        strengthDuration: 0,
-        recentWorkout: null,
-        cardioAnalytics: const CardioAnalytics(
-          activityCount: 1,
-          durationSeconds: 1800,
-          distance: CardioMetricTotal(value: 5.5, recordedCount: 1),
-          calories: CardioMetricTotal(value: 280, recordedCount: 1),
-          byType: [],
-        ),
-      );
-      await _pumpContent(tester, summaryWithTotals);
-
-      expect(find.text('Cardio breakdown'), findsNothing);
-      final totalsRow = find.byKey(const Key('home_cardio_aggregate_metrics'));
-      expect(totalsRow, findsOneWidget);
-      expect(
-        find.descendant(
-          of: totalsRow,
-          matching: find.text('5.5 km · 280 kcal burned'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('home_recent_workout_row')),
-          matching: find.text('No strength workout today'),
-        ),
-        findsOneWidget,
-      );
-
-      await tester.pumpWidget(const SizedBox.shrink());
-      await _pumpContent(
-        tester,
-        _populatedSummary(
-          cardioAnalytics: const CardioAnalytics(
-            activityCount: 1,
-            durationSeconds: 1500,
-            distance: CardioMetricTotal(value: 0, recordedCount: 0),
-            calories: CardioMetricTotal(value: 0, recordedCount: 0),
-            byType: [],
-          ),
-        ),
-      );
-      expect(
-        find.byKey(const Key('home_cardio_aggregate_metrics')),
-        findsNothing,
-      );
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('home_cardio_activities_metric')),
-          matching: find.text('25 min'),
-        ),
-        findsOneWidget,
-      );
-    },
-  );
-
-  testWidgets(
-    'Workout Activity groups empty state and keeps strength and cardio failures independent',
-    (tester) async {
-      await _pumpContent(
-        tester,
-        _populatedSummary(
-          strengthCount: 0,
-          strengthDuration: 0,
-          recentWorkout: null,
-          cardioCount: 0,
-        ),
-      );
-      expect(find.byKey(const Key('home_workout_empty_state')), findsOneWidget);
-      expect(
-        find.text('No strength or cardio sessions recorded today.'),
-        findsOneWidget,
-      );
-      expect(find.text('None today'), findsNothing);
-      expect(find.byKey(const Key('home_recent_workout_row')), findsNothing);
-
-      await tester.pumpWidget(const SizedBox.shrink());
-      await _pumpContent(
-        tester,
-        _populatedSummary(
-          workoutsSection: HomeDashboardAvailable(
-            HomeDashboardWorkoutSummary(
-              completedStrengthSessions: const HomeDashboardUnavailable(
-                HomeDashboardUnavailableReason.unavailable,
-              ),
-              completedStrengthDurationSeconds: const HomeDashboardUnavailable(
-                HomeDashboardUnavailableReason.unavailable,
-              ),
-              recentStrengthWorkoutName: const HomeDashboardUnavailable(
-                HomeDashboardUnavailableReason.unavailable,
-              ),
-              cardio: HomeDashboardAvailable(
-                const CardioAnalytics(
-                  activityCount: 1,
-                  durationSeconds: 1200,
-                  distance: CardioMetricTotal(value: 3, recordedCount: 1),
-                  calories: CardioMetricTotal(value: 190, recordedCount: 1),
-                  byType: [
-                    CardioActivityTypeAnalytics(
-                      activityType: CardioActivityType.walking,
-                      activityCount: 1,
-                      durationSeconds: 1200,
-                      distance: CardioMetricTotal(value: 3, recordedCount: 1),
-                      calories: CardioMetricTotal(value: 190, recordedCount: 1),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            partial: true,
-          ),
-        ),
-      );
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('home_strength_sessions_metric')),
-          matching: find.text('Temporarily unavailable'),
-        ),
-        findsOneWidget,
-      );
-      expect(find.byKey(const Key('home_cardio_type_walking')), findsOneWidget);
-      expect(find.byKey(const Key('home_workout_empty_state')), findsNothing);
-
-      await tester.pumpWidget(const SizedBox.shrink());
-      await _pumpContent(
-        tester,
-        _populatedSummary(
-          workoutsSection: HomeDashboardAvailable(
-            HomeDashboardWorkoutSummary(
-              completedStrengthSessions: const HomeDashboardAvailable(1),
-              completedStrengthDurationSeconds: const HomeDashboardAvailable(
-                null,
-              ),
-              recentStrengthWorkoutName: const HomeDashboardAvailable(
-                'Lower Body',
-              ),
-              cardio: const HomeDashboardUnavailable(
-                HomeDashboardUnavailableReason.permissionDenied,
-              ),
-            ),
-            partial: true,
-          ),
-        ),
-      );
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('home_strength_sessions_metric')),
-          matching: find.text('Duration not recorded'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('home_recent_workout_row')),
-          matching: find.text('Lower Body'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('home_cardio_activities_metric')),
-          matching: find.text('Access unavailable'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const Key('home_workout_partial_notice')),
-        findsOneWidget,
-      );
-    },
-  );
-
-  testWidgets(
-    'Workout Activity adapts summary tiles across widths, text scales, and themes',
-    (tester) async {
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      const cases = <(double width, double scale, int expectedColumns)>[
-        (320, 1.0, 1),
-        (320, 1.5, 1),
-        (320, 2.0, 1),
-        (360, 1.0, 2),
-        (360, 1.5, 1),
-        (360, 2.0, 1),
-        (375, 1.0, 2),
-        (375, 1.5, 1),
-        (375, 2.0, 1),
-        (430, 1.0, 2),
-        (430, 1.5, 1),
-        (430, 2.0, 1),
-        (768, 1.0, 2),
-        (768, 1.5, 1),
-        (768, 2.0, 1),
-        (840, 1.0, 2),
-        (840, 1.5, 1),
-        (840, 2.0, 1),
-        (1280, 1.0, 2),
-        (1280, 1.5, 1),
-        (1280, 2.0, 1),
-      ];
-
-      final summary = _populatedSummary(
-        cardioAnalytics: const CardioAnalytics(
-          activityCount: 1,
-          durationSeconds: 1800,
-          distance: CardioMetricTotal(value: 5, recordedCount: 1),
-          calories: CardioMetricTotal(value: 300, recordedCount: 1),
-          byType: [
-            CardioActivityTypeAnalytics(
-              activityType: CardioActivityType.running,
-              activityCount: 1,
-              durationSeconds: 1800,
-              distance: CardioMetricTotal(value: 5, recordedCount: 1),
-              calories: CardioMetricTotal(value: 300, recordedCount: 1),
-            ),
-          ],
-        ),
-      );
-
-      for (final theme in [AppTheme.light, AppTheme.dark]) {
-        for (final (width, scale, expectedColumns) in cases) {
-          tester.view.physicalSize = Size(width, 900);
-          final page = SingleChildScrollView(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: AppSizes.pageContentWide,
-                ),
-                child: HomeDashboardContent(
-                  summary: summary,
-                  onOpenWorkouts: () {},
-                  onOpenNutrition: () {},
-                  onOpenHydration: () {},
-                  onOpenSteps: () {},
-                  onOpenWeight: () {},
-                  onLogWeight: () {},
-                ),
-              ),
-            ),
-          );
-          final body = width >= AppBreakpoints.desktopNavigation
-              ? Row(
-                  children: [
-                    const SizedBox(width: 81),
-                    Expanded(child: page),
-                  ],
-                )
-              : page;
-
-          await tester.pumpWidget(
-            MaterialApp(
-              theme: theme,
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(textScaler: TextScaler.linear(scale)),
-                child: child!,
-              ),
-              home: Scaffold(body: body),
-            ),
-          );
-          await _pumpSettleSafe(tester);
-
-          final strengthRect = tester.getRect(
-            find.byKey(const Key('home_strength_sessions_metric')),
-          );
-          final cardioRect = tester.getRect(
-            find.byKey(const Key('home_cardio_activities_metric')),
-          );
-          final reason =
-              '${theme.brightness.name} @ ${width.toInt()}px / ${(scale * 100).toInt()}%';
-          if (expectedColumns == 2) {
-            expect(
-              cardioRect.top,
-              closeTo(strengthRect.top, 1),
-              reason: reason,
-            );
-          } else {
-            expect(
-              cardioRect.top,
-              greaterThan(strengthRect.bottom),
-              reason: reason,
-            );
-          }
-          expect(tester.takeException(), isNull, reason: reason);
-        }
-      }
-      await tester.pumpWidget(const SizedBox.shrink());
-    },
-  );
-
-  testWidgets(
-    'Nutrition card shows chronological meal breakdown without duplicating Daily Goals',
-    (tester) async {
-      final semantics = tester.ensureSemantics();
-      try {
-        await _pumpContent(
-          tester,
-          _populatedSummary(
-            mealCount: 5,
-            calories: 1650.5,
-            mealCounts: const {
-              MealType.snacks: 2,
-              MealType.dinner: 1,
-              MealType.lunch: 0,
-              MealType.breakfast: 2,
-            },
-            mealCalories: const {
-              MealType.snacks: 250.5,
-              MealType.dinner: 680,
-              MealType.breakfast: 720,
-            },
-          ),
-        );
-
-        expect(find.text('Meals recorded today.'), findsOneWidget);
-        expect(find.text('Daily calorie target'), findsNothing);
-        expect(find.text('Calories consumed'), findsNothing);
-        expect(
-          find.byKey(const Key('home_calories_consumed_metric')),
-          findsNothing,
-        );
-        expect(
-          find.byKey(const Key('home_nutrition_macro_summary')),
-          findsNothing,
-        );
-        // Daily Goals and Daily Overview stay intact.
-        expect(
-          find.byKey(const Key('home_daily_goal_calories')),
-          findsOneWidget,
-        );
-        expect(find.text('1,650.5 kcal'), findsWidgets);
-
-        final breakfast = find.byKey(
-          const Key('home_nutrition_meal_breakfast'),
-        );
-        final lunch = find.byKey(const Key('home_nutrition_meal_lunch'));
-        final dinner = find.byKey(const Key('home_nutrition_meal_dinner'));
-        final snacks = find.byKey(const Key('home_nutrition_meal_snacks'));
-        expect(breakfast, findsOneWidget);
-        expect(lunch, findsNothing);
-        expect(dinner, findsOneWidget);
-        expect(snacks, findsOneWidget);
-
-        expect(
-          tester.getTopLeft(breakfast).dy,
-          lessThan(tester.getTopLeft(dinner).dy),
-        );
-        expect(
-          tester.getTopLeft(dinner).dy,
-          lessThan(tester.getTopLeft(snacks).dy),
-        );
-
-        expect(
-          find.descendant(of: breakfast, matching: find.text('Breakfast')),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(of: breakfast, matching: find.text('2 entries')),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(of: breakfast, matching: find.text('720 kcal')),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: breakfast,
-            matching: find.byIcon(Icons.wb_sunny_outlined),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(of: dinner, matching: find.text('1 entry')),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(of: dinner, matching: find.text('680 kcal')),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: dinner,
-            matching: find.byIcon(Icons.dinner_dining_outlined),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(of: snacks, matching: find.text('250.5 kcal')),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: snacks,
-            matching: find.byIcon(Icons.cookie_outlined),
-          ),
-          findsOneWidget,
-        );
-
-        expect(
-          find.bySemanticsLabel(RegExp(r'Breakfast: 2 entries, 720 kcal')),
-          findsOneWidget,
-        );
-        expect(
-          find.bySemanticsLabel(RegExp(r'Dinner: 1 entry, 680 kcal')),
-          findsOneWidget,
-        );
-        expect(
-          find.bySemanticsLabel(RegExp(r'Snacks: 2 entries, 250\.5 kcal')),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const Key('home_nutrition_partial_notice')),
-          findsNothing,
-        );
-      } finally {
-        semantics.dispose();
-      }
-    },
-  );
-
-  testWidgets(
-    'Nutrition card handles single category, missing mealCalories, and genuine zero calories',
-    (tester) async {
-      await _pumpContent(
-        tester,
-        _populatedSummary(
-          mealCount: 1,
-          calories: 420,
-          mealCounts: const {MealType.lunch: 1},
-          mealCalories: const {MealType.lunch: 420},
-        ),
-      );
-      expect(
-        find.byKey(const Key('home_nutrition_meal_lunch')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const Key('home_nutrition_meal_breakfast')),
-        findsNothing,
-      );
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('home_nutrition_meal_lunch')),
-          matching: find.byIcon(Icons.lunch_dining_outlined),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('home_nutrition_meal_lunch')),
-          matching: find.text('1 entry'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('home_nutrition_meal_lunch')),
-          matching: find.text('420 kcal'),
-        ),
-        findsOneWidget,
-      );
-
-      await tester.pumpWidget(const SizedBox.shrink());
-      await _pumpContent(
-        tester,
-        _populatedSummary(
-          mealCount: 2,
-          calories: 0,
-          mealCounts: const {MealType.breakfast: 1, MealType.dinner: 1},
-          mealCalories: const {MealType.breakfast: 0},
-        ),
-      );
-      final breakfast = find.byKey(const Key('home_nutrition_meal_breakfast'));
-      final dinner = find.byKey(const Key('home_nutrition_meal_dinner'));
-      expect(
-        find.descendant(of: breakfast, matching: find.text('0 kcal')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: dinner, matching: find.textContaining('kcal')),
-        findsNothing,
-      );
-      expect(
-        find.descendant(of: dinner, matching: find.text('1 entry')),
-        findsOneWidget,
-      );
-    },
-  );
-
-  testWidgets(
-    'Nutrition card falls back gracefully when entryCount is positive and meal maps are empty',
-    (tester) async {
-      await _pumpContent(
-        tester,
-        _populatedSummary(
-          mealCount: 3,
-          calories: 900,
-          mealCounts: const {},
-          mealCalories: const {},
-        ),
-      );
-      expect(find.byKey(const Key('home_nutrition_meal_list')), findsNothing);
-      final fallback = find.byKey(const Key('home_nutrition_meal_fallback'));
-      expect(fallback, findsOneWidget);
-      expect(
-        find.descendant(of: fallback, matching: find.text('Recorded meals')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: fallback,
-          matching: find.text('3 entries · Meal breakdown unavailable.'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: fallback, matching: find.textContaining('kcal')),
-        findsNothing,
-      );
-      expect(find.text('Breakfast'), findsNothing);
-      expect(find.text('Lunch'), findsNothing);
-      expect(find.text('Dinner'), findsNothing);
-      expect(find.text('Snacks'), findsNothing);
-    },
-  );
-
-  testWidgets(
-    'Nutrition card shows single empty notice and surfaces partial data notice',
-    (tester) async {
-      await _pumpContent(
-        tester,
-        _populatedSummary(mealCount: 0, noNutritionGoal: true),
-      );
-      expect(
-        find.byKey(const Key('home_nutrition_empty_state')),
-        findsOneWidget,
-      );
-      expect(find.text('No meals logged today.'), findsOneWidget);
-      expect(
-        find.byKey(const Key('home_nutrition_partial_notice')),
-        findsNothing,
-      );
-
-      await tester.pumpWidget(const SizedBox.shrink());
-      await _pumpContent(
-        tester,
-        _populatedSummary(
-          mealCount: 1,
-          partialNutrition: true,
-          mealCounts: const {MealType.breakfast: 1},
-          mealCalories: const {MealType.breakfast: 310},
-        ),
-      );
-      expect(
-        find.byKey(const Key('home_nutrition_meal_breakfast')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const Key('home_nutrition_partial_notice')),
-        findsOneWidget,
-      );
-      expect(
-        find.text(
-          'Partial meal records loaded. Displayed meal details may be incomplete.',
-        ),
-        findsOneWidget,
-      );
-
-      await tester.pumpWidget(const SizedBox.shrink());
-      await _pumpContent(
-        tester,
-        _populatedSummary(
-          mealCount: 0,
-          partialNutrition: true,
-          noNutritionGoal: true,
-        ),
-      );
-      expect(
-        find.byKey(const Key('home_nutrition_empty_state')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const Key('home_nutrition_partial_notice')),
-        findsOneWidget,
-      );
-    },
-  );
-
-  testWidgets(
-    'Nutrition card adapts cleanly across widths, text scales, and themes',
-    (tester) async {
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      const widths = <double>[320, 360, 375, 430, 768, 840, 1280];
-      const scales = <double>[1.0, 1.5, 2.0];
-      final summary = _populatedSummary(
-        mealCount: 4,
-        calories: 1580.5,
-        mealCounts: const {
-          MealType.breakfast: 1,
-          MealType.lunch: 1,
-          MealType.dinner: 1,
-          MealType.snacks: 1,
-        },
-        mealCalories: const {
-          MealType.breakfast: 380,
-          MealType.lunch: 540.5,
-          MealType.dinner: 510,
-          MealType.snacks: 150,
-        },
-      );
-
-      for (final theme in [AppTheme.light, AppTheme.dark]) {
-        final expectedIconColor = theme.brightness == Brightness.dark
-            ? theme.colorScheme.tertiary
-            : AppColors.deepCoral;
-        for (final width in widths) {
-          for (final scale in scales) {
-            tester.view.physicalSize = Size(width, 900);
-            final page = SingleChildScrollView(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: AppSizes.pageContentWide,
-                  ),
-                  child: HomeDashboardContent(
-                    summary: summary,
-                    onOpenWorkouts: () {},
-                    onOpenNutrition: () {},
-                    onOpenHydration: () {},
-                    onOpenSteps: () {},
-                    onOpenWeight: () {},
-                    onLogWeight: () {},
-                  ),
-                ),
-              ),
-            );
-            final body = width >= AppBreakpoints.desktopNavigation
-                ? Row(
-                    children: [
-                      const SizedBox(width: 81),
-                      Expanded(child: page),
-                    ],
-                  )
-                : page;
-
-            await tester.pumpWidget(
-              MaterialApp(
-                theme: theme,
-                builder: (context, child) => MediaQuery(
-                  data: MediaQuery.of(context)
-                      .copyWith(textScaler: TextScaler.linear(scale)),
-                  child: child!,
-                ),
-                home: Scaffold(body: body),
-              ),
-            );
-            await _pumpSettleSafe(tester);
-
-            final icon = tester.widget<Icon>(
-              find.descendant(
-                of: find.byKey(const Key('home_nutrition_meal_breakfast')),
-                matching: find.byIcon(Icons.wb_sunny_outlined),
-              ),
-            );
-            final reason =
-                '${theme.brightness.name} @ ${width.toInt()}px / ${(scale * 100).toInt()}%';
-            expect(icon.color, expectedIconColor, reason: reason);
-            expect(tester.takeException(), isNull, reason: reason);
-          }
-        }
-      }
-      await tester.pumpWidget(const SizedBox.shrink());
-    },
-  );
 
   testWidgets(
     'Hydration and steps goal rows preserve partial notices, dynamic step source, and unavailable states',
@@ -3214,7 +2347,6 @@ void main() {
                     onOpenHydration: () {},
                     onOpenSteps: () {},
                     onOpenWeight: () {},
-                    onLogWeight: () {},
                   ),
                 ),
               ),
@@ -3250,9 +2382,11 @@ void main() {
             );
             expect(
               find.byKey(const Key('home_progress_snapshot_card')),
-              findsOneWidget,
+              findsNothing,
               reason: reason,
             );
+            expect(find.text('Quick actions'), findsNothing, reason: reason);
+            expect(find.text('Today’s activity'), findsNothing, reason: reason);
             expect(tester.takeException(), isNull, reason: reason);
           }
         }
@@ -3262,184 +2396,38 @@ void main() {
   );
 
   testWidgets(
-    'Weight management distinguishes Measured today vs Last recorded date and renders goal and difference',
+    'Daily overview Latest weight stays intact across states without Quick actions or redundant Weight management card',
     (tester) async {
-      final semantics = tester.ensureSemantics();
-      try {
-        final today = DateTime.utc(_today.year, _today.month, _today.day);
-        await _pumpContent(
-          tester,
-          _populatedSummary(
-            latestWeight: WeightRecord(
-              id: _id1,
-              ownerUserId: _owner,
-              weightKg: 72.5,
-              measuredOn: today,
-              createdAt: _now,
-              updatedAt: _now,
-            ),
-            weightGoal: _weightGoal(70),
-          ),
-        );
-
-        final card = find.ancestor(
-          of: find.byKey(const Key('home_weight_latest_metric')),
-          matching: find.byType(AppCard),
-        );
-        expect(card, findsOneWidget);
-        expect(
-          find.descendant(of: card, matching: find.text('Weight management')),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: card,
-            matching: find.text('Your latest recorded measurement.'),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: find.byKey(const Key('home_weight_latest_metric')),
-            matching: find.text('72.50 kg'),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          tester
-              .widget<Text>(find.byKey(const Key('home_weight_recency_label')))
-              .data,
-          'Measured today',
-        );
-        expect(
-          find.descendant(
-            of: find.byKey(const Key('home_weight_goal_metric')),
-            matching: find.text('70.00 kg'),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: find.byKey(const Key('home_weight_difference_metric')),
-            matching: find.text('2.50 kg above target'),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.bySemanticsLabel(
-            RegExp(r'Latest weight: 72\.50 kg, Measured today'),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.bySemanticsLabel(RegExp(r'Weight goal: 70\.00 kg')),
-          findsOneWidget,
-        );
-        expect(
-          find.bySemanticsLabel(RegExp(r'Difference: 2\.50 kg above target')),
-          findsOneWidget,
-        );
-
-        // Older measurement shows actual recorded date, not Measured today.
-        final olderDate = today.subtract(const Duration(days: 5));
-        await tester.pumpWidget(const SizedBox.shrink());
-        await _pumpContent(
-          tester,
-          _populatedSummary(
-            latestWeight: WeightRecord(
-              id: _id1,
-              ownerUserId: _owner,
-              weightKg: 68.4,
-              measuredOn: olderDate,
-              createdAt: _now.subtract(const Duration(days: 5)),
-              updatedAt: _now.subtract(const Duration(days: 5)),
-            ),
-            weightGoal: _weightGoal(70),
-          ),
-        );
-        final formattedOlder =
-            MaterialLocalizations.of(
-              tester.element(
-                find.byKey(const Key('home_weight_recency_label')),
-              ),
-            ).formatMediumDate(
-              DateTime(olderDate.year, olderDate.month, olderDate.day),
-            );
-        expect(
-          tester
-              .widget<Text>(find.byKey(const Key('home_weight_recency_label')))
-              .data,
-          'Last recorded $formattedOlder',
-        );
-        expect(find.text('Measured today'), findsNothing);
-        expect(
-          find.descendant(
-            of: find.byKey(const Key('home_weight_difference_metric')),
-            matching: find.text('1.60 kg below target'),
-          ),
-          findsOneWidget,
-        );
-      } finally {
-        semantics.dispose();
-      }
-    },
-  );
-
-  testWidgets(
-    'Weight management handles missing goal, empty measurement, partial, unavailable, and log action callback',
-    (tester) async {
-      final actions = <String>[];
       final today = DateTime.utc(_today.year, _today.month, _today.day);
       await _pumpContent(
         tester,
         _populatedSummary(
-          weightSection: HomeDashboardAvailable(
-            HomeDashboardWeightSummary(
-              latest: WeightRecord(
-                id: _id1,
-                ownerUserId: _owner,
-                weightKg: 74.0,
-                measuredOn: today,
-                createdAt: _now,
-                updatedAt: _now,
-              ),
-              goal: const HomeDashboardUnavailable(
-                HomeDashboardUnavailableReason.unavailable,
-              ),
-            ),
-            partial: true,
+          latestWeight: WeightRecord(
+            id: _id1,
+            ownerUserId: _owner,
+            weightKg: 74.0,
+            measuredOn: today,
+            createdAt: _now,
+            updatedAt: _now,
           ),
+          weightGoal: _weightGoal(70),
         ),
-        onOpen: actions.add,
       );
-      expect(
-        find.byKey(const Key('home_weight_difference_metric')),
-        findsNothing,
-      );
+
+      expect(find.text('Weight management'), findsNothing);
+      expect(find.byKey(const Key('home_weight_activity_slot')), findsNothing);
+      expect(find.byKey(const Key('home_weight_latest_metric')), findsNothing);
+      expect(find.byKey(const Key('home_log_weight')), findsNothing);
+      expect(find.text('Quick actions'), findsNothing);
       expect(
         find.descendant(
-          of: find.byKey(const Key('home_weight_goal_metric')),
-          matching: find.text('Temporarily unavailable'),
+          of: find.byKey(const Key('home_overview_weight')),
+          matching: find.text('74.00 kg'),
         ),
         findsOneWidget,
       );
-      expect(
-        find.byKey(const Key('home_weight_partial_notice')),
-        findsOneWidget,
-      );
-      final logButton = find.byKey(const Key('home_log_weight'));
-      expect(logButton, findsOneWidget);
-      final buttonSize = tester.getSize(logButton);
-      expect(
-        buttonSize.height,
-        greaterThanOrEqualTo(AppSizes.minimumTapTarget),
-      );
-      await tester.ensureVisible(logButton);
-      await tester.tap(logButton);
-      await tester.pump();
-      expect(actions, ['logWeight']);
 
-      // Empty measurement with target still set omits Difference.
+      // Empty weight record still renders Not recorded in Daily overview.
       await tester.pumpWidget(const SizedBox.shrink());
       await _pumpContent(
         tester,
@@ -3452,27 +2440,17 @@ void main() {
           ),
         ),
       );
+      expect(find.text('Weight management'), findsNothing);
       expect(
         find.descendant(
-          of: find.byKey(const Key('home_weight_latest_metric')),
-          matching: find.text('No measurement recorded'),
+          of: find.byKey(const Key('home_overview_weight')),
+          matching: find.text('Not recorded'),
         ),
         findsOneWidget,
       );
-      expect(find.byKey(const Key('home_weight_recency_label')), findsNothing);
-      expect(
-        find.byKey(const Key('home_weight_difference_metric')),
-        findsNothing,
-      );
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('home_weight_goal_metric')),
-          matching: find.text('70.00 kg'),
-        ),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('home_log_weight')), findsNothing);
 
-      // Entire section unavailable.
+      // Unavailable weight section surfaces reason in Daily overview.
       await tester.pumpWidget(const SizedBox.shrink());
       await _pumpContent(
         tester,
@@ -3482,110 +2460,30 @@ void main() {
           ),
         ),
       );
-      expect(find.byKey(const Key('home_weight_latest_metric')), findsNothing);
+      expect(find.text('Weight management'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home_overview_weight')),
+          matching: find.text('Access unavailable'),
+        ),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('home_log_weight')), findsNothing);
-      expect(find.text('Access unavailable'), findsWidgets);
     },
   );
 
   testWidgets(
-    'Weight management spans full width at wide breakpoints and adapts across widths, text scales, and themes',
+    'Loading placeholders mirror only Daily overview and Daily goals across widths and themes',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      const widths = <double>[320, 360, 375, 430, 768, 840, 1280];
-      const scales = <double>[1.0, 1.5, 2.0];
-      final summary = _populatedSummary();
+      const widths = <double>[320, 360, 375, 430, 720, 768, 840, 1280];
 
       for (final theme in [AppTheme.light, AppTheme.dark]) {
         for (final width in widths) {
-          for (final scale in scales) {
-            tester.view.physicalSize = Size(width, 900);
-            final page = SingleChildScrollView(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: AppSizes.pageContentWide,
-                  ),
-                  child: HomeDashboardContent(
-                    summary: summary,
-                    onOpenWorkouts: () {},
-                    onOpenNutrition: () {},
-                    onOpenHydration: () {},
-                    onOpenSteps: () {},
-                    onOpenWeight: () {},
-                    onLogWeight: () {},
-                  ),
-                ),
-              ),
-            );
-            final body = width >= AppBreakpoints.desktopNavigation
-                ? Row(
-                    children: [
-                      const SizedBox(width: 81),
-                      Expanded(child: page),
-                    ],
-                  )
-                : page;
-
-            await tester.pumpWidget(
-              MaterialApp(
-                theme: theme,
-                builder: (context, child) => MediaQuery(
-                  data: MediaQuery.of(context)
-                      .copyWith(textScaler: TextScaler.linear(scale)),
-                  child: child!,
-                ),
-                home: Scaffold(body: body),
-              ),
-            );
-            await _pumpSettleSafe(tester);
-
-            final reason =
-                '${theme.brightness.name} @ ${width.toInt()}px / ${(scale * 100).toInt()}%';
-            final slotRect = tester.getRect(
-              find.byKey(const Key('home_weight_activity_slot')),
-            );
-            final wrapFinder = width >= 720
-                ? find.byKey(const Key('home_activity_sections_wide'))
-                : find.byKey(const Key('home_activity_sections_compact'));
-            if (wrapFinder.evaluate().isNotEmpty) {
-              final wrapRect = tester.getRect(wrapFinder);
-              expect(
-                slotRect.width,
-                closeTo(wrapRect.width, 1),
-                reason: reason,
-              );
-            }
-            expect(
-              find.byKey(const Key('home_weight_latest_metric')),
-              findsOneWidget,
-              reason: reason,
-            );
-            expect(tester.takeException(), isNull, reason: reason);
-          }
-        }
-      }
-      await tester.pumpWidget(const SizedBox.shrink());
-    },
-  );
-
-  testWidgets(
-    'Today\'s activity loading placeholders match card order, casing, and wide Weight slot',
-    (tester) async {
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      const titles = ['Workout activity', 'Nutrition', 'Weight management'];
-      const widths = <double>[320, 360, 375, 430, 768, 840, 1280];
-
-      for (final theme in [AppTheme.light, AppTheme.dark]) {
-        for (final width in widths) {
-          tester.view.physicalSize = Size(width, 900);
+          tester.view.physicalSize = Size(width, 1600);
           final page = SingleChildScrollView(
             padding: EdgeInsets.all(AppSpacing.md),
             child: Center(
@@ -3613,30 +2511,144 @@ void main() {
           await tester.pump();
 
           final reason = '${theme.brightness.name} @ ${width.toInt()}px';
-          final offsets = <double>[];
-          for (final title in titles) {
-            final finder = find.text(title);
-            expect(finder, findsOneWidget, reason: '$title ($reason)');
-            offsets.add(tester.getTopLeft(finder).dy);
-          }
-          expect(offsets[2], greaterThan(offsets[1]), reason: reason);
+          final overviewTop = tester.getTopLeft(find.text('Daily overview')).dy;
+          final goalsTop = tester.getTopLeft(find.text('Daily goals')).dy;
+          expect(goalsTop, greaterThan(overviewTop), reason: reason);
+
+          expect(find.text('Quick actions'), findsNothing, reason: reason);
+          expect(
+            find.byKey(const Key('home_loading_quick_actions')),
+            findsNothing,
+            reason: reason,
+          );
+          expect(find.text('Today’s activity'), findsNothing, reason: reason);
+          expect(find.text('Workout activity'), findsNothing, reason: reason);
+          expect(find.text('Nutrition'), findsNothing, reason: reason);
+          expect(find.text('Weight management'), findsNothing, reason: reason);
+          expect(
+            find.byKey(const Key('home_loading_weight_activity_slot')),
+            findsNothing,
+            reason: reason,
+          );
+          expect(
+            find.byKey(const Key('home_loading_progress_banner')),
+            findsNothing,
+            reason: reason,
+          );
+          expect(
+            find.text('Progress & weekly trends'),
+            findsNothing,
+            reason: reason,
+          );
           expect(find.text('Hydration'), findsNothing, reason: reason);
           expect(find.text('Daily steps'), findsNothing, reason: reason);
           expect(find.text('Daily Steps'), findsNothing, reason: reason);
           expect(find.text('Weight Management'), findsNothing, reason: reason);
-
-          final wrapFinder = width >= 720
-              ? find.byKey(const Key('home_loading_activity_sections_wide'))
-              : find.byKey(const Key('home_loading_activity_sections_compact'));
-          if (wrapFinder.evaluate().isNotEmpty) {
-            final wrapRect = tester.getRect(wrapFinder);
-            final slotRect = tester.getRect(
-              find.byKey(const Key('home_loading_weight_activity_slot')),
-            );
-            expect(slotRect.width, closeTo(wrapRect.width, 1), reason: reason);
-          }
           expect(tester.takeException(), isNull, reason: reason);
         }
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'HomeDashboardLoadingContent respects reduced motion and stays overflow-free at 320px 2.0x text scale',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.physicalSize = const Size(390, 900);
+
+      Future<void> pumpLoading({
+        required ThemeData theme,
+        bool? scopeReducedMotion,
+        required bool mediaDisableAnimations,
+        double textScale = 1.0,
+      }) async {
+        await tester.pumpWidget(
+          FitTrackMotionScope(
+            config: FitTrackMotionConfig(reducedMotion: scopeReducedMotion),
+            child: MaterialApp(
+              theme: theme,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  disableAnimations: mediaDisableAnimations,
+                  textScaler: TextScaler.linear(textScale),
+                ),
+                child: child!,
+              ),
+              home: const Scaffold(
+                body: SingleChildScrollView(
+                  padding: EdgeInsets.all(AppSpacing.md),
+                  child: HomeDashboardLoadingContent(),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+      }
+
+      await pumpLoading(
+        theme: AppTheme.light,
+        scopeReducedMotion: false,
+        mediaDisableAnimations: false,
+      );
+      final animatedIndicator = tester.widget<LinearProgressIndicator>(
+        find.byType(LinearProgressIndicator),
+      );
+      expect(animatedIndicator.value, isNull);
+      expect(animatedIndicator.semanticsLabel, 'Loading dashboard');
+
+      await pumpLoading(
+        theme: AppTheme.light,
+        scopeReducedMotion: true,
+        mediaDisableAnimations: false,
+      );
+      final scopeReducedIndicator = tester.widget<LinearProgressIndicator>(
+        find.byType(LinearProgressIndicator),
+      );
+      expect(scopeReducedIndicator.value, isNotNull);
+      expect(scopeReducedIndicator.semanticsLabel, 'Loading dashboard');
+
+      await pumpLoading(
+        theme: AppTheme.dark,
+        scopeReducedMotion: null,
+        mediaDisableAnimations: true,
+      );
+      final mediaReducedIndicator = tester.widget<LinearProgressIndicator>(
+        find.byType(LinearProgressIndicator),
+      );
+      expect(mediaReducedIndicator.value, isNotNull);
+
+      tester.view.physicalSize = const Size(320, 900);
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        await pumpLoading(
+          theme: theme,
+          scopeReducedMotion: true,
+          mediaDisableAnimations: true,
+          textScale: 2.0,
+        );
+        expect(
+          find.text('Daily overview'),
+          findsOneWidget,
+          reason: '${theme.brightness.name} @ 320px 2.0x',
+        );
+        expect(
+          find.text('Daily goals'),
+          findsOneWidget,
+          reason: '${theme.brightness.name} @ 320px 2.0x',
+        );
+        expect(
+          find.byKey(const Key('home_loading_progress_banner')),
+          findsNothing,
+          reason: '${theme.brightness.name} @ 320px 2.0x',
+        );
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: '${theme.brightness.name} @ 320px 2.0x',
+        );
       }
       await tester.pumpWidget(const SizedBox.shrink());
     },
@@ -3676,7 +2688,7 @@ void main() {
       ].where((met) => met).length;
       expect(expectedMetCount, 3);
       expect(
-        find.text('$expectedMetCount of 6 configured daily goals achieved'),
+        find.text('$expectedMetCount of 6 daily goals met'),
         findsOneWidget,
       );
 
@@ -3768,10 +2780,7 @@ void main() {
           ),
         );
 
-        expect(
-          find.text('0 of 6 configured daily goals achieved'),
-          findsOneWidget,
-        );
+        expect(find.text('0 of 6 daily goals met'), findsOneWidget);
         final caloriesBlock = find.byKey(const Key('home_daily_goal_calories'));
         expect(
           find.descendant(
@@ -3852,10 +2861,7 @@ void main() {
           ),
         );
 
-        expect(
-          find.text('6 of 6 configured daily goals achieved'),
-          findsOneWidget,
-        );
+        expect(find.text('6 of 6 daily goals met'), findsOneWidget);
         expect(
           find.descendant(
             of: find.byKey(const Key('home_daily_goal_calories')),
@@ -3923,10 +2929,7 @@ void main() {
           ),
         );
 
-        expect(
-          find.text('6 of 6 configured daily goals achieved'),
-          findsOneWidget,
-        );
+        expect(find.text('6 of 6 daily goals met'), findsOneWidget);
         expect(find.textContaining('over target'), findsNothing);
         expect(find.textContaining('remaining'), findsNothing);
         expect(tester.takeException(), isNull);
@@ -3960,12 +2963,8 @@ void main() {
         ),
       );
 
-      expect(
-        find.text(
-          '0 of 5 evaluable daily goals achieved · 1 awaiting today’s data',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('0 of 6 daily goals met'), findsOneWidget);
+      expect(find.text('1 goal hasn’t been logged today.'), findsOneWidget);
       final hydrationBlock = find.byKey(const Key('home_daily_goal_hydration'));
       expect(
         find.descendant(
@@ -4177,87 +3176,212 @@ void main() {
   );
 
   testWidgets(
-    'Home goal-management actions open dedicated editors while quick actions keep overview destinations',
+    'Daily Goals completion summary formats mixed, zero, all, singular, plural, empty, and unavailable states cleanly',
     (tester) async {
-      var openedNutritionTab = 0;
-      final steps = _CountingSteps();
-      final repository = HomeDashboardRepository(
-        currentUserId: () => _owner,
-        steps: steps,
+      // 1 of 6 achieved with 5 unlogged.
+      await _pumpContent(
+        tester,
+        _populatedSummary(
+          mealCount: 0,
+          nutritionGoal: _nutritionGoal(
+            calories: 2000,
+            protein: 120,
+            carbohydrates: 250,
+            fat: 70,
+          ),
+          hydrationMl: 0,
+          hydrationGoal: _hydrationGoal(2000),
+          stepRecord: _stepRecord(10000),
+          stepGoal: _stepGoal(10000),
+        ),
       );
-      addTearDown(repository.dispose);
+      expect(find.text('1 of 6 daily goals met'), findsOneWidget);
+      expect(find.text('5 goals haven’t been logged today.'), findsOneWidget);
+      expect(find.textContaining('evaluable'), findsNothing);
+      expect(find.textContaining('awaiting'), findsNothing);
 
-      await tester.pumpWidget(
-        FitTrackMotionScope(
-          config: const FitTrackMotionConfig(reducedMotion: true),
-          child: FoodRepositoryScope(
-            repository: const BuiltInFoodRepository(),
-            nutritionGoalsRepository: _FakeNutritionGoalsRepository(),
-            child: DailyStepsRepositoryScope(
-              repository: steps,
-              child: MaterialApp(
-                theme: AppTheme.light,
-                home: Scaffold(
-                  body: HomePage(
-                    dashboardRepository: repository,
+      // Singular configured goal achieved (1 of 1).
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pumpContent(
+        tester,
+        _populatedSummary(
+          mealCount: 0,
+          noNutritionGoal: true,
+          noHydrationGoal: true,
+          stepRecord: _stepRecord(10000),
+          stepGoal: _stepGoal(10000),
+        ),
+      );
+      expect(find.text('1 of 1 daily goal met'), findsOneWidget);
+      expect(find.byKey(const Key('home_daily_goal_unlogged')), findsNothing);
+
+      // Singular configured goal unlogged (0 of 1 + 1 unlogged).
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pumpContent(
+        tester,
+        _populatedSummary(
+          mealCount: 0,
+          noNutritionGoal: true,
+          hydrationMl: 0,
+          hydrationGoal: _hydrationGoal(2000),
+          noStepGoal: true,
+        ),
+      );
+      expect(find.text('0 of 1 daily goal met'), findsOneWidget);
+      expect(find.text('1 goal hasn’t been logged today.'), findsOneWidget);
+
+      // All 6 achieved with zero unlogged.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pumpContent(
+        tester,
+        _populatedSummary(
+          mealCount: 2,
+          calories: 2100,
+          protein: 130,
+          carbohydrates: 260,
+          fat: 75,
+          nutritionGoal: _nutritionGoal(
+            calories: 2000,
+            protein: 120,
+            carbohydrates: 250,
+            fat: 70,
+          ),
+          hydrationMl: 2000,
+          hydrationGoal: _hydrationGoal(2000),
+          stepRecord: _stepRecord(10000),
+          stepGoal: _stepGoal(10000),
+        ),
+      );
+      expect(find.text('6 of 6 daily goals met'), findsOneWidget);
+      expect(find.byKey(const Key('home_daily_goal_unlogged')), findsNothing);
+
+      // Zero configured with unavailable data.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pumpContent(
+        tester,
+        _populatedSummary(
+          noNutritionGoal: true,
+          noHydrationGoal: true,
+          stepsSection: const HomeDashboardUnavailable(
+            HomeDashboardUnavailableReason.unavailable,
+          ),
+        ),
+      );
+      expect(find.text('Daily goal summary unavailable'), findsOneWidget);
+      expect(find.byKey(const Key('home_daily_goals_partial')), findsOneWidget);
+      expect(find.byKey(const Key('home_daily_goal_unlogged')), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Daily Goals preserves all six trackers, unified Steps states, no management buttons, and 320px/2.0x reflow',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      // Unrecorded steps matches Hydration unlogged presentation.
+      await _pumpContent(
+        tester,
+        _populatedSummary(
+          stepsSection: HomeDashboardAvailable(
+            HomeDashboardStepsSummary(
+              record: null,
+              goal: HomeDashboardAvailable(_stepGoal(10000)),
+            ),
+          ),
+        ),
+      );
+      final unrecordedSteps = find.byKey(const Key('home_daily_goal_steps'));
+      expect(unrecordedSteps, findsOneWidget);
+      expect(
+        find.descendant(
+          of: unrecordedSteps,
+          matching: find.text('Not recorded of 10,000 steps'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: unrecordedSteps,
+          matching: find.text('No steps logged today'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('home_daily_goal_progress_steps')),
+        findsNothing,
+      );
+
+      // Compact layout at 320px and 2.0x text scale across light and dark themes.
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        tester.view.physicalSize = const Size(320, 800);
+        await tester.pumpWidget(
+          FitTrackMotionScope(
+            config: const FitTrackMotionConfig(reducedMotion: true),
+            child: MaterialApp(
+              theme: theme,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
+                child: child!,
+              ),
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: HomeDashboardContent(
+                    summary: _populatedSummary(
+                      mealCount: 1,
+                      calories: 1200,
+                      protein: 90,
+                      carbohydrates: 140,
+                      fat: 45,
+                      hydrationMl: 1500,
+                      stepRecord: _stepRecord(10000),
+                    ),
                     onOpenWorkouts: () {},
-                    onOpenNutrition: () => openedNutritionTab++,
-                    onOpenProgress: () {},
+                    onOpenNutrition: () {},
+                    onOpenHydration: () {},
+                    onOpenSteps: () {},
+                    onOpenWeight: () {},
                   ),
                 ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await _pumpSettleSafe(tester);
 
-      final manageNutrition = find.byKey(
-        const Key('home_manage_nutrition_goals'),
-      );
-      await Scrollable.ensureVisible(
-        tester.element(manageNutrition),
-        alignment: 0.5,
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(manageNutrition);
-      await tester.pumpAndSettle();
-      expect(find.byType(NutritionGoalsPage), findsOneWidget);
-      expect(openedNutritionTab, 0);
+        for (final key in const [
+          Key('home_daily_goal_calories'),
+          Key('home_daily_goal_protein'),
+          Key('home_daily_goal_carbohydrates'),
+          Key('home_daily_goal_fat'),
+          Key('home_daily_goal_hydration'),
+          Key('home_daily_goal_steps'),
+        ]) {
+          expect(find.byKey(key), findsOneWidget);
+        }
 
-      await tester.pageBack();
-      await tester.pumpAndSettle();
+        for (final buttonKey in const [
+          Key('home_manage_nutrition_goals'),
+          Key('home_manage_hydration_goal'),
+          Key('home_manage_steps_goal'),
+        ]) {
+          expect(find.byKey(buttonKey), findsNothing);
+        }
 
-      final manageStepGoal = find.byKey(const Key('home_manage_steps_goal'));
-      expect(
-        find.descendant(
-          of: manageStepGoal,
-          matching: find.text('Manage step goal'),
-        ),
-        findsOneWidget,
-      );
-      await Scrollable.ensureVisible(
-        tester.element(manageStepGoal),
-        alignment: 0.5,
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(manageStepGoal);
-      await tester.pumpAndSettle();
-      expect(find.byType(StepGoalFormPage), findsOneWidget);
-
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-
-      final quickNutrition = find.byKey(const Key('home_open_nutrition'));
-      await Scrollable.ensureVisible(
-        tester.element(quickNutrition),
-        alignment: 0.5,
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(quickNutrition);
-      await tester.pumpAndSettle();
-      expect(openedNutritionTab, 1);
-      expect(tester.takeException(), isNull);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('home_daily_goal_steps')),
+            matching: find.text('Met'),
+          ),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 
@@ -4359,7 +3483,6 @@ void main() {
                       onOpenHydration: () {},
                       onOpenSteps: () {},
                       onOpenWeight: () {},
-                      onLogWeight: () {},
                     ),
                   ),
                 ),
@@ -4411,7 +3534,7 @@ void main() {
           );
           expect(
             find.text('Progress & weekly trends'),
-            findsOneWidget,
+            findsNothing,
             reason: 'at $width px / ${textScale}x',
           );
 
@@ -4483,6 +3606,213 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets(
+    'Daily overview items are compact, tappable across full targets, and expose accessible button semantics',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final semantics = tester.ensureSemantics();
+      try {
+        final opened = <String>[];
+        await _pumpContent(tester, _populatedSummary(), onOpen: opened.add);
+
+        const overviewSpecs = [
+          (
+            key: Key('home_overview_workouts'),
+            label: 'Workouts: 2 activities',
+            hint: 'Opens Workouts',
+            route: 'workouts',
+          ),
+          (
+            key: Key('home_overview_calories'),
+            label: 'Calories: 620.5 kcal',
+            hint: 'Opens Nutrition',
+            route: 'nutrition',
+          ),
+          (
+            key: Key('home_overview_water'),
+            label: 'Water: 750 ml',
+            hint: 'Opens Hydration',
+            route: 'hydration',
+          ),
+          (
+            key: Key('home_overview_steps'),
+            label: 'Steps: 6,000 steps',
+            hint: 'Opens Daily Steps',
+            route: 'steps',
+          ),
+          (
+            key: Key('home_overview_weight'),
+            label: 'Latest weight: 72.50 kg',
+            hint: 'Opens Weight Management',
+            route: 'weight',
+          ),
+        ];
+
+        final workoutsTile = find.byKey(const Key('home_overview_workouts'));
+        final workoutsSize = tester.getSize(workoutsTile);
+        expect(
+          workoutsSize.height,
+          greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+        );
+        expect(workoutsSize.height, lessThan(110));
+
+        // Workouts hero lays out icon and text horizontally rather than stacking vertically.
+        final heroIconLeft = tester
+            .getTopLeft(
+              find.descendant(
+                of: workoutsTile,
+                matching: find.byIcon(Icons.fitness_center_outlined),
+              ),
+            )
+            .dx;
+        final heroValueLeft = tester
+            .getTopLeft(
+              find.descendant(
+                of: workoutsTile,
+                matching: find.text('2 activities'),
+              ),
+            )
+            .dx;
+        expect(heroValueLeft, greaterThan(heroIconLeft));
+
+        for (final spec in overviewSpecs) {
+          final target = find.byKey(spec.key);
+          expect(target, findsOneWidget);
+          final size = tester.getSize(target);
+          expect(size.width, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
+          expect(size.height, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
+          if (spec.route != 'workouts') {
+            expect(size.height, lessThan(96));
+          }
+
+          final semanticsWidget = tester.widget<Semantics>(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is Semantics && widget.properties.label == spec.label,
+            ),
+          );
+          expect(semanticsWidget.properties.button, isTrue);
+          expect(semanticsWidget.properties.hint, spec.hint);
+          expect(semanticsWidget.properties.onTap, isNotNull);
+
+          await tester.tap(target);
+          await tester.pump();
+        }
+
+        expect(opened, [
+          'workouts',
+          'nutrition',
+          'hydration',
+          'steps',
+          'weight',
+        ]);
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'Daily overview Latest weight displays preferred pound unit when WeightUnit.lb is supplied',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: HomeDashboardContent(
+                summary: _populatedSummary(),
+                weightUnit: WeightUnit.lb,
+                onOpenWorkouts: () {},
+                onOpenNutrition: () {},
+                onOpenHydration: () {},
+                onOpenSteps: () {},
+                onOpenWeight: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await _pumpSettleSafe(tester);
+
+      expect(find.bySemanticsLabel('Latest weight: 159.84 lb'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home_overview_weight')),
+          matching: find.text('159.84 lb'),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'HomePage Daily overview tiles navigate to Workouts, Nutrition, Hydration, Daily Steps, and Weight Management',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 840);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      var workoutsOpened = 0;
+      var nutritionOpened = 0;
+      final repository = HomeDashboardRepository(currentUserId: () => _owner);
+      addTearDown(repository.dispose);
+
+      await tester.pumpWidget(
+        FitTrackMotionScope(
+          config: const FitTrackMotionConfig(reducedMotion: true),
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: HomePage(
+                dashboardRepository: repository,
+                onOpenWorkouts: () => workoutsOpened++,
+                onOpenNutrition: () => nutritionOpened++,
+                onOpenProgress: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('home_overview_workouts')));
+      await tester.pump();
+      expect(workoutsOpened, 1);
+
+      await tester.tap(find.byKey(const Key('home_overview_calories')));
+      await tester.pump();
+      expect(nutritionOpened, 1);
+
+      await tester.tap(find.byKey(const Key('home_overview_water')));
+      await tester.pumpAndSettle();
+      expect(find.byType(HydrationPage), findsOneWidget);
+      Navigator.of(tester.element(find.byType(HydrationPage))).pop();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('home_overview_steps')));
+      await tester.pumpAndSettle();
+      expect(find.byType(DailyStepsPage), findsOneWidget);
+      Navigator.of(tester.element(find.byType(DailyStepsPage))).pop();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('home_overview_weight')));
+      await tester.pumpAndSettle();
+      expect(find.byType(WeightManagementPage), findsOneWidget);
+      Navigator.of(tester.element(find.byType(WeightManagementPage))).pop();
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 Future<void> _pumpContent(
@@ -4503,7 +3833,6 @@ Future<void> _pumpContent(
             onOpenHydration: () => onOpen?.call('hydration'),
             onOpenSteps: () => onOpen?.call('steps'),
             onOpenWeight: () => onOpen?.call('weight'),
-            onLogWeight: () => onOpen?.call('logWeight'),
           ),
         ),
       ),

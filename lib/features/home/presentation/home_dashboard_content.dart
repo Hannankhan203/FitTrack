@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/motion/ambient_ticker_controller.dart';
 import '../../../core/motion/fit_track_ambient_backdrop.dart';
+import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
@@ -16,17 +17,16 @@ import '../../../shared/widgets/app_card.dart';
 import 'package:fittrack/core/motion/fit_track_heart_rate_rings.dart';
 
 import '../../../shared/widgets/section_header.dart';
-import '../../cardio/domain/cardio_activity.dart';
-import '../../cardio/domain/cardio_analytics.dart';
 import '../../hydration/domain/hydration_goal.dart';
 import '../../hydration/domain/hydration_values.dart';
 import '../../nutrition/domain/daily_nutrition_summary.dart';
-import '../../nutrition/domain/meal_entry.dart';
 import '../../nutrition/domain/nutrition_goals.dart';
+import '../../profile/domain/profile_values.dart';
 import '../../progress/domain/goal_completion_analytics.dart';
 import '../../steps/domain/daily_step_record.dart';
 import '../../steps/domain/step_goal.dart';
 import '../../steps/domain/step_goal_progress.dart';
+import '../../weight/presentation/weight_formatters.dart';
 import '../domain/home_dashboard.dart';
 
 AppSurfaceColors _dashboardSurfaces(ThemeData theme) =>
@@ -51,10 +51,7 @@ class HomeDashboardContent extends StatelessWidget {
     required this.onOpenHydration,
     required this.onOpenSteps,
     required this.onOpenWeight,
-    required this.onLogWeight,
-    this.onOpenProgress,
-    this.onManageNutritionGoals,
-    this.onManageStepsGoal,
+    this.weightUnit = WeightUnit.kg,
     super.key,
   });
 
@@ -64,10 +61,7 @@ class HomeDashboardContent extends StatelessWidget {
   final VoidCallback onOpenHydration;
   final VoidCallback onOpenSteps;
   final VoidCallback onOpenWeight;
-  final VoidCallback onLogWeight;
-  final VoidCallback? onOpenProgress;
-  final VoidCallback? onManageNutritionGoals;
-  final VoidCallback? onManageStepsGoal;
+  final WeightUnit weightUnit;
 
   @override
   Widget build(BuildContext context) {
@@ -101,10 +95,13 @@ class HomeDashboardContent extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _OverviewMetric(
+                      actionKey: const Key('home_overview_workouts'),
                       width: math.max(0.0, constraints.maxWidth),
                       icon: Icons.fitness_center_outlined,
                       label: 'Workouts',
                       value: _workoutOverview(summary.workouts),
+                      destinationHint: 'Opens Workouts',
+                      onTap: onOpenWorkouts,
                       featured: true,
                     ),
                     const SizedBox(height: AppSpacing.sm),
@@ -113,28 +110,43 @@ class HomeDashboardContent extends StatelessWidget {
                       runSpacing: AppSpacing.sm,
                       children: [
                         _OverviewMetric(
+                          actionKey: const Key('home_overview_calories'),
                           width: secondaryWidth,
                           icon: Icons.local_fire_department_outlined,
                           label: 'Calories',
                           value: _calorieOverview(summary.nutrition),
+                          destinationHint: 'Opens Nutrition',
+                          onTap: onOpenNutrition,
                         ),
                         _OverviewMetric(
+                          actionKey: const Key('home_overview_water'),
                           width: secondaryWidth,
                           icon: Icons.water_drop_outlined,
                           label: 'Water',
                           value: _hydrationOverview(summary.hydration),
+                          destinationHint: 'Opens Hydration',
+                          onTap: onOpenHydration,
                         ),
                         _OverviewMetric(
+                          actionKey: const Key('home_overview_steps'),
                           width: secondaryWidth,
                           icon: Icons.directions_walk_outlined,
                           label: 'Steps',
                           value: _stepsOverview(summary.steps),
+                          destinationHint: 'Opens Daily Steps',
+                          onTap: onOpenSteps,
                         ),
                         _OverviewMetric(
+                          actionKey: const Key('home_overview_weight'),
                           width: secondaryWidth,
                           icon: Icons.monitor_weight_outlined,
                           label: 'Latest weight',
-                          value: _weightOverview(summary.weight),
+                          value: _weightOverview(
+                            summary.weight,
+                            weightUnit: weightUnit,
+                          ),
+                          destinationHint: 'Opens Weight Management',
+                          onTap: onOpenWeight,
                         ),
                       ],
                     ),
@@ -183,131 +195,17 @@ class HomeDashboardContent extends StatelessWidget {
             ],
             const SizedBox(height: AppSpacing.lg),
             _dailyGoalsCard(context),
-            const SizedBox(height: AppSpacing.lg),
-            const SectionHeader(
-              title: 'Quick actions',
-              subtitle: 'Open a feature to review or add today’s activity.',
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            _quickActions(context),
-            const SizedBox(height: AppSpacing.xl),
-            const SectionHeader(
-              title: 'Today’s activity',
-              subtitle: 'Details from the information recorded today.',
-            ),
-            const SizedBox(height: AppSpacing.md),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final wide = constraints.maxWidth >= 720;
-                final columns = wide ? 2 : 1;
-                final width = wide
-                    ? math.max(0.0, constraints.maxWidth - AppSpacing.md) /
-                          columns
-                    : math.max(0.0, constraints.maxWidth);
-                return Wrap(
-                  key: Key(
-                    wide
-                        ? 'home_activity_sections_wide'
-                        : 'home_activity_sections_compact',
-                  ),
-                  spacing: AppSpacing.md,
-                  runSpacing: AppSpacing.md,
-                  children: [
-                    SizedBox(width: width, child: _workoutCard(context)),
-                    SizedBox(width: width, child: _nutritionCard(context)),
-                    SizedBox(
-                      key: const Key('home_weight_activity_slot'),
-                      width: math.max(0.0, constraints.maxWidth),
-                      child: _weightCard(context),
-                    ),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            _ProgressSnapshotCard(onOpenProgress: onOpenProgress),
           ],
         );
       },
     );
   }
 
-  Widget _quickActions(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final columns = constraints.maxWidth >= 760
-          ? 3
-          : constraints.maxWidth >= 480
-          ? 2
-          : 1;
-      final width =
-          math.max(0.0, constraints.maxWidth - AppSpacing.sm * (columns - 1)) /
-          columns;
-      final actions =
-          <({String label, IconData icon, Key key, VoidCallback callback})>[
-            (
-              label: 'Open Workouts',
-              icon: Icons.fitness_center_outlined,
-              key: const Key('home_open_workouts'),
-              callback: onOpenWorkouts,
-            ),
-            (
-              label: 'Open Nutrition',
-              icon: Icons.restaurant_outlined,
-              key: const Key('home_open_nutrition'),
-              callback: onOpenNutrition,
-            ),
-            (
-              label: 'Open Hydration',
-              icon: Icons.water_drop_outlined,
-              key: const Key('home_open_hydration'),
-              callback: onOpenHydration,
-            ),
-            (
-              label: 'Open Daily Steps',
-              icon: Icons.directions_walk_outlined,
-              key: const Key('home_open_daily_steps'),
-              callback: onOpenSteps,
-            ),
-            (
-              label: 'Open Weight Management',
-              icon: Icons.monitor_weight_outlined,
-              key: const Key('home_open_weight_management'),
-              callback: onOpenWeight,
-            ),
-          ];
-      return Wrap(
-        spacing: AppSpacing.sm,
-        runSpacing: AppSpacing.sm,
-        children: [
-          for (final action in actions)
-            SizedBox(
-              width: width,
-              child: OutlinedButton.icon(
-                key: action.key,
-                onPressed: action.callback,
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(
-                    AppSizes.minimumTapTarget,
-                    AppSizes.buttonHeight,
-                  ),
-                  overlayColor: Theme.of(context).colorScheme.primary
-                      .withValues(alpha: 0.12),
-                ),
-                icon: ExcludeSemantics(
-                  child: Icon(action.icon, size: AppIconSizes.standard),
-                ),
-                label: Text(action.label, textAlign: TextAlign.center),
-              ),
-            ),
-        ],
-      );
-    },
-  );
-
   Widget _dailyGoalsCard(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final completion = summary.dailyGoalCompletion;
+    final completionSummary = _completionSummary(completion);
     final nutritionChildren = <Widget>[
       _NutritionGoalsSection(section: summary.nutrition),
     ];
@@ -327,15 +225,27 @@ class HomeDashboardContent extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(
-          _completionLabel(completion),
+          completionSummary.primary,
           key: const Key('home_daily_goal_completion'),
           style: theme.textTheme.bodyMedium?.copyWith(
             color: colors.onSurface,
+            fontWeight: FontWeight.w600,
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
+        if (completionSummary.secondary != null) ...[
+          const SizedBox(height: 2),
+          Text(
+            completionSummary.secondary!,
+            key: const Key('home_daily_goal_unlogged'),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
         if (completion.hasUnavailableData) ...[
-          const SizedBox(height: AppSpacing.xs),
+          const SizedBox(height: 2),
           Text(
             'Some goal or activity data is unavailable. It is excluded from the completion count.',
             key: const Key('home_daily_goals_partial'),
@@ -344,35 +254,26 @@ class HomeDashboardContent extends StatelessWidget {
             ),
           ),
         ],
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.sm + 4),
         _goalGroup(
           context,
           title: 'Calories and macronutrients',
           icon: Icons.restaurant_outlined,
           children: nutritionChildren,
-          onManage: onManageNutritionGoals ?? onOpenNutrition,
-          actionLabel: 'Manage nutrition goals',
-          actionKey: const Key('home_manage_nutrition_goals'),
         ),
-        const Divider(height: AppSpacing.lg),
+        const Divider(height: AppSpacing.md),
         _goalGroup(
           context,
           title: 'Hydration',
           icon: Icons.water_drop_outlined,
           children: hydrationChildren,
-          onManage: onOpenHydration,
-          actionLabel: 'Manage hydration goal',
-          actionKey: const Key('home_manage_hydration_goal'),
         ),
-        const Divider(height: AppSpacing.lg),
+        const Divider(height: AppSpacing.md),
         _goalGroup(
           context,
           title: 'Steps',
           icon: Icons.directions_walk_outlined,
           children: stepsChildren,
-          onManage: onManageStepsGoal ?? onOpenSteps,
-          actionLabel: 'Manage step goal',
-          actionKey: const Key('home_manage_steps_goal'),
         ),
       ],
     );
@@ -559,10 +460,17 @@ class HomeDashboardContent extends StatelessWidget {
             final recordedSteps = value.record?.stepCount;
             if (recordedSteps == null) {
               return [
-                _DataLine(
+                _GoalProgressRow(
+                  key: const Key('home_daily_goal_steps'),
                   label: 'Steps',
-                  value:
-                      '${_groupInteger(goal.dailyTarget)} step goal · Today’s steps not recorded',
+                  actualText: 'Not recorded',
+                  targetText: '${_groupInteger(goal.dailyTarget)} steps',
+                  achievedPercent: null,
+                  visualProgress: 0,
+                  progressAvailable: false,
+                  unavailableMessage:
+                      'Progress unavailable: no steps logged today.',
+                  status: 'No steps logged today',
                 ),
                 ?partialNotice,
               ];
@@ -572,11 +480,19 @@ class HomeDashboardContent extends StatelessWidget {
               goal: goal.dailyTarget,
             );
             final remaining = progress.remainingSteps!;
-            final status = progress.goalReached
-                ? recordedSteps == goal.dailyTarget
-                      ? 'Goal reached'
-                      : '${_groupInteger(recordedSteps - goal.dailyTarget)} steps over goal'
+            final isMet = progress.goalReached;
+            final isOverTarget = isMet && recordedSteps > goal.dailyTarget;
+            final status = isMet ? 'Met' : 'Not met';
+            final statusDetail = isOverTarget
+                ? '${_groupInteger(recordedSteps - goal.dailyTarget)} steps over goal'
+                : isMet
+                ? null
                 : '${_groupInteger(remaining)} steps remaining';
+            final statusSemanticsSuffix = isOverTarget
+                ? 'met, ${_groupInteger(recordedSteps - goal.dailyTarget)} steps over goal'
+                : isMet
+                ? 'met'
+                : 'not met, ${_groupInteger(remaining)} steps remaining';
             return [
               _GoalProgressRow(
                 key: const Key('home_daily_goal_steps'),
@@ -586,6 +502,9 @@ class HomeDashboardContent extends StatelessWidget {
                 achievedPercent: progress.achievedPercent!,
                 visualProgress: progress.visualProgress,
                 status: status,
+                statusDetail: statusDetail,
+                statusSemanticsSuffix: statusSemanticsSuffix,
+                isMet: isMet,
               ),
               ?sourceNotice,
               ?partialNotice,
@@ -599,9 +518,6 @@ class HomeDashboardContent extends StatelessWidget {
     required String title,
     required IconData icon,
     required List<Widget> children,
-    required VoidCallback onManage,
-    required String actionLabel,
-    required Key actionKey,
   }) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -623,106 +539,10 @@ class HomeDashboardContent extends StatelessWidget {
       const SizedBox(height: AppSpacing.xs),
       for (var i = 0; i < children.length; i++) ...[
         children[i],
-        if (i != children.length - 1) const SizedBox(height: AppSpacing.md),
+        if (i != children.length - 1) const SizedBox(height: AppSpacing.xs + 2),
       ],
-      Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          key: actionKey,
-          onPressed: onManage,
-          style: TextButton.styleFrom(
-            minimumSize: const Size(
-              AppSizes.minimumTapTarget,
-              AppSizes.minimumTapTarget,
-            ),
-          ),
-          icon: const ExcludeSemantics(
-            child: Icon(Icons.tune, size: AppIconSizes.standard),
-          ),
-          label: Text(actionLabel),
-        ),
-      ),
     ],
   );
-
-  Widget _workoutCard(BuildContext context) {
-    final section = summary.workouts;
-    if (section case HomeDashboardUnavailable<HomeDashboardWorkoutSummary>(
-      :final reason,
-    )) {
-      return _UnavailableCard(
-        icon: Icons.fitness_center_outlined,
-        title: 'Workout activity',
-        message: _unavailableLabel(reason),
-      );
-    }
-
-    final workout =
-        (section as HomeDashboardAvailable<HomeDashboardWorkoutSummary>).value;
-    return _FeatureCard(
-      icon: Icons.fitness_center_outlined,
-      title: 'Workout activity',
-      subtitle: 'Your strength and cardio sessions today.',
-      children: [
-        _WorkoutActivityBody(workout: workout, partial: section.isPartial),
-      ],
-    );
-  }
-
-  Widget _nutritionCard(BuildContext context) {
-    final section = summary.nutrition;
-    if (section case HomeDashboardUnavailable<HomeDashboardNutritionSummary>(
-      :final reason,
-    )) {
-      return _UnavailableCard(
-        icon: Icons.restaurant_outlined,
-        title: 'Nutrition',
-        message: _unavailableLabel(reason),
-      );
-    }
-    final nutrition =
-        (section as HomeDashboardAvailable<HomeDashboardNutritionSummary>)
-            .value;
-    return _FeatureCard(
-      icon: Icons.restaurant_outlined,
-      title: 'Nutrition',
-      subtitle: 'Meals recorded today.',
-      children: [
-        _NutritionActivityBody(
-          intake: nutrition.intake,
-          partial: section.isPartial,
-        ),
-      ],
-    );
-  }
-
-  Widget _weightCard(BuildContext context) {
-    final section = summary.weight;
-    if (section case HomeDashboardUnavailable<HomeDashboardWeightSummary>(
-      :final reason,
-    )) {
-      return _UnavailableCard(
-        icon: Icons.monitor_weight_outlined,
-        title: 'Weight management',
-        message: _unavailableLabel(reason),
-      );
-    }
-    final weight =
-        (section as HomeDashboardAvailable<HomeDashboardWeightSummary>).value;
-    return _FeatureCard(
-      icon: Icons.monitor_weight_outlined,
-      title: 'Weight management',
-      subtitle: 'Your latest recorded measurement.',
-      children: [
-        _WeightActivityBody(
-          weight: weight,
-          referenceDate: summary.date,
-          partial: section.isPartial,
-          onLogWeight: onLogWeight,
-        ),
-      ],
-    );
-  }
 }
 
 /// Keeps the first-load scroll extent close to the populated dashboard while
@@ -732,138 +552,67 @@ class HomeDashboardLoadingContent extends StatelessWidget {
   const HomeDashboardLoadingContent({super.key});
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: 'Loading today’s activity',
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const LinearProgressIndicator(semanticsLabel: 'Loading dashboard'),
-        const SizedBox(height: AppSpacing.md),
-        const SectionHeader(
-          title: 'Daily overview',
-          subtitle: 'Today at a glance',
-          prominent: true,
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final columns = constraints.maxWidth >= 520 ? 4 : 2;
-            final width =
-                math.max(
-                  0.0,
-                  constraints.maxWidth - AppSpacing.sm * (columns - 1),
-                ) /
-                columns;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const _LoadingBlock(width: double.infinity, height: 124),
-                const SizedBox(height: AppSpacing.sm),
-                Wrap(
-                  key: const Key('home_loading_overview_metrics'),
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
-                  children: List.generate(
-                    4,
-                    (_) => _LoadingBlock(width: width, height: 96),
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: AppSpacing.md),
-        const _LoadingSection(title: 'Daily goals', blocks: 3),
-        const SizedBox(height: AppSpacing.lg),
-        const SectionHeader(
-          title: 'Quick actions',
-          subtitle: 'Open a feature to review or add today’s activity.',
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final columns = constraints.maxWidth >= 760
-                ? 3
-                : constraints.maxWidth >= 480
-                ? 2
-                : 1;
-            final width =
-                math.max(
-                  0.0,
-                  constraints.maxWidth - AppSpacing.sm * (columns - 1),
-                ) /
-                columns;
-            return Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
-              children: List.generate(
-                5,
-                (_) => _LoadingBlock(width: width, height: 48, rounded: true),
-              ),
-            );
-          },
-        ),
-        const SizedBox(height: AppSpacing.xl),
-        const SectionHeader(
-          title: 'Today’s activity',
-          subtitle: 'Details from the information recorded today.',
-        ),
-        const SizedBox(height: AppSpacing.md),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 720;
-            final columns = wide ? 2 : 1;
-            final width = wide
-                ? math.max(0.0, constraints.maxWidth - AppSpacing.md) / columns
-                : constraints.maxWidth;
-            return Wrap(
-              key: Key(
-                wide
-                    ? 'home_loading_activity_sections_wide'
-                    : 'home_loading_activity_sections_compact',
-              ),
-              spacing: AppSpacing.md,
-              runSpacing: AppSpacing.md,
-              children: [
-                for (final title in ['Workout activity', 'Nutrition'])
-                  SizedBox(
-                    width: width,
-                    child: _LoadingSection(
-                      title: title,
-                      blocks: 3,
-                      featureCard: true,
+  Widget build(BuildContext context) {
+    final reducedMotion = FitTrackMotion.isReducedMotion(context);
+    return Semantics(
+      label: 'Loading today’s activity',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LinearProgressIndicator(
+            value: reducedMotion ? 0.35 : null,
+            semanticsLabel: 'Loading dashboard',
+          ),
+          const SizedBox(height: AppSpacing.md),
+          const SectionHeader(
+            title: 'Daily overview',
+            subtitle: 'Today at a glance',
+            prominent: true,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final columns = constraints.maxWidth >= 520 ? 4 : 2;
+              final width =
+                  math.max(
+                    0.0,
+                    constraints.maxWidth - AppSpacing.sm * (columns - 1),
+                  ) /
+                  columns;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const _LoadingBlock(width: double.infinity, height: 72),
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(
+                    key: const Key('home_loading_overview_metrics'),
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.sm,
+                    children: List.generate(
+                      4,
+                      (_) => _LoadingBlock(width: width, height: 68),
                     ),
                   ),
-                SizedBox(
-                  key: const Key('home_loading_weight_activity_slot'),
-                  width: constraints.maxWidth,
-                  child: const _LoadingSection(
-                    title: 'Weight management',
-                    blocks: 3,
-                    featureCard: true,
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: AppSpacing.xl),
-        const _LoadingSection(title: 'Progress & weekly trends', blocks: 2),
-      ],
-    ),
-  );
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          const _LoadingSection(title: 'Daily goals', blocks: 3),
+        ],
+      ),
+    );
+  }
 }
 
 class _LoadingBlock extends StatelessWidget {
   const _LoadingBlock({
     required this.width,
     required this.height,
-    this.rounded = false,
   });
 
   final double width;
   final double height;
-  final bool rounded;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -872,9 +621,7 @@ class _LoadingBlock extends StatelessWidget {
     child: DecoratedBox(
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(
-          rounded ? AppRadii.pill : AppRadii.control,
-        ),
+        borderRadius: BorderRadius.circular(AppRadii.control),
       ),
     ),
   );
@@ -884,12 +631,10 @@ class _LoadingSection extends StatelessWidget {
   const _LoadingSection({
     required this.title,
     required this.blocks,
-    this.featureCard = false,
   });
 
   final String title;
   final int blocks;
-  final bool featureCard;
 
   @override
   Widget build(BuildContext context) {
@@ -898,16 +643,11 @@ class _LoadingSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            title,
-            style: featureCard
-                ? theme.textTheme.titleMedium
-                : theme.textTheme.titleLarge,
-          ),
+          Text(title, style: theme.textTheme.titleLarge),
           const SizedBox(height: AppSpacing.md),
           for (var i = 0; i < blocks; i++) ...[
             SizedBox(
-              height: title == 'Daily goals' ? 72 : 34,
+              height: 72,
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: theme.colorScheme.surfaceContainerHighest,
@@ -1012,7 +752,7 @@ class _NutritionGoalsSection extends StatelessWidget {
                     partial: partial,
                   ),
                 if (caloriesTarget != null && macros.isNotEmpty)
-                  const SizedBox(height: AppSpacing.sm),
+                  const SizedBox(height: AppSpacing.xs + 2),
                 if (macros.isNotEmpty)
                   _NutritionMacroGoalsGrid(
                     macros: macros,
@@ -1106,19 +846,40 @@ class _NutritionCaloriesGoalBlock extends StatelessWidget {
         ? '0 logged · $remainingText remaining'
         : '$remainingText remaining';
 
+    final actualAndTarget = Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: AppSpacing.xs,
+      runSpacing: 2,
+      children: [
+        Text(
+          recorded ? _number(actual) : 'Not recorded',
+          style: recorded
+              ? AppTypography.metricCompact(theme.brightness)
+              : theme.textTheme.titleSmall,
+        ),
+        Text(
+          '/ $targetText',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
+
     return Semantics(
       container: true,
       label: semantics,
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: surfaces.raised,
-          borderRadius: BorderRadius.circular(AppRadii.control),
-          border: Border.all(
-            color: colors.outlineVariant.withValues(alpha: 0.5),
-          ),
+          borderRadius: BorderRadius.circular(AppRadii.compact),
         ),
         child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.sm + AppSpacing.xs),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.sm + 2,
+            vertical: AppSpacing.sm,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1126,10 +887,12 @@ class _NutritionCaloriesGoalBlock extends StatelessWidget {
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.xs,
+                runSpacing: 2,
                 children: [
                   Text('Calories', style: theme.textTheme.titleSmall),
-                  if (!progressAvailable)
+                  if (progressAvailable)
+                    actualAndTarget
+                  else
                     Text(
                       'Not available',
                       style: theme.textTheme.labelMedium?.copyWith(
@@ -1138,33 +901,16 @@ class _NutritionCaloriesGoalBlock extends StatelessWidget {
                     ),
                 ],
               ),
-              const SizedBox(height: AppSpacing.xs),
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: AppSpacing.xs,
-                runSpacing: 2,
-                children: [
-                  Text(
-                    recorded ? _number(actual) : 'Not recorded',
-                    style: recorded
-                        ? AppTypography.metricMedium(theme.brightness)
-                        : theme.textTheme.titleMedium,
-                  ),
-                  Text(
-                    '/ $targetText',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colors.onSurfaceVariant,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
+              if (!progressAvailable) ...[
+                const SizedBox(height: 2),
+                actualAndTarget,
+              ],
               if (progressAvailable) ...[
-                const SizedBox(height: AppSpacing.sm),
+                const SizedBox(height: AppSpacing.xs + 2),
                 LinearProgressIndicator(
                   key: const Key('home_daily_goal_progress_calories'),
                   value: progress.visualProgress,
-                  minHeight: 8,
+                  minHeight: 6,
                   borderRadius: BorderRadius.circular(AppRadii.pill),
                   color: isMet ? semantic.success : colors.primary,
                   backgroundColor: colors.surfaceContainerHighest,
@@ -1178,49 +924,57 @@ class _NutritionCaloriesGoalBlock extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
-                if (isMet)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ExcludeSemantics(
-                        child: Icon(
-                          Icons.check_circle_outline,
-                          size: AppIconSizes.small,
-                          color: semantic.success,
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.xs),
-                      Flexible(
-                        child: Text(
-                          '$percentageText% · $statusLabel',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: semantic.success,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSpacing.sm,
+                  runSpacing: 2,
+                  children: [
+                    if (isMet)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ExcludeSemantics(
+                            child: Icon(
+                              Icons.check_circle_outline,
+                              size: AppIconSizes.small,
+                              color: semantic.success,
+                            ),
                           ),
+                          const SizedBox(width: AppSpacing.xs),
+                          Flexible(
+                            child: Text(
+                              '$percentageText% · $statusLabel',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: semantic.success,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    else
+                      Text(
+                        '$percentageText% · $statusLabel',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          fontWeight: FontWeight.w400,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
-                    ],
-                  )
-                else
-                  Text(
-                    '$percentageText% · $statusLabel',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                      fontWeight: FontWeight.w400,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                if (statusDetail != null) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    statusDetail,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
+                    if (statusDetail != null)
+                      Text(
+                        statusDetail,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                  ],
+                ),
               ],
             ],
           ),
@@ -1269,18 +1023,19 @@ class _NutritionMacroGoalsGrid extends StatelessWidget {
         3.0,
       );
       final effectiveWidth = constraints.maxWidth / textScale;
-      final maxColumns = effectiveWidth >= 350
+      final maxColumns = effectiveWidth >= 285
           ? 3
-          : effectiveWidth >= 240
+          : effectiveWidth >= 210
           ? 2
           : 1;
       final columns = math.min(macros.length, maxColumns);
+      const spacing = AppSpacing.xs + 2;
       final itemWidth =
-          math.max(0.0, constraints.maxWidth - AppSpacing.sm * (columns - 1)) /
+          math.max(0.0, constraints.maxWidth - spacing * (columns - 1)) /
           columns;
       return Wrap(
-        spacing: AppSpacing.sm,
-        runSpacing: AppSpacing.sm,
+        spacing: spacing,
+        runSpacing: spacing,
         children: [
           for (final macro in macros)
             SizedBox(
@@ -1373,12 +1128,12 @@ class _NutritionMacroGoalItem extends StatelessWidget {
         decoration: BoxDecoration(
           color: surfaces.raised,
           borderRadius: BorderRadius.circular(AppRadii.compact),
-          border: Border.all(
-            color: colors.outlineVariant.withValues(alpha: 0.5),
-          ),
         ),
         child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.sm),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.sm,
+            vertical: AppSpacing.xs + 2,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -1408,7 +1163,7 @@ class _NutritionMacroGoalItem extends StatelessWidget {
                 LinearProgressIndicator(
                   key: Key('home_daily_goal_progress_${data.keyName}'),
                   value: progress.visualProgress,
-                  minHeight: 6,
+                  minHeight: 5,
                   borderRadius: BorderRadius.circular(AppRadii.pill),
                   color: isMet ? semantic.success : data.color,
                   backgroundColor: colors.surfaceContainerHighest,
@@ -1513,6 +1268,7 @@ class _GoalProgressRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final surfaces = _dashboardSurfaces(theme);
     final semantic = _dashboardSemantics(theme);
     final percent = achievedPercent;
     final isAchieved = isMet ?? (percent != null && percent >= 100);
@@ -1530,127 +1286,151 @@ class _GoalProgressRow extends StatelessWidget {
     return Semantics(
       container: true,
       label: semantics,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.xs,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: surfaces.raised,
+          borderRadius: BorderRadius.circular(AppRadii.compact),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.sm + 2,
+            vertical: AppSpacing.sm,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(label, style: theme.textTheme.titleSmall),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: percent == null
-                      ? colors.surfaceContainerHighest
-                      : isAchieved
-                      ? semantic.successContainer
-                      : (badgeColor ?? colors.primaryContainer),
-                  borderRadius: BorderRadius.circular(AppRadii.pill),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.sm,
-                    vertical: AppSpacing.xs,
-                  ),
-                  child: Text(
-                    percent == null ? 'Not available' : '$formattedPercent%',
-                    style: theme.textTheme.labelLarge?.copyWith(
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.sm,
+                runSpacing: 2,
+                children: [
+                  Text(label, style: theme.textTheme.titleSmall),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
                       color: percent == null
-                          ? colors.onSurface
+                          ? colors.surfaceContainerHighest
                           : isAchieved
-                          ? semantic.onSuccessContainer
-                          : (badgeForeground ?? colors.onPrimaryContainer),
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                          ? semantic.successContainer
+                          : (badgeColor ?? colors.primaryContainer),
+                      borderRadius: BorderRadius.circular(AppRadii.pill),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm,
+                        vertical: 2,
+                      ),
+                      child: Text(
+                        percent == null ? 'Not available' : '$formattedPercent%',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: percent == null
+                              ? colors.onSurface
+                              : isAchieved
+                              ? semantic.onSuccessContainer
+                              : (badgeForeground ?? colors.onPrimaryContainer),
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
                     ),
                   ),
+                ],
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '$actualText of $targetText',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurface,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
+              ),
+              const SizedBox(height: AppSpacing.xs + 2),
+              if (progressAvailable)
+                LinearProgressIndicator(
+                  key: Key(
+                    'home_daily_goal_progress_${label.toLowerCase().replaceAll(' ', '_')}',
+                  ),
+                  value: visualProgress,
+                  minHeight: 6,
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                  color: isAchieved
+                      ? semantic.success
+                      : (accentColor ?? colors.primary),
+                  backgroundColor: colors.surfaceContainerHighest,
+                  semanticsLabel: '$label progress',
+                  // Flutter's progress semantics value is numeric and bounded
+                  // to the indicator range; the unclamped percentage and actual
+                  // amount are available in the parent semantics label.
+                  semanticsValue: isMet == null
+                      ? _percentage(visualProgress * 100)
+                      : _goalPercentage(visualProgress * 100, isMet: isAchieved),
+                )
+              else
+                Text(
+                  unavailableMessage,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              const SizedBox(height: AppSpacing.xs),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.sm,
+                runSpacing: 2,
+                children: [
+                  if (useUnifiedStatus && isAchieved)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ExcludeSemantics(
+                          child: Icon(
+                            Icons.check_circle_outline,
+                            size: AppIconSizes.small,
+                            color: semantic.success,
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        Flexible(
+                          child: Text(
+                            status,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: semantic.success,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    Text(
+                      status,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: isAchieved
+                            ? semantic.success
+                            : colors.onSurfaceVariant,
+                        fontWeight: isAchieved
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  if (statusDetail != null)
+                    Text(
+                      statusDetail!,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                ],
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            '$actualText of $targetText',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: colors.onSurface,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          if (progressAvailable)
-            LinearProgressIndicator(
-              key: Key(
-                'home_daily_goal_progress_${label.toLowerCase().replaceAll(' ', '_')}',
-              ),
-              value: visualProgress,
-              minHeight: 8,
-              borderRadius: BorderRadius.circular(AppRadii.pill),
-              color: isAchieved
-                  ? semantic.success
-                  : (accentColor ?? colors.primary),
-              backgroundColor: colors.surfaceContainerHighest,
-              semanticsLabel: '$label progress',
-              // Flutter's progress semantics value is numeric and bounded
-              // to the indicator range; the unclamped percentage and actual
-              // amount are available in the parent semantics label.
-              semanticsValue: isMet == null
-                  ? _percentage(visualProgress * 100)
-                  : _goalPercentage(visualProgress * 100, isMet: isAchieved),
-            )
-          else
-            Text(
-              unavailableMessage,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          const SizedBox(height: AppSpacing.xs),
-          if (useUnifiedStatus && isAchieved)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ExcludeSemantics(
-                  child: Icon(
-                    Icons.check_circle_outline,
-                    size: AppIconSizes.small,
-                    color: semantic.success,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                Flexible(
-                  child: Text(
-                    status,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: semantic.success,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-              ],
-            )
-          else
-            Text(
-              status,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: isAchieved ? semantic.success : colors.onSurfaceVariant,
-                fontWeight: isAchieved ? FontWeight.w600 : FontWeight.w400,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          if (statusDetail != null) ...[
-            const SizedBox(height: 2),
-            Text(
-              statusDetail!,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ],
-        ],
+        ),
       ),
     );
   }
@@ -1662,6 +1442,9 @@ class _OverviewMetric extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.value,
+    this.actionKey,
+    this.destinationHint,
+    this.onTap,
     this.featured = false,
   });
 
@@ -1669,6 +1452,9 @@ class _OverviewMetric extends StatelessWidget {
   final IconData icon;
   final String label;
   final String value;
+  final Key? actionKey;
+  final String? destinationHint;
+  final VoidCallback? onTap;
   final bool featured;
 
   @override
@@ -1677,6 +1463,8 @@ class _OverviewMetric extends StatelessWidget {
     final colors = theme.colorScheme;
     final brand = context.brandColors;
     final isDark = theme.brightness == Brightness.dark;
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final stackSecondaryHeader = textScale >= 1.5;
     final (surface, foreground, iconWellColor, iconColor) = featured
         ? (
             brand.surface,
@@ -1710,64 +1498,186 @@ class _OverviewMetric extends StatelessWidget {
               colors.onSurface,
             ),
           };
-    final metricBody = Padding(
-      padding: EdgeInsets.all(featured ? AppSpacing.md : AppSpacing.sm),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: featured ? 124 : 96),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox.square(
-              dimension: AppSizes.compactIconWell,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: iconWellColor,
-                  borderRadius: BorderRadius.circular(
-                    featured ? AppRadii.control : AppRadii.compact,
+    final borderRadius = BorderRadius.circular(
+      featured ? AppRadii.hero : AppRadii.control,
+    );
+    final splashColor = featured
+        ? brand.electricLime.withValues(alpha: 0.14)
+        : foreground.withValues(alpha: 0.08);
+    final highlightColor = featured
+        ? brand.electricLime.withValues(alpha: 0.08)
+        : foreground.withValues(alpha: 0.05);
+
+    final Widget metricBody;
+    if (featured) {
+      metricBody = ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 72),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm + 4,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              SizedBox.square(
+                dimension: AppSizes.compactIconWell,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: iconWellColor,
+                    borderRadius: BorderRadius.circular(AppRadii.control),
+                  ),
+                  child: Icon(
+                    icon,
+                    size: AppIconSizes.standard,
+                    color: iconColor,
                   ),
                 ),
-                child: Icon(
-                  icon,
-                  size: AppIconSizes.standard,
-                  color: iconColor,
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: foreground,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      value,
+                      style: AppTypography.metricMedium(theme.brightness)
+                          .copyWith(color: foreground),
+                    ),
+                  ],
                 ),
               ),
-            ),
-            SizedBox(height: featured ? AppSpacing.sm : AppSpacing.xs),
-            Text(
-              label,
-              style:
-                  (featured
-                          ? theme.textTheme.titleSmall
-                          : theme.textTheme.labelLarge)
-                      ?.copyWith(color: foreground),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              value,
-              style:
-                  (featured
-                          ? AppTypography.metricMedium(theme.brightness)
-                          : AppTypography.metricCompact(theme.brightness))
-                      .copyWith(color: foreground),
-            ),
-          ],
+              if (onTap != null) ...[
+                const SizedBox(width: AppSpacing.sm),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: AppIconSizes.standard,
+                  color: brand.electricLime.withValues(alpha: 0.9),
+                ),
+              ],
+            ],
+          ),
         ),
+      );
+    } else {
+      final iconWell = SizedBox.square(
+        dimension: 28,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: iconWellColor,
+            borderRadius: BorderRadius.circular(AppRadii.compact),
+          ),
+          child: Icon(
+            icon,
+            size: AppIconSizes.small,
+            color: iconColor,
+          ),
+        ),
+      );
+      final chevron = onTap == null
+          ? null
+          : Icon(
+              Icons.chevron_right_rounded,
+              size: AppIconSizes.small,
+              color: foreground.withValues(alpha: 0.68),
+            );
+      metricBody = ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 68),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.sm + 2,
+            vertical: AppSpacing.sm,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (stackSecondaryHeader) ...[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    iconWell,
+                    if (chevron != null) ...[
+                      const Spacer(),
+                      chevron,
+                    ],
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  label,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: foreground,
+                  ),
+                ),
+              ] else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    iconWell,
+                    const SizedBox(width: AppSpacing.xs + 2),
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: foreground,
+                        ),
+                      ),
+                    ),
+                    if (chevron != null) ...[
+                      const SizedBox(width: 2),
+                      chevron,
+                    ],
+                  ],
+                ),
+              const SizedBox(height: AppSpacing.xs + 2),
+              Text(
+                value,
+                style: AppTypography.metricCompact(theme.brightness)
+                    .copyWith(color: foreground),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final interactiveBody = Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        key: actionKey,
+        borderRadius: borderRadius,
+        splashColor: splashColor,
+        highlightColor: highlightColor,
+        onTap: onTap,
+        child: metricBody,
       ),
     );
 
     return Semantics(
       container: true,
+      button: onTap != null,
       label: '$label: $value',
+      hint: onTap != null ? destinationHint : null,
+      onTap: onTap,
       child: ExcludeSemantics(
         child: SizedBox(
           width: width,
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: surface,
-              borderRadius: BorderRadius.circular(
-                featured ? AppRadii.hero : AppRadii.control,
-              ),
+              borderRadius: borderRadius,
               border: featured
                   ? Border.all(
                       color: isDark
@@ -1776,23 +1686,23 @@ class _OverviewMetric extends StatelessWidget {
                     )
                   : null,
             ),
-            child: featured
-                ? ClipRRect(
-                    borderRadius: BorderRadius.circular(AppRadii.hero),
-                    child: Stack(
+            child: ClipRRect(
+              borderRadius: borderRadius,
+              child: featured
+                  ? Stack(
                       children: [
                         PositionedDirectional(
                           top: -8,
                           bottom: -8,
                           end: AppSpacing.xs,
-                          width: 116,
+                          width: 104,
                           child: IgnorePointer(
                             child: ExcludeSemantics(
                               child: FitTrackHeartRateRings(
                                 key: const Key('home_featured_workout_rings'),
                                 color: brand.electricLime,
                                 ringCount: 3,
-                                maxRadius: 46,
+                                maxRadius: 40,
                                 intensity: 0.62,
                                 opacity: 0.24,
                                 strokeWidth: 1.5,
@@ -1803,358 +1713,13 @@ class _OverviewMetric extends StatelessWidget {
                             ),
                           ),
                         ),
-                        metricBody,
+                        interactiveBody,
                       ],
-                    ),
-                  )
-                : metricBody,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _NutritionActivityBody extends StatelessWidget {
-  const _NutritionActivityBody({required this.intake, required this.partial});
-
-  final DailyNutritionSummary intake;
-  final bool partial;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final recordedMeals = <({MealType meal, int count, double? calories})>[
-      for (final meal in MealType.values)
-        if ((intake.mealCounts[meal] ?? 0) > 0)
-          (
-            meal: meal,
-            count: intake.mealCounts[meal]!,
-            calories: _validMealCalories(intake.mealCalories[meal]),
-          ),
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (recordedMeals.isNotEmpty)
-          Column(
-            key: const Key('home_nutrition_meal_list'),
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var index = 0; index < recordedMeals.length; index++) ...[
-                _NutritionMealRow(
-                  key: Key(
-                    'home_nutrition_meal_${recordedMeals[index].meal.id}',
-                  ),
-                  meal: recordedMeals[index].meal,
-                  count: recordedMeals[index].count,
-                  calories: recordedMeals[index].calories,
-                ),
-                if (index != recordedMeals.length - 1)
-                  const SizedBox(height: AppSpacing.xs),
-              ],
-            ],
-          )
-        else if (intake.entryCount > 0)
-          _NutritionFallbackRow(
-            key: const Key('home_nutrition_meal_fallback'),
-            entryCount: intake.entryCount,
-          )
-        else
-          const _NutritionEmptyState(
-            key: Key('home_nutrition_empty_state'),
-            message: 'No meals logged today.',
-          ),
-        if (partial) ...[
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'Partial meal records loaded. Displayed meal details may be incomplete.',
-            key: const Key('home_nutrition_partial_notice'),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _NutritionMealRow extends StatelessWidget {
-  const _NutritionMealRow({
-    required this.meal,
-    required this.count,
-    this.calories,
-    super.key,
-  });
-
-  final MealType meal;
-  final int count;
-  final double? calories;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final surfaces = _dashboardSurfaces(theme);
-    final isDark = theme.brightness == Brightness.dark;
-    final accentColor = isDark ? colors.tertiary : AppColors.deepCoral;
-    final countText = '$count ${count == 1 ? 'entry' : 'entries'}';
-    final caloriesText = calories == null ? null : '${_number(calories!)} kcal';
-    final semantics = ['${meal.label}: $countText', ?caloriesText].join(', ');
-
-    return Semantics(
-      container: true,
-      label: semantics,
-      child: ExcludeSemantics(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: surfaces.raised,
-            borderRadius: BorderRadius.circular(AppRadii.compact),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.sm + AppSpacing.xs,
-              vertical: AppSpacing.sm,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Icon(
-                    _mealTypeIcon(meal),
-                    size: AppIconSizes.standard,
-                    color: accentColor,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: AppSpacing.sm,
-                        runSpacing: 2,
-                        children: [
-                          Text(meal.label, style: theme.textTheme.titleSmall),
-                          if (caloriesText != null)
-                            Text(
-                              caloriesText,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.onSurfaceVariant,
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        countText,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+                    )
+                  : interactiveBody,
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _NutritionFallbackRow extends StatelessWidget {
-  const _NutritionFallbackRow({required this.entryCount, super.key});
-
-  final int entryCount;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final surfaces = _dashboardSurfaces(theme);
-    final countText = '$entryCount ${entryCount == 1 ? 'entry' : 'entries'}';
-    final semantics = 'Recorded meals: $countText, Meal breakdown unavailable.';
-
-    return Semantics(
-      container: true,
-      label: semantics,
-      child: ExcludeSemantics(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: surfaces.raised,
-            borderRadius: BorderRadius.circular(AppRadii.compact),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.sm + AppSpacing.xs,
-              vertical: AppSpacing.sm,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Icon(
-                    Icons.restaurant_outlined,
-                    size: AppIconSizes.standard,
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text('Recorded meals', style: theme.textTheme.titleSmall),
-                      const SizedBox(height: 2),
-                      Text(
-                        '$countText · Meal breakdown unavailable.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _NutritionEmptyState extends StatelessWidget {
-  const _NutritionEmptyState({required this.message, super.key});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final surfaces = _dashboardSurfaces(theme);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: surfaces.raised,
-        borderRadius: BorderRadius.circular(AppRadii.compact),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.sm + AppSpacing.xs,
-          vertical: AppSpacing.sm,
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ExcludeSemantics(
-              child: Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Icon(
-                  Icons.restaurant_outlined,
-                  size: AppIconSizes.small,
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Text(
-                message,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-IconData _mealTypeIcon(MealType meal) => switch (meal) {
-  MealType.breakfast => Icons.wb_sunny_outlined,
-  MealType.lunch => Icons.lunch_dining_outlined,
-  MealType.dinner => Icons.dinner_dining_outlined,
-  MealType.snacks => Icons.cookie_outlined,
-};
-
-double? _validMealCalories(double? value) =>
-    value != null && value.isFinite && value >= 0 ? value : null;
-
-class _ProgressSnapshotCard extends StatelessWidget {
-  const _ProgressSnapshotCard({required this.onOpenProgress});
-
-  final VoidCallback? onOpenProgress;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return AppCard(
-      key: const Key('home_progress_snapshot_card'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const _SectionIcon(icon: Icons.insights_outlined),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  'Progress & weekly trends',
-                  style: theme.textTheme.titleLarge,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'Weekly consistency, multi-domain charts, goal adherence, and activity history live in Progress.',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton.tonalIcon(
-              key: const Key('home_open_progress'),
-              onPressed: onOpenProgress,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(
-                  AppSizes.minimumTapTarget,
-                  AppSizes.minimumTapTarget,
-                ),
-              ),
-              icon: const ExcludeSemantics(
-                child: Icon(
-                  Icons.insights_outlined,
-                  size: AppIconSizes.standard,
-                ),
-              ),
-              label: const Text('Open Progress'),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -2167,966 +1732,6 @@ String? _stepSourceLabel(StepRecordingSource? source) => switch (source) {
   null => null,
 };
 
-class _WeightActivityBody extends StatelessWidget {
-  const _WeightActivityBody({
-    required this.weight,
-    required this.referenceDate,
-    required this.partial,
-    required this.onLogWeight,
-  });
-
-  final HomeDashboardWeightSummary weight;
-  final DateTime referenceDate;
-  final bool partial;
-  final VoidCallback onLogWeight;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final latest = weight.latest;
-    final goalState = weight.goal;
-    final goal = switch (goalState) {
-      HomeDashboardAvailable(value: final value) => value,
-      _ => null,
-    };
-    final latestLabel = latest == null
-        ? 'No measurement recorded'
-        : '${latest.weightKg.toStringAsFixed(2)} kg';
-    final recencyLabel = latest == null
-        ? null
-        : _weightRecencyLabel(
-            context,
-            measuredOn: latest.measuredOn,
-            referenceDate: referenceDate,
-          );
-    final isMeasuredToday =
-        latest != null && _isSameCalendarDate(latest.measuredOn, referenceDate);
-    final goalLabel = switch (goalState) {
-      HomeDashboardAvailable(value: final value) =>
-        value == null
-            ? 'Not set'
-            : '${value.targetWeightKg.toStringAsFixed(2)} kg',
-      HomeDashboardUnavailable(:final reason) => _unavailableLabel(reason),
-    };
-    final goalAvailable = goal != null;
-    final hasDifference = latest != null && goal != null;
-    final differenceLabel = hasDifference
-        ? _weightDifference(latest.weightKg, goal.targetWeightKg)
-        : null;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _WeightLatestTile(
-          key: const Key('home_weight_latest_metric'),
-          value: latestLabel,
-          hasMeasurement: latest != null,
-          recencyLabel: recencyLabel,
-          isMeasuredToday: isMeasuredToday,
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final textScale = (MediaQuery.textScalerOf(context).scale(14) / 14)
-                .clamp(1.0, 3.0);
-            final effectiveWidth = constraints.maxWidth / textScale;
-            final columns = hasDifference && effectiveWidth >= 280 ? 2 : 1;
-            final itemWidth =
-                math.max(
-                  0.0,
-                  constraints.maxWidth - AppSpacing.sm * (columns - 1),
-                ) /
-                columns;
-            return Wrap(
-              key: const Key('home_weight_goal_grid'),
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
-              children: [
-                SizedBox(
-                  width: itemWidth,
-                  child: _WeightSummaryBlock(
-                    key: const Key('home_weight_goal_metric'),
-                    label: 'Weight goal',
-                    value: goalLabel,
-                    available: goalAvailable,
-                  ),
-                ),
-                if (hasDifference)
-                  SizedBox(
-                    width: itemWidth,
-                    child: _WeightSummaryBlock(
-                      key: const Key('home_weight_difference_metric'),
-                      label: 'Difference',
-                      value: differenceLabel!,
-                      available: true,
-                    ),
-                  ),
-              ],
-            );
-          },
-        ),
-        if (partial) ...[
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'Partial weight records loaded. Displayed details may be incomplete.',
-            key: const Key('home_weight_partial_notice'),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-        ],
-        const Divider(height: AppSpacing.lg),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            key: const Key('home_log_weight'),
-            onPressed: onLogWeight,
-            style: TextButton.styleFrom(
-              minimumSize: const Size(
-                AppSizes.minimumTapTarget,
-                AppSizes.minimumTapTarget,
-              ),
-            ),
-            icon: const ExcludeSemantics(
-              child: Icon(Icons.add, size: AppIconSizes.standard),
-            ),
-            label: const Text('Log a measurement'),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _WeightLatestTile extends StatelessWidget {
-  const _WeightLatestTile({
-    required this.value,
-    required this.hasMeasurement,
-    this.recencyLabel,
-    this.isMeasuredToday = false,
-    super.key,
-  });
-
-  final String value;
-  final bool hasMeasurement;
-  final String? recencyLabel;
-  final bool isMeasuredToday;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final surfaces = _dashboardSurfaces(theme);
-    final semantics = ['Latest weight: $value', ?recencyLabel].join(', ');
-
-    return Semantics(
-      container: true,
-      label: semantics,
-      child: ExcludeSemantics(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: surfaces.raised,
-            borderRadius: BorderRadius.circular(AppRadii.control),
-            border: Border.all(
-              color: colors.outlineVariant.withValues(alpha: 0.5),
-            ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.monitor_weight_outlined,
-                      size: AppIconSizes.standard,
-                      color: hasMeasurement
-                          ? colors.primary
-                          : colors.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Expanded(
-                      child: Text(
-                        'Latest weight',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  value,
-                  style: hasMeasurement
-                      ? AppTypography.metricLarge(theme.brightness)
-                      : theme.textTheme.titleSmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                ),
-                if (recencyLabel != null) ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  Row(
-                    children: [
-                      Icon(
-                        isMeasuredToday
-                            ? Icons.today_outlined
-                            : Icons.calendar_today_outlined,
-                        size: AppIconSizes.small,
-                        color: colors.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: AppSpacing.xs),
-                      Expanded(
-                        child: Text(
-                          recencyLabel!,
-                          key: const Key('home_weight_recency_label'),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _WeightSummaryBlock extends StatelessWidget {
-  const _WeightSummaryBlock({
-    required this.label,
-    required this.value,
-    required this.available,
-    super.key,
-  });
-
-  final String label;
-  final String value;
-  final bool available;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final surfaces = _dashboardSurfaces(theme);
-    return Semantics(
-      container: true,
-      label: '$label: $value',
-      child: ExcludeSemantics(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: surfaces.raised,
-            borderRadius: BorderRadius.circular(AppRadii.compact),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.sm + AppSpacing.xs,
-              vertical: AppSpacing.sm,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  label,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  value,
-                  style: available
-                      ? AppTypography.metricSmall(theme.brightness)
-                      : theme.textTheme.titleSmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-bool _isSameCalendarDate(DateTime a, DateTime b) =>
-    a.year == b.year && a.month == b.month && a.day == b.day;
-
-String? _weightRecencyLabel(
-  BuildContext context, {
-  required DateTime? measuredOn,
-  required DateTime referenceDate,
-}) {
-  if (measuredOn == null || measuredOn.year < 1900 || measuredOn.year > 9999) {
-    return null;
-  }
-  if (_isSameCalendarDate(measuredOn, referenceDate)) {
-    return 'Measured today';
-  }
-  final formatted = MaterialLocalizations.of(context).formatMediumDate(
-    DateTime(measuredOn.year, measuredOn.month, measuredOn.day),
-  );
-  return 'Last recorded $formatted';
-}
-
-class _WorkoutActivityBody extends StatelessWidget {
-  const _WorkoutActivityBody({required this.workout, required this.partial});
-
-  final HomeDashboardWorkoutSummary workout;
-  final bool partial;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final strengthCountSection = workout.completedStrengthSessions;
-    final strengthDurationSection = workout.completedStrengthDurationSeconds;
-    final recentNameSection = workout.recentStrengthWorkoutName;
-    final cardioSection = workout.cardio;
-
-    final strengthCount = _sectionValue(strengthCountSection);
-    final cardio = _sectionValue(cardioSection);
-
-    final bothConfirmedEmpty =
-        strengthCount == 0 &&
-        cardio != null &&
-        cardio.activityCount == 0 &&
-        strengthDurationSection.isAvailable &&
-        recentNameSection.isAvailable;
-
-    final strengthValue = strengthCount == null
-        ? _sectionUnavailable(strengthCountSection)
-        : '$strengthCount';
-    final strengthSubtitle = switch (strengthDurationSection) {
-      HomeDashboardUnavailable<int?>(:final reason) =>
-        strengthCount == null && _unavailableLabel(reason) == strengthValue
-            ? null
-            : _unavailableLabel(reason),
-      HomeDashboardAvailable<int?>(value: final seconds) =>
-        seconds != null
-            ? (strengthCount == 0 && seconds == 0
-                  ? 'No sessions'
-                  : _durationLabel(seconds))
-            : strengthCount == 0
-            ? 'No sessions'
-            : strengthCount == null
-            ? null
-            : 'Duration not recorded',
-    };
-    final strengthAvailable = strengthCount != null;
-
-    final cardioValue = cardio == null
-        ? _sectionUnavailable(cardioSection)
-        : '${cardio.activityCount}';
-    final cardioSubtitle = cardio == null
-        ? null
-        : cardio.activityCount == 0
-        ? 'No activities'
-        : _durationLabel(cardio.durationSeconds);
-    final cardioAvailable = cardio != null;
-
-    final hasRecentRow = !bothConfirmedEmpty;
-    final recentValue = switch (recentNameSection) {
-      HomeDashboardUnavailable<String?>(:final reason) => _unavailableLabel(
-        reason,
-      ),
-      HomeDashboardAvailable<String?>(value: final name) =>
-        name != null && name.isNotEmpty
-            ? name
-            : strengthCount == 0
-            ? 'No strength workout today'
-            : 'Name not recorded',
-    };
-    final recentMuted =
-        recentNameSection is HomeDashboardAvailable<String?> &&
-        (recentNameSection.value == null || recentNameSection.value!.isEmpty);
-
-    final hasCardioBreakdown =
-        cardio != null && cardio.activityCount > 0 && cardio.byType.isNotEmpty;
-    final hasAggregateCardioMetrics =
-        cardio != null &&
-        cardio.activityCount > 0 &&
-        cardio.byType.isEmpty &&
-        (cardio.distance.hasRecordedValues ||
-            cardio.calories.hasRecordedValues);
-
-    final showPartialNotice =
-        partial ||
-        strengthCountSection.isPartial ||
-        strengthDurationSection.isPartial ||
-        recentNameSection.isPartial ||
-        cardioSection.isPartial;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final textScale = (MediaQuery.textScalerOf(context).scale(14) / 14)
-                .clamp(1.0, 3.0);
-            final effectiveWidth = constraints.maxWidth / textScale;
-            final columns = effectiveWidth >= 260 ? 2 : 1;
-            final tileWidth =
-                math.max(
-                  0.0,
-                  constraints.maxWidth - AppSpacing.sm * (columns - 1),
-                ) /
-                columns;
-            return Wrap(
-              key: const Key('home_workout_summary_grid'),
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
-              children: [
-                SizedBox(
-                  width: tileWidth,
-                  child: _WorkoutSummaryTile(
-                    key: const Key('home_strength_sessions_metric'),
-                    icon: Icons.fitness_center_outlined,
-                    iconColor: strengthAvailable
-                        ? colors.primary
-                        : colors.onSurfaceVariant,
-                    label: 'Strength sessions',
-                    value: strengthValue,
-                    supportingText: strengthSubtitle,
-                    available: strengthAvailable,
-                  ),
-                ),
-                SizedBox(
-                  width: tileWidth,
-                  child: _WorkoutSummaryTile(
-                    key: const Key('home_cardio_activities_metric'),
-                    icon: Icons.directions_run_rounded,
-                    iconColor: cardioAvailable
-                        ? colors.secondary
-                        : colors.onSurfaceVariant,
-                    label: 'Cardio activities',
-                    value: cardioValue,
-                    supportingText: cardioSubtitle,
-                    available: cardioAvailable,
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-        if (bothConfirmedEmpty) ...[
-          const SizedBox(height: AppSpacing.md),
-          _WorkoutEmptyState(
-            key: const Key('home_workout_empty_state'),
-            message: 'No strength or cardio sessions recorded today.',
-          ),
-        ] else ...[
-          if (hasRecentRow) ...[
-            const SizedBox(height: AppSpacing.md),
-            _WorkoutDetailRow(
-              key: const Key('home_recent_workout_row'),
-              icon: Icons.history_rounded,
-              iconColor: colors.primary,
-              label: 'Recent workout',
-              value: recentValue,
-              mutedValue: recentMuted || !recentNameSection.isAvailable,
-            ),
-          ],
-          if (hasCardioBreakdown) ...[
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              'Cardio breakdown',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            for (var index = 0; index < cardio.byType.length; index++) ...[
-              _WorkoutCardioTypeRow(
-                key: Key(
-                  'home_cardio_type_${cardio.byType[index].activityType.id}',
-                ),
-                entry: cardio.byType[index],
-              ),
-              if (index != cardio.byType.length - 1)
-                const SizedBox(height: AppSpacing.xs),
-            ],
-          ] else if (hasAggregateCardioMetrics) ...[
-            const SizedBox(height: AppSpacing.md),
-            _WorkoutCardioAggregateMetricsRow(
-              key: const Key('home_cardio_aggregate_metrics'),
-              analytics: cardio,
-            ),
-          ],
-        ],
-        if (showPartialNotice) ...[
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'Partial workout records loaded. Displayed workout details may be incomplete.',
-            key: const Key('home_workout_partial_notice'),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _WorkoutSummaryTile extends StatelessWidget {
-  const _WorkoutSummaryTile({
-    required this.icon,
-    required this.iconColor,
-    required this.label,
-    required this.value,
-    required this.available,
-    this.supportingText,
-    super.key,
-  });
-
-  final IconData icon;
-  final Color iconColor;
-  final String label;
-  final String value;
-  final String? supportingText;
-  final bool available;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final surfaces = _dashboardSurfaces(theme);
-    final semantics = ['$label: $value', ?supportingText].join(', ');
-
-    return Semantics(
-      container: true,
-      label: semantics,
-      child: ExcludeSemantics(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: surfaces.raised,
-            borderRadius: BorderRadius.circular(AppRadii.control),
-            border: Border.all(
-              color: colors.outlineVariant.withValues(alpha: 0.5),
-            ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.sm + AppSpacing.xs),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Icon(icon, size: AppIconSizes.standard, color: iconColor),
-                    const SizedBox(width: AppSpacing.xs),
-                    Expanded(
-                      child: Text(
-                        label,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  value,
-                  style: available
-                      ? AppTypography.metricMedium(theme.brightness)
-                      : theme.textTheme.titleSmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                ),
-                if (supportingText != null) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    supportingText!,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _WorkoutDetailRow extends StatelessWidget {
-  const _WorkoutDetailRow({
-    required this.icon,
-    required this.iconColor,
-    required this.label,
-    required this.value,
-    this.mutedValue = false,
-    super.key,
-  });
-
-  final IconData icon;
-  final Color iconColor;
-  final String label;
-  final String value;
-  final bool mutedValue;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final surfaces = _dashboardSurfaces(theme);
-    return Semantics(
-      container: true,
-      label: '$label: $value',
-      child: ExcludeSemantics(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: surfaces.raised,
-            borderRadius: BorderRadius.circular(AppRadii.compact),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.sm + AppSpacing.xs,
-              vertical: AppSpacing.sm,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Icon(
-                    icon,
-                    size: AppIconSizes.standard,
-                    color: iconColor,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        label,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        value,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          color: mutedValue
-                              ? colors.onSurfaceVariant
-                              : colors.onSurface,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _WorkoutCardioTypeRow extends StatelessWidget {
-  const _WorkoutCardioTypeRow({required this.entry, super.key});
-
-  final CardioActivityTypeAnalytics entry;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final surfaces = _dashboardSurfaces(theme);
-    final countText =
-        '${entry.activityCount} ${entry.activityCount == 1 ? 'session' : 'sessions'}';
-    final durationText = _durationLabel(entry.durationSeconds);
-    final metadataParts = <String>[
-      countText,
-      durationText,
-      if (entry.distance.hasRecordedValues)
-        _cardioDistanceLabel(entry.distance, entry.activityCount),
-      if (entry.calories.hasRecordedValues)
-        _cardioCaloriesLabel(entry.calories, entry.activityCount),
-    ];
-    final metadataText = metadataParts.join(' · ');
-
-    return Semantics(
-      container: true,
-      label: '${entry.activityType.label}: $metadataText',
-      child: ExcludeSemantics(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: surfaces.raised,
-            borderRadius: BorderRadius.circular(AppRadii.compact),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.sm + AppSpacing.xs,
-              vertical: AppSpacing.sm,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Icon(
-                    _cardioTypeIcon(entry.activityType),
-                    size: AppIconSizes.standard,
-                    color: colors.secondary,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        entry.activityType.label,
-                        style: theme.textTheme.titleSmall,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        metadataText,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _WorkoutCardioAggregateMetricsRow extends StatelessWidget {
-  const _WorkoutCardioAggregateMetricsRow({required this.analytics, super.key});
-
-  final CardioAnalytics analytics;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final surfaces = _dashboardSurfaces(theme);
-    final parts = <String>[
-      if (analytics.distance.hasRecordedValues)
-        _cardioDistanceLabel(analytics.distance, analytics.activityCount),
-      if (analytics.calories.hasRecordedValues)
-        _cardioCaloriesLabel(analytics.calories, analytics.activityCount),
-    ];
-    final text = parts.join(' · ');
-    return Semantics(
-      container: true,
-      label: 'Cardio totals: $text',
-      child: ExcludeSemantics(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: surfaces.raised,
-            borderRadius: BorderRadius.circular(AppRadii.compact),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.sm + AppSpacing.xs,
-              vertical: AppSpacing.sm,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Icon(
-                    Icons.directions_run_rounded,
-                    size: AppIconSizes.standard,
-                    color: colors.secondary,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Cardio totals',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        text,
-                        style: AppTypography.metricSmall(theme.brightness),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _WorkoutEmptyState extends StatelessWidget {
-  const _WorkoutEmptyState({required this.message, super.key});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final surfaces = _dashboardSurfaces(theme);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: surfaces.raised,
-        borderRadius: BorderRadius.circular(AppRadii.compact),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.sm + AppSpacing.xs,
-          vertical: AppSpacing.sm,
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ExcludeSemantics(
-              child: Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Icon(
-                  Icons.event_available_outlined,
-                  size: AppIconSizes.small,
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Text(
-                message,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-IconData _cardioTypeIcon(CardioActivityType type) => switch (type) {
-  CardioActivityType.running => Icons.directions_run_rounded,
-  CardioActivityType.treadmill => Icons.directions_run_outlined,
-  CardioActivityType.walking => Icons.directions_walk_rounded,
-  CardioActivityType.outdoorCycling => Icons.pedal_bike_rounded,
-  CardioActivityType.stationaryCycling => Icons.directions_bike_rounded,
-  CardioActivityType.swimming => Icons.pool_rounded,
-  CardioActivityType.elliptical => Icons.fitness_center_rounded,
-  CardioActivityType.rowing => Icons.rowing_rounded,
-  CardioActivityType.hiking => Icons.hiking_rounded,
-  CardioActivityType.stairClimbing => Icons.stairs_rounded,
-  CardioActivityType.jumpRope => Icons.sports_gymnastics_rounded,
-  CardioActivityType.other => Icons.favorite_outline_rounded,
-};
-
-String _cardioDistanceLabel(CardioMetricTotal metric, int activityCount) {
-  final base = '${_distanceNumber(metric.value)} km';
-  if (metric.isCompleteFor(activityCount)) return base;
-  return '$base (${metric.recordedCount} of $activityCount)';
-}
-
-String _cardioCaloriesLabel(CardioMetricTotal metric, int activityCount) {
-  final base = '${_number(metric.value)} kcal burned';
-  if (metric.isCompleteFor(activityCount)) return base;
-  return '$base (${metric.recordedCount} of $activityCount)';
-}
-
-String _distanceNumber(num value) {
-  if (value % 1 == 0) return _groupInteger(value.toInt());
-  final parts = value.toStringAsFixed(2).split('.');
-  var fraction = parts[1];
-  while (fraction.endsWith('0')) {
-    fraction = fraction.substring(0, fraction.length - 1);
-  }
-  final grouped = _groupInteger(int.parse(parts[0]));
-  return fraction.isEmpty ? grouped : '$grouped.$fraction';
-}
-
-class _FeatureCard extends StatelessWidget {
-  const _FeatureCard({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.children,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              _SectionIcon(icon: icon),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: theme.textTheme.titleMedium),
-                    Text(
-                      subtitle,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          ...children,
-        ],
-      ),
-    );
-  }
-}
 
 class _SectionIcon extends StatelessWidget {
   const _SectionIcon({required this.icon});
@@ -3155,66 +1760,6 @@ class _SectionIcon extends StatelessWidget {
   }
 }
 
-class _UnavailableCard extends StatelessWidget {
-  const _UnavailableCard({
-    required this.icon,
-    required this.title,
-    required this.message,
-  });
-
-  final IconData icon;
-  final String title;
-  final String message;
-
-  @override
-  Widget build(BuildContext context) => _FeatureCard(
-    icon: icon,
-    title: title,
-    subtitle: message,
-    children: const [],
-  );
-}
-
-class _DataLine extends StatelessWidget {
-  const _DataLine({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.onSurface,
-                fontWeight: FontWeight.w600,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 T? _sectionValue<T>(HomeDashboardSection<T> section) => switch (section) {
   HomeDashboardAvailable<T>(:final value) => value,
@@ -3282,22 +1827,15 @@ String _stepsOverview(HomeDashboardSection<HomeDashboardStepsSummary> section) {
 }
 
 String _weightOverview(
-  HomeDashboardSection<HomeDashboardWeightSummary> section,
-) {
+  HomeDashboardSection<HomeDashboardWeightSummary> section, {
+  WeightUnit weightUnit = WeightUnit.kg,
+}) {
   final weight = _sectionValue(section);
   if (weight == null) return _sectionUnavailable(section);
   final latest = weight.latest;
-  return latest == null
-      ? 'Not recorded'
-      : '${latest.weightKg.toStringAsFixed(2)} kg';
-}
-
-String _durationLabel(int seconds) {
-  final minutes = seconds ~/ 60;
-  final remainingSeconds = seconds % 60;
-  if (minutes == 0) return '$remainingSeconds sec';
-  if (remainingSeconds == 0) return '$minutes min';
-  return '$minutes min $remainingSeconds sec';
+  if (latest == null) return 'Not recorded';
+  final converted = weightValueInUnit(latest.weightKg, weightUnit);
+  return '${converted.toStringAsFixed(2)} ${weightUnitSuffix(weightUnit)}';
 }
 
 String _groupInteger(int value) {
@@ -3342,34 +1880,26 @@ String _goalPercentage(double value, {required bool isMet}) {
   return formatted;
 }
 
-String _completionLabel(HomeDailyGoalCompletion completion) {
-  final pieces = <String>[];
-  if (completion.evaluableGoals > 0) {
-    final denominator =
-        completion.hasUnavailableData || completion.awaitingDataGoals > 0
-        ? '${completion.evaluableGoals} evaluable'
-        : '${completion.configuredGoals} configured';
-    pieces.add(
-      '${completion.achievedGoals} of $denominator daily goals achieved',
+({String primary, String? secondary}) _completionSummary(
+  HomeDailyGoalCompletion completion,
+) {
+  if (completion.configuredGoals == 0) {
+    return (
+      primary: completion.hasUnavailableData
+          ? 'Daily goal summary unavailable'
+          : 'No daily goals set',
+      secondary: null,
     );
-  } else if (completion.awaitingDataGoals > 0) {
-    pieces.add(
-      '${completion.awaitingDataGoals} configured ${completion.awaitingDataGoals == 1 ? 'goal awaits' : 'goals await'} today’s data',
-    );
-  } else if (!completion.hasUnavailableData) {
-    pieces.add('No daily goals configured');
   }
-  if (completion.awaitingDataGoals > 0 && completion.evaluableGoals > 0) {
-    pieces.add('${completion.awaitingDataGoals} awaiting today’s data');
-  }
-  if (completion.hasUnavailableData) pieces.add('Some data unavailable');
-  return pieces.join(' · ');
+  final goalNoun = completion.configuredGoals == 1 ? 'goal' : 'goals';
+  final scope = completion.hasUnavailableData ? 'loaded daily' : 'daily';
+  final primary =
+      '${completion.achievedGoals} of ${completion.configuredGoals} $scope $goalNoun met';
+  final secondary = completion.awaitingDataGoals > 0
+      ? '${completion.awaitingDataGoals} '
+            '${completion.awaitingDataGoals == 1 ? 'goal hasn’t' : 'goals haven’t'} '
+            'been logged today.'
+      : null;
+  return (primary: primary, secondary: secondary);
 }
 
-String _weightDifference(double currentKg, double targetKg) {
-  final difference = currentKg - targetKg;
-  if (difference.abs() < 0.005) return 'At your target';
-  return difference > 0
-      ? '${difference.abs().toStringAsFixed(2)} kg above target'
-      : '${difference.abs().toStringAsFixed(2)} kg below target';
-}

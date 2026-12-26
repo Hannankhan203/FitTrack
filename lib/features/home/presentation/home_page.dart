@@ -18,13 +18,14 @@ import '../../auth/domain/auth_session_controller.dart';
 import '../../auth/presentation/auth_repository_scope.dart';
 import '../../hydration/presentation/hydration_page.dart';
 import '../../hydration/presentation/hydration_repository_scope.dart';
-import '../../nutrition/presentation/food_repository_scope.dart';
-import '../../nutrition/presentation/nutrition_goals_page.dart';
+import '../../profile/domain/fitness_profile.dart';
+import '../../profile/domain/profile_data_repositories.dart';
+import '../../profile/domain/profile_data_result.dart';
+import '../../profile/domain/profile_values.dart';
+import '../../profile/presentation/profile_repository_scope.dart';
 import '../../steps/presentation/daily_steps_page.dart';
 import '../../steps/presentation/daily_steps_repository_scope.dart';
-import '../../steps/presentation/step_goal_form_page.dart';
 import '../../weight/presentation/weight_management_page.dart';
-import '../../weight/presentation/weight_record_form_page.dart';
 import '../../weight/presentation/weight_repository_scope.dart';
 import '../domain/home_dashboard.dart';
 import '../domain/home_dashboard_repository.dart';
@@ -63,15 +64,20 @@ class _HomePageState extends State<HomePage> {
   Timer? _dateBoundaryTimer;
   HomeDashboardRepository? _repository;
   AuthSessionController? _sessionController;
+  ProfileDataRepositories? _profileRepositories;
   StreamSubscription<String?>? _ownerSubscription;
   HomeDashboardDailySummary? _summary;
   String? _displayName;
+  WeightUnit _weightUnit = WeightUnit.kg;
   String? _loadError;
   String? _knownOwner;
   bool _loading = true;
   bool _repositoryInitialized = false;
+  bool _profileRepositoriesInitialized = false;
+  bool _navigating = false;
   int _loadRevision = 0;
   int _profileRevision = 0;
+  int _weightUnitRevision = 0;
   DateTime? _lastDailyRequestDate;
   DateTime? _automaticBoundaryRefreshAt;
   DateTime? _automaticBoundaryRefreshDate;
@@ -114,9 +120,19 @@ class _HomePageState extends State<HomePage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final profileRepositories = ProfileRepositoryScope.maybeOf(context);
+    final profileRepositoriesChanged =
+        !_profileRepositoriesInitialized ||
+        !identical(profileRepositories, _profileRepositories);
+    if (profileRepositoriesChanged) {
+      _profileRepositoriesInitialized = true;
+      _profileRepositories = profileRepositories;
+    }
+
     final repository =
         widget.dashboardRepository ??
         HomeDashboardRepositoryScope.maybeOf(context);
+    var triggeredDashboardLoad = false;
     if (!_repositoryInitialized || !identical(repository, _repository)) {
       _repositoryInitialized = true;
       _ownerSubscription?.cancel();
@@ -129,6 +145,7 @@ class _HomePageState extends State<HomePage> {
       _ownerSubscription = repository?.authenticatedUserChanges?.listen(
         (_) => _checkAccountIdentity(),
       );
+      triggeredDashboardLoad = true;
       unawaited(_loadDashboard());
     }
 
@@ -136,6 +153,10 @@ class _HomePageState extends State<HomePage> {
     if (!identical(controller, _sessionController)) {
       _sessionController = controller;
       _loadDisplayName();
+    }
+
+    if (profileRepositoriesChanged && !triggeredDashboardLoad) {
+      unawaited(_loadPreferredWeightUnit());
     }
   }
 
@@ -192,6 +213,7 @@ class _HomePageState extends State<HomePage> {
   void dispose() {
     _loadRevision++;
     _profileRevision++;
+    _weightUnitRevision++;
     _dateBoundaryTimer?.cancel();
     _scrollController.dispose();
     unawaited(_ownerSubscription?.cancel());
@@ -204,14 +226,57 @@ class _HomePageState extends State<HomePage> {
     _knownOwner = owner;
     _loadRevision++;
     _profileRevision++;
+    _weightUnitRevision++;
     setState(() {
       _summary = null;
       _displayName = null;
+      _weightUnit = WeightUnit.kg;
       _loadError = null;
       _loading = true;
     });
     _loadDisplayName();
+    unawaited(_loadPreferredWeightUnit());
     unawaited(_loadDashboard());
+  }
+
+  Future<void> _loadPreferredWeightUnit() async {
+    final revision = ++_weightUnitRevision;
+    final fitnessRepository = _profileRepositories?.fitnessProfile;
+    if (fitnessRepository == null) {
+      if (mounted && _weightUnit != WeightUnit.kg) {
+        setState(() => _weightUnit = WeightUnit.kg);
+      }
+      return;
+    }
+    final owner = fitnessRepository.currentUserId;
+    final dashboardOwner = _repository?.currentUserId();
+    if (owner == null || (dashboardOwner != null && dashboardOwner != owner)) {
+      if (mounted && _weightUnit != WeightUnit.kg) {
+        setState(() => _weightUnit = WeightUnit.kg);
+      }
+      return;
+    }
+    var nextUnit = WeightUnit.kg;
+    try {
+      final result = await fitnessRepository.loadCurrentFitnessProfile();
+      if (!mounted || revision != _weightUnitRevision) return;
+      final currentDashboardOwner = _repository?.currentUserId();
+      if (fitnessRepository.currentUserId == owner &&
+          (currentDashboardOwner == null || currentDashboardOwner == owner) &&
+          result is ProfileDataSuccess<FitnessProfile?>) {
+        final profile = result.value;
+        if (profile != null && profile.userId == owner) {
+          nextUnit = profile.preferredWeightUnit;
+        }
+      }
+    } on Object {
+      if (!mounted || revision != _weightUnitRevision) return;
+      nextUnit = WeightUnit.kg;
+    }
+    if (!mounted || revision != _weightUnitRevision) return;
+    if (_weightUnit != nextUnit) {
+      setState(() => _weightUnit = nextUnit);
+    }
   }
 
   Future<void> _loadDisplayName() async {
@@ -250,8 +315,10 @@ class _HomePageState extends State<HomePage> {
         _knownOwner = owner;
         _summary = null;
         _displayName = null;
+        _weightUnit = WeightUnit.kg;
       }
     });
+    unawaited(_loadPreferredWeightUnit());
     if (repository == null) {
       if (!mounted || revision != _loadRevision) return;
       setState(() {
@@ -300,41 +367,43 @@ class _HomePageState extends State<HomePage> {
     await _loadDashboard();
   }
 
-  Future<void> _manageNutritionGoals() async {
-    final repository = FoodRepositoryScope.goalsOf(context);
-    if (repository == null) {
-      final onOpenNutrition = widget.onOpenNutrition;
-      if (onOpenNutrition != null) {
-        onOpenNutrition();
-      } else {
-        _showUnavailableFeature('Nutrition');
-      }
-      return;
+  Future<T?> _pushRoute<T>(Route<T> route) async {
+    if (_navigating || !mounted) return null;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return null;
+    _navigating = true;
+    try {
+      return await Navigator.of(context).push<T>(route);
+    } finally {
+      _navigating = false;
     }
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => NutritionGoalsPage(repository: repository),
-      ),
-    );
-    if (mounted) await _refreshOverview();
   }
 
-  Future<void> _manageStepsGoal() async {
-    final repository = DailyStepsRepositoryScope.maybeOf(context);
-    if (repository == null) {
-      await _openSteps();
-      return;
+  void _openWorkouts() {
+    if (_navigating || !mounted) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    final onOpenWorkouts = widget.onOpenWorkouts;
+    if (onOpenWorkouts != null) {
+      onOpenWorkouts();
+    } else {
+      _showUnavailableFeature('Workouts');
     }
-    await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => StepGoalFormPage(repository: repository),
-      ),
-    );
-    if (mounted) await _refreshOverview();
+  }
+
+  void _openNutrition() {
+    if (_navigating || !mounted) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    final onOpenNutrition = widget.onOpenNutrition;
+    if (onOpenNutrition != null) {
+      onOpenNutrition();
+    } else {
+      _showUnavailableFeature('Nutrition');
+    }
   }
 
   Future<void> _openHydration() async {
-    await Navigator.of(context).push<void>(
+    if (_navigating || !mounted) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    await _pushRoute<void>(
       MaterialPageRoute<void>(
         builder: (_) => HydrationPage(
           entryRepository: HydrationRepositoryScope.entriesOf(context),
@@ -346,7 +415,9 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _openSteps() async {
-    await Navigator.of(context).push<void>(
+    if (_navigating || !mounted) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    await _pushRoute<void>(
       MaterialPageRoute<void>(
         builder: (_) => DailyStepsPage(
           repository: DailyStepsRepositoryScope.maybeOf(context),
@@ -357,7 +428,9 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _openWeight() async {
-    await Navigator.of(context).push<void>(
+    if (_navigating || !mounted) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    await _pushRoute<void>(
       MaterialPageRoute<void>(
         builder: (_) => WeightManagementPage(
           repositories: WeightRepositoryScope.maybeOf(context),
@@ -365,17 +438,6 @@ class _HomePageState extends State<HomePage> {
       ),
     );
     if (mounted) await _refreshOverview();
-  }
-
-  Future<void> _logWeight() async {
-    final repository = WeightRepositoryScope.maybeOf(context)?.records;
-    if (repository == null) return;
-    final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => WeightRecordFormPage(repository: repository),
-      ),
-    );
-    if (mounted && saved == true) await _refreshOverview();
   }
 
   @override
@@ -582,21 +644,12 @@ class _HomePageState extends State<HomePage> {
                     else
                       HomeDashboardContent(
                         summary: summary,
-                        onOpenWorkouts:
-                            widget.onOpenWorkouts ??
-                            () => _showUnavailableFeature('Workouts'),
-                        onOpenNutrition:
-                            widget.onOpenNutrition ??
-                            () => _showUnavailableFeature('Nutrition'),
+                        weightUnit: _weightUnit,
+                        onOpenWorkouts: _openWorkouts,
+                        onOpenNutrition: _openNutrition,
                         onOpenHydration: _openHydration,
                         onOpenSteps: _openSteps,
                         onOpenWeight: _openWeight,
-                        onLogWeight: _logWeight,
-                        onOpenProgress:
-                            widget.onOpenProgress ??
-                            () => _showUnavailableFeature('Progress'),
-                        onManageNutritionGoals: _manageNutritionGoals,
-                        onManageStepsGoal: _manageStepsGoal,
                       ),
                     if (_loadError != null && summary != null) ...[
                       const SizedBox(height: AppSpacing.sm),

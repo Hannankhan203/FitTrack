@@ -41,9 +41,10 @@ void main() {
     await _pumpSettleSafe(tester);
     expect(find.byType(ProfileOnboardingPage), findsNothing);
     expect(find.byType(NavigationBar), findsOneWidget);
-    // The completion gate and the Profile tab each resolve current data.
+    // The completion gate, Profile tab, and Home preferred weight-unit lookup
+    // each resolve current data (Home reads only the fitness profile).
     expect(profiles.profile.loadCalls, 2);
-    expect(profiles.fitness.loadCalls, 2);
+    expect(profiles.fitness.loadCalls, 3);
   });
 
   testWidgets('missing profile routes authenticated user to onboarding', (

@@ -599,9 +599,9 @@ void main() {
       ),
     );
     await _pumpSettleSafe(tester);
-    await tester.ensureVisible(find.byKey(const Key('home_open_hydration')));
+    await tester.ensureVisible(find.byKey(const Key('home_overview_water')));
     await _pumpSettleSafe(tester);
-    await tester.tap(find.byKey(const Key('home_open_hydration')));
+    await tester.tap(find.byKey(const Key('home_overview_water')));
     await tester.pumpAndSettle();
     expect(find.text('Hydration'), findsOneWidget);
     expect(find.byKey(const Key('hydration_total')), findsOneWidget);
@@ -665,9 +665,9 @@ void main() {
     );
     await _pumpSettleSafe(tester);
     expect(find.text('No water logged'), findsWidgets);
-    await tester.ensureVisible(find.byKey(const Key('home_open_hydration')));
+    await tester.ensureVisible(find.byKey(const Key('home_overview_water')));
     await _pumpSettleSafe(tester);
-    await tester.tap(find.byKey(const Key('home_open_hydration')));
+    await tester.tap(find.byKey(const Key('home_overview_water')));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('hydration_preset_250')));
     await tester.tap(find.byKey(const Key('hydration_preset_250')));

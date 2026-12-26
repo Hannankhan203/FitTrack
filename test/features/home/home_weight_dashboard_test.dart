@@ -4,6 +4,10 @@ import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
 import 'package:fittrack/features/home/presentation/home_page.dart';
+import 'package:fittrack/features/profile/domain/fitness_profile.dart';
+import 'package:fittrack/features/profile/domain/profile_data_result.dart';
+import 'package:fittrack/features/profile/domain/profile_values.dart';
+import 'package:fittrack/features/profile/presentation/profile_repository_scope.dart';
 import 'package:fittrack/features/weight/domain/weight_goal.dart';
 import 'package:fittrack/features/weight/domain/weight_record.dart';
 import 'package:fittrack/features/weight/domain/weight_repository.dart';
@@ -11,6 +15,8 @@ import 'package:fittrack/features/weight/presentation/weight_management_page.dar
 import 'package:fittrack/features/weight/presentation/weight_repository_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../fakes/fake_profile_repositories.dart';
 
 const _ownerA = '123e4567-e89b-42d3-a456-426614174000';
 const _ownerB = '123e4567-e89b-42d3-a456-426614174001';
@@ -36,32 +42,47 @@ WeightGoal _goal(double kg, {String owner = _ownerA}) => WeightGoal(
 
 void main() {
   group('Home weight dashboard', () {
-    testWidgets('shows actual latest weight, date, goal and difference', (
-      tester,
-    ) async {
-      final records = _Records(latest: _record(78.25));
-      final goals = _Goals(_goal(75));
-      await _pumpHome(tester, _repositories(records, goals));
+    testWidgets(
+      'shows actual latest weight in Daily overview without Quick actions or redundant Weight management card',
+      (tester) async {
+        final records = _Records(latest: _record(78.25));
+        final goals = _Goals(_goal(75));
+        await _pumpHome(tester, _repositories(records, goals));
 
-      expect(find.textContaining('78.25 kg'), findsWidgets);
-      expect(find.text('75.00 kg'), findsOneWidget);
-      expect(find.text('3.25 kg above target'), findsOneWidget);
-      expect(find.byKey(const Key('home_log_weight')), findsOneWidget);
-      expect(
-        find.byKey(const Key('home_open_weight_management')),
-        findsOneWidget,
-      );
-    });
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('home_overview_weight')),
+            matching: find.text('78.25 kg'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('home_log_weight')), findsNothing);
+        expect(find.text('Quick actions'), findsNothing);
+        expect(
+          find.byKey(const Key('home_open_weight_management')),
+          findsNothing,
+        );
+        expect(find.text('Weight management'), findsNothing);
+      },
+    );
 
-    testWidgets('shows empty latest state and unset goal distinctly', (
-      tester,
-    ) async {
-      await _pumpHome(tester, _repositories(_Records(), _Goals(null)));
-      expect(find.text('No measurement recorded'), findsOneWidget);
-      expect(find.text('Not set'), findsOneWidget);
-    });
+    testWidgets(
+      'shows empty latest state in Daily overview without Log Weight shortcut',
+      (tester) async {
+        await _pumpHome(tester, _repositories(_Records(), _Goals(null)));
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('home_overview_weight')),
+            matching: find.text('Not recorded'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('home_log_weight')), findsNothing);
+        expect(find.text('Weight management'), findsNothing);
+      },
+    );
 
-    testWidgets('keeps latest and goal failures separate from empty values', (
+    testWidgets('keeps latest weight failure separate from empty values', (
       tester,
     ) async {
       await _pumpHome(
@@ -69,8 +90,16 @@ void main() {
         _repositories(_Records(failLatest: true), _Goals(null, failRead: true)),
       );
       expect(find.text('Latest weight'), findsOneWidget);
-      expect(find.textContaining('unavailable'), findsWidgets);
-      expect(find.text('No measurement recorded'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('home_overview_weight')),
+          matching: find.text('Temporarily unavailable'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Not recorded'), findsNothing);
+      expect(find.byKey(const Key('home_log_weight')), findsNothing);
+      expect(find.text('Weight management'), findsNothing);
     });
 
     testWidgets('missing dashboard source offers a retry state', (
@@ -95,11 +124,9 @@ void main() {
       final records = _Records(latest: _record(81));
       await _pumpHome(tester, _repositories(records, _Goals(null)));
       expect(find.bySemanticsLabel('Latest weight: 81.00 kg'), findsOneWidget);
-      await tester.ensureVisible(
-        find.byKey(const Key('home_open_weight_management')),
-      );
+      await tester.ensureVisible(find.byKey(const Key('home_overview_weight')));
       await _pumpSettleSafe(tester);
-      await tester.tap(find.byKey(const Key('home_open_weight_management')));
+      await tester.tap(find.byKey(const Key('home_overview_weight')));
       await _pumpSettleSafe(tester);
       expect(find.byType(WeightManagementPage), findsOneWidget);
       records.latest = _record(79.5);
@@ -121,43 +148,21 @@ void main() {
       expect(records.latestCalls, 2);
     });
 
-    testWidgets('log shortcut saves and refreshes the Home summary', (
-      tester,
-    ) async {
-      final records = _Records();
-      await _pumpHome(tester, _repositories(records, _Goals(null)));
-      await tester.ensureVisible(find.byKey(const Key('home_log_weight')));
-      await _pumpSettleSafe(tester);
-      await tester.tap(find.byKey(const Key('home_log_weight')));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('weight_record_value')),
-        '72.50',
-      );
-      await tester.tap(find.byKey(const Key('weight_record_save')));
-      await _pumpSettleSafe(tester);
-      expect(records.createCalls, 1);
-      expect(find.bySemanticsLabel('Latest weight: 72.50 kg'), findsOneWidget);
-    });
-
     testWidgets('refreshes the summary after a goal is created in management', (
       tester,
     ) async {
       final records = _Records(latest: _record(82));
       final goals = _Goals(null);
       await _pumpHome(tester, _repositories(records, goals));
-      await tester.ensureVisible(
-        find.byKey(const Key('home_open_weight_management')),
-      );
+      await tester.ensureVisible(find.byKey(const Key('home_overview_weight')));
       await _pumpSettleSafe(tester);
-      await tester.tap(find.byKey(const Key('home_open_weight_management')));
+      await tester.tap(find.byKey(const Key('home_overview_weight')));
       await _pumpSettleSafe(tester);
       expect(find.byType(WeightManagementPage), findsOneWidget);
       goals.value = _goal(80);
       await tester.pageBack();
       await _pumpSettleSafe(tester);
-      expect(find.text('80.00 kg'), findsWidgets);
-      expect(find.text('2.00 kg above target'), findsOneWidget);
+      expect(find.bySemanticsLabel('Latest weight: 82.00 kg'), findsOneWidget);
       expect(goals.readCalls, greaterThanOrEqualTo(2));
     });
 
@@ -192,7 +197,9 @@ void main() {
         ),
       );
       await _pumpSettleSafe(tester);
-      expect(find.text('At your target'), findsOneWidget);
+      expect(find.bySemanticsLabel('Latest weight: 75.00 kg'), findsOneWidget);
+      expect(find.byKey(const Key('home_log_weight')), findsNothing);
+      expect(find.text('Weight management'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
@@ -221,6 +228,136 @@ void main() {
       await _pumpSettleSafe(tester);
       expect(find.text('77.00 kg'), findsNothing);
     });
+
+    testWidgets(
+      'tapping Daily overview Latest weight opens Weight Management and refreshes on return',
+      (tester) async {
+        final records = _Records(latest: _record(81));
+        await _pumpHome(tester, _repositories(records, _Goals(null)));
+
+        await tester.tap(find.byKey(const Key('home_overview_weight')));
+        await _pumpSettleSafe(tester);
+        expect(find.byType(WeightManagementPage), findsOneWidget);
+
+        records.latest = _record(79.5);
+        Navigator.of(tester.element(find.byType(WeightManagementPage))).pop();
+        await _pumpSettleSafe(tester);
+
+        expect(find.bySemanticsLabel('Latest weight: 79.50 kg'), findsOneWidget);
+        expect(records.latestCalls, 2);
+      },
+    );
+
+    testWidgets(
+      'displays preferred pound weight unit in Daily overview',
+      (tester) async {
+        final records = _Records(latest: _record(78.25));
+        final repositories = _repositories(records, _Goals(null));
+        final profiles = FakeProfileRepositories(
+          existingFitnessProfile: FitnessProfile(
+            userId: _ownerA,
+            preferredWeightUnit: WeightUnit.lb,
+          ),
+        )..fitness.ownerUserId = _ownerA;
+
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              darkTheme: AppTheme.dark,
+              home: ProfileRepositoryScope(
+                repositories: profiles.bundle,
+                child: WeightRepositoryScope(
+                  repositories: repositories,
+                  child: HomePage(dashboardRepository: _dashboard(repositories)),
+                ),
+              ),
+            ),
+          ),
+        );
+        await _pumpSettleSafe(tester);
+
+        expect(find.bySemanticsLabel('Latest weight: 172.51 lb'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('home_overview_weight')),
+            matching: find.text('172.51 lb'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('home_log_weight')), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'falls back safely to kg when profile weight unit settings are unavailable',
+      (tester) async {
+        final records = _Records(latest: _record(78.25));
+        final repositories = _repositories(records, _Goals(null));
+        final profiles = FakeProfileRepositories()
+          ..fitness.ownerUserId = _ownerA
+          ..fitness.loadOverride = const ProfileDataFailure(
+            ProfileFailureKind.unavailable,
+          );
+
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              darkTheme: AppTheme.dark,
+              home: ProfileRepositoryScope(
+                repositories: profiles.bundle,
+                child: WeightRepositoryScope(
+                  repositories: repositories,
+                  child: HomePage(dashboardRepository: _dashboard(repositories)),
+                ),
+              ),
+            ),
+          ),
+        );
+        await _pumpSettleSafe(tester);
+
+        expect(find.bySemanticsLabel('Latest weight: 78.25 kg'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'prevents accidental double push when Daily overview Weight tile is tapped rapidly',
+      (tester) async {
+        final records = _Records(latest: _record(80));
+        final repositories = _repositories(records, _Goals(null));
+        var pushedRoutes = 0;
+        final observer = _CountingNavigatorObserver(
+          onPush: () => pushedRoutes++,
+        );
+
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              navigatorObservers: [observer],
+              home: WeightRepositoryScope(
+                repositories: repositories,
+                child: HomePage(dashboardRepository: _dashboard(repositories)),
+              ),
+            ),
+          ),
+        );
+        await _pumpSettleSafe(tester);
+        pushedRoutes = 0;
+
+        final weightTile = find.byKey(const Key('home_overview_weight'));
+        await tester.ensureVisible(weightTile);
+        await _pumpSettleSafe(tester);
+        await tester.tap(weightTile);
+        await tester.tap(weightTile, warnIfMissed: false);
+        await _pumpSettleSafe(tester);
+
+        expect(pushedRoutes, 1);
+        expect(find.byType(WeightManagementPage), findsOneWidget);
+      },
+    );
   });
 }
 
@@ -369,4 +506,16 @@ class _Goals implements WeightGoalRepository {
     WeightGoalDraft draft, {
     required DateTime expectedUpdatedAt,
   }) async => throw UnimplementedError();
+}
+
+final class _CountingNavigatorObserver extends NavigatorObserver {
+  _CountingNavigatorObserver({required this.onPush});
+
+  final VoidCallback onPush;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    super.didPush(route, previousRoute);
+    onPush();
+  }
 }

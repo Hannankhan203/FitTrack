@@ -133,18 +133,18 @@ void main() {
       expect(find.text('Weekly activity'), findsNothing);
       expect(
         find.byKey(const Key('home_progress_snapshot_card')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const Key('home_progress_snapshot_summary')),
         findsNothing,
       );
+      expect(find.byKey(const Key('home_open_progress')), findsNothing);
+      expect(find.text('Progress & weekly trends'), findsNothing);
+      expect(find.text('Quick actions'), findsNothing);
+      expect(find.text('Today’s activity'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'Open Progress action invokes onOpenProgress callback and keeps narrow dark/light layouts overflow-free',
+    'Home keeps all five Daily overview tiles and omits removed duplicate shortcuts across narrow light/dark layouts',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
@@ -153,7 +153,6 @@ void main() {
       for (final theme in [AppTheme.light, AppTheme.dark]) {
         for (final width in [320.0, 360.0]) {
           tester.view.physicalSize = Size(width, 760);
-          var openedProgress = 0;
           final repository = HomeDashboardRepository(
             currentUserId: () => _owner,
             steps: _CountingStepsRepository(),
@@ -174,7 +173,7 @@ void main() {
                     dashboardRepository: repository,
                     onOpenWorkouts: () {},
                     onOpenNutrition: () {},
-                    onOpenProgress: () => openedProgress++,
+                    onOpenProgress: () {},
                   ),
                 ),
               ),
@@ -182,31 +181,31 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          final openProgressButton = find.byKey(
-            const Key('home_open_progress'),
-          );
-          await tester.ensureVisible(openProgressButton);
-          await tester.pumpAndSettle();
-
           expect(
-            tester.getSize(openProgressButton).height,
-            greaterThanOrEqualTo(48),
+            find.byKey(const Key('home_progress_snapshot_card')),
+            findsNothing,
           );
-          await tester.tap(openProgressButton);
-          await tester.pump();
-
-          expect(openedProgress, 1);
-          expect(find.byKey(const Key('home_open_workouts')), findsOneWidget);
-          expect(find.byKey(const Key('home_open_nutrition')), findsOneWidget);
-          expect(find.byKey(const Key('home_open_hydration')), findsOneWidget);
-          expect(
-            find.byKey(const Key('home_open_daily_steps')),
-            findsOneWidget,
-          );
+          expect(find.byKey(const Key('home_open_progress')), findsNothing);
+          expect(find.byKey(const Key('home_open_hydration')), findsNothing);
+          expect(find.byKey(const Key('home_open_daily_steps')), findsNothing);
+          expect(find.byKey(const Key('home_log_weight')), findsNothing);
+          expect(find.byKey(const Key('home_open_workouts')), findsNothing);
+          expect(find.byKey(const Key('home_open_nutrition')), findsNothing);
           expect(
             find.byKey(const Key('home_open_weight_management')),
+            findsNothing,
+          );
+          expect(
+            find.byKey(const Key('home_overview_workouts')),
             findsOneWidget,
           );
+          expect(
+            find.byKey(const Key('home_overview_calories')),
+            findsOneWidget,
+          );
+          expect(find.byKey(const Key('home_overview_water')), findsOneWidget);
+          expect(find.byKey(const Key('home_overview_steps')), findsOneWidget);
+          expect(find.byKey(const Key('home_overview_weight')), findsOneWidget);
           expect(tester.takeException(), isNull);
         }
       }
@@ -214,7 +213,7 @@ void main() {
   );
 
   testWidgets(
-    'AppShell Open Progress button selects the Progress destination without pushing a route',
+    'AppShell retains the Progress bottom navigation destination while Home omits the footer card',
     (tester) async {
       tester.view.physicalSize = const Size(400, 840);
       tester.view.devicePixelRatio = 1;
@@ -302,10 +301,17 @@ void main() {
       final appShellElementBefore = tester.element(find.byType(AppShell));
       expect(ModalRoute.of(appShellElementBefore)?.isCurrent, isTrue);
 
-      final openProgress = find.byKey(const Key('home_open_progress'));
-      await tester.ensureVisible(openProgress);
-      await tester.pumpAndSettle();
-      await tester.tap(openProgress);
+      expect(
+        find.byKey(const Key('home_progress_snapshot_card')),
+        findsNothing,
+      );
+      expect(find.byKey(const Key('home_open_progress')), findsNothing);
+
+      final progressDestination = find.descendant(
+        of: find.byKey(const Key('app_navigation_bar')),
+        matching: find.text('Progress'),
+      );
+      await tester.tap(progressDestination);
       await tester.pumpAndSettle();
 
       final navBarAfter = tester.widget<NavigationBar>(
@@ -321,3 +327,4 @@ void main() {
     },
   );
 }
+

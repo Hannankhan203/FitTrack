@@ -56,6 +56,7 @@ class _ProfilePageState extends State<ProfilePage> {
   bool _heightDirty = false;
   bool _weightDirty = false;
   bool _reloadRequired = false;
+  bool _postSaveRefreshFailed = false;
   bool _allowPop = false;
   bool _handlingPop = false;
   final _signOutSectionKey = GlobalKey();
@@ -112,7 +113,10 @@ class _ProfilePageState extends State<ProfilePage> {
     super.dispose();
   }
 
-  Future<void> _load({bool preserveCurrent = false}) async {
+  Future<void> _load({
+    bool preserveCurrent = false,
+    bool preservePostSaveRefreshWarning = false,
+  }) async {
     final revision = ++_loadRevision;
     final repositories = ProfileRepositoryScope.maybeOf(context);
     final auth = AuthRepositoryScope.controllerOf(context);
@@ -120,13 +124,17 @@ class _ProfilePageState extends State<ProfilePage> {
     final keepCurrent =
         preserveCurrent &&
         previousOwner != null &&
-        previousOwner == repositories?.profile.currentUserId;
+        previousOwner == repositories?.profile.currentUserId &&
+        previousOwner == repositories?.fitnessProfile.currentUserId;
+    final keepPostSaveWarning =
+        preservePostSaveRefreshWarning && keepCurrent && _success != null;
     setState(() {
       _loading = true;
       _loadFailed = false;
       _error = null;
       _errorField = null;
       _reloadRequired = false;
+      _postSaveRefreshFailed = keepPostSaveWarning;
       if (!keepCurrent) {
         _email = null;
         _profile = null;
@@ -135,6 +143,7 @@ class _ProfilePageState extends State<ProfilePage> {
         _fitnessVersion = null;
         _originalAccountName = null;
         _signOutError = null;
+        _success = null;
       }
     });
     try {
@@ -203,42 +212,59 @@ class _ProfilePageState extends State<ProfilePage> {
           'The loaded profile does not match the signed-in account.',
         );
       }
+      final ownerChanged =
+          previousOwner != null && currentUserId != previousOwner;
       _fillForm();
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _postSaveRefreshFailed = false;
+          if (ownerChanged) _success = null;
+        });
+      }
     } on _ProfileUiFailure catch (failure) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _loadFailed = true;
-          _error = failure.message;
-          if (!keepCurrent ||
-              repositories?.profile.currentUserId != previousOwner) {
-            _email = null;
-            _profile = null;
-            _fitness = null;
-            _profileVersion = null;
-            _fitnessVersion = null;
-            _originalAccountName = null;
-          }
-        });
-      }
+      if (!mounted || revision != _loadRevision) return;
+      final stillSameOwner =
+          keepCurrent &&
+          repositories?.profile.currentUserId == previousOwner &&
+          repositories?.fitnessProfile.currentUserId == previousOwner;
+      setState(() {
+        _loading = false;
+        _loadFailed = true;
+        _error = failure.message;
+        _postSaveRefreshFailed = stillSameOwner && keepPostSaveWarning;
+        if (!stillSameOwner) {
+          _email = null;
+          _profile = null;
+          _fitness = null;
+          _profileVersion = null;
+          _fitnessVersion = null;
+          _originalAccountName = null;
+          _success = null;
+        }
+      });
     } catch (_) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _loadFailed = true;
-          _error = 'We could not load your profile. Check your connection and retry.';
-          if (!keepCurrent ||
-              repositories?.profile.currentUserId != previousOwner) {
-            _email = null;
-            _profile = null;
-            _fitness = null;
-            _profileVersion = null;
-            _fitnessVersion = null;
-            _originalAccountName = null;
-          }
-        });
-      }
+      if (!mounted || revision != _loadRevision) return;
+      final stillSameOwner =
+          keepCurrent &&
+          repositories?.profile.currentUserId == previousOwner &&
+          repositories?.fitnessProfile.currentUserId == previousOwner;
+      setState(() {
+        _loading = false;
+        _loadFailed = true;
+        _error =
+            'We could not load your profile. Check your connection and retry.';
+        _postSaveRefreshFailed = stillSameOwner && keepPostSaveWarning;
+        if (!stillSameOwner) {
+          _email = null;
+          _profile = null;
+          _fitness = null;
+          _profileVersion = null;
+          _fitnessVersion = null;
+          _originalAccountName = null;
+          _success = null;
+        }
+      });
     }
   }
 
@@ -369,6 +395,7 @@ class _ProfilePageState extends State<ProfilePage> {
       _errorField = null;
       _success = null;
       _reloadRequired = false;
+      _postSaveRefreshFailed = false;
     });
   }
 
@@ -400,6 +427,7 @@ class _ProfilePageState extends State<ProfilePage> {
     _error = null;
     _errorField = null;
     _reloadRequired = false;
+    _postSaveRefreshFailed = false;
     _fillForm();
   }
 
@@ -811,6 +839,7 @@ class _ProfilePageState extends State<ProfilePage> {
       _error = null;
       _errorField = null;
       _success = null;
+      _postSaveRefreshFailed = false;
     });
     var activeSection = 'personal';
     try {
@@ -870,29 +899,40 @@ class _ProfilePageState extends State<ProfilePage> {
           );
         }
       }
+      final successMessage = accountNameChanged
+          ? 'Display name saved.'
+          : 'Profile changes saved.';
       if (!mounted) return;
       setState(() {
-        _profile = personal;
-        _fitness = fitness;
+        _profile = _profileVersion ?? personal;
+        _fitness = _fitnessVersion ?? fitness;
         if (accountNameChanged) _originalAccountName = personal.fullName;
         _editing = false;
         _saving = false;
         _errorField = null;
-        _success = accountNameChanged
-            ? 'Display name saved.'
-            : 'Profile changes saved.';
+        _success = successMessage;
+        _postSaveRefreshFailed = false;
       });
       await _load(preserveCurrent: true);
-      if (mounted) {
-        setState(() {
-          _editing = false;
-          _success = _loadFailed
-              ? null
-              : accountNameChanged
-              ? 'Display name saved.'
-              : 'Profile changes saved.';
-        });
-      }
+      if (!mounted || _loading) return;
+      final currentRepositories = ProfileRepositoryScope.maybeOf(context);
+      final currentOwner = currentRepositories?.profile.currentUserId;
+      final sameOwner =
+          currentOwner == userId &&
+          currentRepositories?.fitnessProfile.currentUserId == userId;
+      setState(() {
+        _editing = false;
+        if (!sameOwner) {
+          _success = null;
+          _postSaveRefreshFailed = false;
+        } else if (_loadFailed) {
+          _success = successMessage;
+          _postSaveRefreshFailed = true;
+        } else {
+          _success = successMessage;
+          _postSaveRefreshFailed = false;
+        }
+      });
     } on _ProfileUiFailure catch (failure) {
       if (mounted) {
         setState(() {
@@ -1023,6 +1063,30 @@ class _ProfilePageState extends State<ProfilePage> {
     _ => value,
   };
 
+  static const _twoColumnMinWidth = 280.0;
+  static const _twoColumnMaxScaledBody = 18.0;
+
+  bool _useTwoColumns(BuildContext context, BoxConstraints constraints) =>
+      constraints.maxWidth >= _twoColumnMinWidth &&
+      MediaQuery.textScalerOf(context).scale(14) <= _twoColumnMaxScaledBody;
+
+  Widget _infoPair(Widget left, Widget right, {required bool useTwoColumns}) {
+    if (!useTwoColumns) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [left, right],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: left),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(child: right),
+      ],
+    );
+  }
+
   Widget _info(
     String title,
     String? value, {
@@ -1035,7 +1099,7 @@ class _ProfilePageState extends State<ProfilePage> {
     return SizedBox(
       width: double.infinity,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs + 2),
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1133,24 +1197,37 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget _personalContent() {
     if (!_editing) {
       final profile = _profile;
-      return Column(
-        children: [
-          _info('Full name', profile?.fullName),
-          _info(
-            'Date of birth',
-            _formattedBirthDate(context, profile?.dateOfBirth),
-          ),
-          _info('Gender', _genderLabel(profile?.gender)),
-          _info('Height', _formattedHeight(profile)),
-          _info(
-            'Height preference',
-            profile == null
-                ? null
-                : profile.preferredMeasurementUnit == MeasurementSystem.metric
-                ? 'Centimeters (cm)'
-                : 'Feet and inches',
-          ),
-        ],
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final twoColumns = _useTwoColumns(context, constraints);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _info('Full name', profile?.fullName),
+              _infoPair(
+                _info(
+                  'Date of birth',
+                  _formattedBirthDate(context, profile?.dateOfBirth),
+                ),
+                _info('Gender', _genderLabel(profile?.gender)),
+                useTwoColumns: twoColumns,
+              ),
+              _infoPair(
+                _info('Height', _formattedHeight(profile)),
+                _info(
+                  'Height preference',
+                  profile == null
+                      ? null
+                      : profile.preferredMeasurementUnit ==
+                            MeasurementSystem.metric
+                      ? 'Centimeters (cm)'
+                      : 'Feet and inches',
+                ),
+                useTwoColumns: twoColumns,
+              ),
+            ],
+          );
+        },
       );
     }
     return Column(
@@ -1395,41 +1472,52 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget _fitnessContent() {
     if (!_editing) {
       final formattedWeight = _formattedWeight(_fitness);
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _info('Profile weight', formattedWeight, emptyLabel: 'Not set'),
-          _info(
-            'Weight unit preference',
-            _fitness == null
-                ? null
-                : _fitness!.preferredWeightUnit == WeightUnit.kg
-                ? 'Kilograms (kg)'
-                : 'Pounds (lb)',
-            emptyLabel: 'Not set',
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          const _ProfileNoticeBox(
-            key: Key('profile_weight_legacy_notice'),
-            message: 'Profile weight is separate from Weight management records and is not synchronized.',
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          _info(
-            'Activity level',
-            _enumLabel(_fitness?.activityLevel),
-            emptyLabel: 'Not set',
-          ),
-          _info(
-            'Fitness experience',
-            _enumLabel(_fitness?.experienceLevel),
-            emptyLabel: 'Not set',
-          ),
-          _info(
-            'Fitness goal',
-            _goalLabel(_fitness?.goalCategory),
-            emptyLabel: 'Not set',
-          ),
-        ],
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final twoColumns = _useTwoColumns(context, constraints);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _infoPair(
+                _info('Profile weight', formattedWeight, emptyLabel: 'Not set'),
+                _info(
+                  'Weight unit preference',
+                  _fitness == null
+                      ? null
+                      : _fitness!.preferredWeightUnit == WeightUnit.kg
+                      ? 'Kilograms (kg)'
+                      : 'Pounds (lb)',
+                  emptyLabel: 'Not set',
+                ),
+                useTwoColumns: twoColumns,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              const _ProfileNoticeBox(
+                key: Key('profile_weight_legacy_notice'),
+                message: 'Profile weight is separate from Weight management records and is not synchronized.',
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              _infoPair(
+                _info(
+                  'Activity level',
+                  _enumLabel(_fitness?.activityLevel),
+                  emptyLabel: 'Not set',
+                ),
+                _info(
+                  'Fitness experience',
+                  _enumLabel(_fitness?.experienceLevel),
+                  emptyLabel: 'Not set',
+                ),
+                useTwoColumns: twoColumns,
+              ),
+              _info(
+                'Fitness goal',
+                _goalLabel(_fitness?.goalCategory),
+                emptyLabel: 'Not set',
+              ),
+            ],
+          );
+        },
       );
     }
     final isPounds = _weightUnit == WeightUnit.lb;
@@ -1765,11 +1853,12 @@ class _ProfilePageState extends State<ProfilePage> {
   );
 
   Widget _buildProfileHeader(BuildContext context, ThemeData theme) => AppCard(
+    padding: const EdgeInsets.all(AppSpacing.md),
     child: LayoutBuilder(
       builder: (context, constraints) {
         final scaledBody = MediaQuery.textScalerOf(context).scale(14);
         final stackEditAction =
-            constraints.maxWidth < 310 ||
+            constraints.maxWidth < 290 ||
             (scaledBody > 19 && constraints.maxWidth < 460);
         final stackAvatarAboveText =
             constraints.maxWidth < 310 && scaledBody >= 21;
@@ -1989,10 +2078,62 @@ class _ProfilePageState extends State<ProfilePage> {
               _buildProfileHeader(context, theme),
               if (_loadFailed && _error != null) ...[
                 const SizedBox(height: AppSpacing.md),
-                _ProfileErrorBanner(
-                  messageKey: const Key('profile_error'),
-                  message: _error!,
-                ),
+                if (_postSaveRefreshFailed)
+                  Builder(
+                    builder: (context) {
+                      final colors = theme.colorScheme;
+                      final semantic = theme.extension<AppSemanticColors>();
+                      final background =
+                          semantic?.warningContainer ?? colors.errorContainer;
+                      final foreground =
+                          semantic?.onWarningContainer ??
+                          colors.onErrorContainer;
+                      const message =
+                          'The latest profile view could not be refreshed. Retry to load the newest values.';
+                      return Semantics(
+                        key: const Key('profile_refresh_warning'),
+                        container: true,
+                        liveRegion: true,
+                        label: message,
+                        child: ExcludeSemantics(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: background,
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.control,
+                              ),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(AppSpacing.md),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Icon(
+                                    Icons.warning_amber_rounded,
+                                    size: AppIconSizes.standard,
+                                    color: foreground,
+                                  ),
+                                  const SizedBox(width: AppSpacing.sm),
+                                  Expanded(
+                                    child: Text(
+                                      message,
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(color: foreground),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  )
+                else
+                  _ProfileErrorBanner(
+                    messageKey: const Key('profile_error'),
+                    message: _error!,
+                  ),
                 const SizedBox(height: AppSpacing.xs),
                 Align(
                   alignment: Alignment.centerLeft,
@@ -2001,7 +2142,14 @@ class _ProfilePageState extends State<ProfilePage> {
                     label: 'Retry loading profile',
                     leadingIcon: Icons.refresh,
                     variant: AppButtonVariant.text,
-                    onPressed: _loading ? null : _load,
+                    onPressed: _loading
+                        ? null
+                        : _postSaveRefreshFailed
+                        ? () => _load(
+                            preserveCurrent: true,
+                            preservePostSaveRefreshWarning: true,
+                          )
+                        : _load,
                   ),
                 ),
               ],
@@ -2037,6 +2185,7 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
               const SizedBox(height: AppSpacing.sm),
               AppCard(
+                padding: const EdgeInsets.all(AppSpacing.md),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -2052,6 +2201,7 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
               const SizedBox(height: AppSpacing.md),
               AppCard(
+                padding: const EdgeInsets.all(AppSpacing.md),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -2226,6 +2376,7 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
               const SizedBox(height: AppSpacing.md),
               AppCard(
+                padding: const EdgeInsets.all(AppSpacing.md),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -2234,8 +2385,69 @@ class _ProfilePageState extends State<ProfilePage> {
                       'Account',
                       icon: Icons.manage_accounts_outlined,
                     ),
-                    const SizedBox(height: AppSpacing.sm),
-                    _info('Account display name', _originalAccountName),
+                    Builder(
+                      builder: (context) {
+                        final accountName = _originalAccountName?.trim() ?? '';
+                        final profileName = _profile?.fullName.trim() ?? '';
+                        final showAccountNameValue =
+                            accountName.isEmpty || accountName != profileName;
+                        if (!showAccountNameValue) {
+                          return const SizedBox.shrink();
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.only(top: AppSpacing.xs),
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              final stacked =
+                                  constraints.maxWidth < 280 ||
+                                  MediaQuery.textScalerOf(context).scale(14) >
+                                      18;
+                              final label = Text(
+                                'Account display name',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              );
+                              final value = Text(
+                                accountName.isEmpty
+                                    ? 'Not provided'
+                                    : accountName,
+                                textAlign: stacked
+                                    ? TextAlign.start
+                                    : TextAlign.end,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: accountName.isEmpty
+                                      ? theme.colorScheme.onSurfaceVariant
+                                      : theme.colorScheme.onSurface,
+                                  fontStyle: accountName.isEmpty
+                                      ? FontStyle.italic
+                                      : null,
+                                ),
+                              );
+                              if (stacked) {
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    label,
+                                    const SizedBox(height: 2),
+                                    value,
+                                  ],
+                                );
+                              }
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(child: label),
+                                  const SizedBox(width: AppSpacing.md),
+                                  Flexible(child: value),
+                                ],
+                              );
+                            },
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
                     Semantics(
                       key: const Key('profile_account_name_note'),
                       container: true,

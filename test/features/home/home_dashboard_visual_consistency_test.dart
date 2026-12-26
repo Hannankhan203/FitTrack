@@ -1,4 +1,5 @@
 import 'package:fittrack/core/constants/app_spacing.dart';
+import 'package:fittrack/core/motion/fit_track_heart_rate_rings.dart';
 import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_brand_colors.dart';
 import 'package:fittrack/core/theme/app_iconography.dart';
@@ -46,7 +47,6 @@ void main() {
                     onOpenHydration: () {},
                     onOpenSteps: () {},
                     onOpenWeight: () {},
-                    onLogWeight: () {},
                   ),
                 ),
               ),
@@ -85,6 +85,25 @@ void main() {
         );
         expect(heroIcon.color, brand.electricLime);
         expect(heroIcon.size, AppIconSizes.standard);
+        expect(
+          find.descendant(
+            of: heroSemantics,
+            matching: find.byKey(const Key('home_featured_workout_rings')),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: heroSemantics,
+            matching: find.byType(FitTrackHeartRateRings),
+          ),
+          findsOneWidget,
+        );
+        final heroSize = tester.getSize(
+          find.byKey(const Key('home_overview_workouts')),
+        );
+        expect(heroSize.height, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
+        expect(heroSize.height, lessThan(110));
 
         // Secondary tiles keep restrained tonal surfaces (not Midnight Navy).
         final caloriesSemantics = find.byWidgetPredicate(
@@ -104,6 +123,14 @@ void main() {
           (caloriesBox.decoration as BoxDecoration).color,
           theme.colorScheme.tertiaryContainer,
         );
+        final caloriesSize = tester.getSize(
+          find.byKey(const Key('home_overview_calories')),
+        );
+        expect(
+          caloriesSize.height,
+          greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+        );
+        expect(caloriesSize.height, lessThan(96));
         expect(tester.takeException(), isNull);
       }
       await tester.pumpWidget(const SizedBox.shrink());
@@ -133,7 +160,6 @@ void main() {
                     onOpenHydration: () {},
                     onOpenSteps: () {},
                     onOpenWeight: () {},
-                    onLogWeight: () {},
                   ),
                 ),
               ),
@@ -308,7 +334,6 @@ void main() {
                     onOpenHydration: () {},
                     onOpenSteps: () {},
                     onOpenWeight: () {},
-                    onLogWeight: () {},
                   ),
                 ),
               ),

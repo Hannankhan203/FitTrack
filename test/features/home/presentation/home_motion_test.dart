@@ -431,7 +431,6 @@ void main() {
                         onOpenHydration: () {},
                         onOpenSteps: () {},
                         onOpenWeight: () {},
-                        onLogWeight: () {},
                       );
                     },
                   ),
