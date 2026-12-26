@@ -80,12 +80,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _openExerciseDetails(
-    BuildContext context,
-    Exercise exercise,
-  ) async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
+  Future<bool?> _openExerciseDetails(BuildContext context, Exercise exercise) {
+    return Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
         builder: (_) => ExerciseDetailsPage(exerciseId: exercise.id),
       ),
     );

@@ -40,6 +40,7 @@ class _ExerciseDetailsPageState extends State<ExerciseDetailsPage> {
   bool _loading = true;
   bool _canRetry = false;
   bool _deleting = false;
+  bool _hasChanges = false;
   Exercise? _exercise;
   String? _errorTitle;
   String? _errorMessage;
@@ -60,6 +61,7 @@ class _ExerciseDetailsPageState extends State<ExerciseDetailsPage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.exerciseId != widget.exerciseId) {
       _started = true;
+      _hasChanges = false;
       _loadExercise();
     }
   }
@@ -176,7 +178,10 @@ class _ExerciseDetailsPageState extends State<ExerciseDetailsPage> {
         builder: (_) => ExerciseFormPage(initialExercise: exercise),
       ),
     );
-    if (saved == true && mounted) await _loadExercise();
+    if (saved == true && mounted) {
+      _hasChanges = true;
+      await _loadExercise();
+    }
   }
 
   Future<void> _deleteExercise() async {
@@ -254,58 +259,66 @@ class _ExerciseDetailsPageState extends State<ExerciseDetailsPage> {
           );
     final repository = ExerciseRepositoryScope.of(context);
     final canEdit = exercise != null && repository.canManageExercise(exercise);
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Exercise details',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        actions: [
-          if (canEdit) ...[
-            IconButton(
-              key: const Key('edit_custom_exercise'),
-              tooltip: 'Edit custom exercise',
-              onPressed: _deleting ? null : _editExercise,
-              icon: const Icon(Icons.edit_outlined),
-            ),
-            IconButton(
-              key: const Key('delete_custom_exercise'),
-              tooltip: 'Delete custom exercise',
-              onPressed: _deleting ? null : _deleteExercise,
-              icon: _deleting
-                  ? const SizedBox.square(
-                      dimension: AppIconSizes.small,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Icon(
-                      Icons.delete_outline,
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-            ),
-          ],
-        ],
-      ),
-      body: SafeArea(
-        child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : exercise == null
-            ? _DetailsError(
-                title: _errorTitle ?? 'Exercise not found',
-                message: _errorMessage ?? 'This exercise is not available.',
-                canRetry: _canRetry,
-                onRetry: _loadExercise,
-              )
-            : category == null
-            ? const _DetailsError(
-                title: 'Exercise details unavailable',
-                message: 'This exercise has an unsupported category.',
-              )
-            : _ExerciseDetailsContent(
-                exercise: exercise,
-                category: category,
-                visible: widget.visible,
+    return PopScope<bool>(
+      canPop: !_hasChanges,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && _hasChanges && mounted) {
+          Navigator.of(context).pop(true);
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text(
+            'Exercise details',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          actions: [
+            if (canEdit) ...[
+              IconButton(
+                key: const Key('edit_custom_exercise'),
+                tooltip: 'Edit custom exercise',
+                onPressed: _deleting ? null : _editExercise,
+                icon: const Icon(Icons.edit_outlined),
               ),
+              IconButton(
+                key: const Key('delete_custom_exercise'),
+                tooltip: 'Delete custom exercise',
+                onPressed: _deleting ? null : _deleteExercise,
+                icon: _deleting
+                    ? const SizedBox.square(
+                        dimension: AppIconSizes.small,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(
+                        Icons.delete_outline,
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+              ),
+            ],
+          ],
+        ),
+        body: SafeArea(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : exercise == null
+              ? _DetailsError(
+                  title: _errorTitle ?? 'Exercise not found',
+                  message: _errorMessage ?? 'This exercise is not available.',
+                  canRetry: _canRetry,
+                  onRetry: _loadExercise,
+                )
+              : category == null
+              ? const _DetailsError(
+                  title: 'Exercise details unavailable',
+                  message: 'This exercise has an unsupported category.',
+                )
+              : _ExerciseDetailsContent(
+                  exercise: exercise,
+                  category: category,
+                  visible: widget.visible,
+                ),
+        ),
       ),
     );
   }

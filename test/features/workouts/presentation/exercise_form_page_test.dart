@@ -72,11 +72,10 @@ void main() {
 
     expect(find.textContaining('authenticated account'), findsOneWidget);
     expect(
-      find.textContaining(
-        'Custom exercise management requires an available Supabase connection',
-      ),
+      find.textContaining('Custom exercises are temporarily unavailable'),
       findsOneWidget,
     );
+    expect(find.textContaining('Supabase'), findsNothing);
     expect(
       tester
           .widget<TextFormField>(find.byKey(const Key('custom_exercise_name')))

@@ -40,8 +40,9 @@ class WorkoutsPage extends StatefulWidget {
   /// Controls whether nested ambient animations are allowed to tick.
   final bool visible;
 
-  /// Opens the selected exercise in the details route.
-  final Future<void> Function(Exercise)? onExerciseSelected;
+  /// Opens the selected exercise in the details route and returns `true` when
+  /// the exercise was edited or deleted.
+  final Future<bool?> Function(Exercise)? onExerciseSelected;
   final int refreshVersion;
 
   @override
@@ -59,6 +60,15 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
   ExerciseRepository? _repository;
   List<Exercise> _exercises = const [];
   List<Exercise> _customExercises = const [];
+  int _catalogVersion = 0;
+  int _customVersion = 0;
+  int _cachedCatalogVersion = -1;
+  int _cachedCustomVersion = -1;
+  List<Exercise>? _cachedBuiltInExercises;
+  List<Exercise>? _cachedCustomExercises;
+  String? _cachedCategoryId;
+  String? _cachedQuery;
+  List<Exercise> _cachedVisibleExercises = const [];
   List<ExerciseCategory> _categories = const [];
   String? _selectedCategoryId;
   String? _error;
@@ -133,28 +143,30 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
         setState(() {
           _categories = categories;
           _exercises = exercises;
+          _catalogVersion++;
           _loading = false;
         });
-        return;
+      } else {
+        final categoryIds = categories.map((category) => category.id).toSet();
+        if (exercises.any(
+          (exercise) => !categoryIds.contains(exercise.categoryId),
+        )) {
+          throw const FormatException('Invalid catalog category reference.');
+        }
+        setState(() {
+          _categories = categories;
+          _exercises = exercises;
+          _catalogVersion++;
+          _loading = false;
+        });
       }
-      final categoryIds = categories.map((category) => category.id).toSet();
-      if (exercises.any(
-        (exercise) => !categoryIds.contains(exercise.categoryId),
-      )) {
-        throw const FormatException('Invalid catalog category reference.');
-      }
-      setState(() {
-        _categories = categories;
-        _exercises = exercises;
-        _loading = false;
-      });
-      _loadCustomExercises();
     } catch (_) {
       setState(() {
         _loading = false;
         _error = 'We could not load the exercise library. Please retry.';
       });
     }
+    _loadCustomExercises();
   }
 
   Future<void> _loadCustomExercises() async {
@@ -171,6 +183,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
       case ExerciseRepositorySuccess<List<Exercise>>(:final value):
         setState(() {
           _customExercises = value;
+          _customVersion++;
           _customLoading = false;
         });
       case ExerciseRepositoryFailure<List<Exercise>>(:final kind):
@@ -179,6 +192,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
               kind == ExerciseRepositoryFailureKind.permissionDenied ||
               kind == ExerciseRepositoryFailureKind.ownershipMismatch) {
             _customExercises = const [];
+            _customVersion++;
           }
           _customLoading = false;
           _customError = switch (kind) {
@@ -192,8 +206,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
             ExerciseRepositoryFailureKind.duplicateName =>
               'Duplicate custom exercise names need to be resolved.',
             ExerciseRepositoryFailureKind.unavailable ||
-            ExerciseRepositoryFailureKind.unexpected =>
-              'Custom exercises require an available Supabase connection.',
+            ExerciseRepositoryFailureKind.unexpected => 'Custom exercises are temporarily unavailable. Built-in exercises remain available offline.',
           };
         });
     }
@@ -206,10 +219,8 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
             ExerciseFormPage(initialCategoryId: _selectedCategoryId),
       ),
     );
-    if (!mounted) return;
-    if (saved == true) {
-      _markOtherSectionsStale(except: 0);
-    }
+    if (!mounted || saved != true) return;
+    _markOtherSectionsStale(except: 0);
     await _loadCustomExercises();
   }
 
@@ -221,22 +232,40 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
       );
       return;
     }
-    await callback(exercise);
-    if (!mounted) return;
-    if (exercise.source == ExerciseSource.custom) {
-      _markOtherSectionsStale(except: 0);
+    final changed = await callback(exercise);
+    if (!mounted ||
+        exercise.source != ExerciseSource.custom ||
+        changed != true) {
+      return;
     }
+    _markOtherSectionsStale(except: 0);
     await _loadCustomExercises();
   }
 
-  List<Exercise> get _allExercises =>
-      List.unmodifiable([..._exercises, ..._customExercises]);
-
-  List<Exercise> get _visibleExercises => filterExercises(
-    exercises: _allExercises,
-    categoryId: _selectedCategoryId,
-    query: _searchController.text,
-  );
+  List<Exercise> get _visibleExercises {
+    final query = _searchController.text;
+    if (_cachedCatalogVersion == _catalogVersion &&
+        _cachedCustomVersion == _customVersion &&
+        identical(_cachedBuiltInExercises, _exercises) &&
+        identical(_cachedCustomExercises, _customExercises) &&
+        _cachedCategoryId == _selectedCategoryId &&
+        _cachedQuery == query) {
+      return _cachedVisibleExercises;
+    }
+    final filtered = filterExercises(
+      exercises: [..._exercises, ..._customExercises],
+      categoryId: _selectedCategoryId,
+      query: query,
+    );
+    _cachedCatalogVersion = _catalogVersion;
+    _cachedCustomVersion = _customVersion;
+    _cachedBuiltInExercises = _exercises;
+    _cachedCustomExercises = _customExercises;
+    _cachedCategoryId = _selectedCategoryId;
+    _cachedQuery = query;
+    _cachedVisibleExercises = filtered;
+    return filtered;
+  }
 
   ExerciseCategory? _category(String categoryId) {
     for (final category in _categories) {
@@ -278,9 +307,15 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
     }
   }
 
+  double _libraryHorizontalPadding(double viewportWidth) =>
+      viewportWidth < 600 ? AppSpacing.md : AppSpacing.lg;
+
   bool _shouldPinSwitcher(BuildContext context, BoxConstraints constraints) {
+    final horizontalPadding = _selectedSection == 0
+        ? _libraryHorizontalPadding(constraints.maxWidth)
+        : AppSpacing.lg;
     final availableWidth = math.min(
-      math.max(0.0, constraints.maxWidth - AppSpacing.lg * 2),
+      math.max(0.0, constraints.maxWidth - horizontalPadding * 2),
       AppSizes.pageContentWide,
     );
     final isCompactViewport = availableWidth < 540;
@@ -381,16 +416,22 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final pinSwitcher = _shouldPinSwitcher(context, constraints);
+          final libraryHorizontalPadding = _libraryHorizontalPadding(
+            constraints.maxWidth,
+          );
+          final switcherHorizontalPadding = _selectedSection == 0
+              ? libraryHorizontalPadding
+              : AppSpacing.lg;
           return Column(
             children: [
               pinSwitcher
                   ? Stack(
                       children: [
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            AppSpacing.lg,
+                          padding: EdgeInsets.fromLTRB(
+                            switcherHorizontalPadding,
                             AppSpacing.md,
-                            AppSpacing.lg,
+                            switcherHorizontalPadding,
                             AppSpacing.sm,
                           ),
                           child: Center(
@@ -437,6 +478,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                         _buildLibraryView(
                           theme,
                           visibleExercises,
+                          horizontalPadding: libraryHorizontalPadding,
                           sectionSwitcher: !pinSwitcher && _selectedSection == 0
                               ? switcher
                               : null,
@@ -542,9 +584,9 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
         child: _ExerciseLibraryHeader(
           key: const Key('exercise_library_heading'),
           title: 'Exercise Library',
-          subtitle: 'Browse movements by category or find one by name, muscle, or equipment.',
+          subtitle: 'Browse by category or search name, muscle, or equipment.',
           metadata:
-              '${_exercises.length} built-in exercises available offline · ${_customExercises.length} custom',
+              '${_exercises.length} built-in offline · ${_customExercises.length} custom',
           actionLabel: 'Add exercise',
           onActionPressed: _openCreateForm,
         ),
@@ -555,18 +597,20 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
   Widget _buildLibraryView(
     ThemeData theme,
     List<Exercise> visibleExercises, {
+    required double horizontalPadding,
     Widget? sectionSwitcher,
   }) {
+    final colors = theme.colorScheme;
     return CustomScrollView(
       key: const Key('exercise_library_scroll'),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
         SliverPadding(
           padding: EdgeInsets.fromLTRB(
-            AppSpacing.lg,
+            horizontalPadding,
             sectionSwitcher == null ? AppSpacing.sm : AppSpacing.md,
-            AppSpacing.lg,
-            AppSpacing.sm,
+            horizontalPadding,
+            AppSpacing.xs,
           ),
           sliver: SliverToBoxAdapter(
             child: Center(
@@ -582,52 +626,20 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                       const SizedBox(height: AppSpacing.md),
                     ],
                     _buildLibraryHeaderWithMotion(theme),
-                    if (_customError case final error?) ...[
-                      const SizedBox(height: AppSpacing.sm),
-                      Semantics(
-                        liveRegion: true,
-                        child: Wrap(
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: AppSpacing.sm,
-                          runSpacing: AppSpacing.xs,
-                          children: [
-                            ConstrainedBox(
-                              constraints: const BoxConstraints(
-                                maxWidth: AppSizes.pageContentCompact,
-                              ),
-                              child: Text(
-                                error,
-                                key: const Key('custom_exercise_load_error'),
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
+                    SizedBox(
+                      height: AppSpacing.sm,
+                      child: _customLoading && _customError == null
+                          ? Center(
+                              child: Semantics(
+                                label: 'Loading custom exercises',
+                                liveRegion: true,
+                                child: const LinearProgressIndicator(
+                                  minHeight: 2,
                                 ),
                               ),
-                            ),
-                            TextButton.icon(
-                              key: const Key('custom_exercise_retry'),
-                              onPressed: _customLoading
-                                  ? null
-                                  : _loadCustomExercises,
-                              icon: const ExcludeSemantics(
-                                child: Icon(
-                                  Icons.refresh,
-                                  size: AppIconSizes.small,
-                                ),
-                              ),
-                              label: const Text('Retry'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ] else if (_customLoading) ...[
-                      const SizedBox(height: AppSpacing.sm),
-                      Semantics(
-                        label: 'Loading custom exercises',
-                        liveRegion: true,
-                        child: const LinearProgressIndicator(),
-                      ),
-                    ],
-                    const SizedBox(height: AppSpacing.md),
+                            )
+                          : null,
+                    ),
                     TextField(
                       key: const Key('exercise_search_field'),
                       controller: _searchController,
@@ -660,11 +672,11 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
             builder: (context, constraints) {
               final useWrap = constraints.maxWidth >= 720;
               return Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPadding,
                   AppSpacing.xs,
-                  AppSpacing.lg,
-                  AppSpacing.xs,
+                  horizontalPadding,
+                  0,
                 ),
                 child: Center(
                   child: ConstrainedBox(
@@ -689,10 +701,10 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
           ),
         ),
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.sm,
-            AppSpacing.lg,
+          padding: EdgeInsets.fromLTRB(
+            horizontalPadding,
+            AppSpacing.xs,
+            horizontalPadding,
             AppSpacing.xs,
           ),
           sliver: SliverToBoxAdapter(
@@ -707,7 +719,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                     '${visibleExercises.length} ${visibleExercises.length == 1 ? 'exercise' : 'exercises'}',
                     key: const Key('exercise_library_result_count'),
                     style: theme.textTheme.labelLarge?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                      color: colors.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -715,72 +727,205 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
             ),
           ),
         ),
+        if (_customError case final error?)
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              horizontalPadding,
+              0,
+              horizontalPadding,
+              AppSpacing.xs,
+            ),
+            sliver: SliverToBoxAdapter(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: AppSizes.pageContentWide,
+                  ),
+                  child: Semantics(
+                    container: true,
+                    liveRegion: true,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.errorContainer,
+                        borderRadius: BorderRadius.circular(AppRadii.control),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.sm,
+                          vertical: AppSpacing.xs,
+                        ),
+                        child: LayoutBuilder(
+                          builder: (context, bannerConstraints) {
+                            final stackRetry =
+                                MediaQuery.textScalerOf(context).scale(14) >
+                                    18 &&
+                                bannerConstraints.maxWidth < 420;
+                            final iconAndText = Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                ExcludeSemantics(
+                                  child: Icon(
+                                    Icons.cloud_off_outlined,
+                                    size: AppIconSizes.small,
+                                    color: colors.onErrorContainer,
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  child: Text(
+                                    error,
+                                    key: const Key(
+                                      'custom_exercise_load_error',
+                                    ),
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colors.onErrorContainer,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            );
+                            final retryButton = TextButton.icon(
+                              key: const Key('custom_exercise_retry'),
+                              style: TextButton.styleFrom(
+                                foregroundColor: colors.onErrorContainer,
+                                minimumSize: const Size(
+                                  AppSizes.minimumTapTarget,
+                                  AppSizes.minimumTapTarget,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.sm,
+                                ),
+                                tapTargetSize: MaterialTapTargetSize.padded,
+                              ),
+                              onPressed: _customLoading
+                                  ? null
+                                  : _loadCustomExercises,
+                              icon: const ExcludeSemantics(
+                                child: Icon(
+                                  Icons.refresh,
+                                  size: AppIconSizes.small,
+                                ),
+                              ),
+                              label: const Text('Retry'),
+                            );
+                            if (stackRetry) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  iconAndText,
+                                  Align(
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: retryButton,
+                                  ),
+                                ],
+                              );
+                            }
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Expanded(child: iconAndText),
+                                const SizedBox(width: AppSpacing.xs),
+                                retryButton,
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (_loading)
           SliverFillRemaining(
             hasScrollBody: false,
-            child: const _LibraryLoading(),
+            child: _LibraryLoading(horizontalPadding: horizontalPadding),
           )
-        else if (_error != null)
+        else if (_error != null && _customExercises.isEmpty)
           SliverToBoxAdapter(
             child: Center(
               child: _LibraryMessage(
+                key: const Key('exercise_catalog_error'),
                 icon: Icons.cloud_off_outlined,
                 title: _error!,
                 actionLabel: 'Retry',
                 onPressed: _loadCatalog,
+                isError: true,
               ),
             ),
           )
-        else if (_exercises.isEmpty)
-          const SliverToBoxAdapter(
-            child: _LibraryMessage(
-              icon: Icons.fitness_center_outlined,
-              title: 'No exercises are available yet.',
+        else if (_exercises.isEmpty && _customExercises.isEmpty)
+          _customLoading
+              ? SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _LibraryLoading(horizontalPadding: horizontalPadding),
+                )
+              : const SliverToBoxAdapter(
+                  child: _LibraryMessage(
+                    icon: Icons.fitness_center_outlined,
+                    title: 'No exercises are available yet.',
+                  ),
+                )
+        else ...[
+          if (_error != null)
+            SliverToBoxAdapter(
+              child: Center(
+                child: _LibraryMessage(
+                  key: const Key('exercise_catalog_error'),
+                  icon: Icons.cloud_off_outlined,
+                  title: _error!,
+                  actionLabel: 'Retry',
+                  onPressed: _loadCatalog,
+                  isError: true,
+                ),
+              ),
             ),
-          )
-        else if (visibleExercises.isEmpty)
-          SliverToBoxAdapter(
-            child: _LibraryMessage(
-              icon: Icons.search_off_outlined,
-              title: _emptyResultMessage(),
-              actionLabel: 'Show all exercises',
-              onPressed: () => setState(() {
-                _selectedCategoryId = null;
-                _searchController.clear();
-              }),
-            ),
-          )
-        else
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.sm,
-              AppSpacing.lg,
-              AppSpacing.lg,
-            ),
-            sliver: SliverList(
-              delegate: SliverChildBuilderDelegate((context, index) {
-                final exercise = visibleExercises[index];
-                return Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: AppSizes.pageContentWide,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                      child: _ExerciseListRow(
-                        exercise: exercise,
-                        category: _category(exercise.categoryId),
-                        onTap: () {
-                          _selectExercise(exercise);
-                        },
+          if (visibleExercises.isEmpty)
+            SliverToBoxAdapter(
+              child: _LibraryMessage(
+                icon: Icons.search_off_outlined,
+                title: _emptyResultMessage(),
+                actionLabel: 'Show all exercises',
+                onPressed: () => setState(() {
+                  _selectedCategoryId = null;
+                  _searchController.clear();
+                }),
+              ),
+            )
+          else
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                horizontalPadding,
+                AppSpacing.xs,
+                horizontalPadding,
+                AppSpacing.lg,
+              ),
+              sliver: SliverList(
+                delegate: SliverChildBuilderDelegate((context, index) {
+                  final exercise = visibleExercises[index];
+                  return Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: AppSizes.pageContentWide,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        child: _ExerciseListRow(
+                          exercise: exercise,
+                          category: _category(exercise.categoryId),
+                          onTap: () {
+                            _selectExercise(exercise);
+                          },
+                        ),
                       ),
                     ),
-                  ),
-                );
-              }, childCount: visibleExercises.length),
+                  );
+                }, childCount: visibleExercises.length),
+              ),
             ),
-          ),
+        ],
       ],
     );
   }
@@ -835,7 +980,6 @@ class _ExerciseListRow extends StatelessWidget {
       exerciseDifficultyLabel(exercise.difficulty),
       if (exercise.equipment.isNotEmpty)
         exercise.equipment.map(exerciseEquipmentLabel).join(', '),
-      if (exercise.source == ExerciseSource.builtIn) 'Built-in',
     ];
     final metadataStyle = theme.textTheme.bodySmall?.copyWith(
       color: colors.onSurfaceVariant,
@@ -864,7 +1008,7 @@ class _ExerciseListRow extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.md,
-              vertical: AppSpacing.md,
+              vertical: 12,
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -890,7 +1034,7 @@ class _ExerciseListRow extends StatelessWidget {
                           color: colors.onSurfaceVariant,
                         ),
                       ),
-                      const SizedBox(height: AppSpacing.sm),
+                      const SizedBox(height: AppSpacing.xs),
                       Wrap(
                         spacing: AppSpacing.xs,
                         runSpacing: AppSpacing.xs,
@@ -1011,17 +1155,27 @@ class _LibraryMessage extends StatelessWidget {
     required this.title,
     this.actionLabel,
     this.onPressed,
+    this.isError = false,
+    super.key,
   });
 
   final IconData icon;
   final String title;
   final String? actionLabel;
   final VoidCallback? onPressed;
+  final bool isError;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Center(
+    final colors = theme.colorScheme;
+    final containerColor = isError
+        ? colors.errorContainer
+        : colors.primaryContainer;
+    final foregroundColor = isError
+        ? colors.onErrorContainer
+        : colors.onPrimaryContainer;
+    final content = Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(
           maxWidth: AppSizes.pageContentCompact,
@@ -1036,13 +1190,13 @@ class _LibraryMessage extends StatelessWidget {
                   width: 56,
                   height: 56,
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.primaryContainer,
+                    color: containerColor,
                     borderRadius: BorderRadius.circular(AppRadii.button),
                   ),
                   child: Icon(
                     icon,
                     size: AppIconSizes.feature,
-                    color: theme.colorScheme.onPrimaryContainer,
+                    color: foregroundColor,
                   ),
                 ),
               ),
@@ -1064,6 +1218,8 @@ class _LibraryMessage extends StatelessWidget {
         ),
       ),
     );
+    if (!isError) return content;
+    return Semantics(container: true, liveRegion: true, child: content);
   }
 }
 
@@ -1108,12 +1264,15 @@ class _ExerciseLibraryHeader extends StatelessWidget {
       maxLines: 1,
     )..layout();
     final estimatedButtonWidth = math.max(
-      buttonLabelPainter.width.ceilToDouble() + 16 + AppSpacing.sm + 32,
+      buttonLabelPainter.width.ceilToDouble() +
+          AppIconSizes.small +
+          AppSpacing.sm +
+          24,
       AppSizes.minimumTapTarget,
     );
     buttonLabelPainter.dispose();
 
-    return fullTitleWidth + AppSpacing.md + estimatedButtonWidth <= maxWidth;
+    return fullTitleWidth + AppSpacing.sm + estimatedButtonWidth <= maxWidth;
   }
 
   @override
@@ -1132,7 +1291,7 @@ class _ExerciseLibraryHeader extends StatelessWidget {
       style: FilledButton.styleFrom(
         minimumSize: const Size(AppSizes.minimumTapTarget, 36),
         padding: const EdgeInsets.symmetric(
-          horizontal: 14,
+          horizontal: 12,
           vertical: AppSpacing.xs,
         ),
         tapTargetSize: MaterialTapTargetSize.padded,
@@ -1154,7 +1313,7 @@ class _ExerciseLibraryHeader extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Expanded(child: titleWidget),
-                  const SizedBox(width: AppSpacing.md),
+                  const SizedBox(width: AppSpacing.sm),
                   actionButton,
                 ],
               );
@@ -1163,7 +1322,7 @@ class _ExerciseLibraryHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 titleWidget,
-                const SizedBox(height: AppSpacing.sm),
+                const SizedBox(height: AppSpacing.xs),
                 Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: actionButton,
@@ -1279,7 +1438,8 @@ class _CategoryFilterBarState extends State<_CategoryFilterBar> {
         key: Key('exercise_category_${category.id}'),
         label: Text(category.displayName),
         selected: widget.selectedCategoryId == category.id,
-        onSelected: (_) => widget.onSelected(category.id),
+        onSelected: (selected) =>
+            widget.onSelected(selected ? category.id : null),
       ),
   ];
 
@@ -1357,7 +1517,9 @@ class _CategoryFilterBarState extends State<_CategoryFilterBar> {
 }
 
 class _LibraryLoading extends StatelessWidget {
-  const _LibraryLoading();
+  const _LibraryLoading({this.horizontalPadding = AppSpacing.lg});
+
+  final double horizontalPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -1373,7 +1535,10 @@ class _LibraryLoading extends StatelessWidget {
               maxWidth: AppSizes.pageContentWide,
             ),
             child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
+              padding: EdgeInsets.symmetric(
+                horizontal: horizontalPadding,
+                vertical: AppSpacing.md,
+              ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [

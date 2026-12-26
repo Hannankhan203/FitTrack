@@ -19,6 +19,9 @@ import 'package:fittrack/features/steps/domain/daily_step_record.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_repository.dart';
 import 'package:fittrack/features/steps/domain/step_goal.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
+import 'package:fittrack/features/workouts/domain/exercise.dart';
+import 'package:fittrack/features/workouts/domain/exercise_category.dart';
+import 'package:fittrack/features/workouts/domain/exercise_repository.dart';
 import 'package:fittrack/features/workouts/presentation/exercise_repository_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -276,4 +279,240 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'AppShell propagates ExerciseDetailsPage result so unmodified custom visits do not refetch',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(760, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final steps = _CountingStepsRepository();
+      final dashboardRepo = HomeDashboardRepository(
+        currentUserId: () => _owner,
+        steps: steps,
+      );
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+        initialUserId: _owner,
+      );
+      final session = AuthSessionController(auth);
+      await session.start();
+      final hydration = FakeHydrationRepository();
+      final profiles =
+          FakeProfileRepositories(
+              existingProfile: PersonalProfile(
+                userId: _owner,
+                fullName: 'Alex Morgan',
+                preferredMeasurementUnit: MeasurementSystem.metric,
+                heightCm: 180,
+              ),
+              existingFitnessProfile: FitnessProfile(
+                userId: _owner,
+                currentWeightKg: 75,
+                preferredWeightUnit: WeightUnit.kg,
+                activityLevel: ActivityLevel.moderatelyActive,
+                experienceLevel: FitnessExperience.beginner,
+                goalCategory: FitnessGoalCategory.maintainWeight,
+              ),
+            )
+            ..profile.ownerUserId = _owner
+            ..fitness.ownerUserId = _owner
+            ..targets.ownerUserId = _owner;
+      final exercises = _ShellEditableExerciseRepository(
+        initial: Exercise(
+          id: '223e4567-e89b-42d3-a456-426614174071',
+          name: 'Shell Custom Lift',
+          categoryId: 'chest',
+          description: 'Custom exercise for AppShell propagation check.',
+          instructions: const ['Set up safely.', 'Move with control.'],
+          primaryMuscles: const ['Chest'],
+          difficulty: ExerciseDifficulty.beginner,
+          type: ExerciseType.strength,
+          source: ExerciseSource.custom,
+          ownerUserId: _owner,
+        ),
+      );
+      addTearDown(() async {
+        dashboardRepo.dispose();
+        session.dispose();
+        await auth.changes.close();
+      });
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          HomeDashboardRepositoryScope(
+            repository: dashboardRepo,
+            child: HydrationRepositoryScope(
+              entries: hydration.entryRepository,
+              goals: hydration.goalRepository,
+              child: FoodRepositoryScope(
+                repository: const BuiltInFoodRepository(),
+                child: ExerciseRepositoryScope(
+                  repository: exercises,
+                  child: ProfileRepositoryScope(
+                    repositories: profiles.bundle,
+                    child: AuthRepositoryScope(
+                      repository: auth,
+                      sessionController: session,
+                      child: MaterialApp(
+                        theme: AppTheme.light,
+                        builder: (context, child) => MediaQuery(
+                          data: MediaQuery.of(context)
+                              .copyWith(disableAnimations: true),
+                          child: child!,
+                        ),
+                        home: const AppShell(),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final navBar = find.byKey(const Key('app_navigation_bar'));
+      await tester.tap(
+        find.descendant(of: navBar, matching: find.text('Workouts')),
+      );
+      await tester.pumpAndSettle();
+      // Initial IndexedStack mount plus Workouts tab-entry refresh produce 2 calls.
+      final callsBeforeDetails = exercises.customCalls;
+      expect(callsBeforeDetails, 2);
+
+      await tester.enterText(
+        find.byKey(const Key('exercise_search_field')),
+        'Shell ',
+      );
+      await tester.pumpAndSettle();
+      final itemFinder = find.byKey(
+        const Key('exercise_item_223e4567-e89b-42d3-a456-426614174071'),
+      );
+      expect(find.text('Shell Custom Lift'), findsOneWidget);
+
+      // 1. Unmodified visit pops null -> AppShell does not trigger a refetch.
+      await tester.tap(itemFinder);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('exercise_details_name')), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(exercises.customCalls, callsBeforeDetails);
+      expect(find.text('Shell Custom Lift'), findsOneWidget);
+
+      // 2. Editing and navigating back pops true -> triggers refresh.
+      await tester.tap(itemFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('edit_custom_exercise')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_name')),
+        'Shell Edited Lift',
+      );
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      final formScrollView = find.byKey(const Key('exercise_form_scroll'));
+      final formScrollable = find.descendant(
+        of: formScrollView,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        ),
+      );
+      final saveButton = find.byKey(const Key('custom_exercise_save'));
+      await tester.scrollUntilVisible(
+        saveButton,
+        200,
+        scrollable: formScrollable.first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Shell Edited Lift'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(exercises.customCalls, callsBeforeDetails + 1);
+      expect(find.text('Shell Edited Lift'), findsOneWidget);
+
+      // 3. Deleting pops true -> triggers refresh.
+      await tester.tap(itemFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('delete_custom_exercise')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('confirm_delete_custom_exercise')));
+      await tester.pumpAndSettle();
+      expect(exercises.customCalls, callsBeforeDetails + 2);
+      expect(find.text('Shell Edited Lift'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}
+
+final class _ShellEditableExerciseRepository implements ExerciseRepository {
+  _ShellEditableExerciseRepository({required Exercise initial})
+    : current = initial;
+
+  Exercise? current;
+  int customCalls = 0;
+
+  @override
+  bool get canManageCustomExercises => true;
+
+  @override
+  bool canManageExercise(Exercise exercise) =>
+      exercise.source == ExerciseSource.custom &&
+      exercise.ownerUserId == _owner;
+
+  @override
+  List<ExerciseCategory> get categories =>
+      const LocalExerciseRepository().categories;
+
+  @override
+  List<Exercise> getAllBuiltInExercises() =>
+      const LocalExerciseRepository().getAllBuiltInExercises();
+
+  @override
+  List<Exercise> getBuiltInExercisesByCategory(String categoryId) =>
+      const LocalExerciseRepository().getBuiltInExercisesByCategory(categoryId);
+
+  @override
+  Exercise? getBuiltInExerciseById(String exerciseId) =>
+      const LocalExerciseRepository().getBuiltInExerciseById(exerciseId);
+
+  @override
+  Future<ExerciseRepositoryResult<Exercise?>> getExerciseById(
+    String exerciseId,
+  ) async {
+    final value = current;
+    return ExerciseRepositorySuccess(value?.id == exerciseId ? value : null);
+  }
+
+  @override
+  Future<ExerciseRepositoryResult<List<Exercise>>> getCustomExercises() async {
+    customCalls++;
+    return ExerciseRepositorySuccess(current == null ? const [] : [current!]);
+  }
+
+  @override
+  Future<ExerciseRepositoryResult<Exercise>> createCustomExercise(
+    ExerciseDraft draft,
+  ) async => const ExerciseRepositoryFailure(
+    ExerciseRepositoryFailureKind.unavailable,
+  );
+
+  @override
+  Future<ExerciseRepositoryResult<Exercise>> updateCustomExercise(
+    Exercise exercise,
+  ) async {
+    current = exercise;
+    return ExerciseRepositorySuccess(exercise);
+  }
+
+  @override
+  Future<ExerciseRepositoryResult<void>> deleteCustomExercise(String id) async {
+    if (current?.id == id) current = null;
+    return const ExerciseRepositorySuccess(null);
+  }
 }

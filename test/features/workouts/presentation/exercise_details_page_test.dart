@@ -74,10 +74,37 @@ void main() {
     expect(find.byKey(const Key('exercise_details_name')), findsOneWidget);
 
     await tester.pageBack();
-    await _pumpSettleSafe(tester);
+    await _pumpUntilRemoved(
+      tester,
+      find.byKey(const Key('exercise_details_name')),
+      reason: 'Exercise details route did not finish popping after pageBack.',
+    );
+    expect(find.byKey(const Key('exercise_details_name')), findsNothing);
+
+    final libraryScrollable = find.descendant(
+      of: find.byKey(const Key('exercise_library_scroll')),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      ),
+    );
+    final libraryScrollPosition = tester
+        .state<ScrollableState>(libraryScrollable.first)
+        .position;
+    if (libraryScrollPosition.pixels > 0) {
+      libraryScrollPosition.jumpTo(0);
+      await tester.pump();
+    }
+
     expect(tester.widget<TextField>(search).controller!.text, 'curl');
     expect(tester.widget<FilterChip>(bicepsChip).selected, isTrue);
-    expect(find.byKey(const Key('exercise_name_barbell_curl')), findsOneWidget);
+    final barbellCurlName = find.byKey(const Key('exercise_name_barbell_curl'));
+    await tester.scrollUntilVisible(
+      barbellCurlName,
+      200,
+      scrollable: libraryScrollable.first,
+    );
+    expect(barbellCurlName, findsOneWidget);
   });
 
   testWidgets('shows bodyweight label when no equipment is required', (
@@ -677,6 +704,113 @@ void main() {
     await pumpExercise('not a valid id');
     expect(find.text('This exercise identifier is invalid.'), findsOneWidget);
   });
+
+  testWidgets(
+    'ExerciseDetailsPage returns true on back after edit, true on delete, and null when unmodified',
+    (tester) async {
+      final base = Exercise(
+        id: '223e4567-e89b-42d3-a456-426614174001',
+        name: 'My Exercise',
+        categoryId: 'chest',
+        description: 'Saved custom exercise.',
+        instructions: const ['Set up.', 'Move with control.'],
+        primaryMuscles: const ['Chest'],
+        difficulty: ExerciseDifficulty.beginner,
+        type: ExerciseType.strength,
+        source: ExerciseSource.custom,
+        ownerUserId: _ownerId,
+      );
+      final repo = _EditableExerciseRepository(initial: base);
+      bool? popResult = false;
+
+      Future<void> pushDetails() async {
+        popResult = false;
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(
+          ExerciseRepositoryScope(
+            repository: repo,
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: Builder(
+                builder: (context) => Scaffold(
+                  body: TextButton(
+                    key: const Key('open_details'),
+                    onPressed: () async {
+                      popResult = await Navigator.of(context).push<bool>(
+                        MaterialPageRoute<bool>(
+                          builder: (_) =>
+                              ExerciseDetailsPage(exerciseId: base.id),
+                        ),
+                      );
+                    },
+                    child: const Text('Open'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byKey(const Key('open_details')));
+        await _pumpSettleSafe(tester);
+      }
+
+      // 1. Unmodified exit returns null.
+      await pushDetails();
+      await tester.binding.handlePopRoute();
+      await _pumpSettleSafe(tester);
+      expect(popResult, isNull);
+
+      // 2. Editing and returning via back navigation returns true.
+      await pushDetails();
+      await tester.tap(find.byKey(const Key('edit_custom_exercise')));
+      await _pumpSettleSafe(tester);
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_name')),
+        'Updated Exercise',
+      );
+      FocusManager.instance.primaryFocus?.unfocus();
+      await _pumpSettleSafe(tester);
+      final formScrollView = find.byKey(const Key('exercise_form_scroll'));
+      final formScrollable = find.descendant(
+        of: formScrollView,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        ),
+      );
+      final saveButton = find.byKey(const Key('custom_exercise_save'));
+      await tester.scrollUntilVisible(
+        saveButton,
+        200,
+        scrollable: formScrollable.first,
+      );
+      await _pumpSettleSafe(tester);
+      await tester.tap(saveButton);
+      await _pumpUntilRemoved(
+        tester,
+        formScrollView,
+        reason: 'Edit form route did not finish popping after save.',
+      );
+      expect(find.byKey(const Key('exercise_form_scroll')), findsNothing);
+      final detailsName = find.byKey(const Key('exercise_details_name'));
+      expect(detailsName, findsOneWidget);
+      expect(tester.widget<Text>(detailsName).data, 'Updated Exercise');
+
+      await tester.binding.handlePopRoute();
+      await _pumpSettleSafe(tester);
+      expect(popResult, isTrue);
+
+      // 3. Deleting returns true.
+      await pushDetails();
+      await tester.tap(find.byKey(const Key('delete_custom_exercise')));
+      await _pumpSettleSafe(tester);
+      await tester.tap(find.byKey(const Key('confirm_delete_custom_exercise')));
+      await _pumpSettleSafe(tester);
+      expect(popResult, isTrue);
+      expect(repo.current, isNull);
+    },
+  );
 }
 
 Future<void> _openDetails(
@@ -718,9 +852,9 @@ Future<void> _openLibraryWithDetails(WidgetTester tester) async {
         home: Builder(
           builder: (context) => Scaffold(
             body: WorkoutsPage(
-              onExerciseSelected: (exercise) async {
-                await Navigator.of(context).push<void>(
-                  MaterialPageRoute<void>(
+              onExerciseSelected: (exercise) {
+                return Navigator.of(context).push<bool>(
+                  MaterialPageRoute<bool>(
                     builder: (_) =>
                         ExerciseDetailsPage(exerciseId: exercise.id),
                   ),
@@ -813,6 +947,69 @@ class _FakeExerciseRepository implements ExerciseRepository {
   );
 }
 
+class _EditableExerciseRepository implements ExerciseRepository {
+  _EditableExerciseRepository({required Exercise initial}) : current = initial;
+
+  Exercise? current;
+
+  @override
+  bool get canManageCustomExercises => true;
+
+  @override
+  bool canManageExercise(Exercise exercise) =>
+      exercise.source == ExerciseSource.custom &&
+      exercise.ownerUserId == _ownerId;
+
+  @override
+  List<ExerciseCategory> get categories =>
+      const LocalExerciseRepository().categories;
+
+  @override
+  List<Exercise> getAllBuiltInExercises() =>
+      const LocalExerciseRepository().getAllBuiltInExercises();
+
+  @override
+  List<Exercise> getBuiltInExercisesByCategory(String categoryId) =>
+      const LocalExerciseRepository().getBuiltInExercisesByCategory(categoryId);
+
+  @override
+  Exercise? getBuiltInExerciseById(String exerciseId) =>
+      const LocalExerciseRepository().getBuiltInExerciseById(exerciseId);
+
+  @override
+  Future<ExerciseRepositoryResult<Exercise?>> getExerciseById(
+    String exerciseId,
+  ) async {
+    final value = current;
+    return ExerciseRepositorySuccess(value?.id == exerciseId ? value : null);
+  }
+
+  @override
+  Future<ExerciseRepositoryResult<List<Exercise>>> getCustomExercises() async =>
+      ExerciseRepositorySuccess(current == null ? const [] : [current!]);
+
+  @override
+  Future<ExerciseRepositoryResult<Exercise>> createCustomExercise(
+    ExerciseDraft draft,
+  ) async => const ExerciseRepositoryFailure(
+    ExerciseRepositoryFailureKind.unavailable,
+  );
+
+  @override
+  Future<ExerciseRepositoryResult<Exercise>> updateCustomExercise(
+    Exercise exercise,
+  ) async {
+    current = exercise;
+    return ExerciseRepositorySuccess(exercise);
+  }
+
+  @override
+  Future<ExerciseRepositoryResult<void>> deleteCustomExercise(String id) async {
+    if (current?.id == id) current = null;
+    return const ExerciseRepositorySuccess(null);
+  }
+}
+
 const _ownerId = '123e4567-e89b-42d3-a456-426614174000';
 
 Future<void> _pumpSettleSafe(WidgetTester tester) async {
@@ -820,4 +1017,18 @@ Future<void> _pumpSettleSafe(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 350));
   await tester.pump(const Duration(milliseconds: 50));
   await tester.pump();
+}
+
+Future<void> _pumpUntilRemoved(
+  WidgetTester tester,
+  Finder finder, {
+  required String reason,
+  int maxSteps = 20,
+}) async {
+  await tester.pump();
+  for (var step = 0; step < maxSteps && finder.evaluate().isNotEmpty; step++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  await tester.pump();
+  expect(finder, findsNothing, reason: reason);
 }

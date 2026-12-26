@@ -592,18 +592,25 @@ void main() {
         );
         await _pumpSettleSafe(tester);
 
+        expect(
+          tester.state<ScrollableState>(libraryScroll).position.pixels,
+          closeTo(savedOffset, 1.0),
+        );
+        expect(libraryController.isAnimating, isTrue);
+        expect(libraryController.isVisible, isTrue);
+        expect(libraryController.isTickerModeEnabled, isTrue);
+        expect(templatesController.isAnimating, isFalse);
+        expect(templatesController.isVisible, isFalse);
+
+        tester.state<ScrollableState>(libraryScroll).position.jumpTo(0);
+        await tester.pump();
+
         final resumedLibraryController = _controllerOfBackdrop(
           tester,
           const Key('exercise_library_header_motion_backdrop'),
         );
         expect(identical(resumedLibraryController, libraryController), isTrue);
         expect(resumedLibraryController.isAnimating, isTrue);
-        expect(templatesController.isAnimating, isFalse);
-        expect(templatesController.isVisible, isFalse);
-        expect(
-          tester.state<ScrollableState>(libraryScroll).position.pixels,
-          closeTo(savedOffset, 1.0),
-        );
         expect(tester.takeException(), isNull);
       },
     );

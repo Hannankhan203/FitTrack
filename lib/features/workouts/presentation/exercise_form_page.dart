@@ -409,7 +409,7 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                               const SizedBox(width: AppSpacing.sm),
                               Expanded(
                                 child: Text(
-                                  'Custom exercise management requires an authenticated account and an available Supabase connection. Your entries will not be saved locally.',
+                                  'Custom exercise management requires an authenticated account and an active connection. Your entries will not be saved locally.',
                                   style: theme.textTheme.bodyMedium?.copyWith(
                                     color: colors.onSecondaryContainer,
                                   ),
@@ -1565,7 +1565,7 @@ class _InstructionStepField extends StatelessWidget {
 String _failureMessage(ExerciseRepositoryFailureKind kind) => switch (kind) {
   ExerciseRepositoryFailureKind.unauthenticated =>
     'Sign in again before saving custom exercises.',
-  ExerciseRepositoryFailureKind.unavailable => 'Custom exercise management requires an available Supabase connection. Your changes are still here; retry when connected.',
+  ExerciseRepositoryFailureKind.unavailable => 'Custom exercises are temporarily unavailable. Your changes are still here; retry when available.',
   ExerciseRepositoryFailureKind.permissionDenied ||
   ExerciseRepositoryFailureKind.ownershipMismatch =>
     'This exercise cannot be changed by the current account.',

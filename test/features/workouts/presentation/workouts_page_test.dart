@@ -13,6 +13,8 @@ import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
 import 'package:fittrack/features/workouts/data/custom_exercise_gateway.dart';
 import 'package:fittrack/features/workouts/domain/exercise.dart';
+import 'package:fittrack/features/workouts/domain/exercise_category.dart';
+import 'package:fittrack/features/workouts/domain/exercise_repository.dart';
 import 'package:fittrack/features/workouts/domain/workout_models.dart';
 import 'package:fittrack/features/workouts/domain/workout_repositories.dart';
 import 'package:fittrack/features/workouts/presentation/exercise_repository_scope.dart';
@@ -732,13 +734,10 @@ void main() {
     await _open(tester);
 
     expect(find.text('Exercise Library'), findsOneWidget);
-    expect(
-      find.text('56 built-in exercises available offline · 0 custom'),
-      findsOneWidget,
-    );
+    expect(find.text('56 built-in offline · 0 custom'), findsOneWidget);
     expect(find.text('56 exercises'), findsOneWidget);
     expect(find.text('Barbell Bench Press'), findsOneWidget);
-    expect(find.text('Built-in'), findsWidgets);
+    expect(find.text('Built-in'), findsNothing);
     for (final category in const [
       'all',
       'chest',
@@ -882,6 +881,231 @@ void main() {
     expect(find.text('56 exercises'), findsOneWidget);
   });
 
+  testWidgets(
+    'tapping a selected category chip deselects back to All and switches cleanly',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        await _open(tester);
+        final allChip = find.byKey(const Key('exercise_category_all'));
+        final legsChip = find.byKey(const Key('exercise_category_legs'));
+        final chestChip = find.byKey(const Key('exercise_category_chest'));
+        final resultCount = find.byKey(
+          const Key('exercise_library_result_count'),
+        );
+
+        expect(tester.widget<FilterChip>(allChip).selected, isTrue);
+        expect(tester.widget<FilterChip>(legsChip).selected, isFalse);
+        expect(
+          tester.getSemantics(allChip).flagsCollection.isSelected.name,
+          'isTrue',
+        );
+        expect(
+          tester.getSemantics(legsChip).flagsCollection.isSelected.name,
+          'isFalse',
+        );
+        expect(tester.widget<Text>(resultCount).data, '56 exercises');
+
+        // Select Legs.
+        await tester.ensureVisible(legsChip);
+        await tester.pumpAndSettle();
+        await tester.tap(legsChip);
+        await tester.pumpAndSettle();
+
+        expect(tester.widget<FilterChip>(legsChip).selected, isTrue);
+        expect(tester.widget<FilterChip>(allChip).selected, isFalse);
+        expect(
+          tester.getSemantics(legsChip).flagsCollection.isSelected.name,
+          'isTrue',
+        );
+        expect(
+          tester.getSemantics(allChip).flagsCollection.isSelected.name,
+          'isFalse',
+        );
+        expect(tester.widget<Text>(resultCount).data, '5 exercises');
+        expect(find.text('Leg Press'), findsOneWidget);
+        expect(find.text('Barbell Bench Press'), findsNothing);
+
+        // Switch directly to Chest.
+        await tester.ensureVisible(chestChip);
+        await tester.pumpAndSettle();
+        await tester.tap(chestChip);
+        await tester.pumpAndSettle();
+
+        expect(tester.widget<FilterChip>(chestChip).selected, isTrue);
+        expect(tester.widget<FilterChip>(legsChip).selected, isFalse);
+        expect(tester.widget<FilterChip>(allChip).selected, isFalse);
+        expect(
+          tester.getSemantics(chestChip).flagsCollection.isSelected.name,
+          'isTrue',
+        );
+        expect(
+          tester.getSemantics(legsChip).flagsCollection.isSelected.name,
+          'isFalse',
+        );
+        expect(tester.widget<Text>(resultCount).data, '7 exercises');
+        expect(find.text('Barbell Bench Press'), findsOneWidget);
+        expect(find.text('Leg Press'), findsNothing);
+
+        // Tap already-selected Chest again to deselect back to All.
+        await tester.tap(chestChip);
+        await tester.pumpAndSettle();
+
+        expect(tester.widget<FilterChip>(chestChip).selected, isFalse);
+        expect(tester.widget<FilterChip>(allChip).selected, isTrue);
+        expect(
+          tester.getSemantics(chestChip).flagsCollection.isSelected.name,
+          'isFalse',
+        );
+        expect(
+          tester.getSemantics(allChip).flagsCollection.isSelected.name,
+          'isTrue',
+        );
+        expect(tester.widget<Text>(resultCount).data, '56 exercises');
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'search persists across category toggle and clearing search preserves category',
+    (tester) async {
+      await _open(tester);
+      final search = find.byKey(const Key('exercise_search_field'));
+      final allChip = find.byKey(const Key('exercise_category_all'));
+      final chestChip = find.byKey(const Key('exercise_category_chest'));
+      final bicepsChip = find.byKey(const Key('exercise_category_biceps'));
+      final resultCount = find.byKey(
+        const Key('exercise_library_result_count'),
+      );
+
+      await tester.enterText(search, 'cable');
+      await tester.pumpAndSettle();
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      final unfilteredCableText = tester.widget<Text>(resultCount).data!;
+      final unfilteredCableCount = int.parse(
+        unfilteredCableText.split(' ').first,
+      );
+      expect(unfilteredCableCount, greaterThan(2));
+
+      // Select Chest while keeping search query active.
+      await tester.ensureVisible(chestChip);
+      await tester.pumpAndSettle();
+      await tester.tap(chestChip);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(search).controller!.text, 'cable');
+      expect(tester.widget<FilterChip>(chestChip).selected, isTrue);
+      expect(tester.widget<Text>(resultCount).data, '1 exercise');
+      expect(find.text('Cable Chest Fly'), findsOneWidget);
+      expect(find.text('Cable Biceps Curl'), findsNothing);
+
+      // Switch to Biceps while keeping search query active.
+      await tester.ensureVisible(bicepsChip);
+      await tester.pumpAndSettle();
+      await tester.tap(bicepsChip);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(search).controller!.text, 'cable');
+      expect(tester.widget<FilterChip>(bicepsChip).selected, isTrue);
+      expect(tester.widget<FilterChip>(chestChip).selected, isFalse);
+      expect(tester.widget<Text>(resultCount).data, '1 exercise');
+      expect(find.text('Cable Biceps Curl'), findsOneWidget);
+      expect(find.text('Cable Chest Fly'), findsNothing);
+
+      // Toggle off Biceps: returns to All while keeping search text active.
+      await tester.tap(bicepsChip);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(search).controller!.text, 'cable');
+      expect(tester.widget<FilterChip>(bicepsChip).selected, isFalse);
+      expect(tester.widget<FilterChip>(allChip).selected, isTrue);
+      expect(tester.widget<Text>(resultCount).data, unfilteredCableText);
+
+      // Re-select Biceps, then clear search: Biceps remains selected.
+      await tester.tap(bicepsChip);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(resultCount).data, '1 exercise');
+      await tester.ensureVisible(
+        find.byKey(const Key('exercise_search_clear')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('exercise_search_clear')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+      expect(tester.widget<FilterChip>(bicepsChip).selected, isTrue);
+      expect(tester.widget<FilterChip>(allChip).selected, isFalse);
+      expect(tester.widget<Text>(resultCount).data, '5 exercises');
+      expect(find.text('Barbell Curl'), findsOneWidget);
+      expect(find.text('Cable Chest Fly'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'cached filtered results invalidate when custom exercises refresh',
+    (tester) async {
+      final repo = _ControlledExerciseRepository(
+        customQueue: [
+          Future.value(const ExerciseRepositorySuccess(<Exercise>[])),
+          Future.value(
+            ExerciseRepositorySuccess(<Exercise>[
+              _testCustomExercise(
+                id: '223e4567-e89b-42d3-a456-426614174088',
+                name: 'Custom Spider Curl',
+              ),
+            ]),
+          ),
+        ],
+      );
+      var refreshVersion = 0;
+      late StateSetter updateHost;
+
+      await tester.pumpWidget(
+        CardioRepositoryScope(
+          repository: FakeCardioActivityRepository(),
+          child: ExerciseRepositoryScope(
+            repository: repo,
+            child: _reducedMotionApp(
+              MaterialApp(
+                theme: AppTheme.light,
+                home: Scaffold(
+                  body: StatefulBuilder(
+                    builder: (context, setHostState) {
+                      updateHost = setHostState;
+                      return WorkoutsPage(refreshVersion: refreshVersion);
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final search = find.byKey(const Key('exercise_search_field'));
+      final bicepsChip = find.byKey(const Key('exercise_category_biceps'));
+      final resultCount = find.byKey(
+        const Key('exercise_library_result_count'),
+      );
+
+      await tester.enterText(search, 'spider');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(bicepsChip);
+      await tester.pumpAndSettle();
+      await tester.tap(bicepsChip);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(resultCount).data, '0 exercises');
+
+      updateHost(() => refreshVersion++);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<Text>(resultCount).data, '1 exercise');
+      expect(find.text('Custom Spider Curl'), findsOneWidget);
+      expect(tester.widget<FilterChip>(bicepsChip).selected, isTrue);
+      expect(tester.widget<TextField>(search).controller!.text, 'spider');
+    },
+  );
+
   testWidgets('search and category filters combine without clearing query', (
     tester,
   ) async {
@@ -925,7 +1149,10 @@ void main() {
     Exercise? selected;
     await _open(
       tester,
-      onExerciseSelected: (exercise) async => selected = exercise,
+      onExerciseSelected: (exercise) async {
+        selected = exercise;
+        return null;
+      },
     );
     await tester.tap(
       find.byKey(const Key('exercise_item_barbell_bench_press')),
@@ -2372,10 +2599,7 @@ void main() {
       customGateway: _LibraryGateway(),
     );
     await _open(tester, repository: repository);
-    expect(
-      find.text('56 built-in exercises available offline · 1 custom'),
-      findsOneWidget,
-    );
+    expect(find.text('56 built-in offline · 1 custom'), findsOneWidget);
     expect(find.text('57 exercises'), findsOneWidget);
 
     await tester.enterText(
@@ -2441,9 +2665,12 @@ void main() {
       );
       expect(tester.widget<FilterChip>(biceps).selected, isTrue);
       expect(
-        find.textContaining('require an available Supabase connection'),
+        find.text(
+          'Custom exercises are temporarily unavailable. Built-in exercises remain available offline.',
+        ),
         findsOneWidget,
       );
+      expect(find.textContaining('Supabase'), findsNothing);
       expect(find.byKey(const Key('custom_exercise_retry')), findsOneWidget);
       gateway.failReads = false;
       await tester.tap(find.byKey(const Key('custom_exercise_retry')));
@@ -2482,6 +2709,448 @@ void main() {
     expect(tester.widget<FilterChip>(biceps).selected, isTrue);
     expect(find.text('Barbell Curl'), findsOneWidget);
   });
+
+  testWidgets(
+    'cancelling Add exercise and viewing built-in details do not refetch custom exercises',
+    (tester) async {
+      final gateway = _LibraryGateway();
+      final repository = LocalExerciseRepository(customGateway: gateway);
+      await _open(
+        tester,
+        repository: repository,
+        onExerciseSelected: (_) async => null,
+      );
+      expect(gateway.selectCalls, 1);
+
+      // Cancel Add exercise via back navigation.
+      await tester.tap(find.byKey(const Key('add_custom_exercise')));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(gateway.selectCalls, 1);
+
+      // Open a built-in exercise detail callback.
+      await tester.tap(
+        find.byKey(const Key('exercise_item_barbell_bench_press')),
+      );
+      await tester.pumpAndSettle();
+      expect(gateway.selectCalls, 1);
+    },
+  );
+
+  testWidgets(
+    'saving a new custom exercise and returning from custom details refresh the library',
+    (tester) async {
+      final repo = _ControlledExerciseRepository();
+      final initialCustom = _testCustomExercise(
+        id: '223e4567-e89b-42d3-a456-426614174011',
+        name: 'Initial Custom Curl',
+      );
+      final updatedCustom = _testCustomExercise(
+        id: initialCustom.id,
+        name: 'Edited Custom Curl',
+      );
+      final createdCustom = _testCustomExercise(
+        id: '223e4567-e89b-42d3-a456-426614174012',
+        name: 'Saved Harbor Row',
+      );
+      repo.nextCustomResult = ExerciseRepositorySuccess([initialCustom]);
+      bool? nextDetailResult;
+      await _open(
+        tester,
+        repository: repo,
+        onExerciseSelected: (_) async => nextDetailResult,
+      );
+      expect(repo.customCalls, 1);
+      await tester.enterText(
+        find.byKey(const Key('exercise_search_field')),
+        'Custom Curl',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Initial Custom Curl'), findsOneWidget);
+
+      // Returning null (unmodified) does not refetch.
+      nextDetailResult = null;
+      await tester.tap(find.byKey(Key('exercise_item_${initialCustom.id}')));
+      await tester.pumpAndSettle();
+      expect(repo.customCalls, 1);
+      expect(find.text('Initial Custom Curl'), findsOneWidget);
+
+      // Returning false does not refetch.
+      nextDetailResult = false;
+      await tester.tap(find.byKey(Key('exercise_item_${initialCustom.id}')));
+      await tester.pumpAndSettle();
+      expect(repo.customCalls, 1);
+      expect(find.text('Initial Custom Curl'), findsOneWidget);
+
+      // Returning true after editing refreshes the library.
+      nextDetailResult = true;
+      repo.nextCustomResult = ExerciseRepositorySuccess([updatedCustom]);
+      await tester.tap(find.byKey(Key('exercise_item_${initialCustom.id}')));
+      await tester.pumpAndSettle();
+      expect(repo.customCalls, 2);
+      expect(find.text('Edited Custom Curl'), findsOneWidget);
+      expect(find.text('Initial Custom Curl'), findsNothing);
+
+      // Returning true after deleting refreshes the library.
+      repo.nextCustomResult = const ExerciseRepositorySuccess(<Exercise>[]);
+      await tester.tap(find.byKey(Key('exercise_item_${updatedCustom.id}')));
+      await tester.pumpAndSettle();
+      expect(repo.customCalls, 3);
+      expect(find.text('Edited Custom Curl'), findsNothing);
+
+      // Clear search, save a new custom exercise, and confirm refresh.
+      await tester.tap(find.byKey(const Key('exercise_search_clear')));
+      await tester.pumpAndSettle();
+      repo.createdExercise = createdCustom;
+      repo.nextCustomResult = ExerciseRepositorySuccess([
+        updatedCustom,
+        createdCustom,
+      ]);
+      await tester.tap(find.byKey(const Key('add_custom_exercise')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_name')),
+        'Saved Harbor Row',
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_description')),
+        'A controlled row saved in the custom library.',
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('custom_exercise_primary_muscles')),
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_primary_muscles')),
+        'Back',
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('custom_exercise_instruction_1')),
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_instruction_1')),
+        'Brace your torso.',
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('custom_exercise_instruction_2')),
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_instruction_2')),
+        'Pull with control.',
+      );
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      final formScrollView = find.byKey(const Key('exercise_form_scroll'));
+      final formScrollable = find.descendant(
+        of: formScrollView,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        ),
+      );
+      final saveButton = find.byKey(const Key('custom_exercise_save'));
+      await tester.scrollUntilVisible(
+        saveButton,
+        200,
+        scrollable: formScrollable.first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+
+      expect(repo.customCalls, 4);
+      await tester.enterText(
+        find.byKey(const Key('exercise_search_field')),
+        'Saved Harbor Row',
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('exercise_form_scroll')), findsNothing);
+
+      final createdName = find.byKey(Key('exercise_name_${createdCustom.id}'));
+
+      expect(createdName, findsOneWidget);
+      expect(tester.widget<Text>(createdName).data, 'Saved Harbor Row');
+    },
+  );
+
+  testWidgets(
+    'detail route returning null or false does not mark other sections stale while true does',
+    (tester) async {
+      final customExercise = _testCustomExercise(
+        id: '223e4567-e89b-42d3-a456-426614174055',
+        name: 'Stale Check Curl',
+      );
+      final repo = _ControlledExerciseRepository(
+        nextCustomResult: ExerciseRepositorySuccess([customExercise]),
+      );
+      bool? nextDetailResult;
+      await _open(
+        tester,
+        repository: repo,
+        onExerciseSelected: (_) async => nextDetailResult,
+      );
+      expect(repo.customCalls, 1);
+
+      final switcher = find.byKey(const Key('workout_section_switcher'));
+      final logTab = find.descendant(
+        of: switcher,
+        matching: find.text('Log Workout'),
+      );
+      final libraryTab = find.descendant(
+        of: switcher,
+        matching: find.text('Library'),
+      );
+
+      // Visit Log Workout once so _loggingVisited becomes true.
+      await tester.tap(logTab);
+      await tester.pumpAndSettle();
+      final baselineCalls = repo.customCalls;
+
+      await tester.tap(libraryTab);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('exercise_search_field')),
+        'Stale Check Curl',
+      );
+      await tester.pumpAndSettle();
+
+      // Returning null neither refreshes Library nor marks Log Workout stale.
+      nextDetailResult = null;
+      await tester.tap(find.byKey(Key('exercise_item_${customExercise.id}')));
+      await tester.pumpAndSettle();
+      expect(repo.customCalls, baselineCalls);
+      await tester.tap(logTab);
+      await tester.pumpAndSettle();
+      expect(repo.customCalls, baselineCalls);
+
+      // Returning false neither refreshes Library nor marks Log Workout stale.
+      await tester.tap(libraryTab);
+      await tester.pumpAndSettle();
+      nextDetailResult = false;
+      await tester.tap(find.byKey(Key('exercise_item_${customExercise.id}')));
+      await tester.pumpAndSettle();
+      expect(repo.customCalls, baselineCalls);
+      await tester.tap(logTab);
+      await tester.pumpAndSettle();
+      expect(repo.customCalls, baselineCalls);
+
+      // Built-in detail returning true still does not refresh custom exercises.
+      await tester.tap(libraryTab);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('exercise_search_clear')));
+      await tester.pumpAndSettle();
+      nextDetailResult = true;
+      await tester.tap(
+        find.byKey(const Key('exercise_item_barbell_bench_press')),
+      );
+      await tester.pumpAndSettle();
+      expect(repo.customCalls, baselineCalls);
+
+      // Returning true from custom detail refreshes Library and marks Log Workout stale.
+      await tester.enterText(
+        find.byKey(const Key('exercise_search_field')),
+        'Stale Check Curl',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('exercise_item_${customExercise.id}')));
+      await tester.pumpAndSettle();
+      expect(repo.customCalls, baselineCalls + 1);
+      await tester.tap(logTab);
+      await tester.pumpAndSettle();
+      expect(repo.customCalls, baselineCalls + 2);
+    },
+  );
+
+  testWidgets(
+    'superseded custom exercise requests cannot overwrite newer results',
+    (tester) async {
+      final firstLoad = Completer<ExerciseRepositoryResult<List<Exercise>>>();
+      final secondLoad = Completer<ExerciseRepositoryResult<List<Exercise>>>();
+      final repo = _ControlledExerciseRepository(
+        builtInCategories: const [],
+        builtInExercises: const [],
+        customQueue: [firstLoad.future, secondLoad.future],
+      );
+      final refreshVersion = ValueNotifier<int>(0);
+      addTearDown(refreshVersion.dispose);
+
+      await tester.pumpWidget(
+        ValueListenableBuilder<int>(
+          valueListenable: refreshVersion,
+          builder: (_, version, _) => ExerciseRepositoryScope(
+            repository: repo,
+            child: _reducedMotionApp(
+              MaterialApp(
+                theme: AppTheme.light,
+                home: Scaffold(body: WorkoutsPage(refreshVersion: version)),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(repo.customCalls, 1);
+
+      refreshVersion.value++;
+      await tester.pump();
+      expect(repo.customCalls, 2);
+
+      // Newer request completes first.
+      secondLoad.complete(
+        ExerciseRepositorySuccess([
+          _testCustomExercise(
+            id: '223e4567-e89b-42d3-a456-426614174021',
+            name: 'Newer Custom Lift',
+          ),
+        ]),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Newer Custom Lift'), findsOneWidget);
+
+      // Superseded older request completes later and must be ignored.
+      firstLoad.complete(
+        ExerciseRepositorySuccess([
+          _testCustomExercise(
+            id: '223e4567-e89b-42d3-a456-426614174022',
+            name: 'Stale Custom Lift',
+          ),
+        ]),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Newer Custom Lift'), findsOneWidget);
+      expect(find.text('Stale Custom Lift'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'ownership mismatch and permission denied failures clear stale custom exercises',
+    (tester) async {
+      for (final kind in const [
+        ExerciseRepositoryFailureKind.ownershipMismatch,
+        ExerciseRepositoryFailureKind.permissionDenied,
+      ]) {
+        final repo = _ControlledExerciseRepository(
+          builtInCategories: const [],
+          builtInExercises: const [],
+          nextCustomResult: ExerciseRepositorySuccess([
+            _testCustomExercise(
+              id: '223e4567-e89b-42d3-a456-426614174031',
+              name: 'Private Custom Lift',
+            ),
+          ]),
+        );
+        final refreshVersion = ValueNotifier<int>(0);
+        addTearDown(refreshVersion.dispose);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(
+          ValueListenableBuilder<int>(
+            valueListenable: refreshVersion,
+            builder: (_, version, _) => ExerciseRepositoryScope(
+              repository: repo,
+              child: _reducedMotionApp(
+                MaterialApp(
+                  theme: AppTheme.light,
+                  home: Scaffold(body: WorkoutsPage(refreshVersion: version)),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Private Custom Lift'), findsOneWidget);
+
+        repo.nextCustomResult = ExerciseRepositoryFailure(kind);
+        refreshVersion.value++;
+        await tester.pumpAndSettle();
+        expect(find.text('Private Custom Lift'), findsNothing);
+        expect(
+          find.byKey(const Key('custom_exercise_load_error')),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Supabase'), findsNothing);
+      }
+    },
+  );
+
+  testWidgets(
+    'fatal catalog errors use live-region semantics and error tokens while empty search stays neutral',
+    (tester) async {
+      final failingRepo = _ControlledExerciseRepository(throwOnCatalog: true);
+      await _open(tester, repository: failingRepo);
+
+      final errorFinder = find.byKey(const Key('exercise_catalog_error'));
+      expect(errorFinder, findsOneWidget);
+      final theme = Theme.of(tester.element(errorFinder));
+      expect(
+        find.descendant(
+          of: errorFinder,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Semantics && widget.properties.liveRegion == true,
+          ),
+        ),
+        findsOneWidget,
+      );
+      final errorWell = tester.widget<Container>(
+        find.descendant(of: errorFinder, matching: find.byType(Container)),
+      );
+      expect(
+        (errorWell.decoration as BoxDecoration).color,
+        theme.colorScheme.errorContainer,
+      );
+      final errorIcon = tester.widget<Icon>(
+        find.descendant(of: errorFinder, matching: find.byType(Icon)),
+      );
+      expect(errorIcon.color, theme.colorScheme.onErrorContainer);
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.textContaining('Supabase'), findsNothing);
+
+      // Verify ordinary empty-search state remains visually neutral.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _open(tester);
+      await tester.enterText(
+        find.byKey(const Key('exercise_search_field')),
+        'xyznomatch',
+      );
+      await tester.pumpAndSettle();
+      final emptyIcon = find.byIcon(Icons.search_off_outlined);
+      expect(emptyIcon, findsOneWidget);
+      final emptyWell = tester.widget<Container>(
+        find.ancestor(of: emptyIcon, matching: find.byType(Container)).first,
+      );
+      expect(
+        (emptyWell.decoration as BoxDecoration).color,
+        theme.colorScheme.primaryContainer,
+      );
+      expect(
+        tester.widget<Icon>(emptyIcon).color,
+        theme.colorScheme.onPrimaryContainer,
+      );
+    },
+  );
+
+  testWidgets(
+    'custom exercises still load and display when the built-in catalog is empty',
+    (tester) async {
+      final repo = _ControlledExerciseRepository(
+        builtInCategories: const [],
+        builtInExercises: const [],
+        nextCustomResult: ExerciseRepositorySuccess([
+          _testCustomExercise(
+            id: '223e4567-e89b-42d3-a456-426614174041',
+            name: 'Solo Custom Movement',
+          ),
+        ]),
+      );
+      await _open(tester, repository: repo);
+
+      expect(repo.customCalls, 1);
+      expect(find.text('Solo Custom Movement'), findsOneWidget);
+      expect(find.text('No exercises are available yet.'), findsNothing);
+    },
+  );
 
   testWidgets('library fits a narrow viewport and follows the dark theme', (
     tester,
@@ -2537,7 +3206,7 @@ void main() {
         find.descendant(
           of: headingFinder,
           matching: find.text(
-            'Browse movements by category or find one by name, muscle, or equipment.',
+            'Browse by category or search name, muscle, or equipment.',
           ),
         ),
         findsOneWidget,
@@ -2545,9 +3214,7 @@ void main() {
       expect(
         find.descendant(
           of: headingFinder,
-          matching: find.text(
-            '56 built-in exercises available offline · 0 custom',
-          ),
+          matching: find.text('56 built-in offline · 0 custom'),
         ),
         findsOneWidget,
       );
@@ -2629,7 +3296,8 @@ void main() {
 
       const cases = <({double width, bool expectWrap})>[
         (width: 320, expectWrap: false),
-        (width: 390, expectWrap: false),
+        (width: 360, expectWrap: false),
+        (width: 393, expectWrap: false),
         (width: 719, expectWrap: false),
         (width: 720, expectWrap: true),
         (width: 840, expectWrap: true),
@@ -2690,6 +3358,19 @@ void main() {
         final firstCardRect = tester.getRect(
           find.byKey(const Key('exercise_item_barbell_bench_press')),
         );
+
+        final expectedPadding = testCase.width < 600
+            ? AppSpacing.md
+            : AppSpacing.lg;
+        if (testCase.width <= AppSizes.pageContentWide + expectedPadding * 2) {
+          expect(headingRect.left, closeTo(expectedPadding, 0.01));
+          expect(
+            testCase.width - headingRect.right,
+            closeTo(expectedPadding, 0.01),
+          );
+        } else {
+          expect(headingRect.width, closeTo(AppSizes.pageContentWide, 0.01));
+        }
 
         expect(searchRect.left, closeTo(headingRect.left, 0.01));
         expect(filtersRect.left, closeTo(headingRect.left, 0.01));
@@ -2873,7 +3554,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       tester.view.devicePixelRatio = 1;
 
-      const widths = <double>[320, 360, 390, 480, 600, 720, 840, 1280];
+      const widths = <double>[320, 360, 393, 480, 600, 720, 840, 1280];
       for (final width in widths) {
         tester.view.physicalSize = Size(width, 900);
         await _open(tester);
@@ -2887,38 +3568,149 @@ void main() {
           find.byKey(const Key('add_custom_exercise')),
         );
         final subtitleRect = tester.getRect(
-          find.text(
-            'Browse movements by category or find one by name, muscle, or equipment.',
-          ),
+          find.text('Browse by category or search name, muscle, or equipment.'),
         );
         final metadataRect = tester.getRect(
-          find.text('56 built-in exercises available offline · 0 custom'),
+          find.text('56 built-in offline · 0 custom'),
         );
         final titleLineHeight =
             (tester.widget<Text>(titleFinder).style?.fontSize ?? 22) *
             (tester.widget<Text>(titleFinder).style?.height ?? 1.28);
 
         expect(titleRect.left, closeTo(headerRect.left, 0.01));
+        expect(buttonRect.height, greaterThanOrEqualTo(48));
         if (width >= 480) {
           expect(titleRect.height, lessThan(titleLineHeight * 1.5));
         }
-        if (width >= 720) {
-          expect(titleRect.right, lessThan(buttonRect.left));
+        final isInline =
+            buttonRect.left >= titleRect.right - 0.01 &&
+            (buttonRect.center.dy - titleRect.center.dy).abs() < 2.0;
+        final isStacked =
+            buttonRect.top >= titleRect.bottom - 0.01 &&
+            (buttonRect.left - headerRect.left).abs() < 0.01;
+        expect(isInline || isStacked, isTrue);
+        if (isInline) {
           expect(buttonRect.right, closeTo(headerRect.right, 0.01));
-          expect(
-            (buttonRect.center.dy - titleRect.center.dy).abs(),
-            lessThan(2.0),
-          );
-          expect(subtitleRect.top, greaterThanOrEqualTo(buttonRect.bottom));
-        } else {
-          expect(buttonRect.top, greaterThanOrEqualTo(titleRect.bottom));
-          expect(buttonRect.left, closeTo(headerRect.left, 0.01));
-          expect(subtitleRect.top, greaterThanOrEqualTo(buttonRect.bottom));
         }
-        expect(subtitleRect.top, greaterThanOrEqualTo(titleRect.bottom));
-        expect(metadataRect.top, greaterThanOrEqualTo(subtitleRect.bottom));
+        expect(
+          subtitleRect.top,
+          greaterThanOrEqualTo(buttonRect.bottom - 0.01),
+        );
+        expect(subtitleRect.top, greaterThanOrEqualTo(titleRect.bottom - 0.01));
+        expect(
+          metadataRect.top,
+          greaterThanOrEqualTo(subtitleRect.bottom - 0.01),
+        );
         expect(tester.takeException(), isNull);
       }
+    },
+  );
+
+  testWidgets(
+    'custom loading and error transitions keep search, filters, and result count vertically stable',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 800);
+
+      final loadingCompleter =
+          Completer<ExerciseRepositoryResult<List<Exercise>>>();
+      final repo = _ControlledExerciseRepository(
+        customQueue: [loadingCompleter.future],
+      );
+      final refreshVersion = ValueNotifier<int>(0);
+      addTearDown(refreshVersion.dispose);
+
+      await tester.pumpWidget(
+        ValueListenableBuilder<int>(
+          valueListenable: refreshVersion,
+          builder: (_, version, _) => ExerciseRepositoryScope(
+            repository: repo,
+            child: _reducedMotionApp(
+              MaterialApp(
+                theme: AppTheme.light,
+                home: Scaffold(body: WorkoutsPage(refreshVersion: version)),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final searchFinder = find.byKey(const Key('exercise_search_field'));
+      final filtersFinder = find.byKey(const Key('exercise_category_filters'));
+      final countFinder = find.byKey(
+        const Key('exercise_library_result_count'),
+      );
+      final loadingSearchTop = tester.getRect(searchFinder).top;
+      final loadingFiltersTop = tester.getRect(filtersFinder).top;
+      final loadingCountTop = tester.getRect(countFinder).top;
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+
+      // Complete loading -> no vertical shift in search, filters, or result count.
+      loadingCompleter.complete(const ExerciseRepositorySuccess([]));
+      await tester.pumpAndSettle();
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(tester.getRect(searchFinder).top, closeTo(loadingSearchTop, 0.01));
+      expect(
+        tester.getRect(filtersFinder).top,
+        closeTo(loadingFiltersTop, 0.01),
+      );
+      expect(tester.getRect(countFinder).top, closeTo(loadingCountTop, 0.01));
+
+      // Trigger failure -> controls stay anchored and semantic error banner renders.
+      repo.nextCustomResult = const ExerciseRepositoryFailure(
+        ExerciseRepositoryFailureKind.unavailable,
+      );
+      refreshVersion.value++;
+      await tester.pumpAndSettle();
+      expect(tester.getRect(searchFinder).top, closeTo(loadingSearchTop, 0.01));
+      expect(
+        tester.getRect(filtersFinder).top,
+        closeTo(loadingFiltersTop, 0.01),
+      );
+      expect(tester.getRect(countFinder).top, closeTo(loadingCountTop, 0.01));
+
+      final errorText = find.byKey(const Key('custom_exercise_load_error'));
+      final retryButton = find.byKey(const Key('custom_exercise_retry'));
+      expect(errorText, findsOneWidget);
+      expect(retryButton, findsOneWidget);
+      expect(tester.getSize(retryButton).height, greaterThanOrEqualTo(48));
+
+      final theme = Theme.of(tester.element(errorText));
+      final banner = tester.widget<DecoratedBox>(
+        find.ancestor(of: errorText, matching: find.byType(DecoratedBox)).first,
+      );
+      expect(
+        (banner.decoration as BoxDecoration).color,
+        theme.colorScheme.errorContainer,
+      );
+      expect(
+        tester.widget<Text>(errorText).style?.color,
+        theme.colorScheme.onErrorContainer,
+      );
+      expect(tester.takeException(), isNull);
+
+      // Verify stacked retry error banner fits cleanly at 320px and 2.0x text scale.
+      tester.view.physicalSize = const Size(320, 720);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _open(tester, repository: repo, textScale: 2.0);
+      final narrowRetry = find.byKey(const Key('custom_exercise_retry'));
+      await tester.scrollUntilVisible(
+        narrowRetry,
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('exercise_library_scroll')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      expect(narrowRetry, findsOneWidget);
+      expect(tester.getSize(narrowRetry).height, greaterThanOrEqualTo(48));
+      expect(tester.takeException(), isNull);
     },
   );
 
@@ -3260,11 +4052,11 @@ void main() {
       );
       expect(
         find.descendant(of: benchRow, matching: find.text('Built-in')),
-        findsOneWidget,
+        findsNothing,
       );
       expect(
         find.descendant(of: benchRow, matching: find.text('·')),
-        findsNWidgets(3),
+        findsNWidgets(2),
       );
       // Category 'Chest' duplicates 'Targets Chest' and must not repeat.
       expect(
@@ -3303,7 +4095,7 @@ void main() {
       );
       expect(
         find.descendant(of: latRow, matching: find.text('Built-in')),
-        findsOneWidget,
+        findsNothing,
       );
 
       // Custom exercise keeps compact tertiary badge and omits duplicate Biceps category.
@@ -3355,7 +4147,10 @@ void main() {
       try {
         await _open(
           tester,
-          onExerciseSelected: (exercise) async => selected = exercise,
+          onExerciseSelected: (exercise) async {
+            selected = exercise;
+            return null;
+          },
         );
 
         final scrollable = find
@@ -3495,7 +4290,7 @@ void main() {
         );
         expect(
           find.descendant(of: benchRow, matching: find.text('Built-in')),
-          findsOneWidget,
+          findsNothing,
         );
         expect(tester.takeException(), isNull);
       }
@@ -6182,8 +6977,8 @@ Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
 
 Future<void> _open(
   WidgetTester tester, {
-  Future<void> Function(Exercise)? onExerciseSelected,
-  LocalExerciseRepository? repository,
+  Future<bool?> Function(Exercise)? onExerciseSelected,
+  ExerciseRepository? repository,
   WorkoutSessionRepository? sessions,
   WorkoutSetRepository? sets,
   CardioActivityRepository? cardio,
@@ -6514,6 +7309,108 @@ class _LibraryGateway implements CustomExerciseGateway {
 
   @override
   Future<bool> deleteOwned(String userId, String exerciseId) async => false;
+}
+
+Exercise _testCustomExercise({required String id, required String name}) =>
+    Exercise(
+      id: id,
+      name: name,
+      categoryId: 'biceps',
+      description: 'Custom movement for library testing.',
+      instructions: const ['Set up carefully.', 'Move with control.'],
+      primaryMuscles: const ['Biceps'],
+      difficulty: ExerciseDifficulty.beginner,
+      type: ExerciseType.strength,
+      source: ExerciseSource.custom,
+      ownerUserId: _LibraryGateway._owner,
+    );
+
+class _ControlledExerciseRepository implements ExerciseRepository {
+  _ControlledExerciseRepository({
+    this.builtInCategories,
+    this.builtInExercises,
+    this.throwOnCatalog = false,
+    this.nextCustomResult = const ExerciseRepositorySuccess([]),
+    List<Future<ExerciseRepositoryResult<List<Exercise>>>>? customQueue,
+  }) : _customQueue = customQueue ?? [];
+
+  final List<ExerciseCategory>? builtInCategories;
+  final List<Exercise>? builtInExercises;
+  final bool throwOnCatalog;
+  final List<Future<ExerciseRepositoryResult<List<Exercise>>>> _customQueue;
+  ExerciseRepositoryResult<List<Exercise>> nextCustomResult;
+  Exercise? createdExercise;
+  int customCalls = 0;
+
+  @override
+  bool get canManageCustomExercises => true;
+
+  @override
+  bool canManageExercise(Exercise exercise) =>
+      exercise.source == ExerciseSource.custom &&
+      exercise.ownerUserId == _LibraryGateway._owner;
+
+  @override
+  List<ExerciseCategory> get categories {
+    if (throwOnCatalog) throw StateError('catalog unavailable');
+    return builtInCategories ?? const LocalExerciseRepository().categories;
+  }
+
+  @override
+  List<Exercise> getAllBuiltInExercises() {
+    if (throwOnCatalog) throw StateError('catalog unavailable');
+    return builtInExercises ??
+        const LocalExerciseRepository().getAllBuiltInExercises();
+  }
+
+  @override
+  List<Exercise> getBuiltInExercisesByCategory(String categoryId) =>
+      getAllBuiltInExercises()
+          .where((exercise) => exercise.categoryId == categoryId)
+          .toList();
+
+  @override
+  Exercise? getBuiltInExerciseById(String exerciseId) {
+    for (final exercise in getAllBuiltInExercises()) {
+      if (exercise.id == exerciseId) return exercise;
+    }
+    return null;
+  }
+
+  @override
+  Future<ExerciseRepositoryResult<Exercise?>> getExerciseById(
+    String exerciseId,
+  ) async => ExerciseRepositorySuccess(getBuiltInExerciseById(exerciseId));
+
+  @override
+  Future<ExerciseRepositoryResult<List<Exercise>>> getCustomExercises() {
+    customCalls++;
+    if (_customQueue.isNotEmpty) {
+      return _customQueue.removeAt(0);
+    }
+    return Future.value(nextCustomResult);
+  }
+
+  @override
+  Future<ExerciseRepositoryResult<Exercise>> createCustomExercise(
+    ExerciseDraft draft,
+  ) async => ExerciseRepositorySuccess(
+    createdExercise ??
+        _testCustomExercise(
+          id: '223e4567-e89b-42d3-a456-426614174099',
+          name: draft.name,
+        ),
+  );
+
+  @override
+  Future<ExerciseRepositoryResult<Exercise>> updateCustomExercise(
+    Exercise exercise,
+  ) async => ExerciseRepositorySuccess(exercise);
+
+  @override
+  Future<ExerciseRepositoryResult<void>> deleteCustomExercise(
+    String id,
+  ) async => const ExerciseRepositorySuccess(null);
 }
 
 ExerciseDataRow _customExerciseRow({
