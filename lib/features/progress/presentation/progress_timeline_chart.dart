@@ -39,6 +39,7 @@ class ProgressTimelineChart extends StatefulWidget {
     this.semanticsKey,
     this.semanticsLabel,
     this.formatValue,
+    this.formatIncludesUnit = false,
     this.missingSlotLabel = 'no recorded data',
     this.showSelectedReadout = true,
     this.height = 176,
@@ -70,6 +71,7 @@ class ProgressTimelineChart extends StatefulWidget {
   final Key? semanticsKey;
   final String? semanticsLabel;
   final String Function(double value)? formatValue;
+  final bool formatIncludesUnit;
   final String missingSlotLabel;
   final bool showSelectedReadout;
   final double height;
@@ -245,6 +247,13 @@ class _ProgressTimelineChartState extends State<ProgressTimelineChart> {
         : value.toStringAsFixed(1);
   }
 
+  String _formatValWithUnit(double value) {
+    final formatted = _formatVal(value);
+    return widget.formatIncludesUnit || widget.unit.isEmpty
+        ? formatted
+        : '$formatted ${widget.unit}';
+  }
+
   String _bucketShortLabel(
     MaterialLocalizations localizations,
     CalendarTimelineBucket bucket,
@@ -280,7 +289,7 @@ class _ProgressTimelineChartState extends State<ProgressTimelineChart> {
   ) {
     final dateText = _bucketRangeLabel(localizations, bucket);
     if (!bucket.hasData) return '$dateText · ${widget.missingSlotLabel}';
-    final valText = '${_formatVal(bucket.value!)} ${widget.unit}';
+    final valText = _formatValWithUnit(bucket.value!);
     if (widget.target == null) return '$dateText · $valText';
     if (widget.highlightMode == TimelineHighlightMode.aboveTarget) {
       final status = bucket.isAbove(widget.target)
@@ -321,13 +330,13 @@ class _ProgressTimelineChartState extends State<ProgressTimelineChart> {
         .map((bucket) {
           final dateText = _bucketRangeLabel(localizations, bucket);
           if (!bucket.hasData) return '$dateText: ${widget.missingSlotLabel}';
-          final valueText = '${_formatVal(bucket.value!)} ${widget.unit}';
+          final valueText = _formatValWithUnit(bucket.value!);
           return '$dateText: $valueText';
         })
         .join('; ');
     final targetText = widget.target == null
         ? ''
-        : ' Dashed target line at ${_formatVal(widget.target!)} ${widget.unit}.';
+        : ' Dashed target line at ${_formatValWithUnit(widget.target!)}.';
     return '${widget.seriesLabel} ($granularity timeline). '
         '${widget.series.recordedBucketCount} recorded, '
         '${widget.series.missingBucketCount} with no data. '

@@ -67,7 +67,6 @@ import '../../cardio/domain/cardio_activity_repository.dart';
 import '../../cardio/domain/cardio_analytics.dart';
 import '../domain/cardio_trend_series.dart';
 import '../../cardio/presentation/cardio_activity_details_page.dart';
-import '../../cardio/presentation/cardio_section_page.dart';
 import '../../cardio/presentation/cardio_repository_scope.dart';
 import '../../workouts/domain/exercise_repository.dart';
 import '../../workouts/domain/workout_analytics.dart';
@@ -3003,19 +3002,6 @@ class _ProgressPageState extends State<ProgressPage>
       'Cardio progress is temporarily unavailable. Please retry.',
   };
 
-  Future<void> _openCardioHistory() async {
-    final repository = _cardioRepository;
-    if (repository == null) return;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => CardioSectionPage(repository: repository),
-      ),
-    );
-    if (!mounted) return;
-    _invalidateWeeklyAndActivity();
-    unawaited(_loadCardio());
-  }
-
   bool _ownerMatches(String? left, String? right) {
     if (left == null && right == null) return true;
     if (left == null || right == null) return false;
@@ -3940,7 +3926,6 @@ class _ProgressPageState extends State<ProgressPage>
                           trends: _cardioTrends,
                           historyPartial: _cardioHistoryPartial,
                           onRetry: _loadCardio,
-                          onOpenHistory: _openCardioHistory,
                         ),
                       ),
                     ),
@@ -5033,7 +5018,6 @@ class _CardioProgressSection extends StatelessWidget {
     required this.trends,
     required this.historyPartial,
     required this.onRetry,
-    required this.onOpenHistory,
   });
 
   final ProgressAnalyticsRange range;
@@ -5044,7 +5028,6 @@ class _CardioProgressSection extends StatelessWidget {
   final CardioTrendSeries? trends;
   final bool historyPartial;
   final VoidCallback onRetry;
-  final VoidCallback onOpenHistory;
 
   @override
   Widget build(BuildContext context) {
@@ -5132,17 +5115,6 @@ class _CardioProgressSection extends StatelessWidget {
                       ),
                       label: const Text('Retry'),
                     ),
-                    TextButton(
-                      key: const Key('open_cardio_history_error'),
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(
-                          AppSizes.minimumTapTarget,
-                          AppSizes.minimumTapTarget,
-                        ),
-                      ),
-                      onPressed: onOpenHistory,
-                      child: const Text('Cardio history'),
-                    ),
                   ],
                 ),
               ],
@@ -5160,18 +5132,6 @@ class _CardioProgressSection extends StatelessWidget {
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: colors.onSurfaceVariant,
                   ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                TextButton(
-                  key: const Key('open_cardio_history_empty'),
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(
-                      AppSizes.minimumTapTarget,
-                      AppSizes.minimumTapTarget,
-                    ),
-                  ),
-                  onPressed: onOpenHistory,
-                  child: const Text('Cardio history'),
                 ),
               ],
             ),
@@ -5217,7 +5177,7 @@ class _CardioProgressSection extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                 child: Text(
-                  '1 recorded cardio date in this range. Log more sessions to compare trends over time.',
+                  '1 recorded cardio day in this range.',
                   key: const Key('cardio_single_session_note'),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: colors.onSurfaceVariant,
@@ -5266,6 +5226,8 @@ class _CardioProgressSection extends StatelessWidget {
               color: colors.tertiary,
               unit: 'minutes',
               seriesLabel: 'Recorded duration',
+              formatValue: (minutes) => _cardioDuration((minutes * 60).round()),
+              formatIncludesUnit: true,
               missingSlotLabel: 'no cardio recorded',
               semanticsKey: const Key('cardio_duration_chart'),
             ),
@@ -5286,78 +5248,11 @@ class _CardioProgressSection extends StatelessWidget {
                 color: colors.secondary,
                 unit: 'km',
                 seriesLabel: 'Recorded distance',
+                formatValue: _formatCardioDistanceValue,
                 missingSlotLabel: 'no distance recorded',
                 semanticsKey: const Key('cardio_distance_chart'),
               ),
-          ] else ...[
-            const SizedBox(height: AppSpacing.md),
           ],
-          AppCard(
-            key: const Key('cardio_type_breakdown'),
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('By activity type', style: theme.textTheme.titleLarge),
-                const SizedBox(height: AppSpacing.md),
-                for (
-                  var index = 0;
-                  index < summary!.byType.length;
-                  index++
-                ) ...[
-                  if (index > 0)
-                    Divider(
-                      height: AppSpacing.lg,
-                      thickness: 1,
-                      color: colors.outlineVariant.withValues(alpha: 0.55),
-                    ),
-                  _CardioActivityTypeRow(row: summary!.byType[index]),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          AppCard(
-            key: const Key('cardio_recent_card'),
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.xs,
-                  children: [
-                    Text('Cardio sessions', style: theme.textTheme.titleLarge),
-                    TextButton(
-                      key: const Key('open_cardio_history_from_progress'),
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(
-                          AppSizes.minimumTapTarget,
-                          AppSizes.minimumTapTarget,
-                        ),
-                      ),
-                      onPressed: onOpenHistory,
-                      child: const Text('Cardio history'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  historyPartial
-                      ? 'Some cardio records could not be loaded. Open Cardio history or check Activity history below.'
-                      : 'Recent cardio sessions are shown in Activity history below.',
-                  key: historyPartial
-                      ? const Key('cardio_recent_partial_empty')
-                      : const Key('cardio_history_reference_note'),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
         ],
       ],
     );
@@ -5385,7 +5280,7 @@ class _CardioProgressSection extends StatelessWidget {
       ),
       (
         const Key('cardio_summary_calories'),
-        'Manually recorded calories',
+        'Recorded calories',
         _measurement(value.calories, value.activityCount, 'kcal'),
         !value.calories.hasRecordedValues,
       ),
@@ -5444,90 +5339,11 @@ class _CardioProgressSection extends StatelessWidget {
   }
 }
 
-class _CardioActivityTypeRow extends StatelessWidget {
-  const _CardioActivityTypeRow({required this.row});
-
-  final CardioActivityTypeAnalytics row;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final metrics = <(String, String, bool)>[
-      ('Activities', '${row.activityCount}', false),
-      ('Total duration', _cardioDuration(row.durationSeconds), false),
-      (
-        'Recorded distance',
-        _measurement(row.distance, row.activityCount, 'km'),
-        !row.distance.hasRecordedValues,
-      ),
-      (
-        'Manually recorded calories',
-        _measurement(row.calories, row.activityCount, 'kcal'),
-        !row.calories.hasRecordedValues,
-      ),
-    ];
-
-    return Column(
-      key: Key('cardio_type_row_${row.activityType.id}'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(row.activityType.label, style: theme.textTheme.titleMedium),
-        const SizedBox(height: AppSpacing.sm),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            const gap = AppSpacing.md;
-            final textScale = MediaQuery.textScalerOf(context)
-                .scale(1)
-                .clamp(1.0, 2.0);
-            final effectiveMin = 120.0 * (textScale >= 1.4 ? 1.5 : 1.0);
-            final minTwoColWidth = effectiveMin * 2 + gap;
-            final columns = (constraints.maxWidth >= 640 && textScale <= 1.15)
-                ? 4
-                : (constraints.maxWidth >= minTwoColWidth ? 2 : 1);
-            final width =
-                (constraints.maxWidth - (columns - 1) * gap) / columns;
-
-            return Wrap(
-              spacing: gap,
-              runSpacing: AppSpacing.sm,
-              children: [
-                for (final metric in metrics)
-                  SizedBox(
-                    width: width,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          metric.$1,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xs / 2),
-                        Text(
-                          metric.$2,
-                          style: metric.$3
-                              ? theme.textTheme.titleSmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                )
-                              : AppTypography.metricCompact(theme.brightness),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            );
-          },
-        ),
-      ],
-    );
-  }
-}
+String _formatCardioDistanceValue(num value) =>
+    value == 0 ? '0' : value.toDouble().toStringAsFixed(2);
 
 String _formatCardioDistance(num value) =>
-    '${value == 0 ? '0' : value.toDouble().toStringAsFixed(2)} km';
+    '${_formatCardioDistanceValue(value)} km';
 
 String _measurement(CardioMetricTotal metric, int activityCount, String unit) {
   if (!metric.hasRecordedValues) return 'Not recorded';
@@ -6149,6 +5965,8 @@ class _WorkoutTimelineChartCard extends StatelessWidget {
     required this.unit,
     required this.seriesLabel,
     this.integer = false,
+    this.formatValue,
+    this.formatIncludesUnit = false,
     this.missingSlotLabel = 'no recorded data',
     this.semanticsKey,
   });
@@ -6160,6 +5978,8 @@ class _WorkoutTimelineChartCard extends StatelessWidget {
   final String unit;
   final String seriesLabel;
   final bool integer;
+  final String Function(double value)? formatValue;
+  final bool formatIncludesUnit;
   final String missingSlotLabel;
   final Key? semanticsKey;
 
@@ -6193,6 +6013,8 @@ class _WorkoutTimelineChartCard extends StatelessWidget {
             unit: unit,
             seriesLabel: seriesLabel,
             integer: integer,
+            formatValue: formatValue,
+            formatIncludesUnit: formatIncludesUnit,
             missingSlotLabel: missingSlotLabel,
           ),
         ],

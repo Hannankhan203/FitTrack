@@ -24,6 +24,25 @@ Widget _reducedMotion(Widget child) => FitTrackMotionScope(
   child: child,
 );
 
+CardioActivity _cardioActivity(
+  String id, {
+  required DateTime activityAt,
+  required int durationSeconds,
+  double? distanceKm,
+  int? caloriesBurnedKcal,
+  CardioActivityType activityType = CardioActivityType.running,
+}) => CardioActivity(
+  id: id,
+  ownerUserId: _owner,
+  activityType: activityType,
+  activityAt: activityAt,
+  durationSeconds: durationSeconds,
+  distanceKm: distanceKm,
+  caloriesBurnedKcal: caloriesBurnedKcal,
+  createdAt: activityAt,
+  updatedAt: activityAt,
+);
+
 WeightRecord _weight(int id, DateTime date, double kg) => WeightRecord(
   id: '123e4567-e89b-42d3-a456-${id.toString().padLeft(12, '0')}',
   ownerUserId: _owner,
@@ -249,6 +268,7 @@ void main() {
         find.byKey(const Key('cardio_single_session_note')),
         findsOneWidget,
       );
+      expect(find.text('1 recorded cardio day in this range.'), findsOneWidget);
       expect(find.byKey(const Key('cardio_activity_chart')), findsOneWidget);
       expect(find.byKey(const Key('cardio_duration_chart')), findsOneWidget);
       expect(find.byKey(const Key('cardio_distance_chart')), findsOneWidget);
@@ -283,6 +303,247 @@ void main() {
       expect(find.byKey(const Key('cardio_single_session_note')), findsNothing);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'multiple sessions on 1 local date still show concise single-day note',
+      (tester) async {
+        final now = DateTime.now();
+        final morning = DateTime(now.year, now.month, now.day, 8).toUtc();
+        final evening = DateTime(now.year, now.month, now.day, 18).toUtc();
+        final repo = _FakeCardioRepository([
+          _cardioActivity(
+            '123e4567-e89b-42d3-a456-426614174052',
+            activityAt: evening,
+            durationSeconds: 15,
+          ),
+          _cardioActivity(
+            '123e4567-e89b-42d3-a456-426614174051',
+            activityAt: morning,
+            durationSeconds: 30,
+            distanceKm: 0.04,
+          ),
+        ]);
+
+        await tester.pumpWidget(
+          _reducedMotion(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(body: ProgressPage(cardioRepository: repo)),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final scrollable = find
+            .descendant(
+              of: find.byKey(const Key('progress_analytics_list')),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('cardio_single_session_note')),
+          400,
+          scrollable: scrollable,
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('cardio_single_session_note')),
+          findsOneWidget,
+        );
+        expect(
+          find.text('1 recorded cardio day in this range.'),
+          findsOneWidget,
+        );
+
+        final activityChart = find.byKey(const Key('cardio_activity_chart'));
+        await tester.scrollUntilVisible(
+          activityChart,
+          400,
+          scrollable: scrollable,
+        );
+        await tester.pumpAndSettle();
+        final activityLabel = tester
+            .widget<Semantics>(activityChart)
+            .properties
+            .label!;
+        expect(activityLabel, contains(': 2 sessions'));
+        expect(activityLabel, contains('no cardio recorded'));
+
+        final durationChart = find.byKey(const Key('cardio_duration_chart'));
+        await tester.scrollUntilVisible(
+          durationChart,
+          400,
+          scrollable: scrollable,
+        );
+        await tester.pumpAndSettle();
+        final durationLabel = tester
+            .widget<Semantics>(durationChart)
+            .properties
+            .label!;
+        expect(durationLabel, contains(': 45s'));
+        expect(durationLabel, isNot(contains('0.0 min')));
+        expect(durationLabel, isNot(contains('45s minutes')));
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'duration and distance trend charts match summary formatting, preserve missing vs zero, and support tap readouts',
+      (tester) async {
+        final now = DateTime.now();
+        final todayNoon = DateTime(now.year, now.month, now.day, 12);
+        DateTime localDaysAgo(int days) => DateTime(
+          todayNoon.year,
+          todayNoon.month,
+          todayNoon.day - days,
+          12,
+        ).toUtc();
+
+        final repo = _FakeCardioRepository([
+          // Day 0 (today): tiny nonzero duration (2s) and tiny nonzero distance (0.04 km).
+          _cardioActivity(
+            '123e4567-e89b-42d3-a456-426614174061',
+            activityAt: localDaysAgo(0),
+            durationSeconds: 2,
+            distanceKm: 0.04,
+          ),
+          // Day -1: minute-level duration (1m 30s) and explicit 0 km.
+          _cardioActivity(
+            '123e4567-e89b-42d3-a456-426614174062',
+            activityAt: localDaysAgo(1),
+            durationSeconds: 90,
+            distanceKm: 0,
+          ),
+          // Day -2: exact minutes (30m) and missing distance.
+          _cardioActivity(
+            '123e4567-e89b-42d3-a456-426614174063',
+            activityAt: localDaysAgo(2),
+            durationSeconds: 1800,
+          ),
+          // Day -3: hour-level duration (1h 5m 10s) and two-decimal distance (5.25 km).
+          _cardioActivity(
+            '123e4567-e89b-42d3-a456-426614174064',
+            activityAt: localDaysAgo(3),
+            durationSeconds: 3910,
+            distanceKm: 5.25,
+          ),
+          // Day -4: 45s duration and trailing-zero two-decimal distance (1.20 km).
+          _cardioActivity(
+            '123e4567-e89b-42d3-a456-426614174065',
+            activityAt: localDaysAgo(4),
+            durationSeconds: 45,
+            distanceKm: 1.2,
+          ),
+        ]);
+
+        await tester.pumpWidget(
+          _reducedMotion(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(body: ProgressPage(cardioRepository: repo)),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Switch to 7-day range so each daily bucket has wide tap targets.
+        await tester.tap(find.byKey(const Key('analytics_range_sevenDays')));
+        await tester.pumpAndSettle();
+
+        final scrollable = find
+            .descendant(
+              of: find.byKey(const Key('progress_analytics_list')),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+
+        final durationChart = find.byKey(const Key('cardio_duration_chart'));
+        await tester.scrollUntilVisible(
+          durationChart,
+          400,
+          scrollable: scrollable,
+        );
+        await tester.pumpAndSettle();
+
+        // Multiple recorded dates must not show the single-day note.
+        expect(
+          find.byKey(const Key('cardio_single_session_note')),
+          findsNothing,
+        );
+
+        final durationLabel = tester
+            .widget<Semantics>(durationChart)
+            .properties
+            .label!;
+        expect(durationLabel, contains(': 2s'));
+        expect(durationLabel, contains(': 45s'));
+        expect(durationLabel, contains(': 1m 30s'));
+        expect(durationLabel, contains(': 30m'));
+        expect(durationLabel, contains(': 1h 5m 10s'));
+        expect(durationLabel, contains('no cardio recorded'));
+        expect(durationLabel, isNot(contains('0.0 min')));
+        expect(durationLabel, isNot(contains('0.0 minutes')));
+        expect(durationLabel, isNot(contains('s minutes')));
+        expect(durationLabel, isNot(contains('m minutes')));
+
+        // Tap today's bucket (rightmost slot) to verify duration readout.
+        await tester.ensureVisible(durationChart);
+        await tester.pumpAndSettle();
+        final durationRect = tester.getRect(durationChart);
+        await tester.tapAt(
+          Offset(durationRect.right - 20, durationRect.center.dy),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('· 2s'), findsOneWidget);
+        expect(find.textContaining('0.0 min'), findsNothing);
+
+        final distanceChart = find.byKey(const Key('cardio_distance_chart'));
+        await tester.scrollUntilVisible(
+          distanceChart,
+          400,
+          scrollable: scrollable,
+        );
+        await tester.pumpAndSettle();
+
+        final distanceLabel = tester
+            .widget<Semantics>(distanceChart)
+            .properties
+            .label!;
+        expect(distanceLabel, contains(': 0.04 km'));
+        expect(distanceLabel, contains(': 0 km'));
+        expect(distanceLabel, contains(': 5.25 km'));
+        expect(distanceLabel, contains(': 1.20 km'));
+        expect(distanceLabel, contains('no distance recorded'));
+        expect(distanceLabel, isNot(contains('0.0 km')));
+        expect(distanceLabel, isNot(contains('km km')));
+
+        // Tap today's bucket (rightmost slot) to verify distance readout.
+        await tester.ensureVisible(distanceChart);
+        await tester.pumpAndSettle();
+        final distanceRect = tester.getRect(distanceChart);
+        await tester.tapAt(
+          Offset(distanceRect.right - 20, distanceRect.center.dy),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('· 0.04 km'), findsOneWidget);
+
+        // Activity Trend remains integer session counts with missing-date labels.
+        final activityChart = find.byKey(const Key('cardio_activity_chart'));
+        await tester.scrollUntilVisible(
+          activityChart,
+          -400,
+          scrollable: scrollable,
+        );
+        await tester.pumpAndSettle();
+        final activityLabel = tester
+            .widget<Semantics>(activityChart)
+            .properties
+            .label!;
+        expect(activityLabel, contains(': 1 sessions'));
+        expect(activityLabel, contains('no cardio recorded'));
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 
   group('Weekly consistency scorecard responsive light/dark rendering', () {
