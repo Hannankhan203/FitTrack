@@ -87,15 +87,20 @@ Future<void> _scrollTo(
 }
 
 Future<void> _jumpToSection(WidgetTester tester, String label) async {
-  if (find.byKey(const Key('progress_jump_to_section')).evaluate().isEmpty) {
-    await tester.drag(
-      find.byKey(const Key('progress_analytics_list')),
-      const Offset(0, 10000),
+  final jumpButton = find.byKey(const Key('progress_jump_to_section'));
+  if (jumpButton.evaluate().isEmpty) {
+    final listFinder = find.byKey(const Key('progress_analytics_list'));
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(of: listFinder, matching: find.byType(Scrollable)).first,
     );
+    if (scrollable.position.pixels <= 160) {
+      await tester.drag(listFinder, const Offset(0, -320));
+      await tester.pumpAndSettle();
+    }
+    await tester.drag(listFinder, const Offset(0, 100));
     await tester.pumpAndSettle();
   }
-  await tester.ensureVisible(find.byKey(const Key('progress_jump_to_section')));
-  await tester.tap(find.byKey(const Key('progress_jump_to_section')));
+  await tester.tap(jumpButton);
   await tester.pumpAndSettle();
   final itemFinder = find.byKey(
     Key('progress_jump_${label.toLowerCase().replaceAll(' ', '_')}'),

@@ -2,6 +2,11 @@ import 'dart:async';
 
 import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/features/auth/domain/auth_repository.dart';
+import 'package:fittrack/features/auth/domain/auth_session.dart';
+import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
+import 'package:fittrack/features/auth/domain/registration.dart';
+import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
 import 'package:fittrack/features/progress/domain/goal_completion_analytics.dart';
 import 'package:fittrack/features/progress/presentation/progress_page.dart';
 import 'package:fittrack/features/progress/presentation/progress_timeline_chart.dart';
@@ -42,18 +47,22 @@ Future<void> _pumpProgress(
   WidgetTester tester,
   FakeDailyStepsRepository repository, {
   int refreshVersion = 0,
+  AuthRepository? authRepository,
+  AuthSessionController? sessionController,
 }) async {
+  Widget page = ProgressPage(
+    stepsRepository: repository,
+    refreshVersion: refreshVersion,
+  );
+  if (sessionController != null) {
+    page = AuthRepositoryScope(
+      repository: authRepository,
+      sessionController: sessionController,
+      child: page,
+    );
+  }
   await tester.pumpWidget(
-    _reducedMotionApp(
-      MaterialApp(
-        home: Scaffold(
-          body: ProgressPage(
-            stepsRepository: repository,
-            refreshVersion: refreshVersion,
-          ),
-        ),
-      ),
-    ),
+    _reducedMotionApp(MaterialApp(home: Scaffold(body: page))),
   );
   await tester.pumpAndSettle();
 }
@@ -92,64 +101,82 @@ void main() {
   testWidgets('shows historical totals, average, highest day, and goal days', (
     tester,
   ) async {
-    final todayRecord = _record(_today(), 1000, 0);
-    final repository = FakeDailyStepsRepository()
-      ..goal = _goal(900)
-      ..records[formatStepsDate(_today())] = todayRecord
-      ..records[formatStepsDate(_today().subtract(const Duration(days: 1)))] =
-          _record(_today().subtract(const Duration(days: 1)), 0, 1)
-      ..records[formatStepsDate(_today().subtract(const Duration(days: 8)))] =
-          _record(_today().subtract(const Duration(days: 8)), 8000, 2);
-    await _pumpProgress(tester, repository);
+    final events = StreamController<AuthSession>.broadcast();
+    final authRepository = _StepsAuthRepository(
+      events.stream,
+      initialUserId: fakeStepsOwner,
+    );
+    final sessionController = AuthSessionController(authRepository);
+    await sessionController.start();
+    try {
+      final todayRecord = _record(_today(), 1000, 0);
+      final repository = FakeDailyStepsRepository()
+        ..goal = _goal(900)
+        ..records[formatStepsDate(_today())] = todayRecord
+        ..records[formatStepsDate(_today().subtract(const Duration(days: 1)))] =
+            _record(_today().subtract(const Duration(days: 1)), 0, 1)
+        ..records[formatStepsDate(_today().subtract(const Duration(days: 8)))] =
+            _record(_today().subtract(const Duration(days: 8)), 8000, 2);
+      await _pumpProgress(
+        tester,
+        repository,
+        authRepository: authRepository,
+        sessionController: sessionController,
+      );
 
-    final sevenDaysChip = find.byKey(const Key('analytics_range_sevenDays'));
-    await Scrollable.ensureVisible(
-      tester.element(sevenDaysChip),
-      alignment: 0.5,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(sevenDaysChip);
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('progress_daily_steps_section')),
-      300,
-      scrollable: _progressScrollable(),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const Key('progress_daily_steps_section')),
-      findsOneWidget,
-    );
-    expect(find.text('1,000'), findsOneWidget);
-    expect(find.text('2'), findsOneWidget);
-    expect(find.text('500'), findsOneWidget);
-    expect(find.textContaining('1,000 ·'), findsOneWidget);
-    expect(
-      find.text('Met current goal on 1 of 2 recorded days.'),
-      findsOneWidget,
-    );
-    expect(find.text('Current daily goal: 900 steps.'), findsOneWidget);
-    expect(find.byKey(const Key('progress_open_step_history')), findsNothing);
-    expect(find.text('View step history'), findsNothing);
-    expect(
-      repository.requestedRanges.last.$1,
-      _today().subtract(const Duration(days: 6)),
-    );
-    expect(repository.requestedRanges.last.$2, _today());
+      final sevenDaysChip = find.byKey(const Key('analytics_range_sevenDays'));
+      await Scrollable.ensureVisible(
+        tester.element(sevenDaysChip),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(sevenDaysChip);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('progress_daily_steps_section')),
+        300,
+        scrollable: _progressScrollable(),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('progress_daily_steps_section')),
+        findsOneWidget,
+      );
+      expect(find.text('1,000'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
+      expect(find.text('500'), findsOneWidget);
+      expect(find.textContaining('1,000 ·'), findsOneWidget);
+      expect(
+        find.text('Met current goal on 1 of 2 recorded days.'),
+        findsOneWidget,
+      );
+      expect(find.text('Current daily goal: 900 steps.'), findsOneWidget);
+      expect(find.byKey(const Key('progress_open_step_history')), findsNothing);
+      expect(find.text('View step history'), findsNothing);
+      expect(
+        repository.requestedRanges.last.$1,
+        _today().subtract(const Duration(days: 6)),
+      );
+      expect(repository.requestedRanges.last.$2, _today());
 
-    // Individual Steps rows in Activity History still open DailyStepsHistoryPage.
-    final activityStepRow = find.byKey(
-      Key('progress_activity_steps:${todayRecord.id}'),
-    );
-    await tester.scrollUntilVisible(
-      activityStepRow,
-      400,
-      scrollable: _progressScrollable(),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(activityStepRow);
-    await tester.pumpAndSettle();
-    expect(find.byType(DailyStepsHistoryPage), findsOneWidget);
+      // Individual Steps rows in Activity History still open DailyStepsHistoryPage.
+      final activityStepRow = find.byKey(
+        Key('progress_activity_steps:${todayRecord.id}'),
+      );
+      await tester.scrollUntilVisible(
+        activityStepRow,
+        400,
+        scrollable: _progressScrollable(),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(activityStepRow);
+      await tester.pumpAndSettle();
+      expect(find.byType(DailyStepsHistoryPage), findsOneWidget);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      sessionController.dispose();
+      await events.close();
+    }
   });
 
   testWidgets(
@@ -559,3 +586,55 @@ Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
   config: const FitTrackMotionConfig(reducedMotion: true),
   child: app,
 );
+
+class _StepsAuthRepository implements AuthRepository {
+  _StepsAuthRepository(this.events, {required this.initialUserId});
+
+  final Stream<AuthSession> events;
+  final String initialUserId;
+
+  @override
+  Stream<AuthSession> get authStateChanges => events;
+
+  @override
+  Future<AuthSession> restoreSession() async =>
+      AuthSession(AuthSessionStatus.authenticated, userId: initialUserId);
+
+  @override
+  Future<RegistrationResult> register(RegistrationRequest request) async =>
+      const RegistrationSuccess(RegistrationStatus.emailConfirmationRequired);
+
+  @override
+  Future<AuthOperationResult> signInWithPassword(
+    String email,
+    String password,
+  ) async => const AuthOperationSuccess();
+
+  @override
+  Future<AuthOperationResult> signOut() async => const AuthOperationSuccess();
+
+  @override
+  Future<AuthOperationResult> sendPasswordRecovery(
+    String email,
+    String redirectTo,
+  ) async => const AuthOperationSuccess();
+
+  @override
+  Future<AuthOperationResult> updatePassword(String password) async =>
+      const AuthOperationSuccess();
+
+  @override
+  Future<AuthOperationResult> changeSignedInPassword({
+    required String expectedUserId,
+    required String currentPassword,
+    required String newPassword,
+  }) async => const AuthOperationSuccess();
+
+  @override
+  Future<AuthAccountResult> getAccountProfile() async =>
+      const AuthAccountLoaded(AuthAccountProfile(email: null, fullName: null));
+
+  @override
+  Future<AuthOperationResult> updateDisplayName(String fullName) async =>
+      const AuthOperationSuccess();
+}

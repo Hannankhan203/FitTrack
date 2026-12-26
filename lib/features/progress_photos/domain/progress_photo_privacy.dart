@@ -383,8 +383,6 @@ Uint8List _sanitizeWebp(Uint8List input) {
   }
   final chunks = <({String type, Uint8List view})>[];
   var offset = 12;
-  var removedExif = false;
-  var removedXmp = false;
   while (offset < input.length) {
     if (input.length - offset < 8) {
       throw const ProgressPhotoValidationException('image_metadata');
@@ -396,11 +394,7 @@ Uint8List _sanitizeWebp(Uint8List input) {
     if (end < offset || end > input.length) {
       throw const ProgressPhotoValidationException('image_metadata');
     }
-    if (type == 'EXIF') {
-      removedExif = true;
-    } else if (type == 'XMP ') {
-      removedXmp = true;
-    } else {
+    if (type != 'EXIF' && type != 'XMP ') {
       chunks.add((type: type, view: Uint8List.sublistView(input, offset, end)));
     }
     offset = end;
@@ -415,10 +409,9 @@ Uint8List _sanitizeWebp(Uint8List input) {
   for (final chunk in chunks) {
     if (chunk.type == 'VP8X' &&
         chunk.view.length >= 9 &&
-        (removedExif || removedXmp)) {
+        (chunk.view[8] & 0x0c) != 0) {
       final headerCopy = Uint8List.fromList(chunk.view);
-      if (removedXmp) headerCopy[8] &= ~0x04;
-      if (removedExif) headerCopy[8] &= ~0x08;
+      headerCopy[8] &= ~0x0c;
       output.add(headerCopy);
     } else {
       output.add(chunk.view);

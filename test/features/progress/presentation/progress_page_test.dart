@@ -705,6 +705,12 @@ void main() {
 
       expect(find.byKey(const Key('progress_analytics_list')), findsOneWidget);
       final jumpButton = find.byKey(const Key('progress_jump_to_section'));
+      // Hidden at the initial scroll position so Weekly progress is not duplicated.
+      expect(jumpButton, findsNothing);
+      expect(find.text('Weekly progress'), findsOneWidget);
+
+      await _revealProgressNavigation(tester);
+      expect(jumpButton, findsOneWidget);
       expect(tester.getSize(jumpButton).height, greaterThanOrEqualTo(48));
       await tester.tap(jumpButton);
       await tester.pumpAndSettle();
@@ -762,7 +768,7 @@ void main() {
   );
 
   testWidgets(
-    'Progress heading exposes semantics, stays clean without intro prose, and pins navigation on scroll',
+    'Progress heading exposes semantics, stays clean without intro prose, and reveals contextual navigation on upward scroll',
     (tester) async {
       tester.view.physicalSize = const Size(412, 800);
       tester.view.devicePixelRatio = 1;
@@ -804,34 +810,22 @@ void main() {
         );
 
         final jumpButton = find.byKey(const Key('progress_jump_to_section'));
-        expect(
-          find.descendant(
-            of: jumpButton,
-            matching: find.text('Weekly progress'),
-          ),
-          findsOneWidget,
-        );
+        expect(jumpButton, findsNothing);
+        expect(find.text('Weekly progress'), findsOneWidget);
 
-        // Conditional destination appears when hydration repository is present.
-        await tester.tap(jumpButton);
-        await tester.pumpAndSettle();
-        expect(
-          find.byKey(const Key('progress_jump_daily_activity')),
-          findsOneWidget,
-        );
-        await tester.tap(
-          find.byKey(const Key('progress_jump_weekly_progress')),
-        );
-        await tester.pumpAndSettle();
+        final listFinder = find.byKey(const Key('progress_analytics_list'));
 
-        // Scroll past the heading and verify pinned navigation stays visible
-        // and updates the active section label during manual scrolling.
-        await tester.drag(
-          find.byKey(const Key('progress_analytics_list')),
-          const Offset(0, -1400),
-        );
+        // Scrolling downward past the heading keeps contextual navigation hidden.
+        await tester.drag(listFinder, const Offset(0, -1400));
         await tester.pumpAndSettle();
         expect(headingFinder, findsNothing);
+        expect(jumpButton, findsNothing);
+
+        // Scrolling upward reveals contextual navigation with the active section
+        // label and accessible button semantics.
+        await tester.drag(listFinder, const Offset(0, 120));
+        await tester.pumpAndSettle();
+        expect(jumpButton, findsOneWidget);
         final pinnedRect = tester.getRect(jumpButton);
         expect(pinnedRect.top, greaterThanOrEqualTo(0));
         expect(pinnedRect.top, lessThan(40));
@@ -842,25 +836,45 @@ void main() {
           ),
           findsNothing,
         );
-
-        // Scroll back to the top and confirm active label resets cleanly.
-        await tester.drag(
-          find.byKey(const Key('progress_analytics_list')),
-          const Offset(0, 4000),
+        final collapsedSemantics = tester.getSemantics(
+          find.bySemanticsLabel(RegExp('^Jump to section, currently ')),
         );
+        expect(collapsedSemantics.flagsCollection.isButton, isTrue);
+        expect(collapsedSemantics.flagsCollection.isExpanded.name, 'isFalse');
+
+        // Conditional destination appears when hydration repository is present.
+        await tester.tap(jumpButton);
         await tester.pumpAndSettle();
+        final expandedSemantics = tester.getSemantics(
+          find.bySemanticsLabel(RegExp('^Jump to section, currently ')),
+        );
+        expect(expandedSemantics.flagsCollection.isExpanded.name, 'isTrue');
         expect(
-          find.descendant(
-            of: jumpButton,
-            matching: find.text('Weekly progress'),
-          ),
+          find.byKey(const Key('progress_jump_daily_activity')),
           findsOneWidget,
         );
+        // Close the menu without jumping so we can verify downward hiding.
+        await tester.tap(jumpButton);
+        await tester.pumpAndSettle();
+
+        // Scrolling downward hides the contextual navigation again.
+        await tester.drag(listFinder, const Offset(0, -240));
+        await tester.pumpAndSettle();
+        expect(jumpButton, findsNothing);
+
+        // Reveal via upward scroll, then scroll all the way back to the top
+        // and confirm the contextual navigation hides again cleanly.
+        await tester.drag(listFinder, const Offset(0, 120));
+        await tester.pumpAndSettle();
+        expect(jumpButton, findsOneWidget);
+
+        await tester.drag(listFinder, const Offset(0, 4000));
+        await tester.pumpAndSettle();
+        expect(jumpButton, findsNothing);
+        expect(headingFinder, findsOneWidget);
+        expect(find.text('Weekly progress'), findsOneWidget);
         expect(
-          find.descendant(
-            of: find.byKey(const Key('progress_analytics_list')),
-            matching: find.byType(Scrollable),
-          ),
+          find.descendant(of: listFinder, matching: find.byType(Scrollable)),
           findsWidgets,
         );
         expect(tester.takeException(), isNull);
@@ -897,6 +911,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     final jumpButton = find.byKey(const Key('progress_jump_to_section'));
+    expect(jumpButton, findsNothing);
+    await _revealProgressNavigation(tester);
     expect(jumpButton, findsOneWidget);
     expect(tester.getSize(jumpButton).height, greaterThanOrEqualTo(48));
     await tester.tap(jumpButton);
@@ -2591,9 +2607,6 @@ void main() {
           findsOneWidget,
         );
 
-        await tester.ensureVisible(
-          find.byKey(const Key('analytics_range_thirtyDays')),
-        );
         await tester.tap(find.byKey(const Key('analytics_range_thirtyDays')));
         await tester.pumpAndSettle();
         expect(
@@ -6254,6 +6267,170 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'Contextual Progress navigation supports all 10 destinations, menu semantics, unobstructed headings, and RefreshIndicator',
+    (tester) async {
+      tester.view.physicalSize = const Size(412, 840);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        final workoutRepo = _Analytics([_record(exercise)]);
+        final cardioRepo = FakeCardioActivityRepository();
+        final stepsRepo = FakeDailyStepsRepository();
+        final hydrationRepo = FakeHydrationRepository();
+        final weightRepos = WeightRepositories(
+          records: _GoalTestWeightRecords(records: const []),
+          goals: _GoalTestWeightGoals(null),
+          authenticatedUserId: () => owner,
+        );
+        final photoRepos = ProgressPhotoRepositories(
+          metadata: _ProgressTestPhotoMetadata(const []),
+          storage: _ProgressTestPhotoStorage(),
+          authenticatedUserId: () => owner,
+        );
+
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: CardioRepositoryScope(
+                  repository: cardioRepo,
+                  child: HydrationRepositoryScope(
+                    entries: hydrationRepo.entryRepository,
+                    goals: hydrationRepo.goalRepository,
+                    child: ProgressPhotoRepositoryScope(
+                      repositories: photoRepos,
+                      child: ProgressPage(
+                        repository: workoutRepo,
+                        exercises: exercises,
+                        stepsRepository: stepsRepo,
+                        weightRepositories: weightRepos,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final jumpButton = find.byKey(const Key('progress_jump_to_section'));
+        final listFinder = find.byKey(const Key('progress_analytics_list'));
+
+        // Hidden at initial position without duplicating Weekly progress.
+        expect(jumpButton, findsNothing);
+        expect(find.byKey(const Key('progress_page_heading')), findsOneWidget);
+        expect(find.text('Weekly progress'), findsOneWidget);
+        expect(workoutRepo.calls, 1);
+
+        // RefreshIndicator pull-to-refresh still works unimpeded from the top.
+        await tester.fling(listFinder, const Offset(0, 300), 1000);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+        expect(workoutRepo.calls, greaterThanOrEqualTo(2));
+        expect(jumpButton, findsNothing);
+
+        // Reveal contextual navigation and verify all 10 destinations + order.
+        await _revealProgressNavigation(tester);
+        expect(jumpButton, findsOneWidget);
+        expect(tester.getSize(jumpButton).height, greaterThanOrEqualTo(48));
+
+        await tester.tap(jumpButton);
+        await tester.pumpAndSettle();
+        const expectedKeys = [
+          'progress_jump_weekly_progress',
+          'progress_jump_long-term_progress',
+          'progress_jump_goal_completion',
+          'progress_jump_weight',
+          'progress_jump_workouts',
+          'progress_jump_cardio',
+          'progress_jump_nutrition',
+          'progress_jump_daily_activity',
+          'progress_jump_history',
+          'progress_jump_photos',
+        ];
+        final itemTops = <double>[];
+        for (final key in expectedKeys) {
+          final finder = find.byKey(Key(key));
+          expect(finder, findsOneWidget);
+          itemTops.add(tester.getTopLeft(finder).dy);
+        }
+        for (var i = 1; i < itemTops.length; i++) {
+          expect(itemTops[i], greaterThan(itemTops[i - 1]));
+        }
+
+        // Jump to Workouts and verify menu-item selected semantics & heading clearance.
+        await tester.tap(find.byKey(const Key('progress_jump_workouts')));
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(of: jumpButton, matching: find.text('Workouts')),
+          findsOneWidget,
+        );
+        expect(
+          tester.getRect(find.text('Workout analysis')).top,
+          greaterThanOrEqualTo(tester.getRect(jumpButton).bottom),
+        );
+
+        await tester.tap(jumpButton);
+        await tester.pumpAndSettle();
+        final activeMenuSemantics = tester.getSemantics(
+          find.byKey(const Key('progress_jump_workouts')),
+        );
+        final inactiveMenuSemantics = tester.getSemantics(
+          find.byKey(const Key('progress_jump_cardio')),
+        );
+        expect(activeMenuSemantics.flagsCollection.isSelected.name, 'isTrue');
+        expect(
+          inactiveMenuSemantics.flagsCollection.isSelected.name,
+          'isFalse',
+        );
+        await tester.tap(find.byKey(const Key('progress_jump_cardio')));
+        await tester.pumpAndSettle();
+        expect(
+          tester.getRect(find.byKey(const Key('cardio_progress_heading'))).top,
+          greaterThanOrEqualTo(tester.getRect(jumpButton).bottom),
+        );
+
+        // Verify remaining conditional and lower destinations jump cleanly.
+        for (final target in <(String, Finder)>[
+          ('Weight', find.byType(WeightProgressSummaryCard)),
+          ('Nutrition', find.byKey(const Key('progress_nutrition_section'))),
+          ('Daily activity', find.byKey(const Key('daily_activity_heading'))),
+          ('History', find.byKey(const Key('progress_activity_history'))),
+          ('Photos', find.byKey(const Key('progress_photo_section'))),
+        ]) {
+          await _jumpToProgressSection(tester, target.$1);
+          expect(target.$2, findsOneWidget);
+          final sectionRect = tester.getRect(target.$2);
+          expect(sectionRect.top, lessThan(tester.view.physicalSize.height));
+          expect(
+            sectionRect.bottom,
+            greaterThan(tester.getRect(jumpButton).bottom),
+          );
+          if (target.$1 == 'Daily activity') {
+            expect(
+              sectionRect.top,
+              greaterThanOrEqualTo(tester.getRect(jumpButton).bottom),
+            );
+          }
+        }
+
+        // Jumping to Weekly progress returns to top and hides contextual navigation.
+        await _jumpToProgressSection(tester, 'Weekly progress');
+        expect(jumpButton, findsNothing);
+        expect(find.text('Weekly progress'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      } finally {
+        semanticsHandle.dispose();
+      }
+    },
+  );
 }
 
 ProgressPhoto _progressTestPhoto(String id, String ownerId, DateTime date) =>
@@ -6702,16 +6879,25 @@ Future<void> _scrollProgressUntil(
   }
 }
 
-Future<void> _jumpToProgressSection(WidgetTester tester, String label) async {
-  if (find.byKey(const Key('progress_jump_to_section')).evaluate().isEmpty) {
-    await tester.drag(
-      find.byKey(const Key('progress_analytics_list')),
-      const Offset(0, 10000),
-    );
+Future<void> _revealProgressNavigation(WidgetTester tester) async {
+  final jumpButton = find.byKey(const Key('progress_jump_to_section'));
+  if (jumpButton.evaluate().isNotEmpty) return;
+  final listFinder = find.byKey(const Key('progress_analytics_list'));
+  final scrollable = tester.state<ScrollableState>(
+    find.descendant(of: listFinder, matching: find.byType(Scrollable)).first,
+  );
+  if (scrollable.position.pixels <= 160) {
+    await tester.drag(listFinder, const Offset(0, -320));
     await tester.pumpAndSettle();
   }
-  await tester.ensureVisible(find.byKey(const Key('progress_jump_to_section')));
-  await tester.tap(find.byKey(const Key('progress_jump_to_section')));
+  await tester.drag(listFinder, const Offset(0, 100));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _jumpToProgressSection(WidgetTester tester, String label) async {
+  await _revealProgressNavigation(tester);
+  final jumpButton = find.byKey(const Key('progress_jump_to_section'));
+  await tester.tap(jumpButton);
   await tester.pumpAndSettle();
   final itemFinder = find.byKey(
     Key('progress_jump_${label.toLowerCase().replaceAll(' ', '_')}'),

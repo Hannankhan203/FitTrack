@@ -657,6 +657,11 @@ void main() {
 
       expect(find.byKey(const Key('progress_analytics_list')), findsOneWidget);
       final jumpButton = find.byKey(const Key('progress_jump_to_section'));
+      expect(jumpButton, findsNothing);
+      expect(find.text('Weekly progress'), findsOneWidget);
+
+      await _revealProgressNavigation(tester);
+      expect(jumpButton, findsOneWidget);
       expect(tester.getSize(jumpButton).height, greaterThanOrEqualTo(48));
       await tester.tap(jumpButton);
       await tester.pumpAndSettle();
@@ -714,7 +719,7 @@ void main() {
   );
 
   testWidgets(
-    'Progress heading exposes semantics, stays clean without intro prose, and pins navigation on scroll',
+    'Progress heading exposes semantics, stays clean without intro prose, and reveals contextual navigation on upward scroll',
     (tester) async {
       tester.view.physicalSize = const Size(412, 800);
       tester.view.devicePixelRatio = 1;
@@ -756,34 +761,20 @@ void main() {
         );
 
         final jumpButton = find.byKey(const Key('progress_jump_to_section'));
-        expect(
-          find.descendant(
-            of: jumpButton,
-            matching: find.text('Weekly progress'),
-          ),
-          findsOneWidget,
-        );
+        final listFinder = find.byKey(const Key('progress_analytics_list'));
+        expect(jumpButton, findsNothing);
+        expect(find.text('Weekly progress'), findsOneWidget);
 
-        // Conditional destination appears when hydration repository is present.
-        await tester.tap(jumpButton);
-        await tester.pumpAndSettle();
-        expect(
-          find.byKey(const Key('progress_jump_daily_activity')),
-          findsOneWidget,
-        );
-        await tester.tap(
-          find.byKey(const Key('progress_jump_weekly_progress')),
-        );
-        await tester.pumpAndSettle();
-
-        // Scroll past the heading and verify pinned navigation stays visible
-        // and updates the active section label during manual scrolling.
-        await tester.drag(
-          find.byKey(const Key('progress_analytics_list')),
-          const Offset(0, -1400),
-        );
+        // Scroll past the heading: downward scroll keeps navigation hidden.
+        await tester.drag(listFinder, const Offset(0, -1400));
         await tester.pumpAndSettle();
         expect(headingFinder, findsNothing);
+        expect(jumpButton, findsNothing);
+
+        // Upward scroll reveals contextual navigation with active section label.
+        await tester.drag(listFinder, const Offset(0, 120));
+        await tester.pumpAndSettle();
+        expect(jumpButton, findsOneWidget);
         final pinnedRect = tester.getRect(jumpButton);
         expect(pinnedRect.top, greaterThanOrEqualTo(0));
         expect(pinnedRect.top, lessThan(40));
@@ -795,24 +786,24 @@ void main() {
           findsNothing,
         );
 
-        // Scroll back to the top and confirm active label resets cleanly.
-        await tester.drag(
-          find.byKey(const Key('progress_analytics_list')),
-          const Offset(0, 4000),
-        );
+        // Conditional destination appears when hydration repository is present.
+        await tester.tap(jumpButton);
         await tester.pumpAndSettle();
         expect(
-          find.descendant(
-            of: jumpButton,
-            matching: find.text('Weekly progress'),
-          ),
+          find.byKey(const Key('progress_jump_daily_activity')),
           findsOneWidget,
         );
+        await tester.tap(jumpButton);
+        await tester.pumpAndSettle();
+
+        // Scroll back to the top and confirm navigation hides cleanly.
+        await tester.drag(listFinder, const Offset(0, 4000));
+        await tester.pumpAndSettle();
+        expect(jumpButton, findsNothing);
+        expect(headingFinder, findsOneWidget);
+        expect(find.text('Weekly progress'), findsOneWidget);
         expect(
-          find.descendant(
-            of: find.byKey(const Key('progress_analytics_list')),
-            matching: find.byType(Scrollable),
-          ),
+          find.descendant(of: listFinder, matching: find.byType(Scrollable)),
           findsWidgets,
         );
         expect(tester.takeException(), isNull);
@@ -849,6 +840,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     final jumpButton = find.byKey(const Key('progress_jump_to_section'));
+    expect(jumpButton, findsNothing);
+    await _revealProgressNavigation(tester);
     expect(jumpButton, findsOneWidget);
     expect(tester.getSize(jumpButton).height, greaterThanOrEqualTo(48));
     await tester.tap(jumpButton);
@@ -2451,9 +2444,6 @@ void main() {
           findsOneWidget,
         );
 
-        await tester.ensureVisible(
-          find.byKey(const Key('analytics_range_thirtyDays')),
-        );
         await tester.tap(find.byKey(const Key('analytics_range_thirtyDays')));
         await tester.pumpAndSettle();
         expect(
@@ -5438,6 +5428,315 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  group('Contextual section navigation motion', () {
+    testWidgets(
+      'animates visibility transitions cleanly when motion is enabled',
+      (tester) async {
+        tester.view.physicalSize = const Size(412, 840);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await tester.pumpWidget(
+          FitTrackMotionScope(
+            config: const FitTrackMotionConfig(reducedMotion: false),
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: ProgressPage(
+                  repository: _Analytics([_record(exercise)]),
+                  exercises: exercises,
+                ),
+              ),
+            ),
+          ),
+        );
+        await _pumpSettleSafe(tester);
+
+        final listFinder = find.byKey(const Key('progress_analytics_list'));
+        final jumpButton = find.byKey(const Key('progress_jump_to_section'));
+        final transitionFinder = find.byKey(
+          const Key('progress_contextual_navigation_transition'),
+        );
+
+        expect(
+          find.byKey(const Key('progress_contextual_navigation_hidden')),
+          findsOneWidget,
+        );
+        expect(jumpButton, findsNothing);
+
+        // Scroll downward past the top threshold: stays hidden.
+        await tester.drag(listFinder, const Offset(0, -420));
+        await _pumpSettleSafe(tester);
+        expect(jumpButton, findsNothing);
+
+        // Scroll upward to trigger animated reveal.
+        await tester.drag(listFinder, const Offset(0, 120));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 90));
+        expect(transitionFinder, findsOneWidget);
+        final fadeIn = tester.widget<FadeTransition>(
+          find.descendant(
+            of: transitionFinder,
+            matching: find.byType(FadeTransition),
+          ),
+        );
+        final slideIn = tester.widget<SlideTransition>(
+          find.descendant(
+            of: transitionFinder,
+            matching: find.byType(SlideTransition),
+          ),
+        );
+        expect(fadeIn.opacity.value, greaterThan(0));
+        expect(fadeIn.opacity.value, lessThan(1));
+        expect(slideIn.position.value.dy, lessThan(0));
+        expect(slideIn.position.value.dy, greaterThan(-1));
+
+        await tester.pump(const Duration(milliseconds: 220));
+        expect(fadeIn.opacity.value, 1.0);
+        expect(slideIn.position.value, Offset.zero);
+        expect(jumpButton, findsOneWidget);
+
+        // Scroll downward to trigger animated hide.
+        await tester.drag(listFinder, const Offset(0, -180));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 90));
+        expect(transitionFinder, findsOneWidget);
+        final fadeOut = tester.widget<FadeTransition>(
+          find.descendant(
+            of: transitionFinder,
+            matching: find.byType(FadeTransition),
+          ),
+        );
+        expect(fadeOut.opacity.value, greaterThan(0));
+        expect(fadeOut.opacity.value, lessThan(1));
+
+        await tester.pump(const Duration(milliseconds: 220));
+        expect(
+          find.byKey(const Key('progress_contextual_navigation_hidden')),
+          findsOneWidget,
+        );
+        expect(jumpButton, findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'reduced-motion settings avoid unnecessary animated transitions',
+      (tester) async {
+        tester.view.physicalSize = const Size(412, 840);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: ProgressPage(
+                  repository: _Analytics([_record(exercise)]),
+                  exercises: exercises,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final listFinder = find.byKey(const Key('progress_analytics_list'));
+        final jumpButton = find.byKey(const Key('progress_jump_to_section'));
+        final transitionFinder = find.byKey(
+          const Key('progress_contextual_navigation_transition'),
+        );
+        final visibleFinder = find.byKey(
+          const Key('progress_contextual_navigation_visible'),
+        );
+
+        expect(jumpButton, findsNothing);
+        expect(transitionFinder, findsNothing);
+
+        await tester.drag(listFinder, const Offset(0, -420));
+        await tester.pumpAndSettle();
+        expect(jumpButton, findsNothing);
+
+        // Upward scroll reveals immediately with no transition wrapper.
+        await tester.drag(listFinder, const Offset(0, 120));
+        await tester.pump();
+        expect(visibleFinder, findsOneWidget);
+        expect(transitionFinder, findsNothing);
+        expect(jumpButton, findsOneWidget);
+        expect(tester.getRect(jumpButton).top, greaterThanOrEqualTo(0));
+        expect(tester.getRect(jumpButton).top, lessThan(40));
+
+        // Downward scroll hides immediately with no transition wrapper.
+        await tester.drag(listFinder, const Offset(0, -180));
+        await tester.pump();
+        expect(jumpButton, findsNothing);
+        expect(transitionFinder, findsNothing);
+        expect(
+          find.byKey(const Key('progress_contextual_navigation_hidden')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'hysteresis prevents flickering during small scroll changes and reversals',
+      (tester) async {
+        tester.view.physicalSize = const Size(412, 840);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: ProgressPage(
+                  repository: _Analytics([_record(exercise)]),
+                  exercises: exercises,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final listFinder = find.byKey(const Key('progress_analytics_list'));
+        final jumpButton = find.byKey(const Key('progress_jump_to_section'));
+        final scrollable = tester.state<ScrollableState>(
+          find
+              .descendant(of: listFinder, matching: find.byType(Scrollable))
+              .first,
+        );
+
+        // Move well past the top threshold while hidden.
+        scrollable.position.jumpTo(500);
+        await tester.pumpAndSettle();
+        expect(jumpButton, findsNothing);
+
+        // Small upward/downward jitter below the 24 px threshold must not reveal.
+        for (var i = 0; i < 3; i++) {
+          scrollable.position.jumpTo(488);
+          await tester.pump();
+          expect(jumpButton, findsNothing);
+          scrollable.position.jumpTo(500);
+          await tester.pump();
+          expect(jumpButton, findsNothing);
+        }
+
+        // Intentional upward scroll beyond threshold reveals the control.
+        scrollable.position.jumpTo(460);
+        await tester.pump();
+        expect(jumpButton, findsOneWidget);
+
+        // Small downward/upward jitter below the 24 px threshold must not hide.
+        for (var i = 0; i < 3; i++) {
+          scrollable.position.jumpTo(472);
+          await tester.pump();
+          expect(jumpButton, findsOneWidget);
+          scrollable.position.jumpTo(460);
+          await tester.pump();
+          expect(jumpButton, findsOneWidget);
+        }
+
+        // Intentional downward scroll beyond threshold hides the control.
+        scrollable.position.jumpTo(500);
+        await tester.pump();
+        expect(jumpButton, findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'programmatic section jumps keep navigation stable during animation and restore contextual scrolling afterward',
+      (tester) async {
+        tester.view.physicalSize = const Size(412, 840);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await tester.pumpWidget(
+          FitTrackMotionScope(
+            config: const FitTrackMotionConfig(reducedMotion: false),
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: ProgressPage(
+                  repository: _Analytics([_record(exercise)]),
+                  exercises: exercises,
+                ),
+              ),
+            ),
+          ),
+        );
+        await _pumpSettleSafe(tester);
+
+        final listFinder = find.byKey(const Key('progress_analytics_list'));
+        final jumpButton = find.byKey(const Key('progress_jump_to_section'));
+
+        // Reveal contextual navigation via normal downward then upward scroll.
+        await tester.drag(listFinder, const Offset(0, -320));
+        await _pumpSettleSafe(tester);
+        await tester.drag(listFinder, const Offset(0, 100));
+        await _pumpSettleSafe(tester);
+        expect(jumpButton, findsOneWidget);
+
+        // Open menu and trigger a downward programmatic jump to Workouts.
+        await tester.tap(jumpButton);
+        await _pumpSettleSafe(tester);
+        await tester.tap(find.byKey(const Key('progress_jump_workouts')));
+        await tester.pump();
+
+        // Mid-animation: downward programmatic scroll must not hide the bar.
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(jumpButton, findsOneWidget);
+
+        // After programmatic jump finishes: bar stays available and section is clear.
+        await _pumpSettleSafe(tester);
+        expect(jumpButton, findsOneWidget);
+        expect(
+          find.descendant(of: jumpButton, matching: find.text('Workouts')),
+          findsOneWidget,
+        );
+        expect(
+          tester.getRect(find.text('Workout analysis')).top,
+          greaterThanOrEqualTo(tester.getRect(jumpButton).bottom),
+        );
+
+        // Subsequent manual downward scroll restores normal contextual hiding.
+        await tester.drag(listFinder, const Offset(0, -180));
+        await _pumpSettleSafe(tester);
+        expect(jumpButton, findsNothing);
+
+        // Reveal again and jump back to Weekly progress at the top.
+        await tester.drag(listFinder, const Offset(0, 120));
+        await _pumpSettleSafe(tester);
+        expect(jumpButton, findsOneWidget);
+        await tester.tap(jumpButton);
+        await _pumpSettleSafe(tester);
+        await tester.tap(
+          find.byKey(const Key('progress_jump_weekly_progress')),
+        );
+        await tester.pump();
+
+        // Mid-animation: stays available during its own scroll animation.
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(jumpButton, findsOneWidget);
+
+        // After arriving at the top: contextual navigation hides cleanly.
+        await _pumpSettleSafe(tester);
+        await _pumpSettleSafe(tester);
+        expect(jumpButton, findsNothing);
+        expect(find.text('Weekly progress'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
 }
 
 ProgressPhoto _progressTestPhoto(String id, String ownerId, DateTime date) =>
@@ -5886,16 +6185,25 @@ Future<void> _scrollProgressUntil(
   }
 }
 
-Future<void> _jumpToProgressSection(WidgetTester tester, String label) async {
-  if (find.byKey(const Key('progress_jump_to_section')).evaluate().isEmpty) {
-    await tester.drag(
-      find.byKey(const Key('progress_analytics_list')),
-      const Offset(0, 10000),
-    );
+Future<void> _revealProgressNavigation(WidgetTester tester) async {
+  final jumpButton = find.byKey(const Key('progress_jump_to_section'));
+  if (jumpButton.evaluate().isNotEmpty) return;
+  final listFinder = find.byKey(const Key('progress_analytics_list'));
+  final scrollable = tester.state<ScrollableState>(
+    find.descendant(of: listFinder, matching: find.byType(Scrollable)).first,
+  );
+  if (scrollable.position.pixels <= 160) {
+    await tester.drag(listFinder, const Offset(0, -320));
     await tester.pumpAndSettle();
   }
-  await tester.ensureVisible(find.byKey(const Key('progress_jump_to_section')));
-  await tester.tap(find.byKey(const Key('progress_jump_to_section')));
+  await tester.drag(listFinder, const Offset(0, 100));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _jumpToProgressSection(WidgetTester tester, String label) async {
+  await _revealProgressNavigation(tester);
+  final jumpButton = find.byKey(const Key('progress_jump_to_section'));
+  await tester.tap(jumpButton);
   await tester.pumpAndSettle();
   final itemFinder = find.byKey(
     Key('progress_jump_${label.toLowerCase().replaceAll(' ', '_')}'),

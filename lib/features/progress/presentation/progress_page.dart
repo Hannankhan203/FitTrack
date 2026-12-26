@@ -143,10 +143,19 @@ class _ProgressPageState extends State<ProgressPage>
   final _historySectionAnchor = GlobalKey();
   final _goalsSectionAnchor = GlobalKey();
   final _photosSectionAnchor = GlobalKey();
+  static const double _navigationTopHideThreshold =
+      AppSpacing.xxl + AppSpacing.lg;
+  static const double _navigationScrollDeltaThreshold = AppSpacing.lg;
+
   _ProgressSectionId _activeSectionId = _ProgressSectionId.weekly;
   bool _navigationScrolledUnder = false;
+  bool _navigationVisible = false;
+  bool _navigationMenuOpen = false;
   bool _programmaticScrollInProgress = false;
+  int _programmaticScrollGeneration = 0;
   bool _activeSectionUpdateScheduled = false;
+  double _lastTrackedScrollPixels = 0;
+  double _accumulatedScrollDelta = 0;
   AuthSessionController? _sessionController;
   WorkoutAnalyticsRepository? _repository;
   ExerciseRepository? _exercises;
@@ -3238,8 +3247,71 @@ class _ProgressPageState extends State<ProgressPage>
     return 0;
   }
 
-  void _handleProgressScroll() {
+  void _handleNavigationMenuOpenChanged(bool isOpen) {
     if (!mounted) return;
+    _navigationMenuOpen = isOpen;
+    if (!isOpen) {
+      _scheduleActiveSectionUpdate();
+    }
+  }
+
+  void _handleProgressScroll() {
+    if (!mounted || !_progressScrollController.hasClients) return;
+    final position = _progressScrollController.position;
+    if (!position.hasPixels || !position.hasContentDimensions) return;
+    final pixels = position.pixels;
+
+    if (_programmaticScrollInProgress) {
+      _lastTrackedScrollPixels = pixels;
+      _accumulatedScrollDelta = 0;
+      _scheduleActiveSectionUpdate();
+      return;
+    }
+
+    final minExtent = position.minScrollExtent;
+    final maxExtent = position.maxScrollExtent < minExtent
+        ? minExtent
+        : position.maxScrollExtent;
+    final clampedPrevious = _lastTrackedScrollPixels.clamp(
+      minExtent,
+      maxExtent,
+    );
+    final clampedCurrent = pixels.clamp(minExtent, maxExtent);
+    final delta = clampedCurrent - clampedPrevious;
+    _lastTrackedScrollPixels = pixels;
+
+    if (pixels <= minExtent + _navigationTopHideThreshold) {
+      _accumulatedScrollDelta = 0;
+      if (_navigationVisible && !_navigationMenuOpen) {
+        setState(() {
+          _navigationVisible = false;
+        });
+      }
+    } else if (delta != 0) {
+      if ((delta > 0 && _accumulatedScrollDelta < 0) ||
+          (delta < 0 && _accumulatedScrollDelta > 0)) {
+        _accumulatedScrollDelta = delta;
+      } else {
+        _accumulatedScrollDelta += delta;
+      }
+
+      if (_accumulatedScrollDelta <= -_navigationScrollDeltaThreshold) {
+        _accumulatedScrollDelta = 0;
+        if (!_navigationVisible) {
+          setState(() {
+            _navigationVisible = true;
+          });
+        }
+      } else if (_accumulatedScrollDelta >= _navigationScrollDeltaThreshold) {
+        _accumulatedScrollDelta = 0;
+        if (_navigationVisible && !_navigationMenuOpen) {
+          setState(() {
+            _navigationVisible = false;
+          });
+        }
+      }
+    }
+
     _scheduleActiveSectionUpdate();
   }
 
@@ -3256,19 +3328,29 @@ class _ProgressPageState extends State<ProgressPage>
   void _updateNavigationStateFromScroll() {
     if (!_progressScrollController.hasClients) return;
     final position = _progressScrollController.position;
+    if (!position.hasPixels || !position.hasContentDimensions) return;
     final nextScrolledUnder = position.pixels > AppSpacing.lg;
     final sections = _buildSectionLinks();
     var nextActive = _resolvedActiveSectionId(sections);
+    var nextVisible = _navigationVisible;
 
     if (!_programmaticScrollInProgress) {
       nextActive = _computeActiveSectionId(position, sections, nextActive);
+      if (position.pixels <=
+              position.minScrollExtent + _navigationTopHideThreshold &&
+          !_navigationMenuOpen) {
+        _accumulatedScrollDelta = 0;
+        nextVisible = false;
+      }
     }
 
     if (nextScrolledUnder != _navigationScrolledUnder ||
-        nextActive != _activeSectionId) {
+        nextActive != _activeSectionId ||
+        nextVisible != _navigationVisible) {
       setState(() {
         _navigationScrolledUnder = nextScrolledUnder;
         _activeSectionId = nextActive;
+        _navigationVisible = nextVisible;
       });
     }
   }
@@ -3351,6 +3433,7 @@ class _ProgressPageState extends State<ProgressPage>
     if (!_progressScrollController.hasClients) return;
     if (!sections.any((section) => section.id == selected.id)) return;
 
+    final jumpToken = ++_programmaticScrollGeneration;
     setState(() {
       _activeSectionId = selected.id;
     });
@@ -3359,21 +3442,43 @@ class _ProgressPageState extends State<ProgressPage>
       if (!mounted || !_progressScrollController.hasClients) return;
       final target = selected.anchor.currentContext;
       if (target == null || !target.mounted) return;
+      final renderObject = target.findRenderObject();
+      if (renderObject == null || !renderObject.attached) return;
+      final viewport = RenderAbstractViewport.maybeOf(renderObject);
+      if (viewport == null) return;
       final position = _progressScrollController.position;
-      final alignment =
-          ((_pinnedNavigationHeight() + AppSpacing.sm) /
-                  position.viewportDimension)
-              .clamp(0.0, 1.0)
+      if (!position.hasViewportDimension || position.viewportDimension <= 0) {
+        return;
+      }
+      final revealOffset = viewport.getOffsetToReveal(renderObject, 0.0).offset;
+      if (!revealOffset.isFinite) return;
+      final targetOffset =
+          (revealOffset - (_pinnedNavigationHeight() + AppSpacing.sm))
+              .clamp(position.minScrollExtent, position.maxScrollExtent)
               .toDouble();
-      await Scrollable.ensureVisible(
-        target,
-        alignment: alignment,
-        duration: const Duration(milliseconds: 260),
-        curve: Curves.easeOutCubic,
+      final duration = FitTrackMotion.effectiveDuration(
+        context,
+        FitTrackMotion.normal,
       );
+      if (duration == Duration.zero) {
+        position.jumpTo(targetOffset);
+      } else {
+        await position.animateTo(
+          targetOffset,
+          duration: duration,
+          curve: FitTrackMotion.entrance,
+        );
+      }
     } finally {
-      _programmaticScrollInProgress = false;
-      if (mounted) _scheduleActiveSectionUpdate();
+      if (jumpToken == _programmaticScrollGeneration) {
+        _programmaticScrollInProgress = false;
+        if (_progressScrollController.hasClients &&
+            _progressScrollController.position.hasPixels) {
+          _lastTrackedScrollPixels = _progressScrollController.position.pixels;
+          _accumulatedScrollDelta = 0;
+        }
+        if (mounted) _scheduleActiveSectionUpdate();
+      }
     }
   }
 
@@ -3531,489 +3636,521 @@ class _ProgressPageState extends State<ProgressPage>
     );
     final sectionLinks = _buildSectionLinks();
     final activeSectionId = _resolvedActiveSectionId(sectionLinks);
-    return RefreshIndicator(
-      onRefresh: _refreshAll,
-      child: NotificationListener<ScrollMetricsNotification>(
-        onNotification: (notification) {
-          if (notification.depth == 0 &&
-              notification.metrics.axis == Axis.vertical) {
-            _scheduleActiveSectionUpdate();
-          }
-          return false;
-        },
-        child: CustomScrollView(
-          key: const Key('progress_analytics_list'),
-          controller: _progressScrollController,
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                AppSpacing.md,
-                horizontalPadding,
-                AppSpacing.xs,
-              ),
-              sliver: SliverToBoxAdapter(
-                child: _constrainProgressWidth(
-                  AmbientMotionHost(
-                    key: const Key('progress_header_motion_host'),
-                    visible: widget.visible,
-                    duration: FitTrackMotion.ambientDrift,
-                    isolateRepaint: false,
-                    builder: (context, sharedProgress) =>
-                        FitTrackAmbientBackdrop(
-                          key: const Key('progress_header_motion_backdrop'),
-                          progress: sharedProgress,
-                          primaryStyle: FitTrackAmbientStyle.animatedGradient,
-                          secondaryStyle: FitTrackAmbientStyle.flowingLines,
-                          accentColor: colors.primary,
-                          intensity: 0.42,
-                          opacity: isDark ? 0.14 : 0.09,
-                          borderRadius: BorderRadius.circular(AppRadii.card),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.md,
-                            vertical: AppSpacing.sm,
-                          ),
-                          visible: widget.visible,
-                          child: const SectionHeader(
-                            key: Key('progress_page_heading'),
-                            title: 'Progress',
-                            prominent: true,
-                          ),
-                        ),
+    final reducedMotion = FitTrackMotion.isReducedMotion(context);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        RefreshIndicator(
+          onRefresh: _refreshAll,
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: (notification) {
+              if (notification.depth == 0 &&
+                  notification.metrics.axis == Axis.vertical) {
+                if (_progressScrollController.hasClients &&
+                    _progressScrollController.position.hasPixels &&
+                    !_progressScrollController
+                        .position
+                        .isScrollingNotifier
+                        .value) {
+                  _lastTrackedScrollPixels =
+                      _progressScrollController.position.pixels;
+                  _accumulatedScrollDelta = 0;
+                }
+                _scheduleActiveSectionUpdate();
+              }
+              return false;
+            },
+            child: CustomScrollView(
+              key: const Key('progress_analytics_list'),
+              controller: _progressScrollController,
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPadding,
+                    AppSpacing.md,
+                    horizontalPadding,
+                    AppSpacing.xs,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: _constrainProgressWidth(
+                      AmbientMotionHost(
+                        key: const Key('progress_header_motion_host'),
+                        visible: widget.visible,
+                        duration: FitTrackMotion.ambientDrift,
+                        isolateRepaint: false,
+                        builder: (context, sharedProgress) =>
+                            FitTrackAmbientBackdrop(
+                              key: const Key('progress_header_motion_backdrop'),
+                              progress: sharedProgress,
+                              primaryStyle:
+                                  FitTrackAmbientStyle.animatedGradient,
+                              secondaryStyle: FitTrackAmbientStyle.flowingLines,
+                              accentColor: colors.primary,
+                              intensity: 0.42,
+                              opacity: isDark ? 0.14 : 0.09,
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.card,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.md,
+                                vertical: AppSpacing.sm,
+                              ),
+                              visible: widget.visible,
+                              child: const SectionHeader(
+                                key: Key('progress_page_heading'),
+                                title: 'Progress',
+                                prominent: true,
+                              ),
+                            ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
-            PinnedHeaderSliver(
-              child: _ProgressPinnedNavigationBar(
-                barKey: _pinnedNavigationKey,
-                scrolledUnder: _navigationScrolledUnder,
-                sections: sectionLinks,
-                activeSectionId: activeSectionId,
-                onSelected: (section) => unawaited(
-                  _navigateToProgressSection(section, sectionLinks),
-                ),
-              ),
-            ),
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                AppSpacing.sm,
-                horizontalPadding,
-                AppSpacing.lg,
-              ),
-              // Keep anchors mounted for direct navigation within this viewport.
-              sliver: SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _constrainProgressWidth(
-                      KeyedSubtree(
-                        key: _weeklySectionAnchor,
-                        child: WeeklyProgressSection(
-                          key: const Key('progress_weekly_overview'),
-                          analytics: _scheduleAwareWeeklyAnalytics(),
-                          selectedDate: _weeklySelectedDate,
-                          currentWeekStart: currentWeekStart,
-                          loading: _weeklyLoading,
-                          error: _weeklyError,
-                          visible: widget.visible,
-                          trackingScheduleLoading:
-                              _trackingPreferencesController?.loading ?? false,
-                          trackingScheduleError:
-                              _trackingPreferencesController?.loadError,
-                          onRetryTrackingSchedules:
-                              _trackingPreferencesController == null
-                              ? null
-                              : () => unawaited(
-                                  _trackingPreferencesController!.retry(),
-                                ),
-                          onOpenTrackingPreferences:
-                              widget.onOpenTrackingPreferences,
-                          onPrevious: () => _shiftWeekly(-7),
-                          onNext: () => _shiftWeekly(7),
-                          onRetry: _retryWeeklyProgress,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xl),
-                    _constrainProgressWidth(
-                      Divider(
-                        key: const Key('progress_long_term_divider'),
-                        height: 1,
-                        thickness: 1,
-                        color: colors.outlineVariant.withValues(alpha: 0.6),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    _constrainProgressWidth(
-                      KeyedSubtree(
-                        key: _longTermSectionAnchor,
-                        child: AmbientMotionHost(
-                          key: const Key('long_term_header_motion_host'),
-                          visible: widget.visible,
-                          duration: FitTrackMotion.ambientDrift,
-                          isolateRepaint: false,
-                          builder: (context, sharedProgress) =>
-                              FitTrackAmbientBackdrop(
-                                key: const Key(
-                                  'long_term_header_motion_backdrop',
-                                ),
-                                progress: sharedProgress,
-                                primaryStyle:
-                                    FitTrackAmbientStyle.animatedGradient,
-                                secondaryStyle:
-                                    FitTrackAmbientStyle.flowingLines,
-                                accentColor: colors.primary,
-                                intensity: 0.34,
-                                opacity: isDark ? 0.12 : 0.07,
-                                borderRadius: BorderRadius.circular(
-                                  AppRadii.card,
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpacing.md,
-                                  vertical: AppSpacing.sm,
-                                ),
-                                visible: widget.visible,
-                                child: SectionHeader(
-                                  key: const Key('long_term_progress_heading'),
-                                  title: 'Long-term progress',
-                                  subtitle: 'Explore your fitness trends across different time ranges.',
-                                  leading: ExcludeSemantics(
-                                    child: Container(
-                                      width: AppSpacing.xl,
-                                      height: AppSpacing.xl,
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        color: colors.primaryContainer,
-                                        borderRadius: BorderRadius.circular(
-                                          AppRadii.compact,
-                                        ),
-                                      ),
-                                      child: Icon(
-                                        Icons.insights_outlined,
-                                        size: AppIconSizes.standard,
-                                        color: colors.onPrimaryContainer,
-                                      ),
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPadding,
+                    AppSpacing.sm,
+                    horizontalPadding,
+                    AppSpacing.lg,
+                  ),
+                  // Keep anchors mounted for direct navigation within this viewport.
+                  sliver: SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _constrainProgressWidth(
+                          KeyedSubtree(
+                            key: _weeklySectionAnchor,
+                            child: WeeklyProgressSection(
+                              key: const Key('progress_weekly_overview'),
+                              analytics: _scheduleAwareWeeklyAnalytics(),
+                              selectedDate: _weeklySelectedDate,
+                              currentWeekStart: currentWeekStart,
+                              loading: _weeklyLoading,
+                              error: _weeklyError,
+                              visible: widget.visible,
+                              trackingScheduleLoading:
+                                  _trackingPreferencesController?.loading ??
+                                  false,
+                              trackingScheduleError:
+                                  _trackingPreferencesController?.loadError,
+                              onRetryTrackingSchedules:
+                                  _trackingPreferencesController == null
+                                  ? null
+                                  : () => unawaited(
+                                      _trackingPreferencesController!.retry(),
                                     ),
-                                  ),
-                                ),
-                              ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    _constrainProgressWidth(
-                      _LongTermRangeSelector(
-                        selected: _range,
-                        onSelected: _selectRange,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    _constrainProgressWidth(
-                      KeyedSubtree(
-                        key: _goalsSectionAnchor,
-                        child: goalCompletion,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    if (_weightRepositories != null) ...[
-                      _constrainProgressWidth(
-                        KeyedSubtree(
-                          key: _weightSectionAnchor,
-                          child: WeightProgressSummaryCard(
-                            rangeLabel: _weightRange.label,
-                            analytics: _weightAnalytics,
-                            latestWeightKg: _latestWeightKg,
-                            latestMeasuredOn: _latestWeightMeasuredOn,
-                            latestOutsideRange:
-                                _latestWeightOutsideSelectedRange,
-                            latestUnavailable: _latestWeightUnavailable,
-                            goal: _weightGoal,
-                            goalContextStatus: _weightGoalContext.status,
-                            goalContextLabel: _weightGoalContext.label,
-                            loading: _weightLoading,
-                            goalUnavailable: _weightGoalUnavailable,
-                            error: _weightError,
-                            onRetry: _loadWeight,
-                            onOpenHistory: _openWeightHistory,
-                            onManageGoal: _manageWeightGoal,
-                            goalBaselineKg: _weightGoalTracking.startingKg,
-                            goalBaselineSource:
-                                _weightGoalTracking.baselineSource,
-                            goalSnapshotSource:
-                                _weightGoalTracking.snapshotSource,
-                            goalBaselineRecordDate:
-                                _weightGoalTracking.baselineRecordDate,
-                            goalBaselineUnavailable:
-                                _weightGoalTracking.baselineUnavailable,
-                            goalInsufficientHistory: _weightGoalTracking
-                                .insufficientMeasurementHistory,
-                            goalIsGain:
-                                _weightGoalTracking.direction ==
-                                    WeightGoalDirection.undetermined
-                                ? null
-                                : _weightGoalTracking.direction ==
-                                      WeightGoalDirection.gain,
-                            goalAmountAchievedKg:
-                                _weightGoalTracking.amountAchievedKg,
-                            goalRemainingKg: _weightGoalTracking.remainingKg,
-                            goalProgressFraction:
-                                _weightGoalTracking.progressFraction,
-                            goalTargetReached:
-                                _weightGoalTracking.targetReached,
-                            goalIsPartial: _weightGoalTracking.isPartial,
-                            goalHistoryUnavailable:
-                                _weightGoalHistoryUnavailable,
-                            unit: _weightUnit,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-                    _constrainProgressWidth(
-                      KeyedSubtree(
-                        key: _workoutSectionAnchor,
-                        child: SectionHeader(
-                          title: 'Workout analysis',
-                          subtitle:
-                              'Completed workout records · ${_rangeLabel(_range)} selected',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    if (_loading)
-                      _constrainProgressWidth(
-                        Center(
-                          child: Padding(
-                            padding: EdgeInsets.all(AppSpacing.lg),
-                            child: Semantics(
-                              liveRegion: true,
-                              label: 'Loading workout analytics',
-                              child: CircularProgressIndicator(
-                                key: Key('analytics_loading'),
-                              ),
+                              onOpenTrackingPreferences:
+                                  widget.onOpenTrackingPreferences,
+                              onPrevious: () => _shiftWeekly(-7),
+                              onNext: () => _shiftWeekly(7),
+                              onRetry: _retryWeeklyProgress,
                             ),
                           ),
                         ),
-                      ),
-                    if (!_loading && _error != null)
-                      _constrainProgressWidth(
-                        _AnalyticsError(message: _error!, onRetry: _load),
-                      ),
-                    if (!_loading &&
-                        _error == null &&
-                        summary?.isPartial == true) ...[
-                      _constrainProgressWidth(
-                        _StepStatusPanel(
-                          icon: Icons.warning_amber_rounded,
-                          liveRegion: true,
-                          backgroundColor:
-                              theme
-                                  .extension<AppSemanticColors>()
-                                  ?.warningContainer ??
-                              theme.colorScheme.tertiaryContainer,
-                          foregroundColor:
-                              theme
-                                  .extension<AppSemanticColors>()
-                                  ?.onWarningContainer ??
-                              theme.colorScheme.onTertiaryContainer,
-                          child: Text(
-                            'Workout analytics are partial. Some saved history pages could not be read safely.',
-                            key: const Key('progress_workout_partial'),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color:
+                        const SizedBox(height: AppSpacing.xl),
+                        _constrainProgressWidth(
+                          Divider(
+                            key: const Key('progress_long_term_divider'),
+                            height: 1,
+                            thickness: 1,
+                            color: colors.outlineVariant.withValues(alpha: 0.6),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        _constrainProgressWidth(
+                          KeyedSubtree(
+                            key: _longTermSectionAnchor,
+                            child: AmbientMotionHost(
+                              key: const Key('long_term_header_motion_host'),
+                              visible: widget.visible,
+                              duration: FitTrackMotion.ambientDrift,
+                              isolateRepaint: false,
+                              builder: (context, sharedProgress) =>
+                                  FitTrackAmbientBackdrop(
+                                    key: const Key(
+                                      'long_term_header_motion_backdrop',
+                                    ),
+                                    progress: sharedProgress,
+                                    primaryStyle:
+                                        FitTrackAmbientStyle.animatedGradient,
+                                    secondaryStyle:
+                                        FitTrackAmbientStyle.flowingLines,
+                                    accentColor: colors.primary,
+                                    intensity: 0.34,
+                                    opacity: isDark ? 0.12 : 0.07,
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.card,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: AppSpacing.md,
+                                      vertical: AppSpacing.sm,
+                                    ),
+                                    visible: widget.visible,
+                                    child: SectionHeader(
+                                      key: const Key(
+                                        'long_term_progress_heading',
+                                      ),
+                                      title: 'Long-term progress',
+                                      subtitle: 'Explore your fitness trends across different time ranges.',
+                                      leading: ExcludeSemantics(
+                                        child: Container(
+                                          width: AppSpacing.xl,
+                                          height: AppSpacing.xl,
+                                          alignment: Alignment.center,
+                                          decoration: BoxDecoration(
+                                            color: colors.primaryContainer,
+                                            borderRadius: BorderRadius.circular(
+                                              AppRadii.compact,
+                                            ),
+                                          ),
+                                          child: Icon(
+                                            Icons.insights_outlined,
+                                            size: AppIconSizes.standard,
+                                            color: colors.onPrimaryContainer,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        _constrainProgressWidth(
+                          _LongTermRangeSelector(
+                            selected: _range,
+                            onSelected: _selectRange,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        _constrainProgressWidth(
+                          KeyedSubtree(
+                            key: _goalsSectionAnchor,
+                            child: goalCompletion,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        if (_weightRepositories != null) ...[
+                          _constrainProgressWidth(
+                            KeyedSubtree(
+                              key: _weightSectionAnchor,
+                              child: WeightProgressSummaryCard(
+                                rangeLabel: _weightRange.label,
+                                analytics: _weightAnalytics,
+                                latestWeightKg: _latestWeightKg,
+                                latestMeasuredOn: _latestWeightMeasuredOn,
+                                latestOutsideRange:
+                                    _latestWeightOutsideSelectedRange,
+                                latestUnavailable: _latestWeightUnavailable,
+                                goal: _weightGoal,
+                                goalContextStatus: _weightGoalContext.status,
+                                goalContextLabel: _weightGoalContext.label,
+                                loading: _weightLoading,
+                                goalUnavailable: _weightGoalUnavailable,
+                                error: _weightError,
+                                onRetry: _loadWeight,
+                                onOpenHistory: _openWeightHistory,
+                                onManageGoal: _manageWeightGoal,
+                                goalBaselineKg: _weightGoalTracking.startingKg,
+                                goalBaselineSource:
+                                    _weightGoalTracking.baselineSource,
+                                goalSnapshotSource:
+                                    _weightGoalTracking.snapshotSource,
+                                goalBaselineRecordDate:
+                                    _weightGoalTracking.baselineRecordDate,
+                                goalBaselineUnavailable:
+                                    _weightGoalTracking.baselineUnavailable,
+                                goalInsufficientHistory: _weightGoalTracking
+                                    .insufficientMeasurementHistory,
+                                goalIsGain:
+                                    _weightGoalTracking.direction ==
+                                        WeightGoalDirection.undetermined
+                                    ? null
+                                    : _weightGoalTracking.direction ==
+                                          WeightGoalDirection.gain,
+                                goalAmountAchievedKg:
+                                    _weightGoalTracking.amountAchievedKg,
+                                goalRemainingKg:
+                                    _weightGoalTracking.remainingKg,
+                                goalProgressFraction:
+                                    _weightGoalTracking.progressFraction,
+                                goalTargetReached:
+                                    _weightGoalTracking.targetReached,
+                                goalIsPartial: _weightGoalTracking.isPartial,
+                                goalHistoryUnavailable:
+                                    _weightGoalHistoryUnavailable,
+                                unit: _weightUnit,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                        ],
+                        _constrainProgressWidth(
+                          KeyedSubtree(
+                            key: _workoutSectionAnchor,
+                            child: SectionHeader(
+                              title: 'Workout analysis',
+                              subtitle:
+                                  'Completed workout records · ${_rangeLabel(_range)} selected',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        if (_loading)
+                          _constrainProgressWidth(
+                            Center(
+                              child: Padding(
+                                padding: EdgeInsets.all(AppSpacing.lg),
+                                child: Semantics(
+                                  liveRegion: true,
+                                  label: 'Loading workout analytics',
+                                  child: CircularProgressIndicator(
+                                    key: Key('analytics_loading'),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (!_loading && _error != null)
+                          _constrainProgressWidth(
+                            _AnalyticsError(message: _error!, onRetry: _load),
+                          ),
+                        if (!_loading &&
+                            _error == null &&
+                            summary?.isPartial == true) ...[
+                          _constrainProgressWidth(
+                            _StepStatusPanel(
+                              icon: Icons.warning_amber_rounded,
+                              liveRegion: true,
+                              backgroundColor:
+                                  theme
+                                      .extension<AppSemanticColors>()
+                                      ?.warningContainer ??
+                                  theme.colorScheme.tertiaryContainer,
+                              foregroundColor:
                                   theme
                                       .extension<AppSemanticColors>()
                                       ?.onWarningContainer ??
                                   theme.colorScheme.onTertiaryContainer,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                    ],
-                    if (!_loading &&
-                        _error == null &&
-                        (summary == null ||
-                            (summary.completedWorkouts == 0 &&
-                                !summary.isPartial)))
-                      _constrainProgressWidth(const _AnalyticsEmpty()),
-                    if (!_loading &&
-                        _error == null &&
-                        summary?.completedWorkouts == 0 &&
-                        summary?.isPartial == true)
-                      _constrainProgressWidth(
-                        _StepStatusPanel(
-                          icon: Icons.info_outline,
-                          backgroundColor:
-                              theme.extension<AppSurfaceColors>()?.raised ??
-                              theme.colorScheme.surfaceContainer,
-                          foregroundColor: theme.colorScheme.onSurfaceVariant,
-                          child: Text(
-                            'No completed workout records were confirmed in the available pages.',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (!_loading &&
-                        _error == null &&
-                        summary != null &&
-                        summary.completedWorkouts > 0) ...[
-                      _constrainProgressWidth(
-                        WorkoutFrequencyChartCard(
-                          summary: summary,
-                          range: _range,
-                          now: _snapshotNow,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: AppSpacing.md),
-                    _constrainProgressWidth(
-                      KeyedSubtree(
-                        key: _cardioSectionAnchor,
-                        child: _CardioProgressSection(
-                          range: _range,
-                          rangeLabel: _rangeLabel(_range),
-                          loading: _cardioLoading,
-                          error: _cardioError,
-                          summary: _cardioSummary,
-                          trends: _cardioTrends,
-                          historyPartial: _cardioHistoryPartial,
-                          now: _snapshotNow,
-                          onRetry: _loadCardio,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    _constrainProgressWidth(
-                      KeyedSubtree(
-                        key: _nutritionSectionAnchor,
-                        child: NutritionProgressSection(
-                          loading: _nutritionLoading,
-                          range: _range,
-                          rangeLabel: _rangeLabel(_range),
-                          error: _nutritionError,
-                          analytics: _nutritionAnalytics,
-                          partial: _nutritionPartial,
-                          onRetry: _loadNutrition,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    if (_stepsRepository != null ||
-                        _hydrationRepository != null) ...[
-                      _constrainProgressWidth(
-                        KeyedSubtree(
-                          key: _dailyActivitySectionAnchor,
-                          child: SectionHeader(
-                            key: const Key('daily_activity_heading'),
-                            title: 'Daily activity',
-                            subtitle: 'Recorded steps and hydration over time.',
-                            leading: ExcludeSemantics(
-                              child: Container(
-                                width: AppSpacing.xl,
-                                height: AppSpacing.xl,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: colors.primaryContainer,
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadii.compact,
-                                  ),
-                                ),
-                                child: Icon(
-                                  Icons.directions_walk_outlined,
-                                  size: AppIconSizes.standard,
-                                  color: colors.onPrimaryContainer,
+                              child: Text(
+                                'Workout analytics are partial. Some saved history pages could not be read safely.',
+                                key: const Key('progress_workout_partial'),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color:
+                                      theme
+                                          .extension<AppSemanticColors>()
+                                          ?.onWarningContainer ??
+                                      theme.colorScheme.onTertiaryContainer,
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-                    if (_stepsRepository != null) ...[
-                      _constrainProgressWidth(
-                        _DailyStepProgressSection(
-                          range: _range,
-                          rangeLabel: _rangeLabel(_range),
-                          loading: _stepsLoading,
-                          error: _stepsError,
-                          summary: _stepsSummary,
-                          records: _stepsRecords,
-                          partial: _stepsPartial,
-                          goal: _stepsGoal,
-                          goalUnavailable: _stepsGoalUnavailable,
-                          now: _snapshotNow,
-                          onRetry: _loadSteps,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-                    if (_hydrationRepository != null) ...[
-                      _constrainProgressWidth(
-                        _HydrationProgressSection(
-                          range: _range,
-                          rangeLabel: _rangeLabel(_range),
-                          loading: _hydrationLoading,
-                          error: _hydrationError,
-                          summary: _hydrationSummary,
-                          partial: _hydrationPartial,
-                          goal: _hydrationGoal,
-                          goalUnavailable: _hydrationGoalUnavailable,
-                          now: _snapshotNow,
-                          onRetry: _loadHydration,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-                    _constrainProgressWidth(
-                      KeyedSubtree(
-                        key: _historySectionAnchor,
-                        child: ProgressActivityHistorySection(
-                          key: const Key('progress_activity_history'),
-                          repository: _activityHistoryRepository,
-                          range: _range,
-                          nonInteractiveCategories: const {
-                            ProgressActivityCategory.hydration,
-                          },
-                          ownerChanges: _sessionController != null
-                              ? _activityOwnerController.stream
-                              : (_photoRepositories?.authenticatedUserChanges ??
-                                    _weeklyRepository
-                                        ?.authenticatedUserChanges),
-                          onOpenActivity: _openProgressActivity,
-                          refreshVersion: _activityRefreshVersion,
-                          visible: widget.visible,
-                        ),
-                      ),
-                    ),
-                    if (_photoRepositories case final repositories?) ...[
-                      const SizedBox(height: AppSpacing.md),
-                      _constrainProgressWidth(
-                        KeyedSubtree(
-                          key: _photosSectionAnchor,
-                          child: ProgressPhotoSection(
-                            repositories: repositories,
-                            refreshVersion:
-                                widget.refreshVersion + _photoRefreshVersion,
-                            onPhotosChanged: _handlePhotosChanged,
-                            visible: widget.visible,
+                          const SizedBox(height: AppSpacing.sm),
+                        ],
+                        if (!_loading &&
+                            _error == null &&
+                            (summary == null ||
+                                (summary.completedWorkouts == 0 &&
+                                    !summary.isPartial)))
+                          _constrainProgressWidth(const _AnalyticsEmpty()),
+                        if (!_loading &&
+                            _error == null &&
+                            summary?.completedWorkouts == 0 &&
+                            summary?.isPartial == true)
+                          _constrainProgressWidth(
+                            _StepStatusPanel(
+                              icon: Icons.info_outline,
+                              backgroundColor:
+                                  theme.extension<AppSurfaceColors>()?.raised ??
+                                  theme.colorScheme.surfaceContainer,
+                              foregroundColor:
+                                  theme.colorScheme.onSurfaceVariant,
+                              child: Text(
+                                'No completed workout records were confirmed in the available pages.',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (!_loading &&
+                            _error == null &&
+                            summary != null &&
+                            summary.completedWorkouts > 0) ...[
+                          _constrainProgressWidth(
+                            WorkoutFrequencyChartCard(
+                              summary: summary,
+                              range: _range,
+                              now: _snapshotNow,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: AppSpacing.md),
+                        _constrainProgressWidth(
+                          KeyedSubtree(
+                            key: _cardioSectionAnchor,
+                            child: _CardioProgressSection(
+                              range: _range,
+                              rangeLabel: _rangeLabel(_range),
+                              loading: _cardioLoading,
+                              error: _cardioError,
+                              summary: _cardioSummary,
+                              trends: _cardioTrends,
+                              historyPartial: _cardioHistoryPartial,
+                              now: _snapshotNow,
+                              onRetry: _loadCardio,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ],
+                        const SizedBox(height: AppSpacing.md),
+                        _constrainProgressWidth(
+                          KeyedSubtree(
+                            key: _nutritionSectionAnchor,
+                            child: NutritionProgressSection(
+                              loading: _nutritionLoading,
+                              range: _range,
+                              rangeLabel: _rangeLabel(_range),
+                              error: _nutritionError,
+                              analytics: _nutritionAnalytics,
+                              partial: _nutritionPartial,
+                              onRetry: _loadNutrition,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        if (_stepsRepository != null ||
+                            _hydrationRepository != null) ...[
+                          _constrainProgressWidth(
+                            KeyedSubtree(
+                              key: _dailyActivitySectionAnchor,
+                              child: SectionHeader(
+                                key: const Key('daily_activity_heading'),
+                                title: 'Daily activity',
+                                subtitle:
+                                    'Recorded steps and hydration over time.',
+                                leading: ExcludeSemantics(
+                                  child: Container(
+                                    width: AppSpacing.xl,
+                                    height: AppSpacing.xl,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: colors.primaryContainer,
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadii.compact,
+                                      ),
+                                    ),
+                                    child: Icon(
+                                      Icons.directions_walk_outlined,
+                                      size: AppIconSizes.standard,
+                                      color: colors.onPrimaryContainer,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                        ],
+                        if (_stepsRepository != null) ...[
+                          _constrainProgressWidth(
+                            _DailyStepProgressSection(
+                              range: _range,
+                              rangeLabel: _rangeLabel(_range),
+                              loading: _stepsLoading,
+                              error: _stepsError,
+                              summary: _stepsSummary,
+                              records: _stepsRecords,
+                              partial: _stepsPartial,
+                              goal: _stepsGoal,
+                              goalUnavailable: _stepsGoalUnavailable,
+                              now: _snapshotNow,
+                              onRetry: _loadSteps,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                        ],
+                        if (_hydrationRepository != null) ...[
+                          _constrainProgressWidth(
+                            _HydrationProgressSection(
+                              range: _range,
+                              rangeLabel: _rangeLabel(_range),
+                              loading: _hydrationLoading,
+                              error: _hydrationError,
+                              summary: _hydrationSummary,
+                              partial: _hydrationPartial,
+                              goal: _hydrationGoal,
+                              goalUnavailable: _hydrationGoalUnavailable,
+                              now: _snapshotNow,
+                              onRetry: _loadHydration,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                        ],
+                        _constrainProgressWidth(
+                          KeyedSubtree(
+                            key: _historySectionAnchor,
+                            child: ProgressActivityHistorySection(
+                              key: const Key('progress_activity_history'),
+                              repository: _activityHistoryRepository,
+                              range: _range,
+                              nonInteractiveCategories: const {
+                                ProgressActivityCategory.hydration,
+                              },
+                              ownerChanges: _sessionController != null
+                                  ? _activityOwnerController.stream
+                                  : (_photoRepositories
+                                            ?.authenticatedUserChanges ??
+                                        _weeklyRepository
+                                            ?.authenticatedUserChanges),
+                              onOpenActivity: _openProgressActivity,
+                              refreshVersion: _activityRefreshVersion,
+                              visible: widget.visible,
+                            ),
+                          ),
+                        ),
+                        if (_photoRepositories case final repositories?) ...[
+                          const SizedBox(height: AppSpacing.md),
+                          _constrainProgressWidth(
+                            KeyedSubtree(
+                              key: _photosSectionAnchor,
+                              child: ProgressPhotoSection(
+                                repositories: repositories,
+                                refreshVersion:
+                                    widget.refreshVersion +
+                                    _photoRefreshVersion,
+                                onPhotosChanged: _handlePhotosChanged,
+                                visible: widget.visible,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
-          ],
+          ),
         ),
-      ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: _ProgressContextualNavigationBar(
+            visible: _navigationVisible,
+            reducedMotion: reducedMotion,
+            barKey: _pinnedNavigationKey,
+            scrolledUnder: _navigationScrolledUnder,
+            sections: sectionLinks,
+            activeSectionId: activeSectionId,
+            onSelected: (section) =>
+                unawaited(_navigateToProgressSection(section, sectionLinks)),
+            onMenuOpenChanged: _handleNavigationMenuOpenChanged,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -4043,6 +4180,137 @@ class _ProgressSectionLink {
   final GlobalKey anchor;
 }
 
+class _ProgressContextualNavigationBar extends StatefulWidget {
+  const _ProgressContextualNavigationBar({
+    required this.visible,
+    required this.reducedMotion,
+    required this.barKey,
+    required this.scrolledUnder,
+    required this.sections,
+    required this.activeSectionId,
+    required this.onSelected,
+    required this.onMenuOpenChanged,
+  });
+
+  final bool visible;
+  final bool reducedMotion;
+  final GlobalKey barKey;
+  final bool scrolledUnder;
+  final List<_ProgressSectionLink> sections;
+  final _ProgressSectionId activeSectionId;
+  final ValueChanged<_ProgressSectionLink> onSelected;
+  final ValueChanged<bool> onMenuOpenChanged;
+
+  @override
+  State<_ProgressContextualNavigationBar> createState() =>
+      _ProgressContextualNavigationBarState();
+}
+
+class _ProgressContextualNavigationBarState
+    extends State<_ProgressContextualNavigationBar>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _visibilityController;
+  late final CurvedAnimation _curvedAnimation;
+  late final Animation<Offset> _slideAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _visibilityController = AnimationController(
+      vsync: this,
+      duration: FitTrackMotion.fast,
+      reverseDuration: FitTrackMotion.fast,
+      value: widget.visible ? 1.0 : 0.0,
+    );
+    _curvedAnimation = CurvedAnimation(
+      parent: _visibilityController,
+      curve: FitTrackMotion.entrance,
+      reverseCurve: FitTrackMotion.exit,
+    );
+    _slideAnimation = Tween<Offset>(
+      begin: const Offset(0, -1),
+      end: Offset.zero,
+    ).animate(_curvedAnimation);
+  }
+
+  @override
+  void didUpdateWidget(covariant _ProgressContextualNavigationBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.reducedMotion) {
+      final target = widget.visible ? 1.0 : 0.0;
+      if (_visibilityController.value != target ||
+          _visibilityController.isAnimating) {
+        _visibilityController.value = target;
+      }
+      return;
+    }
+    if (oldWidget.visible != widget.visible) {
+      if (widget.visible) {
+        _visibilityController.forward();
+      } else {
+        _visibilityController.reverse();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _curvedAnimation.dispose();
+    _visibilityController.dispose();
+    super.dispose();
+  }
+
+  Widget _buildBar() => _ProgressPinnedNavigationBar(
+    barKey: widget.barKey,
+    scrolledUnder: widget.scrolledUnder,
+    sections: widget.sections,
+    activeSectionId: widget.activeSectionId,
+    onSelected: widget.onSelected,
+    onMenuOpenChanged: widget.onMenuOpenChanged,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.reducedMotion) {
+      if (!widget.visible) {
+        return const SizedBox.shrink(
+          key: Key('progress_contextual_navigation_hidden'),
+        );
+      }
+      return KeyedSubtree(
+        key: const Key('progress_contextual_navigation_visible'),
+        child: _buildBar(),
+      );
+    }
+
+    return AnimatedBuilder(
+      animation: _visibilityController,
+      child: _buildBar(),
+      builder: (context, child) {
+        if (_visibilityController.isDismissed && !widget.visible) {
+          return const SizedBox.shrink(
+            key: Key('progress_contextual_navigation_hidden'),
+          );
+        }
+        final interactive = widget.visible && _visibilityController.value > 0;
+        return ClipRect(
+          key: const Key('progress_contextual_navigation_transition'),
+          child: IgnorePointer(
+            ignoring: !interactive,
+            child: ExcludeSemantics(
+              excluding: !interactive,
+              child: FadeTransition(
+                opacity: _curvedAnimation,
+                child: SlideTransition(position: _slideAnimation, child: child),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _ProgressPinnedNavigationBar extends StatelessWidget {
   const _ProgressPinnedNavigationBar({
     required this.barKey,
@@ -4050,6 +4318,7 @@ class _ProgressPinnedNavigationBar extends StatelessWidget {
     required this.sections,
     required this.activeSectionId,
     required this.onSelected,
+    this.onMenuOpenChanged,
   });
 
   final GlobalKey barKey;
@@ -4057,6 +4326,7 @@ class _ProgressPinnedNavigationBar extends StatelessWidget {
   final List<_ProgressSectionLink> sections;
   final _ProgressSectionId activeSectionId;
   final ValueChanged<_ProgressSectionLink> onSelected;
+  final ValueChanged<bool>? onMenuOpenChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -4086,6 +4356,7 @@ class _ProgressPinnedNavigationBar extends StatelessWidget {
             sections: sections,
             activeSectionId: activeSectionId,
             onSelected: onSelected,
+            onMenuOpenChanged: onMenuOpenChanged,
           ),
         ),
       ),
@@ -4145,11 +4416,13 @@ class _ProgressSectionNavigation extends StatelessWidget {
     required this.sections,
     required this.activeSectionId,
     required this.onSelected,
+    this.onMenuOpenChanged,
   });
 
   final List<_ProgressSectionLink> sections;
   final _ProgressSectionId activeSectionId;
   final ValueChanged<_ProgressSectionLink> onSelected;
+  final ValueChanged<bool>? onMenuOpenChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -4167,6 +4440,12 @@ class _ProgressSectionNavigation extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) => MenuAnchor(
+        onOpen: onMenuOpenChanged == null
+            ? null
+            : () => onMenuOpenChanged!(true),
+        onClose: onMenuOpenChanged == null
+            ? null
+            : () => onMenuOpenChanged!(false),
         alignmentOffset: const Offset(0, AppSpacing.xs),
         style: MenuStyle(
           shape: WidgetStatePropertyAll(
@@ -4183,51 +4462,53 @@ class _ProgressSectionNavigation extends StatelessWidget {
             Builder(
               builder: (context) {
                 final isActive = section.id == activeSection.id;
-                return Semantics(
-                  selected: isActive,
-                  child: MenuItemButton(
-                    key: Key(
-                      'progress_jump_${section.label.toLowerCase().replaceAll(' ', '_')}',
-                    ),
-                    leadingIcon: ExcludeSemantics(
-                      child: SizedBox(
-                        width: AppIconSizes.standard,
-                        child: Center(
-                          child: Icon(
-                            isActive
-                                ? Icons.check_rounded
-                                : Icons.circle_outlined,
-                            size: isActive
-                                ? AppIconSizes.standard
-                                : AppSpacing.sm,
-                            color: isActive
-                                ? colors.primary
-                                : colors.onSurfaceVariant.withValues(
-                                    alpha: 0.45,
-                                  ),
+                return MergeSemantics(
+                  child: Semantics(
+                    selected: isActive,
+                    child: MenuItemButton(
+                      key: Key(
+                        'progress_jump_${section.label.toLowerCase().replaceAll(' ', '_')}',
+                      ),
+                      leadingIcon: ExcludeSemantics(
+                        child: SizedBox(
+                          width: AppIconSizes.standard,
+                          child: Center(
+                            child: Icon(
+                              isActive
+                                  ? Icons.check_rounded
+                                  : Icons.circle_outlined,
+                              size: isActive
+                                  ? AppIconSizes.standard
+                                  : AppSpacing.sm,
+                              color: isActive
+                                  ? colors.primary
+                                  : colors.onSurfaceVariant.withValues(
+                                      alpha: 0.45,
+                                    ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    style: MenuItemButton.styleFrom(
-                      minimumSize: const Size(
-                        AppSizes.minimumTapTarget,
-                        AppSizes.minimumTapTarget,
+                      style: MenuItemButton.styleFrom(
+                        minimumSize: const Size(
+                          AppSizes.minimumTapTarget,
+                          AppSizes.minimumTapTarget,
+                        ),
+                        backgroundColor: isActive
+                            ? colors.primaryContainer
+                            : null,
+                        foregroundColor: isActive
+                            ? colors.onPrimaryContainer
+                            : colors.onSurface,
                       ),
-                      backgroundColor: isActive
-                          ? colors.primaryContainer
-                          : null,
-                      foregroundColor: isActive
-                          ? colors.onPrimaryContainer
-                          : colors.onSurface,
-                    ),
-                    onPressed: () => onSelected(section),
-                    child: Text(
-                      section.label,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: isActive
-                            ? FontWeight.w700
-                            : FontWeight.w500,
+                      onPressed: () => onSelected(section),
+                      child: Text(
+                        section.label,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: isActive
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
                       ),
                     ),
                   ),

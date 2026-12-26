@@ -601,7 +601,8 @@ void main() {
       await tester.pumpAndSettle();
       final firstProvider =
           (tester.widget<Image>(find.byType(Image)).image as ResizeImage)
-              .imageProvider as MemoryImage;
+                  .imageProvider
+              as MemoryImage;
       expect(identical(firstProvider.bytes, first.lastBytes), isTrue);
 
       await _showAction(tester, 'progress_photo_choose');
@@ -609,7 +610,8 @@ void main() {
       await tester.pumpAndSettle();
       final secondProvider =
           (tester.widget<Image>(find.byType(Image)).image as ResizeImage)
-              .imageProvider as MemoryImage;
+                  .imageProvider
+              as MemoryImage;
       expect(identical(secondProvider.bytes, second.lastBytes), isTrue);
       expect(first.lastBytes!.every((byte) => byte == 0), isTrue);
 
@@ -657,7 +659,8 @@ void main() {
       expect(staleBytes.every((byte) => byte == 0), isTrue);
       final previewProvider =
           (tester.widget<Image>(find.byType(Image)).image as ResizeImage)
-              .imageProvider as MemoryImage;
+                  .imageProvider
+              as MemoryImage;
       expect(identical(previewProvider.bytes, freshImage.lastBytes), isTrue);
 
       // Same-owner event keeps the selected preview intact.
@@ -703,7 +706,9 @@ void main() {
       expect(find.text('Uploading securely…'), findsNothing);
       expect(
         tester
-            .widget<FilledButton>(find.byKey(const Key('progress_photo_upload')))
+            .widget<FilledButton>(
+              find.byKey(const Key('progress_photo_upload')),
+            )
             .onPressed,
         isNull,
       );
@@ -718,7 +723,9 @@ void main() {
       expect(find.text('Uploading securely…'), findsOneWidget);
       expect(
         tester
-            .widget<FilledButton>(find.byKey(const Key('progress_photo_upload')))
+            .widget<FilledButton>(
+              find.byKey(const Key('progress_photo_upload')),
+            )
             .onPressed,
         isNull,
       );
@@ -765,14 +772,20 @@ void main() {
       expect(find.text('Uploading securely…'), findsNothing);
       expect(
         tester
-            .widget<FilledButton>(find.byKey(const Key('progress_photo_upload')))
+            .widget<FilledButton>(
+              find.byKey(
+                const Key('progress_photo_upload'),
+                skipOffstage: false,
+              ),
+            )
             .onPressed,
         isNotNull,
       );
       expect(find.byType(Image), findsOneWidget);
       final provider =
           (tester.widget<Image>(find.byType(Image)).image as ResizeImage)
-              .imageProvider as MemoryImage;
+                  .imageProvider
+              as MemoryImage;
       expect(identical(provider.bytes, image.lastBytes), isTrue);
       expect(image.lastBytes!.any((byte) => byte != 0), isTrue);
     },
@@ -916,11 +929,11 @@ class _TrackingImage implements ProgressPhotoImage {
   _TrackingImage(
     this.name, {
     this.path = 'missing-local-preview.jpg',
-    Uint8List? bytes,
+    this._bytes,
     this.declaredLength,
     this.throwOnRead = false,
     this.readGate,
-  }) : _bytes = bytes;
+  });
 
   @override
   final String name;

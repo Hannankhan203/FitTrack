@@ -1571,9 +1571,8 @@ void main() {
       addTearDown(session.dispose);
       final gate = Completer<ProgressPhotoResult<ProgressPhoto?>>();
       final photo = _photo(_id1, DateTime.utc(2026, 12, 2), note: 'kept note');
-      final metadata = _Metadata([photo])
-        ..ownerId = () => session.userId
-        ..getGate = gate;
+      final metadata = _Metadata([photo])..ownerId = () => session.userId;
+      metadata.getGate = gate;
       final storage = _Storage();
       final repositories = ProgressPhotoRepositories(
         metadata: metadata,
@@ -1647,9 +1646,8 @@ void main() {
         DateTime.utc(2026, 12, 1),
         note: 'old owner private',
       );
-      final metadata = _Metadata([oldPhoto])
-        ..ownerId = () => session.userId
-        ..getGate = gate;
+      final metadata = _Metadata([oldPhoto])..ownerId = () => session.userId;
+      metadata.getGate = gate;
       final storage = _Storage();
       final cache = ProgressPhotoUrlCache(
         storage: storage,
