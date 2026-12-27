@@ -2195,9 +2195,9 @@ void main() {
         tester.view.physicalSize = const Size(360, 800);
         await _pumpSettleSafe(tester);
         final narrowCardRect = tester.getRect(find.byType(Card).first);
-        expect(narrowCardRect.left, closeTo(AppSpacing.lg, 0.5));
-        expect(narrowCardRect.right, closeTo(360 - AppSpacing.lg, 0.5));
-        expect(narrowCardRect.width, closeTo(360 - (AppSpacing.lg * 2), 0.5));
+        expect(narrowCardRect.left, closeTo(AppSpacing.md, 0.5));
+        expect(narrowCardRect.right, closeTo(360 - AppSpacing.md, 0.5));
+        expect(narrowCardRect.width, closeTo(360 - (AppSpacing.md * 2), 0.5));
         expect(tester.takeException(), isNull);
       } finally {
         semanticsHandle.dispose();
@@ -5792,6 +5792,288 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('No meals logged for this date'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'food detail aligns responsive horizontal gutters at 360, 390, 599, 600, 720, and 1024 px and stays usable at 320 px scaled',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const cases = <(Size, double, double)>[
+        (Size(360, 800), AppSpacing.md, 328),
+        (Size(390, 844), AppSpacing.md, 358),
+        (Size(599, 800), AppSpacing.md, 567),
+        (Size(600, 800), AppSpacing.lg, 552),
+        (Size(720, 800), AppSpacing.lg, 672),
+        (Size(1024, 800), 152, AppSizes.pageContentReading),
+      ];
+
+      for (final (size, expectedLeft, expectedWidth) in cases) {
+        tester.view.physicalSize = size;
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              key: ValueKey('food_detail_gutter_${size.width.toInt()}'),
+              theme: AppTheme.light,
+              home: FoodDetailPage(
+                foodId: 'banana',
+                repository: const BuiltInFoodRepository(),
+                mealRepository: _FakeMeals(),
+              ),
+            ),
+          ),
+        );
+        await _pumpSettleSafe(tester);
+
+        final headerRect = tester.getRect(
+          find.byKey(const Key('food_detail_header_motion_backdrop')),
+        );
+        expect(
+          headerRect.left,
+          closeTo(expectedLeft, 0.5),
+          reason: 'header left at width=${size.width}',
+        );
+        expect(
+          headerRect.right,
+          closeTo(size.width - expectedLeft, 0.5),
+          reason: 'header right at width=${size.width}',
+        );
+        expect(
+          headerRect.width,
+          closeTo(expectedWidth, 0.5),
+          reason: 'header width at width=${size.width}',
+        );
+
+        final nutritionCard = find.byType(Card).first;
+        await tester.ensureVisible(nutritionCard);
+        await _pumpSettleSafe(tester);
+        final cardRect = tester.getRect(nutritionCard);
+        expect(
+          cardRect.left,
+          closeTo(expectedLeft, 0.5),
+          reason: 'card left at width=${size.width}',
+        );
+        expect(
+          cardRect.right,
+          closeTo(size.width - expectedLeft, 0.5),
+          reason: 'card right at width=${size.width}',
+        );
+        expect(
+          cardRect.width,
+          closeTo(expectedWidth, 0.5),
+          reason: 'card width at width=${size.width}',
+        );
+        expect(tester.takeException(), isNull);
+      }
+
+      // Not-found message state also follows 16 px (< 600) / 24 px (>= 600) inside its 560 px maxWidth container.
+      for (final (size, expectedLeft, expectedWidth)
+          in const <(Size, double, double)>[
+            (Size(360, 800), AppSpacing.md, 328),
+            (Size(600, 800), 44, 512),
+          ]) {
+        tester.view.physicalSize = size;
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              key: ValueKey('food_detail_missing_gutter_${size.width.toInt()}'),
+              theme: AppTheme.light,
+              home: const FoodDetailPage(
+                foodId: 'missing-id',
+                repository: BuiltInFoodRepository(),
+              ),
+            ),
+          ),
+        );
+        await _pumpSettleSafe(tester);
+        final cardRect = tester.getRect(find.byType(Card).first);
+        expect(cardRect.left, closeTo(expectedLeft, 0.5));
+        expect(cardRect.right, closeTo(size.width - expectedLeft, 0.5));
+        expect(cardRect.width, closeTo(expectedWidth, 0.5));
+        expect(tester.takeException(), isNull);
+      }
+
+      // Narrowest viewport at 2.0x text scale in dark theme keeps actions and nutrition reachable without overflow.
+      tester.view.physicalSize = const Size(320, 640);
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            key: const ValueKey('food_detail_gutter_320_scaled'),
+            theme: AppTheme.dark,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2.0)),
+              child: child!,
+            ),
+            home: FoodDetailPage(
+              foodId: 'banana',
+              repository: const BuiltInFoodRepository(),
+              mealRepository: _FakeMeals(),
+            ),
+          ),
+        ),
+      );
+      await _pumpSettleSafe(tester);
+      final scaledHeaderRect = tester.getRect(
+        find.byKey(const Key('food_detail_header_motion_backdrop')),
+      );
+      expect(scaledHeaderRect.left, closeTo(AppSpacing.md, 0.5));
+      expect(scaledHeaderRect.right, closeTo(320 - AppSpacing.md, 0.5));
+
+      final logButton = find.widgetWithText(FilledButton, 'Log this food');
+      await tester.scrollUntilVisible(
+        logButton,
+        200,
+        scrollable: _verticalScrollable(),
+      );
+      await tester.ensureVisible(logButton);
+      await _pumpSettleSafe(tester);
+      expect(tester.widget<FilledButton>(logButton).onPressed, isNotNull);
+
+      final energyValue = find.text('89.0 kcal');
+      await tester.scrollUntilVisible(
+        energyValue,
+        200,
+        scrollable: _verticalScrollable(),
+      );
+      await tester.ensureVisible(energyValue);
+      await _pumpSettleSafe(tester);
+      expect(energyValue, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'custom food form aligns responsive horizontal gutters at 360, 390, 599, 600, 720, and 1024 px and stays usable at 320 px scaled',
+    (tester) async {
+      final repository = _FakeCustomFoods();
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const cases = <(Size, double, double)>[
+        (Size(360, 800), AppSpacing.md, 328),
+        (Size(390, 844), AppSpacing.md, 358),
+        (Size(599, 800), AppSpacing.md, 567),
+        (Size(600, 800), AppSpacing.lg, 552),
+        (Size(720, 800), AppSpacing.lg, 672),
+        (Size(1024, 800), 152, AppSizes.pageContentReading),
+      ];
+
+      for (final (size, expectedLeft, expectedWidth) in cases) {
+        tester.view.physicalSize = size;
+        await tester.pumpWidget(
+          MaterialApp(
+            key: ValueKey('custom_food_gutter_${size.width.toInt()}'),
+            theme: AppTheme.light,
+            home: CustomFoodFormPage(repository: repository),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final firstCardRect = tester.getRect(find.byType(Card).first);
+        expect(
+          firstCardRect.left,
+          closeTo(expectedLeft, 0.5),
+          reason: 'card left at width=${size.width}',
+        );
+        expect(
+          firstCardRect.right,
+          closeTo(size.width - expectedLeft, 0.5),
+          reason: 'card right at width=${size.width}',
+        );
+        expect(
+          firstCardRect.width,
+          closeTo(expectedWidth, 0.5),
+          reason: 'card width at width=${size.width}',
+        );
+
+        final saveButton = find.widgetWithText(FilledButton, 'Save food');
+        await tester.scrollUntilVisible(
+          saveButton,
+          250,
+          scrollable: _verticalScrollable(),
+        );
+        await tester.ensureVisible(saveButton);
+        await tester.pumpAndSettle();
+        final saveRect = tester.getRect(saveButton);
+        expect(
+          saveRect.left,
+          closeTo(expectedLeft, 0.5),
+          reason: 'save left at width=${size.width}',
+        );
+        expect(
+          saveRect.right,
+          closeTo(size.width - expectedLeft, 0.5),
+          reason: 'save right at width=${size.width}',
+        );
+        expect(tester.widget<FilledButton>(saveButton).onPressed, isNotNull);
+        expect(tester.takeException(), isNull);
+      }
+
+      // Unavailable state also applies 16 px (< 600) / 24 px (>= 600) outside its 560 px maxWidth container.
+      for (final (size, expectedLeft, expectedWidth)
+          in const <(Size, double, double)>[
+            (Size(360, 800), AppSpacing.md, 328),
+            (Size(600, 800), AppSpacing.lg, 552),
+          ]) {
+        tester.view.physicalSize = size;
+        await tester.pumpWidget(
+          MaterialApp(
+            key: ValueKey(
+              'custom_food_unavailable_gutter_${size.width.toInt()}',
+            ),
+            theme: AppTheme.light,
+            home: const CustomFoodFormPage(),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final cardRect = tester.getRect(find.byType(Card).first);
+        expect(cardRect.left, closeTo(expectedLeft, 0.5));
+        expect(cardRect.right, closeTo(size.width - expectedLeft, 0.5));
+        expect(cardRect.width, closeTo(expectedWidth, 0.5));
+        expect(tester.takeException(), isNull);
+      }
+
+      // Narrowest viewport at 2.0x text scale in dark theme keeps form and submit reachable without overflow.
+      tester.view.physicalSize = const Size(320, 640);
+      await tester.pumpWidget(
+        MaterialApp(
+          key: const ValueKey('custom_food_gutter_320_scaled'),
+          theme: AppTheme.dark,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2.0)),
+            child: child!,
+          ),
+          home: CustomFoodFormPage(repository: repository),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final scaledCardRect = tester.getRect(find.byType(Card).first);
+      expect(scaledCardRect.left, closeTo(AppSpacing.md, 0.5));
+      expect(scaledCardRect.right, closeTo(320 - AppSpacing.md, 0.5));
+
+      final scaledSaveButton = find.widgetWithText(FilledButton, 'Save food');
+      await tester.scrollUntilVisible(
+        scaledSaveButton,
+        250,
+        scrollable: _verticalScrollable(),
+      );
+      await tester.ensureVisible(scaledSaveButton);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<FilledButton>(scaledSaveButton).onPressed,
+        isNotNull,
+      );
+      await tester.tap(scaledSaveButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Review the highlighted fields above.'), findsOneWidget);
+      expect(repository.created, isEmpty);
       expect(tester.takeException(), isNull);
     },
   );

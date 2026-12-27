@@ -15,6 +15,8 @@ class CombinedFoodRepository implements FoodRepository, CustomFoodRepository {
   @override
   bool canManage(FoodItem food) => _custom.canManage(food);
 
+  static const int _builtInPageSize = 100;
+
   @override
   Future<FoodPage> browse({
     String query = '',
@@ -25,13 +27,9 @@ class CombinedFoodRepository implements FoodRepository, CustomFoodRepository {
     if (offset < 0 || limit < 1 || limit > 100) {
       throw ArgumentError('Invalid food page bounds.');
     }
-    final builtIn = sourceView == FoodSourceView.customFoods
-        ? null
-        : await _builtIn.browse(
-            query: query,
-            sourceView: sourceView,
-            limit: 100,
-          );
+    final builtInItems = sourceView == FoodSourceView.customFoods
+        ? const <FoodItem>[]
+        : await _loadAllBuiltIn(query: query, sourceView: sourceView);
     final customResult = sourceView == FoodSourceView.fruits
         ? null
         : await _custom.searchCustom(query: query);
@@ -40,7 +38,7 @@ class CombinedFoodRepository implements FoodRepository, CustomFoodRepository {
       _ => <FoodItem>[],
     };
     final unique = <String, FoodItem>{
-      for (final item in builtIn?.foods ?? const <FoodItem>[]) item.id: item,
+      for (final item in builtInItems) item.id: item,
       for (final item in customFoods) item.id: item,
     }.values.toList()..sort(compareFoodItems);
     final page = offset >= unique.length
@@ -52,6 +50,29 @@ class CombinedFoodRepository implements FoodRepository, CustomFoodRepository {
       offset: offset,
       customUnavailable: customResult is CustomFoodFailure<List<FoodItem>>,
     );
+  }
+
+  Future<List<FoodItem>> _loadAllBuiltIn({
+    required String query,
+    required FoodSourceView sourceView,
+  }) async {
+    final items = <FoodItem>[];
+    var builtInOffset = 0;
+    while (true) {
+      final page = await _builtIn.browse(
+        query: query,
+        sourceView: sourceView,
+        offset: builtInOffset,
+        limit: _builtInPageSize,
+      );
+      if (page.foods.isEmpty) break;
+      items.addAll(page.foods);
+      if (!page.hasMore) break;
+      final nextOffset = page.offset + page.foods.length;
+      if (nextOffset <= builtInOffset) break;
+      builtInOffset = nextOffset;
+    }
+    return items;
   }
 
   @override

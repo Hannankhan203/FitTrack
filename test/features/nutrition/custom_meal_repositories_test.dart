@@ -8,6 +8,7 @@ import 'package:fittrack/features/nutrition/data/supabase_meal_repository.dart';
 import 'package:fittrack/features/nutrition/domain/custom_food_repository.dart';
 import 'package:fittrack/features/nutrition/domain/food_category.dart';
 import 'package:fittrack/features/nutrition/domain/food_item.dart';
+import 'package:fittrack/features/nutrition/domain/food_page.dart';
 import 'package:fittrack/features/nutrition/domain/food_repository.dart';
 import 'package:fittrack/features/nutrition/domain/food_provenance.dart';
 import 'package:fittrack/features/nutrition/domain/food_serving.dart';
@@ -496,6 +497,144 @@ void main() {
       MealRepositoryFailureKind.unexpected,
     );
   });
+
+  test('combined repository retrieves all built-in pages beyond 100 without truncating or duplicating', () async {
+    final builtInItems = List<FoodItem>.generate(
+      125,
+      (i) => _builtInItem(
+        id: 'built-in-${i.toString().padLeft(3, '0')}',
+        name: 'Built-in Food ${i.toString().padLeft(3, '0')}',
+      ),
+    );
+    final builtIn = _PagedBuiltInFoodRepository(builtInItems);
+    final gateway = _CustomGateway()..authenticatedUserIdValue = owner;
+    final customRepo = SupabaseCustomFoodRepository(gateway);
+    await customRepo.createCustom(_draft(name: 'Custom Alpha'));
+    await customRepo.createCustom(_draft(name: 'Custom Zeta'));
+    final countingCustom = _CountingCustomFoodRepository(customRepo);
+    final combined = CombinedFoodRepository(
+      builtIn: builtIn,
+      custom: countingCustom,
+    );
+
+    final firstPage = await combined.browse(offset: 0, limit: 30);
+    expect(firstPage.totalCount, 127);
+    expect(firstPage.foods, hasLength(30));
+    expect(firstPage.hasMore, isTrue);
+    expect(builtIn.browseOffsets, [0, 100]);
+    expect(builtIn.browseLimits, [100, 100]);
+    expect(countingCustom.searchCustomCalls, 1);
+
+    final collected = <FoodItem>[...firstPage.foods];
+    for (final offset in [30, 60, 90, 120]) {
+      final page = await combined.browse(offset: offset, limit: 30);
+      expect(page.totalCount, 127);
+      collected.addAll(page.foods);
+    }
+    expect(collected, hasLength(127));
+    expect(collected.map((food) => food.id).toSet(), hasLength(127));
+    expect(collected.any((food) => food.id == 'built-in-124'), isTrue);
+    final expectedSortedIds = ([
+      ...collected,
+    ]..sort(compareFoodItems)).map((food) => food.id).toList();
+    expect(collected.map((food) => food.id).toList(), expectedSortedIds);
+    expect(countingCustom.searchCustomCalls, 5);
+
+    final deepMatch = await combined.browse(query: 'Built-in Food 120');
+    expect(deepMatch.totalCount, 1);
+    expect(deepMatch.foods.single.id, 'built-in-120');
+    expect(countingCustom.searchCustomCalls, 6);
+
+    final builtInCallsBeforeFruits = builtIn.browseOffsets.length;
+    final customCallsBeforeFruits = countingCustom.searchCustomCalls;
+    final fruits = await combined.browse(
+      sourceView: FoodSourceView.fruits,
+      offset: 100,
+      limit: 30,
+    );
+    expect(fruits.totalCount, 125);
+    expect(fruits.foods, hasLength(25));
+    expect(fruits.foods.every((food) => food.isBuiltIn), isTrue);
+    expect(builtIn.browseOffsets.length - builtInCallsBeforeFruits, 2);
+    expect(countingCustom.searchCustomCalls, customCallsBeforeFruits);
+
+    final builtInCallsBeforeCustom = builtIn.browseOffsets.length;
+    final customCallsBeforeCustom = countingCustom.searchCustomCalls;
+    final customOnly = await combined.browse(
+      sourceView: FoodSourceView.customFoods,
+    );
+    expect(customOnly.totalCount, 2);
+    expect(customOnly.foods.map((food) => food.englishName), [
+      'Custom Alpha',
+      'Custom Zeta',
+    ]);
+    expect(builtIn.browseOffsets.length, builtInCallsBeforeCustom);
+    expect(countingCustom.searchCustomCalls, customCallsBeforeCustom + 1);
+  });
+
+  test('combined repository terminates safely on empty, non-advancing, or overlapping built-in pages', () async {
+    final gateway = _CustomGateway()..authenticatedUserIdValue = owner;
+    final customRepo = SupabaseCustomFoodRepository(gateway);
+
+    final emptyWithMore = _StubBuiltInFoodRepository(
+      (offset, limit) =>
+          FoodPage(foods: const [], totalCount: 250, offset: offset),
+    );
+    final emptyCombined = CombinedFoodRepository(
+      builtIn: emptyWithMore,
+      custom: customRepo,
+    );
+    final emptyPage = await emptyCombined.browse();
+    expect(emptyPage.foods, isEmpty);
+    expect(emptyPage.totalCount, 0);
+    expect(emptyWithMore.calls, 1);
+
+    final repeatedItems = List<FoodItem>.generate(
+      50,
+      (i) => _builtInItem(
+        id: 'repeat-${i.toString().padLeft(3, '0')}',
+        name: 'Repeat Food ${i.toString().padLeft(3, '0')}',
+      ),
+    );
+    final nonAdvancing = _StubBuiltInFoodRepository(
+      (offset, limit) =>
+          FoodPage(foods: repeatedItems, totalCount: 150, offset: 0),
+    );
+    final nonAdvancingCombined = CombinedFoodRepository(
+      builtIn: nonAdvancing,
+      custom: customRepo,
+    );
+    final nonAdvancingPage = await nonAdvancingCombined.browse(limit: 100);
+    expect(nonAdvancingPage.totalCount, 50);
+    expect(nonAdvancingPage.foods, hasLength(50));
+    expect(nonAdvancing.calls, 2);
+
+    final sharedItem = _builtInItem(id: 'shared-item', name: 'Shared Food');
+    final trailingItem = _builtInItem(
+      id: 'trailing-item',
+      name: 'Trailing Food',
+    );
+    final overlapping = _StubBuiltInFoodRepository(
+      (offset, limit) => offset == 0
+          ? FoodPage(foods: [sharedItem], totalCount: 2, offset: 0)
+          : FoodPage(
+              foods: [sharedItem, trailingItem],
+              totalCount: 3,
+              offset: offset,
+            ),
+    );
+    final overlappingCombined = CombinedFoodRepository(
+      builtIn: overlapping,
+      custom: customRepo,
+    );
+    final overlappingPage = await overlappingCombined.browse();
+    expect(overlappingPage.totalCount, 2);
+    expect(overlappingPage.foods.map((food) => food.id), [
+      'shared-item',
+      'trailing-item',
+    ]);
+    expect(overlapping.calls, 2);
+  });
 }
 
 CustomFoodDraft _draft({
@@ -695,4 +834,119 @@ class _MealGateway implements MealGateway {
     rows.removeWhere((r) => r['owner_user_id'] == ownerId && r['id'] == id);
     return rows.length < count;
   }
+}
+
+FoodItem _builtInItem({required String id, required String name}) {
+  final sample = builtInFoodCatalog.first;
+  return FoodItem(
+    id: id,
+    englishName: name,
+    category: FoodCategory.fruits,
+    description: sample.description,
+    nutrition: sample.nutrition,
+    servings: sample.servings,
+    isBuiltIn: true,
+    aliases: const [],
+    provenance: sample.provenance,
+  );
+}
+
+class _PagedBuiltInFoodRepository implements FoodRepository {
+  _PagedBuiltInFoodRepository(this._items);
+  final List<FoodItem> _items;
+  final List<int> browseOffsets = [];
+  final List<int> browseLimits = [];
+
+  @override
+  Future<FoodPage> browse({
+    String query = '',
+    FoodSourceView sourceView = FoodSourceView.allFoods,
+    int offset = 0,
+    int limit = 30,
+  }) async {
+    browseOffsets.add(offset);
+    browseLimits.add(limit);
+    if (offset < 0 || limit < 1 || limit > 100) {
+      throw ArgumentError('Invalid food page bounds.');
+    }
+    if (sourceView == FoodSourceView.customFoods) {
+      return FoodPage(foods: const [], totalCount: 0, offset: offset);
+    }
+    final term = query.trim().toLowerCase();
+    final matches = _items.where((food) {
+      return term.isEmpty ||
+          [
+            food.englishName,
+            food.localName ?? '',
+            ...food.aliases,
+          ].any((value) => value.toLowerCase().contains(term));
+    }).toList()..sort(compareFoodItems);
+    final page = offset >= matches.length
+        ? <FoodItem>[]
+        : matches.skip(offset).take(limit).toList();
+    return FoodPage(foods: page, totalCount: matches.length, offset: offset);
+  }
+
+  @override
+  Future<FoodItem?> getById(String id) async {
+    for (final food in _items) {
+      if (food.id == id) return food;
+    }
+    return null;
+  }
+}
+
+class _StubBuiltInFoodRepository implements FoodRepository {
+  _StubBuiltInFoodRepository(this._onBrowse);
+  final FoodPage Function(int offset, int limit) _onBrowse;
+  int calls = 0;
+
+  @override
+  Future<FoodPage> browse({
+    String query = '',
+    FoodSourceView sourceView = FoodSourceView.allFoods,
+    int offset = 0,
+    int limit = 30,
+  }) async {
+    calls++;
+    return _onBrowse(offset, limit);
+  }
+
+  @override
+  Future<FoodItem?> getById(String id) async => null;
+}
+
+class _CountingCustomFoodRepository implements CustomFoodRepository {
+  _CountingCustomFoodRepository(this._delegate);
+  final CustomFoodRepository _delegate;
+  int searchCustomCalls = 0;
+
+  @override
+  String? get authenticatedUserId => _delegate.authenticatedUserId;
+  @override
+  bool canManage(FoodItem food) => _delegate.canManage(food);
+  @override
+  Future<CustomFoodResult<List<FoodItem>>> searchCustom({String query = ''}) {
+    searchCustomCalls++;
+    return _delegate.searchCustom(query: query);
+  }
+
+  @override
+  Future<CustomFoodResult<FoodItem?>> getCustomById(String id) =>
+      _delegate.getCustomById(id);
+  @override
+  Future<CustomFoodResult<FoodItem>> createCustom(CustomFoodDraft draft) =>
+      _delegate.createCustom(draft);
+  @override
+  Future<CustomFoodResult<FoodItem>> updateCustom(
+    FoodItem food,
+    CustomFoodDraft draft, {
+    DateTime? expectedUpdatedAt,
+  }) =>
+      _delegate.updateCustom(food, draft, expectedUpdatedAt: expectedUpdatedAt);
+  @override
+  Future<CustomFoodResult<void>> deleteCustom(
+    String id, {
+    DateTime? expectedUpdatedAt,
+  }) => _delegate.deleteCustom(id, expectedUpdatedAt: expectedUpdatedAt);
 }
