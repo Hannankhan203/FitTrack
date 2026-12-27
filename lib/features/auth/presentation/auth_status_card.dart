@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
+import 'auth_motion_widgets.dart';
 
 enum AuthStatusTone { info, success, error }
 
@@ -17,6 +18,7 @@ class AuthStatusCard extends StatelessWidget {
     this.messageKey,
     this.trailing,
     this.liveRegion = false,
+    this.animateIcon = false,
     super.key,
   });
 
@@ -27,6 +29,7 @@ class AuthStatusCard extends StatelessWidget {
   final Key? messageKey;
   final Widget? trailing;
   final bool liveRegion;
+  final bool animateIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -68,11 +71,19 @@ class AuthStatusCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             ExcludeSemantics(
-              child: Icon(
-                icon ?? defaultIcon,
-                color: foregroundColor,
-                size: AppIconSizes.standard,
-              ),
+              child: animateIcon
+                  ? AuthSuccessIconReveal(
+                      child: Icon(
+                        icon ?? defaultIcon,
+                        color: foregroundColor,
+                        size: AppIconSizes.standard,
+                      ),
+                    )
+                  : Icon(
+                      icon ?? defaultIcon,
+                      color: foregroundColor,
+                      size: AppIconSizes.standard,
+                    ),
             ),
             const SizedBox(width: AppSpacing.md),
             Expanded(

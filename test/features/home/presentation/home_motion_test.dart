@@ -2,20 +2,33 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:fittrack/app/fit_track_app.dart';
+import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/core/motion/ambient_ticker_controller.dart';
 import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
+import 'package:fittrack/features/cardio/domain/cardio_analytics.dart';
 import 'package:fittrack/features/home/domain/home_dashboard.dart';
 import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
 import 'package:fittrack/features/home/presentation/home_dashboard_content.dart';
+import 'package:fittrack/features/home/presentation/home_motion_widgets.dart';
 import 'package:fittrack/features/home/presentation/home_page.dart';
+import 'package:fittrack/features/hydration/domain/hydration_goal.dart';
+import 'package:fittrack/features/nutrition/domain/daily_nutrition_summary.dart';
+import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
+import 'package:fittrack/features/nutrition/domain/nutrition_goals.dart';
+import 'package:fittrack/features/profile/domain/fitness_targets.dart';
+import 'package:fittrack/features/steps/domain/daily_step_record.dart';
+import 'package:fittrack/features/steps/domain/step_goal.dart';
+import 'package:fittrack/features/weight/domain/weight_goal.dart';
+import 'package:fittrack/features/weight/domain/weight_record.dart';
 import 'package:fittrack/features/workouts/presentation/workouts_page.dart';
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 import 'package:fittrack/core/motion/fit_track_animated_gradient.dart';
 import 'package:fittrack/core/motion/fit_track_flowing_lines.dart';
 import 'package:fittrack/core/motion/fit_track_heart_rate_rings.dart';
+import 'package:fittrack/shared/widgets/app_card.dart';
 
 import '../../../fakes/fake_appearance_preference_repository.dart';
 import '../../../fakes/fake_auth_repository.dart';
@@ -497,7 +510,523 @@ void main() {
         await tester.pumpAndSettle();
       },
     );
+
+    testWidgets(
+      'five target dashboard cards share a coordinated 350ms staggered entrance while Workouts hero remains unwrapped',
+      (tester) async {
+        final tapped = <String>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: AmbientMotionHost(
+              child: Scaffold(
+                body: SingleChildScrollView(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: HomeDashboardContent(
+                    summary: _populatedMotionSummary(),
+                    onOpenWorkouts: () => tapped.add('workouts'),
+                    onOpenNutrition: () => tapped.add('calories'),
+                    onOpenHydration: () => tapped.add('water'),
+                    onOpenSteps: () => tapped.add('steps'),
+                    onOpenWeight: () => tapped.add('weight'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(find.byType(HomeEntranceHost), findsOneWidget);
+        expect(find.byType(HomeEntranceItem), findsNWidgets(5));
+
+        // Approved Workouts hero must not be wrapped by HomeEntranceItem.
+        expect(
+          find.ancestor(
+            of: find.byKey(const Key('home_overview_workouts')),
+            matching: find.byType(HomeEntranceItem),
+          ),
+          findsNothing,
+        );
+
+        const targetKeys = [
+          Key('home_overview_calories'),
+          Key('home_overview_water'),
+          Key('home_overview_steps'),
+          Key('home_overview_weight'),
+          Key('home_daily_goals_card'),
+        ];
+
+        final begins = <double>[];
+        for (final key in targetKeys) {
+          final ancestors = find.ancestor(
+            of: find.byKey(key),
+            matching: find.byType(HomeEntranceItem),
+          );
+          expect(ancestors, findsOneWidget, reason: 'One wrapper for $key');
+          begins.add(tester.widget<HomeEntranceItem>(ancestors).begin);
+
+          // Daily goals must not have nested HomeEntranceItem descendants.
+          if (key == const Key('home_daily_goals_card')) {
+            expect(
+              find.descendant(
+                of: find.byKey(key),
+                matching: find.byType(HomeEntranceItem),
+              ),
+              findsNothing,
+            );
+          }
+        }
+        for (var i = 1; i < begins.length; i++) {
+          expect(begins[i], greaterThan(begins[i - 1]));
+        }
+
+        // Semantics labels stay exposed on frame 0 via alwaysIncludeSemantics.
+        for (final (key, expectedLabel) in const [
+          (Key('home_overview_calories'), 'Calories: 1,800 kcal'),
+          (Key('home_overview_water'), 'Water: 1.50 L'),
+          (Key('home_overview_steps'), 'Steps: 6,500 steps'),
+          (Key('home_overview_weight'), 'Latest weight: 72.50 kg'),
+        ]) {
+          expect(
+            find.ancestor(
+              of: find.byKey(key),
+              matching: find.bySemanticsLabel(expectedLabel),
+            ),
+            findsOneWidget,
+            reason: 'Frame-0 semantics for $key',
+          );
+        }
+
+        // Mid-entrance: earlier card is further along than Daily Goals.
+        await tester.pump(const Duration(milliseconds: 115));
+        double opacityOf(Key key) {
+          final fade = tester.widget<FadeTransition>(
+            find
+                .ancestor(
+                  of: find.byKey(key),
+                  matching: find.byType(FadeTransition),
+                )
+                .first,
+          );
+          expect(fade.alwaysIncludeSemantics, isTrue);
+          return fade.opacity.value;
+        }
+
+        expect(
+          opacityOf(const Key('home_overview_calories')),
+          greaterThan(0.0),
+        );
+        expect(
+          opacityOf(const Key('home_overview_calories')),
+          greaterThan(opacityOf(const Key('home_daily_goals_card'))),
+        );
+
+        // Settled within 350ms total: all five cards at full opacity, compact height, tappable.
+        await tester.pump(const Duration(milliseconds: 245));
+        for (final key in targetKeys) {
+          expect(opacityOf(key), 1.0, reason: 'Settled opacity for $key');
+        }
+        for (final key in const [
+          Key('home_overview_calories'),
+          Key('home_overview_water'),
+          Key('home_overview_steps'),
+          Key('home_overview_weight'),
+        ]) {
+          expect(tester.getSize(find.byKey(key)).height, lessThan(96));
+          await tester.tap(find.byKey(key));
+          await tester.pump();
+        }
+        expect(tapped, const ['calories', 'water', 'steps', 'weight']);
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'Daily Goals card animated backdrop sits flush against the outer card border with no gap and preserves 20px inner padding across light and dark themes',
+      (tester) async {
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: AmbientMotionHost(
+                child: Scaffold(
+                  body: SingleChildScrollView(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    child: HomeDashboardContent(
+                      summary: _populatedMotionSummary(),
+                      onOpenWorkouts: () {},
+                      onOpenNutrition: () {},
+                      onOpenHydration: () {},
+                      onOpenSteps: () {},
+                      onOpenWeight: () {},
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await _pumpSettleSafe(tester);
+
+          final cardFinder = find.byKey(const Key('home_daily_goals_card'));
+          final backdropFinder = find.byKey(
+            const Key('home_daily_goals_motion_backdrop'),
+          );
+          expect(cardFinder, findsOneWidget);
+          expect(backdropFinder, findsOneWidget);
+
+          final cardWidget = tester.widget<AppCard>(cardFinder);
+          expect(cardWidget.padding, EdgeInsets.zero);
+
+          final backdrop = tester.widget<FitTrackAmbientBackdrop>(
+            backdropFinder,
+          );
+          expect(backdrop.borderRadius, BorderRadius.circular(AppRadii.card));
+          expect(backdrop.padding, const EdgeInsets.all(AppSpacing.card));
+
+          final cardRect = tester.getRect(cardFinder);
+          final backdropRect = tester.getRect(backdropFinder);
+          expect(
+            backdropRect,
+            cardRect,
+            reason: '${theme.brightness.name} flush bounds',
+          );
+
+          final titleRect = tester.getRect(find.text('Daily goals'));
+          expect(
+            titleRect.top - cardRect.top,
+            greaterThanOrEqualTo(AppSpacing.card),
+          );
+          expect(
+            titleRect.left - cardRect.left,
+            greaterThanOrEqualTo(AppSpacing.card),
+          );
+          expect(tester.takeException(), isNull);
+        }
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'Daily Goals progress bars animate smoothly within 350ms and snap immediately under reduced motion',
+      (tester) async {
+        const expectedProgress = <String, double>{
+          'home_daily_goal_progress_calories': 0.9,
+          'home_daily_goal_progress_protein': 1.0,
+          'home_daily_goal_progress_carbohydrates': 0.8,
+          'home_daily_goal_progress_fat': 55.0 / 70.0,
+          'home_daily_goal_progress_water': 0.75,
+          'home_daily_goal_progress_steps': 0.65,
+        };
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: AmbientMotionHost(
+              child: Scaffold(
+                body: SingleChildScrollView(
+                  child: HomeDashboardContent(
+                    summary: _populatedMotionSummary(),
+                    onOpenWorkouts: () {},
+                    onOpenNutrition: () {},
+                    onOpenHydration: () {},
+                    onOpenSteps: () {},
+                    onOpenWeight: () {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        // Frame 0 starts bounded indicators at 0.0 before the 0.44..1.00 reveal.
+        for (final entry in expectedProgress.entries) {
+          final bar = tester.widget<LinearProgressIndicator>(
+            find.byKey(Key(entry.key)),
+          );
+          expect(bar.value, 0.0, reason: '${entry.key} frame 0');
+        }
+
+        // Mid-reveal at 245 ms (~0.70 normalized timeline): strictly between 0 and target.
+        await tester.pump(const Duration(milliseconds: 245));
+        for (final entry in expectedProgress.entries) {
+          final bar = tester.widget<LinearProgressIndicator>(
+            find.byKey(Key(entry.key)),
+          );
+          expect(bar.value, greaterThan(0.0), reason: '${entry.key} mid');
+          expect(bar.value, lessThan(entry.value), reason: '${entry.key} mid');
+        }
+
+        // Settled at 350 ms (+5 ms margin): exact target progress values.
+        await tester.pump(const Duration(milliseconds: 110));
+        for (final entry in expectedProgress.entries) {
+          final bar = tester.widget<LinearProgressIndicator>(
+            find.byKey(Key(entry.key)),
+          );
+          expect(bar.value, entry.value, reason: '${entry.key} settled');
+        }
+
+        // Reduced motion via FitTrackMotionScope renders final state on frame 0.
+        await tester.pumpWidget(
+          FitTrackMotionScope(
+            config: const FitTrackMotionConfig(reducedMotion: true),
+            child: MaterialApp(
+              theme: AppTheme.dark,
+              home: AmbientMotionHost(
+                child: Scaffold(
+                  body: SingleChildScrollView(
+                    child: HomeDashboardContent(
+                      summary: _populatedMotionSummary(),
+                      onOpenWorkouts: () {},
+                      onOpenNutrition: () {},
+                      onOpenHydration: () {},
+                      onOpenSteps: () {},
+                      onOpenWeight: () {},
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(
+          find.descendant(
+            of: find.byType(HomeEntranceHost),
+            matching: find.byType(FadeTransition),
+          ),
+          findsNothing,
+        );
+        for (final entry in expectedProgress.entries) {
+          final bar = tester.widget<LinearProgressIndicator>(
+            find.byKey(Key(entry.key)),
+          );
+          expect(bar.value, entry.value, reason: '${entry.key} reduced motion');
+        }
+
+        // Reduced motion via MediaQuery.disableAnimations also settles on frame 0.
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: MaterialApp(
+              theme: AppTheme.light,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(disableAnimations: true),
+                child: child!,
+              ),
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: HomeDashboardContent(
+                    summary: _populatedMotionSummary(),
+                    onOpenWorkouts: () {},
+                    onOpenNutrition: () {},
+                    onOpenHydration: () {},
+                    onOpenSteps: () {},
+                    onOpenWeight: () {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        for (final entry in expectedProgress.entries) {
+          final bar = tester.widget<LinearProgressIndicator>(
+            find.byKey(Key(entry.key)),
+          );
+          expect(
+            bar.value,
+            entry.value,
+            reason: '${entry.key} MediaQuery reduced motion',
+          );
+        }
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'five-card choreography stays overflow-free at 320px width and 2.0x text scale across light and dark themes',
+      (tester) async {
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        tester.view.devicePixelRatio = 1.0;
+        tester.view.physicalSize = const Size(320, 640);
+
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
+                child: child!,
+              ),
+              home: AmbientMotionHost(
+                child: Scaffold(
+                  body: SingleChildScrollView(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    child: HomeDashboardContent(
+                      summary: _populatedMotionSummary(),
+                      onOpenWorkouts: () {},
+                      onOpenNutrition: () {},
+                      onOpenHydration: () {},
+                      onOpenSteps: () {},
+                      onOpenWeight: () {},
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+          expect(tester.takeException(), isNull);
+          await tester.pump(const Duration(milliseconds: 175));
+          expect(tester.takeException(), isNull);
+          await tester.pump(const Duration(milliseconds: 185));
+          expect(tester.takeException(), isNull);
+
+          final cardRect = tester.getRect(
+            find.byKey(const Key('home_daily_goals_card')),
+          );
+          final backdropRect = tester.getRect(
+            find.byKey(const Key('home_daily_goals_motion_backdrop')),
+          );
+          expect(backdropRect, cardRect);
+        }
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      },
+    );
   });
+}
+
+HomeDashboardDailySummary _populatedMotionSummary() {
+  final date = DateTime.utc(2026, 12, 15);
+  final created = DateTime.utc(2026, 12, 10);
+  final updated = DateTime.utc(2026, 12, 15, 12);
+  return HomeDashboardDailySummary(
+    date: date,
+    workouts: const HomeDashboardAvailable(
+      HomeDashboardWorkoutSummary(
+        completedStrengthSessions: HomeDashboardAvailable(1),
+        completedStrengthDurationSeconds: HomeDashboardAvailable(2700),
+        recentStrengthWorkoutName: HomeDashboardAvailable('Upper Body'),
+        cardio: HomeDashboardAvailable(
+          CardioAnalytics(
+            activityCount: 1,
+            durationSeconds: 1800,
+            distance: CardioMetricTotal(value: 5, recordedCount: 1),
+            calories: CardioMetricTotal(value: 320, recordedCount: 1),
+            byType: [],
+          ),
+        ),
+      ),
+    ),
+    nutrition: HomeDashboardAvailable(
+      HomeDashboardNutritionSummary(
+        intake: DailyNutritionSummary(
+          date: date,
+          caloriesKcal: 1800,
+          proteinG: 120,
+          carbohydratesG: 200,
+          fatG: 55,
+          entryCount: 3,
+          mealCounts: const {
+            MealType.breakfast: 1,
+            MealType.lunch: 1,
+            MealType.dinner: 1,
+          },
+          mealCalories: const {
+            MealType.breakfast: 500,
+            MealType.lunch: 700,
+            MealType.dinner: 600,
+          },
+        ),
+        goals: HomeDashboardAvailable(
+          NutritionGoals(
+            userId: fakeProfileUserId,
+            dailyCaloriesKcal: 2000,
+            dailyProteinG: 120,
+            dailyCarbohydratesG: 250,
+            dailyFatG: 70,
+            createdAt: created,
+            updatedAt: updated,
+          ),
+        ),
+      ),
+    ),
+    hydration: HomeDashboardAvailable(
+      HomeDashboardHydrationSummary(
+        consumedMl: 1500,
+        goal: HomeDashboardAvailable(
+          HydrationGoal(
+            userId: fakeProfileUserId,
+            targetMl: 2000,
+            createdAt: created,
+            updatedAt: updated,
+          ),
+        ),
+      ),
+    ),
+    steps: HomeDashboardAvailable(
+      HomeDashboardStepsSummary(
+        record: DailyStepRecord(
+          id: '123e4567-e89b-42d3-a456-426614174102',
+          ownerUserId: fakeProfileUserId,
+          calendarDate: date,
+          stepCount: 6500,
+          source: StepRecordingSource.manual,
+          createdAt: created,
+          updatedAt: updated,
+        ),
+        goal: HomeDashboardAvailable(
+          StepGoal(
+            userId: fakeProfileUserId,
+            dailyTarget: 10000,
+            createdAt: created,
+            updatedAt: updated,
+          ),
+        ),
+      ),
+    ),
+    weight: HomeDashboardAvailable(
+      HomeDashboardWeightSummary(
+        latest: WeightRecord(
+          id: '123e4567-e89b-42d3-a456-426614174100',
+          ownerUserId: fakeProfileUserId,
+          weightKg: 72.5,
+          measuredOn: date,
+          createdAt: created,
+          updatedAt: updated,
+        ),
+        goal: HomeDashboardAvailable(
+          WeightGoal(
+            id: '123e4567-e89b-42d3-a456-426614174101',
+            ownerUserId: fakeProfileUserId,
+            targetWeightKg: 70,
+            goalCreatedOn: date,
+            createdAt: created,
+            updatedAt: updated,
+          ),
+        ),
+      ),
+    ),
+    fitnessTargets: HomeDashboardAvailable(
+      FitnessTargets(userId: fakeProfileUserId),
+    ),
+  );
 }
 
 class _CountingRepository {

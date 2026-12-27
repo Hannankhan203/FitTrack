@@ -4909,7 +4909,7 @@ class _PendingSignOutAuthRepository extends FakeAuthRepository {
 
 Future<void> _pumpSettleSafe(WidgetTester tester) async {
   await tester.pump();
-  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump(const Duration(milliseconds: 500));
   await tester.pump(const Duration(milliseconds: 50));
   await tester.pump();
 }

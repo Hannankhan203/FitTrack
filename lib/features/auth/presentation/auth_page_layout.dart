@@ -12,6 +12,7 @@ import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 
 import '../../../shared/widgets/section_header.dart';
 import 'auth_brand_header.dart';
+import 'auth_motion_widgets.dart';
 
 /// Declarative ambient animation configuration for authentication screens.
 @immutable
@@ -77,26 +78,26 @@ class AuthMotionConfig {
   static const register = AuthMotionConfig(
     primaryStyle: FitTrackAmbientStyle.animatedGradient,
     secondaryStyle: FitTrackAmbientStyle.floatingParticles,
-    backdropIntensity: 0.54,
-    backdropOpacity: 0.21,
-    brandPanelIntensity: 0.72,
-    brandPanelOpacity: 0.27,
-    headerIntensity: 0.50,
-    duration: Duration(seconds: 16),
+    backdropIntensity: 0.66,
+    backdropOpacity: 0.26,
+    brandPanelIntensity: 0.78,
+    brandPanelOpacity: 0.31,
+    headerIntensity: 0.60,
+    duration: Duration(seconds: 15),
     showHeaderMotion: true,
     swapParticlePolarity: true,
   );
 
-  /// Minimal, low-intensity recovery preset for Forgot Password.
+  /// Calm, clearly visible recovery preset aligned with Login and Register.
   static const recovery = AuthMotionConfig(
     primaryStyle: FitTrackAmbientStyle.animatedGradient,
     secondaryStyle: FitTrackAmbientStyle.floatingParticles,
-    backdropIntensity: 0.36,
-    backdropOpacity: 0.16,
-    brandPanelIntensity: 0.40,
-    brandPanelOpacity: 0.19,
-    headerIntensity: 0.32,
-    duration: Duration(seconds: 18),
+    backdropIntensity: 0.60,
+    backdropOpacity: 0.24,
+    brandPanelIntensity: 0.72,
+    brandPanelOpacity: 0.28,
+    headerIntensity: 0.54,
+    duration: Duration(seconds: 16),
     showHeaderMotion: true,
     swapParticlePolarity: false,
   );
@@ -116,6 +117,8 @@ class AuthPageLayout extends StatelessWidget {
     this.brandPanel,
     this.compactBrandHeader = false,
     this.motionConfig,
+    this.animateContent = true,
+    this.footerVisible,
     super.key,
   });
 
@@ -128,6 +131,8 @@ class AuthPageLayout extends StatelessWidget {
   final Widget? brandPanel;
   final bool compactBrandHeader;
   final AuthMotionConfig? motionConfig;
+  final bool animateContent;
+  final bool? footerVisible;
 
   static const _desktopBreakpoint = 960.0;
   static const _desktopContentWidth = 1040.0;
@@ -205,59 +210,152 @@ class AuthPageLayout extends StatelessWidget {
             gradientColors: gradientColors,
             intensity: config.backdropIntensity,
             opacity: config.backdropOpacity,
-            child: scrollBody,
+            child: AuthEntranceHost(child: scrollBody),
           ),
         ),
       ),
     );
   }
 
-  Widget _mobileLayout(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      brandHeader ??
-          AuthBrandHeader(
-            compact: compactBrandHeader,
-            showAmbientMotion: motionConfig?.showHeaderMotion ?? false,
-            ambientIntensity:
-                motionConfig?.headerIntensity ??
-                FitTrackMotion.subtleAmbientIntensity,
-          ),
-      const SizedBox(height: AppSpacing.lg),
-      SectionHeader(title: title, subtitle: subtitle, prominent: true),
-      const SizedBox(height: AppSpacing.lg),
-      content,
-      if (footer != null) ...[const SizedBox(height: AppSpacing.lg), footer!],
-    ],
-  );
+  Widget _buildHeader(BuildContext context) {
+    final header = SectionHeader(
+      title: title,
+      subtitle: subtitle,
+      prominent: true,
+    );
+    if (motionConfig == null) {
+      return header;
+    }
+    return AuthEntranceItem(
+      begin: 0.10,
+      end: 0.78,
+      curve: FitTrackMotion.standard,
+      offsetY: 10.0,
+      child: AuthAnimatedStateSwitch(
+        duration: const Duration(milliseconds: 220),
+        exitDuration: FitTrackMotion.fast,
+        offsetY: 4.0,
+        animateSize: false,
+        alignment: AlignmentDirectional.topStart,
+        child: KeyedSubtree(
+          key: ValueKey<String>('$title|$subtitle'),
+          child: header,
+        ),
+      ),
+    );
+  }
 
-  Widget _desktopLayout(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Expanded(
-        flex: 5,
-        child: Padding(
-          padding: const EdgeInsetsDirectional.only(end: AppSpacing.xl),
-          child: brandPanel ?? _AuthBrandPanel(motionConfig: motionConfig),
-        ),
+  Widget _buildContent() {
+    if (motionConfig == null || !animateContent) {
+      return content;
+    }
+    return AuthEntranceItem(
+      begin: 0.18,
+      end: 0.94,
+      curve: FitTrackMotion.standard,
+      offsetY: 14.0,
+      child: content,
+    );
+  }
+
+  Widget? _buildFooter() {
+    final footerWidget = footer;
+    if (footerWidget == null) {
+      return null;
+    }
+    if (motionConfig == null) {
+      return Padding(
+        padding: const EdgeInsets.only(top: AppSpacing.lg),
+        child: footerWidget,
+      );
+    }
+    final footerContent = Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.lg),
+      child: AuthEntranceItem(
+        begin: 0.28,
+        end: 1.0,
+        curve: FitTrackMotion.standard,
+        offsetY: 12.0,
+        child: footerWidget,
       ),
-      Expanded(
-        flex: 6,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SectionHeader(title: title, subtitle: subtitle, prominent: true),
-            const SizedBox(height: AppSpacing.lg),
-            content,
-            if (footer != null) ...[
+    );
+    final visibility = footerVisible;
+    if (visibility == null) {
+      return footerContent;
+    }
+    return AuthAnimatedVisibility(visible: visibility, child: footerContent);
+  }
+
+  Widget _mobileLayout(BuildContext context) {
+    final headerWidget =
+        brandHeader ??
+        AuthBrandHeader(
+          compact: compactBrandHeader,
+          showAmbientMotion: motionConfig?.showHeaderMotion ?? false,
+          ambientIntensity:
+              motionConfig?.headerIntensity ??
+              FitTrackMotion.subtleAmbientIntensity,
+        );
+    final footerSection = _buildFooter();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (motionConfig != null)
+          AuthEntranceItem(
+            begin: 0.0,
+            end: 0.72,
+            curve: FitTrackMotion.standard,
+            offsetY: 14.0,
+            child: headerWidget,
+          )
+        else
+          headerWidget,
+        const SizedBox(height: AppSpacing.lg),
+        _buildHeader(context),
+        const SizedBox(height: AppSpacing.lg),
+        _buildContent(),
+        ?footerSection,
+      ],
+    );
+  }
+
+  Widget _desktopLayout(BuildContext context) {
+    final panelWidget =
+        brandPanel ?? _AuthBrandPanel(motionConfig: motionConfig);
+    final footerSection = _buildFooter();
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          flex: 5,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(end: AppSpacing.xl),
+            child: motionConfig != null
+                ? AuthEntranceItem(
+                    begin: 0.0,
+                    end: 0.72,
+                    curve: FitTrackMotion.standard,
+                    offsetY: 14.0,
+                    child: panelWidget,
+                  )
+                : panelWidget,
+          ),
+        ),
+        Expanded(
+          flex: 6,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildHeader(context),
               const SizedBox(height: AppSpacing.lg),
-              footer!,
+              _buildContent(),
+              ?footerSection,
             ],
-          ],
+          ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 class _AuthBrandPanel extends StatelessWidget {

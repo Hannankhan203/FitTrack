@@ -1585,6 +1585,7 @@ void main() {
       final overLimitPadded = '  ${List.filled(81, 'B').join()}  ';
       await tester.enterText(find.byKey(_nameKey), overLimitPadded);
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 160));
       expect(
         tester.widget<TextFormField>(find.byKey(_nameKey)).controller?.text,
         overLimitPadded,

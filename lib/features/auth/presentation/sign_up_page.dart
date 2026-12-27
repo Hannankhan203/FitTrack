@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../../../core/config/supabase_config.dart';
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/fit_track_motion.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../profile/presentation/profile_completion_gate.dart';
@@ -11,6 +12,7 @@ import '../../profile/presentation/profile_repository_scope.dart';
 import '../domain/auth_session.dart';
 import '../domain/password_policy.dart';
 import '../domain/registration.dart';
+import 'auth_motion_widgets.dart';
 import 'auth_page_layout.dart';
 import 'auth_repository_scope.dart';
 import 'auth_status_card.dart';
@@ -160,6 +162,7 @@ class _SignUpPageState extends State<SignUpPage> {
         case RegistrationSuccess(:final status):
           _passwordController.clear();
           _confirmPasswordController.clear();
+          FocusManager.instance.primaryFocus?.unfocus();
           setState(() {
             _successStatus = status;
             _isSuccess = true;
@@ -218,6 +221,8 @@ class _SignUpPageState extends State<SignUpPage> {
         _successStatus == RegistrationStatus.emailConfirmationRequired;
     return AuthPageLayout(
       motionConfig: AuthMotionConfig.register,
+      animateContent: false,
+      footerVisible: !_isSuccess,
       title: _isSuccess
           ? needsConfirmation
                 ? 'Check your email'
@@ -228,262 +233,350 @@ class _SignUpPageState extends State<SignUpPage> {
                 ? 'Your registration request has been received.'
                 : 'Your FitTrack account is ready.'
           : 'Create your account to get started with FitTrack.',
-      content: !_isSuccess
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const AuthStatusCard(
-                  key: Key('sign_up_info_notice'),
-                  tone: AuthStatusTone.info,
-                  icon: Icons.mark_email_unread_outlined,
-                  message: 'Email verification may be required before you can sign in.',
-                ),
-                const SizedBox(height: AppSpacing.md),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final form = AutofillGroup(
-                      child: Form(
-                        key: _formKey,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            TextFormField(
-                              key: const Key('sign_up_full_name'),
-                              controller: _nameController,
-                              focusNode: _nameFocusNode,
-                              enabled: !_isSubmitting,
-                              autovalidateMode: _autovalidateModeFor(
-                                _SignUpField.fullName,
-                              ),
-                              decoration: const InputDecoration(
-                                labelText: 'Full name',
-                                hintText: 'Your name',
-                                prefixIcon: Icon(Icons.person_outline_rounded),
-                              ),
-                              keyboardType: TextInputType.name,
-                              textCapitalization: TextCapitalization.words,
-                              textInputAction: TextInputAction.next,
-                              autofillHints: const [AutofillHints.name],
-                              maxLength: _maxFullNameLength,
-                              maxLengthEnforcement: MaxLengthEnforcement.none,
-                              buildCounter:
-                                  (
-                                    context, {
-                                    required currentLength,
-                                    required isFocused,
-                                    maxLength,
-                                  }) {
-                                    final effectiveLimit =
-                                        maxLength ?? _maxFullNameLength;
-                                    final effectiveLength = _nameController.text
-                                        .trim()
-                                        .length;
-                                    return Text(
-                                      '$effectiveLength/$effectiveLimit characters',
-                                      key: const Key(
-                                        'sign_up_full_name_counter',
+      content: AuthAnimatedStateSwitch(
+        child: !_isSuccess
+            ? KeyedSubtree(
+                key: const ValueKey<String>('sign_up_state_form'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AuthEntranceItem(
+                      begin: 0.15,
+                      end: 0.80,
+                      curve: FitTrackMotion.standard,
+                      offsetY: 10.0,
+                      child: const AuthStatusCard(
+                        key: Key('sign_up_info_notice'),
+                        tone: AuthStatusTone.info,
+                        icon: Icons.mark_email_unread_outlined,
+                        message:
+                            'Email verification may be required before you '
+                            'can sign in.',
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    AuthEntranceItem(
+                      begin: 0.18,
+                      end: 0.94,
+                      curve: FitTrackMotion.standard,
+                      offsetY: 14.0,
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final form = AutofillGroup(
+                            child: Form(
+                              key: _formKey,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  TextFormField(
+                                    key: const Key('sign_up_full_name'),
+                                    controller: _nameController,
+                                    focusNode: _nameFocusNode,
+                                    enabled: !_isSubmitting,
+                                    autovalidateMode: _autovalidateModeFor(
+                                      _SignUpField.fullName,
+                                    ),
+                                    decoration: const InputDecoration(
+                                      labelText: 'Full name',
+                                      hintText: 'Your name',
+                                      prefixIcon: Icon(
+                                        Icons.person_outline_rounded,
                                       ),
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.copyWith(
-                                            color:
-                                                effectiveLength > effectiveLimit
-                                                ? Theme.of(context)
-                                                      .colorScheme
-                                                      .error
-                                                : Theme.of(context)
-                                                      .colorScheme
-                                                      .onSurfaceVariant,
+                                    ),
+                                    keyboardType: TextInputType.name,
+                                    textCapitalization:
+                                        TextCapitalization.words,
+                                    textInputAction: TextInputAction.next,
+                                    autofillHints: const [AutofillHints.name],
+                                    maxLength: _maxFullNameLength,
+                                    maxLengthEnforcement:
+                                        MaxLengthEnforcement.none,
+                                    buildCounter:
+                                        (
+                                          context, {
+                                          required currentLength,
+                                          required isFocused,
+                                          maxLength,
+                                        }) {
+                                          final theme = Theme.of(context);
+                                          final effectiveLimit =
+                                              maxLength ?? _maxFullNameLength;
+                                          final effectiveLength =
+                                              _nameController.text
+                                                  .trim()
+                                                  .length;
+                                          final counterStyle =
+                                              theme.textTheme.bodySmall
+                                                  ?.copyWith(
+                                                    color:
+                                                        effectiveLength >
+                                                            effectiveLimit
+                                                        ? theme
+                                                              .colorScheme
+                                                              .error
+                                                        : theme
+                                                              .colorScheme
+                                                              .onSurfaceVariant,
+                                                  ) ??
+                                              const TextStyle();
+                                          return AnimatedDefaultTextStyle(
+                                            duration:
+                                                FitTrackMotion.effectiveDuration(
+                                                  context,
+                                                  const Duration(
+                                                    milliseconds: 150,
+                                                  ),
+                                                ),
+                                            curve: FitTrackMotion.standard,
+                                            style: counterStyle,
+                                            child: Builder(
+                                              builder: (counterContext) => Text(
+                                                '$effectiveLength/$effectiveLimit characters',
+                                                key: const Key(
+                                                  'sign_up_full_name_counter',
+                                                ),
+                                                style: DefaultTextStyle.of(
+                                                  counterContext,
+                                                ).style,
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                    validator: _validateName,
+                                    onChanged: (_) => _clearMessage(),
+                                  ),
+                                  const SizedBox(height: AppSpacing.md),
+                                  TextFormField(
+                                    key: const Key('sign_up_email'),
+                                    controller: _emailController,
+                                    focusNode: _emailFocusNode,
+                                    enabled: !_isSubmitting,
+                                    autovalidateMode: _autovalidateModeFor(
+                                      _SignUpField.email,
+                                    ),
+                                    decoration: const InputDecoration(
+                                      labelText: 'Email address',
+                                      hintText: 'you@example.com',
+                                      prefixIcon: Icon(Icons.email_outlined),
+                                    ),
+                                    keyboardType: TextInputType.emailAddress,
+                                    textInputAction: TextInputAction.next,
+                                    autofillHints: const [AutofillHints.email],
+                                    autocorrect: false,
+                                    validator: _validateEmail,
+                                    onChanged: (_) => _clearMessage(),
+                                  ),
+                                  const SizedBox(height: AppSpacing.md),
+                                  Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      TextFormField(
+                                        key: _passwordKey,
+                                        controller: _passwordController,
+                                        focusNode: _passwordFocusNode,
+                                        enabled: !_isSubmitting,
+                                        autovalidateMode: _autovalidateModeFor(
+                                          _SignUpField.password,
+                                        ),
+                                        decoration: InputDecoration(
+                                          labelText: 'Password',
+                                          hintText: 'At least 8 characters',
+                                          prefixIcon: const Icon(
+                                            Icons.lock_outline,
                                           ),
-                                    );
-                                  },
-                              validator: _validateName,
-                              onChanged: (_) => _clearMessage(),
-                            ),
-                            const SizedBox(height: AppSpacing.md),
-                            TextFormField(
-                              key: const Key('sign_up_email'),
-                              controller: _emailController,
-                              focusNode: _emailFocusNode,
-                              enabled: !_isSubmitting,
-                              autovalidateMode: _autovalidateModeFor(
-                                _SignUpField.email,
-                              ),
-                              decoration: const InputDecoration(
-                                labelText: 'Email address',
-                                hintText: 'you@example.com',
-                                prefixIcon: Icon(Icons.email_outlined),
-                              ),
-                              keyboardType: TextInputType.emailAddress,
-                              textInputAction: TextInputAction.next,
-                              autofillHints: const [AutofillHints.email],
-                              autocorrect: false,
-                              validator: _validateEmail,
-                              onChanged: (_) => _clearMessage(),
-                            ),
-                            const SizedBox(height: AppSpacing.md),
-                            TextFormField(
-                              key: _passwordKey,
-                              controller: _passwordController,
-                              focusNode: _passwordFocusNode,
-                              enabled: !_isSubmitting,
-                              autovalidateMode: _autovalidateModeFor(
-                                _SignUpField.password,
-                              ),
-                              decoration: InputDecoration(
-                                labelText: 'Password',
-                                hintText: 'At least 8 characters',
-                                prefixIcon: const Icon(Icons.lock_outline),
-                                suffixIcon: IconButton(
-                                  tooltip: _passwordVisible
-                                      ? 'Hide password'
-                                      : 'Show password',
-                                  onPressed: _isSubmitting
-                                      ? null
-                                      : () => setState(
-                                          () => _passwordVisible =
-                                              !_passwordVisible,
+                                          suffixIcon: IconButton(
+                                            tooltip: _passwordVisible
+                                                ? 'Hide password'
+                                                : 'Show password',
+                                            onPressed: _isSubmitting
+                                                ? null
+                                                : () => setState(
+                                                    () => _passwordVisible =
+                                                        !_passwordVisible,
+                                                  ),
+                                            icon: AuthIconCrossfade(
+                                              child: Icon(
+                                                _passwordVisible
+                                                    ? Icons
+                                                          .visibility_off_outlined
+                                                    : Icons.visibility_outlined,
+                                                key: ValueKey<bool>(
+                                                  _passwordVisible,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
                                         ),
-                                  icon: Icon(
-                                    _passwordVisible
-                                        ? Icons.visibility_off_outlined
-                                        : Icons.visibility_outlined,
-                                  ),
-                                ),
-                              ),
-                              obscureText: !_passwordVisible,
-                              autofillHints: const [AutofillHints.newPassword],
-                              autocorrect: false,
-                              enableSuggestions: false,
-                              textInputAction: TextInputAction.next,
-                              validator: _validatePassword,
-                              onChanged: (_) {
-                                _clearMessage();
-                                if (_confirmPasswordController
-                                    .text
-                                    .isNotEmpty) {
-                                  if (!_validatedFields.contains(
-                                    _SignUpField.confirmPassword,
-                                  )) {
-                                    setState(
-                                      () => _validatedFields.add(
-                                        _SignUpField.confirmPassword,
+                                        obscureText: !_passwordVisible,
+                                        autofillHints: const [
+                                          AutofillHints.newPassword,
+                                        ],
+                                        autocorrect: false,
+                                        enableSuggestions: false,
+                                        textInputAction: TextInputAction.next,
+                                        validator: _validatePassword,
+                                        onChanged: (_) {
+                                          _clearMessage();
+                                          if (_confirmPasswordController
+                                              .text
+                                              .isNotEmpty) {
+                                            if (!_validatedFields.contains(
+                                              _SignUpField.confirmPassword,
+                                            )) {
+                                              setState(
+                                                () => _validatedFields.add(
+                                                  _SignUpField.confirmPassword,
+                                                ),
+                                              );
+                                            }
+                                            _confirmPasswordFocusNode.context
+                                                ?.findAncestorStateOfType<
+                                                  FormFieldState<String>
+                                                >()
+                                                ?.validate();
+                                          }
+                                        },
                                       ),
-                                    );
-                                  }
-                                  _confirmPasswordFocusNode.context
-                                      ?.findAncestorStateOfType<
-                                        FormFieldState<String>
-                                      >()
-                                      ?.validate();
-                                }
-                              },
-                            ),
-                            const SizedBox(height: AppSpacing.xs),
-                            Text(
-                              'At least 8 characters with at least one letter and one number.',
-                              key: const Key('sign_up_password_requirements'),
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
-                                  ),
-                            ),
-                            const SizedBox(height: AppSpacing.md),
-                            TextFormField(
-                              key: _confirmPasswordKey,
-                              controller: _confirmPasswordController,
-                              focusNode: _confirmPasswordFocusNode,
-                              enabled: !_isSubmitting,
-                              autovalidateMode: _autovalidateModeFor(
-                                _SignUpField.confirmPassword,
-                              ),
-                              decoration: InputDecoration(
-                                labelText: 'Confirm password',
-                                hintText: 'Re-enter your password',
-                                prefixIcon: const Icon(Icons.lock_outline),
-                                suffixIcon: IconButton(
-                                  tooltip: _confirmPasswordVisible
-                                      ? 'Hide confirm password'
-                                      : 'Show confirm password',
-                                  onPressed: _isSubmitting
-                                      ? null
-                                      : () => setState(
-                                          () => _confirmPasswordVisible =
-                                              !_confirmPasswordVisible,
+                                      const SizedBox(height: AppSpacing.xs),
+                                      Text(
+                                        'At least 8 characters with at least '
+                                        'one letter and one number.',
+                                        key: const Key(
+                                          'sign_up_password_requirements',
                                         ),
-                                  icon: Icon(
-                                    _confirmPasswordVisible
-                                        ? Icons.visibility_off_outlined
-                                        : Icons.visibility_outlined,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall
+                                            ?.copyWith(
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ],
                                   ),
-                                ),
+                                  const SizedBox(height: AppSpacing.md),
+                                  TextFormField(
+                                    key: _confirmPasswordKey,
+                                    controller: _confirmPasswordController,
+                                    focusNode: _confirmPasswordFocusNode,
+                                    enabled: !_isSubmitting,
+                                    autovalidateMode: _autovalidateModeFor(
+                                      _SignUpField.confirmPassword,
+                                    ),
+                                    decoration: InputDecoration(
+                                      labelText: 'Confirm password',
+                                      hintText: 'Re-enter your password',
+                                      prefixIcon: const Icon(
+                                        Icons.lock_outline,
+                                      ),
+                                      suffixIcon: IconButton(
+                                        tooltip: _confirmPasswordVisible
+                                            ? 'Hide confirm password'
+                                            : 'Show confirm password',
+                                        onPressed: _isSubmitting
+                                            ? null
+                                            : () => setState(
+                                                () => _confirmPasswordVisible =
+                                                    !_confirmPasswordVisible,
+                                              ),
+                                        icon: AuthIconCrossfade(
+                                          child: Icon(
+                                            _confirmPasswordVisible
+                                                ? Icons.visibility_off_outlined
+                                                : Icons.visibility_outlined,
+                                            key: ValueKey<bool>(
+                                              _confirmPasswordVisible,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    obscureText: !_confirmPasswordVisible,
+                                    autofillHints: const [
+                                      AutofillHints.newPassword,
+                                    ],
+                                    autocorrect: false,
+                                    enableSuggestions: false,
+                                    textInputAction: TextInputAction.done,
+                                    onFieldSubmitted: _isSubmitting
+                                        ? null
+                                        : (_) => _submit(),
+                                    validator: _validateConfirmation,
+                                    onChanged: (_) => _clearMessage(),
+                                  ),
+                                  AuthAnimatedVisibility(
+                                    visible: _message != null,
+                                    contentKey: _message,
+                                    child: _message != null
+                                        ? Padding(
+                                            padding: const EdgeInsets.only(
+                                              top: AppSpacing.md,
+                                            ),
+                                            child: AuthStatusCard(
+                                              key: const Key(
+                                                'sign_up_error_notice',
+                                              ),
+                                              tone: _isSuccess
+                                                  ? AuthStatusTone.success
+                                                  : AuthStatusTone.error,
+                                              message: _message!,
+                                              liveRegion: true,
+                                            ),
+                                          )
+                                        : const SizedBox.shrink(),
+                                  ),
+                                  const SizedBox(height: AppSpacing.lg),
+                                  AuthSubmitFeedback(
+                                    enabled: !_isSubmitting,
+                                    isLoading: _isSubmitting,
+                                    child: AppActionButton(
+                                      key: _submitKey,
+                                      label: _isSubmitting
+                                          ? 'Creating account…'
+                                          : 'Create account',
+                                      isLoading: _isSubmitting,
+                                      expand: true,
+                                      onPressed: _isSubmitting ? null : _submit,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              obscureText: !_confirmPasswordVisible,
-                              autofillHints: const [AutofillHints.newPassword],
-                              autocorrect: false,
-                              enableSuggestions: false,
-                              textInputAction: TextInputAction.done,
-                              onFieldSubmitted: _isSubmitting
-                                  ? null
-                                  : (_) => _submit(),
-                              validator: _validateConfirmation,
-                              onChanged: (_) => _clearMessage(),
                             ),
-                            if (_message != null) ...[
-                              const SizedBox(height: AppSpacing.md),
-                              AuthStatusCard(
-                                key: const Key('sign_up_error_notice'),
-                                tone: _isSuccess
-                                    ? AuthStatusTone.success
-                                    : AuthStatusTone.error,
-                                message: _message!,
-                                liveRegion: true,
-                              ),
-                            ],
-                            const SizedBox(height: AppSpacing.lg),
-                            AppActionButton(
-                              key: _submitKey,
-                              label: _isSubmitting
-                                  ? 'Creating account…'
-                                  : 'Create account',
-                              isLoading: _isSubmitting,
-                              expand: true,
-                              onPressed: _isSubmitting ? null : _submit,
+                          );
+                          return AppCard(
+                            key: const Key('sign_up_form_card'),
+                            padding: EdgeInsets.symmetric(
+                              horizontal:
+                                  constraints.maxWidth <
+                                      _compactFormWidthBreakpoint
+                                  ? AppSpacing.sm
+                                  : AppSpacing.md,
+                              vertical: AppSpacing.md,
                             ),
-                          ],
-                        ),
+                            child: form,
+                          );
+                        },
                       ),
-                    );
-                    return AppCard(
-                      key: const Key('sign_up_form_card'),
-                      padding: EdgeInsets.symmetric(
-                        horizontal:
-                            constraints.maxWidth < _compactFormWidthBreakpoint
-                            ? AppSpacing.sm
-                            : AppSpacing.md,
-                        vertical: AppSpacing.md,
-                      ),
-                      child: form,
-                    );
-                  },
+                    ),
+                  ],
                 ),
-              ],
-            )
-          : _RegistrationSuccess(
-              status: _successStatus!,
-              returnToExistingLogin: widget.returnToExistingLogin,
-            ),
-      footer: _isSuccess
-          ? null
-          : Center(
-              child: _FutureSignInAction(
-                returnToExistingLogin: widget.returnToExistingLogin,
-                enabled: !_isSubmitting,
+              )
+            : KeyedSubtree(
+                key: const ValueKey<String>('sign_up_state_success'),
+                child: _RegistrationSuccess(
+                  status: _successStatus!,
+                  returnToExistingLogin: widget.returnToExistingLogin,
+                ),
               ),
-            ),
+      ),
+      footer: Center(
+        child: _FutureSignInAction(
+          returnToExistingLogin: widget.returnToExistingLogin,
+          enabled: !_isSubmitting,
+        ),
+      ),
     );
   }
 }
@@ -498,7 +591,7 @@ void _navigateToSignIn(
     return;
   }
   navigator.push<void>(
-    MaterialPageRoute<void>(builder: (_) => const LoginPage()),
+    authPageRoute<void>(context, builder: (_) => const LoginPage()),
   );
 }
 
@@ -576,6 +669,7 @@ class _RegistrationSuccess extends StatelessWidget {
           icon: needsConfirmation
               ? Icons.mark_email_read_outlined
               : Icons.check_circle_outline_rounded,
+          animateIcon: true,
           message: needsConfirmation
               ? 'If an account can be created, a verification email will be sent to the address you provided. Open the link in this same browser or device if possible before signing in.'
               : 'Your account was created and you are signed in. Continue to get started with FitTrack.',

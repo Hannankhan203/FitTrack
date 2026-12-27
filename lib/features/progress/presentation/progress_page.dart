@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_entrance.dart';
 import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
@@ -3716,39 +3717,48 @@ class _ProgressPageState extends State<ProgressPage>
                   ),
                   // Keep anchors mounted for direct navigation within this viewport.
                   sliver: SliverToBoxAdapter(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _constrainProgressWidth(
-                          KeyedSubtree(
-                            key: _weeklySectionAnchor,
-                            child: WeeklyProgressSection(
-                              key: const Key('progress_weekly_overview'),
-                              analytics: _scheduleAwareWeeklyAnalytics(),
-                              selectedDate: _weeklySelectedDate,
-                              currentWeekStart: currentWeekStart,
-                              loading: _weeklyLoading,
-                              error: _weeklyError,
-                              visible: widget.visible,
-                              trackingScheduleLoading:
-                                  _trackingPreferencesController?.loading ??
-                                  false,
-                              trackingScheduleError:
-                                  _trackingPreferencesController?.loadError,
-                              onRetryTrackingSchedules:
-                                  _trackingPreferencesController == null
-                                  ? null
-                                  : () => unawaited(
-                                      _trackingPreferencesController!.retry(),
-                                    ),
-                              onOpenTrackingPreferences:
-                                  widget.onOpenTrackingPreferences,
-                              onPrevious: () => _shiftWeekly(-7),
-                              onNext: () => _shiftWeekly(7),
-                              onRetry: _retryWeeklyProgress,
+                    child: FitTrackEntranceHost(
+                      duration: const Duration(milliseconds: 750),
+                      visible: widget.visible,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _constrainProgressWidth(
+                            KeyedSubtree(
+                              key: _weeklySectionAnchor,
+                              child: FitTrackEntranceItem(
+                                begin: 0.00,
+                                end: 0.38,
+                                offsetY: 10.0,
+                                child: WeeklyProgressSection(
+                                  key: const Key('progress_weekly_overview'),
+                                  analytics: _scheduleAwareWeeklyAnalytics(),
+                                  selectedDate: _weeklySelectedDate,
+                                  currentWeekStart: currentWeekStart,
+                                  loading: _weeklyLoading,
+                                  error: _weeklyError,
+                                  visible: widget.visible,
+                                  trackingScheduleLoading:
+                                      _trackingPreferencesController?.loading ??
+                                      false,
+                                  trackingScheduleError:
+                                      _trackingPreferencesController?.loadError,
+                                  onRetryTrackingSchedules:
+                                      _trackingPreferencesController == null
+                                      ? null
+                                      : () => unawaited(
+                                          _trackingPreferencesController!
+                                              .retry(),
+                                        ),
+                                  onOpenTrackingPreferences:
+                                      widget.onOpenTrackingPreferences,
+                                  onPrevious: () => _shiftWeekly(-7),
+                                  onNext: () => _shiftWeekly(7),
+                                  onRetry: _retryWeeklyProgress,
+                                ),
+                              ),
                             ),
                           ),
-                        ),
                         const SizedBox(height: AppSpacing.xl),
                         _constrainProgressWidth(
                           Divider(
@@ -3828,7 +3838,12 @@ class _ProgressPageState extends State<ProgressPage>
                         _constrainProgressWidth(
                           KeyedSubtree(
                             key: _goalsSectionAnchor,
-                            child: goalCompletion,
+                            child: FitTrackEntranceItem(
+                              begin: 0.06,
+                              end: 0.44,
+                              offsetY: 10.0,
+                              child: goalCompletion,
+                            ),
                           ),
                         ),
                         const SizedBox(height: AppSpacing.md),
@@ -3836,7 +3851,11 @@ class _ProgressPageState extends State<ProgressPage>
                           _constrainProgressWidth(
                             KeyedSubtree(
                               key: _weightSectionAnchor,
-                              child: WeightProgressSummaryCard(
+                              child: FitTrackEntranceItem(
+                                begin: 0.12,
+                                end: 0.50,
+                                offsetY: 10.0,
+                                child: WeightProgressSummaryCard(
                                 rangeLabel: _weightRange.label,
                                 analytics: _weightAnalytics,
                                 latestWeightKg: _latestWeightKg,
@@ -3881,7 +3900,8 @@ class _ProgressPageState extends State<ProgressPage>
                                 goalIsPartial: _weightGoalTracking.isPartial,
                                 goalHistoryUnavailable:
                                     _weightGoalHistoryUnavailable,
-                                unit: _weightUnit,
+                                  unit: _weightUnit,
+                                ),
                               ),
                             ),
                           ),
@@ -3980,10 +4000,15 @@ class _ProgressPageState extends State<ProgressPage>
                             summary != null &&
                             summary.completedWorkouts > 0) ...[
                           _constrainProgressWidth(
-                            WorkoutFrequencyChartCard(
-                              summary: summary,
-                              range: _range,
-                              now: _snapshotNow,
+                            FitTrackEntranceItem(
+                              begin: 0.18,
+                              end: 0.56,
+                              offsetY: 10.0,
+                              child: WorkoutFrequencyChartCard(
+                                summary: summary,
+                                range: _range,
+                                now: _snapshotNow,
+                              ),
                             ),
                           ),
                         ],
@@ -4055,35 +4080,45 @@ class _ProgressPageState extends State<ProgressPage>
                         ],
                         if (_stepsRepository != null) ...[
                           _constrainProgressWidth(
-                            _DailyStepProgressSection(
-                              range: _range,
-                              rangeLabel: _rangeLabel(_range),
-                              loading: _stepsLoading,
-                              error: _stepsError,
-                              summary: _stepsSummary,
-                              records: _stepsRecords,
-                              partial: _stepsPartial,
-                              goal: _stepsGoal,
-                              goalUnavailable: _stepsGoalUnavailable,
-                              now: _snapshotNow,
-                              onRetry: _loadSteps,
+                            FitTrackEntranceItem(
+                              begin: 0.43,
+                              end: 0.81,
+                              offsetY: 10.0,
+                              child: _DailyStepProgressSection(
+                                range: _range,
+                                rangeLabel: _rangeLabel(_range),
+                                loading: _stepsLoading,
+                                error: _stepsError,
+                                summary: _stepsSummary,
+                                records: _stepsRecords,
+                                partial: _stepsPartial,
+                                goal: _stepsGoal,
+                                goalUnavailable: _stepsGoalUnavailable,
+                                now: _snapshotNow,
+                                onRetry: _loadSteps,
+                              ),
                             ),
                           ),
                           const SizedBox(height: AppSpacing.md),
                         ],
                         if (_hydrationRepository != null) ...[
                           _constrainProgressWidth(
-                            _HydrationProgressSection(
-                              range: _range,
-                              rangeLabel: _rangeLabel(_range),
-                              loading: _hydrationLoading,
-                              error: _hydrationError,
-                              summary: _hydrationSummary,
-                              partial: _hydrationPartial,
-                              goal: _hydrationGoal,
-                              goalUnavailable: _hydrationGoalUnavailable,
-                              now: _snapshotNow,
-                              onRetry: _loadHydration,
+                            FitTrackEntranceItem(
+                              begin: 0.49,
+                              end: 0.87,
+                              offsetY: 10.0,
+                              child: _HydrationProgressSection(
+                                range: _range,
+                                rangeLabel: _rangeLabel(_range),
+                                loading: _hydrationLoading,
+                                error: _hydrationError,
+                                summary: _hydrationSummary,
+                                partial: _hydrationPartial,
+                                goal: _hydrationGoal,
+                                goalUnavailable: _hydrationGoalUnavailable,
+                                now: _snapshotNow,
+                                onRetry: _loadHydration,
+                              ),
                             ),
                           ),
                           const SizedBox(height: AppSpacing.md),
@@ -4091,22 +4126,27 @@ class _ProgressPageState extends State<ProgressPage>
                         _constrainProgressWidth(
                           KeyedSubtree(
                             key: _historySectionAnchor,
-                            child: ProgressActivityHistorySection(
-                              key: const Key('progress_activity_history'),
-                              repository: _activityHistoryRepository,
-                              range: _range,
-                              nonInteractiveCategories: const {
-                                ProgressActivityCategory.hydration,
-                              },
-                              ownerChanges: _sessionController != null
-                                  ? _activityOwnerController.stream
-                                  : (_photoRepositories
-                                            ?.authenticatedUserChanges ??
-                                        _weeklyRepository
-                                            ?.authenticatedUserChanges),
-                              onOpenActivity: _openProgressActivity,
-                              refreshVersion: _activityRefreshVersion,
-                              visible: widget.visible,
+                            child: FitTrackEntranceItem(
+                              begin: 0.56,
+                              end: 0.94,
+                              offsetY: 10.0,
+                              child: ProgressActivityHistorySection(
+                                key: const Key('progress_activity_history'),
+                                repository: _activityHistoryRepository,
+                                range: _range,
+                                nonInteractiveCategories: const {
+                                  ProgressActivityCategory.hydration,
+                                },
+                                ownerChanges: _sessionController != null
+                                    ? _activityOwnerController.stream
+                                    : (_photoRepositories
+                                              ?.authenticatedUserChanges ??
+                                          _weeklyRepository
+                                              ?.authenticatedUserChanges),
+                                onOpenActivity: _openProgressActivity,
+                                refreshVersion: _activityRefreshVersion,
+                                visible: widget.visible,
+                              ),
                             ),
                           ),
                         ),
@@ -4115,18 +4155,24 @@ class _ProgressPageState extends State<ProgressPage>
                           _constrainProgressWidth(
                             KeyedSubtree(
                               key: _photosSectionAnchor,
-                              child: ProgressPhotoSection(
-                                repositories: repositories,
-                                refreshVersion:
-                                    widget.refreshVersion +
-                                    _photoRefreshVersion,
-                                onPhotosChanged: _handlePhotosChanged,
-                                visible: widget.visible,
+                              child: FitTrackEntranceItem(
+                                begin: 0.62,
+                                end: 1.00,
+                                offsetY: 10.0,
+                                child: ProgressPhotoSection(
+                                  repositories: repositories,
+                                  refreshVersion:
+                                      widget.refreshVersion +
+                                      _photoRefreshVersion,
+                                  onPhotosChanged: _handlePhotosChanged,
+                                  visible: widget.visible,
+                                ),
                               ),
                             ),
                           ),
                         ],
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -5473,12 +5519,17 @@ class _CardioProgressSection extends StatelessWidget {
             ),
           )
         else ...[
-          _CardioActivityTrendCard(
-            summary: summary!,
-            trends: trends,
-            range: range,
-            historyPartial: historyPartial,
-            now: now,
+          FitTrackEntranceItem(
+            begin: 0.24,
+            end: 0.62,
+            offsetY: 10.0,
+            child: _CardioActivityTrendCard(
+              summary: summary!,
+              trends: trends,
+              range: range,
+              historyPartial: historyPartial,
+              now: now,
+            ),
           ),
         ],
       ],

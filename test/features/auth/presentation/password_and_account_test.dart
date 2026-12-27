@@ -381,11 +381,13 @@ void main() {
       );
 
       await tester.pumpWidget(const MaterialApp(home: LoginPage()));
+      await _pumpSettleSafe(tester);
       await tester.enterText(
         find.byKey(const Key('login_email')),
         'alex@example.com',
       );
       await tester.enterText(find.byKey(const Key('login_password')), 'secret');
+      await tester.ensureVisible(find.byKey(const Key('login_submit')));
       await tester.tap(find.byKey(const Key('login_submit')));
       await _pumpSettleSafe(tester);
       expect(tester.takeException(), isNull);

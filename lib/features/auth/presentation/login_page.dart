@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/fit_track_motion.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../settings/presentation/appearance_preference_panel.dart';
 import '../domain/auth_callback.dart';
 import '../domain/auth_session.dart';
+import 'auth_motion_widgets.dart';
 import 'auth_page_layout.dart';
 import 'auth_repository_scope.dart';
 import 'auth_status_card.dart';
@@ -98,147 +100,188 @@ class _LoginPageState extends State<LoginPage> {
       title: 'Welcome back',
       subtitle: 'Sign in to continue your FitTrack journey.',
       motionConfig: AuthMotionConfig.login,
+      animateContent: false,
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (authUnavailable) ...[
-            AuthStatusCard(
-              key: const Key('login_unavailable_notice'),
-              tone: AuthStatusTone.info,
-              message: AuthRepositoryScope.maybeUnavailableMessageOf(context) ?? 'Supabase authentication is currently unavailable. Check your Supabase configuration and try again.',
-            ),
-            const SizedBox(height: AppSpacing.md),
-          ],
+          AuthAnimatedVisibility(
+            visible: authUnavailable,
+            child: authUnavailable
+                ? Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                    child: AuthStatusCard(
+                      key: const Key('login_unavailable_notice'),
+                      tone: AuthStatusTone.info,
+                      message:
+                          AuthRepositoryScope.maybeUnavailableMessageOf(
+                            context,
+                          ) ??
+                          'Supabase authentication is currently unavailable. '
+                              'Check your Supabase configuration and try again.',
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
           if (controller != null)
             AnimatedBuilder(
               animation: controller,
               builder: (context, _) {
                 final notice = controller.callbackNotice;
-                if (notice == null || notice.isSuccess) {
-                  return const SizedBox.shrink();
-                }
-                final icon = switch (notice.kind) {
-                  AuthCallbackKind.localDevPortMismatch =>
-                    Icons.swap_horiz_rounded,
-                  AuthCallbackKind.emailVerificationCrossDevice ||
-                  AuthCallbackKind.recoveryCrossDevice ||
-                  AuthCallbackKind.callbackCrossDevice =>
-                    Icons.devices_outlined,
-                  AuthCallbackKind.emailVerificationExpired ||
-                  AuthCallbackKind.emailVerificationInvalid ||
-                  AuthCallbackKind.recoveryExpired ||
-                  AuthCallbackKind.recoveryInvalid => Icons.link_off_rounded,
-                  AuthCallbackKind.emailVerificationSucceeded =>
-                    Icons.mark_email_read_outlined,
-                  AuthCallbackKind.callbackFailed =>
-                    Icons.error_outline_rounded,
-                };
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                  child: AuthStatusCard(
-                    key: const Key('login_callback_notice'),
-                    tone: notice.isCrossDeviceOrPortMismatch
-                        ? AuthStatusTone.info
-                        : AuthStatusTone.error,
-                    icon: icon,
-                    title: notice.title,
-                    message: notice.message,
-                    liveRegion: true,
-                    trailing: IconButton(
-                      key: const Key('login_callback_notice_dismiss'),
-                      tooltip: 'Dismiss notice',
-                      icon: const Icon(Icons.close_rounded),
-                      onPressed: controller.clearCallbackNotice,
-                    ),
-                  ),
+                final visibleNotice = notice != null && !notice.isSuccess
+                    ? notice
+                    : null;
+                final icon = visibleNotice == null
+                    ? Icons.error_outline_rounded
+                    : switch (visibleNotice.kind) {
+                        AuthCallbackKind.localDevPortMismatch =>
+                          Icons.swap_horiz_rounded,
+                        AuthCallbackKind.emailVerificationCrossDevice ||
+                        AuthCallbackKind.recoveryCrossDevice ||
+                        AuthCallbackKind.callbackCrossDevice =>
+                          Icons.devices_outlined,
+                        AuthCallbackKind.emailVerificationExpired ||
+                        AuthCallbackKind.emailVerificationInvalid ||
+                        AuthCallbackKind.recoveryExpired ||
+                        AuthCallbackKind.recoveryInvalid =>
+                          Icons.link_off_rounded,
+                        AuthCallbackKind.emailVerificationSucceeded =>
+                          Icons.mark_email_read_outlined,
+                        AuthCallbackKind.callbackFailed =>
+                          Icons.error_outline_rounded,
+                      };
+                return AuthAnimatedVisibility(
+                  visible: visibleNotice != null,
+                  contentKey: visibleNotice?.kind,
+                  child: visibleNotice != null
+                      ? Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                          child: AuthStatusCard(
+                            key: const Key('login_callback_notice'),
+                            tone: visibleNotice.isCrossDeviceOrPortMismatch
+                                ? AuthStatusTone.info
+                                : AuthStatusTone.error,
+                            icon: icon,
+                            title: visibleNotice.title,
+                            message: visibleNotice.message,
+                            liveRegion: true,
+                            trailing: IconButton(
+                              key: const Key('login_callback_notice_dismiss'),
+                              tooltip: 'Dismiss notice',
+                              icon: const Icon(Icons.close_rounded),
+                              onPressed: controller.clearCallbackNotice,
+                            ),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
                 );
               },
             ),
-          LayoutBuilder(
-            builder: (context, constraints) => AppCard(
-              key: const Key('login_form_card'),
-              padding: EdgeInsets.symmetric(
-                horizontal: constraints.maxWidth < _compactFormWidthBreakpoint
-                    ? AppSpacing.sm
-                    : AppSpacing.md,
-                vertical: AppSpacing.md,
-              ),
-              child: AutofillGroup(
-                child: Form(
-                  key: _formKey,
-                  autovalidateMode: AutovalidateMode.onUserInteraction,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      TextFormField(
-                        key: const Key('login_email'),
-                        controller: _email,
-                        enabled: !_busy,
-                        decoration: const InputDecoration(
-                          labelText: 'Email address',
-                          hintText: 'you@example.com',
-                          prefixIcon: Icon(Icons.email_outlined),
+          AuthEntranceItem(
+            begin: 0.18,
+            end: 0.94,
+            curve: FitTrackMotion.standard,
+            offsetY: 14.0,
+            child: LayoutBuilder(
+              builder: (context, constraints) => AppCard(
+                key: const Key('login_form_card'),
+                padding: EdgeInsets.symmetric(
+                  horizontal: constraints.maxWidth < _compactFormWidthBreakpoint
+                      ? AppSpacing.sm
+                      : AppSpacing.md,
+                  vertical: AppSpacing.md,
+                ),
+                child: AutofillGroup(
+                  child: Form(
+                    key: _formKey,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextFormField(
+                          key: const Key('login_email'),
+                          controller: _email,
+                          enabled: !_busy,
+                          decoration: const InputDecoration(
+                            labelText: 'Email address',
+                            hintText: 'you@example.com',
+                            prefixIcon: Icon(Icons.email_outlined),
+                          ),
+                          keyboardType: TextInputType.emailAddress,
+                          textInputAction: TextInputAction.next,
+                          autofillHints: const [
+                            AutofillHints.username,
+                            AutofillHints.email,
+                          ],
+                          autocorrect: false,
+                          validator: _validateEmail,
+                          onChanged: (_) => _clearError(),
                         ),
-                        keyboardType: TextInputType.emailAddress,
-                        textInputAction: TextInputAction.next,
-                        autofillHints: const [
-                          AutofillHints.username,
-                          AutofillHints.email,
-                        ],
-                        autocorrect: false,
-                        validator: _validateEmail,
-                        onChanged: (_) => _clearError(),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      TextFormField(
-                        key: const Key('login_password'),
-                        controller: _password,
-                        enabled: !_busy,
-                        decoration: InputDecoration(
-                          labelText: 'Password',
-                          hintText: 'Enter your password',
-                          prefixIcon: const Icon(Icons.lock_outline),
-                          suffixIcon: IconButton(
-                            tooltip: _visible
-                                ? 'Hide password'
-                                : 'Show password',
-                            onPressed: _busy
-                                ? null
-                                : () => setState(() => _visible = !_visible),
-                            icon: Icon(
-                              _visible
-                                  ? Icons.visibility_off_outlined
-                                  : Icons.visibility_outlined,
+                        const SizedBox(height: AppSpacing.md),
+                        TextFormField(
+                          key: const Key('login_password'),
+                          controller: _password,
+                          enabled: !_busy,
+                          decoration: InputDecoration(
+                            labelText: 'Password',
+                            hintText: 'Enter your password',
+                            prefixIcon: const Icon(Icons.lock_outline),
+                            suffixIcon: IconButton(
+                              tooltip: _visible
+                                  ? 'Hide password'
+                                  : 'Show password',
+                              onPressed: _busy
+                                  ? null
+                                  : () => setState(() => _visible = !_visible),
+                              icon: AuthIconCrossfade(
+                                child: Icon(
+                                  _visible
+                                      ? Icons.visibility_off_outlined
+                                      : Icons.visibility_outlined,
+                                  key: ValueKey<bool>(_visible),
+                                ),
+                              ),
                             ),
                           ),
+                          obscureText: !_visible,
+                          autofillHints: const [AutofillHints.password],
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          textInputAction: TextInputAction.done,
+                          onFieldSubmitted: _busy ? null : (_) => _submit(),
+                          validator: _validatePassword,
+                          onChanged: (_) => _clearError(),
                         ),
-                        obscureText: !_visible,
-                        autofillHints: const [AutofillHints.password],
-                        autocorrect: false,
-                        enableSuggestions: false,
-                        textInputAction: TextInputAction.done,
-                        onFieldSubmitted: _busy ? null : (_) => _submit(),
-                        validator: _validatePassword,
-                        onChanged: (_) => _clearError(),
-                      ),
-                      if (_error != null) ...[
-                        const SizedBox(height: AppSpacing.md),
-                        AuthStatusCard(
-                          key: const Key('login_error_notice'),
-                          tone: AuthStatusTone.error,
-                          message: _error!,
-                          liveRegion: true,
+                        AuthAnimatedVisibility(
+                          visible: _error != null,
+                          contentKey: _error,
+                          child: _error != null
+                              ? Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: AppSpacing.md,
+                                  ),
+                                  child: AuthStatusCard(
+                                    key: const Key('login_error_notice'),
+                                    tone: AuthStatusTone.error,
+                                    message: _error!,
+                                    liveRegion: true,
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        AuthSubmitFeedback(
+                          enabled: !_busy,
+                          isLoading: _busy,
+                          child: AppActionButton(
+                            key: const Key('login_submit'),
+                            label: _busy ? 'Signing in…' : 'Sign in',
+                            isLoading: _busy,
+                            expand: true,
+                            onPressed: _busy ? null : _submit,
+                          ),
                         ),
                       ],
-                      const SizedBox(height: AppSpacing.lg),
-                      AppActionButton(
-                        key: const Key('login_submit'),
-                        label: _busy ? 'Signing in…' : 'Sign in',
-                        isLoading: _busy,
-                        expand: true,
-                        onPressed: _busy ? null : _submit,
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -255,7 +298,8 @@ class _LoginPageState extends State<LoginPage> {
               onPressed: _busy
                   ? null
                   : () => Navigator.of(context).push<void>(
-                      MaterialPageRoute<void>(
+                      authPageRoute<void>(
+                        context,
                         builder: (_) => const ForgotPasswordPage(),
                       ),
                     ),
@@ -272,7 +316,8 @@ class _LoginPageState extends State<LoginPage> {
             onPressed: _busy
                 ? null
                 : () => Navigator.of(context).push<void>(
-                    MaterialPageRoute<void>(
+                    authPageRoute<void>(
+                      context,
                       builder: (_) =>
                           const SignUpPage(returnToExistingLogin: true),
                     ),

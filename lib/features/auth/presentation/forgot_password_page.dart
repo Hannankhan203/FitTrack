@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/fit_track_motion.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../domain/auth_session.dart';
+import 'auth_motion_widgets.dart';
 import 'auth_page_layout.dart';
 import 'auth_repository_scope.dart';
 import 'auth_status_card.dart';
@@ -67,6 +69,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
       if (!mounted) return;
       switch (result) {
         case AuthOperationSuccess():
+          FocusManager.instance.primaryFocus?.unfocus();
           setState(() => _sent = true);
         case AuthOperationFailed(:final failure):
           setState(() => _message = failure.userMessage);
@@ -89,96 +92,131 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
       appBar: AppBar(title: const Text('Password recovery')),
       compactBrandHeader: true,
       motionConfig: AuthMotionConfig.recovery,
+      animateContent: false,
+      footerVisible: !_sent,
       title: _sent ? 'Check your email' : 'Forgot password',
-      subtitle: _sent ? 'Your password reset request has been received.' : 'Enter your account email and we’ll send instructions to reset your password.',
-      content: _sent
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const AuthStatusCard(
-                  key: Key('recovery_success_notice'),
-                  tone: AuthStatusTone.success,
-                  icon: Icons.mark_email_read_outlined,
-                  message: 'If the address is eligible, password reset instructions will be sent. Open the secure link in this same browser or device where you requested the reset.',
-                  liveRegion: true,
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                AppActionButton(
-                  key: const Key('recovery_back_to_sign_in'),
-                  label: 'Back to Sign in',
-                  variant: AppButtonVariant.secondary,
-                  expand: true,
-                  onPressed: () => Navigator.of(context).maybePop(),
-                ),
-              ],
-            )
-          : LayoutBuilder(
-              builder: (context, constraints) => AppCard(
-                key: const Key('recovery_form_card'),
-                padding: EdgeInsets.symmetric(
-                  horizontal: constraints.maxWidth < _compactFormWidthBreakpoint
-                      ? AppSpacing.sm
-                      : AppSpacing.md,
-                  vertical: AppSpacing.md,
-                ),
-                child: AutofillGroup(
-                  child: Form(
-                    key: _formKey,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        TextFormField(
-                          key: const Key('recovery_email'),
-                          controller: _email,
-                          enabled: !_busy,
-                          decoration: const InputDecoration(
-                            labelText: 'Email address',
-                            hintText: 'you@example.com',
-                            prefixIcon: Icon(Icons.email_outlined),
+      subtitle: _sent
+          ? 'Your password reset request has been received.'
+          : 'Enter your account email and we’ll send instructions to reset '
+                'your password.',
+      content: AuthEntranceItem(
+        begin: 0.18,
+        end: 0.94,
+        curve: FitTrackMotion.standard,
+        offsetY: 14.0,
+        child: AuthAnimatedStateSwitch(
+          child: _sent
+              ? KeyedSubtree(
+                  key: const ValueKey<String>('recovery_state_success'),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const AuthStatusCard(
+                        key: Key('recovery_success_notice'),
+                        tone: AuthStatusTone.success,
+                        icon: Icons.mark_email_read_outlined,
+                        animateIcon: true,
+                        message:
+                            'If the address is eligible, password reset '
+                            'instructions will be sent. Open the secure link '
+                            'in this same browser or device where you '
+                            'requested the reset.',
+                        liveRegion: true,
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      AppActionButton(
+                        key: const Key('recovery_back_to_sign_in'),
+                        label: 'Back to Sign in',
+                        variant: AppButtonVariant.secondary,
+                        expand: true,
+                        onPressed: () => Navigator.of(context).maybePop(),
+                      ),
+                    ],
+                  ),
+                )
+              : KeyedSubtree(
+                  key: const ValueKey<String>('recovery_state_form'),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => AppCard(
+                      key: const Key('recovery_form_card'),
+                      padding: EdgeInsets.symmetric(
+                        horizontal:
+                            constraints.maxWidth < _compactFormWidthBreakpoint
+                            ? AppSpacing.sm
+                            : AppSpacing.md,
+                        vertical: AppSpacing.md,
+                      ),
+                      child: AutofillGroup(
+                        child: Form(
+                          key: _formKey,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              TextFormField(
+                                key: const Key('recovery_email'),
+                                controller: _email,
+                                enabled: !_busy,
+                                decoration: const InputDecoration(
+                                  labelText: 'Email address',
+                                  hintText: 'you@example.com',
+                                  prefixIcon: Icon(Icons.email_outlined),
+                                ),
+                                keyboardType: TextInputType.emailAddress,
+                                textInputAction: TextInputAction.done,
+                                autofillHints: const [AutofillHints.email],
+                                autocorrect: false,
+                                validator: _validateEmail,
+                                onChanged: (_) => _clearMessage(),
+                                onFieldSubmitted: _busy ? null : (_) => _send(),
+                              ),
+                              AuthAnimatedVisibility(
+                                visible: _message != null,
+                                contentKey: _message,
+                                child: _message != null
+                                    ? Padding(
+                                        padding: const EdgeInsets.only(
+                                          top: AppSpacing.md,
+                                        ),
+                                        child: AuthStatusCard(
+                                          key: const Key(
+                                            'recovery_error_notice',
+                                          ),
+                                          tone: AuthStatusTone.error,
+                                          message: _message!,
+                                          liveRegion: true,
+                                        ),
+                                      )
+                                    : const SizedBox.shrink(),
+                              ),
+                              const SizedBox(height: AppSpacing.lg),
+                              AuthSubmitFeedback(
+                                enabled: !_busy,
+                                isLoading: _busy,
+                                child: AppActionButton(
+                                  key: const Key('send_reset_link'),
+                                  label: _busy
+                                      ? 'Sending reset link…'
+                                      : 'Send reset link',
+                                  isLoading: _busy,
+                                  expand: true,
+                                  onPressed: _busy ? null : _send,
+                                ),
+                              ),
+                            ],
                           ),
-                          keyboardType: TextInputType.emailAddress,
-                          textInputAction: TextInputAction.done,
-                          autofillHints: const [AutofillHints.email],
-                          autocorrect: false,
-                          validator: _validateEmail,
-                          onChanged: (_) => _clearMessage(),
-                          onFieldSubmitted: _busy ? null : (_) => _send(),
                         ),
-                        if (_message != null) ...[
-                          const SizedBox(height: AppSpacing.md),
-                          AuthStatusCard(
-                            key: const Key('recovery_error_notice'),
-                            tone: AuthStatusTone.error,
-                            message: _message!,
-                            liveRegion: true,
-                          ),
-                        ],
-                        const SizedBox(height: AppSpacing.lg),
-                        AppActionButton(
-                          key: const Key('send_reset_link'),
-                          label: _busy
-                              ? 'Sending reset link…'
-                              : 'Send reset link',
-                          isLoading: _busy,
-                          expand: true,
-                          onPressed: _busy ? null : _send,
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
-      footer: _sent
-          ? null
-          : Center(
-              child: TextButton(
-                onPressed: _busy
-                    ? null
-                    : () => Navigator.of(context).maybePop(),
-                child: const Text('Back to Sign in'),
-              ),
-            ),
+        ),
+      ),
+      footer: Center(
+        child: TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).maybePop(),
+          child: const Text('Back to Sign in'),
+        ),
+      ),
     );
   }
 }

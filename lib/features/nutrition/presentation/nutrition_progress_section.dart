@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/fit_track_entrance.dart';
 import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
@@ -237,14 +238,27 @@ class NutritionProgressSection extends StatelessWidget {
                   isPartial: effectivePartial,
                 ),
                 const SizedBox(height: AppSpacing.md),
-                _InteractiveNutritionTrendCard(
-                  analytics: data,
-                  range: range ?? _inferRangeFromLabel(rangeLabel),
-                  rangeLabel: rangeLabel,
-                  isPartial: effectivePartial,
+                FitTrackEntranceItem(
+                  begin: 0.31,
+                  end: 0.69,
+                  offsetY: 10.0,
+                  child: _InteractiveNutritionTrendCard(
+                    analytics: data,
+                    range: range ?? _inferRangeFromLabel(rangeLabel),
+                    rangeLabel: rangeLabel,
+                    isPartial: effectivePartial,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.md),
-                _MealDistribution(analytics: data, isPartial: effectivePartial),
+                FitTrackEntranceItem(
+                  begin: 0.37,
+                  end: 0.75,
+                  offsetY: 10.0,
+                  child: _MealDistribution(
+                    analytics: data,
+                    isPartial: effectivePartial,
+                  ),
+                ),
               ],
             ],
           ],

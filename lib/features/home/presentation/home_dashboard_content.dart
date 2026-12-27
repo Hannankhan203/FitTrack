@@ -28,6 +28,7 @@ import '../../steps/domain/step_goal.dart';
 import '../../steps/domain/step_goal_progress.dart';
 import '../../weight/presentation/weight_formatters.dart';
 import '../domain/home_dashboard.dart';
+import 'home_motion_widgets.dart';
 
 AppSurfaceColors _dashboardSurfaces(ThemeData theme) =>
     theme.extension<AppSurfaceColors>() ??
@@ -67,137 +68,159 @@ class HomeDashboardContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final semantic = _dashboardSemantics(theme);
-    return LayoutBuilder(
-      builder: (context, rootConstraints) {
-        if (rootConstraints.maxWidth < AppSpacing.sm) {
-          return const SizedBox.shrink();
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SectionHeader(
-              title: 'Daily overview',
-              subtitle: 'Today at a glance',
-              prominent: true,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final secondaryColumns = constraints.maxWidth >= 520 ? 4 : 2;
-                final secondaryWidth =
-                    math.max(
-                      0.0,
-                      constraints.maxWidth -
-                          AppSpacing.sm * (secondaryColumns - 1),
-                    ) /
-                    secondaryColumns;
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _OverviewMetric(
-                      actionKey: const Key('home_overview_workouts'),
-                      width: math.max(0.0, constraints.maxWidth),
-                      icon: Icons.fitness_center_outlined,
-                      label: 'Workouts',
-                      value: _workoutOverview(summary.workouts),
-                      destinationHint: 'Opens Workouts',
-                      onTap: onOpenWorkouts,
-                      featured: true,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Wrap(
-                      spacing: AppSpacing.sm,
-                      runSpacing: AppSpacing.sm,
-                      children: [
-                        _OverviewMetric(
-                          actionKey: const Key('home_overview_calories'),
-                          width: secondaryWidth,
-                          icon: Icons.local_fire_department_outlined,
-                          label: 'Calories',
-                          value: _calorieOverview(summary.nutrition),
-                          destinationHint: 'Opens Nutrition',
-                          onTap: onOpenNutrition,
-                        ),
-                        _OverviewMetric(
-                          actionKey: const Key('home_overview_water'),
-                          width: secondaryWidth,
-                          icon: Icons.water_drop_outlined,
-                          label: 'Water',
-                          value: _hydrationOverview(summary.hydration),
-                          destinationHint: 'Opens Hydration',
-                          onTap: onOpenHydration,
-                        ),
-                        _OverviewMetric(
-                          actionKey: const Key('home_overview_steps'),
-                          width: secondaryWidth,
-                          icon: Icons.directions_walk_outlined,
-                          label: 'Steps',
-                          value: _stepsOverview(summary.steps),
-                          destinationHint: 'Opens Daily Steps',
-                          onTap: onOpenSteps,
-                        ),
-                        _OverviewMetric(
-                          actionKey: const Key('home_overview_weight'),
-                          width: secondaryWidth,
-                          icon: Icons.monitor_weight_outlined,
-                          label: 'Latest weight',
-                          value: _weightOverview(
-                            summary.weight,
-                            weightUnit: weightUnit,
-                          ),
-                          destinationHint: 'Opens Weight Management',
-                          onTap: onOpenWeight,
-                        ),
-                      ],
-                    ),
-                  ],
-                );
-              },
-            ),
-            if (summary.isPartial) ...[
+    return HomeEntranceHost(
+      child: LayoutBuilder(
+        builder: (context, rootConstraints) {
+          if (rootConstraints.maxWidth < AppSpacing.sm) {
+            return const SizedBox.shrink();
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SectionHeader(
+                title: 'Daily overview',
+                subtitle: 'Today at a glance',
+                prominent: true,
+              ),
               const SizedBox(height: AppSpacing.sm),
-              Semantics(
-                liveRegion: true,
-                child: Card(
-                  color: semantic.warningContainer,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadii.card),
-                    side: BorderSide(
-                      color: semantic.warning.withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        ExcludeSemantics(
-                          child: Icon(
-                            Icons.info_outline,
-                            size: AppIconSizes.standard,
-                            color: semantic.onWarningContainer,
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final secondaryColumns = constraints.maxWidth >= 520 ? 4 : 2;
+                  final secondaryWidth =
+                      math.max(
+                        0.0,
+                        constraints.maxWidth -
+                            AppSpacing.sm * (secondaryColumns - 1),
+                      ) /
+                      secondaryColumns;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _OverviewMetric(
+                        actionKey: const Key('home_overview_workouts'),
+                        width: math.max(0.0, constraints.maxWidth),
+                        icon: Icons.fitness_center_outlined,
+                        label: 'Workouts',
+                        value: _workoutOverview(summary.workouts),
+                        destinationHint: 'Opens Workouts',
+                        onTap: onOpenWorkouts,
+                        featured: true,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.sm,
+                        children: [
+                          HomeEntranceItem(
+                            begin: 0.00,
+                            end: 0.52,
+                            offsetY: 8.0,
+                            child: _OverviewMetric(
+                              actionKey: const Key('home_overview_calories'),
+                              width: secondaryWidth,
+                              icon: Icons.local_fire_department_outlined,
+                              label: 'Calories',
+                              value: _calorieOverview(summary.nutrition),
+                              destinationHint: 'Opens Nutrition',
+                              onTap: onOpenNutrition,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: Text(
-                            'Some dashboard information is unavailable. Other loaded sections are still shown.',
-                            style: theme.textTheme.bodyMedium?.copyWith(
+                          HomeEntranceItem(
+                            begin: 0.08,
+                            end: 0.60,
+                            offsetY: 8.0,
+                            child: _OverviewMetric(
+                              actionKey: const Key('home_overview_water'),
+                              width: secondaryWidth,
+                              icon: Icons.water_drop_outlined,
+                              label: 'Water',
+                              value: _hydrationOverview(summary.hydration),
+                              destinationHint: 'Opens Hydration',
+                              onTap: onOpenHydration,
+                            ),
+                          ),
+                          HomeEntranceItem(
+                            begin: 0.16,
+                            end: 0.68,
+                            offsetY: 8.0,
+                            child: _OverviewMetric(
+                              actionKey: const Key('home_overview_steps'),
+                              width: secondaryWidth,
+                              icon: Icons.directions_walk_outlined,
+                              label: 'Steps',
+                              value: _stepsOverview(summary.steps),
+                              destinationHint: 'Opens Daily Steps',
+                              onTap: onOpenSteps,
+                            ),
+                          ),
+                          HomeEntranceItem(
+                            begin: 0.24,
+                            end: 0.76,
+                            offsetY: 8.0,
+                            child: _OverviewMetric(
+                              actionKey: const Key('home_overview_weight'),
+                              width: secondaryWidth,
+                              icon: Icons.monitor_weight_outlined,
+                              label: 'Latest weight',
+                              value: _weightOverview(
+                                summary.weight,
+                                weightUnit: weightUnit,
+                              ),
+                              destinationHint: 'Opens Weight Management',
+                              onTap: onOpenWeight,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  );
+                },
+              ),
+              if (summary.isPartial) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Semantics(
+                  liveRegion: true,
+                  child: Card(
+                    color: semantic.warningContainer,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadii.card),
+                      side: BorderSide(
+                        color: semantic.warning.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ExcludeSemantics(
+                            child: Icon(
+                              Icons.info_outline,
+                              size: AppIconSizes.standard,
                               color: semantic.onWarningContainer,
                             ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: Text(
+                              'Some dashboard information is unavailable. Other loaded sections are still shown.',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: semantic.onWarningContainer,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
+              ],
+              const SizedBox(height: AppSpacing.lg),
+              _dailyGoalsCard(context),
             ],
-            const SizedBox(height: AppSpacing.lg),
-            _dailyGoalsCard(context),
-          ],
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
@@ -278,18 +301,26 @@ class HomeDashboardContent extends StatelessWidget {
       ],
     );
     final progress = AmbientMotionScope.maybeProgressOf(context);
-    return AppCard(
-      child: progress == null
-          ? goalsContent
-          : FitTrackAmbientBackdrop(
-              key: const Key('home_daily_goals_motion_backdrop'),
-              progress: progress,
-              primaryStyle: FitTrackAmbientStyle.animatedGradient,
-              intensity: 0.55,
-              opacity: theme.brightness == Brightness.dark ? 0.24 : 0.17,
-              borderRadius: BorderRadius.circular(AppRadii.control),
-              child: goalsContent,
-            ),
+    return HomeEntranceItem(
+      begin: 0.30,
+      end: 0.86,
+      offsetY: 10.0,
+      child: AppCard(
+        key: const Key('home_daily_goals_card'),
+        padding: progress == null ? null : EdgeInsets.zero,
+        child: progress == null
+            ? goalsContent
+            : FitTrackAmbientBackdrop(
+                key: const Key('home_daily_goals_motion_backdrop'),
+                progress: progress,
+                primaryStyle: FitTrackAmbientStyle.animatedGradient,
+                intensity: 0.55,
+                opacity: theme.brightness == Brightness.dark ? 0.24 : 0.17,
+                borderRadius: BorderRadius.circular(AppRadii.card),
+                padding: const EdgeInsets.all(AppSpacing.card),
+                child: goalsContent,
+              ),
+      ),
     );
   }
 
@@ -901,8 +932,8 @@ class _NutritionCaloriesGoalBlock extends StatelessWidget {
               ],
               if (progressAvailable) ...[
                 const SizedBox(height: AppSpacing.xs + 2),
-                LinearProgressIndicator(
-                  key: const Key('home_daily_goal_progress_calories'),
+                HomeGoalProgressIndicator(
+                  indicatorKey: const Key('home_daily_goal_progress_calories'),
                   value: progress.visualProgress,
                   minHeight: 6,
                   borderRadius: BorderRadius.circular(AppRadii.pill),
@@ -1154,8 +1185,8 @@ class _NutritionMacroGoalItem extends StatelessWidget {
               ),
               if (progressAvailable) ...[
                 const SizedBox(height: AppSpacing.xs),
-                LinearProgressIndicator(
-                  key: Key('home_daily_goal_progress_${data.keyName}'),
+                HomeGoalProgressIndicator(
+                  indicatorKey: Key('home_daily_goal_progress_${data.keyName}'),
                   value: progress.visualProgress,
                   minHeight: 5,
                   borderRadius: BorderRadius.circular(AppRadii.pill),
@@ -1342,8 +1373,8 @@ class _GoalProgressRow extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.xs + 2),
               if (progressAvailable)
-                LinearProgressIndicator(
-                  key: Key(
+                HomeGoalProgressIndicator(
+                  indicatorKey: Key(
                     'home_daily_goal_progress_${label.toLowerCase().replaceAll(' ', '_')}',
                   ),
                   value: visualProgress,

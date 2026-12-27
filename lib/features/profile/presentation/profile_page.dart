@@ -21,6 +21,7 @@ import '../domain/profile_data_result.dart';
 import '../domain/profile_unit_conversion.dart';
 import '../domain/profile_values.dart';
 import 'fitness_goals_page.dart';
+import '../../../core/motion/fit_track_entrance.dart';
 import 'profile_repository_scope.dart';
 import '../../weight/presentation/weight_management_page.dart';
 import '../../weight/presentation/weight_repository_scope.dart';
@@ -1853,6 +1854,7 @@ class _ProfilePageState extends State<ProfilePage> {
   );
 
   Widget _buildProfileHeader(BuildContext context, ThemeData theme) => AppCard(
+    key: const Key('profile_header_card'),
     padding: const EdgeInsets.all(AppSpacing.md),
     child: LayoutBuilder(
       builder: (context, constraints) {
@@ -2058,24 +2060,32 @@ class _ProfilePageState extends State<ProfilePage> {
           )
         : _loadFailed && !_hasLoadedData
         ? _buildInitialFailure()
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (_loading && _hasLoadedData)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                  child: Semantics(
-                    container: true,
-                    liveRegion: true,
-                    label: 'Refreshing profile',
-                    child: const ExcludeSemantics(
-                      child: LinearProgressIndicator(
-                        key: Key('profile_refreshing'),
+        : FitTrackEntranceHost(
+            duration: const Duration(milliseconds: 480),
+            visible: widget.visible,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_loading && _hasLoadedData)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                    child: Semantics(
+                      container: true,
+                      liveRegion: true,
+                      label: 'Refreshing profile',
+                      child: const ExcludeSemantics(
+                        child: LinearProgressIndicator(
+                          key: Key('profile_refreshing'),
+                        ),
                       ),
                     ),
                   ),
+                FitTrackEntranceItem(
+                  begin: 0.00,
+                  end: 0.54,
+                  offsetY: 10.0,
+                  child: _buildProfileHeader(context, theme),
                 ),
-              _buildProfileHeader(context, theme),
               if (_loadFailed && _error != null) ...[
                 const SizedBox(height: AppSpacing.md),
                 if (_postSaveRefreshFailed)
@@ -2184,35 +2194,47 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               ),
               const SizedBox(height: AppSpacing.sm),
-              AppCard(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _cardTitle(
-                      theme,
-                      'Personal information',
-                      icon: Icons.person_outline_rounded,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    _personalContent(),
-                  ],
+              FitTrackEntranceItem(
+                begin: 0.11,
+                end: 0.65,
+                offsetY: 10.0,
+                child: AppCard(
+                  key: const Key('profile_personal_card'),
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _cardTitle(
+                        theme,
+                        'Personal information',
+                        icon: Icons.person_outline_rounded,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      _personalContent(),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
-              AppCard(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _cardTitle(
-                      theme,
-                      'Fitness details',
-                      icon: Icons.fitness_center_outlined,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    _fitnessContent(),
-                  ],
+              FitTrackEntranceItem(
+                begin: 0.22,
+                end: 0.76,
+                offsetY: 10.0,
+                child: AppCard(
+                  key: const Key('profile_fitness_card'),
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _cardTitle(
+                        theme,
+                        'Fitness details',
+                        icon: Icons.fitness_center_outlined,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      _fitnessContent(),
+                    ],
+                  ),
                 ),
               ),
               if (_success != null)
@@ -2310,81 +2332,92 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               ],
               const SizedBox(height: AppSpacing.sm),
-              AppCard(
-                padding: EdgeInsets.zero,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadii.card),
-                  child: ListTileTheme.merge(
-                    iconColor: navigationLocked ? disabledColor : null,
-                    textColor: navigationLocked ? disabledColor : null,
-                    subtitleTextStyle: navigationLocked
-                        ? (theme.listTileTheme.subtitleTextStyle ??
-                                  theme.textTheme.bodyMedium)
-                              ?.copyWith(inherit: false, color: disabledColor)
-                        : null,
-                    child: Column(
-                      children: [
-                        SettingsNavigationTile(
-                          key: const Key('profile_open_settings'),
-                          icon: Icons.settings_outlined,
-                          title: 'Settings',
-                          subtitle:
-                              'Appearance, notifications, privacy, and account',
-                          onTap: navigationLocked ? null : _openSettings,
-                        ),
-                        const Divider(height: 1, indent: 56),
-                        SettingsNavigationTile(
-                          key: const Key('profile_open_nutrition_goals'),
-                          icon: Icons.restaurant_outlined,
-                          title: 'Daily nutrition goals',
-                          subtitle: 'Calorie and macro targets for daily nutrition progress',
-                          onTap: navigationLocked
-                              ? null
-                              : () => _openDestination(
-                                  NutritionGoalsPage(
-                                    repository: FoodRepositoryScope.goalsOf(
-                                      context,
+              FitTrackEntranceItem(
+                begin: 0.33,
+                end: 0.87,
+                offsetY: 10.0,
+                child: AppCard(
+                  key: const Key('profile_goals_settings_card'),
+                  padding: EdgeInsets.zero,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadii.card),
+                    child: ListTileTheme.merge(
+                      iconColor: navigationLocked ? disabledColor : null,
+                      textColor: navigationLocked ? disabledColor : null,
+                      subtitleTextStyle: navigationLocked
+                          ? (theme.listTileTheme.subtitleTextStyle ??
+                                    theme.textTheme.bodyMedium)
+                                ?.copyWith(inherit: false, color: disabledColor)
+                          : null,
+                      child: Column(
+                        children: [
+                          SettingsNavigationTile(
+                            key: const Key('profile_open_settings'),
+                            icon: Icons.settings_outlined,
+                            title: 'Settings',
+                            subtitle:
+                                'Appearance, notifications, privacy, and account',
+                            onTap: navigationLocked ? null : _openSettings,
+                          ),
+                          const Divider(height: 1, indent: 56),
+                          SettingsNavigationTile(
+                            key: const Key('profile_open_nutrition_goals'),
+                            icon: Icons.restaurant_outlined,
+                            title: 'Daily nutrition goals',
+                            subtitle: 'Calorie and macro targets for daily nutrition progress',
+                            onTap: navigationLocked
+                                ? null
+                                : () => _openDestination(
+                                    NutritionGoalsPage(
+                                      repository: FoodRepositoryScope.goalsOf(
+                                        context,
+                                      ),
                                     ),
                                   ),
-                                ),
-                        ),
-                        const Divider(height: 1, indent: 56),
-                        SettingsNavigationTile(
-                          key: const Key('profile_open_weight_management'),
-                          icon: Icons.monitor_weight_outlined,
-                          title: 'Weight management',
-                          subtitle: 'Weight records and target, separate from Profile weight',
-                          onTap: navigationLocked
-                              ? null
-                              : _openWeightManagement,
-                        ),
-                        const Divider(height: 1, indent: 56),
-                        SettingsNavigationTile(
-                          key: const Key('open_fitness_goals'),
-                          icon: Icons.flag_outlined,
-                          title: 'Fitness goals and targets',
-                          subtitle: 'Fitness goal, weight, calorie, and macro targets',
-                          onTap: navigationLocked
-                              ? null
-                              : () =>
-                                    _openDestination(const FitnessGoalsPage()),
-                        ),
-                      ],
+                          ),
+                          const Divider(height: 1, indent: 56),
+                          SettingsNavigationTile(
+                            key: const Key('profile_open_weight_management'),
+                            icon: Icons.monitor_weight_outlined,
+                            title: 'Weight management',
+                            subtitle: 'Weight records and target, separate from Profile weight',
+                            onTap: navigationLocked
+                                ? null
+                                : _openWeightManagement,
+                          ),
+                          const Divider(height: 1, indent: 56),
+                          SettingsNavigationTile(
+                            key: const Key('open_fitness_goals'),
+                            icon: Icons.flag_outlined,
+                            title: 'Fitness goals and targets',
+                            subtitle: 'Fitness goal, weight, calorie, and macro targets',
+                            onTap: navigationLocked
+                                ? null
+                                : () =>
+                                      _openDestination(const FitnessGoalsPage()),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
-              AppCard(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _cardTitle(
-                      theme,
-                      'Account',
-                      icon: Icons.manage_accounts_outlined,
-                    ),
+              FitTrackEntranceItem(
+                begin: 0.44,
+                end: 1.00,
+                offsetY: 10.0,
+                child: AppCard(
+                  key: const Key('profile_account_card'),
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _cardTitle(
+                        theme,
+                        'Account',
+                        icon: Icons.manage_accounts_outlined,
+                      ),
                     Builder(
                       builder: (context) {
                         final accountName = _originalAccountName?.trim() ?? '';
@@ -2534,14 +2567,16 @@ class _ProfilePageState extends State<ProfilePage> {
                           ),
                         ),
                       ),
-                    if (_hasAccountError) _sectionErrorBanner(),
-                  ],
+                      if (_hasAccountError) _sectionErrorBanner(),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
               _buildSignOutSection(disabled: _signingOut || navigationLocked),
             ],
-          );
+          ),
+        );
 
     final scrollView = SingleChildScrollView(
       key: const Key('profile_scroll'),

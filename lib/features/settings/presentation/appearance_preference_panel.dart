@@ -155,12 +155,22 @@ class _AppearancePreferencePanelState extends State<AppearancePreferencePanel>
                     child: ChoiceChip(
                       key: Key('appearance_${preference.storageValue}'),
                       avatar: ExcludeSemantics(
-                        child: Icon(
-                          _iconFor(preference),
-                          size: AppIconSizes.small,
-                          color: controller.preference == preference
-                              ? colors.onPrimaryContainer
-                              : colors.onSurfaceVariant,
+                        child: TweenAnimationBuilder<Color?>(
+                          tween: ColorTween(
+                            end: controller.preference == preference
+                                ? colors.onPrimaryContainer
+                                : colors.onSurfaceVariant,
+                          ),
+                          duration: FitTrackMotion.effectiveDuration(
+                            context,
+                            FitTrackMotion.fast,
+                          ),
+                          curve: FitTrackMotion.standard,
+                          builder: (context, tint, _) => Icon(
+                            _iconFor(preference),
+                            size: AppIconSizes.small,
+                            color: tint,
+                          ),
                         ),
                       ),
                       label: Text(preference.label),
@@ -171,47 +181,98 @@ class _AppearancePreferencePanelState extends State<AppearancePreferencePanel>
                   ),
               ],
             ),
-            if (controller.persistenceMessage case final message?) ...[
-              const SizedBox(height: AppSpacing.md),
-              Semantics(
-                container: true,
-                liveRegion: true,
-                label: message,
-                child: ExcludeSemantics(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: colors.errorContainer,
-                      borderRadius: BorderRadius.circular(AppRadii.control),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(AppSpacing.sm),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.error_outline_rounded,
-                            size: AppIconSizes.standard,
-                            color: colors.onErrorContainer,
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Expanded(
-                            child: Text(
-                              message,
-                              key: const Key('appearance_persistence_error'),
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.onErrorContainer,
-                              ),
+            _buildPersistenceError(
+              context,
+              theme,
+              colors,
+              controller.persistenceMessage,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPersistenceError(
+    BuildContext context,
+    ThemeData theme,
+    ColorScheme colors,
+    String? message,
+  ) {
+    final effectiveDuration = FitTrackMotion.effectiveDuration(
+      context,
+      FitTrackMotion.fast,
+    );
+    final Widget errorCard = message == null
+        ? const SizedBox.shrink(key: ValueKey<String>('appearance_error_empty'))
+        : Padding(
+            key: ValueKey<String>(message),
+            padding: const EdgeInsets.only(top: AppSpacing.md),
+            child: Semantics(
+              container: true,
+              liveRegion: true,
+              label: message,
+              child: ExcludeSemantics(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.errorContainer,
+                    borderRadius: BorderRadius.circular(AppRadii.control),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.sm),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.error_outline_rounded,
+                          size: AppIconSizes.standard,
+                          color: colors.onErrorContainer,
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: Text(
+                            message,
+                            key: const Key('appearance_persistence_error'),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onErrorContainer,
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
               ),
-            ],
+            ),
+          );
+
+    if (effectiveDuration == Duration.zero) {
+      return errorCard;
+    }
+
+    return AnimatedSize(
+      duration: effectiveDuration,
+      reverseDuration: effectiveDuration,
+      curve: FitTrackMotion.standard,
+      alignment: Alignment.topCenter,
+      clipBehavior: Clip.hardEdge,
+      child: AnimatedSwitcher(
+        duration: effectiveDuration,
+        reverseDuration: effectiveDuration,
+        switchInCurve: FitTrackMotion.entrance,
+        switchOutCurve: FitTrackMotion.exit,
+        layoutBuilder: (currentChild, previousChildren) => Stack(
+          fit: StackFit.passthrough,
+          alignment: Alignment.topCenter,
+          children: [
+            for (final previous in previousChildren)
+              IgnorePointer(child: ExcludeSemantics(child: previous)),
+            ?currentChild,
           ],
         ),
+        transitionBuilder: (switcherChild, animation) =>
+            FadeTransition(opacity: animation, child: switcherChild),
+        child: errorCard,
       ),
     );
   }

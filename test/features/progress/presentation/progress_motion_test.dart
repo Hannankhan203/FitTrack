@@ -18,6 +18,7 @@ import 'package:fittrack/features/cardio/domain/cardio_activity_repository.dart'
 import 'package:fittrack/features/cardio/domain/cardio_analytics.dart';
 import 'package:fittrack/features/cardio/presentation/cardio_activity_details_page.dart';
 import 'package:fittrack/features/cardio/presentation/cardio_repository_scope.dart';
+import 'package:fittrack/core/motion/fit_track_entrance.dart';
 import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
@@ -5737,6 +5738,527 @@ void main() {
       },
     );
   });
+
+  group('Progress page standardized card entrance animation', () {
+    testWidgets(
+      'all eleven Progress cards share one 750ms FitTrackEntranceHost with Home-style staggered fade and 10px upward translation',
+      (tester) async {
+        final now = DateTime.now();
+        final today = DateTime.utc(now.year, now.month, now.day);
+        final startDay = today.subtract(const Duration(days: 5));
+        final audit = DateTime.utc(today.year, today.month, today.day, 9);
+        final events = StreamController<AuthSession>.broadcast();
+        addTearDown(events.close);
+        final auth = _ProgressAuthRepository(
+          events.stream,
+          initialUserId: owner,
+        );
+        final sessionController = AuthSessionController(auth);
+        await sessionController.start();
+        addTearDown(sessionController.dispose);
+
+        final weeklyRepo = HomeDashboardRepository(currentUserId: () => owner);
+        addTearDown(weeklyRepo.dispose);
+        final activityTimestamp = startDay.add(const Duration(hours: 9));
+        final workouts = _Analytics([
+          _record(exercise, date: activityTimestamp),
+        ]);
+        final cardioRepo = FakeCardioActivityRepository(
+          ownerId: owner,
+          clock: () => now,
+          initial: [
+            _cardio(
+              '123e4567-e89b-42d3-a456-426614174880',
+              CardioActivityType.running,
+              ownerUserId: owner,
+              date: activityTimestamp,
+              distance: 5.0,
+              calories: 320,
+            ),
+          ],
+        );
+        final meals = _GoalCompletionMealRepository(
+          ownerProvider: () => owner,
+          entries: [
+            MealEntry(
+              id: '123e4567-e89b-42d3-a456-426614174881',
+              ownerUserId: owner,
+              foodId: 'oats',
+              foodName: 'Oats',
+              mealType: MealType.breakfast,
+              calendarDate: today,
+              quantityGrams: 100,
+              nutrition: FoodNutrition(
+                caloriesKcal: 650,
+                proteinG: 35,
+                carbohydratesG: 90,
+                fatG: 14,
+              ),
+              createdAt: audit,
+              updatedAt: audit,
+            ),
+          ],
+        );
+        final nutritionGoals = _GoalCompletionNutritionGoalsRepository(
+          ownerProvider: () => owner,
+          goalsByOwner: {
+            owner: NutritionGoals(
+              userId: owner,
+              dailyCaloriesKcal: 2000,
+              dailyProteinG: 150,
+              dailyCarbohydratesG: null,
+              dailyFatG: null,
+              createdAt: audit,
+              updatedAt: audit,
+            ),
+          },
+        );
+        final weightRepositories = WeightRepositories(
+          records: _GoalTestWeightRecords(
+            records: [
+              WeightRecord(
+                id: '123e4567-e89b-42d3-a456-426614174882',
+                ownerUserId: owner,
+                weightKg: 78,
+                measuredOn: startDay,
+                createdAt: audit,
+                updatedAt: audit,
+              ),
+              WeightRecord(
+                id: '123e4567-e89b-42d3-a456-426614174883',
+                ownerUserId: owner,
+                weightKg: 76,
+                measuredOn: today,
+                createdAt: audit,
+                updatedAt: audit,
+              ),
+            ],
+          ),
+          goals: _GoalTestWeightGoals(
+            WeightGoal(
+              id: '123e4567-e89b-42d3-a456-426614174884',
+              ownerUserId: owner,
+              targetWeightKg: 72,
+              goalCreatedOn: startDay,
+              createdAt: audit,
+              updatedAt: audit,
+            ),
+          ),
+          authenticatedUserId: () => owner,
+        );
+        final stepsRepo = FakeDailyStepsRepository(now: now)
+          ..goal = StepGoal(
+            userId: owner,
+            dailyTarget: 8000,
+            createdAt: audit,
+            updatedAt: audit,
+          )
+          ..records[formatStepsDate(today)] = DailyStepRecord(
+            id: '123e4567-e89b-42d3-a456-426614174885',
+            ownerUserId: owner,
+            calendarDate: today,
+            stepCount: 8400,
+            source: StepRecordingSource.manual,
+            createdAt: audit,
+            updatedAt: audit,
+          );
+        final hydrationRepo = FakeHydrationRepository()
+          ..goal = HydrationGoal(
+            userId: owner,
+            targetMl: 2000,
+            createdAt: audit,
+            updatedAt: audit,
+          )
+          ..records.add(
+            HydrationEntry(
+              id: '123e4567-e89b-42d3-a456-426614174886',
+              userId: owner,
+              amountMl: 2100,
+              consumedDate: today,
+              consumedAt: audit,
+              createdAt: audit,
+              updatedAt: audit,
+            ),
+          );
+        final photoRepo = ProgressPhotoRepositories(
+          metadata: _ProgressTestPhotoMetadata([
+            _progressTestPhoto(
+              '123e4567-e89b-42d3-a456-426614174887',
+              owner,
+              today,
+            ),
+          ]),
+          storage: _ProgressTestPhotoStorage(),
+          authenticatedUserId: () => owner,
+        );
+
+        await tester.pumpWidget(
+          FitTrackMotionScope(
+            config: const FitTrackMotionConfig(reducedMotion: false),
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: AuthRepositoryScope(
+                  repository: auth,
+                  sessionController: sessionController,
+                  child: ProgressPhotoRepositoryScope(
+                    repositories: photoRepo,
+                    child: ProgressPage(
+                      clock: () => now,
+                      weeklyRepository: weeklyRepo,
+                      repository: workouts,
+                      exercises: exercises,
+                      cardioRepository: cardioRepo,
+                      mealRepository: meals,
+                      nutritionGoalsRepository: nutritionGoals,
+                      weightRepositories: weightRepositories,
+                      stepsRepository: stepsRepo,
+                      hydrationRepository: hydrationRepo.entryRepository,
+                      hydrationGoalRepository: hydrationRepo.goalRepository,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        // Resolve initial async section futures on frame 0 before advancing clocks.
+        await tester.pump();
+
+        final host = tester.widget<FitTrackEntranceHost>(
+          find.byType(FitTrackEntranceHost),
+        );
+        expect(host.duration, const Duration(milliseconds: 750));
+        expect(find.byType(FitTrackEntranceItem), findsNWidgets(11));
+
+        // Weekly Progress must use the entrance wrapper exactly once (no duplicate wrappers).
+        final weeklyFinder = find.byKey(const Key('progress_weekly_overview'));
+        expect(weeklyFinder, findsOneWidget);
+        expect(
+          find.ancestor(
+            of: weeklyFinder,
+            matching: find.byType(FitTrackEntranceItem),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: weeklyFinder,
+            matching: find.byType(FitTrackEntranceItem),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('weekly_progress_header_motion_host')),
+          findsOneWidget,
+        );
+
+        final cardioTrendCardFinder = find
+            .ancestor(
+              of: find.byKey(const Key('cardio_activity_chart')),
+              matching: find.byType(AppCard),
+            )
+            .first;
+
+        final cardFinders = <Finder>[
+          weeklyFinder,
+          find.byKey(const Key('progress_goal_completion_section')),
+          find.byType(WeightProgressSummaryCard),
+          find.byType(WorkoutFrequencyChartCard),
+          cardioTrendCardFinder,
+          find.byKey(const Key('progress_nutrition_interactive_chart')),
+          find.byKey(const Key('progress_meal_distribution_section')),
+          find.byKey(const Key('progress_daily_steps_section')),
+          find.byKey(const Key('progress_hydration_section')),
+          find.byKey(const Key('progress_activity_history')),
+          find.byType(ProgressPhotoSection),
+        ];
+
+        final begins = <double>[];
+        final ends = <double>[];
+        for (final finder in cardFinders) {
+          expect(finder, findsOneWidget);
+          final wrapper = find.ancestor(
+            of: finder,
+            matching: find.byType(FitTrackEntranceItem),
+          );
+          expect(wrapper, findsOneWidget);
+          final item = tester.widget<FitTrackEntranceItem>(wrapper);
+          expect(item.offsetY, 10.0);
+          expect(item.curve, FitTrackMotion.entrance);
+          begins.add(item.begin);
+          ends.add(item.end);
+
+          expect(
+            find.descendant(
+              of: finder,
+              matching: find.byType(FitTrackEntranceItem),
+            ),
+            findsNothing,
+          );
+        }
+
+        for (var i = 1; i < begins.length; i++) {
+          expect(begins[i], greaterThan(begins[i - 1]));
+          expect(ends[i], greaterThan(ends[i - 1]));
+          final spacingMs = (begins[i] - begins[i - 1]) * 750;
+          expect(spacingMs, inInclusiveRange(35, 60));
+        }
+
+        Finder entranceFor(Finder card) => find.ancestor(
+          of: card,
+          matching: find.byType(FitTrackEntranceItem),
+        );
+
+        double opacityOf(Finder card) {
+          final fade = tester.widget<FadeTransition>(
+            find
+                .descendant(
+                  of: entranceFor(card),
+                  matching: find.byType(FadeTransition),
+                )
+                .first,
+          );
+          expect(fade.alwaysIncludeSemantics, isTrue);
+          return fade.opacity.value;
+        }
+
+        double translateYOf(Finder card) {
+          final transforms = find.descendant(
+            of: entranceFor(card),
+            matching: find.byType(Transform),
+          );
+          final translate = tester.widget<Transform>(transforms.first);
+          expect(
+            translate.transform.storage[0],
+            closeTo(1.0, 0.0001),
+            reason: 'Home-style entrance must not apply scaling',
+          );
+          return translate.transform.getTranslation().y;
+        }
+
+        // Frame 0: all 11 cards start at opacity 0 and 10px downward offset.
+        for (final finder in cardFinders) {
+          expect(opacityOf(finder), 0.0);
+          expect(translateYOf(finder), 10.0);
+        }
+
+        // 110 ms: first cards are entering while later cards remain unstarted.
+        await tester.pump(const Duration(milliseconds: 110));
+        expect(
+          opacityOf(cardFinders[0]),
+          greaterThan(opacityOf(cardFinders[1])),
+        );
+        expect(opacityOf(cardFinders[1]), greaterThan(0.0));
+        expect(opacityOf(cardFinders[4]), 0.0);
+        expect(opacityOf(cardFinders[10]), 0.0);
+
+        // 320 ms: mid-cascade progression across middle cards.
+        await tester.pump(const Duration(milliseconds: 210));
+        expect(opacityOf(cardFinders[0]), 1.0);
+        expect(
+          opacityOf(cardFinders[3]),
+          greaterThan(opacityOf(cardFinders[5])),
+        );
+        expect(
+          opacityOf(cardFinders[5]),
+          greaterThan(opacityOf(cardFinders[7])),
+        );
+        expect(opacityOf(cardFinders[10]), 0.0);
+
+        // 520 ms: lower cards cascade progressively while early cards are settled.
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(opacityOf(cardFinders[10]), greaterThan(0.0));
+        expect(opacityOf(cardFinders[10]), lessThan(1.0));
+        expect(
+          opacityOf(cardFinders[7]),
+          greaterThan(opacityOf(cardFinders[10])),
+        );
+
+        // 750 ms total: all 11 cards settle at opacity 1.0 and zero vertical offset.
+        await tester.pump(const Duration(milliseconds: 230));
+        for (final finder in cardFinders) {
+          expect(opacityOf(finder), 1.0);
+          expect(translateYOf(finder), 0.0);
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Progress entrance respects reduced motion, disableAnimations, offscreen tab deferral, non-replay on scroll/refresh, and 320px/2.0x light/dark themes',
+      (tester) async {
+        final now = DateTime.now();
+        final today = DateTime.utc(now.year, now.month, now.day);
+        final audit = DateTime.utc(today.year, today.month, today.day, 9);
+        final weeklyRepo = HomeDashboardRepository(currentUserId: () => owner);
+        addTearDown(weeklyRepo.dispose);
+
+        // FitTrackMotionConfig(reducedMotion: true) removes entrance transitions completely.
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: ProgressPage(
+                  clock: () => now,
+                  weeklyRepository: weeklyRepo,
+                  repository: _Analytics([_record(exercise, date: audit)]),
+                  exercises: exercises,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(
+          find.descendant(
+            of: find.byType(FitTrackEntranceHost),
+            matching: find.byType(FadeTransition),
+          ),
+          findsNothing,
+        );
+
+        // MediaQuery.disableAnimations also removes entrance transitions.
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: MaterialApp(
+              theme: AppTheme.light,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(disableAnimations: true),
+                child: child!,
+              ),
+              home: Scaffold(
+                body: ProgressPage(
+                  clock: () => now,
+                  weeklyRepository: weeklyRepo,
+                  repository: _Analytics([_record(exercise, date: audit)]),
+                  exercises: exercises,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(
+          find.descendant(
+            of: find.byType(FitTrackEntranceHost),
+            matching: find.byType(FadeTransition),
+          ),
+          findsNothing,
+        );
+
+        double weeklyOpacity() {
+          final wrapper = find.ancestor(
+            of: find.byKey(const Key('progress_weekly_overview')),
+            matching: find.byType(FitTrackEntranceItem),
+          );
+          return tester
+              .widget<FadeTransition>(
+                find
+                    .descendant(
+                      of: wrapper,
+                      matching: find.byType(FadeTransition),
+                    )
+                    .first,
+              )
+              .opacity
+              .value;
+        }
+
+        // Offscreen tab (visible: false + TickerMode disabled) defers entrance until first reveal.
+        const pageKey = ValueKey('deferred_progress');
+        Widget buildTab({required bool visible, required int refreshVersion}) =>
+            TickerMode(
+              enabled: visible,
+              child: FitTrackMotionScope(
+                config: const FitTrackMotionConfig(reducedMotion: false),
+                child: MaterialApp(
+                  theme: AppTheme.light,
+                  home: Scaffold(
+                    body: ProgressPage(
+                      key: pageKey,
+                      clock: () => now,
+                      weeklyRepository: weeklyRepo,
+                      repository: _Analytics([_record(exercise, date: audit)]),
+                      exercises: exercises,
+                      visible: visible,
+                      refreshVersion: refreshVersion,
+                    ),
+                  ),
+                ),
+              ),
+            );
+
+        await tester.pumpWidget(buildTab(visible: false, refreshVersion: 0));
+        await _pumpSettleSafe(tester);
+        expect(weeklyOpacity(), 0.0);
+
+        await tester.pumpWidget(buildTab(visible: true, refreshVersion: 0));
+        await tester.pump();
+        expect(weeklyOpacity(), 0.0);
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(weeklyOpacity(), greaterThan(0.0));
+        expect(weeklyOpacity(), lessThan(1.0));
+        await tester.pump(const Duration(milliseconds: 700));
+        expect(weeklyOpacity(), 1.0);
+
+        // Scrolling, switching away & back, and incrementing refreshVersion must not replay entrance.
+        await tester.drag(
+          find.byKey(const Key('progress_analytics_list')),
+          const Offset(0, -300),
+        );
+        await tester.pump();
+        expect(weeklyOpacity(), 1.0);
+
+        await tester.pumpWidget(buildTab(visible: false, refreshVersion: 0));
+        await tester.pump();
+        await tester.pumpWidget(buildTab(visible: true, refreshVersion: 1));
+        await tester.pump();
+        expect(weeklyOpacity(), 1.0);
+
+        // 320px width + 2.0x textScale across light and dark themes stays overflow-free during & after entrance.
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        tester.view.devicePixelRatio = 1.0;
+        tester.view.physicalSize = const Size(320, 640);
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          await tester.pumpWidget(
+            FitTrackMotionScope(
+              config: const FitTrackMotionConfig(reducedMotion: false),
+              child: MaterialApp(
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2.0)),
+                  child: child!,
+                ),
+                home: Scaffold(
+                  body: ProgressPage(
+                    key: ValueKey('compact_progress_${theme.brightness.name}'),
+                    clock: () => now,
+                    weeklyRepository: weeklyRepo,
+                    repository: _Analytics([_record(exercise, date: audit)]),
+                    exercises: exercises,
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+          expect(tester.takeException(), isNull);
+          await tester.pump(const Duration(milliseconds: 350));
+          expect(tester.takeException(), isNull);
+          await tester.pump(const Duration(milliseconds: 450));
+          expect(tester.takeException(), isNull);
+        }
+
+        await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
+        await _pumpSettleSafe(tester);
+      },
+    );
+  });
 }
 
 ProgressPhoto _progressTestPhoto(String id, String ownerId, DateTime date) =>
@@ -6257,7 +6779,7 @@ Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
 
 Future<void> _pumpSettleSafe(WidgetTester tester) async {
   await tester.pump();
-  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump(const Duration(milliseconds: 800));
   await tester.pump(const Duration(milliseconds: 50));
   await tester.pump();
 }

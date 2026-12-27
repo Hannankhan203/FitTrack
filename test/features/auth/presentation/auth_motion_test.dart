@@ -4,9 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/core/motion/ambient_ticker_controller.dart';
 import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
+import 'package:fittrack/features/auth/presentation/auth_motion_widgets.dart';
 import 'package:fittrack/features/auth/presentation/auth_page_layout.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
+import 'package:fittrack/features/auth/presentation/auth_status_card.dart';
 import 'package:fittrack/features/auth/presentation/change_password_page.dart';
 import 'package:fittrack/features/auth/presentation/forgot_password_page.dart';
 import 'package:fittrack/features/auth/presentation/login_page.dart';
@@ -125,7 +128,7 @@ void main() {
       },
     );
 
-    test('auth motion presets scale calmly from Login to Register to Forgot Password', () {
+    test('auth motion presets scale calmly from Login to Register to Forgot Password while keeping recovery clearly visible', () {
       expect(
         AuthMotionConfig.recovery.backdropIntensity,
         lessThan(AuthMotionConfig.register.backdropIntensity),
@@ -141,6 +144,24 @@ void main() {
       expect(
         AuthMotionConfig.register.brandPanelIntensity,
         lessThan(AuthMotionConfig.login.brandPanelIntensity),
+      );
+      expect(
+        AuthMotionConfig.recovery.headerIntensity,
+        lessThan(AuthMotionConfig.register.headerIntensity),
+      );
+      expect(
+        AuthMotionConfig.register.headerIntensity,
+        lessThan(AuthMotionConfig.login.headerIntensity),
+      );
+      expect(
+        AuthMotionConfig.recovery.backdropIntensity *
+            AuthMotionConfig.recovery.backdropOpacity,
+        greaterThanOrEqualTo(0.12),
+      );
+      expect(
+        AuthMotionConfig.recovery.brandPanelIntensity *
+            AuthMotionConfig.recovery.brandPanelOpacity,
+        greaterThanOrEqualTo(0.18),
       );
       expect(AuthMotionConfig.login.showHeaderMotion, isTrue);
       expect(AuthMotionConfig.register.showHeaderMotion, isTrue);
@@ -372,6 +393,448 @@ void main() {
         await tester.pump();
         expect(find.byTooltip('Hide password'), findsOneWidget);
         expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'foreground entrance completes within 350 ms, respects reduced motion '
+      'immediately, and stays absent on unrelated auth screens',
+      (tester) async {
+        final screens = <Widget>[
+          const LoginPage(),
+          const SignUpPage(),
+          const ForgotPasswordPage(),
+        ];
+
+        for (final screen in screens) {
+          // Animated entrance settles cleanly at 350 ms.
+          await tester.pumpWidget(
+            MediaQuery(
+              data: const MediaQueryData(disableAnimations: false),
+              child: MaterialApp(theme: AppTheme.light, home: screen),
+            ),
+          );
+          expect(find.byType(AuthEntranceHost), findsOneWidget);
+          final scopeElement = tester.element(find.byType(AuthPageLayout));
+          final startScope = scopeElement
+              .findAncestorWidgetOfExactType<AuthEntranceScope>();
+          expect(startScope, isNull);
+          final innerScope = tester.widget<AuthEntranceScope>(
+            find.byType(AuthEntranceScope),
+          );
+          expect(innerScope.reducedMotion, isFalse);
+
+          await _pumpBounded(tester);
+          expect(innerScope.progress.value, 1.0);
+          expect(tester.takeException(), isNull);
+
+          // Reduced motion renders final state immediately.
+          await tester.pumpWidget(
+            MediaQuery(
+              data: const MediaQueryData(disableAnimations: true),
+              child: MaterialApp(
+                key: ValueKey('reduced_${screen.runtimeType}'),
+                theme: AppTheme.dark,
+                home: screen,
+              ),
+            ),
+          );
+          await tester.pump();
+          final reducedScope = tester.widget<AuthEntranceScope>(
+            find.byType(AuthEntranceScope),
+          );
+          expect(reducedScope.reducedMotion, isTrue);
+          expect(reducedScope.progress.value, 1.0);
+          expect(tester.takeException(), isNull);
+        }
+
+        await tester.pumpWidget(
+          MaterialApp(theme: AppTheme.dark, home: const PasswordUpdatePage()),
+        );
+        expect(find.byType(AuthEntranceHost), findsNothing);
+
+        await tester.pumpWidget(
+          MaterialApp(theme: AppTheme.dark, home: const ChangePasswordPage()),
+        );
+        expect(find.byType(AuthEntranceHost), findsNothing);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'AuthAnimatedVisibility reveals and dismisses notices without duplicate '
+      'live-region semantics',
+      (tester) async {
+        final semanticsHandle = tester.ensureSemantics();
+        try {
+          Widget harness({required bool visible}) => MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: AuthAnimatedVisibility(
+                visible: visible,
+                child: const AuthStatusCard(
+                  key: Key('test_auth_notice'),
+                  tone: AuthStatusTone.error,
+                  message: 'Something went wrong',
+                  liveRegion: true,
+                ),
+              ),
+            ),
+          );
+
+          await tester.pumpWidget(harness(visible: true));
+          await _pumpBounded(tester);
+          expect(find.byKey(const Key('test_auth_notice')), findsOneWidget);
+          expect(
+            find.byWidgetPredicate(
+              (w) => w is Semantics && w.properties.liveRegion == true,
+            ),
+            findsOneWidget,
+          );
+
+          // Mid-exit transition excludes departing notice from semantics.
+          await tester.pumpWidget(harness(visible: false));
+          await tester.pump(const Duration(milliseconds: 60));
+          expect(
+            find.descendant(
+              of: find.byType(ExcludeSemantics),
+              matching: find.byKey(const Key('test_auth_notice')),
+            ),
+            findsOneWidget,
+          );
+
+          // Once settled, notice is fully removed.
+          await _pumpBounded(tester);
+          expect(find.byKey(const Key('test_auth_notice')), findsNothing);
+          expect(tester.takeException(), isNull);
+        } finally {
+          semanticsHandle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'LoginPage animates error notice, password toggle crossfade, and '
+      'authPageRoute navigation cleanly',
+      (tester) async {
+        final repo = FakeAuthRepository(
+          loginResult: const AuthOperationFailed(
+            AuthFailure(AuthFailureKind.invalidCredentials),
+          ),
+        );
+        final session = AuthSessionController(repo);
+        await session.start();
+        addTearDown(() {
+          session.dispose();
+          repo.changes.close();
+        });
+
+        await tester.pumpWidget(
+          AuthRepositoryScope(
+            repository: repo,
+            sessionController: session,
+            child: MaterialApp(theme: AppTheme.light, home: const LoginPage()),
+          ),
+        );
+        await _pumpBounded(tester);
+
+        expect(find.byType(AuthIconCrossfade), findsOneWidget);
+        expect(find.byType(AuthSubmitFeedback), findsOneWidget);
+        await tester.tap(find.byTooltip('Show password'));
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(find.byTooltip('Hide password'), findsOneWidget);
+
+        await tester.enterText(
+          find.byKey(const Key('login_email')),
+          'alex@example.com',
+        );
+        await tester.enterText(
+          find.byKey(const Key('login_password')),
+          'WrongPass1',
+        );
+        await tester.tap(find.byKey(const Key('login_submit')));
+        await _pumpBounded(tester);
+        expect(find.byKey(const Key('login_error_notice')), findsOneWidget);
+
+        // Clearing error animates removal cleanly.
+        await tester.enterText(
+          find.byKey(const Key('login_email')),
+          'alex2@example.com',
+        );
+        await _pumpBounded(tester);
+        expect(find.byKey(const Key('login_error_notice')), findsNothing);
+
+        // Push ForgotPasswordPage via authPageRoute and pop cleanly.
+        await tester.ensureVisible(find.text('Forgot password?'));
+        await tester.tap(find.text('Forgot password?'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(find.byType(ForgotPasswordPage), findsOneWidget);
+        await _pumpBounded(tester);
+        expect(tester.takeException(), isNull);
+
+        Navigator.of(tester.element(find.byType(ForgotPasswordPage))).pop();
+        await _pumpBounded(tester);
+        expect(find.byType(LoginPage), findsOneWidget);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'ForgotPasswordPage and SignUpPage switch smoothly to success with '
+      'no duplicate GlobalKeys or live regions and collapsed footers',
+      (tester) async {
+        const testSignupRedirect =
+            'https://fittrack-test.example/auth/callback';
+        final repo = FakeAuthRepository();
+        final session = AuthSessionController(repo);
+        await session.start();
+        addTearDown(() {
+          session.dispose();
+          repo.changes.close();
+        });
+
+        // ForgotPasswordPage form -> success transition.
+        await tester.pumpWidget(
+          AuthRepositoryScope(
+            repository: repo,
+            sessionController: session,
+            recoveryRedirectUri: 'com.fittrack.testing:/auth-callback',
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: const ForgotPasswordPage(),
+            ),
+          ),
+        );
+        await _pumpBounded(tester);
+        await tester.enterText(
+          find.byKey(const Key('recovery_email')),
+          'alex@example.com',
+        );
+        await tester.tap(find.byKey(const Key('send_reset_link')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 80));
+        expect(
+          find.byKey(const Key('recovery_success_notice')),
+          findsOneWidget,
+        );
+        expect(find.byType(AuthSuccessIconReveal), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await _pumpBounded(tester);
+        expect(find.byKey(const Key('recovery_form_card')), findsNothing);
+        expect(
+          find.byKey(const Key('recovery_back_to_sign_in')),
+          findsOneWidget,
+        );
+
+        // SignUpPage form -> success transition, plus counter style animation.
+        await tester.pumpWidget(
+          AuthRepositoryScope(
+            repository: repo,
+            sessionController: session,
+            signupRedirectUri: testSignupRedirect,
+            child: MaterialApp(theme: AppTheme.dark, home: const SignUpPage()),
+          ),
+        );
+        await _pumpBounded(tester);
+        expect(find.byType(AuthIconCrossfade), findsNWidgets(2));
+        expect(find.byType(AnimatedDefaultTextStyle), findsWidgets);
+
+        await tester.enterText(
+          find.byKey(const Key('sign_up_full_name')),
+          'Alex Morgan',
+        );
+        await tester.enterText(
+          find.byKey(const Key('sign_up_email')),
+          'alex@example.com',
+        );
+        await tester.enterText(
+          find.byKey(const Key('sign_up_password')),
+          'StrongPass1',
+        );
+        await tester.enterText(
+          find.byKey(const Key('sign_up_confirm_password')),
+          'StrongPass1',
+        );
+        await tester.ensureVisible(find.byKey(const Key('sign_up_submit')));
+        await tester.tap(find.byKey(const Key('sign_up_submit')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 80));
+        expect(find.byKey(const Key('sign_up_success_notice')), findsOneWidget);
+        expect(find.byType(AuthSuccessIconReveal), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await _pumpBounded(tester);
+        expect(find.byKey(const Key('sign_up_form_card')), findsNothing);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'complete brand header cards (including top strip), desktop brand panels, and form cards animate as cohesive units without conflicting nested entrance wrappers',
+      (tester) async {
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        tester.view.devicePixelRatio = 1.0;
+
+        final cases = <({String name, Widget page, Key formCardKey})>[
+          (
+            name: 'LoginPage',
+            page: const LoginPage(),
+            formCardKey: const Key('login_form_card'),
+          ),
+          (
+            name: 'SignUpPage',
+            page: const SignUpPage(),
+            formCardKey: const Key('sign_up_form_card'),
+          ),
+          (
+            name: 'ForgotPasswordPage',
+            page: const ForgotPasswordPage(),
+            formCardKey: const Key('recovery_form_card'),
+          ),
+        ];
+
+        for (final entry in cases) {
+          // Mobile: complete AuthBrandHeader (top accent strip included) and
+          // complete form AppCard each enter as one cohesive unit.
+          tester.view.physicalSize = const Size(360, 800);
+          await tester.pumpWidget(
+            MediaQuery(
+              data: const MediaQueryData(disableAnimations: false),
+              child: MaterialApp(theme: AppTheme.light, home: entry.page),
+            ),
+          );
+          await tester.pump();
+
+          final headerSurface = find.byKey(
+            const Key('auth_brand_header_surface'),
+          );
+          final accentBar = find.byKey(const Key('auth_brand_accent_bar'));
+          final formCard = find.byKey(entry.formCardKey);
+
+          expect(
+            find.ancestor(
+              of: headerSurface,
+              matching: find.byType(AuthEntranceItem),
+            ),
+            findsOneWidget,
+            reason: '${entry.name} mobile brand header card wrapper',
+          );
+          expect(
+            find.ancestor(
+              of: accentBar,
+              matching: find.byType(AuthEntranceItem),
+            ),
+            findsOneWidget,
+            reason: '${entry.name} mobile top strip shares header entrance',
+          );
+          expect(
+            find.descendant(
+              of: headerSurface,
+              matching: find.byType(AuthEntranceItem),
+            ),
+            findsNothing,
+            reason: '${entry.name} mobile brand header avoids nested entrance',
+          );
+          expect(
+            find.ancestor(
+              of: formCard,
+              matching: find.byType(AuthEntranceItem),
+            ),
+            findsOneWidget,
+            reason: '${entry.name} mobile form card wrapper',
+          );
+          expect(
+            find.descendant(
+              of: formCard,
+              matching: find.byType(AuthEntranceItem),
+            ),
+            findsNothing,
+            reason: '${entry.name} mobile form card avoids nested entrance',
+          );
+
+          // Mid-entrance snapshot verifies active cohesive translation/fade.
+          final headerEntrance = find.ancestor(
+            of: headerSurface,
+            matching: find.byType(AuthEntranceItem),
+          );
+          final formEntrance = find.ancestor(
+            of: formCard,
+            matching: find.byType(AuthEntranceItem),
+          );
+          await tester.pump(const Duration(milliseconds: 120));
+          final headerFade = tester.widget<FadeTransition>(
+            find
+                .descendant(
+                  of: headerEntrance,
+                  matching: find.byType(FadeTransition),
+                )
+                .first,
+          );
+          expect(headerFade.opacity.value, greaterThan(0.0));
+          expect(headerFade.opacity.value, lessThan(1.0));
+          expect(headerFade.alwaysIncludeSemantics, isTrue);
+
+          final formFade = tester.widget<FadeTransition>(
+            find
+                .descendant(
+                  of: formEntrance,
+                  matching: find.byType(FadeTransition),
+                )
+                .first,
+          );
+          expect(formFade.opacity.value, greaterThan(0.0));
+          expect(formFade.opacity.value, lessThan(headerFade.opacity.value));
+          expect(formFade.alwaysIncludeSemantics, isTrue);
+
+          await _pumpBounded(tester);
+          expect(headerFade.opacity.value, 1.0);
+          expect(formFade.opacity.value, 1.0);
+          expect(tester.takeException(), isNull);
+
+          // Desktop: complete Midnight Navy panel enters as one cohesive unit.
+          tester.view.physicalSize = const Size(1280, 900);
+          await tester.pumpWidget(
+            MediaQuery(
+              data: const MediaQueryData(disableAnimations: false),
+              child: MaterialApp(
+                key: ValueKey('desktop_cohesive_${entry.name}'),
+                theme: AppTheme.dark,
+                home: entry.page,
+              ),
+            ),
+          );
+          await tester.pump();
+
+          final brandPanel = find.byKey(const Key('auth_brand_panel'));
+          expect(
+            find.ancestor(
+              of: brandPanel,
+              matching: find.byType(AuthEntranceItem),
+            ),
+            findsOneWidget,
+            reason: '${entry.name} desktop brand panel wrapper',
+          );
+          expect(
+            find.descendant(
+              of: brandPanel,
+              matching: find.byType(AuthEntranceItem),
+            ),
+            findsNothing,
+            reason: '${entry.name} desktop brand panel avoids nested entrance',
+          );
+          await _pumpBounded(tester);
+          expect(tester.takeException(), isNull);
+        }
 
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpAndSettle();
