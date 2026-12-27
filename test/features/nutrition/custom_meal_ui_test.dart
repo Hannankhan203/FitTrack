@@ -455,10 +455,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('12.5 g consumed'), findsOneWidget);
-      await tester.ensureVisible(find.text('Edit'));
+      expect(find.text('12.5 g'), findsOneWidget);
+      final editSeaSalt = find.bySemanticsLabel('Edit Sea salt');
+      await tester.ensureVisible(editSeaSalt);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Edit'));
+      await tester.tap(editSeaSalt);
       await tester.pumpAndSettle();
       expect(find.byType(MealEntryFormPage), findsOneWidget);
       expect(find.text('Editing Sea salt'), findsOneWidget);
@@ -572,10 +573,12 @@ void main() {
       expect(find.text('Banana (saved name)'), findsOneWidget);
       expect(find.text('1 meal entry'), findsOneWidget);
       expect(find.text('1 · 70 kcal'), findsOneWidget);
-      expect(find.text('Edit'), findsOneWidget);
-      await tester.ensureVisible(find.text('Delete'));
+      final editBanana = find.bySemanticsLabel('Edit Banana (saved name)');
+      final deleteBanana = find.bySemanticsLabel('Delete Banana (saved name)');
+      expect(editBanana, findsOneWidget);
+      await tester.ensureVisible(deleteBanana);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Delete'));
+      await tester.tap(deleteBanana);
       await tester.pumpAndSettle();
       expect(find.text('Delete meal entry?'), findsOneWidget);
       await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
@@ -653,7 +656,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.textContaining('very long saved food name'), findsOneWidget);
-      expect(find.text('Protein · 0.9 g'), findsOneWidget);
+      expect(find.text('P 0.9 g'), findsOneWidget);
+      expect(find.bySemanticsLabel('Protein 0.9 g'), findsOneWidget);
       expect(find.text('No foods logged for this meal.'), findsNWidgets(3));
       expect(tester.takeException(), isNull);
     }
@@ -2239,10 +2243,7 @@ void main() {
         );
         await _pumpSettleSafe(tester);
 
-        expect(
-          find.widgetWithText(Chip, 'User-provided'),
-          findsOneWidget,
-        );
+        expect(find.widgetWithText(Chip, 'User-provided'), findsOneWidget);
         expect(
           find.byIcon(Icons.local_fire_department_outlined),
           findsOneWidget,
@@ -2305,10 +2306,7 @@ void main() {
           ),
         );
         await _pumpSettleSafe(tester);
-        expect(
-          find.widgetWithText(Chip, 'User-provided'),
-          findsOneWidget,
-        );
+        expect(find.widgetWithText(Chip, 'User-provided'), findsOneWidget);
         expect(tester.takeException(), isNull);
       } finally {
         semanticsHandle.dispose();
@@ -2792,10 +2790,7 @@ void main() {
       expect(find.text('Apple'), findsOneWidget);
       expect(find.text('Apple with skin'), findsNothing);
       expect(find.text('سیب'), findsNothing);
-      expect(
-        find.widgetWithText(Chip, 'User-provided'),
-        findsOneWidget,
-      );
+      expect(find.widgetWithText(Chip, 'User-provided'), findsOneWidget);
       expect(find.text('52.0 kcal'), findsOneWidget);
       expect(find.text('1 serving (182 g)'), findsOneWidget);
       expect(find.text('Data source'), findsNothing);
@@ -5011,7 +5006,7 @@ void main() {
         );
         expect(
           startHeadingRect.top - emptyRect.bottom,
-          closeTo(AppSpacing.lg, 0.5),
+          closeTo(AppSpacing.md, 0.5),
         );
         expect(iconWellRect.width, AppSizes.compactIconWell);
         expect(iconWellRect.height, AppSizes.compactIconWell);
@@ -5885,10 +5880,11 @@ void main() {
       }
 
       // Not-found message state also follows 16 px (< 600) / 24 px (>= 600) inside its 560 px maxWidth container.
-      for (final (size, expectedLeft, expectedWidth) in const <(Size, double, double)>[
-        (Size(360, 800), AppSpacing.md, 328),
-        (Size(600, 800), 44, 512),
-      ]) {
+      for (final (size, expectedLeft, expectedWidth)
+          in const <(Size, double, double)>[
+            (Size(360, 800), AppSpacing.md, 328),
+            (Size(600, 800), 44, 512),
+          ]) {
         tester.view.physicalSize = size;
         await tester.pumpWidget(
           _reducedMotionApp(
@@ -6029,14 +6025,17 @@ void main() {
       }
 
       // Unavailable state also applies 16 px (< 600) / 24 px (>= 600) outside its 560 px maxWidth container.
-      for (final (size, expectedLeft, expectedWidth) in const <(Size, double, double)>[
-        (Size(360, 800), AppSpacing.md, 328),
-        (Size(600, 800), AppSpacing.lg, 552),
-      ]) {
+      for (final (size, expectedLeft, expectedWidth)
+          in const <(Size, double, double)>[
+            (Size(360, 800), AppSpacing.md, 328),
+            (Size(600, 800), AppSpacing.lg, 552),
+          ]) {
         tester.view.physicalSize = size;
         await tester.pumpWidget(
           MaterialApp(
-            key: ValueKey('custom_food_unavailable_gutter_${size.width.toInt()}'),
+            key: ValueKey(
+              'custom_food_unavailable_gutter_${size.width.toInt()}',
+            ),
             theme: AppTheme.light,
             home: const CustomFoodFormPage(),
           ),
@@ -6076,7 +6075,10 @@ void main() {
       );
       await tester.ensureVisible(scaledSaveButton);
       await tester.pumpAndSettle();
-      expect(tester.widget<FilledButton>(scaledSaveButton).onPressed, isNotNull);
+      expect(
+        tester.widget<FilledButton>(scaledSaveButton).onPressed,
+        isNotNull,
+      );
       await tester.tap(scaledSaveButton);
       await tester.pumpAndSettle();
       expect(find.text('Review the highlighted fields above.'), findsOneWidget);
@@ -6197,6 +6199,940 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.text('Banana'), findsOneWidget);
         }
+        expect(tester.takeException(), isNull);
+      } finally {
+        semanticsHandle.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'compact meal entry tile renders two inline rows, handles edge cases, '
+    'and preserves independent 48x48 Edit/Delete actions',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        final now = DateTime.utc(2026, 12, 3, 12);
+        final compactEntry = MealEntry(
+          id: '123e4567-e89b-42d3-a456-4266141740a1',
+          ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+          foodId: 'chicken-bowl',
+          foodName: 'Grilled chicken bowl',
+          mealType: MealType.lunch,
+          calendarDate: DateTime(2026, 12, 3),
+          quantityGrams: 12.5,
+          nutrition: FoodNutrition(
+            caloriesKcal: 420,
+            proteinG: 32,
+            carbohydratesG: 41.5,
+            fatG: 12.3,
+          ),
+          createdAt: now,
+          updatedAt: now,
+        );
+
+        // Standard phone width: 2 compact rows + trailing 48x48 icon actions.
+        tester.view.physicalSize = const Size(390, 844);
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: daily_meals.DailyMealsPage(
+                repository: _FakeMeals()..entries.add(compactEntry),
+                foodRepository: const _SampleFoodsRepository(),
+                date: DateTime(2026, 12, 3),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final nameFinder = find.text('Grilled chicken bowl');
+        final servingFinder = find.text('12.5 g');
+        final proteinFinder = find.text('P 32 g');
+        final carbsFinder = find.text('C 41.5 g');
+        final fatFinder = find.text('F 12.3 g');
+        final editKeyFinder = find.byKey(
+          ValueKey('daily_meals_edit_${compactEntry.id}'),
+        );
+        final deleteKeyFinder = find.byKey(
+          ValueKey('daily_meals_delete_${compactEntry.id}'),
+        );
+        final lunchCard = find
+            .ancestor(of: editKeyFinder, matching: find.byType(AppCard))
+            .first;
+        final kcalFinder = find.descendant(
+          of: lunchCard,
+          matching: find.text('420 kcal'),
+        );
+        await tester.ensureVisible(nameFinder);
+        await tester.pumpAndSettle();
+
+        expect(find.text('12.5 g consumed'), findsNothing);
+        expect(find.text('Edit'), findsNothing);
+        expect(find.text('Delete'), findsNothing);
+        expect(servingFinder, findsOneWidget);
+        expect(proteinFinder, findsOneWidget);
+        expect(carbsFinder, findsOneWidget);
+        expect(fatFinder, findsOneWidget);
+        expect(find.bySemanticsLabel('Protein 32 g'), findsOneWidget);
+        expect(find.bySemanticsLabel('Carbohydrates 41.5 g'), findsOneWidget);
+        expect(find.bySemanticsLabel('Fat 12.3 g'), findsOneWidget);
+
+        // Verify tabular figures on metadata and calories.
+        expect(
+          tester.widget<Text>(servingFinder).style?.fontFeatures,
+          contains(const FontFeature.tabularFigures()),
+        );
+        expect(
+          tester.widget<Text>(kcalFinder).style?.fontFeatures,
+          contains(const FontFeature.tabularFigures()),
+        );
+
+        // Verify no boxed macro chips remain inside the Lunch card.
+        final chipBoxes = tester
+            .widgetList<DecoratedBox>(
+              find.descendant(
+                of: lunchCard,
+                matching: find.byType(DecoratedBox),
+              ),
+            )
+            .where((box) {
+              final decoration = box.decoration;
+              return decoration is BoxDecoration &&
+                  decoration.color ==
+                      AppTheme.light.colorScheme.surfaceContainerHighest;
+            });
+        expect(chipBoxes, isEmpty);
+
+        // Verify 2-row geometry and trailing icon buttons >= 48x48.
+        final nameRect = tester.getRect(nameFinder);
+        final kcalRect = tester.getRect(kcalFinder);
+        final servingRect = tester.getRect(servingFinder);
+        final proteinRect = tester.getRect(proteinFinder);
+        final editRect = tester.getRect(editKeyFinder);
+        final deleteRect = tester.getRect(deleteKeyFinder);
+        expect(nameRect.right, lessThanOrEqualTo(kcalRect.left));
+        expect((nameRect.top - kcalRect.top).abs(), lessThan(6));
+        expect(servingRect.top, greaterThanOrEqualTo(nameRect.bottom - 2));
+        expect(
+          (servingRect.center.dy - proteinRect.center.dy).abs(),
+          lessThan(6),
+        );
+        expect(editRect.left, greaterThanOrEqualTo(kcalRect.right - 2));
+        expect((editRect.center.dy - deleteRect.center.dy).abs(), lessThan(2));
+        expect(editRect.width, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
+        expect(
+          editRect.height,
+          greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+        );
+        expect(
+          deleteRect.width,
+          greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+        );
+        expect(
+          deleteRect.height,
+          greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+        );
+
+        // Verify independent tooltips, error styling, and semantics.
+        final editWidget = tester.widget<IconButton>(editKeyFinder);
+        final deleteWidget = tester.widget<IconButton>(deleteKeyFinder);
+        expect(editWidget.tooltip, 'Edit Grilled chicken bowl');
+        expect(deleteWidget.tooltip, 'Delete Grilled chicken bowl');
+        expect(
+          deleteWidget.style?.foregroundColor?.resolve(const {}),
+          AppTheme.light.colorScheme.error,
+        );
+        final editSemantics = tester
+            .getSemantics(find.bySemanticsLabel('Edit Grilled chicken bowl'))
+            .getSemanticsData();
+        final deleteSemantics = tester
+            .getSemantics(find.bySemanticsLabel('Delete Grilled chicken bowl'))
+            .getSemanticsData();
+        expect(editSemantics.flagsCollection.isButton, isTrue);
+        expect(editSemantics.hasAction(SemanticsAction.tap), isTrue);
+        expect(deleteSemantics.flagsCollection.isButton, isTrue);
+        expect(deleteSemantics.hasAction(SemanticsAction.tap), isTrue);
+        expect(tester.takeException(), isNull);
+
+        // Edge case: 118-char name, fractional grams, large kcal/macros,
+        // 320 px width at 2.0x text scale in both light and dark themes.
+        const longName =
+            'Spiced chickpea and roasted vegetable bowl with herbed yogurt '
+            'dressing, sesame seeds, crisp onions, and toasted millet';
+        final edgeEntry = MealEntry(
+          id: '123e4567-e89b-42d3-a456-4266141740a2',
+          ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+          foodId: 'spiced-bowl',
+          foodName: longName,
+          mealType: MealType.dinner,
+          calendarDate: DateTime(2026, 12, 3),
+          quantityGrams: 33.333,
+          nutrition: FoodNutrition(
+            caloriesKcal: 12345,
+            proteinG: 124.5,
+            carbohydratesG: 1200,
+            fatG: 88.2,
+          ),
+          createdAt: now,
+          updatedAt: now,
+        );
+
+        tester.view.physicalSize = const Size(320, 640);
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          await tester.pumpWidget(
+            _reducedMotionApp(
+              MaterialApp(
+                key: ValueKey('compact_edge_${theme.brightness.name}'),
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2)),
+                  child: child!,
+                ),
+                home: daily_meals.DailyMealsPage(
+                  repository: _FakeMeals()..entries.add(edgeEntry),
+                  foodRepository: const _SampleFoodsRepository(),
+                  date: DateTime(2026, 12, 3),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final edgeEdit = find.byKey(
+            ValueKey('daily_meals_edit_${edgeEntry.id}'),
+          );
+          final edgeDelete = find.byKey(
+            ValueKey('daily_meals_delete_${edgeEntry.id}'),
+          );
+          await tester.scrollUntilVisible(
+            edgeDelete,
+            250,
+            scrollable: _verticalScrollable(),
+          );
+          await tester.pumpAndSettle();
+
+          final dinnerCard = find.byKey(
+            ValueKey('daily_meals_group_${edgeEntry.mealType.id}'),
+          );
+          final edgeKcal = find.descendant(
+            of: dinnerCard,
+            matching: find.text('12,345 kcal'),
+          );
+
+          expect(find.text(longName), findsOneWidget);
+          expect(edgeKcal, findsOneWidget);
+          expect(find.text('33.333 g'), findsOneWidget);
+          expect(find.text('P 124.5 g'), findsOneWidget);
+          expect(find.text('C 1200 g'), findsOneWidget);
+          expect(find.text('F 88.2 g'), findsOneWidget);
+          expect(
+            tester.getRect(edgeEdit).width,
+            greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+          );
+          expect(
+            tester.getRect(edgeEdit).height,
+            greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+          );
+          expect(
+            tester.getRect(edgeDelete).width,
+            greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+          );
+          expect(
+            tester.getRect(edgeDelete).height,
+            greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+          );
+          expect(
+            tester
+                .widget<IconButton>(edgeDelete)
+                .style
+                ?.foregroundColor
+                ?.resolve(const {}),
+            theme.colorScheme.error,
+          );
+          expect(tester.takeException(), isNull);
+        }
+      } finally {
+        semanticsHandle.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'empty meal groups use a compact horizontal layout consistently across '
+    'all meals, 320 px at 2.0x text scale, and both themes',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        // Standard 390 px layout: compact horizontal row across all 4 meals.
+        tester.view.physicalSize = const Size(390, 844);
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: daily_meals.DailyMealsPage(
+                repository: _FakeMeals(),
+                foodRepository: const _SampleFoodsRepository(),
+                date: DateTime(2026, 12, 3),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final heights = <double>[];
+        final addRects = <Rect>[];
+        for (final meal in MealType.values) {
+          final groupFinder = find.byKey(
+            ValueKey('daily_meals_group_${meal.id}'),
+          );
+          final addFinder = find.byKey(
+            ValueKey('daily_meals_card_add_${meal.id}'),
+          );
+          await tester.ensureVisible(groupFinder);
+          await tester.pumpAndSettle();
+
+          final groupRect = tester.getRect(groupFinder);
+          final addRect = tester.getRect(addFinder);
+          final titleFinder = find.descendant(
+            of: groupFinder,
+            matching: find.text(meal.label),
+          );
+          final descFinder = find.descendant(
+            of: groupFinder,
+            matching: find.text('No foods logged for this meal.'),
+          );
+          final titleRect = tester.getRect(titleFinder);
+          final descRect = tester.getRect(descFinder);
+          final iconFinder = find.descendant(
+            of: groupFinder,
+            matching: find.byIcon(switch (meal) {
+              MealType.breakfast => Icons.wb_sunny_outlined,
+              MealType.lunch => Icons.lunch_dining_outlined,
+              MealType.dinner => Icons.dinner_dining_outlined,
+              MealType.snacks => Icons.cookie_outlined,
+            }),
+          );
+          expect(titleFinder, findsOneWidget);
+          expect(descFinder, findsOneWidget);
+          expect(groupRect.height, lessThanOrEqualTo(72));
+          expect(descRect.top, greaterThanOrEqualTo(titleRect.bottom - 1));
+          expect(descRect.right, lessThanOrEqualTo(addRect.left));
+          if (iconFinder.evaluate().isNotEmpty) {
+            expect(
+              tester.getRect(iconFinder.first).right,
+              lessThanOrEqualTo(descRect.left),
+            );
+          }
+          expect(
+            addRect.width,
+            greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+          );
+          expect(
+            addRect.height,
+            greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+          );
+
+          final addButton = tester.widget<IconButton>(addFinder);
+          expect(addButton.tooltip, 'Add food to ${meal.label}');
+          expect(
+            addButton.style?.foregroundColor?.resolve(const {}),
+            AppTheme.light.colorScheme.onSurfaceVariant,
+          );
+          final addSemantics = tester
+              .getSemantics(
+                find.descendant(
+                  of: addFinder,
+                  matching: find.bySemanticsLabel('Add food to ${meal.label}'),
+                ),
+              )
+              .getSemanticsData();
+          expect(addSemantics.flagsCollection.isButton, isTrue);
+          expect(addSemantics.hasAction(SemanticsAction.tap), isTrue);
+
+          expect(
+            tester
+                .getSemantics(
+                  find.descendant(
+                    of: groupFinder,
+                    matching: find.bySemanticsLabel(meal.label),
+                  ),
+                )
+                .flagsCollection
+                .isHeader,
+            isTrue,
+          );
+          expect(
+            find.descendant(
+              of: groupFinder,
+              matching: find.bySemanticsLabel('No foods logged for this meal.'),
+            ),
+            findsOneWidget,
+          );
+
+          heights.add(groupRect.height);
+          addRects.add(addRect);
+        }
+
+        // Consistent heights across all four empty meal groups.
+        for (final height in heights) {
+          expect((height - heights.first).abs(), lessThan(1));
+        }
+        // Independent non-overlapping add targets.
+        for (var i = 0; i < addRects.length; i++) {
+          for (var j = i + 1; j < addRects.length; j++) {
+            expect(addRects[i].overlaps(addRects[j]), isFalse);
+          }
+        }
+        expect(tester.takeException(), isNull);
+
+        // 320 px + 2.0x text scale in both light and dark themes.
+        tester.view.physicalSize = const Size(320, 640);
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          await tester.pumpWidget(
+            _reducedMotionApp(
+              MaterialApp(
+                key: ValueKey('compact_empty_${theme.brightness.name}'),
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2)),
+                  child: child!,
+                ),
+                home: daily_meals.DailyMealsPage(
+                  repository: _FakeMeals(),
+                  foodRepository: const _SampleFoodsRepository(),
+                  date: DateTime(2026, 12, 3),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          for (final meal in MealType.values) {
+            final groupFinder = find.byKey(
+              ValueKey('daily_meals_group_${meal.id}'),
+            );
+            final addFinder = find.byKey(
+              ValueKey('daily_meals_card_add_${meal.id}'),
+            );
+            await tester.scrollUntilVisible(
+              groupFinder,
+              200,
+              scrollable: _verticalScrollable(),
+            );
+            await tester.pumpAndSettle();
+
+            final descFinder = find.descendant(
+              of: groupFinder,
+              matching: find.text('No foods logged for this meal.'),
+            );
+            final descText = tester.widget<Text>(descFinder);
+            expect(descText.softWrap, isNot(isFalse));
+            expect(descText.maxLines, isNull);
+            expect(descFinder, findsOneWidget);
+            expect(
+              find.descendant(of: groupFinder, matching: find.text(meal.label)),
+              findsOneWidget,
+            );
+            final addRect = tester.getRect(addFinder);
+            expect(
+              addRect.width,
+              greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+            );
+            expect(
+              addRect.height,
+              greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+            );
+            expect(
+              tester
+                  .widget<IconButton>(addFinder)
+                  .style
+                  ?.foregroundColor
+                  ?.resolve(const {}),
+              theme.colorScheme.onSurfaceVariant,
+            );
+          }
+          expect(tester.takeException(), isNull);
+        }
+      } finally {
+        semanticsHandle.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'quick-add section uses restrained secondary styling and 16 px vertical '
+    'gaps on empty and populated days in both themes',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        final surfaces = theme.extension<AppSurfaceColors>()!;
+        final colors = theme.colorScheme;
+        for (final populated in [false, true]) {
+          final repo = _FakeMeals();
+          if (populated) {
+            repo.entries.add(
+              _entry(MealType.lunch, date: DateTime(2026, 12, 3)),
+            );
+          }
+          await tester.pumpWidget(
+            _reducedMotionApp(
+              MaterialApp(
+                key: ValueKey('quick_add_${theme.brightness.name}_$populated'),
+                theme: theme,
+                home: daily_meals.DailyMealsPage(
+                  repository: repo,
+                  foodRepository: const _SampleFoodsRepository(),
+                  date: DateTime(2026, 12, 3),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final summaryFinder = find.byKey(
+            Key(
+              populated ? 'daily_meals_summary_card' : 'daily_meals_empty_card',
+            ),
+          );
+          final headingFinder = find.text(
+            populated ? 'Add food to a meal' : 'Choose a meal to start',
+          );
+          final quickAddFinder = find.byKey(
+            const Key('daily_meals_quick_add_section'),
+          );
+          final breakfastCardFinder = find.byKey(
+            const ValueKey('daily_meals_group_breakfast'),
+          );
+          expect(
+            tester.getRect(headingFinder).top -
+                tester.getRect(summaryFinder).bottom,
+            closeTo(AppSpacing.md, 0.5),
+          );
+          expect(
+            tester.getRect(breakfastCardFinder).top -
+                tester.getRect(quickAddFinder).bottom,
+            closeTo(AppSpacing.md, 0.5),
+          );
+
+          for (final meal in MealType.values) {
+            final buttonFinder = find.byKey(
+              ValueKey('daily_meals_add_${meal.id}'),
+            );
+            final cardAddFinder = find.byKey(
+              ValueKey('daily_meals_card_add_${meal.id}'),
+            );
+            expect(buttonFinder, findsOneWidget);
+            expect(cardAddFinder, findsOneWidget);
+
+            final rect = tester.getRect(buttonFinder);
+            expect(rect.width, greaterThanOrEqualTo(AppSizes.minimumTapTarget));
+            expect(rect.height, greaterThanOrEqualTo(AppSizes.buttonHeight));
+
+            final button = tester.widget<FilledButton>(buttonFinder);
+            final style = button.style!;
+            final restingBg = style.backgroundColor?.resolve(const {});
+            expect(restingBg, surfaces.interactive);
+            expect(restingBg, isNot(colors.primary));
+            expect(
+              style.backgroundColor?.resolve(const {WidgetState.disabled}),
+              surfaces.disabled,
+            );
+            expect(style.foregroundColor?.resolve(const {}), colors.onSurface);
+            expect(
+              style.foregroundColor?.resolve(const {WidgetState.disabled}),
+              surfaces.disabledContent,
+            );
+            expect(style.iconColor?.resolve(const {}), colors.onSurfaceVariant);
+            expect(style.side?.resolve(const {})?.color, colors.outlineVariant);
+            expect(
+              style.side?.resolve(const {WidgetState.focused})?.color,
+              colors.primary,
+            );
+          }
+          expect(tester.takeException(), isNull);
+        }
+      }
+    },
+  );
+
+  testWidgets(
+    'populated day summary aggregates snapshot macros, preserves summary '
+    'semantics, and adapts across widths and themes',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        final now = DateTime.utc(2026, 12, 3, 12);
+        final targetDate = DateTime(2026, 12, 3);
+        final entries = [
+          MealEntry(
+            id: '123e4567-e89b-42d3-a456-4266141740b1',
+            ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+            foodId: 'lunch-bowl',
+            foodName: 'Chicken rice bowl',
+            mealType: MealType.lunch,
+            calendarDate: targetDate,
+            quantityGrams: 250,
+            nutrition: FoodNutrition(
+              caloriesKcal: 1100,
+              proteinG: 80,
+              carbohydratesG: 120.5,
+              fatG: 34,
+            ),
+            createdAt: now,
+            updatedAt: now,
+          ),
+          MealEntry(
+            id: '123e4567-e89b-42d3-a456-4266141740b2',
+            ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+            foodId: 'dinner-plate',
+            foodName: 'Salmon plate',
+            mealType: MealType.dinner,
+            calendarDate: targetDate,
+            quantityGrams: 180,
+            nutrition: FoodNutrition(
+              caloriesKcal: 750,
+              proteinG: 45,
+              carbohydratesG: 90,
+              fatG: 28,
+            ),
+            createdAt: now,
+            updatedAt: now,
+          ),
+          // Entry from a different date must not pollute the selected day.
+          MealEntry(
+            id: '123e4567-e89b-42d3-a456-4266141740b3',
+            ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+            foodId: 'prev-day',
+            foodName: 'Yesterday oats',
+            mealType: MealType.breakfast,
+            calendarDate: DateTime(2026, 12, 2),
+            quantityGrams: 100,
+            nutrition: FoodNutrition(
+              caloriesKcal: 500,
+              proteinG: 20,
+              carbohydratesG: 60,
+              fatG: 15,
+            ),
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ];
+
+        // 390 px light theme: exact aggregate values & semantic contract.
+        tester.view.physicalSize = const Size(390, 844);
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: daily_meals.DailyMealsPage(
+                repository: _FakeMeals()..entries.addAll(entries),
+                foodRepository: const _SampleFoodsRepository(),
+                date: targetDate,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final summaryFinder = find.byKey(const Key('daily_meals_summary_card'));
+        final macrosFinder = find.byKey(
+          const Key('daily_meals_summary_macros'),
+        );
+        expect(summaryFinder, findsOneWidget);
+        expect(macrosFinder, findsOneWidget);
+        expect(
+          tester.getSemantics(summaryFinder).getSemanticsData().label,
+          '2 meal entries, 1850 kcal logged',
+        );
+        expect(
+          find.descendant(of: macrosFinder, matching: find.text('Protein')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: macrosFinder, matching: find.text('Carbs')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: macrosFinder, matching: find.text('Fat')),
+          findsOneWidget,
+        );
+        for (final val in ['125 g', '210.5 g', '62 g']) {
+          final valFinder = find.descendant(
+            of: macrosFinder,
+            matching: find.text(val),
+          );
+          expect(valFinder, findsOneWidget);
+          expect(
+            tester.widget<Text>(valFinder).style?.fontFeatures,
+            contains(const FontFeature.tabularFigures()),
+          );
+        }
+        expect(find.bySemanticsLabel('Protein 125 g'), findsOneWidget);
+        expect(find.bySemanticsLabel('Carbohydrates 210.5 g'), findsOneWidget);
+        expect(find.bySemanticsLabel('Fat 62 g'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // Large values at 320 px + 2.0x text scale in light and dark themes.
+        final largeEntry = MealEntry(
+          id: '123e4567-e89b-42d3-a456-4266141740b4',
+          ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+          foodId: 'feast',
+          foodName: 'Celebration feast',
+          mealType: MealType.dinner,
+          calendarDate: targetDate,
+          quantityGrams: 1500,
+          nutrition: FoodNutrition(
+            caloriesKcal: 12345,
+            proteinG: 1234.5,
+            carbohydratesG: 9876,
+            fatG: 543.2,
+          ),
+          createdAt: now,
+          updatedAt: now,
+        );
+        tester.view.physicalSize = const Size(320, 640);
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          await tester.pumpWidget(
+            _reducedMotionApp(
+              MaterialApp(
+                key: ValueKey('summary_macros_${theme.brightness.name}'),
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2)),
+                  child: child!,
+                ),
+                home: daily_meals.DailyMealsPage(
+                  repository: _FakeMeals()..entries.add(largeEntry),
+                  foodRepository: const _SampleFoodsRepository(),
+                  date: targetDate,
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.bySemanticsLabel('Protein 1234.5 g'), findsOneWidget);
+          expect(find.bySemanticsLabel('Carbohydrates 9876 g'), findsOneWidget);
+          expect(find.bySemanticsLabel('Fat 543.2 g'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+
+        // Empty-day summary keeps macro totals absent.
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: daily_meals.DailyMealsPage(
+                repository: _FakeMeals(),
+                foodRepository: const _SampleFoodsRepository(),
+                date: targetDate,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('daily_meals_empty_card')), findsOneWidget);
+        expect(
+          find.byKey(const Key('daily_meals_summary_macros')),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        semanticsHandle.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'meals date card provides bounded previous/next controls synchronized '
+    'with Overview and accessible at 320 px scaled',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        final clockDate = DateTime(2026, 12, 5);
+        final repo = _CountingMeals();
+        tester.view.physicalSize = const Size(390, 844);
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: daily_meals.DailyMealsPage(
+                repository: repo,
+                foodRepository: const _SampleFoodsRepository(),
+                clock: () => clockDate,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final prevFinder = find.byKey(const Key('daily_meals_previous_day'));
+        final nextFinder = find.byKey(const Key('daily_meals_next_day'));
+        expect(prevFinder, findsOneWidget);
+        expect(nextFinder, findsOneWidget);
+        expect(
+          tester.getRect(prevFinder).width,
+          greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+        );
+        expect(
+          tester.getRect(prevFinder).height,
+          greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+        );
+        expect(
+          tester.getRect(nextFinder).width,
+          greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+        );
+        expect(
+          tester.getRect(nextFinder).height,
+          greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+        );
+        expect(tester.widget<IconButton>(prevFinder).onPressed, isNotNull);
+        expect(tester.widget<IconButton>(nextFinder).onPressed, isNull);
+        expect(tester.widget<IconButton>(prevFinder).tooltip, 'Previous day');
+        expect(tester.widget<IconButton>(nextFinder).tooltip, 'Next day');
+        expect(
+          tester
+              .getSemantics(find.bySemanticsLabel('Previous day'))
+              .flagsCollection
+              .isButton,
+          isTrue,
+        );
+        expect(
+          tester
+              .getSemantics(find.bySemanticsLabel('Next day'))
+              .flagsCollection
+              .isButton,
+          isTrue,
+        );
+
+        final callsBeforePrev = repo.listCalls;
+        await tester.tap(prevFinder);
+        await tester.pumpAndSettle();
+        expect(repo.listCalls, greaterThan(callsBeforePrev));
+        expect(tester.widget<IconButton>(nextFinder).onPressed, isNotNull);
+        final yesterdayLabel = MaterialLocalizations.of(
+          tester.element(find.byType(daily_meals.DailyMealsPage)),
+        ).formatMediumDate(DateTime(2026, 12, 4));
+        expect(find.text(yesterdayLabel), findsOneWidget);
+        expect(find.text('Selected date'), findsOneWidget);
+
+        await tester.tap(nextFinder);
+        await tester.pumpAndSettle();
+        expect(find.text('Today'), findsOneWidget);
+        expect(tester.widget<IconButton>(nextFinder).onPressed, isNull);
+
+        // Lower bound (1900-01-01) disables previous day button.
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              key: const ValueKey('meals_earliest_bound'),
+              theme: AppTheme.dark,
+              home: daily_meals.DailyMealsPage(
+                repository: _FakeMeals(),
+                foodRepository: const _SampleFoodsRepository(),
+                date: DateTime(1900, 1, 1),
+                clock: () => clockDate,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.widget<IconButton>(prevFinder).onPressed, isNull);
+        expect(tester.widget<IconButton>(nextFinder).onPressed, isNotNull);
+        expect(tester.takeException(), isNull);
+
+        // Narrow 320 px + 2.0x text scale in both themes.
+        tester.view.physicalSize = const Size(320, 640);
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          await tester.pumpWidget(
+            _reducedMotionApp(
+              MaterialApp(
+                key: ValueKey('meals_date_narrow_${theme.brightness.name}'),
+                theme: theme,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2)),
+                  child: child!,
+                ),
+                home: daily_meals.DailyMealsPage(
+                  repository: _FakeMeals(),
+                  foodRepository: const _SampleFoodsRepository(),
+                  clock: () => clockDate,
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final prevRect = tester.getRect(prevFinder);
+          final nextRect = tester.getRect(nextFinder);
+          expect(prevRect.overlaps(nextRect), isFalse);
+          expect(
+            prevRect.height,
+            greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+          );
+          expect(
+            nextRect.height,
+            greaterThanOrEqualTo(AppSizes.minimumTapTarget),
+          );
+          expect(tester.takeException(), isNull);
+        }
+
+        // Synchronization with NutritionPage Overview date state.
+        tester.view.physicalSize = const Size(390, 844);
+        final sharedMeals = _FakeMeals();
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              key: const ValueKey('meals_overview_date_sync'),
+              theme: AppTheme.light,
+              home: NutritionPage(
+                repository: const _SampleFoodsRepository(),
+                mealRepository: sharedMeals,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final today = stepsCalendarDate(DateTime.now());
+        final yesterday = DateTime.utc(today.year, today.month, today.day - 1);
+        await tester.tap(find.byKey(const Key('nutrition_section_meals')));
+        await tester.pumpAndSettle();
+        await tester.tap(prevFinder);
+        await tester.pumpAndSettle();
+        final expectedYesterday = MaterialLocalizations.of(
+          tester.element(find.byType(NutritionPage)),
+        ).formatMediumDate(yesterday);
+        expect(find.text(expectedYesterday), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('nutrition_section_overview')));
+        await tester.pumpAndSettle();
+        expect(find.text(expectedYesterday), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('daily_nutrition_next_day')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('nutrition_section_meals')));
+        await tester.pumpAndSettle();
+        expect(find.text('Today'), findsOneWidget);
         expect(tester.takeException(), isNull);
       } finally {
         semanticsHandle.dispose();
@@ -6541,11 +7477,7 @@ class _CountingFoodRepository implements FoodRepository {
   int browseCalls = 0;
 
   @override
-  Future<FoodPage> browse({
-    String query = '',
-    int offset = 0,
-    int limit = 30,
-  }) {
+  Future<FoodPage> browse({String query = '', int offset = 0, int limit = 30}) {
     browseCalls++;
     return _repo.browse(query: query, offset: offset, limit: limit);
   }
