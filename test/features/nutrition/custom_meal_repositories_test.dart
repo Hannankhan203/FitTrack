@@ -1,23 +1,24 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fittrack/features/nutrition/data/combined_food_repository.dart';
+import 'package:fittrack/features/nutrition/data/custom_food_catalog_repository.dart';
 import 'package:fittrack/features/nutrition/data/custom_food_gateway.dart';
-import 'package:fittrack/features/nutrition/data/built_in_food_catalog.dart';
-import 'package:fittrack/features/nutrition/data/supabase_custom_food_repository.dart';
 import 'package:fittrack/features/nutrition/data/meal_gateway.dart';
+import 'package:fittrack/features/nutrition/data/supabase_custom_food_repository.dart';
 import 'package:fittrack/features/nutrition/data/supabase_meal_repository.dart';
+import 'package:fittrack/features/nutrition/data/unavailable_food_repository.dart';
 import 'package:fittrack/features/nutrition/domain/custom_food_repository.dart';
 import 'package:fittrack/features/nutrition/domain/food_category.dart';
 import 'package:fittrack/features/nutrition/domain/food_item.dart';
-import 'package:fittrack/features/nutrition/domain/food_page.dart';
-import 'package:fittrack/features/nutrition/domain/food_repository.dart';
+import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';
 import 'package:fittrack/features/nutrition/domain/food_provenance.dart';
+import 'package:fittrack/features/nutrition/domain/food_repository.dart';
 import 'package:fittrack/features/nutrition/domain/food_serving.dart';
-import 'package:fittrack/features/nutrition/domain/food_source_view.dart';
 import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
 import 'package:fittrack/features/nutrition/domain/meal_repository.dart';
 
 const owner = '123e4567-e89b-42d3-a456-426614174000';
 const otherOwner = '123e4567-e89b-42d3-a456-426614174001';
+const sampleFoodId = '123e4567-e89b-42d3-a456-426614174010';
+const sampleMealId = '123e4567-e89b-42d3-a456-426614174020';
 
 void main() {
   test('custom drafts require core nutrients and preserve nullable optional values', () {
@@ -174,51 +175,104 @@ void main() {
     },
   );
 
-  test('combined repository searches custom aliases with offline built-ins and cannot manage built-ins', () async {
+  test('custom catalog repository exposes only authenticated owner custom foods and delegates CRUD', () async {
     final gateway = _CustomGateway()..authenticatedUserIdValue = owner;
     final custom = SupabaseCustomFoodRepository(gateway);
-    await custom.createCustom(
+    final catalog = CustomFoodCatalogRepository(custom);
+
+    expect(catalog.authenticatedUserId, owner);
+    final emptyPage = await catalog.browse();
+    expect(emptyPage.foods, isEmpty);
+    expect(emptyPage.totalCount, 0);
+    expect(emptyPage.hasMore, isFalse);
+
+    final created = await catalog.createCustom(
       _draft(name: 'Homemade protein mix', aliases: ['my mix']),
     );
-    final combined = CombinedFoodRepository(
-      builtIn: const BuiltInFoodRepository(),
-      custom: custom,
+    final food = (created as CustomFoodSuccess<FoodItem>).value;
+    expect(catalog.canManage(food), isTrue);
+
+    final byAlias = await catalog.browse(query: 'my mix');
+    expect(byAlias.foods.single.id, food.id);
+    expect(await catalog.getById(food.id), isNotNull);
+    expect(
+      await catalog.getById('123e4567-e89b-42d3-a456-426614174099'),
+      isNull,
     );
-    final results = await combined.browse(query: 'my mix');
-    expect(results.foods.single.englishName, 'Homemade protein mix');
-    final matchesFruit = await combined.browse(query: 'banana');
-    expect(matchesFruit.foods.any((f) => f.id == 'banana'), isTrue);
-    expect(combined.canManage(builtInFoodCatalog.first), isFalse);
-    expect(await combined.getById('banana'), isNotNull);
+
+    final updated = await catalog.updateCustom(
+      food,
+      _draft(name: 'Updated protein mix', aliases: ['updated mix']),
+      expectedUpdatedAt: food.updatedAt,
+    );
+    final updatedFood = (updated as CustomFoodSuccess<FoodItem>).value;
+    expect(updatedFood.englishName, 'Updated protein mix');
+
+    gateway.authenticatedUserIdValue = otherOwner;
+    expect(catalog.canManage(updatedFood), isFalse);
+    expect((await catalog.browse()).foods, isEmpty);
+    expect(await catalog.getById(updatedFood.id), isNull);
+
+    gateway.authenticatedUserIdValue = owner;
+    expect(
+      await catalog.deleteCustom(
+        updatedFood.id,
+        expectedUpdatedAt: updatedFood.updatedAt,
+      ),
+      isA<CustomFoodSuccess<void>>(),
+    );
+    expect((await catalog.browse()).foods, isEmpty);
   });
 
-  test(
-    'source views keep built-in fruits separate from custom categories',
-    () async {
-      final gateway = _CustomGateway()..authenticatedUserIdValue = owner;
-      final repo = SupabaseCustomFoodRepository(gateway);
-      await repo.createCustom(
-        _draft(name: 'Custom banana', category: FoodCategory.fruits),
+  test('custom catalog repository paginates beyond 100 foods deterministically and deduplicates IDs', () async {
+    final gateway = _CustomGateway()..authenticatedUserIdValue = owner;
+    final customRepo = SupabaseCustomFoodRepository(gateway);
+    for (var i = 0; i < 125; i++) {
+      await customRepo.createCustom(
+        _draft(name: 'Custom Food ${i.toString().padLeft(3, '0')}'),
       );
-      await repo.createCustom(
-        _draft(name: 'Custom lentils', category: FoodCategory.legumes),
-      );
-      final combined = CombinedFoodRepository(
-        builtIn: const BuiltInFoodRepository(),
-        custom: repo,
-      );
-      final fruits = await combined.browse(sourceView: FoodSourceView.fruits);
-      expect(fruits.foods.map((food) => food.id), ['apple', 'banana', 'mango']);
-      final custom = await combined.browse(
-        sourceView: FoodSourceView.customFoods,
-      );
-      expect(custom.foods.map((food) => food.englishName), [
-        'Custom banana',
-        'Custom lentils',
-      ]);
-      expect((await combined.browse()).foods, hasLength(5));
-    },
-  );
+    }
+    final catalog = CustomFoodCatalogRepository(customRepo);
+
+    final collected = <FoodItem>[];
+    for (final offset in [0, 30, 60, 90, 120]) {
+      final page = await catalog.browse(offset: offset, limit: 30);
+      expect(page.totalCount, 125);
+      expect(page.hasMore, offset + page.foods.length < 125);
+      collected.addAll(page.foods);
+    }
+    expect(collected, hasLength(125));
+    expect(collected.map((food) => food.id).toSet(), hasLength(125));
+    final expectedSortedIds = ([...collected]..sort(compareFoodItems))
+        .map((food) => food.id)
+        .toList();
+    expect(collected.map((food) => food.id).toList(), expectedSortedIds);
+
+    expect(() => catalog.browse(offset: -1), throwsArgumentError);
+    expect(() => catalog.browse(limit: 0), throwsArgumentError);
+    expect(() => catalog.browse(limit: 101), throwsArgumentError);
+
+    final duplicateItem = _customFoodFixture(name: 'Duplicate Alpha');
+    final trailingItem = _customFoodFixture(
+      id: '123e4567-e89b-42d3-a456-426614174011',
+      name: 'Trailing Beta',
+    );
+    final dedupCatalog = CustomFoodCatalogRepository(
+      _StubCustomFoodRepository(
+        onSearch: (_) => CustomFoodSuccess([
+          trailingItem,
+          duplicateItem,
+          duplicateItem,
+        ]),
+      ),
+    );
+    final dedupPage = await dedupCatalog.browse();
+    expect(dedupPage.totalCount, 2);
+    expect(dedupPage.foods.map((food) => food.id), [
+      duplicateItem.id,
+      trailingItem.id,
+    ]);
+  });
 
   test('custom results beyond 100 are retrieved once and cached', () async {
     final gateway = _CustomGateway()..authenticatedUserIdValue = owner;
@@ -237,26 +291,86 @@ void main() {
     expect(gateway.selectPageCalls, 2);
   });
 
-  test('missing custom food and custom lookup failure are distinct', () async {
+  test('custom catalog repository maps failures distinctly from empty results and missing foods', () async {
     final gateway = _CustomGateway()..authenticatedUserIdValue = owner;
-    final combined = CombinedFoodRepository(
-      builtIn: const BuiltInFoodRepository(),
-      custom: SupabaseCustomFoodRepository(gateway),
+    final catalog = CustomFoodCatalogRepository(
+      SupabaseCustomFoodRepository(gateway),
     );
+    expect((await catalog.browse()).foods, isEmpty);
     expect(
-      await combined.getById('123e4567-e89b-42d3-a456-426614174099'),
+      await catalog.getById('123e4567-e89b-42d3-a456-426614174099'),
       isNull,
     );
-    final failedGateway = _CustomGateway()
-      ..authenticatedUserIdValue = owner
-      ..failReads = true;
-    final unavailable = CombinedFoodRepository(
-      builtIn: const BuiltInFoodRepository(),
-      custom: SupabaseCustomFoodRepository(failedGateway),
+
+    final failureMappings = {
+      CustomFoodFailureKind.unauthenticated:
+          FoodLookupFailureKind.unauthenticated,
+      CustomFoodFailureKind.permissionDenied:
+          FoodLookupFailureKind.permissionDenied,
+      CustomFoodFailureKind.ownershipMismatch:
+          FoodLookupFailureKind.permissionDenied,
+      CustomFoodFailureKind.unavailable: FoodLookupFailureKind.unavailable,
+      CustomFoodFailureKind.invalidData: FoodLookupFailureKind.unavailable,
+      CustomFoodFailureKind.unexpected: FoodLookupFailureKind.unavailable,
+    };
+
+    for (final entry in failureMappings.entries) {
+      final failingCatalog = CustomFoodCatalogRepository(
+        _StubCustomFoodRepository(
+          onSearch: (_) => CustomFoodFailure<List<FoodItem>>(entry.key),
+          onGetById: (_) => CustomFoodFailure<FoodItem?>(entry.key),
+        ),
+      );
+      await expectLater(
+        failingCatalog.browse(),
+        throwsA(
+          isA<FoodLookupException>().having(
+            (error) => error.kind,
+            'kind',
+            entry.value,
+          ),
+        ),
+      );
+      await expectLater(
+        failingCatalog.getById(sampleFoodId),
+        throwsA(
+          isA<FoodLookupException>().having(
+            (error) => error.kind,
+            'kind',
+            entry.value,
+          ),
+        ),
+      );
+    }
+  });
+
+  test('unavailable food repository rejects CRUD capability and reports serviceUnavailable', () async {
+    const repository = UnavailableFoodRepository();
+    expect(repository is CustomFoodRepository, isFalse);
+
+    await expectLater(repository.browse(offset: -1), throwsArgumentError);
+    await expectLater(repository.browse(limit: 0), throwsArgumentError);
+    await expectLater(repository.browse(limit: 101), throwsArgumentError);
+
+    await expectLater(
+      repository.browse(),
+      throwsA(
+        isA<FoodLookupException>().having(
+          (error) => error.kind,
+          'kind',
+          FoodLookupFailureKind.serviceUnavailable,
+        ),
+      ),
     );
     await expectLater(
-      unavailable.getById('123e4567-e89b-42d3-a456-426614174099'),
-      throwsA(isA<FoodLookupException>()),
+      repository.getById(sampleFoodId),
+      throwsA(
+        isA<FoodLookupException>().having(
+          (error) => error.kind,
+          'kind',
+          FoodLookupFailureKind.serviceUnavailable,
+        ),
+      ),
     );
   });
 
@@ -313,7 +427,7 @@ void main() {
   test(
     'meal draft calculates a quantity-specific immutable nutrient snapshot',
     () {
-      final food = builtInFoodCatalog.firstWhere((item) => item.id == 'banana');
+      final food = _customFoodFixture();
       final draft = MealEntryDraft(
         food: food,
         mealType: MealType.lunch,
@@ -360,10 +474,49 @@ void main() {
     },
   );
 
+  test('historical meal entries preserve legacy slug IDs and snapshots when food lookup returns null', () async {
+    final gateway = _CustomGateway()..authenticatedUserIdValue = owner;
+    final catalog = CustomFoodCatalogRepository(
+      SupabaseCustomFoodRepository(gateway),
+    );
+    final timestamp = DateTime.utc(2026, 12, 9).toIso8601String();
+
+    for (final legacySlug in ['apple', 'banana', 'mango']) {
+      final entry = MealEntry.fromJson({
+        'id': sampleMealId,
+        'owner_user_id': owner,
+        'food_id': legacySlug,
+        'food_name_snapshot': 'Historical $legacySlug',
+        'meal_type': MealType.breakfast.id,
+        'calendar_date': '2026-12-09',
+        'quantity_grams': 100,
+        'calories_kcal': 80,
+        'protein_g': 1,
+        'carbohydrates_g': 20,
+        'fat_g': 0.2,
+        'fiber_g': 2,
+        'sugar_g': 10,
+        'saturated_fat_g': null,
+        'created_at': timestamp,
+        'updated_at': timestamp,
+      });
+      expect(await catalog.getById(legacySlug), isNull);
+      final draft = MealEntryDraft.fromExistingSnapshot(
+        existing: entry,
+        mealType: MealType.lunch,
+        calendarDate: DateTime(2026, 12, 9),
+        quantityGrams: 150,
+      );
+      expect(draft.foodId, legacySlug);
+      expect(draft.foodName, 'Historical $legacySlug');
+      expect(draft.nutrition.caloriesKcal, closeTo(120, 0.001));
+    }
+  });
+
   test('meal repository derives owner, stores snapshots, lists by day, updates and deletes', () async {
     final gateway = _MealGateway()..authenticatedUserIdValue = owner;
     final repository = SupabaseMealRepository(gateway);
-    final food = builtInFoodCatalog.firstWhere((item) => item.id == 'banana');
+    final food = _customFoodFixture(name: 'Custom Banana');
     final draft = MealEntryDraft(
       food: food,
       mealType: MealType.breakfast,
@@ -375,7 +528,7 @@ void main() {
     final entry = (result as MealRepositorySuccess<MealEntry>).value;
     expect(entry.ownerUserId, owner);
     expect(entry.nutrition.caloriesKcal, 89);
-    expect(entry.foodName, 'Banana');
+    expect(entry.foodName, 'Custom Banana');
     expect(gateway.rows.single['owner_user_id'], owner);
     expect(gateway.rows.single['calendar_date'], '2026-12-09');
     expect(
@@ -408,7 +561,7 @@ void main() {
     final gateway = _MealGateway();
     final repository = SupabaseMealRepository(gateway);
     final valid = MealEntryDraft(
-      food: builtInFoodCatalog.first,
+      food: _customFoodFixture(),
       mealType: MealType.snacks,
       calendarDate: DateTime.now(),
       quantityGrams: 100,
@@ -457,7 +610,7 @@ void main() {
 
     final mealGateway = _MealGateway()..authenticatedUserIdValue = owner;
     final mealRepo = SupabaseMealRepository(mealGateway);
-    final food = builtInFoodCatalog.firstWhere((item) => item.id == 'banana');
+    final food = _customFoodFixture(name: 'Case Check Meal Food');
     final date = DateTime(2026, 12, 9);
     await mealRepo.add(
       MealEntryDraft(
@@ -497,144 +650,6 @@ void main() {
       MealRepositoryFailureKind.unexpected,
     );
   });
-
-  test('combined repository retrieves all built-in pages beyond 100 without truncating or duplicating', () async {
-    final builtInItems = List<FoodItem>.generate(
-      125,
-      (i) => _builtInItem(
-        id: 'built-in-${i.toString().padLeft(3, '0')}',
-        name: 'Built-in Food ${i.toString().padLeft(3, '0')}',
-      ),
-    );
-    final builtIn = _PagedBuiltInFoodRepository(builtInItems);
-    final gateway = _CustomGateway()..authenticatedUserIdValue = owner;
-    final customRepo = SupabaseCustomFoodRepository(gateway);
-    await customRepo.createCustom(_draft(name: 'Custom Alpha'));
-    await customRepo.createCustom(_draft(name: 'Custom Zeta'));
-    final countingCustom = _CountingCustomFoodRepository(customRepo);
-    final combined = CombinedFoodRepository(
-      builtIn: builtIn,
-      custom: countingCustom,
-    );
-
-    final firstPage = await combined.browse(offset: 0, limit: 30);
-    expect(firstPage.totalCount, 127);
-    expect(firstPage.foods, hasLength(30));
-    expect(firstPage.hasMore, isTrue);
-    expect(builtIn.browseOffsets, [0, 100]);
-    expect(builtIn.browseLimits, [100, 100]);
-    expect(countingCustom.searchCustomCalls, 1);
-
-    final collected = <FoodItem>[...firstPage.foods];
-    for (final offset in [30, 60, 90, 120]) {
-      final page = await combined.browse(offset: offset, limit: 30);
-      expect(page.totalCount, 127);
-      collected.addAll(page.foods);
-    }
-    expect(collected, hasLength(127));
-    expect(collected.map((food) => food.id).toSet(), hasLength(127));
-    expect(collected.any((food) => food.id == 'built-in-124'), isTrue);
-    final expectedSortedIds = ([
-      ...collected,
-    ]..sort(compareFoodItems)).map((food) => food.id).toList();
-    expect(collected.map((food) => food.id).toList(), expectedSortedIds);
-    expect(countingCustom.searchCustomCalls, 5);
-
-    final deepMatch = await combined.browse(query: 'Built-in Food 120');
-    expect(deepMatch.totalCount, 1);
-    expect(deepMatch.foods.single.id, 'built-in-120');
-    expect(countingCustom.searchCustomCalls, 6);
-
-    final builtInCallsBeforeFruits = builtIn.browseOffsets.length;
-    final customCallsBeforeFruits = countingCustom.searchCustomCalls;
-    final fruits = await combined.browse(
-      sourceView: FoodSourceView.fruits,
-      offset: 100,
-      limit: 30,
-    );
-    expect(fruits.totalCount, 125);
-    expect(fruits.foods, hasLength(25));
-    expect(fruits.foods.every((food) => food.isBuiltIn), isTrue);
-    expect(builtIn.browseOffsets.length - builtInCallsBeforeFruits, 2);
-    expect(countingCustom.searchCustomCalls, customCallsBeforeFruits);
-
-    final builtInCallsBeforeCustom = builtIn.browseOffsets.length;
-    final customCallsBeforeCustom = countingCustom.searchCustomCalls;
-    final customOnly = await combined.browse(
-      sourceView: FoodSourceView.customFoods,
-    );
-    expect(customOnly.totalCount, 2);
-    expect(customOnly.foods.map((food) => food.englishName), [
-      'Custom Alpha',
-      'Custom Zeta',
-    ]);
-    expect(builtIn.browseOffsets.length, builtInCallsBeforeCustom);
-    expect(countingCustom.searchCustomCalls, customCallsBeforeCustom + 1);
-  });
-
-  test('combined repository terminates safely on empty, non-advancing, or overlapping built-in pages', () async {
-    final gateway = _CustomGateway()..authenticatedUserIdValue = owner;
-    final customRepo = SupabaseCustomFoodRepository(gateway);
-
-    final emptyWithMore = _StubBuiltInFoodRepository(
-      (offset, limit) =>
-          FoodPage(foods: const [], totalCount: 250, offset: offset),
-    );
-    final emptyCombined = CombinedFoodRepository(
-      builtIn: emptyWithMore,
-      custom: customRepo,
-    );
-    final emptyPage = await emptyCombined.browse();
-    expect(emptyPage.foods, isEmpty);
-    expect(emptyPage.totalCount, 0);
-    expect(emptyWithMore.calls, 1);
-
-    final repeatedItems = List<FoodItem>.generate(
-      50,
-      (i) => _builtInItem(
-        id: 'repeat-${i.toString().padLeft(3, '0')}',
-        name: 'Repeat Food ${i.toString().padLeft(3, '0')}',
-      ),
-    );
-    final nonAdvancing = _StubBuiltInFoodRepository(
-      (offset, limit) =>
-          FoodPage(foods: repeatedItems, totalCount: 150, offset: 0),
-    );
-    final nonAdvancingCombined = CombinedFoodRepository(
-      builtIn: nonAdvancing,
-      custom: customRepo,
-    );
-    final nonAdvancingPage = await nonAdvancingCombined.browse(limit: 100);
-    expect(nonAdvancingPage.totalCount, 50);
-    expect(nonAdvancingPage.foods, hasLength(50));
-    expect(nonAdvancing.calls, 2);
-
-    final sharedItem = _builtInItem(id: 'shared-item', name: 'Shared Food');
-    final trailingItem = _builtInItem(
-      id: 'trailing-item',
-      name: 'Trailing Food',
-    );
-    final overlapping = _StubBuiltInFoodRepository(
-      (offset, limit) => offset == 0
-          ? FoodPage(foods: [sharedItem], totalCount: 2, offset: 0)
-          : FoodPage(
-              foods: [sharedItem, trailingItem],
-              totalCount: 3,
-              offset: offset,
-            ),
-    );
-    final overlappingCombined = CombinedFoodRepository(
-      builtIn: overlapping,
-      custom: customRepo,
-    );
-    final overlappingPage = await overlappingCombined.browse();
-    expect(overlappingPage.totalCount, 2);
-    expect(overlappingPage.foods.map((food) => food.id), [
-      'shared-item',
-      'trailing-item',
-    ]);
-    expect(overlapping.calls, 2);
-  });
 }
 
 CustomFoodDraft _draft({
@@ -654,12 +669,53 @@ CustomFoodDraft _draft({
   servings: [FoodServing(id: 'cup', label: '1 cup', weightGrams: 120)],
 );
 
+FoodItem _customFoodFixture({
+  String id = sampleFoodId,
+  String name = 'Sample Custom Food',
+  String ownerUserId = owner,
+  FoodCategory category = FoodCategory.fruits,
+  List<String> aliases = const ['sample'],
+  FoodNutrition? nutrition,
+  List<FoodServing>? servings,
+}) {
+  final timestamp = DateTime.utc(2026, 12, 9);
+  return FoodItem(
+    id: id,
+    englishName: name,
+    category: category,
+    description: 'User-entered food fixture.',
+    nutrition:
+        nutrition ??
+        FoodNutrition(
+          caloriesKcal: 89,
+          proteinG: 1.1,
+          carbohydratesG: 22.8,
+          fatG: 0.3,
+          fiberG: 2.6,
+          sugarG: 12.2,
+        ),
+    servings:
+        servings ??
+        [FoodServing(id: 'serving', label: '1 serving', weightGrams: 118)],
+    isBuiltIn: false,
+    ownerUserId: ownerUserId,
+    aliases: aliases,
+    provenance: FoodProvenance(
+      sourceName: 'User entry',
+      sourceReference: 'custom-food:$id',
+      quality: FoodDataQuality.userProvided,
+      notes: 'Synthetic test fixture.',
+    ),
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  );
+}
+
 class _CustomGateway implements CustomFoodGateway {
   String? authenticatedUserIdValue;
   final List<CustomFoodRow> rows = [];
   int counter = 0;
   int selectPageCalls = 0;
-  bool failReads = false;
   Object? failWith;
   String? switchUserOnSelect;
   @override
@@ -675,7 +731,6 @@ class _CustomGateway implements CustomFoodGateway {
       authenticatedUserIdValue = nextOwner;
     }
     if (failWith case final error?) throw error;
-    if (failReads) throw Exception('test read failure');
     final owned =
         rows
             .where(
@@ -836,117 +891,42 @@ class _MealGateway implements MealGateway {
   }
 }
 
-FoodItem _builtInItem({required String id, required String name}) {
-  final sample = builtInFoodCatalog.first;
-  return FoodItem(
-    id: id,
-    englishName: name,
-    category: FoodCategory.fruits,
-    description: sample.description,
-    nutrition: sample.nutrition,
-    servings: sample.servings,
-    isBuiltIn: true,
-    aliases: const [],
-    provenance: sample.provenance,
-  );
-}
+class _StubCustomFoodRepository implements CustomFoodRepository {
+  _StubCustomFoodRepository({this.onSearch, this.onGetById});
 
-class _PagedBuiltInFoodRepository implements FoodRepository {
-  _PagedBuiltInFoodRepository(this._items);
-  final List<FoodItem> _items;
-  final List<int> browseOffsets = [];
-  final List<int> browseLimits = [];
+  final CustomFoodResult<List<FoodItem>> Function(String query)? onSearch;
+  final CustomFoodResult<FoodItem?> Function(String id)? onGetById;
 
   @override
-  Future<FoodPage> browse({
+  String? get authenticatedUserId => owner;
+
+  @override
+  bool canManage(FoodItem food) => food.ownerUserId == owner;
+
+  @override
+  Future<CustomFoodResult<List<FoodItem>>> searchCustom({
     String query = '',
-    FoodSourceView sourceView = FoodSourceView.allFoods,
-    int offset = 0,
-    int limit = 30,
-  }) async {
-    browseOffsets.add(offset);
-    browseLimits.add(limit);
-    if (offset < 0 || limit < 1 || limit > 100) {
-      throw ArgumentError('Invalid food page bounds.');
-    }
-    if (sourceView == FoodSourceView.customFoods) {
-      return FoodPage(foods: const [], totalCount: 0, offset: offset);
-    }
-    final term = query.trim().toLowerCase();
-    final matches = _items.where((food) {
-      return term.isEmpty ||
-          [
-            food.englishName,
-            food.localName ?? '',
-            ...food.aliases,
-          ].any((value) => value.toLowerCase().contains(term));
-    }).toList()..sort(compareFoodItems);
-    final page = offset >= matches.length
-        ? <FoodItem>[]
-        : matches.skip(offset).take(limit).toList();
-    return FoodPage(foods: page, totalCount: matches.length, offset: offset);
-  }
+  }) async => onSearch?.call(query) ?? const CustomFoodSuccess(<FoodItem>[]);
 
   @override
-  Future<FoodItem?> getById(String id) async {
-    for (final food in _items) {
-      if (food.id == id) return food;
-    }
-    return null;
-  }
-}
-
-class _StubBuiltInFoodRepository implements FoodRepository {
-  _StubBuiltInFoodRepository(this._onBrowse);
-  final FoodPage Function(int offset, int limit) _onBrowse;
-  int calls = 0;
+  Future<CustomFoodResult<FoodItem?>> getCustomById(String id) async =>
+      onGetById?.call(id) ?? const CustomFoodSuccess<FoodItem?>(null);
 
   @override
-  Future<FoodPage> browse({
-    String query = '',
-    FoodSourceView sourceView = FoodSourceView.allFoods,
-    int offset = 0,
-    int limit = 30,
-  }) async {
-    calls++;
-    return _onBrowse(offset, limit);
-  }
+  Future<CustomFoodResult<FoodItem>> createCustom(CustomFoodDraft draft) async =>
+      const CustomFoodFailure<FoodItem>(CustomFoodFailureKind.unavailable);
 
-  @override
-  Future<FoodItem?> getById(String id) async => null;
-}
-
-class _CountingCustomFoodRepository implements CustomFoodRepository {
-  _CountingCustomFoodRepository(this._delegate);
-  final CustomFoodRepository _delegate;
-  int searchCustomCalls = 0;
-
-  @override
-  String? get authenticatedUserId => _delegate.authenticatedUserId;
-  @override
-  bool canManage(FoodItem food) => _delegate.canManage(food);
-  @override
-  Future<CustomFoodResult<List<FoodItem>>> searchCustom({String query = ''}) {
-    searchCustomCalls++;
-    return _delegate.searchCustom(query: query);
-  }
-
-  @override
-  Future<CustomFoodResult<FoodItem?>> getCustomById(String id) =>
-      _delegate.getCustomById(id);
-  @override
-  Future<CustomFoodResult<FoodItem>> createCustom(CustomFoodDraft draft) =>
-      _delegate.createCustom(draft);
   @override
   Future<CustomFoodResult<FoodItem>> updateCustom(
     FoodItem food,
     CustomFoodDraft draft, {
     DateTime? expectedUpdatedAt,
-  }) =>
-      _delegate.updateCustom(food, draft, expectedUpdatedAt: expectedUpdatedAt);
+  }) async =>
+      const CustomFoodFailure<FoodItem>(CustomFoodFailureKind.unavailable);
+
   @override
   Future<CustomFoodResult<void>> deleteCustom(
     String id, {
     DateTime? expectedUpdatedAt,
-  }) => _delegate.deleteCustom(id, expectedUpdatedAt: expectedUpdatedAt);
+  }) async => const CustomFoodFailure<void>(CustomFoodFailureKind.unavailable);
 }

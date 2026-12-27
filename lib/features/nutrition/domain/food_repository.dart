@@ -1,8 +1,12 @@
 import 'food_item.dart';
 import 'food_page.dart';
-import 'food_source_view.dart';
 
-enum FoodLookupFailureKind { unavailable, unauthenticated, permissionDenied }
+enum FoodLookupFailureKind {
+  serviceUnavailable,
+  unavailable,
+  unauthenticated,
+  permissionDenied,
+}
 
 class FoodLookupException implements Exception {
   const FoodLookupException(this.kind);
@@ -13,7 +17,6 @@ class FoodLookupException implements Exception {
 abstract interface class FoodRepository {
   Future<FoodPage> browse({
     String query = '',
-    FoodSourceView sourceView = FoodSourceView.allFoods,
     int offset = 0,
     int limit = 30,
   });

@@ -17,11 +17,11 @@ import '../features/steps/data/daily_steps_gateway.dart';
 import '../features/steps/data/supabase_daily_steps_repository.dart';
 import '../features/steps/domain/daily_steps_repository.dart';
 import '../core/services/supabase_initializer.dart';
-import '../features/nutrition/data/combined_food_repository.dart';
+import '../features/nutrition/data/custom_food_catalog_repository.dart';
 import '../features/nutrition/data/custom_food_gateway.dart';
 import '../features/nutrition/data/meal_gateway.dart';
-import '../features/nutrition/data/built_in_food_catalog.dart';
 import '../features/nutrition/data/supabase_custom_food_repository.dart';
+import '../features/nutrition/data/unavailable_food_repository.dart';
 import '../features/nutrition/data/supabase_meal_repository.dart';
 import '../features/nutrition/data/nutrition_goals_gateway.dart';
 import '../features/nutrition/data/supabase_nutrition_goals_repository.dart';
@@ -163,11 +163,11 @@ DailyStepsRepository? dailyStepsRepositoryForStartup(
 
 FoodRepository foodRepositoryForStartup(SupabaseInitializationResult startup) =>
     switch (startup) {
-      SupabaseInitializationSuccess(:final client) => CombinedFoodRepository(
-        builtIn: const BuiltInFoodRepository(),
-        custom: SupabaseCustomFoodRepository(SupabaseCustomFoodGateway(client)),
-      ),
-      SupabaseInitializationUnavailable() => const BuiltInFoodRepository(),
+      SupabaseInitializationSuccess(:final client) =>
+        CustomFoodCatalogRepository(
+          SupabaseCustomFoodRepository(SupabaseCustomFoodGateway(client)),
+        ),
+      SupabaseInitializationUnavailable() => const UnavailableFoodRepository(),
     };
 
 MealRepository? mealRepositoryForStartup(

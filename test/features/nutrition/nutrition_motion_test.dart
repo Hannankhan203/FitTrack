@@ -5,8 +5,12 @@ import 'package:fittrack/core/motion/ambient_ticker_controller.dart';
 import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_brand_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
-import 'package:fittrack/features/nutrition/data/built_in_food_catalog.dart';
+import 'package:fittrack/features/nutrition/domain/food_category.dart';
+import 'package:fittrack/features/nutrition/domain/food_item.dart';
 import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';
+import 'package:fittrack/features/nutrition/domain/food_page.dart';
+import 'package:fittrack/features/nutrition/domain/food_provenance.dart';
+import 'package:fittrack/features/nutrition/domain/food_repository.dart';
 import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
 import 'package:fittrack/features/nutrition/domain/meal_repository.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals.dart';
@@ -151,6 +155,63 @@ class _FakeGoalsRepo implements NutritionGoalsRepository {
     NutritionGoalsDraft draft, {
     DateTime? expectedUpdatedAt,
   }) async => const NutritionGoalsFailure(NutritionGoalsFailureKind.unexpected);
+}
+
+class _FakeFoodRepo implements FoodRepository {
+  const _FakeFoodRepo();
+
+  static final List<FoodItem> _foods = [
+    FoodItem(
+      id: '123e4567-e89b-42d3-a456-426614174101',
+      englishName: 'Saved oatmeal',
+      category: FoodCategory.rice,
+      description: 'Custom breakfast oats.',
+      nutrition: FoodNutrition(
+        caloriesKcal: 150,
+        proteinG: 5,
+        carbohydratesG: 27,
+        fatG: 3,
+      ),
+      servings: const [],
+      isBuiltIn: false,
+      ownerUserId: _owner,
+      aliases: const ['oats'],
+      provenance: FoodProvenance(
+        sourceName: 'User provided',
+        sourceReference: 'Custom food entry',
+        quality: FoodDataQuality.userProvided,
+        notes: 'Not independently verified.',
+      ),
+      createdAt: DateTime.utc(2026, 12, 18),
+      updatedAt: DateTime.utc(2026, 12, 18),
+    ),
+  ];
+
+  @override
+  Future<FoodPage> browse({
+    String query = '',
+    int offset = 0,
+    int limit = 30,
+  }) async {
+    final term = query.trim().toLowerCase();
+    final matching = _foods
+        .where(
+          (food) =>
+              term.isEmpty ||
+              food.englishName.toLowerCase().contains(term) ||
+              food.aliases.any((alias) => alias.toLowerCase().contains(term)),
+        )
+        .toList();
+    return FoodPage(
+      foods: matching.skip(offset).take(limit).toList(),
+      totalCount: matching.length,
+      offset: offset,
+    );
+  }
+
+  @override
+  Future<FoodItem?> getById(String id) async =>
+      _foods.where((food) => food.id == id).firstOrNull;
 }
 
 Widget _wrap({
@@ -372,7 +433,7 @@ void main() {
       await tester.pumpWidget(
         _wrap(
           child: NutritionPage(
-            repository: const BuiltInFoodRepository(),
+            repository: const _FakeFoodRepo(),
             mealRepository: meals,
             nutritionGoalsRepository: goals,
           ),
@@ -400,12 +461,13 @@ void main() {
       expect(overviewCtrl.isAnimating, isFalse);
       expect(foodsCtrl.isAnimating, isTrue);
 
-      // Food filters and cards remain static and interactive.
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Fruits'));
-      await _pumpSettleSafe(tester);
+      // Custom-only library omits source filter chips and keeps cards static.
+      expect(find.byType(ChoiceChip), findsNothing);
       expect(
         find.descendant(
-          of: find.byType(ChoiceChip).first,
+          of: find.byKey(
+            const Key('food_result_123e4567-e89b-42d3-a456-426614174101'),
+          ),
           matching: find.byType(AmbientMotionHost),
         ),
         findsNothing,
@@ -447,7 +509,7 @@ void main() {
           child: DailyMealsPage(
             date: _today(),
             repository: meals,
-            foodRepository: const BuiltInFoodRepository(),
+            foodRepository: const _FakeFoodRepo(),
           ),
         ),
       );
@@ -578,7 +640,7 @@ void main() {
               textScale: scale,
               child: NutritionPage(
                 key: ValueKey('nutrition_${size.width}_${theme.brightness}'),
-                repository: const BuiltInFoodRepository(),
+                repository: const _FakeFoodRepo(),
                 mealRepository: meals,
                 nutritionGoalsRepository: goals,
               ),

@@ -3,8 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fittrack/features/nutrition/data/built_in_food_catalog.dart';
-import 'package:fittrack/features/nutrition/data/combined_food_repository.dart';
 import 'package:fittrack/features/nutrition/domain/custom_food_repository.dart';
 import 'package:fittrack/features/nutrition/domain/food_category.dart';
 import 'package:fittrack/features/nutrition/domain/food_item.dart';
@@ -12,7 +10,6 @@ import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';
 import 'package:fittrack/features/nutrition/domain/food_provenance.dart';
 import 'package:fittrack/features/nutrition/domain/food_page.dart';
 import 'package:fittrack/features/nutrition/domain/food_repository.dart';
-import 'package:fittrack/features/nutrition/domain/food_source_view.dart';
 import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
 import 'package:fittrack/features/nutrition/domain/meal_repository.dart';
 import 'package:fittrack/features/nutrition/presentation/custom_food_form_page.dart';
@@ -96,13 +93,13 @@ void main() {
     tester,
   ) async {
     final repository = _FakeMeals();
-    final food = builtInFoodCatalog.firstWhere((f) => f.id == 'banana');
+    final food = _sampleBanana;
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.dark,
         home: MealEntryFormPage(
           date: DateTime.now(),
-          repository: const BuiltInFoodRepository(),
+          repository: const _SampleFoodsRepository(),
           mealRepository: repository,
           initialFood: food,
           initialMealType: MealType.dinner,
@@ -110,9 +107,30 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.byType(ChoiceChip), findsNothing);
     for (final source in ['All Foods', 'Fruits', 'Custom Foods']) {
-      expect(find.widgetWithText(ChoiceChip, source), findsOneWidget);
+      expect(find.text(source), findsNothing);
     }
+    expect(find.text('Built-in fruit'), findsNothing);
+    expect(find.text('Custom'), findsNothing);
+    expect(
+      find.text('Search and select a saved food to add to this meal.'),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<TextField>(find.widgetWithText(TextField, 'Search foods'))
+          .decoration
+          ?.hintText,
+      'Enter a food name or alias',
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(Key('meal_entry_food_${food.id}')),
+        matching: find.text('Fruits · Per 100 g'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('All categories'), findsNothing);
     expect(find.text('Breads'), findsNothing);
     final quantityField = find.widgetWithText(
@@ -154,7 +172,7 @@ void main() {
       MaterialApp(
         home: MealEntryFormPage(
           date: DateTime.now(),
-          repository: const BuiltInFoodRepository(),
+          repository: const _SampleFoodsRepository(),
           mealRepository: _FakeMeals(),
           initialFood: FoodItem(
             id: 'legacy-unavailable',
@@ -199,8 +217,8 @@ void main() {
         _reducedMotionApp(
           MaterialApp(
             home: FoodDetailPage(
-              foodId: 'banana',
-              repository: const BuiltInFoodRepository(),
+              foodId: _sampleBanana.id,
+              repository: const _SampleFoodsRepository(),
               date: DateTime(2026, 12, 3, 18),
               mealRepository: meals,
             ),
@@ -230,7 +248,7 @@ void main() {
             theme: AppTheme.light,
             darkTheme: AppTheme.dark,
             home: NutritionPage(
-              repository: const BuiltInFoodRepository(),
+              repository: const _SampleFoodsRepository(),
               mealRepository: meals,
             ),
           ),
@@ -267,7 +285,7 @@ void main() {
       MaterialApp(
         home: MealEntryFormPage(
           date: DateTime(2026, 12, 1),
-          repository: const BuiltInFoodRepository(),
+          repository: const _SampleFoodsRepository(),
           mealRepository: repository,
           existing: repository.entries.single,
         ),
@@ -308,7 +326,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      find.textContaining('no longer available in the catalog'),
+      find.textContaining('no longer available in your food library'),
       findsOneWidget,
     );
     await tester.scrollUntilVisible(
@@ -344,7 +362,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('could not be checked'), findsOneWidget);
       expect(
-        find.textContaining('no longer available in the catalog'),
+        find.textContaining('no longer available in your food library'),
         findsNothing,
       );
       expect(repository.entries.single.foodName, 'Saved meal name');
@@ -462,8 +480,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Custom Foods'));
-    await tester.pumpAndSettle();
     for (var page = 0; page < 3; page++) {
       await tester.scrollUntilVisible(
         find.text('Load more foods'),
@@ -517,7 +533,7 @@ void main() {
             ),
             home: daily_meals.DailyMealsPage(
               repository: repository,
-              foodRepository: const BuiltInFoodRepository(),
+              foodRepository: const _SampleFoodsRepository(),
               date: DateTime(2026, 12, 3),
             ),
           ),
@@ -587,7 +603,7 @@ void main() {
           ),
           home: daily_meals.DailyMealsPage(
             repository: _FakeMeals(),
-            foodRepository: const BuiltInFoodRepository(),
+            foodRepository: const _SampleFoodsRepository(),
             date: DateTime(2026, 12, 3),
           ),
         ),
@@ -629,7 +645,7 @@ void main() {
                     foodName: 'A very long saved food name that should wrap across narrow screens',
                   ),
                 ),
-              foodRepository: const BuiltInFoodRepository(),
+              foodRepository: const _SampleFoodsRepository(),
               date: DateTime(2026, 12, 3),
             ),
           ),
@@ -652,9 +668,9 @@ void main() {
         theme: AppTheme.light,
         home: MealEntryFormPage(
           date: DateTime(2026, 12, 3),
-          repository: const BuiltInFoodRepository(),
+          repository: const _SampleFoodsRepository(),
           mealRepository: meals,
-          initialFood: builtInFoodCatalog.firstWhere((f) => f.id == 'banana'),
+          initialFood: _sampleBanana,
         ),
       ),
     );
@@ -703,7 +719,7 @@ void main() {
           theme: AppTheme.dark,
           home: daily_meals.DailyMealsPage(
             repository: meals,
-            foodRepository: const BuiltInFoodRepository(),
+            foodRepository: const _SampleFoodsRepository(),
             date: DateTime(2026, 12, 3),
           ),
         ),
@@ -728,8 +744,8 @@ void main() {
           MaterialApp(
             theme: AppTheme.light,
             home: FoodDetailPage(
-              foodId: 'banana',
-              repository: const BuiltInFoodRepository(),
+              foodId: _sampleBanana.id,
+              repository: const _SampleFoodsRepository(),
               date: DateTime(2026, 12, 3),
               mealRepository: meals,
             ),
@@ -794,9 +810,9 @@ void main() {
           theme: AppTheme.light,
           home: MealEntryFormPage(
             date: DateTime(2026, 12, 3),
-            repository: const BuiltInFoodRepository(),
+            repository: const _SampleFoodsRepository(),
             mealRepository: _FakeMeals(),
-            initialFood: builtInFoodCatalog.firstWhere((f) => f.id == 'banana'),
+            initialFood: _sampleBanana,
           ),
         ),
       );
@@ -1493,9 +1509,9 @@ void main() {
           theme: AppTheme.light,
           home: MealEntryFormPage(
             date: DateTime(2026, 12, 3),
-            repository: const BuiltInFoodRepository(),
+            repository: const _SampleFoodsRepository(),
             mealRepository: meals,
-            initialFood: builtInFoodCatalog.firstWhere((f) => f.id == 'banana'),
+            initialFood: _sampleBanana,
           ),
         ),
       );
@@ -1670,7 +1686,7 @@ void main() {
           theme: AppTheme.light,
           home: MealEntryFormPage(
             date: DateTime(2026, 12, 3),
-            repository: const BuiltInFoodRepository(),
+            repository: const _SampleFoodsRepository(),
             mealRepository: _FakeMeals(),
             initialFood: fractionalFood,
           ),
@@ -2214,9 +2230,9 @@ void main() {
           _reducedMotionApp(
             MaterialApp(
               theme: AppTheme.light,
-              home: const FoodDetailPage(
-                foodId: 'banana',
-                repository: BuiltInFoodRepository(),
+              home: FoodDetailPage(
+                foodId: _sampleBanana.id,
+                repository: const _SampleFoodsRepository(),
               ),
             ),
           ),
@@ -2224,7 +2240,7 @@ void main() {
         await _pumpSettleSafe(tester);
 
         expect(
-          find.widgetWithText(Chip, 'Built-in · reference data'),
+          find.widgetWithText(Chip, 'User-provided'),
           findsOneWidget,
         );
         expect(
@@ -2253,8 +2269,8 @@ void main() {
 
         final estimatedRepo = _DetailCustomRepository()
           ..food = FoodItem(
-            id: 'estimated-sample',
-            englishName: 'Estimated built-in sample',
+            id: '123e4567-e89b-42d3-a456-426614174105',
+            englishName: 'Estimated custom sample',
             category: FoodCategory.ingredients,
             description: 'Estimated data quality sample.',
             nutrition: FoodNutrition(
@@ -2264,7 +2280,8 @@ void main() {
               fatG: 4,
             ),
             servings: const [],
-            isBuiltIn: true,
+            isBuiltIn: false,
+            ownerUserId: _DetailCustomRepository._owner,
             aliases: const [],
             provenance: FoodProvenance(
               sourceName: 'Estimated source',
@@ -2289,7 +2306,7 @@ void main() {
         );
         await _pumpSettleSafe(tester);
         expect(
-          find.widgetWithText(Chip, 'Built-in · estimated'),
+          find.widgetWithText(Chip, 'User-provided'),
           findsOneWidget,
         );
         expect(tester.takeException(), isNull);
@@ -2747,15 +2764,12 @@ void main() {
   );
 
   testWidgets(
-    'food detail shows Apple through CombinedFoodRepository without Urdu text or Data source section',
+    'food detail shows Apple through custom-only FoodRepository without Urdu text or Data source section',
     (tester) async {
-      final combinedRepository = CombinedFoodRepository(
-        builtIn: const BuiltInFoodRepository(),
-        custom: _FakeCustomFoods(),
-      );
-      final resolvedApple = await combinedRepository.getById('apple');
+      const sampleRepository = _SampleFoodsRepository();
+      final resolvedApple = await sampleRepository.getById(_sampleApple.id);
       expect(resolvedApple, isNotNull);
-      expect(resolvedApple!.id, 'apple');
+      expect(resolvedApple!.id, _sampleApple.id);
       expect(resolvedApple.englishName, 'Apple');
       expect(resolvedApple.localName, 'سیب');
       expect(resolvedApple.aliases, ['seb']);
@@ -2767,8 +2781,8 @@ void main() {
           MaterialApp(
             theme: AppTheme.light,
             home: FoodDetailPage(
-              foodId: 'apple',
-              repository: combinedRepository,
+              foodId: _sampleApple.id,
+              repository: sampleRepository,
             ),
           ),
         ),
@@ -2779,7 +2793,7 @@ void main() {
       expect(find.text('Apple with skin'), findsNothing);
       expect(find.text('سیب'), findsNothing);
       expect(
-        find.widgetWithText(Chip, 'Built-in · reference data'),
+        find.widgetWithText(Chip, 'User-provided'),
         findsOneWidget,
       );
       expect(find.text('52.0 kcal'), findsOneWidget);
@@ -2840,8 +2854,8 @@ void main() {
             key: const ValueKey('mango_detail_app'),
             theme: AppTheme.light,
             home: FoodDetailPage(
-              foodId: 'mango',
-              repository: combinedRepository,
+              foodId: _sampleMango.id,
+              repository: sampleRepository,
             ),
           ),
         ),
@@ -4433,7 +4447,7 @@ void main() {
               theme: AppTheme.light,
               home: Scaffold(
                 body: NutritionPage(
-                  repository: const BuiltInFoodRepository(),
+                  repository: const _SampleFoodsRepository(),
                   mealRepository: meals,
                 ),
               ),
@@ -4592,7 +4606,7 @@ void main() {
                 ),
                 home: daily_meals.DailyMealsPage(
                   repository: _FakeMeals(),
-                  foodRepository: const BuiltInFoodRepository(),
+                  foodRepository: const _SampleFoodsRepository(),
                   date: pastDate,
                 ),
               ),
@@ -4669,7 +4683,7 @@ void main() {
             theme: AppTheme.light,
             home: Scaffold(
               body: NutritionPage(
-                repository: const BuiltInFoodRepository(),
+                repository: const _SampleFoodsRepository(),
                 mealRepository: mealsRepoA,
               ),
             ),
@@ -4731,7 +4745,7 @@ void main() {
             theme: AppTheme.dark,
             home: daily_meals.DailyMealsPage(
               repository: mealsRepoA,
-              foodRepository: const BuiltInFoodRepository(),
+              foodRepository: const _SampleFoodsRepository(),
               date: targetDate,
               refreshVersion: 0,
             ),
@@ -4747,7 +4761,7 @@ void main() {
             theme: AppTheme.dark,
             home: daily_meals.DailyMealsPage(
               repository: mealsRepoB,
-              foodRepository: const BuiltInFoodRepository(),
+              foodRepository: const _SampleFoodsRepository(),
               date: targetDate,
               refreshVersion: 0,
             ),
@@ -4765,7 +4779,7 @@ void main() {
             theme: AppTheme.dark,
             home: daily_meals.DailyMealsPage(
               repository: mealsRepoB,
-              foodRepository: const BuiltInFoodRepository(),
+              foodRepository: const _SampleFoodsRepository(),
               date: targetDate,
               refreshVersion: 1,
             ),
@@ -4802,7 +4816,7 @@ void main() {
               ),
               home: daily_meals.DailyMealsPage(
                 repository: meals,
-                foodRepository: const BuiltInFoodRepository(),
+                foodRepository: const _SampleFoodsRepository(),
                 date: DateTime(2026, 12, 3),
               ),
             ),
@@ -4929,7 +4943,7 @@ void main() {
             MaterialApp(
               theme: AppTheme.light,
               home: daily_meals.DailyMealsPage(
-                foodRepository: const BuiltInFoodRepository(),
+                foodRepository: const _SampleFoodsRepository(),
                 date: DateTime(2026, 12, 3),
               ),
             ),
@@ -4965,7 +4979,7 @@ void main() {
               theme: AppTheme.light,
               home: daily_meals.DailyMealsPage(
                 repository: meals,
-                foodRepository: const BuiltInFoodRepository(),
+                foodRepository: const _SampleFoodsRepository(),
                 date: targetDate,
               ),
             ),
@@ -5184,7 +5198,7 @@ void main() {
               ),
               home: daily_meals.DailyMealsPage(
                 repository: meals,
-                foodRepository: const BuiltInFoodRepository(),
+                foodRepository: const _SampleFoodsRepository(),
                 date: targetDate,
               ),
             ),
@@ -5224,7 +5238,7 @@ void main() {
           theme: AppTheme.light,
           home: MealEntryFormPage(
             date: targetDate,
-            repository: const BuiltInFoodRepository(),
+            repository: const _SampleFoodsRepository(),
             mealRepository: meals,
             initialMealType: MealType.lunch,
           ),
@@ -5276,7 +5290,7 @@ void main() {
           theme: AppTheme.dark,
           home: MealEntryFormPage(
             date: targetDate,
-            repository: const BuiltInFoodRepository(),
+            repository: const _SampleFoodsRepository(),
             mealRepository: meals,
             existing: existingDinner,
             initialMealType: MealType.breakfast,
@@ -5326,7 +5340,7 @@ void main() {
               theme: AppTheme.light,
               home: daily_meals.DailyMealsPage(
                 repository: meals,
-                foodRepository: const BuiltInFoodRepository(),
+                foodRepository: const _SampleFoodsRepository(),
                 date: DateTime(2026, 12, 3),
               ),
             ),
@@ -5504,7 +5518,7 @@ void main() {
               ),
               home: daily_meals.DailyMealsPage(
                 repository: meals,
-                foodRepository: const BuiltInFoodRepository(),
+                foodRepository: const _SampleFoodsRepository(),
                 date: DateTime(2026, 12, 3),
               ),
             ),
@@ -5538,7 +5552,7 @@ void main() {
               ),
               home: daily_meals.DailyMealsPage(
                 repository: meals,
-                foodRepository: const BuiltInFoodRepository(),
+                foodRepository: const _SampleFoodsRepository(),
                 date: DateTime(2026, 12, 3),
               ),
             ),
@@ -5585,7 +5599,7 @@ void main() {
             home: Scaffold(
               body: daily_meals.DailyMealsPage(
                 repository: meals,
-                foodRepository: const BuiltInFoodRepository(),
+                foodRepository: const _SampleFoodsRepository(),
                 date: targetDate,
               ),
             ),
@@ -5663,7 +5677,7 @@ void main() {
             theme: AppTheme.light,
             home: Scaffold(
               body: NutritionPage(
-                repository: const BuiltInFoodRepository(),
+                repository: const _SampleFoodsRepository(),
                 mealRepository: meals,
               ),
             ),
@@ -5820,8 +5834,8 @@ void main() {
               key: ValueKey('food_detail_gutter_${size.width.toInt()}'),
               theme: AppTheme.light,
               home: FoodDetailPage(
-                foodId: 'banana',
-                repository: const BuiltInFoodRepository(),
+                foodId: _sampleBanana.id,
+                repository: const _SampleFoodsRepository(),
                 mealRepository: _FakeMeals(),
               ),
             ),
@@ -5871,11 +5885,10 @@ void main() {
       }
 
       // Not-found message state also follows 16 px (< 600) / 24 px (>= 600) inside its 560 px maxWidth container.
-      for (final (size, expectedLeft, expectedWidth)
-          in const <(Size, double, double)>[
-            (Size(360, 800), AppSpacing.md, 328),
-            (Size(600, 800), 44, 512),
-          ]) {
+      for (final (size, expectedLeft, expectedWidth) in const <(Size, double, double)>[
+        (Size(360, 800), AppSpacing.md, 328),
+        (Size(600, 800), 44, 512),
+      ]) {
         tester.view.physicalSize = size;
         await tester.pumpWidget(
           _reducedMotionApp(
@@ -5884,7 +5897,7 @@ void main() {
               theme: AppTheme.light,
               home: const FoodDetailPage(
                 foodId: 'missing-id',
-                repository: BuiltInFoodRepository(),
+                repository: _SampleFoodsRepository(),
               ),
             ),
           ),
@@ -5910,8 +5923,8 @@ void main() {
               child: child!,
             ),
             home: FoodDetailPage(
-              foodId: 'banana',
-              repository: const BuiltInFoodRepository(),
+              foodId: _sampleBanana.id,
+              repository: const _SampleFoodsRepository(),
               mealRepository: _FakeMeals(),
             ),
           ),
@@ -6016,17 +6029,14 @@ void main() {
       }
 
       // Unavailable state also applies 16 px (< 600) / 24 px (>= 600) outside its 560 px maxWidth container.
-      for (final (size, expectedLeft, expectedWidth)
-          in const <(Size, double, double)>[
-            (Size(360, 800), AppSpacing.md, 328),
-            (Size(600, 800), AppSpacing.lg, 552),
-          ]) {
+      for (final (size, expectedLeft, expectedWidth) in const <(Size, double, double)>[
+        (Size(360, 800), AppSpacing.md, 328),
+        (Size(600, 800), AppSpacing.lg, 552),
+      ]) {
         tester.view.physicalSize = size;
         await tester.pumpWidget(
           MaterialApp(
-            key: ValueKey(
-              'custom_food_unavailable_gutter_${size.width.toInt()}',
-            ),
+            key: ValueKey('custom_food_unavailable_gutter_${size.width.toInt()}'),
             theme: AppTheme.light,
             home: const CustomFoodFormPage(),
           ),
@@ -6066,15 +6076,131 @@ void main() {
       );
       await tester.ensureVisible(scaledSaveButton);
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<FilledButton>(scaledSaveButton).onPressed,
-        isNotNull,
-      );
+      expect(tester.widget<FilledButton>(scaledSaveButton).onPressed, isNotNull);
       await tester.tap(scaledSaveButton);
       await tester.pumpAndSettle();
       expect(find.text('Review the highlighted fields above.'), findsOneWidget);
       expect(repository.created, isEmpty);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'meal form uses custom-only food selection, supports search submit, splits empty states, and maps lookup failures with retry',
+    (tester) async {
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        // 1. Custom-only picker cards omit source labels/badges, expose category semantics, and submit search immediately.
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: MealEntryFormPage(
+              date: DateTime(2026, 12, 3),
+              repository: const _SampleFoodsRepository(),
+              mealRepository: _FakeMeals(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ChoiceChip), findsNothing);
+        expect(find.text('All Foods'), findsNothing);
+        expect(find.text('Custom Foods'), findsNothing);
+        expect(find.text('Built-in fruit'), findsNothing);
+        expect(find.text('Custom'), findsNothing);
+        expect(
+          find.text('Search and select a saved food to add to this meal.'),
+          findsOneWidget,
+        );
+        final bananaCardSemantics = find.bySemanticsLabel(
+          'Banana, Fruits, Per 100 g, 89.0 kcal',
+        );
+        expect(bananaCardSemantics, findsOneWidget);
+        expect(
+          tester
+              .getSemantics(bananaCardSemantics)
+              .getSemanticsData()
+              .flagsCollection
+              .isButton,
+          isTrue,
+        );
+
+        final searchField = find.widgetWithText(TextField, 'Search foods');
+        await tester.enterText(searchField, 'seb');
+        await tester.testTextInput.receiveAction(TextInputAction.search);
+        await tester.pumpAndSettle();
+        expect(find.text('Apple'), findsOneWidget);
+        expect(find.text('Banana'), findsNothing);
+
+        // Non-empty query with no matches shows the empty-search state.
+        await tester.enterText(searchField, 'no-such-food');
+        await tester.testTextInput.receiveAction(TextInputAction.search);
+        await tester.pumpAndSettle();
+        expect(find.text('No matching foods'), findsOneWidget);
+        expect(find.text('Try another search term.'), findsOneWidget);
+        expect(find.text('No custom foods yet'), findsNothing);
+
+        // 2. Empty custom library shows the distinct empty-library state.
+        await tester.pumpWidget(
+          MaterialApp(
+            key: const ValueKey('meal_entry_empty_library'),
+            theme: AppTheme.light,
+            home: MealEntryFormPage(
+              date: DateTime(2026, 12, 3),
+              repository: const _StaticFoodsRepository([]),
+              mealRepository: _FakeMeals(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('No custom foods yet'), findsOneWidget);
+        expect(
+          find.text('Create a custom food in the Foods tab to log it here.'),
+          findsOneWidget,
+        );
+        expect(find.text('No matching foods'), findsNothing);
+
+        // 3. Each FoodLookupFailureKind shows tailored copy and recovers on Retry.
+        const failureCases = <(FoodLookupFailureKind, String)>[
+          (
+            FoodLookupFailureKind.serviceUnavailable,
+            'Food service is unavailable',
+          ),
+          (FoodLookupFailureKind.unauthenticated, 'Sign in required'),
+          (FoodLookupFailureKind.permissionDenied, 'Access unavailable'),
+          (FoodLookupFailureKind.unavailable, 'Foods could not be loaded'),
+        ];
+        for (final (kind, expectedTitle) in failureCases) {
+          final failingRepo = _FailingBrowseFoodRepository(
+            FoodLookupException(kind),
+          );
+          await tester.pumpWidget(
+            MaterialApp(
+              key: ValueKey('meal_entry_failure_${kind.name}'),
+              theme: AppTheme.dark,
+              home: MealEntryFormPage(
+                date: DateTime(2026, 12, 3),
+                repository: failingRepo,
+                mealRepository: _FakeMeals(),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text(expectedTitle), findsOneWidget);
+          expect(find.text('No custom foods yet'), findsNothing);
+
+          failingRepo.nextError = null;
+          final retry = find.widgetWithText(FilledButton, 'Retry');
+          await tester.ensureVisible(retry);
+          await tester.pumpAndSettle();
+          await tester.tap(retry);
+          await tester.pumpAndSettle();
+          expect(find.text('Banana'), findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+      } finally {
+        semanticsHandle.dispose();
+      }
     },
   );
 }
@@ -6352,12 +6478,10 @@ class _UnavailableOriginalFoodRepository implements FoodRepository {
   @override
   Future<FoodPage> browse({
     String query = '',
-    FoodSourceView sourceView = FoodSourceView.allFoods,
     int offset = 0,
     int limit = 30,
-  }) => const BuiltInFoodRepository().browse(
+  }) => const _SampleFoodsRepository().browse(
     query: query,
-    sourceView: sourceView,
     offset: offset,
     limit: limit,
   );
@@ -6374,10 +6498,9 @@ class _FailingOriginalFoodRepository
 
 class _PagedFoodRepository implements FoodRepository {
   late final List<FoodItem> foods = List.generate(115, (index) {
-    final banana = builtInFoodCatalog.firstWhere((food) => food.id == 'banana');
     final timestamp = DateTime.now().toUtc().toIso8601String();
     return FoodItem.fromJson({
-      ...banana.toJson(),
+      ..._sampleBanana.toJson(),
       'id': '123e4567-e89b-42d3-a456-${index.toString().padLeft(12, '0')}',
       'english_name': 'Custom food ${index.toString().padLeft(3, '0')}',
       'food_category': 'ingredients',
@@ -6391,17 +6514,16 @@ class _PagedFoodRepository implements FoodRepository {
   @override
   Future<FoodPage> browse({
     String query = '',
-    FoodSourceView sourceView = FoodSourceView.allFoods,
     int offset = 0,
     int limit = 30,
   }) async {
-    final matching = sourceView == FoodSourceView.fruits
-        ? <FoodItem>[]
-        : foods.where((food) {
-            final term = query.trim().toLowerCase();
-            return term.isEmpty ||
-                food.englishName.toLowerCase().contains(term);
-          }).toList();
+    final term = query.trim().toLowerCase();
+    final matching = foods
+        .where(
+          (food) =>
+              term.isEmpty || food.englishName.toLowerCase().contains(term),
+        )
+        .toList();
     return FoodPage(
       foods: matching.skip(offset).take(limit).toList(),
       totalCount: matching.length,
@@ -6415,27 +6537,21 @@ class _PagedFoodRepository implements FoodRepository {
 }
 
 class _CountingFoodRepository implements FoodRepository {
-  final BuiltInFoodRepository _builtIn = const BuiltInFoodRepository();
+  final _SampleFoodsRepository _repo = const _SampleFoodsRepository();
   int browseCalls = 0;
 
   @override
   Future<FoodPage> browse({
     String query = '',
-    FoodSourceView sourceView = FoodSourceView.allFoods,
     int offset = 0,
     int limit = 30,
   }) {
     browseCalls++;
-    return _builtIn.browse(
-      query: query,
-      sourceView: sourceView,
-      offset: offset,
-      limit: limit,
-    );
+    return _repo.browse(query: query, offset: offset, limit: limit);
   }
 
   @override
-  Future<FoodItem?> getById(String id) => _builtIn.getById(id);
+  Future<FoodItem?> getById(String id) => _repo.getById(id);
 }
 
 class _DetailCustomRepository implements FoodRepository, CustomFoodRepository {
@@ -6487,7 +6603,6 @@ class _DetailCustomRepository implements FoodRepository, CustomFoodRepository {
   @override
   Future<FoodPage> browse({
     String query = '',
-    FoodSourceView sourceView = FoodSourceView.allFoods,
     int offset = 0,
     int limit = 30,
   }) async => FoodPage(foods: [food], totalCount: 1, offset: offset);
@@ -6582,7 +6697,6 @@ class _StaticFoodsRepository implements FoodRepository {
   @override
   Future<FoodPage> browse({
     String query = '',
-    FoodSourceView sourceView = FoodSourceView.allFoods,
     int offset = 0,
     int limit = 30,
   }) async => FoodPage(
@@ -6594,6 +6708,163 @@ class _StaticFoodsRepository implements FoodRepository {
   @override
   Future<FoodItem?> getById(String id) async =>
       foods.where((food) => food.id == id).firstOrNull;
+}
+
+const _sampleOwner = '123e4567-e89b-42d3-a456-426614174000';
+
+final _sampleBanana = FoodItem(
+  id: '123e4567-e89b-42d3-a456-426614174102',
+  englishName: 'Banana',
+  localName: 'کیلا',
+  category: FoodCategory.fruits,
+  description: 'Sweet saved fruit.',
+  nutrition: FoodNutrition(
+    caloriesKcal: 89,
+    proteinG: 1.1,
+    carbohydratesG: 22.8,
+    fatG: 0.3,
+    fiberG: 2.6,
+    sugarG: 12.2,
+  ),
+  servings: [
+    FoodServing(
+      id: 'serving-banana',
+      label: '1 serving (118 g)',
+      weightGrams: 118,
+    ),
+  ],
+  isBuiltIn: false,
+  ownerUserId: _sampleOwner,
+  aliases: const ['kela'],
+  provenance: FoodProvenance(
+    sourceName: 'User provided',
+    sourceReference: 'Custom food entry',
+    quality: FoodDataQuality.userProvided,
+    notes: 'Not independently verified.',
+  ),
+  createdAt: DateTime.utc(2026, 12, 18),
+  updatedAt: DateTime.utc(2026, 12, 18),
+);
+
+final _sampleApple = FoodItem(
+  id: '123e4567-e89b-42d3-a456-426614174103',
+  englishName: 'Apple',
+  localName: 'سیب',
+  category: FoodCategory.fruits,
+  description: 'Crisp saved fruit.',
+  nutrition: FoodNutrition(
+    caloriesKcal: 52,
+    proteinG: 0.3,
+    carbohydratesG: 13.8,
+    fatG: 0.2,
+  ),
+  servings: [
+    FoodServing(
+      id: 'serving-apple',
+      label: '1 serving (182 g)',
+      weightGrams: 182,
+    ),
+  ],
+  isBuiltIn: false,
+  ownerUserId: _sampleOwner,
+  aliases: const ['seb'],
+  provenance: FoodProvenance(
+    sourceName: 'User provided',
+    sourceReference: 'Custom food entry',
+    quality: FoodDataQuality.userProvided,
+    notes: 'Not independently verified.',
+  ),
+  createdAt: DateTime.utc(2026, 12, 18),
+  updatedAt: DateTime.utc(2026, 12, 18),
+);
+
+final _sampleMango = FoodItem(
+  id: '123e4567-e89b-42d3-a456-426614174104',
+  englishName: 'Mango',
+  localName: 'آم',
+  category: FoodCategory.fruits,
+  description: 'Ripe saved fruit.',
+  nutrition: FoodNutrition(
+    caloriesKcal: 60,
+    proteinG: 0.8,
+    carbohydratesG: 15,
+    fatG: 0.4,
+  ),
+  servings: const [],
+  isBuiltIn: false,
+  ownerUserId: _sampleOwner,
+  aliases: const ['aam'],
+  provenance: FoodProvenance(
+    sourceName: 'User provided',
+    sourceReference: 'Custom food entry',
+    quality: FoodDataQuality.userProvided,
+    notes: 'Not independently verified.',
+  ),
+  createdAt: DateTime.utc(2026, 12, 18),
+  updatedAt: DateTime.utc(2026, 12, 18),
+);
+
+class _SampleFoodsRepository implements FoodRepository {
+  const _SampleFoodsRepository();
+
+  static final List<FoodItem> _foods = [
+    _sampleBanana,
+    _sampleApple,
+    _sampleMango,
+  ];
+
+  @override
+  Future<FoodPage> browse({
+    String query = '',
+    int offset = 0,
+    int limit = 30,
+  }) async {
+    final term = query.trim().toLowerCase();
+    final matching = _foods
+        .where(
+          (food) =>
+              term.isEmpty ||
+              food.englishName.toLowerCase().contains(term) ||
+              (food.localName?.toLowerCase().contains(term) ?? false) ||
+              food.aliases.any((alias) => alias.toLowerCase().contains(term)),
+        )
+        .toList();
+    return FoodPage(
+      foods: matching.skip(offset).take(limit).toList(),
+      totalCount: matching.length,
+      offset: offset,
+    );
+  }
+
+  @override
+  Future<FoodItem?> getById(String id) async =>
+      _foods.where((food) => food.id == id).firstOrNull;
+}
+
+class _FailingBrowseFoodRepository implements FoodRepository {
+  _FailingBrowseFoodRepository(this.nextError);
+
+  Object? nextError;
+
+  @override
+  Future<FoodPage> browse({
+    String query = '',
+    int offset = 0,
+    int limit = 30,
+  }) async {
+    if (nextError != null) {
+      throw nextError!;
+    }
+    return const _SampleFoodsRepository().browse(
+      query: query,
+      offset: offset,
+      limit: limit,
+    );
+  }
+
+  @override
+  Future<FoodItem?> getById(String id) =>
+      const _SampleFoodsRepository().getById(id);
 }
 
 Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(

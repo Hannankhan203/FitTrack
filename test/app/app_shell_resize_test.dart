@@ -8,7 +8,7 @@ import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
 import 'package:fittrack/features/home/presentation/home_dashboard_repository_scope.dart';
 import 'package:fittrack/features/home/presentation/home_page.dart';
 import 'package:fittrack/features/hydration/presentation/hydration_repository_scope.dart';
-import 'package:fittrack/features/nutrition/data/built_in_food_catalog.dart';
+import 'package:fittrack/features/nutrition/data/unavailable_food_repository.dart';
 import 'package:fittrack/features/nutrition/presentation/food_repository_scope.dart';
 import 'package:fittrack/features/profile/domain/fitness_profile.dart';
 import 'package:fittrack/features/profile/domain/personal_profile.dart';
@@ -150,7 +150,7 @@ void main() {
               entries: hydration.entryRepository,
               goals: hydration.goalRepository,
               child: FoodRepositoryScope(
-                repository: const BuiltInFoodRepository(),
+                repository: const UnavailableFoodRepository(),
                 child: ExerciseRepositoryScope(
                   repository: const LocalExerciseRepository(),
                   child: ProfileRepositoryScope(
@@ -346,7 +346,7 @@ void main() {
               entries: hydration.entryRepository,
               goals: hydration.goalRepository,
               child: FoodRepositoryScope(
-                repository: const BuiltInFoodRepository(),
+                repository: const UnavailableFoodRepository(),
                 child: ExerciseRepositoryScope(
                   repository: exercises,
                   child: ProfileRepositoryScope(

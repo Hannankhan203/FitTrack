@@ -6,8 +6,13 @@ import 'package:fittrack/core/theme/app_iconography.dart';
 import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_surface_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
-import 'package:fittrack/features/nutrition/data/built_in_food_catalog.dart';
+import 'package:fittrack/features/nutrition/domain/food_category.dart';
+import 'package:fittrack/features/nutrition/domain/food_item.dart';
 import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';
+import 'package:fittrack/features/nutrition/domain/food_page.dart';
+import 'package:fittrack/features/nutrition/domain/food_provenance.dart';
+import 'package:fittrack/features/nutrition/domain/food_repository.dart';
+import 'package:fittrack/features/nutrition/domain/food_serving.dart';
 import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
 import 'package:fittrack/features/nutrition/domain/meal_repository.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_analytics.dart';
@@ -509,7 +514,8 @@ void main() {
           ];
         final goals = _FakeGoals()
           ..saved = _goal(calories: 2000, protein: 120, carbs: 240, fat: 70);
-        final food = builtInFoodCatalog.first;
+        final food = _customFoodFixture();
+        final foodRepository = _FakeFoodRepository([food]);
 
         for (final theme in [AppTheme.light, AppTheme.dark]) {
           // At 320px and 2.0x text scale, NutritionPage unpins the switcher into
@@ -522,7 +528,7 @@ void main() {
               child: Scaffold(
                 body: NutritionPage(
                   key: ValueKey('nutrition_narrow_${theme.brightness}'),
-                  repository: const BuiltInFoodRepository(),
+                  repository: foodRepository,
                   mealRepository: meals,
                   nutritionGoalsRepository: goals,
                 ),
@@ -550,7 +556,7 @@ void main() {
               child: Scaffold(
                 body: NutritionPage(
                   key: ValueKey('nutrition_pinned_${theme.brightness}'),
-                  repository: const BuiltInFoodRepository(),
+                  repository: foodRepository,
                   mealRepository: meals,
                   nutritionGoalsRepository: goals,
                 ),
@@ -582,7 +588,7 @@ void main() {
               child: Scaffold(
                 body: DailyMealsPage(
                   repository: meals,
-                  foodRepository: const BuiltInFoodRepository(),
+                  foodRepository: foodRepository,
                 ),
               ),
             ),
@@ -597,7 +603,7 @@ void main() {
               textScale: 2.0,
               child: FoodDetailPage(
                 foodId: food.id,
-                repository: const BuiltInFoodRepository(),
+                repository: foodRepository,
                 date: _today(),
                 mealRepository: meals,
               ),
@@ -634,7 +640,7 @@ void main() {
           expect(tester.takeException(), isNull);
 
           // 2. MealEntryFormPage uses semantic warning AppCard when editing an
-          // entry whose original catalog item is unavailable.
+          // entry whose original saved food is unavailable.
           final orphanEntry = _entry(
             99,
             MealType.dinner,
@@ -650,7 +656,7 @@ void main() {
               textScale: 1.5,
               child: MealEntryFormPage(
                 date: _today(),
-                repository: const BuiltInFoodRepository(),
+                repository: _FakeFoodRepository([_customFoodFixture()]),
                 mealRepository: _FakeMeals(),
                 existing: orphanEntry,
               ),
@@ -661,7 +667,7 @@ void main() {
             find
                 .ancestor(
                   of: find.textContaining(
-                    'is no longer available in the catalog',
+                    'is no longer available in your food library',
                   ),
                   matching: find.byType(AppCard),
                 )
@@ -964,6 +970,57 @@ MealEntry _entry(
     createdAt: now,
     updatedAt: now,
   );
+}
+
+FoodItem _customFoodFixture() {
+  final timestamp = DateTime.utc(2026, 12, 18);
+  return FoodItem(
+    id: '123e4567-e89b-42d3-a456-426614174010',
+    englishName: 'Banana',
+    category: FoodCategory.fruits,
+    description: 'User-entered banana fixture.',
+    nutrition: FoodNutrition(
+      caloriesKcal: 89,
+      proteinG: 1.1,
+      carbohydratesG: 22.8,
+      fatG: 0.3,
+      fiberG: 2.6,
+      sugarG: 12.2,
+    ),
+    servings: [
+      FoodServing(id: 'medium', label: '1 medium', weightGrams: 118),
+    ],
+    isBuiltIn: false,
+    ownerUserId: _owner,
+    aliases: const ['kela'],
+    provenance: FoodProvenance(
+      sourceName: 'User provided',
+      sourceReference: 'Custom food entry',
+      quality: FoodDataQuality.userProvided,
+      notes: 'Synthetic test fixture.',
+    ),
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  );
+}
+
+class _FakeFoodRepository implements FoodRepository {
+  _FakeFoodRepository(this._foods);
+  final List<FoodItem> _foods;
+
+  @override
+  Future<FoodPage> browse({
+    String query = '',
+    int offset = 0,
+    int limit = 30,
+  }) async {
+    final page = _foods.skip(offset).take(limit).toList();
+    return FoodPage(foods: page, totalCount: _foods.length, offset: offset);
+  }
+
+  @override
+  Future<FoodItem?> getById(String id) async =>
+      _foods.where((food) => food.id == id).firstOrNull;
 }
 
 class _FakeMeals implements MealRepository {

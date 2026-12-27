@@ -7,7 +7,11 @@ import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_iconography.dart';
 import 'package:fittrack/core/theme/app_semantic_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
-import 'package:fittrack/features/nutrition/data/built_in_food_catalog.dart';
+import 'package:fittrack/features/nutrition/domain/food_category.dart';
+import 'package:fittrack/features/nutrition/domain/food_item.dart';
+import 'package:fittrack/features/nutrition/domain/food_page.dart';
+import 'package:fittrack/features/nutrition/domain/food_provenance.dart';
+import 'package:fittrack/features/nutrition/domain/food_repository.dart';
 import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
 import 'package:fittrack/features/nutrition/domain/meal_repository.dart';
 import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';
@@ -987,7 +991,7 @@ void main() {
             theme: AppTheme.light,
             home: Scaffold(
               body: NutritionPage(
-                repository: const BuiltInFoodRepository(),
+                repository: const _FakeFoodsRepository(),
                 mealRepository: _Meals(),
                 nutritionGoalsRepository: _Goals(),
               ),
@@ -1055,8 +1059,8 @@ void main() {
       await tester.tap(find.byKey(const Key('nutrition_section_foods')));
       await tester.pumpAndSettle();
       expect(find.text('Food Library'), findsOneWidget);
-      expect(find.widgetWithText(ChoiceChip, 'All Foods'), findsOneWidget);
-      await tester.enterText(find.byType(TextField), 'banana');
+      expect(find.byType(ChoiceChip), findsNothing);
+      await tester.enterText(find.byType(TextField), 'saved');
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('nutrition_section_meals')));
@@ -1065,7 +1069,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester.widget<TextField>(find.byType(TextField)).controller?.text,
-        'banana',
+        'saved',
       );
 
       await tester.tap(find.byKey(const Key('nutrition_section_overview')));
@@ -1091,7 +1095,7 @@ void main() {
               home: Scaffold(
                 appBar: AppBar(title: const Text('FitTrack')),
                 body: NutritionPage(
-                  repository: const BuiltInFoodRepository(),
+                  repository: const _FakeFoodsRepository(),
                   mealRepository: _Meals(),
                   nutritionGoalsRepository: _Goals(),
                 ),
@@ -1212,7 +1216,7 @@ void main() {
             home: Scaffold(
               appBar: AppBar(title: const Text('FitTrack')),
               body: NutritionPage(
-                repository: const BuiltInFoodRepository(),
+                repository: const _FakeFoodsRepository(),
                 mealRepository: _Meals(),
                 nutritionGoalsRepository: _Goals(),
               ),
@@ -1299,7 +1303,7 @@ void main() {
               home: Scaffold(
                 appBar: AppBar(title: const Text('FitTrack')),
                 body: NutritionPage(
-                  repository: const BuiltInFoodRepository(),
+                  repository: const _FakeFoodsRepository(),
                   mealRepository: _Meals(),
                   nutritionGoalsRepository: _Goals(),
                 ),
@@ -1399,7 +1403,7 @@ void main() {
             home: Scaffold(
               appBar: AppBar(title: const Text('FitTrack')),
               body: NutritionPage(
-                repository: const BuiltInFoodRepository(),
+                repository: const _FakeFoodsRepository(),
                 mealRepository: _Meals(),
                 nutritionGoalsRepository: _Goals(),
               ),
@@ -1592,7 +1596,7 @@ void main() {
               theme: AppTheme.light,
               home: Scaffold(
                 body: NutritionPage(
-                  repository: const BuiltInFoodRepository(),
+                  repository: const _FakeFoodsRepository(),
                   mealRepository: meals,
                   nutritionGoalsRepository: goals,
                 ),
@@ -1644,7 +1648,7 @@ void main() {
             ),
             home: Scaffold(
               body: NutritionPage(
-                repository: const BuiltInFoodRepository(),
+                repository: const _FakeFoodsRepository(),
                 mealRepository: meals,
                 nutritionGoalsRepository: goals,
               ),
@@ -3077,7 +3081,7 @@ void main() {
           home: Scaffold(
             body: NutritionPage(
               refreshVersion: refreshVersion,
-              repository: const BuiltInFoodRepository(),
+              repository: const _FakeFoodsRepository(),
               mealRepository: meals,
               nutritionGoalsRepository: goals,
               clock: () => now,
@@ -3212,7 +3216,7 @@ void main() {
                 date: DateTime.utc(2026, 12, 24),
                 onDateChanged: (value) => mealsPicked = value,
                 repository: _Meals(),
-                foodRepository: const BuiltInFoodRepository(),
+                foodRepository: const _FakeFoodsRepository(),
                 clock: lateEveningClock,
               ),
             ),
@@ -3714,6 +3718,79 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'Overview empty-day Log a meal CTA switches NutritionPage to Meals and stays hidden during loading and date switching',
+    (tester) async {
+      final pendingDateSwitch = Completer<void>();
+      final goals = _Goals()..blockLoad = Completer<void>();
+      final meals = _BlockSecondDateMeals(blocker: pendingDateSwitch);
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: NutritionPage(
+                repository: const _FakeFoodsRepository(),
+                mealRepository: meals,
+                nutritionGoalsRepository: goals,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // Hidden during initial load.
+      expect(
+        find.byKey(const Key('daily_nutrition_empty_meals_card')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('daily_nutrition_empty_log_meal')),
+        findsNothing,
+      );
+
+      goals.blockLoad!.complete();
+      await tester.pumpAndSettle();
+
+      // Visible on a successfully loaded empty date.
+      final emptyCard = find.byKey(const Key('daily_nutrition_empty_meals_card'));
+      final logMealButton = find.byKey(
+        const Key('daily_nutrition_empty_log_meal'),
+      );
+      await _ensureVisibleVertical(tester, logMealButton);
+      expect(emptyCard, findsOneWidget);
+      expect(find.text('No meals logged for this date'), findsOneWidget);
+      expect(
+        find.text(
+          'Log a meal to start tracking calories and macros for this day.',
+        ),
+        findsOneWidget,
+      );
+
+      // Hidden while switching to another date whose meals load is in flight.
+      await _tapVisible(
+        tester,
+        find.byKey(const Key('daily_nutrition_previous_day')),
+      );
+      await tester.pump();
+      expect(emptyCard, findsNothing);
+      expect(logMealButton, findsNothing);
+
+      pendingDateSwitch.complete();
+      await tester.pumpAndSettle();
+
+      // Shown again once the historical empty date completes, and switches to Meals.
+      await _ensureVisibleVertical(tester, logMealButton);
+      expect(find.text('No meals logged for this date'), findsOneWidget);
+      await tester.tap(logMealButton);
+      await tester.pumpAndSettle();
+      expect(find.byType(DailyMealsPage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 Widget _reducedMotionApp(Widget app) => FitTrackMotionScope(
@@ -3769,6 +3846,64 @@ class _HarnessState extends State<_Harness> {
     onViewMeals: widget.onViewMeals ?? () {},
     refreshVersion: widget.refreshVersion,
   );
+}
+
+class _FakeFoodsRepository implements FoodRepository {
+  const _FakeFoodsRepository();
+
+  static final List<FoodItem> _foods = List.generate(
+    10,
+    (index) => FoodItem(
+      id: '123e4567-e89b-42d3-a456-${(index + 200).toString().padLeft(12, '0')}',
+      englishName: 'Saved food ${index + 1}',
+      category: FoodCategory.ingredients,
+      description: 'Custom food fixture ${index + 1}.',
+      nutrition: FoodNutrition(
+        caloriesKcal: 100 + index * 10,
+        proteinG: 5,
+        carbohydratesG: 15,
+        fatG: 3,
+      ),
+      servings: const [],
+      isBuiltIn: false,
+      ownerUserId: _owner,
+      aliases: const ['saved'],
+      provenance: FoodProvenance(
+        sourceName: 'User provided',
+        sourceReference: 'Custom food entry',
+        quality: FoodDataQuality.userProvided,
+        notes: 'Not independently verified.',
+      ),
+      createdAt: DateTime.utc(2026, 12, 18),
+      updatedAt: DateTime.utc(2026, 12, 18),
+    ),
+  );
+
+  @override
+  Future<FoodPage> browse({
+    String query = '',
+    int offset = 0,
+    int limit = 30,
+  }) async {
+    final term = query.trim().toLowerCase();
+    final matching = _foods
+        .where(
+          (food) =>
+              term.isEmpty ||
+              food.englishName.toLowerCase().contains(term) ||
+              food.aliases.any((alias) => alias.toLowerCase().contains(term)),
+        )
+        .toList();
+    return FoodPage(
+      foods: matching.skip(offset).take(limit).toList(),
+      totalCount: matching.length,
+      offset: offset,
+    );
+  }
+
+  @override
+  Future<FoodItem?> getById(String id) async =>
+      _foods.where((food) => food.id == id).firstOrNull;
 }
 
 class _Meals implements MealRepository {

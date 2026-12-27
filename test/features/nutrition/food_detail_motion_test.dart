@@ -4,7 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/core/motion/ambient_ticker_controller.dart';
 import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
-import 'package:fittrack/features/nutrition/data/built_in_food_catalog.dart';
+import 'package:fittrack/features/nutrition/domain/food_category.dart';
+import 'package:fittrack/features/nutrition/domain/food_item.dart';
+import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';
+import 'package:fittrack/features/nutrition/domain/food_page.dart';
+import 'package:fittrack/features/nutrition/domain/food_provenance.dart';
+import 'package:fittrack/features/nutrition/domain/food_repository.dart';
+import 'package:fittrack/features/nutrition/domain/food_serving.dart';
 import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
 import 'package:fittrack/features/nutrition/domain/meal_repository.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals.dart';
@@ -23,8 +29,60 @@ import 'package:fittrack/core/motion/fit_track_heart_rate_rings.dart';
 import '../steps/support/fake_daily_steps_repository.dart';
 
 const _owner = '123e4567-e89b-42d3-a456-426614174000';
+const _customBananaId = '123e4567-e89b-42d3-a456-426614174010';
 const _foodHeaderHostKey = Key('food_detail_header_motion_host');
 const _foodHeaderBackdropKey = Key('food_detail_header_motion_backdrop');
+
+FoodItem _customBanana() {
+  final timestamp = DateTime.utc(2026, 12, 18);
+  return FoodItem(
+    id: _customBananaId,
+    englishName: 'Banana',
+    category: FoodCategory.fruits,
+    description: 'User-entered banana fixture.',
+    nutrition: FoodNutrition(
+      caloriesKcal: 89,
+      proteinG: 1.1,
+      carbohydratesG: 22.8,
+      fatG: 0.3,
+      fiberG: 2.6,
+      sugarG: 12.2,
+    ),
+    servings: [
+      FoodServing(id: 'medium', label: '1 medium', weightGrams: 118),
+    ],
+    isBuiltIn: false,
+    ownerUserId: _owner,
+    aliases: const ['kela'],
+    provenance: FoodProvenance(
+      sourceName: 'User provided',
+      sourceReference: 'Custom food entry',
+      quality: FoodDataQuality.userProvided,
+      notes: 'Synthetic test fixture.',
+    ),
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  );
+}
+
+class _FixtureFoodRepo implements FoodRepository {
+  _FixtureFoodRepo(this._foods);
+  final List<FoodItem> _foods;
+
+  @override
+  Future<FoodPage> browse({
+    String query = '',
+    int offset = 0,
+    int limit = 30,
+  }) async {
+    final page = _foods.skip(offset).take(limit).toList();
+    return FoodPage(foods: page, totalCount: _foods.length, offset: offset);
+  }
+
+  @override
+  Future<FoodItem?> getById(String id) async =>
+      _foods.where((food) => food.id == id).firstOrNull;
+}
 
 Future<void> _pumpSettleSafe(WidgetTester tester) async {
   await tester.pump();
@@ -119,11 +177,12 @@ void main() {
     'FoodDetailPage applies calm Style E gradient only on its introductory header and keeps serving selection, actions, and nutrition data static',
     (tester) async {
       final meals = _FakeMealRepo();
+      final repository = _FixtureFoodRepo([_customBanana()]);
       await tester.pumpWidget(
         _wrapApp(
           FoodDetailPage(
-            foodId: 'banana',
-            repository: const BuiltInFoodRepository(),
+            foodId: _customBananaId,
+            repository: repository,
             mealRepository: meals,
           ),
         ),
@@ -175,6 +234,8 @@ void main() {
         ),
         findsOneWidget,
       );
+      expect(find.text('User-provided'), findsOneWidget);
+      expect(find.textContaining('Built-in'), findsNothing);
 
       for (final finder in [
         find.text('Log this food'),
@@ -205,9 +266,9 @@ void main() {
       // Missing food state remains static.
       await tester.pumpWidget(
         _wrapApp(
-          const FoodDetailPage(
+          FoodDetailPage(
             foodId: 'missing-id',
-            repository: BuiltInFoodRepository(),
+            repository: repository,
           ),
         ),
       );
@@ -220,11 +281,12 @@ void main() {
   testWidgets(
     'FoodDetailPage respects reduced motion, visible gate, lifecycle, TickerMode, disposal, and responsive themes',
     (tester) async {
+      final repository = _FixtureFoodRepo([_customBanana()]);
       await tester.pumpWidget(
         _wrapApp(
-          const FoodDetailPage(
-            foodId: 'banana',
-            repository: BuiltInFoodRepository(),
+          FoodDetailPage(
+            foodId: _customBananaId,
+            repository: repository,
           ),
           motionConfig: const FitTrackMotionConfig(reducedMotion: true),
         ),
@@ -237,10 +299,10 @@ void main() {
       const pageKey = ValueKey('live_food_detail');
       await tester.pumpWidget(
         _wrapApp(
-          const FoodDetailPage(
+          FoodDetailPage(
             key: pageKey,
-            foodId: 'banana',
-            repository: BuiltInFoodRepository(),
+            foodId: _customBananaId,
+            repository: repository,
             visible: true,
           ),
         ),
@@ -251,10 +313,10 @@ void main() {
 
       await tester.pumpWidget(
         _wrapApp(
-          const FoodDetailPage(
+          FoodDetailPage(
             key: pageKey,
-            foodId: 'banana',
-            repository: BuiltInFoodRepository(),
+            foodId: _customBananaId,
+            repository: repository,
             visible: false,
           ),
         ),
@@ -268,10 +330,10 @@ void main() {
 
       await tester.pumpWidget(
         _wrapApp(
-          const FoodDetailPage(
+          FoodDetailPage(
             key: pageKey,
-            foodId: 'banana',
-            repository: BuiltInFoodRepository(),
+            foodId: _customBananaId,
+            repository: repository,
             visible: true,
           ),
         ),
@@ -319,8 +381,8 @@ void main() {
             _wrapApp(
               FoodDetailPage(
                 key: ValueKey('food_${mode.name}_${vp.size.width}'),
-                foodId: 'banana',
-                repository: const BuiltInFoodRepository(),
+                foodId: _customBananaId,
+                repository: repository,
               ),
               themeMode: mode,
               textScale: vp.scale,

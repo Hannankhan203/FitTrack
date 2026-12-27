@@ -7,7 +7,6 @@ import '../domain/food_item.dart';
 import '../domain/food_nutrition.dart';
 import '../domain/food_repository.dart';
 import '../domain/food_serving.dart';
-import '../domain/food_source_view.dart';
 import '../domain/meal_entry.dart';
 import '../domain/meal_repository.dart';
 import 'custom_food_form_page.dart' show SingleDecimalTextInputFormatter;
@@ -64,7 +63,6 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
   late MealRepository? _mealRepository;
   FoodItem? _selected;
   MealType _mealType = MealType.breakfast;
-  FoodSourceView _sourceView = FoodSourceView.allFoods;
   List<FoodItem> _foods = const [];
   int _foodCount = 0;
   int _requestGeneration = 0;
@@ -76,7 +74,7 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
   bool _originalUnavailable = false;
   bool _originalLookupFailed = false;
   int _selectionRevision = 0;
-  String? _foodError;
+  Object? _foodError;
   String? _loadMoreError;
   String? _error;
   Timer? _searchDebounce;
@@ -129,7 +127,6 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
     try {
       final page = await _foodRepository.browse(
         query: _search.text,
-        sourceView: _sourceView,
         limit: 30,
       );
       if (!mounted || generation != _requestGeneration) return;
@@ -139,13 +136,12 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
         _loadingFoods = false;
         _searchBusy = false;
       });
-    } on Object {
+    } on Object catch (error) {
       if (!mounted || generation != _requestGeneration) return;
       setState(() {
         _foods = const [];
         _foodCount = 0;
-        _foodError =
-            'Foods could not be loaded. Check your connection and retry.';
+        _foodError = error;
         _loadingFoods = false;
         _searchBusy = false;
       });
@@ -167,7 +163,6 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
     try {
       final page = await _foodRepository.browse(
         query: _search.text,
-        sourceView: _sourceView,
         offset: _foods.length,
         limit: 30,
       );
@@ -427,7 +422,7 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
                                 const SizedBox(width: AppSpacing.sm),
                                 Expanded(
                                   child: Text(
-                                    'The original food “${widget.existing!.foodName}” is no longer available in the catalog. Its saved meal snapshot is preserved. Choose another food only if you want to replace it.',
+                                    'The original food “${widget.existing!.foodName}” is no longer available in your food library. Its saved meal snapshot is preserved. Choose another food only if you want to replace it.',
                                     style: theme.textTheme.bodyMedium?.copyWith(
                                       color:
                                           theme
@@ -475,7 +470,7 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        'The original catalog item could not be checked. Its saved meal snapshot is preserved; you can retry or intentionally choose a replacement.',
+                                        'The original food could not be checked in your food library. Its saved meal snapshot is preserved; you can retry or intentionally choose a replacement.',
                                         style: theme.textTheme.bodyMedium
                                             ?.copyWith(
                                               color:
@@ -515,16 +510,17 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
                     const SizedBox(height: AppSpacing.lg),
                     const SectionHeader(
                       title: 'Choose a food',
-                      subtitle: 'Select a built-in fruit or custom food to add to this meal.',
+                      subtitle: 'Search and select a saved food to add to this meal.',
                     ),
                     const SizedBox(height: AppSpacing.md),
                     TextField(
                       controller: _search,
                       onChanged: _onSearchChanged,
+                      onSubmitted: (_) => unawaited(_loadFoods()),
                       textInputAction: TextInputAction.search,
                       decoration: InputDecoration(
                         labelText: 'Search foods',
-                        hintText: 'Try “banana”, “mango”, or “kela”',
+                        hintText: 'Enter a food name or alias',
                         helperText:
                             'Matches food names, local names, and aliases.',
                         helperMaxLines: 2,
@@ -540,37 +536,6 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
                                 icon: const Icon(Icons.clear),
                               ),
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Semantics(
-                      container: true,
-                      header: true,
-                      label: 'Food source',
-                      child: ExcludeSemantics(
-                        child: Text(
-                          'Food source',
-                          style: theme.textTheme.titleSmall,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Wrap(
-                      spacing: AppSpacing.sm,
-                      runSpacing: AppSpacing.xs,
-                      children: [
-                        for (final view in FoodSourceView.values)
-                          ChoiceChip(
-                            label: Text(view.label),
-                            selected: _sourceView == view,
-                            onSelected: (_) {
-                              if (_sourceView == view) return;
-                              setState(() {
-                                _sourceView = view;
-                              });
-                              unawaited(_loadFoods());
-                            },
-                          ),
-                      ],
                     ),
                     const SizedBox(height: AppSpacing.md),
                     if (_searchBusy || (_loadingFoods && _foods.isNotEmpty))
@@ -594,31 +559,38 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
                         ),
                       )
                     else if (_foodError != null && _foods.isEmpty)
-                      _foodState(
-                        context,
-                        'Foods could not be loaded',
-                        _foodError!,
-                        icon: Icons.cloud_off_outlined,
-                        iconRole: AppIconRole.error,
-                        action: FilledButton.tonal(
-                          onPressed: () => unawaited(_loadFoods()),
-                          child: const Text('Retry'),
-                        ),
+                      Builder(
+                        builder: (context) {
+                          final failure = _foodLoadFailureCopy(_foodError!);
+                          return _foodState(
+                            context,
+                            failure.title,
+                            failure.message,
+                            icon: failure.icon,
+                            iconRole: failure.iconRole,
+                            action: FilledButton.tonal(
+                              onPressed: () => unawaited(_loadFoods()),
+                              child: const Text('Retry'),
+                            ),
+                          );
+                        },
                       )
                     else if (_foods.isEmpty)
-                      _foodState(
-                        context,
-                        'No foods found',
-                        'Try another search or view.',
-                        icon: _search.text.trim().isNotEmpty
-                            ? Icons.search_off
-                            : _sourceView == FoodSourceView.customFoods
-                            ? Icons.restaurant_menu_outlined
-                            : Icons.eco_outlined,
-                        iconRole: _sourceView == FoodSourceView.customFoods
-                            ? AppIconRole.nutrition
-                            : AppIconRole.muted,
-                      )
+                      _search.text.trim().isNotEmpty
+                          ? _foodState(
+                              context,
+                              'No matching foods',
+                              'Try another search term.',
+                              icon: Icons.search_off,
+                              iconRole: AppIconRole.nutrition,
+                            )
+                          : _foodState(
+                              context,
+                              'No custom foods yet',
+                              'Create a custom food in the Foods tab to log it here.',
+                              icon: Icons.restaurant_menu_outlined,
+                              iconRole: AppIconRole.nutrition,
+                            )
                     else ...[
                       for (final (index, item) in _foods.indexed) ...[
                         if (index > 0) const SizedBox(height: AppSpacing.sm),
@@ -1013,7 +985,7 @@ class _FoodSelectionCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final surfaces = theme.extension<AppSurfaceColors>();
-    final sourceLabel = item.isBuiltIn ? 'Built-in fruit' : 'Custom';
+    final categoryLabel = item.category.label;
     final nutrition = item.nutrition;
     final calorieLabel = nutrition == null
         ? null
@@ -1030,8 +1002,8 @@ class _FoodSelectionCard extends StatelessWidget {
         : colors.onSurfaceVariant;
     final calorieColor = selected ? colors.onPrimaryContainer : colors.primary;
     final semanticLabel = nutrition == null
-        ? '${item.englishName}, $sourceLabel, Nutrition unavailable'
-        : '${item.englishName}, $sourceLabel, Per 100 g, $calorieLabel';
+        ? '${item.englishName}, $categoryLabel, Nutrition unavailable'
+        : '${item.englishName}, $categoryLabel, Per 100 g, $calorieLabel';
 
     return Semantics(
       container: true,
@@ -1088,7 +1060,7 @@ class _FoodSelectionCard extends StatelessWidget {
                           const SizedBox(height: AppSpacing.xs),
                           if (nutrition == null)
                             Text(
-                              '$sourceLabel · Nutrition unavailable',
+                              '$categoryLabel · Nutrition unavailable',
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: secondaryColor,
                               ),
@@ -1100,7 +1072,7 @@ class _FoodSelectionCard extends StatelessWidget {
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 Text(
-                                  '$sourceLabel · Per 100 g',
+                                  '$categoryLabel · Per 100 g',
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: secondaryColor,
                                   ),
@@ -1230,6 +1202,44 @@ Widget _foodState(
 
 String _fmt(double? value) =>
     value == null ? 'Not reported' : value.toStringAsFixed(1);
+
+({IconData icon, AppIconRole iconRole, String title, String message})
+_foodLoadFailureCopy(Object error) {
+  if (error is FoodLookupException) {
+    return switch (error.kind) {
+      FoodLookupFailureKind.serviceUnavailable => (
+        icon: Icons.cloud_off_outlined,
+        iconRole: AppIconRole.error,
+        title: 'Food service is unavailable',
+        message: 'Your custom foods cannot be reached right now. Try again.',
+      ),
+      FoodLookupFailureKind.unauthenticated => (
+        icon: Icons.lock_outline,
+        iconRole: AppIconRole.warning,
+        title: 'Sign in required',
+        message: 'Sign in to view and select your custom foods, then retry.',
+      ),
+      FoodLookupFailureKind.permissionDenied => (
+        icon: Icons.block_outlined,
+        iconRole: AppIconRole.error,
+        title: 'Access unavailable',
+        message: 'You do not have permission to view these custom foods.',
+      ),
+      FoodLookupFailureKind.unavailable => (
+        icon: Icons.cloud_off_outlined,
+        iconRole: AppIconRole.error,
+        title: 'Foods could not be loaded',
+        message: 'Check your connection or sign-in, then try again.',
+      ),
+    };
+  }
+  return (
+    icon: Icons.cloud_off_outlined,
+    iconRole: AppIconRole.error,
+    title: 'Foods could not be loaded',
+    message: 'Check your connection or sign-in, then try again.',
+  );
+}
 
 String _mealError(MealRepositoryFailureKind kind) => switch (kind) {
   MealRepositoryFailureKind.conflict =>

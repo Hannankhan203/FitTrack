@@ -16,7 +16,7 @@ import 'package:fittrack/features/auth/data/supabase_auth_repository.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
 import 'package:fittrack/features/auth/presentation/login_page.dart';
 import 'package:fittrack/features/auth/presentation/sign_up_page.dart';
-import 'package:fittrack/features/nutrition/data/built_in_food_catalog.dart';
+import 'package:fittrack/features/nutrition/data/unavailable_food_repository.dart';
 import 'package:fittrack/features/nutrition/presentation/food_repository_scope.dart';
 import 'package:fittrack/features/profile/presentation/profile_completion_gate.dart';
 import 'package:fittrack/features/profile/presentation/profile_repository_scope.dart';
@@ -710,7 +710,7 @@ void main() {
 
       await tester.pumpWidget(
         FoodRepositoryScope(
-          repository: const BuiltInFoodRepository(),
+          repository: const UnavailableFoodRepository(),
           child: ExerciseRepositoryScope(
             repository: const LocalExerciseRepository(),
             child: ProfileRepositoryScope(
