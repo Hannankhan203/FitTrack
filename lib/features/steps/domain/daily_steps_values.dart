@@ -39,6 +39,17 @@ int validateStepGoal(int value) {
 DateTime stepsCalendarDate(DateTime value) =>
     _utcCalendarDate(value.year, value.month, value.day);
 
+/// Copies the input's displayed calendar components into a local [DateTime]
+/// (for example, for Flutter's `showDatePicker` without UTC/local drift).
+/// Requires years >= 100 because Dart remaps years 0–99 in local constructors.
+DateTime localCalendarDate(DateTime value) {
+  final normalized = stepsCalendarDate(value);
+  if (normalized.year < 100) {
+    throw const DailyStepsValidationException('record_date');
+  }
+  return DateTime(normalized.year, normalized.month, normalized.day);
+}
+
 DateTime _utcCalendarDate(int year, int month, int day) {
   if (year < 1 || year > 9999 || month < 1 || month > 12 || day < 1) {
     throw const DailyStepsValidationException('record_date');

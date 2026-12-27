@@ -15,6 +15,7 @@ import '../../../shared/widgets/app_loading_indicator.dart';
 
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 
+import '../../steps/domain/daily_steps_values.dart';
 import '../domain/meal_entry.dart';
 import '../domain/meal_repository.dart';
 import '../domain/food_item.dart';
@@ -34,6 +35,7 @@ class DailyMealsPage extends StatefulWidget {
     this.sectionSwitcher,
     this.pageHeading,
     this.visible = true,
+    this.clock,
   });
   final int refreshVersion;
   final MealRepository? repository;
@@ -44,13 +46,16 @@ class DailyMealsPage extends StatefulWidget {
   final Widget? sectionSwitcher;
   final Widget? pageHeading;
   final bool visible;
+  final DateTime Function()? clock;
   @override
   State<DailyMealsPage> createState() => _DailyMealsPageState();
 }
 
 class _DailyMealsPageState extends State<DailyMealsPage> {
+  static final DateTime _earliestDate = DateTime.utc(1900);
+
   late DateTime _localDate = _today();
-  DateTime get _date => widget.date ?? _localDate;
+  DateTime get _date => stepsCalendarDate(widget.date ?? _localDate);
   late Future<MealRepositoryResult<List<MealEntry>>> _entries;
   bool _editing = false;
   final Set<String> _deletingEntryIds = {};
@@ -72,7 +77,13 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
   @override
   void didUpdateWidget(DailyMealsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final dateChanged = oldWidget.date != widget.date;
+    final oldDate = oldWidget.date == null
+        ? null
+        : stepsCalendarDate(oldWidget.date!);
+    final newDate = widget.date == null
+        ? null
+        : stepsCalendarDate(widget.date!);
+    final dateChanged = oldDate != newDate;
     final repositoryChanged = oldWidget.repository != widget.repository;
     final refreshChanged = oldWidget.refreshVersion != widget.refreshVersion;
     if (dateChanged || repositoryChanged || refreshChanged) {
@@ -80,10 +91,7 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
     }
   }
 
-  static DateTime _today() {
-    final now = DateTime.now();
-    return DateTime(now.year, now.month, now.day);
-  }
+  DateTime _today() => stepsCalendarDate((widget.clock ?? DateTime.now)());
 
   void _refresh() {
     final future = _loadFor(_date);
@@ -110,15 +118,18 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
 
   Future<void> _chooseDate() async {
     final today = _today();
-    final initialDate = _date.isAfter(today) ? today : _date;
+    final initialCarrier = _date.isBefore(_earliestDate)
+        ? _earliestDate
+        : (_date.isAfter(today) ? today : _date);
     final selected = await showDatePicker(
       context: context,
-      initialDate: initialDate,
-      firstDate: DateTime(1900),
-      lastDate: today,
+      initialDate: localCalendarDate(initialCarrier),
+      firstDate: localCalendarDate(_earliestDate),
+      lastDate: localCalendarDate(today),
     );
     if (selected == null || !mounted) return;
-    final next = DateTime(selected.year, selected.month, selected.day);
+    final next = stepsCalendarDate(selected);
+    if (next.isBefore(_earliestDate) || next.isAfter(today)) return;
     if (widget.date == null) {
       setState(() {
         _localDate = next;
@@ -251,14 +262,19 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
         _date.year == today.year &&
         _date.month == today.month &&
         _date.day == today.day;
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        widget.sectionSwitcher == null ? AppSpacing.sm : AppSpacing.md,
-        AppSpacing.lg,
-        AppSpacing.lg,
-      ),
-      children: [
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final horizontalPadding = constraints.maxWidth < 600
+            ? AppSpacing.md
+            : AppSpacing.lg;
+        return ListView(
+          padding: EdgeInsets.fromLTRB(
+            horizontalPadding,
+            widget.sectionSwitcher == null ? AppSpacing.sm : AppSpacing.md,
+            horizontalPadding,
+            AppSpacing.lg,
+          ),
+          children: [
         Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(
@@ -374,6 +390,8 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
           ),
         ),
       ],
+        );
+      },
     );
   }
 }

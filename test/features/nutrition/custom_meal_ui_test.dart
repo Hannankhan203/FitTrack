@@ -4420,7 +4420,7 @@ void main() {
       final pastDate = DateTime(2026, 12, 3);
       final semanticsHandle = tester.ensureSemantics();
       try {
-        // 1. Mobile width inside NutritionPage: horizontal gutters match SectionSwitcher & Nutrition heading (AppSpacing.lg = 24 px).
+        // 1. Mobile width inside NutritionPage: horizontal gutters match SectionSwitcher & Nutrition heading (AppSpacing.md = 16 px).
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
@@ -4455,8 +4455,8 @@ void main() {
         );
         expect(dateCardRect.left, closeTo(headingRect.left, 0.5));
         expect(dateCardRect.left, closeTo(switcherRect.left, 0.5));
-        expect(dateCardRect.left, closeTo(AppSpacing.lg, 0.5));
-        expect(dateCardRect.right, closeTo(390 - AppSpacing.lg, 0.5));
+        expect(dateCardRect.left, closeTo(AppSpacing.md, 0.5));
+        expect(dateCardRect.right, closeTo(390 - AppSpacing.md, 0.5));
 
         final formattedToday = MaterialLocalizations.of(
           tester.element(find.byType(daily_meals.DailyMealsPage)),
@@ -4532,6 +4532,23 @@ void main() {
           tester.getSemantics(todayHeaderFinder).flagsCollection.isHeader,
           isTrue,
         );
+
+        // 1b. Breakpoint width (600 px): uses AppSpacing.lg (24 px) and keeps Daily Meals aligned with NutritionPage.
+        tester.view.physicalSize = const Size(600, 844);
+        await tester.pumpAndSettle();
+        final tabletSwitcherRect = tester.getRect(
+          find.byKey(const Key('nutrition_section_switcher')),
+        );
+        final tabletHeadingRect = tester.getRect(
+          find.byKey(const Key('nutrition_page_heading')),
+        );
+        final tabletDateCardRect = tester.getRect(
+          find.byKey(const Key('daily_meals_date_card')),
+        );
+        expect(tabletDateCardRect.left, closeTo(tabletHeadingRect.left, 0.5));
+        expect(tabletDateCardRect.left, closeTo(tabletSwitcherRect.left, 0.5));
+        expect(tabletDateCardRect.left, closeTo(AppSpacing.lg, 0.5));
+        expect(tabletDateCardRect.right, closeTo(600 - AppSpacing.lg, 0.5));
 
         // 2. Desktop width (> AppSizes.pageContentWide): preserves centered 840 px maxWidth alignment and inline spacing.
         tester.view.physicalSize = const Size(1280, 900);
@@ -4609,6 +4626,8 @@ void main() {
             find.byKey(const Key('daily_meals_date_card')),
           );
           final buttonBounds = tester.getRect(chooseDateFinder);
+          expect(cardBounds.left, closeTo(AppSpacing.md, 0.5));
+          expect(cardBounds.right, closeTo(320 - AppSpacing.md, 0.5));
           expect(buttonBounds.right, lessThanOrEqualTo(cardBounds.right + 0.5));
           expect(
             buttonBounds.height,

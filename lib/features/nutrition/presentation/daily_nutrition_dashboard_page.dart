@@ -10,6 +10,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
 import '../../../shared/widgets/feature_surface.dart';
 
@@ -37,6 +38,7 @@ class DailyNutritionDashboardPage extends StatefulWidget {
     this.sectionSwitcher,
     this.pageHeading,
     this.visible = true,
+    this.clock,
     super.key,
   });
   final DateTime date;
@@ -48,6 +50,7 @@ class DailyNutritionDashboardPage extends StatefulWidget {
   final Widget? sectionSwitcher;
   final Widget? pageHeading;
   final bool visible;
+  final DateTime Function()? clock;
 
   @override
   State<DailyNutritionDashboardPage> createState() =>
@@ -55,23 +58,24 @@ class DailyNutritionDashboardPage extends StatefulWidget {
 }
 
 class _NutritionDashboardData {
-  const _NutritionDashboardData(this.meals, this.goals);
+  const _NutritionDashboardData(this.date, this.meals, this.goals);
+  final DateTime? date;
   final MealRepositoryResult<List<MealEntry>>? meals;
   final NutritionGoalsResult<NutritionGoals?>? goals;
 }
 
 class _DailyNutritionDashboardPageState
     extends State<DailyNutritionDashboardPage> {
+  static final DateTime _earliestDate = DateTime.utc(1900);
+
   late DateTime _date = stepsCalendarDate(widget.date);
   int _generation = 0;
+  bool _hasLoadedOnce = false;
   late Future<_NutritionDashboardData> _data;
   _NutritionDashboardData? _lastData;
   NutritionGoalsResult<NutritionGoals?>? _lastGoalsResult;
 
-  static DateTime _today() {
-    final now = DateTime.now();
-    return stepsCalendarDate(now);
-  }
+  DateTime _today() => stepsCalendarDate((widget.clock ?? DateTime.now)());
 
   @override
   void initState() {
@@ -82,14 +86,16 @@ class _DailyNutritionDashboardPageState
   @override
   void didUpdateWidget(DailyNutritionDashboardPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final dateChanged = oldWidget.date != widget.date;
+    final dateChanged =
+        stepsCalendarDate(oldWidget.date) != stepsCalendarDate(widget.date);
     final mealRepoChanged = oldWidget.mealRepository != widget.mealRepository;
     final goalsRepoChanged =
         oldWidget.goalsRepository != widget.goalsRepository;
-    if (goalsRepoChanged) {
+    if (mealRepoChanged || goalsRepoChanged) {
       _lastGoalsResult = null;
-    }
-    if (dateChanged || mealRepoChanged || goalsRepoChanged) {
+      _lastData = null;
+      _hasLoadedOnce = false;
+    } else if (dateChanged) {
       _lastData = null;
     }
     if (dateChanged) {
@@ -137,12 +143,14 @@ class _DailyNutritionDashboardPageState
     // FutureBuilder also guards inactive futures; this generation documents
     // and enforces that a stale date load is never adopted by this State.
     if (!mounted || generation != _generation) {
-      return const _NutritionDashboardData(null, null);
+      return const _NutritionDashboardData(null, null, null);
     }
     final resolved = _NutritionDashboardData(
+      date,
       results[0] as MealRepositoryResult<List<MealEntry>>,
       results[1] as NutritionGoalsResult<NutritionGoals?>,
     );
+    _hasLoadedOnce = true;
     _lastGoalsResult = resolved.goals;
     _lastData = resolved;
     return resolved;
@@ -183,27 +191,41 @@ class _DailyNutritionDashboardPageState
   void _setDate(DateTime date) {
     final today = _today();
     final next = stepsCalendarDate(date);
-    if (next.isAfter(today)) return;
+    if (next.isBefore(_earliestDate) || next.isAfter(today)) return;
     widget.onDateChanged(next);
   }
 
   Future<void> _pickDate() async {
+    final today = _today();
+    final initialCarrier = _date.isBefore(_earliestDate)
+        ? _earliestDate
+        : (_date.isAfter(today) ? today : _date);
     final date = await showDatePicker(
       context: context,
-      initialDate: _date,
-      firstDate: DateTime.utc(1900),
-      lastDate: _today(),
+      initialDate: localCalendarDate(initialCarrier),
+      firstDate: localCalendarDate(_earliestDate),
+      lastDate: localCalendarDate(today),
     );
     if (date != null && mounted) _setDate(date);
   }
 
   Future<void> _editGoals() async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => NutritionGoalsPage(repository: widget.goalsRepository),
+    final goalsRepository = widget.goalsRepository;
+    final mealRepository = widget.mealRepository;
+    final saved = await Navigator.of(context).push<NutritionGoals?>(
+      MaterialPageRoute<NutritionGoals?>(
+        builder: (_) => NutritionGoalsPage(repository: goalsRepository),
       ),
     );
-    if (mounted) _refresh();
+    if (!mounted ||
+        saved == null ||
+        goalsRepository == null ||
+        !identical(widget.goalsRepository, goalsRepository) ||
+        !identical(widget.mealRepository, mealRepository) ||
+        goalsRepository.currentUserId != saved.userId) {
+      return;
+    }
+    _refresh();
   }
 
   void _refresh() {
@@ -218,8 +240,10 @@ class _DailyNutritionDashboardPageState
     future: _data,
     builder: (context, snapshot) {
       final isLoading = snapshot.connectionState != ConnectionState.done;
-      final data = isLoading ? _lastData : (snapshot.data ?? _lastData);
-      final isInitialLoading = isLoading && data == null;
+      final rawData = isLoading ? _lastData : (snapshot.data ?? _lastData);
+      final data = rawData != null && rawData.date == _date ? rawData : null;
+      final isInitialLoading = isLoading && data == null && !_hasLoadedOnce;
+      final isDateSwitching = isLoading && data == null && _hasLoadedOnce;
       final isRefreshing = isLoading && data != null;
       final meals = data?.meals;
       final goalsResult = data?.goals;
@@ -248,14 +272,19 @@ class _DailyNutritionDashboardPageState
           value == null ? 'Set daily goals' : 'Edit daily goals',
       };
 
-      return ListView(
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          widget.sectionSwitcher == null ? AppSpacing.sm : AppSpacing.md,
-          AppSpacing.lg,
-          AppSpacing.lg,
-        ),
-        children: [
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final horizontalPadding = constraints.maxWidth < 600
+              ? AppSpacing.md
+              : AppSpacing.lg;
+          return ListView(
+            padding: EdgeInsets.fromLTRB(
+              horizontalPadding,
+              widget.sectionSwitcher == null ? AppSpacing.sm : AppSpacing.md,
+              horizontalPadding,
+              AppSpacing.lg,
+            ),
+            children: [
           if (widget.sectionSwitcher != null) ...[
             _constrainDashboardWidth(widget.sectionSwitcher!),
             const SizedBox(height: AppSpacing.md),
@@ -271,8 +300,9 @@ class _DailyNutritionDashboardPageState
               isEarliest: isEarliest,
               goalsActionLabel: goalsActionLabel,
               onPreviousDay: () =>
-                  _setDate(_date.subtract(const Duration(days: 1))),
-              onNextDay: () => _setDate(_date.add(const Duration(days: 1))),
+                  _setDate(DateTime.utc(_date.year, _date.month, _date.day - 1)),
+              onNextDay: () =>
+                  _setDate(DateTime.utc(_date.year, _date.month, _date.day + 1)),
               onPickDate: _pickDate,
               onEditGoals: _editGoals,
             ),
@@ -291,7 +321,68 @@ class _DailyNutritionDashboardPageState
                 ),
               ),
             )
-          else ...[
+          else if (isDateSwitching) ...[
+            _constrainDashboardWidth(
+              const Padding(
+                padding: EdgeInsets.only(bottom: AppSpacing.sm),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: AppLoadingIndicator(
+                    key: Key('daily_nutrition_refresh_indicator'),
+                    message: 'Loading selected date…',
+                    presentation: LoadingPresentation.inline,
+                  ),
+                ),
+              ),
+            ),
+            _constrainDashboardWidth(
+              SectionHeader(
+                title: 'Daily energy',
+                subtitle: 'Your logged intake compared with your daily goal.',
+                leading: const FitTrackIcon(
+                  icon: Icons.local_fire_department_outlined,
+                  role: AppIconRole.nutrition,
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            _constrainDashboardWidth(const _DateSwitchCaloriesPlaceholder()),
+            const SizedBox(height: AppSpacing.lg),
+            _constrainDashboardWidth(
+              SectionHeader(
+                title: 'Macronutrients',
+                subtitle:
+                    'Logged protein, carbs, and fat against your targets.',
+                leading: const FitTrackIcon(
+                  icon: Icons.donut_large_outlined,
+                  role: AppIconRole.progress,
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            _constrainDashboardWidth(const _DateSwitchMacroPlaceholder()),
+            const SizedBox(height: AppSpacing.lg),
+            _constrainDashboardWidth(
+              SectionHeader(
+                title: 'Meal breakdown',
+                subtitle: 'Loading entries for this date…',
+                leading: const FitTrackIcon(
+                  icon: Icons.restaurant_outlined,
+                  role: AppIconRole.nutrition,
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            _constrainDashboardWidth(const _DateSwitchBreakdownPlaceholder()),
+            const SizedBox(height: AppSpacing.md),
+            _constrainDashboardWidth(
+              FilledButton.tonalIcon(
+                onPressed: widget.onViewMeals,
+                icon: const Icon(Icons.add),
+                label: const Text('View meals and log food'),
+              ),
+            ),
+          ] else ...[
             if (isRefreshing) ...[
               _constrainDashboardWidth(
                 const Padding(
@@ -331,12 +422,9 @@ class _DailyNutritionDashboardPageState
             ],
             if (meals is MealRepositoryFailure<List<MealEntry>>)
               _constrainDashboardWidth(
-                const Card(
-                  child: Padding(
-                    padding: EdgeInsets.all(AppSpacing.card),
-                    child: Text(
-                      'Daily totals and meal breakdown are unavailable until meal data loads.',
-                    ),
+                const AppCard(
+                  child: Text(
+                    'Daily totals and meal breakdown are unavailable until meal data loads.',
                   ),
                 ),
               )
@@ -422,37 +510,41 @@ class _DailyNutritionDashboardPageState
                 _constrainDashboardWidth(
                   _EmptyMealsCard(onLogMeal: widget.onViewMeals),
                 ),
-              ],
-              const SizedBox(height: AppSpacing.lg),
-              _constrainDashboardWidth(
-                SectionHeader(
-                  title: 'Meal breakdown',
-                  subtitle: '${summary.entryCount} entries across your day',
-                  leading: const FitTrackIcon(
-                    icon: Icons.restaurant_outlined,
-                    role: AppIconRole.nutrition,
+              ] else ...[
+                const SizedBox(height: AppSpacing.lg),
+                _constrainDashboardWidth(
+                  SectionHeader(
+                    title: 'Meal breakdown',
+                    subtitle:
+                        '${summary.entryCount} ${summary.entryCount == 1 ? 'entry' : 'entries'} across your day',
+                    leading: const FitTrackIcon(
+                      icon: Icons.restaurant_outlined,
+                      role: AppIconRole.nutrition,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              _constrainDashboardWidth(
-                _MealBreakdownCard(
-                  counts: summary.mealCounts,
-                  calories: summary.mealCalories,
-                  onTap: widget.onViewMeals,
+                const SizedBox(height: AppSpacing.sm),
+                _constrainDashboardWidth(
+                  _MealBreakdownCard(
+                    counts: summary.mealCounts,
+                    calories: summary.mealCalories,
+                    onTap: widget.onViewMeals,
+                  ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              _constrainDashboardWidth(
-                FilledButton.tonalIcon(
-                  onPressed: widget.onViewMeals,
-                  icon: const Icon(Icons.add),
-                  label: const Text('View meals and log food'),
+                const SizedBox(height: AppSpacing.md),
+                _constrainDashboardWidth(
+                  FilledButton.tonalIcon(
+                    onPressed: widget.onViewMeals,
+                    icon: const Icon(Icons.add),
+                    label: const Text('View meals and log food'),
+                  ),
                 ),
-              ),
+              ],
             ],
           ],
         ],
+          );
+        },
       );
     },
   );
@@ -516,42 +608,59 @@ class _DailyNutritionDateCard extends StatelessWidget {
     final buttonLabelStyle =
         theme.textTheme.labelLarge ?? fallbackTextTheme.labelLarge!;
 
-    final dateSummary = Column(
+    final dateHeadingLabel = isToday
+        ? 'Today, $formattedDate'
+        : '$formattedDate, selected date';
+    final dateSummary = Semantics(
       key: const Key('daily_nutrition_date_summary'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(primaryLabel, style: titleStyle),
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          subtitleLabel,
-          key: const Key('daily_nutrition_date_subtitle'),
-          style: subtitleStyle,
+      container: true,
+      header: true,
+      label: dateHeadingLabel,
+      child: ExcludeSemantics(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(primaryLabel, style: titleStyle),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              subtitleLabel,
+              key: const Key('daily_nutrition_date_subtitle'),
+              style: subtitleStyle,
+            ),
+          ],
         ),
-      ],
+      ),
     );
 
     const goalButtonHorizontalPadding = AppSpacing.sm + AppSpacing.xs;
-    final goalAction = OutlinedButton.icon(
-      key: const Key('daily_nutrition_goals_action'),
-      style: OutlinedButton.styleFrom(
-        foregroundColor: colors.onSurface,
-        side: BorderSide(color: colors.outlineVariant),
-        minimumSize: const Size(
-          AppSizes.minimumTapTarget,
-          AppSizes.compactIconWell,
-        ),
-        padding: const EdgeInsets.symmetric(
-          horizontal: goalButtonHorizontalPadding,
-          vertical: AppSpacing.sm,
-        ),
-        tapTargetSize: MaterialTapTargetSize.padded,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadii.compact),
+    final goalAction = Semantics(
+      hint: 'Account-level targets that apply to every day',
+      child: Tooltip(
+        message: 'Daily goals apply to every day',
+        excludeFromSemantics: true,
+        child: OutlinedButton.icon(
+          key: const Key('daily_nutrition_goals_action'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: colors.onSurface,
+            side: BorderSide(color: colors.outlineVariant),
+            minimumSize: const Size(
+              AppSizes.minimumTapTarget,
+              AppSizes.compactIconWell,
+            ),
+            padding: const EdgeInsets.symmetric(
+              horizontal: goalButtonHorizontalPadding,
+              vertical: AppSpacing.sm,
+            ),
+            tapTargetSize: MaterialTapTargetSize.padded,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadii.compact),
+            ),
+          ),
+          onPressed: onEditGoals,
+          icon: const Icon(Icons.tune, size: AppIconSizes.standard),
+          label: Text(goalsActionLabel),
         ),
       ),
-      onPressed: onEditGoals,
-      icon: const Icon(Icons.tune, size: AppIconSizes.standard),
-      label: Text(goalsActionLabel),
     );
 
     final previousButton = IconButton(
@@ -623,11 +732,10 @@ class _DailyNutritionDateCard extends StatelessWidget {
       AppSizes.minimumTapTarget,
     );
 
-    return Card(
+    return AppCard(
       key: const Key('daily_nutrition_date_card'),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             LayoutBuilder(
@@ -710,8 +818,7 @@ class _DailyNutritionDateCard extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
+      );
   }
 }
 
@@ -990,7 +1097,7 @@ class _CaloriesProgressCard extends StatelessWidget {
                       ),
                     ],
                   );
-                  final badge = hasTarget
+                  final badge = hasEvaluableTarget && percentageText != null
                       ? _NutritionBadge(
                           label: '$percentageText% of goal',
                           icon: isMet ? Icons.check_circle_outline : null,
@@ -1134,8 +1241,11 @@ class _CaloriesProgressCard extends StatelessWidget {
                 container: true,
                 label: progressSemanticsLabel,
                 child: ExcludeSemantics(
-                  child: !hasTarget
+                  child: !hasEvaluableTarget
                       ? Container(
+                          key: const ValueKey(
+                            'nutrition_calories_progress_bar',
+                          ),
                           height: 10,
                           decoration: BoxDecoration(
                             color: theme.colorScheme.surfaceContainerHighest,
@@ -1197,6 +1307,7 @@ class _MacroSummaryCard extends StatelessWidget {
       builder: (context, constraints) {
         const spacing = AppSpacing.sm;
         final minThreeColumnWidth = 640 * math.max(1.0, textScale);
+        final minTwoColumnWidth = 420 * math.max(1.0, textScale);
         final useThreeColumns =
             values.length == 3 && constraints.maxWidth >= minThreeColumnWidth;
         if (useThreeColumns) {
@@ -1211,6 +1322,28 @@ class _MacroSummaryCard extends StatelessWidget {
                 ],
               ],
             ),
+          );
+        }
+        final useTwoColumns =
+            values.length == 3 && constraints.maxWidth >= minTwoColumnWidth;
+        if (useTwoColumns) {
+          return Column(
+            key: const ValueKey('nutrition_macro_grid_two_column'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: _MacroTile(value: values[0])),
+                    const SizedBox(width: spacing),
+                    Expanded(child: _MacroTile(value: values[1])),
+                  ],
+                ),
+              ),
+              const SizedBox(height: spacing),
+              _MacroTile(value: values[2]),
+            ],
           );
         }
         return Column(
@@ -1300,11 +1433,13 @@ class _MacroTile extends StatelessWidget {
     final detailColor = theme.colorScheme.onSurfaceVariant;
     final statusIcon = isMet ? Icons.check_circle_outline : null;
     final tileId = value.title.toLowerCase();
-    return Card(
+    return AppCard(
       key: ValueKey('nutrition_macro_tile_$tileId'),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm + AppSpacing.xs,
+      ),
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1331,7 +1466,7 @@ class _MacroTile extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: AppSpacing.sm),
             Text.rich(
               TextSpan(
                 style: theme.textTheme.bodyMedium,
@@ -1355,7 +1490,7 @@ class _MacroTile extends StatelessWidget {
               container: true,
               label: progressSemanticsLabel,
               child: ExcludeSemantics(
-                child: hasTarget
+                child: hasEvaluableTarget
                     ? ClipRRect(
                         borderRadius: BorderRadius.circular(AppRadii.pill),
                         child: LinearProgressIndicator(
@@ -1368,6 +1503,7 @@ class _MacroTile extends StatelessWidget {
                         ),
                       )
                     : Container(
+                        key: ValueKey('nutrition_macro_progress_$tileId'),
                         height: 8,
                         decoration: BoxDecoration(
                           color: theme.colorScheme.surfaceContainerHighest,
@@ -1424,8 +1560,7 @@ class _MacroTile extends StatelessWidget {
             ],
           ],
         ),
-      ),
-    );
+      );
   }
 }
 
@@ -1494,11 +1629,10 @@ class _EmptyMealsCard extends StatelessWidget {
       label: const Text('Log a meal'),
     );
 
-    return Card(
+    return AppCard(
       key: const Key('daily_nutrition_empty_meals_card'),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: LayoutBuilder(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: LayoutBuilder(
           builder: (context, constraints) {
             final useInlineLayout =
                 constraints.maxWidth >= 520 && textScale < 1.3;
@@ -1537,8 +1671,7 @@ class _EmptyMealsCard extends StatelessWidget {
             );
           },
         ),
-      ),
-    );
+      );
   }
 }
 
@@ -1633,7 +1766,8 @@ class _MealBreakdownCard extends StatelessWidget {
                 final count = counts[meal] ?? 0;
                 final kcal = calories[meal] ?? 0;
                 final countLabel = '$count ${count == 1 ? 'entry' : 'entries'}';
-                final kcalLabel = '${kcal.toStringAsFixed(0)} kcal';
+                final kcalLabel =
+                    '${_formatDisplayNumber(kcal, decimals: 0)} kcal';
                 final leading = ExcludeSemantics(
                   child: Container(
                     width: AppSizes.compactIconWell,
@@ -1731,6 +1865,344 @@ class _MealBreakdownCard extends StatelessWidget {
   }
 }
 
+class _DateSwitchCaloriesPlaceholder extends StatelessWidget {
+  const _DateSwitchCaloriesPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final brand = context.brandColors;
+    final isDark = theme.brightness == Brightness.dark;
+    return ExcludeSemantics(
+      child: FeatureSurface(
+        key: const ValueKey('nutrition_calorie_hero_placeholder'),
+        accentColor: colors.primary,
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                SizedBox.square(
+                  dimension: AppSizes.compactIconWell,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: brand.surface,
+                      borderRadius: BorderRadius.circular(AppRadii.control),
+                      border: isDark
+                          ? Border.all(
+                              color: brand.electricLime.withValues(alpha: 0.35),
+                            )
+                          : null,
+                    ),
+                    child: Icon(
+                      Icons.local_fire_department_rounded,
+                      color: brand.electricLime,
+                      size: AppIconSizes.standard,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    'Calories consumed',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Text.rich(
+              TextSpan(
+                style: AppTypography.metricLarge(theme.brightness),
+                children: [
+                  TextSpan(
+                    text: '—',
+                    style: TextStyle(color: colors.onSurfaceVariant),
+                  ),
+                  TextSpan(
+                    text: ' kcal',
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Loading selected date…',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Container(
+              height: 10,
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(AppRadii.pill),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DateSwitchMacroPlaceholder extends StatelessWidget {
+  const _DateSwitchMacroPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final items = [
+      (
+        title: 'Protein',
+        icon: Icons.bolt_outlined,
+        color: AppColors.dataBlueOf(theme.brightness),
+      ),
+      (
+        title: 'Carbohydrates',
+        icon: Icons.grain_outlined,
+        color: colors.secondary,
+      ),
+      (
+        title: 'Fat',
+        icon: Icons.water_drop_outlined,
+        color: AppIconStyle.colorFor(context, AppIconRole.nutrition),
+      ),
+    ];
+
+    Widget buildTile(({String title, IconData icon, Color color}) item) =>
+        AppCard(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm + AppSpacing.xs,
+          ),
+          child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: AppSizes.compactIconWell,
+                  height: AppSizes.compactIconWell,
+                  decoration: BoxDecoration(
+                    color: item.color.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(AppRadii.control),
+                  ),
+                  child: Icon(
+                    item.icon,
+                    color: item.color,
+                    size: AppIconSizes.standard,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(item.title, style: theme.textTheme.titleMedium),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text.rich(
+              TextSpan(
+                style: theme.textTheme.bodyMedium,
+                children: [
+                  TextSpan(
+                    text: '—',
+                    style: AppTypography.metricMedium(
+                      theme.brightness,
+                    ).copyWith(color: colors.onSurfaceVariant),
+                  ),
+                  TextSpan(
+                    text: ' g',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Container(
+              height: 8,
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(AppRadii.pill),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'Loading…',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      );
+
+    return ExcludeSemantics(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          const spacing = AppSpacing.sm;
+          final minThreeColumnWidth = 640 * math.max(1.0, textScale);
+          final minTwoColumnWidth = 420 * math.max(1.0, textScale);
+          if (constraints.maxWidth >= minThreeColumnWidth) {
+            return IntrinsicHeight(
+              child: Row(
+                key: const ValueKey('nutrition_macro_placeholder_grid_row'),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < items.length; i++) ...[
+                    if (i > 0) const SizedBox(width: spacing),
+                    Expanded(child: buildTile(items[i])),
+                  ],
+                ],
+              ),
+            );
+          }
+          if (constraints.maxWidth >= minTwoColumnWidth) {
+            return Column(
+              key: const ValueKey(
+                'nutrition_macro_placeholder_grid_two_column',
+              ),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: buildTile(items[0])),
+                      const SizedBox(width: spacing),
+                      Expanded(child: buildTile(items[1])),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: spacing),
+                buildTile(items[2]),
+              ],
+            );
+          }
+          return Column(
+            key: const ValueKey('nutrition_macro_placeholder_grid_column'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < items.length; i++) ...[
+                if (i > 0) const SizedBox(height: spacing),
+                buildTile(items[i]),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _DateSwitchBreakdownPlaceholder extends StatelessWidget {
+  const _DateSwitchBreakdownPlaceholder();
+
+  IconData _mealIcon(MealType meal) => switch (meal) {
+    MealType.breakfast => Icons.wb_sunny_outlined,
+    MealType.lunch => Icons.lunch_dining_outlined,
+    MealType.dinner => Icons.dinner_dining_outlined,
+    MealType.snacks => Icons.cookie_outlined,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final nutritionAccent = AppIconStyle.colorFor(
+      context,
+      AppIconRole.nutrition,
+    );
+    return ExcludeSemantics(
+      child: Card(
+        key: const ValueKey('nutrition_breakdown_placeholder'),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            for (var index = 0; index < MealType.values.length; index++) ...[
+              if (index > 0)
+                const Divider(
+                  height: 1,
+                  indent: AppSpacing.md,
+                  endIndent: AppSpacing.md,
+                ),
+              ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: AppSizes.minimumTapTarget,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.sm + AppSpacing.xs,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: AppSizes.compactIconWell,
+                        height: AppSizes.compactIconWell,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: nutritionAccent.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(AppRadii.control),
+                        ),
+                        child: Icon(
+                          _mealIcon(MealType.values[index]),
+                          size: AppIconSizes.standard,
+                          color: nutritionAccent,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              MealType.values[index].label,
+                              style: theme.textTheme.titleSmall,
+                            ),
+                            const SizedBox(height: AppSpacing.xs / 2),
+                            Text(
+                              'Loading…',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Text(
+                        '—',
+                        style: AppTypography.metricSmall(
+                          theme.brightness,
+                        ).copyWith(color: colors.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 Widget _constrainDashboardWidth(Widget child) => Center(
   child: ConstrainedBox(
     constraints: const BoxConstraints(maxWidth: AppSizes.pageContentWide),
@@ -1749,11 +2221,10 @@ Widget _errorCard(
   return Semantics(
     container: true,
     liveRegion: true,
-    child: Card(
+    child: AppCard(
       color: colors.errorContainer,
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Row(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             ExcludeSemantics(
@@ -1797,6 +2268,5 @@ Widget _errorCard(
           ],
         ),
       ),
-    ),
-  );
+    );
 }

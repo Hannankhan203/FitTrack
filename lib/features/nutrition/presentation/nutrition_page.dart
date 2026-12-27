@@ -41,17 +41,20 @@ class NutritionPage extends StatefulWidget {
     this.mealRepository,
     this.nutritionGoalsRepository,
     this.visible = true,
+    this.clock,
   });
   final int refreshVersion;
   final FoodRepository? repository;
   final MealRepository? mealRepository;
   final NutritionGoalsRepository? nutritionGoalsRepository;
   final bool visible;
+  final DateTime Function()? clock;
   @override
   State<NutritionPage> createState() => _NutritionPageState();
 }
 
-class _NutritionPageState extends State<NutritionPage> {
+class _NutritionPageState extends State<NutritionPage>
+    with WidgetsBindingObserver {
   static const _sections = <SectionSwitcherItem>[
     SectionSwitcherItem(
       value: 0,
@@ -73,16 +76,53 @@ class _NutritionPageState extends State<NutritionPage> {
   int _section = 0;
   int _childRefreshVersion = 0;
   final List<bool> _scrolledUnder = [false, false, false];
-  late DateTime _selectedDate = stepsCalendarDate(_today());
-  static DateTime _today() {
-    final now = DateTime.now();
-    return DateTime(now.year, now.month, now.day);
+  late DateTime _lastKnownToday = _today();
+  late DateTime _selectedDate = _lastKnownToday;
+
+  DateTime _today() => stepsCalendarDate((widget.clock ?? DateTime.now)());
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      if (_syncCurrentDate()) {
+        setState(() {});
+      }
+    }
+  }
+
+  bool _syncCurrentDate() {
+    final currentToday = _today();
+    if (!currentToday.isAfter(_lastKnownToday)) return false;
+    final wasViewingPreviousToday = _selectedDate == _lastKnownToday;
+    _lastKnownToday = currentToday;
+    if (wasViewingPreviousToday) {
+      _selectedDate = currentToday;
+      return true;
+    }
+    return false;
   }
 
   @override
   void didUpdateWidget(covariant NutritionPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.refreshVersion != widget.refreshVersion) {
+    final refreshChanged = oldWidget.refreshVersion != widget.refreshVersion;
+    final becameVisible = !oldWidget.visible && widget.visible;
+    if (refreshChanged || becameVisible) {
+      _syncCurrentDate();
+    }
+    if (refreshChanged) {
       _childRefreshVersion++;
     }
   }
@@ -95,7 +135,12 @@ class _NutritionPageState extends State<NutritionPage> {
       widget.nutritionGoalsRepository ?? FoodRepositoryScope.goalsOf(context);
 
   void _selectDate(DateTime date) {
+    final currentToday = _today();
     final normalized = stepsCalendarDate(date);
+    if (normalized.isAfter(currentToday)) return;
+    if (currentToday.isAfter(_lastKnownToday)) {
+      _lastKnownToday = currentToday;
+    }
     if (normalized == _selectedDate) return;
     setState(() => _selectedDate = normalized);
   }
@@ -118,8 +163,11 @@ class _NutritionPageState extends State<NutritionPage> {
   );
 
   bool _shouldPinSwitcher(BuildContext context, BoxConstraints constraints) {
+    final horizontalPadding = constraints.maxWidth < 600
+        ? AppSpacing.md
+        : AppSpacing.lg;
     final availableWidth = math.min(
-      math.max(0.0, constraints.maxWidth - AppSpacing.lg * 2),
+      math.max(0.0, constraints.maxWidth - horizontalPadding * 2),
       AppSizes.pageContentWide,
     );
     final isCompactViewport = availableWidth < 540;
@@ -214,6 +262,9 @@ class _NutritionPageState extends State<NutritionPage> {
       type: MaterialType.transparency,
       child: LayoutBuilder(
         builder: (context, constraints) {
+          final horizontalPadding = constraints.maxWidth < 600
+              ? AppSpacing.md
+              : AppSpacing.lg;
           final pinSwitcher = _shouldPinSwitcher(context, constraints);
           return Column(
             children: [
@@ -221,10 +272,10 @@ class _NutritionPageState extends State<NutritionPage> {
                   ? Stack(
                       children: [
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            AppSpacing.lg,
+                          padding: EdgeInsets.fromLTRB(
+                            horizontalPadding,
                             AppSpacing.md,
-                            AppSpacing.lg,
+                            horizontalPadding,
                             AppSpacing.sm,
                           ),
                           child: Center(
@@ -278,6 +329,7 @@ class _NutritionPageState extends State<NutritionPage> {
                             : null,
                         pageHeading: pageHeading,
                         visible: widget.visible && _section == 0,
+                        clock: widget.clock,
                       ),
                     ),
                     _wrapSection(
@@ -310,6 +362,7 @@ class _NutritionPageState extends State<NutritionPage> {
                             : null,
                         pageHeading: pageHeading,
                         visible: widget.visible && _section == 2,
+                        clock: widget.clock,
                       ),
                     ),
                   ],
@@ -573,14 +626,19 @@ class _FoodLibraryViewState extends State<_FoodLibraryView> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final hasPagination = _foods.length < _totalCount;
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        widget.sectionSwitcher == null ? AppSpacing.sm : AppSpacing.md,
-        AppSpacing.lg,
-        AppSpacing.lg,
-      ),
-      children: [
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final horizontalPadding = constraints.maxWidth < 600
+            ? AppSpacing.md
+            : AppSpacing.lg;
+        return ListView(
+          padding: EdgeInsets.fromLTRB(
+            horizontalPadding,
+            widget.sectionSwitcher == null ? AppSpacing.sm : AppSpacing.md,
+            horizontalPadding,
+            AppSpacing.lg,
+          ),
+          children: [
         Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(
@@ -900,6 +958,8 @@ class _FoodLibraryViewState extends State<_FoodLibraryView> {
           ),
         ),
       ],
+        );
+      },
     );
   }
 

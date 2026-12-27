@@ -727,8 +727,19 @@ void main() {
         final libraryLeft = tester.getRect(find.text('Food Library')).left;
         expect(libraryLeft, closeTo(nutritionLeft, 0.5));
 
-        // Compact viewport uses AppSpacing.lg (24 px) horizontal gutter.
-        tester.view.physicalSize = const Size(390, 844);
+        // Compact viewports (< 600 px) use AppSpacing.md (16 px) horizontal gutter.
+        for (final narrowWidth in const [320.0, 390.0]) {
+          tester.view.physicalSize = Size(narrowWidth, 844);
+          await tester.pumpAndSettle();
+          expect(
+            tester.getRect(find.text('Food Library')).left,
+            closeTo(AppSpacing.md, 0.5),
+            reason: 'width=$narrowWidth',
+          );
+        }
+
+        // Breakpoint viewport (600 px) uses AppSpacing.lg (24 px) horizontal gutter.
+        tester.view.physicalSize = const Size(600, 800);
         await tester.pumpAndSettle();
         expect(
           tester.getRect(find.text('Food Library')).left,
@@ -1194,13 +1205,25 @@ void main() {
         expect(tester.takeException(), isNull);
       }
 
-      // Narrow phone stacks cleanly with left alignment and no overflow.
+      // 600 px breakpoint uses 24 px outer gutters while keeping inline header alignment.
+      tester.view.physicalSize = const Size(600, 800);
+      await tester.pumpAndSettle();
+      final tabletHeading = tester.getRect(headingFinder);
+      final tabletButton = tester.getRect(buttonFinder);
+      final tabletSearch = tester.getRect(searchFinder);
+      expect(tabletHeading.left, closeTo(AppSpacing.lg, 0.5));
+      expect(tabletButton.right, closeTo(600 - AppSpacing.lg, 0.5));
+      expect(tabletHeading.left, closeTo(tabletSearch.left, 0.5));
+      expect(tabletButton.center.dy, closeTo(tabletHeading.center.dy, 1.0));
+      expect(tester.takeException(), isNull);
+
+      // Narrow phone (< 600 px) uses 16 px gutter and stacks cleanly with left alignment.
       tester.view.physicalSize = const Size(360, 800);
       await tester.pumpAndSettle();
       final phoneHeading = tester.getRect(headingFinder);
       final phoneButton = tester.getRect(buttonFinder);
-      expect(phoneHeading.left, closeTo(AppSpacing.lg, 0.5));
-      expect(phoneButton.left, closeTo(AppSpacing.lg, 0.5));
+      expect(phoneHeading.left, closeTo(AppSpacing.md, 0.5));
+      expect(phoneButton.left, closeTo(AppSpacing.md, 0.5));
       expect(phoneButton.top, greaterThan(phoneHeading.bottom));
       expect(tester.takeException(), isNull);
 
@@ -1224,6 +1247,8 @@ void main() {
       await tester.pumpAndSettle();
       final scaledHeading = tester.getRect(headingFinder);
       final scaledButton = tester.getRect(buttonFinder);
+      expect(scaledHeading.left, closeTo(AppSpacing.md, 0.5));
+      expect(scaledButton.left, closeTo(AppSpacing.md, 0.5));
       expect(scaledButton.top, greaterThan(scaledHeading.bottom));
       expect(tester.takeException(), isNull);
 

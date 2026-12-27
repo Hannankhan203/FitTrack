@@ -13,9 +13,11 @@ import 'package:fittrack/features/nutrition/domain/meal_repository.dart';
 import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals_repository.dart';
+import 'package:fittrack/features/nutrition/presentation/daily_meals_page.dart';
 import 'package:fittrack/features/nutrition/presentation/daily_nutrition_dashboard_page.dart';
 import 'package:fittrack/features/nutrition/presentation/nutrition_goals_page.dart';
 import 'package:fittrack/features/nutrition/presentation/nutrition_page.dart';
+import 'package:fittrack/features/steps/domain/daily_steps_values.dart';
 import 'package:fittrack/shared/widgets/app_card.dart';
 import 'package:fittrack/shared/widgets/app_loading_indicator.dart';
 import 'package:fittrack/shared/widgets/section_header.dart';
@@ -35,8 +37,14 @@ void main() {
     await tester.drag(find.byType(ListView).last, const Offset(0, -900));
     await tester.pumpAndSettle();
     expect(find.text('No meals logged for this date'), findsOneWidget);
-    expect(find.text('Breakfast'), findsOneWidget);
-    expect(find.text('0 entries'), findsNWidgets(4));
+    expect(
+      find.byKey(const Key('daily_nutrition_empty_log_meal')),
+      findsOneWidget,
+    );
+    expect(find.text('Meal breakdown'), findsNothing);
+    expect(find.text('Breakfast'), findsNothing);
+    expect(find.text('0 entries'), findsNothing);
+    expect(find.text('View meals and log food'), findsNothing);
   });
 
   testWidgets(
@@ -1029,7 +1037,7 @@ void main() {
           .first;
       expect(
         tester.getRect(compactTrack).width,
-        closeTo(390 - AppSpacing.lg * 2, 0.5),
+        closeTo(390 - AppSpacing.md * 2, 0.5),
       );
 
       // Wide desktop viewport caps track at 460 px and aligns to start.
@@ -1955,8 +1963,8 @@ void main() {
       final partialGoals = _Goals()
         ..saved = _goal(calories: 2000, protein: 120);
 
-      // Narrow, typical phone, and 600 px medium widths stack cleanly into 1 column (no 2+1 orphan row).
-      for (final width in const [320.0, 390.0, 600.0]) {
+      // Narrow and typical phone widths stack cleanly into 1 column.
+      for (final width in const [320.0, 390.0]) {
         tester.view.physicalSize = Size(width, 1000);
         await tester.pumpWidget(_app(meals: meals, goals: partialGoals));
         await tester.pumpAndSettle();
@@ -1964,6 +1972,11 @@ void main() {
         expect(
           find.byKey(const ValueKey('nutrition_macro_grid_column')),
           findsOneWidget,
+          reason: 'width=$width',
+        );
+        expect(
+          find.byKey(const ValueKey('nutrition_macro_grid_two_column')),
+          findsNothing,
           reason: 'width=$width',
         );
         expect(
@@ -1984,6 +1997,39 @@ void main() {
         expect(carbsRect.top, lessThan(fatRect.top));
         expect(tester.takeException(), isNull, reason: 'width=$width');
       }
+
+      // 600 px intermediate width uses 2 paired equal-height top tiles + full-width Fat row below.
+      tester.view.physicalSize = const Size(600, 1000);
+      await tester.pumpWidget(_app(meals: meals, goals: partialGoals));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('nutrition_macro_grid_two_column')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('nutrition_macro_grid_column')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('nutrition_macro_grid_row')),
+        findsNothing,
+      );
+      final twoColProteinRect = tester.getRect(
+        find.byKey(const ValueKey('nutrition_macro_tile_protein')),
+      );
+      final twoColCarbsRect = tester.getRect(
+        find.byKey(const ValueKey('nutrition_macro_tile_carbohydrates')),
+      );
+      final twoColFatRect = tester.getRect(
+        find.byKey(const ValueKey('nutrition_macro_tile_fat')),
+      );
+      expect(twoColProteinRect.left, lessThan(twoColCarbsRect.left));
+      expect(twoColProteinRect.top, closeTo(twoColCarbsRect.top, 0.5));
+      expect(twoColProteinRect.height, closeTo(twoColCarbsRect.height, 0.5));
+      expect(twoColFatRect.top, greaterThan(twoColProteinRect.bottom));
+      expect(twoColFatRect.width, greaterThan(twoColProteinRect.width));
+      expect(tester.takeException(), isNull, reason: 'width=600.0');
 
       // Tablet (768), 800 px, and desktop (1280) render 3 balanced equal-height tiles in one row.
       for (final width in const [768.0, 800.0, 1280.0]) {
@@ -2331,7 +2377,7 @@ void main() {
   );
 
   testWidgets(
-    'initial load uses live-region AppLoadingIndicator, same-date refresh preserves displayed totals, and date change clears stale data',
+    'initial load uses live-region AppLoadingIndicator, same-date refresh preserves displayed totals, and date change keeps layout with neutral placeholders',
     (tester) async {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -2414,18 +2460,46 @@ void main() {
         expect(refreshLoader, findsNothing);
         expect(find.text('1500 / 2000 kcal'), findsOneWidget);
 
-        // Date change clears previous date's totals during load rather than showing stale values.
+        // Date change keeps dashboard sections mounted with an inline indicator and neutral placeholders, never showing stale values.
         goals.blockLoad = Completer<void>();
         await tester.tap(find.byKey(const Key('daily_nutrition_previous_day')));
         await tester.pump();
 
-        expect(initialLoader, findsOneWidget);
-        expect(refreshLoader, findsNothing);
+        expect(initialLoader, findsNothing);
+        expect(refreshLoader, findsOneWidget);
+        expect(
+          find.descendant(
+            of: refreshLoader,
+            matching: find.text('Loading selected date…'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .getSemantics(refreshLoader)
+              .getSemanticsData()
+              .flagsCollection
+              .isLiveRegion,
+          isTrue,
+        );
+        expect(find.text('Daily energy'), findsOneWidget);
+        expect(find.text('Macronutrients'), findsOneWidget);
+        expect(find.text('Meal breakdown'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('nutrition_calorie_hero_placeholder')),
+          findsOneWidget,
+        );
         expect(find.text('1500 / 2000 kcal'), findsNothing);
+        expect(find.text('0 kcal'), findsNothing);
 
         goals.blockLoad!.complete();
         await tester.pumpAndSettle();
         expect(initialLoader, findsNothing);
+        expect(refreshLoader, findsNothing);
+        expect(
+          find.byKey(const ValueKey('nutrition_calorie_hero_placeholder')),
+          findsNothing,
+        );
         expect(find.text('500 / 2000 kcal'), findsOneWidget);
         expect(tester.takeException(), isNull);
       } finally {
@@ -2723,27 +2797,921 @@ void main() {
           expect(find.textContaining('remaining'), findsNothing);
           expect(find.textContaining('over target'), findsNothing);
           expect(find.byIcon(Icons.check_circle_outline), findsNothing);
+          expect(find.textContaining('null'), findsNothing);
+          expect(
+            find.byKey(const ValueKey('nutrition_calorie_goal_badge')),
+            findsNothing,
+          );
+          expect(find.textContaining('% of goal'), findsNothing);
+
+          expect(find.byType(LinearProgressIndicator), findsNothing);
+          expect(find.textContaining('0%'), findsNothing);
 
           final calorieBar = find.byKey(
             const ValueKey('nutrition_calories_progress_bar'),
           );
+          expect(tester.widget(calorieBar), isA<Container>());
           expect(
             tester.getSemantics(calorieBar).label,
             contains('No meals logged.'),
           );
-          expect(tester.widget<LinearProgressIndicator>(calorieBar).value, 0.0);
-          final proteinBar = find.byKey(
-            const ValueKey('nutrition_macro_progress_protein'),
+          for (final macroKey in const [
+            ValueKey('nutrition_macro_progress_protein'),
+            ValueKey('nutrition_macro_progress_carbohydrates'),
+            ValueKey('nutrition_macro_progress_fat'),
+          ]) {
+            final macroBar = find.byKey(macroKey);
+            await _ensureVisibleVertical(tester, macroBar);
+            expect(tester.widget(macroBar), isA<Container>());
+            expect(
+              tester.getSemantics(macroBar).label,
+              contains('No meals logged.'),
+            );
+          }
+          expect(tester.takeException(), isNull);
+
+          // Logged entry with recorded zero intake IS evaluated and renders determinate bars.
+          final zeroMeals = _Meals()
+            ..entries = [_entry(0, MealType.breakfast, 0, 0, carbs: 0, fat: 0)];
+          await tester.pumpWidget(
+            KeyedSubtree(
+              key: ValueKey('recorded_zero_$dark'),
+              child: _app(meals: zeroMeals, goals: goals, dark: dark),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Not met'), findsNWidgets(4));
+          expect(find.text('No meals logged'), findsNothing);
+          await _ensureVisibleVertical(
+            tester,
+            find.byKey(const ValueKey('nutrition_calories_progress_bar')),
           );
           expect(
-            tester.getSemantics(proteinBar).label,
-            contains('No meals logged.'),
+            tester
+                .widget<LinearProgressIndicator>(
+                  find.byKey(const ValueKey('nutrition_calories_progress_bar')),
+                )
+                .value,
+            0.0,
           );
+          expect(find.byType(LinearProgressIndicator), findsNWidgets(4));
           expect(tester.takeException(), isNull);
         }
       } finally {
         semantics.dispose();
       }
+    },
+  );
+
+  testWidgets(
+    'calorie goal badge omits unevaluated empty days, preserves missing-goal copy, and renders evaluated percentages cleanly',
+    (tester) async {
+      final meals = _Meals();
+      final configuredGoals = _Goals()..saved = _goal(calories: 2000);
+
+      // Configured goal with zero entries never shows "null% of goal" or any percentage badge.
+      await tester.pumpWidget(
+        KeyedSubtree(
+          key: const ValueKey('badge_empty_with_goal'),
+          child: _app(meals: meals, goals: configuredGoals),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('2000 kcal daily goal'), findsOneWidget);
+      expect(find.text('No meals logged'), findsOneWidget);
+      expect(find.textContaining('null'), findsNothing);
+      expect(find.textContaining('% of goal'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('nutrition_calorie_goal_badge')),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+
+      // Unset calorie goal preserves existing missing-goal state without any badge.
+      await tester.pumpWidget(
+        KeyedSubtree(
+          key: const ValueKey('badge_missing_goal'),
+          child: _app(meals: meals, goals: _Goals()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('No daily goal set'), findsOneWidget);
+      expect(
+        find.text('Set a daily goal to see your remaining calories.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('null'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('nutrition_calorie_goal_badge')),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+
+      // Logged meals below target show evaluated Not met badge and percentage.
+      meals.entries = [_entry(0, MealType.lunch, 1200, 40)];
+      await tester.pumpWidget(
+        KeyedSubtree(
+          key: const ValueKey('badge_logged_not_met'),
+          child: _app(meals: meals, goals: configuredGoals),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('nutrition_calorie_goal_badge')),
+        findsOneWidget,
+      );
+      expect(find.text('60% of goal'), findsOneWidget);
+      expect(find.text('Not met'), findsOneWidget);
+      expect(find.text('800 kcal remaining'), findsOneWidget);
+      expect(find.textContaining('null'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      // Logged meals above target preserve Met badge and over-target messaging.
+      meals.entries = [_entry(1, MealType.dinner, 2400, 60)];
+      await tester.pumpWidget(
+        KeyedSubtree(
+          key: const ValueKey('badge_logged_met'),
+          child: _app(meals: meals, goals: configuredGoals),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('nutrition_calorie_goal_badge')),
+        findsOneWidget,
+      );
+      expect(find.text('120% of goal'), findsOneWidget);
+      expect(find.text('Met'), findsOneWidget);
+      expect(find.text('400 kcal over target'), findsOneWidget);
+      expect(find.textContaining('null'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Meal breakdown subtitle uses singular/plural entry grammar and formats meal calories with _formatDisplayNumber',
+    (tester) async {
+      final goals = _Goals()..saved = _goal(calories: 100000);
+
+      // Zero entries -> omit empty Meal breakdown section in favor of empty-meals card.
+      await tester.pumpWidget(
+        KeyedSubtree(
+          key: const ValueKey('breakdown_zero'),
+          child: _app(meals: _Meals(), goals: goals),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _ensureVisibleVertical(
+        tester,
+        find.text('No meals logged for this date'),
+      );
+      expect(find.text('No meals logged for this date'), findsOneWidget);
+      expect(
+        find.text(
+          'Log a meal to start tracking calories and macros for this day.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('daily_nutrition_empty_log_meal')),
+        findsOneWidget,
+      );
+      expect(find.text('Meal breakdown'), findsNothing);
+      expect(find.text('0 entries across your day'), findsNothing);
+      expect(find.text('Breakfast'), findsNothing);
+      expect(find.text('View meals and log food'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      // One entry -> singular "1 entry across your day" and grouped 5-digit meal calories.
+      final oneMeal = _Meals()
+        ..entries = [_entry(0, MealType.lunch, 12500, 100)];
+      await tester.pumpWidget(
+        KeyedSubtree(
+          key: const ValueKey('breakdown_one'),
+          child: _app(meals: oneMeal, goals: goals),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('12,500 / 100,000 kcal'), findsOneWidget);
+      await _ensureVisibleVertical(
+        tester,
+        find.text('1 entry across your day'),
+      );
+      expect(find.text('1 entry across your day'), findsOneWidget);
+      expect(find.text('1 entries across your day'), findsNothing);
+      await _ensureVisibleVertical(tester, find.text('12,500 kcal'));
+      expect(find.text('12,500 kcal'), findsOneWidget);
+      expect(find.text('12500 kcal'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      // Multiple entries -> plural "2 entries across your day" and consistent calorie formatting.
+      final twoMeals = _Meals()
+        ..entries = [
+          _entry(1, MealType.breakfast, 402, 20),
+          _entry(2, MealType.lunch, 12500, 100),
+        ];
+      await tester.pumpWidget(
+        KeyedSubtree(
+          key: const ValueKey('breakdown_two'),
+          child: _app(meals: twoMeals, goals: goals),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('12,902 / 100,000 kcal'), findsOneWidget);
+      await _ensureVisibleVertical(
+        tester,
+        find.text('2 entries across your day'),
+      );
+      expect(find.text('2 entries across your day'), findsOneWidget);
+      await _ensureVisibleVertical(tester, find.text('402 kcal'));
+      expect(find.text('402 kcal'), findsOneWidget);
+      await _ensureVisibleVertical(tester, find.text('12,500 kcal'));
+      expect(find.text('12,500 kcal'), findsOneWidget);
+      expect(find.text('12500 kcal'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  test(
+    'localCalendarDate and stepsCalendarDate preserve calendar dates across zones, leap day, and DST boundaries',
+    () {
+      final samples = [
+        DateTime.utc(2026, 12, 26),
+        DateTime(2026, 12, 26, 23, 59, 59),
+        DateTime.utc(2024, 2, 29),
+        DateTime(2026, 3, 8, 1, 30),
+        DateTime(2026, 11, 1, 23, 45),
+      ];
+      for (final sample in samples) {
+        final local = localCalendarDate(sample);
+        final carrier = stepsCalendarDate(local);
+        expect(local.isUtc, isFalse);
+        expect(carrier.isUtc, isTrue);
+        expect(local.year, sample.year);
+        expect(local.month, sample.month);
+        expect(local.day, sample.day);
+        expect(carrier.year, sample.year);
+        expect(carrier.month, sample.month);
+        expect(carrier.day, sample.day);
+      }
+      expect(
+        () => localCalendarDate(DateTime.utc(99, 12, 31)),
+        throwsA(isA<DailyStepsValidationException>()),
+      );
+    },
+  );
+
+  testWidgets(
+    'NutritionPage rolls over selected date on resume and refresh only when viewing previous today',
+    (tester) async {
+      var now = DateTime(2026, 12, 26, 23, 55);
+      final meals = _Meals();
+      final goals = _Goals();
+
+      Widget buildPage(int refreshVersion) => _reducedMotionApp(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: NutritionPage(
+              refreshVersion: refreshVersion,
+              repository: const BuiltInFoodRepository(),
+              mealRepository: meals,
+              nutritionGoalsRepository: goals,
+              clock: () => now,
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(buildPage(0));
+      await tester.pumpAndSettle();
+
+      final localizations = MaterialLocalizations.of(
+        tester.element(find.byType(DailyNutritionDashboardPage)),
+      );
+      expect(find.text('Today'), findsOneWidget);
+      expect(
+        find.text(localizations.formatMediumDate(DateTime(2026, 12, 26))),
+        findsOneWidget,
+      );
+
+      // Resume before midnight does not trigger a spurious reload or date shift.
+      final requestsBeforeSameDayResume = meals.requests;
+      now = DateTime(2026, 12, 26, 23, 59);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(meals.requests, requestsBeforeSameDayResume);
+      expect(
+        find.text(localizations.formatMediumDate(DateTime(2026, 12, 26))),
+        findsOneWidget,
+      );
+
+      // Resume after midnight advances selected date when viewing previous today.
+      now = DateTime(2026, 12, 27, 0, 5);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('Today'), findsOneWidget);
+      expect(
+        find.text(localizations.formatMediumDate(DateTime(2026, 12, 27))),
+        findsOneWidget,
+      );
+
+      // Refresh notification after another rollover also advances previous today.
+      now = DateTime(2026, 12, 28, 0, 10);
+      await tester.pumpWidget(buildPage(1));
+      await tester.pumpAndSettle();
+      expect(find.text('Today'), findsOneWidget);
+      expect(
+        find.text(localizations.formatMediumDate(DateTime(2026, 12, 28))),
+        findsOneWidget,
+      );
+
+      // Explicitly selected historical date is preserved across midnight rollover.
+      await tester.tap(find.byKey(const Key('daily_nutrition_previous_day')));
+      await tester.pumpAndSettle();
+      expect(find.text('Selected date'), findsOneWidget);
+      expect(
+        find.text(localizations.formatMediumDate(DateTime(2026, 12, 27))),
+        findsOneWidget,
+      );
+
+      now = DateTime(2026, 12, 29, 0, 5);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(buildPage(2));
+      await tester.pumpAndSettle();
+      expect(find.text('Selected date'), findsOneWidget);
+      expect(
+        find.text(localizations.formatMediumDate(DateTime(2026, 12, 27))),
+        findsOneWidget,
+      );
+      expect(
+        find.text(localizations.formatMediumDate(DateTime(2026, 12, 29))),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'DailyNutritionDashboardPage and DailyMealsPage normalize showDatePicker bounds and returned dates',
+    (tester) async {
+      DateTime lateEveningClock() => DateTime(2026, 12, 26, 23, 55);
+      DateTime? dashboardPicked;
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: DailyNutritionDashboardPage(
+                date: DateTime.utc(2026, 12, 24),
+                onDateChanged: (value) => dashboardPicked = value,
+                mealRepository: _Meals(),
+                goalsRepository: _Goals(),
+                onViewMeals: () {},
+                clock: lateEveningClock,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('daily_nutrition_choose_date')));
+      await tester.pumpAndSettle();
+      final dashboardPicker = tester.widget<CalendarDatePicker>(
+        find.byType(CalendarDatePicker),
+      );
+      final dashboardInitialDate = dashboardPicker.initialDate;
+      expect(dashboardInitialDate, isNotNull);
+      expect(dashboardInitialDate, DateTime(2026, 12, 24));
+      expect(dashboardInitialDate?.isUtc, isFalse);
+      expect(dashboardPicker.firstDate, DateTime(1900, 1, 1));
+      expect(dashboardPicker.firstDate.isUtc, isFalse);
+      expect(dashboardPicker.lastDate, DateTime(2026, 12, 26));
+      expect(dashboardPicker.lastDate.isUtc, isFalse);
+
+      await tester.tap(find.text('20'));
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(dashboardPicked, DateTime.utc(2026, 12, 20));
+      expect(dashboardPicked!.isUtc, isTrue);
+
+      DateTime? mealsPicked;
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            key: const ValueKey('meals_picker_test'),
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: DailyMealsPage(
+                date: DateTime.utc(2026, 12, 24),
+                onDateChanged: (value) => mealsPicked = value,
+                repository: _Meals(),
+                foodRepository: const BuiltInFoodRepository(),
+                clock: lateEveningClock,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('daily_meals_choose_date')));
+      await tester.pumpAndSettle();
+      final mealsPicker = tester.widget<CalendarDatePicker>(
+        find.byType(CalendarDatePicker),
+      );
+      final mealsInitialDate = mealsPicker.initialDate;
+      expect(mealsInitialDate, isNotNull);
+      expect(mealsInitialDate, DateTime(2026, 12, 24));
+      expect(mealsInitialDate?.isUtc, isFalse);
+      expect(mealsPicker.firstDate, DateTime(1900, 1, 1));
+      expect(mealsPicker.firstDate.isUtc, isFalse);
+      expect(mealsPicker.lastDate, DateTime(2026, 12, 26));
+      expect(mealsPicker.lastDate.isUtc, isFalse);
+
+      await tester.tap(find.text('19'));
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(mealsPicked, DateTime.utc(2026, 12, 19));
+      expect(mealsPicked!.isUtc, isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'switching to a date whose load fails surfaces error and retry recovers without leaking stale totals',
+    (tester) async {
+      final yesterday = _today().subtract(const Duration(days: 1));
+      final meals = _FailOnceDateMeals(failingDate: yesterday)
+        ..entries = [
+          _entry(0, MealType.breakfast, 1200, 60),
+          _entry(1, MealType.lunch, 500, 30, date: yesterday),
+        ];
+      final goals = _Goals()..saved = _goal(calories: 2000);
+
+      await tester.pumpWidget(_app(meals: meals, goals: goals));
+      await tester.pumpAndSettle();
+      expect(find.text('1200 / 2000 kcal'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('daily_nutrition_previous_day')));
+      await tester.pumpAndSettle();
+      expect(find.text('Meal data is unavailable'), findsOneWidget);
+      expect(find.text('1200 / 2000 kcal'), findsNothing);
+
+      await tester.tap(find.byTooltip('Retry loading nutrition data'));
+      await tester.pumpAndSettle();
+      expect(find.text('Meal data is unavailable'), findsNothing);
+      expect(find.text('500 / 2000 kcal'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'empty day retains primary Log a meal navigation while omitting empty breakdown and duplicate bottom CTA',
+    (tester) async {
+      var viewMealsTaps = 0;
+      final meals = _Meals();
+      final goals = _Goals()..saved = _goal(calories: 2000);
+
+      await tester.pumpWidget(
+        _app(
+          meals: meals,
+          goals: goals,
+          onViewMeals: () => viewMealsTaps++,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final logMealButton = find.byKey(
+        const Key('daily_nutrition_empty_log_meal'),
+      );
+      await _ensureVisibleVertical(tester, logMealButton);
+      expect(logMealButton, findsOneWidget);
+      expect(find.text('No meals logged for this date'), findsOneWidget);
+      expect(find.text('Meal breakdown'), findsNothing);
+      expect(find.text('Breakfast'), findsNothing);
+      expect(find.text('Lunch'), findsNothing);
+      expect(find.text('Dinner'), findsNothing);
+      expect(find.text('Snacks'), findsNothing);
+      expect(find.text('0 entries'), findsNothing);
+      expect(find.text('View meals and log food'), findsNothing);
+
+      await tester.tap(logMealButton);
+      await tester.pumpAndSettle();
+      expect(viewMealsTaps, 1);
+
+      // Logged day restores Meal breakdown and bottom CTA navigation.
+      meals.entries = [_entry(0, MealType.breakfast, 420, 25)];
+      await tester.pumpWidget(
+        _app(
+          meals: meals,
+          goals: goals,
+          onViewMeals: () => viewMealsTaps++,
+          refreshVersion: 1,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _ensureVisibleVertical(tester, find.text('Meal breakdown'));
+      expect(find.text('1 entry across your day'), findsOneWidget);
+      expect(find.text('Breakfast'), findsOneWidget);
+      expect(find.text('No meals logged for this date'), findsNothing);
+      final viewMealsButton = find.text('View meals and log food');
+      await _ensureVisibleVertical(tester, viewMealsButton);
+      await tester.tap(viewMealsButton);
+      await tester.pumpAndSettle();
+      expect(viewMealsTaps, 2);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'editing goals refreshes dashboard only after a saved result and ignores cancel, discard, and obsolete repositories',
+    (tester) async {
+      final meals = _Meals();
+      final goals = _Goals();
+
+      await tester.pumpWidget(_app(meals: meals, goals: goals));
+      await tester.pumpAndSettle();
+      expect(find.text('Set daily goals'), findsOneWidget);
+
+      // Back without edits returns null and does not trigger a dashboard reload.
+      await tester.tap(find.byKey(const Key('daily_nutrition_goals_action')));
+      await tester.pumpAndSettle();
+      final loadsAfterCancelOpen = goals.loadCalls;
+      final mealRequestsAfterCancelOpen = meals.requests;
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(goals.loadCalls, loadsAfterCancelOpen);
+      expect(meals.requests, mealRequestsAfterCancelOpen);
+
+      // Saving returns NutritionGoals and refreshes the dashboard to show the new target.
+      await tester.tap(find.byKey(const Key('daily_nutrition_goals_action')));
+      await tester.pumpAndSettle();
+      final loadsAfterSaveOpen = goals.loadCalls;
+      final mealRequestsAfterSaveOpen = meals.requests;
+      await _enterTextVisible(
+        tester,
+        find.byKey(const Key('nutrition_goals_calories_field')),
+        '2100',
+      );
+      await _tapVisible(
+        tester,
+        find.byKey(const Key('nutrition_goals_save_button')),
+      );
+      await tester.pumpAndSettle();
+      expect(goals.loadCalls, loadsAfterSaveOpen + 1);
+      expect(meals.requests, mealRequestsAfterSaveOpen + 1);
+      expect(find.text('0 / 2100 kcal'), findsOneWidget);
+      expect(find.text('2100 kcal daily goal'), findsOneWidget);
+      expect(find.text('Edit daily goals'), findsOneWidget);
+
+      // Unsaved edits discarded via Back confirmation return null and do not reload.
+      await tester.tap(find.byKey(const Key('daily_nutrition_goals_action')));
+      await tester.pumpAndSettle();
+      final loadsAfterDiscardOpen = goals.loadCalls;
+      final mealRequestsAfterDiscardOpen = meals.requests;
+      await _enterTextVisible(
+        tester,
+        find.byKey(const Key('nutrition_goals_calories_field')),
+        '2400',
+      );
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsOneWidget);
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+      expect(goals.loadCalls, loadsAfterDiscardOpen);
+      expect(meals.requests, mealRequestsAfterDiscardOpen);
+      expect(find.text('2100 kcal daily goal'), findsOneWidget);
+
+      // A late save result from a replaced repository does not reload the new repository.
+      final staleGoals = _Goals()..blockSave = Completer<void>();
+      final replacementGoals = _Goals();
+      await tester.pumpWidget(_app(meals: meals, goals: staleGoals));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('daily_nutrition_goals_action')));
+      await tester.pumpAndSettle();
+      await _enterTextVisible(
+        tester,
+        find.byKey(const Key('nutrition_goals_calories_field')),
+        '1800',
+      );
+      await _tapVisible(
+        tester,
+        find.byKey(const Key('nutrition_goals_save_button')),
+      );
+      await tester.pump();
+      expect(staleGoals.saveCalls, 1);
+
+      await tester.pumpWidget(_app(meals: meals, goals: replacementGoals));
+      await tester.pump();
+      final replacementLoadsAfterSwap = replacementGoals.loadCalls;
+      final mealRequestsAfterSwap = meals.requests;
+
+      staleGoals.blockSave!.complete();
+      await tester.pumpAndSettle();
+      expect(replacementGoals.loadCalls, replacementLoadsAfterSwap);
+      expect(meals.requests, mealRequestsAfterSwap);
+      expect(find.text('Set daily goals'), findsOneWidget);
+      expect(find.text('1800 kcal daily goal'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Overview cards use shared AppCard while Meal breakdown preserves Clip.antiAlias Card',
+    (tester) async {
+      final meals = _Meals()
+        ..entries = [_entry(0, MealType.breakfast, 420, 24, carbs: 48, fat: 14)];
+      final goals = _Goals()..failLoad = true;
+
+      await tester.pumpWidget(_app(meals: meals, goals: goals));
+      await tester.pumpAndSettle();
+
+      // Date card and goals error card sit at the top and are backed by AppCard.
+      expect(
+        tester.widget<AppCard>(find.byKey(const Key('daily_nutrition_date_card'))),
+        isA<AppCard>(),
+      );
+      final errorAppCard = tester.widget<AppCard>(
+        find
+            .ancestor(
+              of: find.text('Daily goals could not be loaded'),
+              matching: find.byType(AppCard),
+            )
+            .first,
+      );
+      expect(
+        errorAppCard.color,
+        Theme.of(tester.element(find.byType(DailyNutritionDashboardPage)))
+            .colorScheme
+            .errorContainer,
+      );
+
+      // Scroll macro tiles into view (pushed below cacheExtent by the goals error card at 800x600).
+      for (final tileId in const ['protein', 'carbohydrates', 'fat']) {
+        final tileFinder = find.byKey(ValueKey('nutrition_macro_tile_$tileId'));
+        await _ensureVisibleVertical(tester, tileFinder);
+        expect(tester.widget<AppCard>(tileFinder), isA<AppCard>());
+      }
+
+      // Meal breakdown keeps raw Card with Clip.antiAlias for InkWell clipping.
+      await _ensureVisibleVertical(tester, find.text('Breakfast'));
+      final breakdownCard = tester.widget<Card>(
+        find
+            .ancestor(of: find.text('Breakfast'), matching: find.byType(Card))
+            .first,
+      );
+      expect(breakdownCard.clipBehavior, Clip.antiAlias);
+      expect(
+        find.ancestor(
+          of: find.text('Breakfast'),
+          matching: find.byType(AppCard),
+        ),
+        findsNothing,
+      );
+
+      // Empty meals card uses shared AppCard with preserved key and action.
+      await tester.pumpWidget(
+        KeyedSubtree(
+          key: const ValueKey('overview_empty_card_surface'),
+          child: _app(
+            meals: _Meals(),
+            goals: _Goals()..saved = _goal(calories: 2000),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _ensureVisibleVertical(
+        tester,
+        find.byKey(const Key('daily_nutrition_empty_meals_card')),
+      );
+      expect(
+        tester.widget<AppCard>(
+          find.byKey(const Key('daily_nutrition_empty_meals_card')),
+        ),
+        isA<AppCard>(),
+      );
+      expect(
+        find.byKey(const Key('daily_nutrition_empty_log_meal')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'date summary exposes a single heading semantic label and keeps date controls independently accessible',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(_app(meals: _Meals(), goals: _Goals()));
+        await tester.pumpAndSettle();
+
+        final localizations = MaterialLocalizations.of(
+          tester.element(find.byType(DailyNutritionDashboardPage)),
+        );
+        final todayFormatted = localizations.formatMediumDate(_today());
+        final summaryNode = tester.getSemantics(
+          find.byKey(const Key('daily_nutrition_date_summary')),
+        );
+        expect(summaryNode.flagsCollection.isHeader, isTrue);
+        expect(summaryNode.label, 'Today, $todayFormatted');
+
+        // Date controls remain independently accessible.
+        expect(
+          find.byKey(const Key('daily_nutrition_previous_day')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('daily_nutrition_choose_date')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('daily_nutrition_next_day')), findsOneWidget);
+
+        // Selecting a historical date updates heading label cleanly without duplicate text.
+        await tester.tap(find.byKey(const Key('daily_nutrition_previous_day')));
+        await tester.pumpAndSettle();
+        final yesterdayFormatted = localizations.formatMediumDate(
+          _today().subtract(const Duration(days: 1)),
+        );
+        final historicalNode = tester.getSemantics(
+          find.byKey(const Key('daily_nutrition_date_summary')),
+        );
+        expect(historicalNode.flagsCollection.isHeader, isTrue);
+        expect(historicalNode.label, '$yesterdayFormatted, selected date');
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'Overview horizontal gutter adapts between 16 px below 600 px and 24 px at 600 px and above',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+
+      for (final entry in const [
+        (width: 320.0, expectedGutter: AppSpacing.md),
+        (width: 390.0, expectedGutter: AppSpacing.md),
+        (width: 600.0, expectedGutter: AppSpacing.lg),
+        (width: 800.0, expectedGutter: AppSpacing.lg),
+      ]) {
+        tester.view.physicalSize = Size(entry.width, 900);
+        await tester.pumpWidget(
+          _app(
+            meals: _Meals(),
+            goals: _Goals()..saved = _goal(calories: 2000),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final cardRect = tester.getRect(
+          find.byKey(const Key('daily_nutrition_date_card')),
+        );
+        expect(
+          cardRect.left,
+          closeTo(entry.expectedGutter, 0.5),
+          reason: 'left width=${entry.width}',
+        );
+        expect(
+          entry.width - cardRect.right,
+          closeTo(entry.expectedGutter, 0.5),
+          reason: 'right width=${entry.width}',
+        );
+        expect(tester.takeException(), isNull, reason: 'width=${entry.width}');
+      }
+
+      // 320 px at 2.0x text scale renders cleanly with 16 px gutter.
+      tester.view.physicalSize = const Size(320, 900);
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+          child: KeyedSubtree(
+            key: const ValueKey('gutter_320_2x'),
+            child: _app(
+              meals: _Meals(),
+              goals: _Goals()..saved = _goal(calories: 2000, protein: 120),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final narrowCardRect = tester.getRect(
+        find.byKey(const Key('daily_nutrition_date_card')),
+      );
+      expect(narrowCardRect.left, closeTo(AppSpacing.md, 0.5));
+      expect(320 - narrowCardRect.right, closeTo(AppSpacing.md, 0.5));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    '600 px macro grid falls back to 1 column at 1.5x text scale and mirrors 2-column placeholder during date switch',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(600, 1000);
+
+      final pendingSwitch = Completer<void>();
+      final meals = _BlockSecondDateMeals(blocker: pendingSwitch)
+        ..entries = [_entry(0, MealType.lunch, 500, 45, carbs: 60, fat: 15)];
+      final goals = _Goals()
+        ..saved = _goal(calories: 2000, protein: 120, carbs: 240, fat: 70);
+
+      await tester.pumpWidget(_app(meals: meals, goals: goals));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('nutrition_macro_grid_two_column')),
+        findsOneWidget,
+      );
+
+      // Date switch placeholder matches 2-column layout at 600 px.
+      await tester.tap(find.byKey(const Key('daily_nutrition_previous_day')));
+      await tester.pump();
+      expect(
+        find.byKey(
+          const ValueKey('nutrition_macro_placeholder_grid_two_column'),
+        ),
+        findsOneWidget,
+      );
+      pendingSwitch.complete();
+      await tester.pumpAndSettle();
+
+      // At 1.5x text scale, 600 px drops back cleanly to 1 column.
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+          child: KeyedSubtree(
+            key: const ValueKey('macro_600_1_5x'),
+            child: _app(meals: _Meals()..entries = meals.entries, goals: goals),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('nutrition_macro_grid_column')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('nutrition_macro_grid_two_column')),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'daily goals action clarifies account-wide scope via tooltip and semantic hint without changing concise labels',
+    (tester) async {
+      final goals = _Goals();
+      await tester.pumpWidget(_app(meals: _Meals(), goals: goals));
+      await tester.pumpAndSettle();
+
+      final buttonFinder = find.byKey(const Key('daily_nutrition_goals_action'));
+      expect(find.text('Set daily goals'), findsOneWidget);
+
+      final goalSemanticsWidget = tester.widget<Semantics>(
+        find
+            .ancestor(
+              of: buttonFinder,
+              matching: find.byWidgetPredicate(
+                (w) =>
+                    w is Semantics &&
+                    w.properties.hint ==
+                        'Account-level targets that apply to every day',
+              ),
+            )
+            .first,
+      );
+      expect(
+        goalSemanticsWidget.properties.hint,
+        'Account-level targets that apply to every day',
+      );
+      final tooltipWidget = tester.widget<Tooltip>(
+        find.ancestor(of: buttonFinder, matching: find.byType(Tooltip)).first,
+      );
+      expect(tooltipWidget.message, 'Daily goals apply to every day');
+      expect(tooltipWidget.excludeFromSemantics, isTrue);
+
+      goals.saved = _goal(calories: 2000);
+      await tester.pumpWidget(
+        _app(meals: _Meals(), goals: goals, refreshVersion: 1),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Edit daily goals'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 }
@@ -2898,17 +3866,74 @@ class _ThrowingGoals extends _Goals {
       throw StateError('unexpected goals error');
 }
 
+class _FailOnceDateMeals extends _Meals {
+  _FailOnceDateMeals({required this.failingDate});
+  final DateTime failingDate;
+  bool _failed = false;
+
+  @override
+  Future<MealRepositoryResult<List<MealEntry>>> listHistory({
+    required DateTime from,
+    required DateTime through,
+    MealType? mealType,
+    MealEntry? before,
+    int limit = 30,
+  }) async {
+    if (!_failed &&
+        from.year == failingDate.year &&
+        from.month == failingDate.month &&
+        from.day == failingDate.day) {
+      _failed = true;
+      return const MealRepositoryFailure(MealRepositoryFailureKind.unavailable);
+    }
+    return super.listHistory(
+      from: from,
+      through: through,
+      mealType: mealType,
+      before: before,
+      limit: limit,
+    );
+  }
+}
+
+class _BlockSecondDateMeals extends _Meals {
+  _BlockSecondDateMeals({required this.blocker});
+  final Completer<void> blocker;
+  int _calls = 0;
+
+  @override
+  Future<MealRepositoryResult<List<MealEntry>>> listHistory({
+    required DateTime from,
+    required DateTime through,
+    MealType? mealType,
+    MealEntry? before,
+    int limit = 30,
+  }) async {
+    _calls++;
+    if (_calls == 2) await blocker.future;
+    return super.listHistory(
+      from: from,
+      through: through,
+      mealType: mealType,
+      before: before,
+      limit: limit,
+    );
+  }
+}
+
 class _Goals implements NutritionGoalsRepository {
   NutritionGoals? saved;
   bool failLoad = false;
   bool failNextSave = false;
   Completer<void>? blockLoad;
   Completer<void>? blockSave;
+  int loadCalls = 0;
   int saveCalls = 0;
   @override
   String? get currentUserId => _owner;
   @override
   Future<NutritionGoalsResult<NutritionGoals?>> loadCurrent() async {
+    loadCalls++;
     if (blockLoad != null) await blockLoad!.future;
     return failLoad
         ? const NutritionGoalsFailure(NutritionGoalsFailureKind.unavailable)
