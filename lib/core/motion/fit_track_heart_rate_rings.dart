@@ -31,6 +31,7 @@ class FitTrackHeartRateRings extends StatelessWidget {
     this.staticProgress = FitTrackMotion.reducedMotionStaticProgress,
     this.visible = true,
     this.enabled = true,
+    this.isolateRepaint = true,
   }) : assert(ringCount >= 2 && ringCount <= 5),
        assert(intensity >= 0.0),
        assert(strokeWidth > 0.0),
@@ -80,6 +81,9 @@ class FitTrackHeartRateRings extends StatelessWidget {
   /// Explicit enablement gate.
   final bool enabled;
 
+  /// Whether to wrap this animated layer in its own [RepaintBoundary].
+  final bool isolateRepaint;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -116,23 +120,25 @@ class FitTrackHeartRateRings extends StatelessWidget {
         effectiveAnimation = externalProgress;
       }
 
-      return RepaintBoundary(
-        child: CustomPaint(
-          size: size,
-          painter: _FitTrackHeartRateRingsPainter(
-            progress: effectiveAnimation,
-            color: resolvedColor,
-            ringCount: ringCount,
-            maxRadius: maxRadius,
-            intensity: effectiveIntensity,
-            baseOpacity: resolvedOpacity,
-            strokeWidth: strokeWidth,
-            showCenterAccent: showCenterAccent,
-            alignment: alignment,
-            shouldPaint: shouldPaint,
-          ),
+      final paint = CustomPaint(
+        size: size,
+        painter: _FitTrackHeartRateRingsPainter(
+          progress: effectiveAnimation,
+          color: resolvedColor,
+          ringCount: ringCount,
+          maxRadius: maxRadius,
+          intensity: effectiveIntensity,
+          baseOpacity: resolvedOpacity,
+          strokeWidth: strokeWidth,
+          showCenterAccent: showCenterAccent,
+          alignment: alignment,
+          shouldPaint: shouldPaint,
         ),
       );
+      if (!isolateRepaint) {
+        return paint;
+      }
+      return RepaintBoundary(child: paint);
     }
 
     return AmbientMotionHost(
@@ -140,6 +146,7 @@ class FitTrackHeartRateRings extends StatelessWidget {
       enabled: enabled,
       duration: duration,
       staticProgress: staticProgress,
+      isolateRepaint: isolateRepaint,
       builder: (context, sharedProgress) => CustomPaint(
         size: size,
         painter: _FitTrackHeartRateRingsPainter(

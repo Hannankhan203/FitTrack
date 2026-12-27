@@ -5,11 +5,14 @@ import 'package:fittrack/core/motion/ambient_ticker_controller.dart';
 import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/weight/domain/weight_goal.dart';
+import 'package:fittrack/features/weight/domain/weight_goal_baseline.dart';
 import 'package:fittrack/features/weight/domain/weight_history_analytics.dart';
 import 'package:fittrack/features/weight/domain/weight_record.dart';
 import 'package:fittrack/features/weight/domain/weight_repository.dart';
+import 'package:fittrack/features/weight/presentation/bmi_range_indicator.dart';
 import 'package:fittrack/features/weight/presentation/weight_history_page.dart';
 import 'package:fittrack/features/weight/presentation/weight_management_page.dart';
+import 'package:fittrack/features/weight/presentation/weight_progress_summary_card.dart';
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 import 'package:fittrack/core/motion/fit_track_animated_gradient.dart';
 import 'package:fittrack/core/motion/fit_track_energy_pulse.dart';
@@ -404,6 +407,194 @@ void main() {
           expect(find.byType(AmbientMotionHost), findsOneWidget);
         }
       }
+    },
+  );
+
+  testWidgets(
+    'WeightProgressSummaryCard animates goal bar while keeping recorded weight values immediately accurate',
+    (tester) async {
+      final goalDate = _today.subtract(const Duration(days: 10));
+      final goal = _goal(70.0);
+      final analytics = WeightHistoryAnalytics.calculate([
+        _record(0, 77.5),
+        _record(10, 80.0),
+      ]);
+
+      Widget buildCard({
+        required double latestKg,
+        required double fraction,
+        FitTrackMotionConfig? motionConfig,
+      }) => _wrapApp(
+        SingleChildScrollView(
+          child: WeightProgressSummaryCard(
+            rangeLabel: '30 days',
+            analytics: analytics,
+            latestWeightKg: latestKg,
+            latestMeasuredOn: _today,
+            latestOutsideRange: false,
+            latestUnavailable: false,
+            goal: goal,
+            goalContextStatus: WeightGoalContextStatus.toward,
+            goalContextLabel: 'Moving toward target.',
+            loading: false,
+            goalUnavailable: false,
+            error: null,
+            onRetry: () {},
+            onOpenHistory: () {},
+            onManageGoal: () {},
+            goalBaselineKg: 80.0,
+            goalBaselineSource: WeightGoalBaselineSource.weightRecord,
+            goalBaselineRecordDate: goalDate,
+            goalIsGain: false,
+            goalAmountAchievedKg: 80.0 - latestKg,
+            goalRemainingKg: latestKg - 70.0,
+            goalProgressFraction: fraction,
+            goalTargetReached: latestKg <= 70.0,
+          ),
+        ),
+        motionConfig: motionConfig,
+      );
+
+      await tester.pumpWidget(buildCard(latestKg: 77.5, fraction: 0.25));
+      await _pumpSettleSafe(tester);
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byKey(const Key('progress_weight_goal_indicator')),
+            )
+            .value,
+        closeTo(0.25, 1e-6),
+      );
+
+      // Update to 72.5 kg (75% progress): bar interpolates while remaining weight text snaps immediately.
+      await tester.pumpWidget(buildCard(latestKg: 72.5, fraction: 0.75));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 110));
+      final barMid = tester
+          .widget<LinearProgressIndicator>(
+            find.byKey(const Key('progress_weight_goal_indicator')),
+          )
+          .value!;
+      expect(barMid, greaterThan(0.25));
+      expect(barMid, lessThan(0.75));
+      expect(find.text('2.50 kg above your target'), findsOneWidget);
+
+      await _pumpSettleSafe(tester);
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byKey(const Key('progress_weight_goal_indicator')),
+            )
+            .value,
+        closeTo(0.75, 1e-6),
+      );
+
+      // Reduced motion snaps goal bar immediately.
+      await tester.pumpWidget(
+        buildCard(
+          latestKg: 70.0,
+          fraction: 1.0,
+          motionConfig: const FitTrackMotionConfig(reducedMotion: true),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byKey(const Key('progress_weight_goal_indicator')),
+            )
+            .value,
+        1.0,
+      );
+    },
+  );
+
+  testWidgets(
+    'BmiRangeIndicator smoothly translates marker while keeping semantics accurate and snapping under reduced motion',
+    (tester) async {
+      double markerOffset() {
+        final transform = tester.widget<Transform>(
+          find
+              .ancestor(
+                of: find.byKey(const Key('bmi_range_marker')),
+                matching: find.byType(Transform),
+              )
+              .first,
+        );
+        return transform.transform.storage[12];
+      }
+
+      await tester.pumpWidget(
+        _wrapApp(
+          const Center(
+            child: SizedBox(width: 254, child: BmiRangeIndicator(bmi: 20.0)),
+          ),
+        ),
+      );
+      await tester.pump();
+      final startX = markerOffset();
+
+      await tester.pumpWidget(
+        _wrapApp(
+          const Center(
+            child: SizedBox(width: 254, child: BmiRangeIndicator(bmi: 30.0)),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 110));
+      final midX = markerOffset();
+      expect(midX, greaterThan(startX));
+      expect(
+        tester.getSemantics(find.byKey(const Key('bmi_range_semantics'))).label,
+        contains('Adult BMI 30.0'),
+      );
+
+      await _pumpSettleSafe(tester);
+      final endX = markerOffset();
+      expect(endX, greaterThan(midX));
+
+      // Reduced motion snaps marker immediately.
+      await tester.pumpWidget(
+        _wrapApp(
+          const Center(
+            child: SizedBox(width: 254, child: BmiRangeIndicator(bmi: 22.0)),
+          ),
+          motionConfig: const FitTrackMotionConfig(reducedMotion: true),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(markerOffset(), closeTo(69.12, 0.5));
+    },
+  );
+
+  testWidgets(
+    'WeightHistoryPage uses animated goal progress bar while preserving semantics',
+    (tester) async {
+      final repo = _FakeWeightRecordRepo([
+        _record(0, 75.0),
+        _record(7, 80.0),
+      ], goal: _goal(70.0));
+      await tester.pumpWidget(
+        _wrapApp(
+          WeightHistoryPage(
+            repositories: repo.bundle,
+            initialRange: WeightHistoryRange.thirtyDays,
+          ),
+        ),
+      );
+      await _pumpSettleSafe(tester);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byType(LinearProgressIndicator),
+            )
+            .value,
+        closeTo(0.5, 1e-6),
+      );
     },
   );
 }

@@ -199,6 +199,7 @@ class FitTrackAmbientBackdrop extends StatelessWidget {
         staticProgress: staticProgress,
         visible: visible,
         enabled: enabled,
+        isolateRepaint: false,
       ),
       FitTrackAmbientStyle.floatingParticles => FitTrackFloatingParticles(
         progress: sharedProgress,
@@ -210,6 +211,7 @@ class FitTrackAmbientBackdrop extends StatelessWidget {
         staticProgress: staticProgress,
         visible: visible,
         enabled: enabled,
+        isolateRepaint: false,
       ),
       FitTrackAmbientStyle.flowingLines => FitTrackFlowingLines(
         progress: sharedProgress,
@@ -221,6 +223,7 @@ class FitTrackAmbientBackdrop extends StatelessWidget {
         staticProgress: staticProgress,
         visible: visible,
         enabled: enabled,
+        isolateRepaint: false,
       ),
       FitTrackAmbientStyle.heartRateRings => FitTrackHeartRateRings(
         progress: sharedProgress,
@@ -231,6 +234,7 @@ class FitTrackAmbientBackdrop extends StatelessWidget {
         staticProgress: staticProgress,
         visible: visible,
         enabled: enabled,
+        isolateRepaint: false,
       ),
       FitTrackAmbientStyle.animatedGradient => FitTrackAnimatedGradient(
         progress: sharedProgress,
@@ -241,6 +245,7 @@ class FitTrackAmbientBackdrop extends StatelessWidget {
         staticProgress: staticProgress,
         visible: visible,
         enabled: enabled,
+        isolateRepaint: false,
       ),
     };
   }

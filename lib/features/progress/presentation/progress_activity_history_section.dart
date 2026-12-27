@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_entrance.dart';
 import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
@@ -197,233 +198,291 @@ class _ProgressActivityHistorySectionState
     final hasUnavailable = unavailableSources.isNotEmpty;
     final isPartial = partialSources.isNotEmpty;
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: AppCard(
-        key: const Key('progress_activity_history_section'),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.sm + AppSpacing.xs,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AmbientMotionHost(
-              key: const Key('activity_history_header_motion_host'),
-              visible: widget.visible,
-              duration: FitTrackMotion.ambientDrift,
-              isolateRepaint: false,
-              builder: (context, sharedProgress) => FitTrackAmbientBackdrop(
-                key: const Key('activity_history_header_motion_backdrop'),
-                progress: sharedProgress,
-                primaryStyle: FitTrackAmbientStyle.animatedGradient,
-                secondaryStyle: FitTrackAmbientStyle.flowingLines,
-                accentColor: colors.primary,
-                intensity: 0.32,
-                opacity: isDark ? 0.12 : 0.07,
-                borderRadius: BorderRadius.circular(AppRadii.control),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm,
-                  vertical: AppSpacing.xs,
-                ),
-                visible: widget.visible,
-                child: SectionHeader(
-                  title: 'Activity history',
-                  subtitle: 'Recorded activity · ${widget.range.label}',
-                ),
-              ),
+    Widget wrapResolvedBody(Widget bodyChild, {required bool animateBodyOnly}) {
+      if (!animateBodyOnly || _loading) {
+        return bodyChild;
+      }
+      return FitTrackEntranceItem(
+        offsetY: 10.0,
+        child: bodyChild,
+      );
+    }
+
+    return FitTrackViewportEntranceHost(
+      visible: widget.visible,
+      ready: !_loading,
+      builder: (context, animateBodyOnly) {
+        final card = Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+          child: AppCard(
+            key: const Key('progress_activity_history_section'),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.sm + AppSpacing.xs,
             ),
-            const SizedBox(height: AppSpacing.xs),
-            Semantics(
-              container: true,
-              label: 'Activity categories',
-              child: Wrap(
-                spacing: AppSpacing.xs,
-                runSpacing: 0,
-                children: [
-                  for (final category in ProgressActivityCategory.values)
-                    _CategoryFilterChip(
-                      category: category,
-                      selected: _category == category,
-                      count: _chipCount(result, counts, category),
-                      isPartial: _isCategoryPartial(result, category),
-                      onSelected: () => setState(() {
-                        _category = category;
-                        _visibleCount = _initialVisibleCount;
-                      }),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AmbientMotionHost(
+                  key: const Key('activity_history_header_motion_host'),
+                  visible: widget.visible,
+                  duration: FitTrackMotion.ambientDrift,
+                  isolateRepaint: false,
+                  builder: (context, sharedProgress) => FitTrackAmbientBackdrop(
+                    key: const Key('activity_history_header_motion_backdrop'),
+                    progress: sharedProgress,
+                    primaryStyle: FitTrackAmbientStyle.animatedGradient,
+                    secondaryStyle: FitTrackAmbientStyle.flowingLines,
+                    accentColor: colors.primary,
+                    intensity: 0.32,
+                    opacity: isDark ? 0.12 : 0.07,
+                    borderRadius: BorderRadius.circular(AppRadii.control),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: AppSpacing.xs,
                     ),
-                ],
-              ),
-            ),
-            if (_loading)
-              Padding(
-                padding: EdgeInsets.all(AppSpacing.md),
-                child: Center(
-                  child: Semantics(
-                    liveRegion: true,
-                    label: 'Loading activity history',
-                    child: CircularProgressIndicator(
-                      key: Key('progress_activity_loading'),
+                    visible: widget.visible,
+                    child: SectionHeader(
+                      title: 'Activity history',
+                      subtitle: 'Recorded activity · ${widget.range.label}',
                     ),
                   ),
                 ),
-              )
-            else if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.sm),
-                child: _HistoryError(message: _error!, onRetry: _load),
-              )
-            else if (result == null)
-              Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.md),
-                child: Text(
-                  'Activity history is unavailable.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              )
-            else ...[
-              if (isPartial)
-                _HistoryNotice(
-                  key: const Key('progress_activity_partial'),
-                  icon: Icons.incomplete_circle,
-                  text: _partialNoticeMessage(partialSources),
-                ),
-              if (hasUnavailable)
-                _HistoryNotice(
-                  key: const Key('progress_activity_sources_unavailable'),
-                  icon: Icons.cloud_off_outlined,
-                  text: _unavailableNoticeMessage(unavailableSources),
-                ),
-              if (items.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(
-                    top: AppSpacing.md,
-                    bottom: AppSpacing.xs,
-                  ),
-                  child: Text(
-                    _emptyMessage(
-                      _category,
-                      hasUnavailable: hasUnavailable,
-                      unavailableCount: unavailableSources.length,
-                    ),
-                    key: const Key('progress_activity_empty'),
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                )
-              else ...[
                 const SizedBox(height: AppSpacing.xs),
-                for (var index = 0; index < displayed.length; index++) ...[
-                  if (index == 0 ||
-                      !_sameDay(
-                        displayed[index - 1].calendarDate,
-                        displayed[index].calendarDate,
-                      ))
-                    Padding(
-                      padding: EdgeInsets.only(
-                        top: index == 0 ? AppSpacing.xs : AppSpacing.sm,
-                        bottom: AppSpacing.xs / 2,
-                      ),
+                Semantics(
+                  container: true,
+                  label: 'Activity categories',
+                  child: Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: 0,
+                    children: [
+                      for (final category in ProgressActivityCategory.values)
+                        _CategoryFilterChip(
+                          category: category,
+                          selected: _category == category,
+                          count: _chipCount(result, counts, category),
+                          isPartial: _isCategoryPartial(result, category),
+                          onSelected: () => setState(() {
+                            _category = category;
+                            _visibleCount = _initialVisibleCount;
+                          }),
+                        ),
+                    ],
+                  ),
+                ),
+                if (_loading)
+                  Padding(
+                    padding: EdgeInsets.all(AppSpacing.md),
+                    child: Center(
                       child: Semantics(
-                        container: true,
-                        header: true,
-                        child: Text(
-                          MaterialLocalizations.of(context)
-                              .formatMediumDate(displayed[index].calendarDate),
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            color: colors.onSurfaceVariant,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
+                        liveRegion: true,
+                        label: 'Loading activity history',
+                        child: CircularProgressIndicator(
+                          key: Key('progress_activity_loading'),
                         ),
                       ),
-                    )
-                  else
-                    Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: colors.outlineVariant.withValues(alpha: 0.45),
                     ),
-                  Builder(
-                    builder: (context) {
-                      final activity = displayed[index];
-                      final interactive = !widget.nonInteractiveCategories
-                          .contains(activity.category);
-                      return _ActivityRow(
-                        activity: activity,
-                        interactive: interactive,
-                        onTap: interactive
-                            ? () => widget.onOpenActivity(activity)
-                            : null,
-                      );
-                    },
-                  ),
-                ],
-                if (items.length > displayed.length ||
-                    (_visibleCount > _initialVisibleCount &&
-                        items.length > _initialVisibleCount))
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.xs),
-                    child: Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: AppSpacing.sm,
-                      runSpacing: AppSpacing.xs,
+                  )
+                else if (_error != null)
+                  wrapResolvedBody(
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.sm),
+                      child: _HistoryError(message: _error!, onRetry: _load),
+                    ),
+                    animateBodyOnly: animateBodyOnly,
+                  )
+                else if (result == null)
+                  wrapResolvedBody(
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.md),
+                      child: Text(
+                        'Activity history is unavailable.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    animateBodyOnly: animateBodyOnly,
+                  )
+                else
+                  wrapResolvedBody(
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (items.length > displayed.length)
-                          TextButton.icon(
-                            key: const Key('progress_activity_load_more'),
-                            style: TextButton.styleFrom(
-                              minimumSize: const Size(
-                                AppSizes.minimumTapTarget,
-                                AppSizes.minimumTapTarget,
-                              ),
-                              tapTargetSize: MaterialTapTargetSize.padded,
-                            ),
-                            onPressed: () => setState(
-                              () => _visibleCount += _visibleCountStep,
-                            ),
-                            icon: const ExcludeSemantics(
-                              child: Icon(
-                                Icons.expand_more,
-                                size: AppIconSizes.standard,
-                              ),
-                            ),
-                            label: Text(
-                              'Show more (${items.length - displayed.length} remaining)',
-                            ),
+                        if (isPartial)
+                          _HistoryNotice(
+                            key: const Key('progress_activity_partial'),
+                            icon: Icons.incomplete_circle,
+                            text: _partialNoticeMessage(partialSources),
                           ),
-                        if (_visibleCount > _initialVisibleCount &&
-                            items.length > _initialVisibleCount)
-                          TextButton.icon(
-                            key: const Key('progress_activity_show_less'),
-                            style: TextButton.styleFrom(
-                              minimumSize: const Size(
-                                AppSizes.minimumTapTarget,
-                                AppSizes.minimumTapTarget,
-                              ),
-                              tapTargetSize: MaterialTapTargetSize.padded,
+                        if (hasUnavailable)
+                          _HistoryNotice(
+                            key: const Key(
+                              'progress_activity_sources_unavailable',
                             ),
-                            onPressed: () => setState(
-                              () => _visibleCount = _initialVisibleCount,
-                            ),
-                            icon: const ExcludeSemantics(
-                              child: Icon(
-                                Icons.expand_less,
-                                size: AppIconSizes.standard,
-                              ),
-                            ),
-                            label: const Text('Show less'),
+                            icon: Icons.cloud_off_outlined,
+                            text: _unavailableNoticeMessage(unavailableSources),
                           ),
+                        if (items.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              top: AppSpacing.md,
+                              bottom: AppSpacing.xs,
+                            ),
+                            child: Text(
+                              _emptyMessage(
+                                _category,
+                                hasUnavailable: hasUnavailable,
+                                unavailableCount: unavailableSources.length,
+                              ),
+                              key: const Key('progress_activity_empty'),
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          )
+                        else ...[
+                          const SizedBox(height: AppSpacing.xs),
+                          for (
+                            var index = 0;
+                            index < displayed.length;
+                            index++
+                          ) ...[
+                            if (index == 0 ||
+                                !_sameDay(
+                                  displayed[index - 1].calendarDate,
+                                  displayed[index].calendarDate,
+                                ))
+                              Padding(
+                                padding: EdgeInsets.only(
+                                  top: index == 0 ? AppSpacing.xs : AppSpacing.sm,
+                                  bottom: AppSpacing.xs / 2,
+                                ),
+                                child: Semantics(
+                                  container: true,
+                                  header: true,
+                                  child: Text(
+                                    MaterialLocalizations.of(
+                                      context,
+                                    ).formatMediumDate(
+                                      displayed[index].calendarDate,
+                                    ),
+                                    style: theme.textTheme.labelLarge?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              )
+                            else
+                              Divider(
+                                height: 1,
+                                thickness: 1,
+                                color: colors.outlineVariant.withValues(
+                                  alpha: 0.45,
+                                ),
+                              ),
+                            Builder(
+                              builder: (context) {
+                                final activity = displayed[index];
+                                final interactive = !widget
+                                    .nonInteractiveCategories
+                                    .contains(activity.category);
+                                return _ActivityRow(
+                                  activity: activity,
+                                  interactive: interactive,
+                                  onTap: interactive
+                                      ? () => widget.onOpenActivity(activity)
+                                      : null,
+                                );
+                              },
+                            ),
+                          ],
+                          if (items.length > displayed.length ||
+                              (_visibleCount > _initialVisibleCount &&
+                                  items.length > _initialVisibleCount))
+                            Padding(
+                              padding: const EdgeInsets.only(top: AppSpacing.xs),
+                              child: Wrap(
+                                alignment: WrapAlignment.center,
+                                spacing: AppSpacing.sm,
+                                runSpacing: AppSpacing.xs,
+                                children: [
+                                  if (items.length > displayed.length)
+                                    TextButton.icon(
+                                      key: const Key(
+                                        'progress_activity_load_more',
+                                      ),
+                                      style: TextButton.styleFrom(
+                                        minimumSize: const Size(
+                                          AppSizes.minimumTapTarget,
+                                          AppSizes.minimumTapTarget,
+                                        ),
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.padded,
+                                      ),
+                                      onPressed: () => setState(
+                                        () =>
+                                            _visibleCount += _visibleCountStep,
+                                      ),
+                                      icon: const ExcludeSemantics(
+                                        child: Icon(
+                                          Icons.expand_more,
+                                          size: AppIconSizes.standard,
+                                        ),
+                                      ),
+                                      label: Text(
+                                        'Show more (${items.length - displayed.length} remaining)',
+                                      ),
+                                    ),
+                                  if (_visibleCount > _initialVisibleCount &&
+                                      items.length > _initialVisibleCount)
+                                    TextButton.icon(
+                                      key: const Key(
+                                        'progress_activity_show_less',
+                                      ),
+                                      style: TextButton.styleFrom(
+                                        minimumSize: const Size(
+                                          AppSizes.minimumTapTarget,
+                                          AppSizes.minimumTapTarget,
+                                        ),
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.padded,
+                                      ),
+                                      onPressed: () => setState(
+                                        () => _visibleCount =
+                                            _initialVisibleCount,
+                                      ),
+                                      icon: const ExcludeSemantics(
+                                        child: Icon(
+                                          Icons.expand_less,
+                                          size: AppIconSizes.standard,
+                                        ),
+                                      ),
+                                      label: const Text('Show less'),
+                                    ),
+                                ],
+                              ),
+                            ),
+                        ],
                       ],
                     ),
+                    animateBodyOnly: animateBodyOnly,
                   ),
               ],
-            ],
-          ],
-        ),
-      ),
+            ),
+          ),
+        );
+        if (animateBodyOnly) {
+          return card;
+        }
+        return FitTrackEntranceItem(
+          offsetY: 10.0,
+          child: card,
+        );
+      },
     );
   }
 }

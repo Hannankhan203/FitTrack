@@ -84,6 +84,7 @@ class _Analytics implements WorkoutAnalyticsRepository {
   DateTime? from, through;
   int calls = 0;
   bool isPartial = false;
+  Completer<void>? analyticsGate;
   @override
   Future<WorkoutResult<WorkoutAnalyticsData>> analytics({
     DateTime? from,
@@ -92,6 +93,9 @@ class _Analytics implements WorkoutAnalyticsRepository {
     calls++;
     this.from = from;
     this.through = through;
+    if (analyticsGate != null) {
+      await analyticsGate!.future;
+    }
     if (throwOnAnalytics) throw Exception('test repository failure');
     return fail
         ? const WorkoutFailure(WorkoutFailureKind.unavailable)
@@ -5739,14 +5743,616 @@ void main() {
     );
   });
 
-  group('Progress page standardized card entrance animation', () {
+  group('Progress page viewport-aware and async-ready card entrance animation', () {
+    Future<void> pumpFullProgressPage(
+      WidgetTester tester, {
+      Completer<void>? weeklyHydrationGate,
+      Completer<void>? workoutGate,
+      Completer<void>? weightGate,
+      Completer<void>? mealGate,
+      Completer<void>? hydrationGate,
+      Completer<void>? photoGate,
+      bool visible = true,
+      int refreshVersion = 0,
+      bool wrapInTickerMode = false,
+      bool? reducedMotion = false,
+      bool disableAnimations = false,
+      ThemeData? theme,
+      double textScale = 1.0,
+      Key? pageKey,
+      AuthSessionController? sessionController,
+      _ProgressAuthRepository? auth,
+      Stream<AuthSession>? authEvents,
+      _Analytics? workoutsRepo,
+      FakeDailyStepsRepository? stepsRepo,
+      FakeHydrationRepository? hydrationRepo,
+    }) async {
+      final now = DateTime.now();
+      final today = DateTime.utc(now.year, now.month, now.day);
+      final startDay = today.subtract(const Duration(days: 5));
+      final audit = DateTime.utc(today.year, today.month, today.day, 9);
+
+      final ownedEvents =
+          authEvents ?? StreamController<AuthSession>.broadcast().stream;
+      final effectiveAuth =
+          auth ?? _ProgressAuthRepository(ownedEvents, initialUserId: owner);
+      AuthSessionController effectiveSession;
+      if (sessionController != null) {
+        effectiveSession = sessionController;
+      } else {
+        effectiveSession = AuthSessionController(effectiveAuth);
+        await effectiveSession.start();
+        addTearDown(effectiveSession.dispose);
+      }
+
+      final innerHydration = FakeHydrationRepository()
+        ..goal = HydrationGoal(
+          userId: owner,
+          targetMl: 2000,
+          createdAt: audit,
+          updatedAt: audit,
+        )
+        ..records.add(
+          HydrationEntry(
+            id: '123e4567-e89b-42d3-a456-426614174886',
+            userId: owner,
+            amountMl: 2100,
+            consumedDate: today,
+            consumedAt: audit,
+            createdAt: audit,
+            updatedAt: audit,
+          ),
+        );
+      final effectiveHydrationRepo = hydrationRepo ?? innerHydration;
+      final effectiveHydrationEntries = hydrationGate == null
+          ? effectiveHydrationRepo.entryRepository
+          : _GatedHydrationEntryRepository(
+              effectiveHydrationRepo.entryRepository,
+              hydrationGate,
+            );
+      final weeklyHydrationEntries = weeklyHydrationGate == null
+          ? null
+          : _GatedHydrationEntryRepository(
+              effectiveHydrationRepo.entryRepository,
+              weeklyHydrationGate,
+            );
+
+      final weeklyRepo = HomeDashboardRepository(
+        currentUserId: () => owner,
+        hydrationEntries: weeklyHydrationEntries,
+      );
+      addTearDown(weeklyRepo.dispose);
+
+      final activityTimestamp = startDay.add(const Duration(hours: 9));
+      final effectiveWorkouts =
+          workoutsRepo ??
+          (_Analytics([_record(exercise, date: activityTimestamp)])
+            ..analyticsGate = workoutGate);
+
+      final cardioRepo = FakeCardioActivityRepository(
+        ownerId: owner,
+        clock: () => now,
+        initial: [
+          _cardio(
+            '123e4567-e89b-42d3-a456-426614174880',
+            CardioActivityType.running,
+            ownerUserId: owner,
+            date: activityTimestamp,
+            distance: 5.0,
+            calories: 320,
+          ),
+        ],
+      );
+      final meals = _GoalCompletionMealRepository(
+        ownerProvider: () => owner,
+        entries: [
+          MealEntry(
+            id: '123e4567-e89b-42d3-a456-426614174881',
+            ownerUserId: owner,
+            foodId: 'oats',
+            foodName: 'Oats',
+            mealType: MealType.breakfast,
+            calendarDate: today,
+            quantityGrams: 100,
+            nutrition: FoodNutrition(
+              caloriesKcal: 650,
+              proteinG: 35,
+              carbohydratesG: 90,
+              fatG: 14,
+            ),
+            createdAt: audit,
+            updatedAt: audit,
+          ),
+        ],
+      )..gate = mealGate;
+
+      final nutritionGoals = _GoalCompletionNutritionGoalsRepository(
+        ownerProvider: () => owner,
+        goalsByOwner: {
+          owner: NutritionGoals(
+            userId: owner,
+            dailyCaloriesKcal: 2000,
+            dailyProteinG: 150,
+            dailyCarbohydratesG: null,
+            dailyFatG: null,
+            createdAt: audit,
+            updatedAt: audit,
+          ),
+        },
+      );
+      final weightRepositories = WeightRepositories(
+        records: _GoalTestWeightRecords(
+          records: [
+            WeightRecord(
+              id: '123e4567-e89b-42d3-a456-426614174882',
+              ownerUserId: owner,
+              weightKg: 78,
+              measuredOn: startDay,
+              createdAt: audit,
+              updatedAt: audit,
+            ),
+            WeightRecord(
+              id: '123e4567-e89b-42d3-a456-426614174883',
+              ownerUserId: owner,
+              weightKg: 76,
+              measuredOn: today,
+              createdAt: audit,
+              updatedAt: audit,
+            ),
+          ],
+        )..gate = weightGate,
+        goals: _GoalTestWeightGoals(
+          WeightGoal(
+            id: '123e4567-e89b-42d3-a456-426614174884',
+            ownerUserId: owner,
+            targetWeightKg: 72,
+            goalCreatedOn: startDay,
+            createdAt: audit,
+            updatedAt: audit,
+          ),
+        ),
+        authenticatedUserId: () => owner,
+      );
+      final effectiveStepsRepo =
+          stepsRepo ??
+          (FakeDailyStepsRepository(now: now)
+            ..goal = StepGoal(
+              userId: owner,
+              dailyTarget: 8000,
+              createdAt: audit,
+              updatedAt: audit,
+            )
+            ..records[formatStepsDate(today)] = DailyStepRecord(
+              id: '123e4567-e89b-42d3-a456-426614174885',
+              ownerUserId: owner,
+              calendarDate: today,
+              stepCount: 8400,
+              source: StepRecordingSource.manual,
+              createdAt: audit,
+              updatedAt: audit,
+            ));
+
+      final photoRepo = ProgressPhotoRepositories(
+        metadata: _ProgressTestPhotoMetadata([
+          _progressTestPhoto(
+            '123e4567-e89b-42d3-a456-426614174887',
+            owner,
+            today,
+          ),
+        ])..pageGate = photoGate,
+        storage: _ProgressTestPhotoStorage(),
+        authenticatedUserId: () => owner,
+      );
+
+      Widget app = FitTrackMotionScope(
+        config: FitTrackMotionConfig(reducedMotion: reducedMotion),
+        child: MaterialApp(
+          theme: theme ?? AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              disableAnimations: disableAnimations,
+              textScaler: TextScaler.linear(textScale),
+            ),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: AuthRepositoryScope(
+              repository: effectiveAuth,
+              sessionController: effectiveSession,
+              child: ProgressPhotoRepositoryScope(
+                repositories: photoRepo,
+                child: ProgressPage(
+                  key: pageKey,
+                  clock: () => now,
+                  weeklyRepository: weeklyRepo,
+                  repository: effectiveWorkouts,
+                  exercises: exercises,
+                  cardioRepository: cardioRepo,
+                  mealRepository: meals,
+                  nutritionGoalsRepository: nutritionGoals,
+                  weightRepositories: weightRepositories,
+                  stepsRepository: effectiveStepsRepo,
+                  hydrationRepository: effectiveHydrationEntries,
+                  hydrationGoalRepository:
+                      effectiveHydrationRepo.goalRepository,
+                  visible: visible,
+                  refreshVersion: refreshVersion,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      if (wrapInTickerMode) {
+        app = TickerMode(enabled: visible, child: app);
+      }
+      await tester.pumpWidget(app);
+    }
+
+    double opacityOfWrapper(WidgetTester tester, Finder entranceWrapper) {
+      final fade = tester.widget<FadeTransition>(
+        find
+            .descendant(
+              of: entranceWrapper,
+              matching: find.byType(FadeTransition),
+            )
+            .first,
+      );
+      expect(fade.alwaysIncludeSemantics, isTrue);
+      return fade.opacity.value;
+    }
+
+    double translateYOfWrapper(WidgetTester tester, Finder entranceWrapper) {
+      final transforms = find.descendant(
+        of: entranceWrapper,
+        matching: find.byType(Transform),
+      );
+      final translate = tester.widget<Transform>(transforms.first);
+      expect(
+        translate.transform.storage[0],
+        closeTo(1.0, 0.0001),
+        reason: 'Progress entrance must not apply scaling',
+      );
+      return translate.transform.getTranslation().y;
+    }
+
+    Finder entranceOfCard(Finder card) =>
+        find.ancestor(of: card, matching: find.byType(FitTrackEntranceItem));
+
+    Finder entranceInside(Finder hostOrSection) => find.descendant(
+      of: hostOrSection,
+      matching: find.byType(FitTrackEntranceItem),
+    );
+
     testWidgets(
-      'all eleven Progress cards share one 750ms FitTrackEntranceHost with Home-style staggered fade and 10px upward translation',
+      '1-2. initial viewport section enters once while below-the-fold sections remain deferred until scrolled into view',
       (tester) async {
-        final now = DateTime.now();
-        final today = DateTime.utc(now.year, now.month, now.day);
-        final startDay = today.subtract(const Duration(days: 5));
-        final audit = DateTime.utc(today.year, today.month, today.day, 9);
+        await pumpFullProgressPage(tester);
+        // Resolve initial async section futures while only WeeklyProgressSection is in viewport.
+        await tester.pump();
+
+        expect(find.byType(FitTrackEntranceHost), findsNothing);
+        expect(find.byType(FitTrackViewportEntranceHost), findsWidgets);
+
+        final weeklyFinder = find.byKey(const Key('progress_weekly_overview'));
+        final weeklyEntrance = entranceInside(weeklyFinder);
+        expect(weeklyEntrance, findsOneWidget);
+        expect(
+          find.ancestor(
+            of: find.byKey(const Key('weekly_progress_header_motion_host')),
+            matching: find.byType(FitTrackEntranceItem),
+          ),
+          findsNothing,
+          reason: 'Already-visible Weekly card header stays steady when loading completes onscreen.',
+        );
+
+        final offscreenCards = <Finder>[
+          find.byKey(const Key('progress_goal_completion')),
+          find.byKey(const Key('progress_weight_snapshot')),
+          find.byType(WorkoutFrequencyChartCard),
+          find.byKey(const Key('cardio_activity_chart')),
+          find.byKey(const Key('progress_nutrition_section')),
+          find.byKey(const Key('progress_daily_steps_section')),
+          find.byKey(const Key('progress_hydration_section')),
+          find.byKey(const Key('progress_activity_history_section')),
+          find.byKey(const Key('progress_photo_section')),
+        ];
+
+        // Initially visible Weekly body starts at 0.0 -> animates -> settles;
+        // every offscreen section must remain unstarted at opacity 0.0 & offset 10.0.
+        expect(opacityOfWrapper(tester, weeklyEntrance), 0.0);
+        for (final card in offscreenCards) {
+          final wrapper = entranceOfCard(card);
+          expect(wrapper, findsOneWidget);
+          expect(opacityOfWrapper(tester, wrapper), 0.0);
+          expect(translateYOfWrapper(tester, wrapper), 10.0);
+        }
+
+        // Advance past the old 750ms window (1000ms total) while still at top.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(opacityOfWrapper(tester, weeklyEntrance), greaterThan(0.0));
+        expect(opacityOfWrapper(tester, weeklyEntrance), lessThan(1.0));
+        await tester.pump(const Duration(milliseconds: 880));
+        expect(opacityOfWrapper(tester, weeklyEntrance), 1.0);
+        expect(translateYOfWrapper(tester, weeklyEntrance), 0.0);
+
+        for (final card in offscreenCards) {
+          final wrapper = entranceOfCard(card);
+          expect(
+            opacityOfWrapper(tester, wrapper),
+            0.0,
+            reason:
+                'Offscreen section $card must not consume entrance before scroll reveal.',
+          );
+          expect(translateYOfWrapper(tester, wrapper), 10.0);
+        }
+
+        // Scroll each section into view one by one and verify deliberate 10px + fade entrance.
+        var observedScrollReveals = 0;
+        for (final card in offscreenCards) {
+          final wrapper = entranceOfCard(card);
+          final wasUnstarted = opacityOfWrapper(tester, wrapper) == 0.0;
+          await _scrollProgressUntil(tester, card, settle: false);
+          if (wasUnstarted) {
+            observedScrollReveals++;
+            expect(opacityOfWrapper(tester, wrapper), 0.0);
+            expect(translateYOfWrapper(tester, wrapper), 10.0);
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 120));
+            expect(opacityOfWrapper(tester, wrapper), greaterThan(0.0));
+            expect(opacityOfWrapper(tester, wrapper), lessThan(1.0));
+            expect(translateYOfWrapper(tester, wrapper), greaterThan(0.0));
+            expect(translateYOfWrapper(tester, wrapper), lessThan(10.0));
+            await tester.pump(const Duration(milliseconds: 350));
+          } else {
+            await tester.pump(const Duration(milliseconds: 450));
+          }
+          expect(opacityOfWrapper(tester, wrapper), 1.0);
+          expect(translateYOfWrapper(tester, wrapper), 0.0);
+        }
+        expect(observedScrollReveals, greaterThanOrEqualTo(5));
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      '3. async section resolving after viewport reveal enters cleanly without hiding or flashing its header or loading indicator',
+      (tester) async {
+        final weeklyGate = Completer<void>();
+        final workoutGate = Completer<void>();
+        final hydrationGate = Completer<void>();
+
+        await pumpFullProgressPage(
+          tester,
+          weeklyHydrationGate: weeklyGate,
+          workoutGate: workoutGate,
+          hydrationGate: hydrationGate,
+        );
+        await tester.pump();
+        // Wait well past 750ms while gates remain open.
+        await tester.pump(const Duration(milliseconds: 1000));
+
+        // Top section (Weekly) is loading in viewport: header & spinner remain steady (opacity 1).
+        expect(
+          find.byKey(const Key('weekly_progress_header_motion_host')),
+          findsOneWidget,
+        );
+        expect(
+          find.ancestor(
+            of: find.byKey(const Key('weekly_progress_header_motion_host')),
+            matching: find.byType(FitTrackEntranceItem),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('weekly_progress_loading')),
+          findsOneWidget,
+        );
+
+        // Complete Weekly AFTER 1000ms -> resolved body enters smoothly without re-hiding header.
+        weeklyGate.complete();
+        await tester.pump();
+        final weeklyBody = entranceInside(
+          find.byKey(const Key('progress_weekly_overview')),
+        );
+        expect(weeklyBody, findsOneWidget);
+        expect(
+          find.ancestor(
+            of: find.byKey(const Key('weekly_progress_header_motion_host')),
+            matching: find.byType(FitTrackEntranceItem),
+          ),
+          findsNothing,
+        );
+        expect(opacityOfWrapper(tester, weeklyBody), 0.0);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(opacityOfWrapper(tester, weeklyBody), greaterThan(0.0));
+        expect(opacityOfWrapper(tester, weeklyBody), lessThan(1.0));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(opacityOfWrapper(tester, weeklyBody), 1.0);
+        expect(translateYOfWrapper(tester, weeklyBody), 0.0);
+
+        // Scroll Goal Completion into view while Hydration is STILL loading.
+        // Nutrition & Steps already resolved -> whole Goal Completion card enters cohesively,
+        // while Hydration row displays its loading bar cleanly.
+        await _scrollProgressUntil(
+          tester,
+          find.byKey(const Key('progress_goal_completion')),
+          settle: false,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 450));
+        expect(
+          opacityOfWrapper(
+            tester,
+            entranceOfCard(find.byKey(const Key('progress_goal_completion'))),
+          ),
+          1.0,
+        );
+        expect(
+          find.byKey(const Key('goal_completion_source_loading')),
+          findsOneWidget,
+        );
+
+        // Scroll Workout analysis into view while workoutGate is still pending.
+        await _scrollProgressUntil(
+          tester,
+          find.byKey(const Key('analytics_loading')),
+          settle: false,
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.byKey(const Key('analytics_loading')), findsOneWidget);
+        expect(
+          find.ancestor(
+            of: find.byKey(const Key('analytics_loading')),
+            matching: find.byType(FitTrackEntranceItem),
+          ),
+          findsNothing,
+        );
+
+        // Complete Workout gate while in viewport -> WorkoutFrequencyChartCard enters cleanly.
+        workoutGate.complete();
+        await tester.pump();
+        final workoutCardEntrance = entranceOfCard(
+          find.byType(WorkoutFrequencyChartCard),
+        );
+        expect(workoutCardEntrance, findsOneWidget);
+        expect(opacityOfWrapper(tester, workoutCardEntrance), 0.0);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(opacityOfWrapper(tester, workoutCardEntrance), greaterThan(0.0));
+        expect(opacityOfWrapper(tester, workoutCardEntrance), lessThan(1.0));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(opacityOfWrapper(tester, workoutCardEntrance), 1.0);
+        expect(translateYOfWrapper(tester, workoutCardEntrance), 0.0);
+
+        // Reveal HydrationProgressSection while hydrationGate is still pending.
+        await _scrollProgressUntil(
+          tester,
+          find.byKey(const Key('progress_hydration_loading')),
+          settle: false,
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(
+          find.byKey(const Key('progress_hydration_loading')),
+          findsOneWidget,
+        );
+        expect(
+          find.ancestor(
+            of: find.byKey(const Key('progress_hydration_loading')),
+            matching: find.byType(FitTrackEntranceItem),
+          ),
+          findsNothing,
+        );
+
+        // Complete Hydration gate while HydrationProgressSection is in viewport.
+        hydrationGate.complete();
+        await tester.pump();
+        final hydrationBody = entranceInside(
+          find.byKey(const Key('progress_hydration_section')),
+        );
+        expect(hydrationBody, findsOneWidget);
+        expect(
+          find.ancestor(
+            of: find.byKey(const Key('progress_hydration_section')),
+            matching: find.byType(FitTrackEntranceItem),
+          ),
+          findsNothing,
+          reason:
+              'Hydration outer card header stays steady when loaded onscreen.',
+        );
+        expect(opacityOfWrapper(tester, hydrationBody), 0.0);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(opacityOfWrapper(tester, hydrationBody), greaterThan(0.0));
+        expect(opacityOfWrapper(tester, hydrationBody), lessThan(1.0));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(opacityOfWrapper(tester, hydrationBody), 1.0);
+        expect(translateYOfWrapper(tester, hydrationBody), 0.0);
+
+        // Scroll back to Goal Completion: late Hydration group inside it settles to 1.0 cleanly.
+        await _scrollProgressUntil(
+          tester,
+          find.byKey(const Key('progress_goal_completion')),
+          settle: false,
+        );
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(
+          find.byKey(const Key('goal_completion_source_loading')),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      '4. async section resolving before viewport reveal stays unstarted until scrolled into view',
+      (tester) async {
+        final weightGate = Completer<void>();
+        final photoGate = Completer<void>();
+
+        await pumpFullProgressPage(
+          tester,
+          weightGate: weightGate,
+          photoGate: photoGate,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 1000));
+
+        // Resolve async below-the-fold sections while still scrolled at top.
+        weightGate.complete();
+        photoGate.complete();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+
+        final weightCardEntrance = entranceOfCard(
+          find.byKey(const Key('progress_weight_snapshot')),
+        );
+        final photoCardEntrance = entranceOfCard(
+          find.byKey(const Key('progress_photo_section')),
+        );
+        expect(weightCardEntrance, findsOneWidget);
+        expect(photoCardEntrance, findsOneWidget);
+        expect(opacityOfWrapper(tester, weightCardEntrance), 0.0);
+        expect(translateYOfWrapper(tester, weightCardEntrance), 10.0);
+        expect(opacityOfWrapper(tester, photoCardEntrance), 0.0);
+        expect(translateYOfWrapper(tester, photoCardEntrance), 10.0);
+
+        // Scrolling each into view triggers its full cohesive card entrance.
+        await _scrollProgressUntil(
+          tester,
+          find.byKey(const Key('progress_weight_snapshot')),
+          settle: false,
+        );
+        expect(opacityOfWrapper(tester, weightCardEntrance), 0.0);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(opacityOfWrapper(tester, weightCardEntrance), greaterThan(0.0));
+        expect(opacityOfWrapper(tester, weightCardEntrance), lessThan(1.0));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(opacityOfWrapper(tester, weightCardEntrance), 1.0);
+
+        await _scrollProgressUntil(
+          tester,
+          find.byKey(const Key('progress_photo_section')),
+          settle: false,
+        );
+        expect(opacityOfWrapper(tester, photoCardEntrance), 0.0);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(opacityOfWrapper(tester, photoCardEntrance), greaterThan(0.0));
+        expect(opacityOfWrapper(tester, photoCardEntrance), lessThan(1.0));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(opacityOfWrapper(tester, photoCardEntrance), 1.0);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      '5-6. settled sections never replay when scrolling up/down, changing range/filter, switching tabs, or refreshing',
+      (tester) async {
+        const pageKey = ValueKey('non_replay_progress');
         final events = StreamController<AuthSession>.broadcast();
         addTearDown(events.close);
         final auth = _ProgressAuthRepository(
@@ -5757,466 +6363,257 @@ void main() {
         await sessionController.start();
         addTearDown(sessionController.dispose);
 
-        final weeklyRepo = HomeDashboardRepository(currentUserId: () => owner);
-        addTearDown(weeklyRepo.dispose);
-        final activityTimestamp = startDay.add(const Duration(hours: 9));
-        final workouts = _Analytics([
-          _record(exercise, date: activityTimestamp),
-        ]);
-        final cardioRepo = FakeCardioActivityRepository(
-          ownerId: owner,
-          clock: () => now,
-          initial: [
-            _cardio(
-              '123e4567-e89b-42d3-a456-426614174880',
-              CardioActivityType.running,
-              ownerUserId: owner,
-              date: activityTimestamp,
-              distance: 5.0,
-              calories: 320,
-            ),
-          ],
+        await pumpFullProgressPage(
+          tester,
+          pageKey: pageKey,
+          auth: auth,
+          sessionController: sessionController,
+          visible: true,
+          refreshVersion: 0,
         );
-        final meals = _GoalCompletionMealRepository(
-          ownerProvider: () => owner,
-          entries: [
-            MealEntry(
-              id: '123e4567-e89b-42d3-a456-426614174881',
-              ownerUserId: owner,
-              foodId: 'oats',
-              foodName: 'Oats',
-              mealType: MealType.breakfast,
-              calendarDate: today,
-              quantityGrams: 100,
-              nutrition: FoodNutrition(
-                caloriesKcal: 650,
-                proteinG: 35,
-                carbohydratesG: 90,
-                fatG: 14,
-              ),
-              createdAt: audit,
-              updatedAt: audit,
-            ),
-          ],
-        );
-        final nutritionGoals = _GoalCompletionNutritionGoalsRepository(
-          ownerProvider: () => owner,
-          goalsByOwner: {
-            owner: NutritionGoals(
-              userId: owner,
-              dailyCaloriesKcal: 2000,
-              dailyProteinG: 150,
-              dailyCarbohydratesG: null,
-              dailyFatG: null,
-              createdAt: audit,
-              updatedAt: audit,
-            ),
-          },
-        );
-        final weightRepositories = WeightRepositories(
-          records: _GoalTestWeightRecords(
-            records: [
-              WeightRecord(
-                id: '123e4567-e89b-42d3-a456-426614174882',
-                ownerUserId: owner,
-                weightKg: 78,
-                measuredOn: startDay,
-                createdAt: audit,
-                updatedAt: audit,
-              ),
-              WeightRecord(
-                id: '123e4567-e89b-42d3-a456-426614174883',
-                ownerUserId: owner,
-                weightKg: 76,
-                measuredOn: today,
-                createdAt: audit,
-                updatedAt: audit,
-              ),
-            ],
-          ),
-          goals: _GoalTestWeightGoals(
-            WeightGoal(
-              id: '123e4567-e89b-42d3-a456-426614174884',
-              ownerUserId: owner,
-              targetWeightKg: 72,
-              goalCreatedOn: startDay,
-              createdAt: audit,
-              updatedAt: audit,
-            ),
-          ),
-          authenticatedUserId: () => owner,
-        );
-        final stepsRepo = FakeDailyStepsRepository(now: now)
-          ..goal = StepGoal(
-            userId: owner,
-            dailyTarget: 8000,
-            createdAt: audit,
-            updatedAt: audit,
-          )
-          ..records[formatStepsDate(today)] = DailyStepRecord(
-            id: '123e4567-e89b-42d3-a456-426614174885',
-            ownerUserId: owner,
-            calendarDate: today,
-            stepCount: 8400,
-            source: StepRecordingSource.manual,
-            createdAt: audit,
-            updatedAt: audit,
-          );
-        final hydrationRepo = FakeHydrationRepository()
-          ..goal = HydrationGoal(
-            userId: owner,
-            targetMl: 2000,
-            createdAt: audit,
-            updatedAt: audit,
-          )
-          ..records.add(
-            HydrationEntry(
-              id: '123e4567-e89b-42d3-a456-426614174886',
-              userId: owner,
-              amountMl: 2100,
-              consumedDate: today,
-              consumedAt: audit,
-              createdAt: audit,
-              updatedAt: audit,
-            ),
-          );
-        final photoRepo = ProgressPhotoRepositories(
-          metadata: _ProgressTestPhotoMetadata([
-            _progressTestPhoto(
-              '123e4567-e89b-42d3-a456-426614174887',
-              owner,
-              today,
-            ),
-          ]),
-          storage: _ProgressTestPhotoStorage(),
-          authenticatedUserId: () => owner,
-        );
+        await _pumpSettleSafe(tester);
 
-        await tester.pumpWidget(
-          FitTrackMotionScope(
-            config: const FitTrackMotionConfig(reducedMotion: false),
-            child: MaterialApp(
-              theme: AppTheme.light,
-              home: Scaffold(
-                body: AuthRepositoryScope(
-                  repository: auth,
-                  sessionController: sessionController,
-                  child: ProgressPhotoRepositoryScope(
-                    repositories: photoRepo,
-                    child: ProgressPage(
-                      clock: () => now,
-                      weeklyRepository: weeklyRepo,
-                      repository: workouts,
-                      exercises: exercises,
-                      cardioRepository: cardioRepo,
-                      mealRepository: meals,
-                      nutritionGoalsRepository: nutritionGoals,
-                      weightRepositories: weightRepositories,
-                      stepsRepository: stepsRepo,
-                      hydrationRepository: hydrationRepo.entryRepository,
-                      hydrationGoalRepository: hydrationRepo.goalRepository,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
+        // Reveal Goal Completion and Activity History and settle both before non-replay checks.
+        final goalCard = find.byKey(const Key('progress_goal_completion'));
+        await _scrollProgressUntil(tester, goalCard, settle: false);
+        await _pumpSettleSafe(tester);
+        expect(opacityOfWrapper(tester, entranceOfCard(goalCard)), 1.0);
+        final historyCard = find.byKey(
+          const Key('progress_activity_history_section'),
         );
-        // Resolve initial async section futures on frame 0 before advancing clocks.
+        await _scrollProgressUntil(tester, historyCard, settle: false);
+        await _pumpSettleSafe(tester);
+        expect(opacityOfWrapper(tester, entranceOfCard(historyCard)), 1.0);
+
+        // 5. Scroll back to top and back down -> no replay anywhere.
+        await _scrollProgressUntil(
+          tester,
+          find.byKey(const Key('progress_weekly_overview')),
+          settle: false,
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(
+          opacityOfWrapper(
+            tester,
+            entranceInside(find.byKey(const Key('progress_weekly_overview'))),
+          ),
+          1.0,
+        );
+        await _scrollProgressUntil(tester, historyCard, settle: false);
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(opacityOfWrapper(tester, entranceOfCard(historyCard)), 1.0);
+
+        // 6a. Tap ActivityHistory category filter chip -> no replay.
+        await tester.tap(
+          find
+              .descendant(of: historyCard, matching: find.byType(ChoiceChip))
+              .at(1),
+        );
         await tester.pump();
+        expect(opacityOfWrapper(tester, entranceOfCard(historyCard)), 1.0);
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(opacityOfWrapper(tester, entranceOfCard(historyCard)), 1.0);
 
-        final host = tester.widget<FitTrackEntranceHost>(
-          find.byType(FitTrackEntranceHost),
+        // 6b. Switch long-term range selector -> settled sections do not replay.
+        await _scrollProgressUntil(
+          tester,
+          find.byKey(const Key('progress_long_term_range_selector')),
+          settle: false,
         );
-        expect(host.duration, const Duration(milliseconds: 750));
-        expect(find.byType(FitTrackEntranceItem), findsNWidgets(11));
-
-        // Weekly Progress must use the entrance wrapper exactly once (no duplicate wrappers).
-        final weeklyFinder = find.byKey(const Key('progress_weekly_overview'));
-        expect(weeklyFinder, findsOneWidget);
-        expect(
-          find.ancestor(
-            of: weeklyFinder,
-            matching: find.byType(FitTrackEntranceItem),
-          ),
-          findsOneWidget,
-        );
-        expect(
+        await tester.pump();
+        await tester.tap(
           find.descendant(
-            of: weeklyFinder,
-            matching: find.byType(FitTrackEntranceItem),
+            of: find.byKey(const Key('progress_long_term_range_selector')),
+            matching: find.text('7 days'),
           ),
-          findsNothing,
         );
+        await tester.pump();
+        expect(opacityOfWrapper(tester, entranceOfCard(goalCard)), 1.0);
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(opacityOfWrapper(tester, entranceOfCard(goalCard)), 1.0);
+
+        // 6c. Hide tab and re-show with incremented refreshVersion -> no replay.
+        await pumpFullProgressPage(
+          tester,
+          pageKey: pageKey,
+          auth: auth,
+          sessionController: sessionController,
+          visible: false,
+          refreshVersion: 0,
+        );
+        await tester.pump();
+        await pumpFullProgressPage(
+          tester,
+          pageKey: pageKey,
+          auth: auth,
+          sessionController: sessionController,
+          visible: true,
+          refreshVersion: 1,
+        );
+        await tester.pump();
         expect(
-          find.byKey(const Key('weekly_progress_header_motion_host')),
-          findsOneWidget,
+          opacityOfWrapper(
+            tester,
+            entranceInside(find.byKey(const Key('progress_weekly_overview'))),
+          ),
+          1.0,
         );
-
-        final cardioTrendCardFinder = find
-            .ancestor(
-              of: find.byKey(const Key('cardio_activity_chart')),
-              matching: find.byType(AppCard),
-            )
-            .first;
-
-        final cardFinders = <Finder>[
-          weeklyFinder,
-          find.byKey(const Key('progress_goal_completion_section')),
-          find.byType(WeightProgressSummaryCard),
-          find.byType(WorkoutFrequencyChartCard),
-          cardioTrendCardFinder,
-          find.byKey(const Key('progress_nutrition_interactive_chart')),
-          find.byKey(const Key('progress_meal_distribution_section')),
-          find.byKey(const Key('progress_daily_steps_section')),
-          find.byKey(const Key('progress_hydration_section')),
-          find.byKey(const Key('progress_activity_history')),
-          find.byType(ProgressPhotoSection),
-        ];
-
-        final begins = <double>[];
-        final ends = <double>[];
-        for (final finder in cardFinders) {
-          expect(finder, findsOneWidget);
-          final wrapper = find.ancestor(
-            of: finder,
-            matching: find.byType(FitTrackEntranceItem),
-          );
-          expect(wrapper, findsOneWidget);
-          final item = tester.widget<FitTrackEntranceItem>(wrapper);
-          expect(item.offsetY, 10.0);
-          expect(item.curve, FitTrackMotion.entrance);
-          begins.add(item.begin);
-          ends.add(item.end);
-
-          expect(
-            find.descendant(
-              of: finder,
-              matching: find.byType(FitTrackEntranceItem),
-            ),
-            findsNothing,
-          );
-        }
-
-        for (var i = 1; i < begins.length; i++) {
-          expect(begins[i], greaterThan(begins[i - 1]));
-          expect(ends[i], greaterThan(ends[i - 1]));
-          final spacingMs = (begins[i] - begins[i - 1]) * 750;
-          expect(spacingMs, inInclusiveRange(35, 60));
-        }
-
-        Finder entranceFor(Finder card) => find.ancestor(
-          of: card,
-          matching: find.byType(FitTrackEntranceItem),
-        );
-
-        double opacityOf(Finder card) {
-          final fade = tester.widget<FadeTransition>(
-            find
-                .descendant(
-                  of: entranceFor(card),
-                  matching: find.byType(FadeTransition),
-                )
-                .first,
-          );
-          expect(fade.alwaysIncludeSemantics, isTrue);
-          return fade.opacity.value;
-        }
-
-        double translateYOf(Finder card) {
-          final transforms = find.descendant(
-            of: entranceFor(card),
-            matching: find.byType(Transform),
-          );
-          final translate = tester.widget<Transform>(transforms.first);
-          expect(
-            translate.transform.storage[0],
-            closeTo(1.0, 0.0001),
-            reason: 'Home-style entrance must not apply scaling',
-          );
-          return translate.transform.getTranslation().y;
-        }
-
-        // Frame 0: all 11 cards start at opacity 0 and 10px downward offset.
-        for (final finder in cardFinders) {
-          expect(opacityOf(finder), 0.0);
-          expect(translateYOf(finder), 10.0);
-        }
-
-        // 110 ms: first cards are entering while later cards remain unstarted.
-        await tester.pump(const Duration(milliseconds: 110));
-        expect(
-          opacityOf(cardFinders[0]),
-          greaterThan(opacityOf(cardFinders[1])),
-        );
-        expect(opacityOf(cardFinders[1]), greaterThan(0.0));
-        expect(opacityOf(cardFinders[4]), 0.0);
-        expect(opacityOf(cardFinders[10]), 0.0);
-
-        // 320 ms: mid-cascade progression across middle cards.
-        await tester.pump(const Duration(milliseconds: 210));
-        expect(opacityOf(cardFinders[0]), 1.0);
-        expect(
-          opacityOf(cardFinders[3]),
-          greaterThan(opacityOf(cardFinders[5])),
-        );
-        expect(
-          opacityOf(cardFinders[5]),
-          greaterThan(opacityOf(cardFinders[7])),
-        );
-        expect(opacityOf(cardFinders[10]), 0.0);
-
-        // 520 ms: lower cards cascade progressively while early cards are settled.
-        await tester.pump(const Duration(milliseconds: 200));
-        expect(opacityOf(cardFinders[10]), greaterThan(0.0));
-        expect(opacityOf(cardFinders[10]), lessThan(1.0));
-        expect(
-          opacityOf(cardFinders[7]),
-          greaterThan(opacityOf(cardFinders[10])),
-        );
-
-        // 750 ms total: all 11 cards settle at opacity 1.0 and zero vertical offset.
-        await tester.pump(const Duration(milliseconds: 230));
-        for (final finder in cardFinders) {
-          expect(opacityOf(finder), 1.0);
-          expect(translateYOf(finder), 0.0);
-        }
+        expect(opacityOfWrapper(tester, entranceOfCard(goalCard)), 1.0);
         expect(tester.takeException(), isNull);
       },
     );
 
     testWidgets(
-      'Progress entrance respects reduced motion, disableAnimations, offscreen tab deferral, non-replay on scroll/refresh, and 320px/2.0x light/dark themes',
+      '7. reduced motion and MediaQuery.disableAnimations bypass entrance transitions initially and on scroll',
       (tester) async {
-        final now = DateTime.now();
-        final today = DateTime.utc(now.year, now.month, now.day);
-        final audit = DateTime.utc(today.year, today.month, today.day, 9);
-        final weeklyRepo = HomeDashboardRepository(currentUserId: () => owner);
-        addTearDown(weeklyRepo.dispose);
-
-        // FitTrackMotionConfig(reducedMotion: true) removes entrance transitions completely.
-        await tester.pumpWidget(
-          _reducedMotionApp(
-            MaterialApp(
-              theme: AppTheme.light,
-              home: Scaffold(
-                body: ProgressPage(
-                  clock: () => now,
-                  weeklyRepository: weeklyRepo,
-                  repository: _Analytics([_record(exercise, date: audit)]),
-                  exercises: exercises,
-                ),
-              ),
-            ),
-          ),
-        );
-        await tester.pump();
-        expect(
-          find.descendant(
-            of: find.byType(FitTrackEntranceHost),
-            matching: find.byType(FadeTransition),
-          ),
-          findsNothing,
-        );
-
-        // MediaQuery.disableAnimations also removes entrance transitions.
-        await tester.pumpWidget(
-          MediaQuery(
-            data: const MediaQueryData(disableAnimations: true),
-            child: MaterialApp(
-              theme: AppTheme.light,
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context).copyWith(disableAnimations: true),
-                child: child!,
-              ),
-              home: Scaffold(
-                body: ProgressPage(
-                  clock: () => now,
-                  weeklyRepository: weeklyRepo,
-                  repository: _Analytics([_record(exercise, date: audit)]),
-                  exercises: exercises,
-                ),
-              ),
-            ),
-          ),
-        );
-        await tester.pump();
-        expect(
-          find.descendant(
-            of: find.byType(FitTrackEntranceHost),
-            matching: find.byType(FadeTransition),
-          ),
-          findsNothing,
-        );
-
-        double weeklyOpacity() {
-          final wrapper = find.ancestor(
-            of: find.byKey(const Key('progress_weekly_overview')),
-            matching: find.byType(FitTrackEntranceItem),
+        for (final useDisableAnimations in [false, true]) {
+          await pumpFullProgressPage(
+            tester,
+            pageKey: ValueKey('reduced_$useDisableAnimations'),
+            reducedMotion: useDisableAnimations ? null : true,
+            disableAnimations: useDisableAnimations,
           );
-          return tester
-              .widget<FadeTransition>(
-                find
-                    .descendant(
-                      of: wrapper,
-                      matching: find.byType(FadeTransition),
-                    )
-                    .first,
-              )
-              .opacity
-              .value;
+          await tester.pump();
+
+          expect(
+            find.descendant(
+              of: find.byType(FitTrackViewportEntranceHost),
+              matching: find.byType(FadeTransition),
+            ),
+            findsNothing,
+          );
+
+          await _scrollProgressUntil(
+            tester,
+            find.byKey(const Key('progress_photo_section')),
+            settle: false,
+          );
+          expect(
+            find.descendant(
+              of: find.byType(FitTrackViewportEntranceHost),
+              matching: find.byType(FadeTransition),
+            ),
+            findsNothing,
+          );
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+
+    testWidgets(
+      '8. initial offscreen tab deferral prevents playback until revealed while keeping lower sections scroll-deferred',
+      (tester) async {
+        const pageKey = ValueKey('deferred_tab_progress');
+        final events = StreamController<AuthSession>.broadcast();
+        addTearDown(events.close);
+        final auth = _ProgressAuthRepository(
+          events.stream,
+          initialUserId: owner,
+        );
+        final sessionController = AuthSessionController(auth);
+        await sessionController.start();
+        addTearDown(sessionController.dispose);
+
+        await pumpFullProgressPage(
+          tester,
+          pageKey: pageKey,
+          auth: auth,
+          sessionController: sessionController,
+          visible: false,
+          wrapInTickerMode: true,
+        );
+        await _pumpSettleSafe(tester);
+        await tester.pump(const Duration(milliseconds: 800));
+
+        final weeklyEntrance = entranceInside(
+          find.byKey(const Key('progress_weekly_overview')),
+        );
+        final weightEntrance = entranceOfCard(
+          find.byKey(const Key('progress_weight_snapshot')),
+        );
+        expect(opacityOfWrapper(tester, weeklyEntrance), 0.0);
+        expect(opacityOfWrapper(tester, weightEntrance), 0.0);
+
+        // Switching to the Progress tab starts initially visible Weekly only; below-fold Weight waits.
+        await pumpFullProgressPage(
+          tester,
+          pageKey: pageKey,
+          auth: auth,
+          sessionController: sessionController,
+          visible: true,
+          wrapInTickerMode: true,
+        );
+        await tester.pump();
+        expect(opacityOfWrapper(tester, weeklyEntrance), 0.0);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(opacityOfWrapper(tester, weeklyEntrance), greaterThan(0.0));
+        expect(opacityOfWrapper(tester, weeklyEntrance), lessThan(1.0));
+        await tester.pump(const Duration(milliseconds: 700));
+        expect(opacityOfWrapper(tester, weeklyEntrance), 1.0);
+        expect(opacityOfWrapper(tester, weightEntrance), 0.0);
+
+        await _scrollProgressUntil(
+          tester,
+          find.byKey(const Key('progress_weight_snapshot')),
+          settle: false,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(opacityOfWrapper(tester, weightEntrance), greaterThan(0.0));
+        await _pumpSettleSafe(tester);
+        expect(opacityOfWrapper(tester, weightEntrance), 1.0);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      '9. jump-to-section navigation reveals target section cleanly without stuck opacity or glitches',
+      (tester) async {
+        tester.view.physicalSize = const Size(412, 840);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await pumpFullProgressPage(tester);
+        await _pumpSettleSafe(tester);
+
+        final photoCard = find.byKey(const Key('progress_photo_section'));
+        expect(opacityOfWrapper(tester, entranceOfCard(photoCard)), 0.0);
+
+        await _jumpToProgressSection(tester, 'Photos');
+        // Advance both the 260ms programmatic scroll and the deferred 350ms
+        // viewport entrance across discrete frames so neither ticker is
+        // stranded on its initial anchor frame.
+        for (var frame = 0; frame < 20; frame++) {
+          await tester.pump(const Duration(milliseconds: 50));
         }
 
-        // Offscreen tab (visible: false + TickerMode disabled) defers entrance until first reveal.
-        const pageKey = ValueKey('deferred_progress');
-        Widget buildTab({required bool visible, required int refreshVersion}) =>
-            TickerMode(
-              enabled: visible,
-              child: FitTrackMotionScope(
-                config: const FitTrackMotionConfig(reducedMotion: false),
-                child: MaterialApp(
-                  theme: AppTheme.light,
-                  home: Scaffold(
-                    body: ProgressPage(
-                      key: pageKey,
-                      clock: () => now,
-                      weeklyRepository: weeklyRepo,
-                      repository: _Analytics([_record(exercise, date: audit)]),
-                      exercises: exercises,
-                      visible: visible,
-                      refreshVersion: refreshVersion,
-                    ),
-                  ),
-                ),
-              ),
-            );
+        expect(opacityOfWrapper(tester, entranceOfCard(photoCard)), 1.0);
+        expect(translateYOfWrapper(tester, entranceOfCard(photoCard)), 0.0);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
-        await tester.pumpWidget(buildTab(visible: false, refreshVersion: 0));
-        await _pumpSettleSafe(tester);
-        expect(weeklyOpacity(), 0.0);
-
-        await tester.pumpWidget(buildTab(visible: true, refreshVersion: 0));
-        await tester.pump();
-        expect(weeklyOpacity(), 0.0);
-        await tester.pump(const Duration(milliseconds: 100));
-        expect(weeklyOpacity(), greaterThan(0.0));
-        expect(weeklyOpacity(), lessThan(1.0));
-        await tester.pump(const Duration(milliseconds: 700));
-        expect(weeklyOpacity(), 1.0);
-
-        // Scrolling, switching away & back, and incrementing refreshVersion must not replay entrance.
-        await tester.drag(
-          find.byKey(const Key('progress_analytics_list')),
-          const Offset(0, -300),
+    testWidgets(
+      '10. clean disposal while sections are waiting offscreen, in stagger delay, pending async load, or mid-entrance leaves no active timers or exceptions, and 320px/2.0x compact layouts stay overflow-free',
+      (tester) async {
+        final workoutGate = Completer<void>();
+        final hydrationGate = Completer<void>();
+        await pumpFullProgressPage(
+          tester,
+          workoutGate: workoutGate,
+          hydrationGate: hydrationGate,
         );
         await tester.pump();
-        expect(weeklyOpacity(), 1.0);
+        // Start mid-entrance animation on top section while others remain offscreen/pending.
+        await tester.pump(const Duration(milliseconds: 40));
 
-        await tester.pumpWidget(buildTab(visible: false, refreshVersion: 0));
-        await tester.pump();
-        await tester.pumpWidget(buildTab(visible: true, refreshVersion: 1));
-        await tester.pump();
-        expect(weeklyOpacity(), 1.0);
+        await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
+        workoutGate.complete();
+        hydrationGate.complete();
+        await _pumpSettleSafe(tester);
+        expect(tester.takeException(), isNull);
 
         // 320px width + 2.0x textScale across light and dark themes stays overflow-free during & after entrance.
         addTearDown(tester.view.resetPhysicalSize);
@@ -6224,38 +6621,26 @@ void main() {
         tester.view.devicePixelRatio = 1.0;
         tester.view.physicalSize = const Size(320, 640);
         for (final theme in [AppTheme.light, AppTheme.dark]) {
-          await tester.pumpWidget(
-            FitTrackMotionScope(
-              config: const FitTrackMotionConfig(reducedMotion: false),
-              child: MaterialApp(
-                theme: theme,
-                builder: (context, child) => MediaQuery(
-                  data: MediaQuery.of(context)
-                      .copyWith(textScaler: const TextScaler.linear(2.0)),
-                  child: child!,
-                ),
-                home: Scaffold(
-                  body: ProgressPage(
-                    key: ValueKey('compact_progress_${theme.brightness.name}'),
-                    clock: () => now,
-                    weeklyRepository: weeklyRepo,
-                    repository: _Analytics([_record(exercise, date: audit)]),
-                    exercises: exercises,
-                  ),
-                ),
-              ),
-            ),
+          await pumpFullProgressPage(
+            tester,
+            pageKey: ValueKey('compact_progress_${theme.brightness.name}'),
+            theme: theme,
+            textScale: 2.0,
           );
           await tester.pump();
           expect(tester.takeException(), isNull);
           await tester.pump(const Duration(milliseconds: 350));
           expect(tester.takeException(), isNull);
-          await tester.pump(const Duration(milliseconds: 450));
+          await _scrollProgressUntil(
+            tester,
+            find.byKey(const Key('progress_nutrition_section')),
+          );
           expect(tester.takeException(), isNull);
         }
 
         await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
         await _pumpSettleSafe(tester);
+        expect(tester.takeException(), isNull);
       },
     );
   });
@@ -6282,12 +6667,16 @@ class _ProgressTestPhotoMetadata implements ProgressPhotoRepository {
   final List<ProgressPhoto> photos;
   int pageCalls = 0;
   String? Function() ownerId = () => owner;
+  Completer<void>? pageGate;
 
   @override
   Future<ProgressPhotoResult<ProgressPhotoPage>> page(
     ProgressPhotoFilter filter,
   ) async {
     pageCalls++;
+    if (pageGate != null) {
+      await pageGate!.future;
+    }
     final rows =
         photos.where((photo) => photo.ownerUserId == ownerId()).toList()
           ..sort((a, b) {
@@ -6369,6 +6758,7 @@ class _GoalTestWeightRecords implements WeightRecordRepository {
   final List<WeightRecord> records;
   final bool failRangedHistory;
   bool failAllHistory;
+  Completer<void>? gate;
 
   @override
   Future<WeightResult<List<WeightRecord>>> listHistory({
@@ -6378,6 +6768,9 @@ class _GoalTestWeightRecords implements WeightRecordRepository {
     String? beforeId,
     int limit = 30,
   }) async {
+    if (gate != null) {
+      await gate!.future;
+    }
     final isAllHistory = from == null || from == DateTime.utc(1);
     if (isAllHistory && failAllHistory) {
       return const WeightFailure(WeightFailureKind.unavailable);
@@ -6411,6 +6804,9 @@ class _GoalTestWeightRecords implements WeightRecordRepository {
 
   @override
   Future<WeightResult<WeightRecord?>> getLatest() async {
+    if (gate != null) {
+      await gate!.future;
+    }
     if (records.isEmpty) return const WeightSuccess(null);
     final sorted = records.toList()
       ..sort((a, b) {
@@ -6701,7 +7097,7 @@ Future<void> _scrollProgressUntil(
     throw TestFailure('Target $target is not inside any Scrollable ancestor.');
   }
   if (settle) {
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
   } else {
     await tester.pump();
   }
@@ -6716,24 +7112,24 @@ Future<void> _revealProgressNavigation(WidgetTester tester) async {
   );
   if (scrollable.position.pixels <= 160) {
     await tester.drag(listFinder, const Offset(0, -320));
-    await tester.pumpAndSettle();
+    await _pumpSettleSafe(tester);
   }
   await tester.drag(listFinder, const Offset(0, 100));
-  await tester.pumpAndSettle();
+  await _pumpSettleSafe(tester);
 }
 
 Future<void> _jumpToProgressSection(WidgetTester tester, String label) async {
   await _revealProgressNavigation(tester);
   final jumpButton = find.byKey(const Key('progress_jump_to_section'));
   await tester.tap(jumpButton);
-  await tester.pumpAndSettle();
+  await _pumpSettleSafe(tester);
   final itemFinder = find.byKey(
     Key('progress_jump_${label.toLowerCase().replaceAll(' ', '_')}'),
   );
   await tester.ensureVisible(itemFinder);
-  await tester.pumpAndSettle();
+  await _pumpSettleSafe(tester);
   await tester.tap(itemFinder);
-  await tester.pumpAndSettle();
+  await _pumpSettleSafe(tester);
 }
 
 CardioAnalytics _summary(int count) => CardioAnalytics(
@@ -6794,6 +7190,7 @@ class _GoalCompletionMealRepository implements MealRepository {
   final List<MealEntry> entries;
   int listCalls = 0;
   final requestedRanges = <(DateTime, DateTime)>[];
+  Completer<void>? gate;
 
   @override
   String? get currentUserId => ownerProvider();
@@ -6808,6 +7205,9 @@ class _GoalCompletionMealRepository implements MealRepository {
   }) async {
     listCalls++;
     requestedRanges.add((from, through));
+    if (gate != null) {
+      await gate!.future;
+    }
     final activeOwner = currentUserId;
     if (activeOwner == null) {
       return const MealRepositoryFailure(

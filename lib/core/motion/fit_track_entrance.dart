@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import 'fit_track_motion.dart';
 
@@ -124,6 +128,292 @@ class _FitTrackEntranceHostState extends State<FitTrackEntranceHost>
       progress: _controller,
       reducedMotion: _reducedMotion,
       child: widget.child,
+    );
+  }
+}
+
+/// Builder passed to [FitTrackViewportEntranceHost].
+///
+/// When `animateBodyOnly` is `true`, the section was visibly displayed while
+/// async data was still loading (or is currently loading), so callers should
+/// keep the already-visible outer card header/shell steady at full opacity and
+/// apply [FitTrackEntranceItem] only to the newly ready body content.
+///
+/// When `animateBodyOnly` is `false`, the section was ready before its first
+/// viewport reveal, so callers may animate the whole card cohesively once.
+typedef FitTrackViewportEntranceBuilder = Widget Function(
+  BuildContext context,
+  bool animateBodyOnly,
+);
+
+/// Hosts a one-shot entrance [AnimationController] for a vertically stacked or
+/// async-loaded section, deferring playback until the section is both revealed
+/// inside all enclosing viewports and [ready].
+///
+/// Prevents below-the-fold sections from consuming their animation clock while
+/// offscreen, avoids animating loading placeholders or flashing already-visible
+/// card headers when async data arrives, cancels pending work cleanly on
+/// navigation/disposal, and never replays once started.
+class FitTrackViewportEntranceHost extends StatefulWidget {
+  const FitTrackViewportEntranceHost({
+    this.child,
+    this.builder,
+    this.duration = FitTrackEntranceHost.defaultDuration,
+    this.initialDelay = Duration.zero,
+    this.visible = true,
+    this.ready = true,
+    super.key,
+  }) : assert(
+         (child != null) ^ (builder != null),
+         'Provide either child or builder, not both.',
+       );
+
+  final Widget? child;
+  final FitTrackViewportEntranceBuilder? builder;
+  final Duration duration;
+  final Duration initialDelay;
+  final bool visible;
+  final bool ready;
+
+  @override
+  State<FitTrackViewportEntranceHost> createState() =>
+      _FitTrackViewportEntranceHostState();
+}
+
+class _FitTrackViewportEntranceHostState
+    extends State<FitTrackViewportEntranceHost>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: widget.duration,
+  );
+  final List<ScrollPosition> _attachedPositions = <ScrollPosition>[];
+  Timer? _staggerTimer;
+  bool _reducedMotion = false;
+  bool _started = false;
+  bool _sawLoadingWhileVisible = false;
+  bool _wasEverOutsideViewport = false;
+  bool _visibilityCheckScheduled = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _refreshScrollListeners();
+    _syncPlaybackState();
+  }
+
+  @override
+  void didUpdateWidget(covariant FitTrackViewportEntranceHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.duration != widget.duration) {
+      _controller.duration = widget.duration;
+    }
+    if (oldWidget.visible != widget.visible ||
+        oldWidget.ready != widget.ready ||
+        oldWidget.initialDelay != widget.initialDelay) {
+      _syncPlaybackState();
+    }
+  }
+
+  void _refreshScrollListeners() {
+    _detachScrollListeners();
+    if (_started) return;
+    context.visitAncestorElements((ancestor) {
+      if (ancestor is StatefulElement && ancestor.state is ScrollableState) {
+        final position = (ancestor.state as ScrollableState).position;
+        if (!_attachedPositions.contains(position)) {
+          position.addListener(_onScrollPositionChanged);
+          _attachedPositions.add(position);
+        }
+      }
+      return true;
+    });
+  }
+
+  void _detachScrollListeners() {
+    for (final position in _attachedPositions) {
+      position.removeListener(_onScrollPositionChanged);
+    }
+    _attachedPositions.clear();
+  }
+
+  void _onScrollPositionChanged() {
+    if (!mounted || _started) return;
+    _scheduleVisibilityCheck();
+  }
+
+  bool get _isRouteActive => ModalRoute.isCurrentOf(context) ?? true;
+
+  bool get _isHostActive =>
+      widget.visible && TickerMode.valuesOf(context).enabled && _isRouteActive;
+
+  void _syncPlaybackState() {
+    final reducedMotion = FitTrackMotion.isReducedMotion(context);
+    if (_reducedMotion != reducedMotion) {
+      _reducedMotion = reducedMotion;
+    }
+
+    if (reducedMotion) {
+      _staggerTimer?.cancel();
+      _staggerTimer = null;
+      if (_controller.isAnimating) {
+        _controller.stop(canceled: false);
+      }
+      _controller.value = 1.0;
+      _started = true;
+      _detachScrollListeners();
+      return;
+    }
+
+    if (!_isHostActive) {
+      _staggerTimer?.cancel();
+      _staggerTimer = null;
+      if (_started) {
+        if (_controller.isAnimating) {
+          _controller.stop(canceled: false);
+        }
+        _controller.value = 1.0;
+      }
+      return;
+    }
+
+    if (_started) {
+      _detachScrollListeners();
+      return;
+    }
+
+    _scheduleVisibilityCheck();
+  }
+
+  void _scheduleVisibilityCheck() {
+    if (!mounted || _started || _visibilityCheckScheduled) return;
+    _visibilityCheckScheduled = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _visibilityCheckScheduled = false;
+      if (!mounted || _started || _reducedMotion || !_isHostActive) return;
+      _evaluateViewportAndStart();
+    });
+  }
+
+  bool _isInViewport() {
+    final renderObject = context.findRenderObject();
+    if (renderObject is! RenderBox ||
+        !renderObject.attached ||
+        !renderObject.hasSize) {
+      return false;
+    }
+    final boxSize = renderObject.size;
+    if (boxSize.width <= 0 || boxSize.height <= 0) {
+      return false;
+    }
+    final topLeft = renderObject.localToGlobal(Offset.zero);
+    if (!topLeft.dx.isFinite || !topLeft.dy.isFinite) {
+      return false;
+    }
+    var visibleRect = topLeft & boxSize;
+
+    final ancestorBoxes = <RenderBox>[];
+    context.visitAncestorElements((ancestor) {
+      if (ancestor is StatefulElement && ancestor.state is ScrollableState) {
+        final vpObj = ancestor.renderObject;
+        if (vpObj is RenderBox && vpObj.attached && vpObj.hasSize) {
+          ancestorBoxes.add(vpObj);
+        }
+      }
+      return true;
+    });
+
+    var referenceHeight = boxSize.height;
+    var referenceWidth = boxSize.width;
+    if (ancestorBoxes.isNotEmpty) {
+      for (final vpBox in ancestorBoxes) {
+        final vpTopLeft = vpBox.localToGlobal(Offset.zero);
+        if (!vpTopLeft.dx.isFinite || !vpTopLeft.dy.isFinite) {
+          return false;
+        }
+        final vpRect = vpTopLeft & vpBox.size;
+        visibleRect = visibleRect.intersect(vpRect);
+        referenceHeight = math.min(referenceHeight, vpBox.size.height);
+        referenceWidth = math.min(referenceWidth, vpBox.size.width);
+      }
+    } else {
+      final mediaSize = MediaQuery.maybeSizeOf(context);
+      if (mediaSize != null && !mediaSize.isEmpty) {
+        final screenRect = Offset.zero & mediaSize;
+        visibleRect = visibleRect.intersect(screenRect);
+        referenceHeight = math.min(referenceHeight, mediaSize.height);
+        referenceWidth = math.min(referenceWidth, mediaSize.width);
+      }
+    }
+
+    if (visibleRect.width <= 0 || visibleRect.height <= 0) {
+      return false;
+    }
+
+    final minVisibleHeight = math.min(
+      boxSize.height * 0.15,
+      math.min(referenceHeight * 0.08, 24.0),
+    );
+    final minVisibleWidth = math.min(boxSize.width * 0.15, 24.0);
+    return visibleRect.height >= math.max(1.0, minVisibleHeight) &&
+        visibleRect.width >= math.max(1.0, minVisibleWidth);
+  }
+
+  void _evaluateViewportAndStart() {
+    if (!mounted || _started || _reducedMotion || !_isHostActive) return;
+    final inViewport = _isInViewport();
+    if (!inViewport) {
+      _wasEverOutsideViewport = true;
+      return;
+    }
+
+    if (!widget.ready) {
+      _sawLoadingWhileVisible = true;
+      return;
+    }
+
+    final delay = _wasEverOutsideViewport ? Duration.zero : widget.initialDelay;
+    if (delay <= Duration.zero) {
+      _startControllerNow();
+      return;
+    }
+
+    _staggerTimer ??= Timer(delay, () {
+      _staggerTimer = null;
+      if (!mounted || _started || _reducedMotion || !_isHostActive) return;
+      if (!widget.ready) return;
+      _startControllerNow();
+    });
+  }
+
+  void _startControllerNow() {
+    if (_started) return;
+    _started = true;
+    _staggerTimer?.cancel();
+    _staggerTimer = null;
+    _detachScrollListeners();
+    _controller.forward(from: 0.0);
+  }
+
+  @override
+  void dispose() {
+    _staggerTimer?.cancel();
+    _staggerTimer = null;
+    _detachScrollListeners();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final animateBodyOnly = _sawLoadingWhileVisible || !widget.ready;
+    final builtChild = widget.builder != null
+        ? widget.builder!(context, animateBodyOnly)
+        : widget.child!;
+    return FitTrackEntranceScope(
+      progress: _controller,
+      reducedMotion: _reducedMotion,
+      child: builtChild,
     );
   }
 }

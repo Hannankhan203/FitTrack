@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_spacing.dart';
+import '../../core/motion/fit_track_motion.dart';
+import 'fit_track_animated_progress.dart';
 
 enum ProgressIndicatorStyle { linear, circular }
 
@@ -14,6 +16,9 @@ class AppProgressIndicator extends StatelessWidget {
     this.semanticsValue,
     this.style = ProgressIndicatorStyle.linear,
     this.size = 40,
+    this.duration = FitTrackMotion.normal,
+    this.curve = FitTrackMotion.standard,
+    this.indicatorKey,
     super.key,
   }) : assert(
          progress == null || (progress >= 0 && progress <= 1),
@@ -26,6 +31,9 @@ class AppProgressIndicator extends StatelessWidget {
   final String? semanticsValue;
   final ProgressIndicatorStyle style;
   final double size;
+  final Duration duration;
+  final Curve curve;
+  final Key? indicatorKey;
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +65,12 @@ class AppProgressIndicator extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          LinearProgressIndicator(value: progress),
+          FitTrackAnimatedLinearProgress(
+            indicatorKey: indicatorKey,
+            value: progress!,
+            duration: duration,
+            curve: curve,
+          ),
           if (valueLabel != null) ...[
             const SizedBox(height: AppSpacing.xs),
             Text(valueLabel!, style: valueStyle),
@@ -71,7 +84,12 @@ class AppProgressIndicator extends StatelessWidget {
       children: [
         SizedBox.square(
           dimension: size,
-          child: CircularProgressIndicator(value: progress),
+          child: FitTrackAnimatedCircularProgress(
+            indicatorKey: indicatorKey,
+            value: progress!,
+            duration: duration,
+            curve: curve,
+          ),
         ),
         if (valueLabel != null) ...[
           const SizedBox(height: AppSpacing.xs),

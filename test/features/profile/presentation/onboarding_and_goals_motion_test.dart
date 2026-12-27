@@ -657,6 +657,91 @@ void main() {
       expect(find.byType(FitTrackAmbientBackdrop), findsNothing);
     },
   );
+
+  testWidgets(
+    'ProfileOnboardingPage animates step progress forward and backward without restarting on form input rebuilds',
+    (tester) async {
+      final profiles = FakeProfileRepositories();
+      await tester.pumpWidget(
+        _wrapApp(
+          ProfileOnboardingPage(
+            repositories: profiles.bundle,
+            onCompleted: () {},
+          ),
+        ),
+      );
+      await _pumpSettleSafe(tester);
+
+      final barFinder = find.descendant(
+        of: find.byType(AppProgressIndicator),
+        matching: find.byType(LinearProgressIndicator),
+      );
+      expect(
+        tester.widget<LinearProgressIndicator>(barFinder).value,
+        closeTo(0.25, 1e-6),
+      );
+
+      // Typing on step 1 does not alter or restart progress animation.
+      await tester.enterText(find.byKey(const ValueKey('full-name')), 'Alex');
+      await tester.pump();
+      expect(
+        tester.widget<LinearProgressIndicator>(barFinder).value,
+        closeTo(0.25, 1e-6),
+      );
+
+      // Advance forward: 0.25 -> 0.50.
+      await tester.tap(find.text('Continue'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 110));
+      final forwardMid = tester
+          .widget<LinearProgressIndicator>(barFinder)
+          .value!;
+      expect(forwardMid, greaterThan(0.25));
+      expect(forwardMid, lessThan(0.5));
+      await _pumpSettleSafe(tester);
+      expect(
+        tester.widget<LinearProgressIndicator>(barFinder).value,
+        closeTo(0.5, 1e-6),
+      );
+
+      // Navigate back: 0.50 -> 0.25.
+      await tester.tap(find.text('Back'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 110));
+      final backMid = tester
+          .widget<LinearProgressIndicator>(barFinder)
+          .value!;
+      expect(backMid, greaterThan(0.25));
+      expect(backMid, lessThan(0.5));
+      await _pumpSettleSafe(tester);
+      expect(
+        tester.widget<LinearProgressIndicator>(barFinder).value,
+        closeTo(0.25, 1e-6),
+      );
+
+      // Reduced motion snaps step progress immediately.
+      await tester.pumpWidget(
+        _wrapApp(
+          ProfileOnboardingPage(
+            key: const ValueKey('reduced_onboarding'),
+            repositories: profiles.bundle,
+            onCompleted: () {},
+          ),
+          motionConfig: const FitTrackMotionConfig(reducedMotion: true),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.enterText(find.byKey(const ValueKey('full-name')), 'Jordan');
+      await tester.tap(find.text('Continue'));
+      await tester.pump();
+      await tester.pump();
+      expect(
+        tester.widget<LinearProgressIndicator>(barFinder).value,
+        closeTo(0.5, 1e-6),
+      );
+    },
+  );
 }
 
 class _PendingProfileRepository implements ProfileRepository {

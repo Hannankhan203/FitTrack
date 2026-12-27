@@ -840,5 +840,284 @@ void main() {
         await tester.pumpAndSettle();
       },
     );
+
+    testWidgets(
+      'AuthEntranceHost defers entrance while TickerMode is disabled, plays '
+      'once on activation, and does not replay on subsequent toggles',
+      (tester) async {
+        final statusEvents = <AnimationStatus>[];
+        Animation<double>? attachedProgress;
+
+        Widget buildHarness({
+          required bool tickerEnabled,
+          bool disableAnimations = false,
+          int rebuildToken = 0,
+        }) {
+          return MediaQuery(
+            data: MediaQueryData(disableAnimations: disableAnimations),
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: TickerMode(
+                  enabled: tickerEnabled,
+                  child: AuthEntranceHost(
+                    child: AuthEntranceItem(
+                      offsetY: 16,
+                      child: SizedBox(
+                        key: ValueKey('entrance_child_$rebuildToken'),
+                        width: 120,
+                        height: 48,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        void attachStatusListener(Animation<double> progress) {
+          if (!identical(attachedProgress, progress)) {
+            attachedProgress?.removeStatusListener(statusEvents.add);
+            attachedProgress = progress;
+            progress.addStatusListener(statusEvents.add);
+          }
+        }
+
+        // 1. Initially disabled TickerMode leaves entrance at 0.0 without
+        // marking reduced motion or starting playback.
+        await tester.pumpWidget(
+          buildHarness(tickerEnabled: false, rebuildToken: 0),
+        );
+        final initialScope = tester.widget<AuthEntranceScope>(
+          find.byType(AuthEntranceScope),
+        );
+        attachStatusListener(initialScope.progress);
+
+        expect(initialScope.reducedMotion, isFalse);
+        expect(initialScope.progress.value, 0.0);
+        expect(initialScope.progress.status, AnimationStatus.dismissed);
+        expect(initialScope.progress.isAnimating, isFalse);
+        expect(statusEvents, isEmpty);
+
+        final initialFade = tester.widget<FadeTransition>(
+          find.descendant(
+            of: find.byType(AuthEntranceItem),
+            matching: find.byType(FadeTransition),
+          ),
+        );
+        expect(initialFade.opacity.value, 0.0);
+
+        // 2. Repeated rebuilds and elapsed time while disabled never start or
+        // falsely complete the one-shot entrance.
+        for (var i = 1; i <= 3; i++) {
+          await tester.pumpWidget(
+            buildHarness(tickerEnabled: false, rebuildToken: i),
+          );
+          await tester.pump(const Duration(milliseconds: 200));
+          final disabledScope = tester.widget<AuthEntranceScope>(
+            find.byType(AuthEntranceScope),
+          );
+          expect(disabledScope.reducedMotion, isFalse);
+          expect(disabledScope.progress.value, 0.0);
+          expect(disabledScope.progress.status, AnimationStatus.dismissed);
+          expect(disabledScope.progress.isAnimating, isFalse);
+          expect(statusEvents, isEmpty);
+        }
+
+        // 3. Enabling TickerMode starts the entrance immediately and completes
+        // smoothly within the 350 ms window.
+        await tester.pumpWidget(
+          buildHarness(tickerEnabled: true, rebuildToken: 4),
+        );
+        final activeScope = tester.widget<AuthEntranceScope>(
+          find.byType(AuthEntranceScope),
+        );
+        expect(activeScope.progress.status, AnimationStatus.forward);
+        expect(activeScope.progress.isAnimating, isTrue);
+        expect(
+          statusEvents.where((s) => s == AnimationStatus.forward),
+          hasLength(1),
+        );
+
+        await tester.pump(const Duration(milliseconds: 140));
+        expect(activeScope.progress.value, greaterThan(0.0));
+        expect(activeScope.progress.value, lessThan(1.0));
+        final midFade = tester.widget<FadeTransition>(
+          find.descendant(
+            of: find.byType(AuthEntranceItem),
+            matching: find.byType(FadeTransition),
+          ),
+        );
+        expect(midFade.opacity.value, greaterThan(0.0));
+        expect(midFade.opacity.value, lessThan(1.0));
+
+        await _pumpBounded(tester);
+        expect(activeScope.progress.value, 1.0);
+        expect(activeScope.progress.status, AnimationStatus.completed);
+        expect(activeScope.progress.isAnimating, isFalse);
+        expect(
+          statusEvents.where((s) => s == AnimationStatus.forward),
+          hasLength(1),
+        );
+        expect(
+          statusEvents.where((s) => s == AnimationStatus.completed),
+          hasLength(1),
+        );
+
+        // 4. Subsequent TickerMode toggles (false -> true) do not replay.
+        await tester.pumpWidget(
+          buildHarness(tickerEnabled: false, rebuildToken: 5),
+        );
+        await tester.pump();
+        expect(activeScope.progress.value, 1.0);
+        expect(activeScope.progress.isAnimating, isFalse);
+
+        await tester.pumpWidget(
+          buildHarness(tickerEnabled: true, rebuildToken: 6),
+        );
+        await _pumpBounded(tester);
+        expect(activeScope.progress.value, 1.0);
+        expect(activeScope.progress.isAnimating, isFalse);
+        expect(
+          statusEvents.where((s) => s == AnimationStatus.forward),
+          hasLength(1),
+        );
+        expect(tester.takeException(), isNull);
+
+        attachedProgress?.removeStatusListener(statusEvents.add);
+        attachedProgress = null;
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'AuthEntranceHost settles without replaying when TickerMode disables '
+      'mid-entrance, handles reduced motion, disposes cleanly before '
+      'activation, and starts immediately when initially enabled',
+      (tester) async {
+        Widget buildHarness({
+          required bool tickerEnabled,
+          bool disableAnimations = false,
+          Widget child = const AuthEntranceItem(
+            offsetY: 16,
+            child: SizedBox(
+              key: Key('lifecycle_child'),
+              width: 100,
+              height: 40,
+            ),
+          ),
+        }) {
+          return MediaQuery(
+            data: MediaQueryData(disableAnimations: disableAnimations),
+            child: MaterialApp(
+              theme: AppTheme.dark,
+              home: Scaffold(
+                body: TickerMode(
+                  enabled: tickerEnabled,
+                  child: AuthEntranceHost(child: child),
+                ),
+              ),
+            ),
+          );
+        }
+
+        // 1. Normal enabled initial mount begins forwarding on first frame.
+        await tester.pumpWidget(buildHarness(tickerEnabled: true));
+        final enabledScope = tester.widget<AuthEntranceScope>(
+          find.byType(AuthEntranceScope),
+        );
+        final statusEvents = <AnimationStatus>[];
+        enabledScope.progress.addStatusListener(statusEvents.add);
+
+        expect(enabledScope.reducedMotion, isFalse);
+        expect(enabledScope.progress.status, AnimationStatus.forward);
+        expect(enabledScope.progress.isAnimating, isTrue);
+
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(enabledScope.progress.value, greaterThan(0.0));
+        expect(enabledScope.progress.value, lessThan(1.0));
+
+        // Disabling TickerMode mid-entrance settles progress to 1.0 and
+        // re-enabling does not replay.
+        await tester.pumpWidget(buildHarness(tickerEnabled: false));
+        expect(enabledScope.progress.value, 1.0);
+        expect(enabledScope.progress.isAnimating, isFalse);
+
+        await tester.pumpWidget(buildHarness(tickerEnabled: true));
+        await _pumpBounded(tester);
+        expect(enabledScope.progress.value, 1.0);
+        expect(
+          statusEvents.where((s) => s == AnimationStatus.forward),
+          isEmpty,
+        );
+        enabledScope.progress.removeStatusListener(statusEvents.add);
+
+        // 2. Genuine reduced motion skips entrance immediately even on mount
+        // (and wraps zero FadeTransition on AuthEntranceItem).
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: MaterialApp(
+              key: const ValueKey('reduced_motion_host'),
+              theme: AppTheme.dark,
+              home: const Scaffold(
+                body: TickerMode(
+                  enabled: true,
+                  child: AuthEntranceHost(
+                    child: AuthEntranceItem(
+                      offsetY: 16,
+                      child: SizedBox(
+                        key: Key('reduced_child'),
+                        width: 100,
+                        height: 40,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final reducedScope = tester.widget<AuthEntranceScope>(
+          find.byType(AuthEntranceScope),
+        );
+        expect(reducedScope.reducedMotion, isTrue);
+        expect(reducedScope.progress.value, 1.0);
+        expect(reducedScope.progress.isAnimating, isFalse);
+        expect(
+          find.descendant(
+            of: find.byType(AuthEntranceItem),
+            matching: find.byType(FadeTransition),
+          ),
+          findsNothing,
+        );
+        expect(find.byKey(const Key('reduced_child')), findsOneWidget);
+
+        // 3. Disposal while TickerMode is still disabled drops no errors and
+        // leaves no active frames.
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(disableAnimations: false),
+            child: MaterialApp(
+              key: const ValueKey('dispose_before_activation'),
+              theme: AppTheme.light,
+              home: const TickerMode(enabled: false, child: LoginPage()),
+            ),
+          ),
+        );
+        final deferredScope = tester.widget<AuthEntranceScope>(
+          find.byType(AuthEntranceScope),
+        );
+        expect(deferredScope.progress.value, 0.0);
+        expect(deferredScope.reducedMotion, isFalse);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+        expect(tester.binding.hasScheduledFrame, isFalse);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

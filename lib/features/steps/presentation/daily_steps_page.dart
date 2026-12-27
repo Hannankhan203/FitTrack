@@ -9,6 +9,7 @@ import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
+import '../../../shared/widgets/fit_track_animated_progress.dart';
 
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 
@@ -41,9 +42,27 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
   String? _error;
   int _request = 0;
 
+  DateTime? _renderedDate;
+  double? _renderedSteps;
+  double? _renderedVisualProgress;
+  double? _renderedAchievedPercent;
+  double? _renderedRemainingSteps;
+  Color? _renderedProgressColor;
+  bool? _renderedHasGoal;
+
   DateTime get _today {
     final now = DateTime.now();
     return DateTime(now.year, now.month, now.day);
+  }
+
+  void _clearMotionBaselines() {
+    _renderedDate = null;
+    _renderedSteps = null;
+    _renderedVisualProgress = null;
+    _renderedAchievedPercent = null;
+    _renderedRemainingSteps = null;
+    _renderedProgressColor = null;
+    _renderedHasGoal = null;
   }
 
   @override
@@ -58,6 +77,7 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
     final request = ++_request;
     final repository = _repository;
     if (repository == null) {
+      _clearMotionBaselines();
       setState(() {
         _loading = false;
         _error = null;
@@ -78,6 +98,7 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
       ]);
     } on Object {
       if (!mounted || request != _request) return;
+      _clearMotionBaselines();
       setState(() {
         _loading = false;
         _error = _failureMessage(DailyStepsFailureKind.unexpected);
@@ -88,6 +109,7 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
     final recordResult = results[0] as DailyStepsResult<DailyStepRecord?>;
     final goalResult = results[1] as DailyStepsResult<StepGoal?>;
     if (recordResult case DailyStepsFailure<DailyStepRecord?>(:final kind)) {
+      _clearMotionBaselines();
       setState(() {
         _loading = false;
         _error = _failureMessage(kind);
@@ -95,6 +117,7 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
       return;
     }
     if (goalResult case DailyStepsFailure<StepGoal?>(:final kind)) {
+      _clearMotionBaselines();
       setState(() {
         _loading = false;
         _error = _failureMessage(kind);
@@ -226,11 +249,87 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
                           else if (_error != null)
                             _ErrorCard(message: _error!, onRetry: _load)
                           else ...[
-                            _SummaryCard(
-                              record: _record,
-                              goal: _goal,
-                              progress: progress,
-                              visible: widget.visible,
+                            Builder(
+                              builder: (context) {
+                                final today = _today;
+                                final hasSameDayBaseline =
+                                    _renderedDate == today;
+                                if (!hasSameDayBaseline) {
+                                  _clearMotionBaselines();
+                                }
+                                final colors = Theme.of(context).colorScheme;
+                                final semantic = Theme.of(context)
+                                    .extension<AppSemanticColors>();
+                                final achievedColor =
+                                    semantic?.success ?? colors.primary;
+                                final targetColor = progress.goalReached
+                                    ? achievedColor
+                                    : colors.primary;
+                                final initialSteps =
+                                    hasSameDayBaseline && _record != null
+                                    ? _renderedSteps
+                                    : null;
+                                final initialProgress =
+                                    hasSameDayBaseline && _goal != null
+                                    ? (_renderedVisualProgress ??
+                                          (_renderedHasGoal == false
+                                              ? 0.0
+                                              : null))
+                                    : null;
+                                final initialColor =
+                                    hasSameDayBaseline && _goal != null
+                                    ? (_renderedProgressColor ?? targetColor)
+                                    : null;
+                                final initialPercent =
+                                    hasSameDayBaseline &&
+                                        _goal != null &&
+                                        progress.hasRecord
+                                    ? _renderedAchievedPercent
+                                    : null;
+                                final initialRemaining =
+                                    hasSameDayBaseline &&
+                                        _goal != null &&
+                                        progress.hasRecord &&
+                                        !progress.goalReached
+                                    ? _renderedRemainingSteps
+                                    : null;
+
+                                _renderedDate = today;
+                                _renderedHasGoal = _goal != null;
+                                _renderedProgressColor = _goal == null
+                                    ? null
+                                    : targetColor;
+                                if (_record == null) {
+                                  _renderedSteps = null;
+                                  _renderedAchievedPercent = null;
+                                  _renderedRemainingSteps = null;
+                                }
+                                if (_goal == null) {
+                                  _renderedVisualProgress = null;
+                                  _renderedAchievedPercent = null;
+                                  _renderedRemainingSteps = null;
+                                }
+
+                                return _SummaryCard(
+                                  date: today,
+                                  record: _record,
+                                  goal: _goal,
+                                  progress: progress,
+                                  visible: widget.visible,
+                                  initialSteps: initialSteps,
+                                  initialVisualProgress: initialProgress,
+                                  initialProgressColor: initialColor,
+                                  initialAchievedPercent: initialPercent,
+                                  initialRemainingSteps: initialRemaining,
+                                  onStepsChanged: (v) => _renderedSteps = v,
+                                  onVisualProgressChanged: (v) =>
+                                      _renderedVisualProgress = v,
+                                  onAchievedPercentChanged: (v) =>
+                                      _renderedAchievedPercent = v,
+                                  onRemainingStepsChanged: (v) =>
+                                      _renderedRemainingSteps = v,
+                                );
+                              },
                             ),
                             const SizedBox(height: AppSpacing.lg),
                             AppActionButton(
@@ -276,16 +375,36 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
 
 class _SummaryCard extends StatelessWidget {
   const _SummaryCard({
+    required this.date,
     required this.record,
     required this.goal,
     required this.progress,
     required this.visible,
+    this.initialSteps,
+    this.initialVisualProgress,
+    this.initialProgressColor,
+    this.initialAchievedPercent,
+    this.initialRemainingSteps,
+    this.onStepsChanged,
+    this.onVisualProgressChanged,
+    this.onAchievedPercentChanged,
+    this.onRemainingStepsChanged,
   });
 
+  final DateTime date;
   final DailyStepRecord? record;
   final StepGoal? goal;
   final StepGoalProgress progress;
   final bool visible;
+  final double? initialSteps;
+  final double? initialVisualProgress;
+  final Color? initialProgressColor;
+  final double? initialAchievedPercent;
+  final double? initialRemainingSteps;
+  final ValueChanged<double>? onStepsChanged;
+  final ValueChanged<double>? onVisualProgressChanged;
+  final ValueChanged<double>? onAchievedPercentChanged;
+  final ValueChanged<double>? onRemainingStepsChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -295,6 +414,7 @@ class _SummaryCard extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
     final achievedColor = semantic?.success ?? colors.primary;
     final hasRecord = record != null;
+    final barColor = progress.goalReached ? achievedColor : colors.primary;
 
     return AppCard(
       child: Column(
@@ -336,16 +456,32 @@ class _SummaryCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          Text(
-            hasRecord ? formatStepCount(record!.stepCount) : 'Not recorded',
-            key: const Key('daily_steps_count'),
-            style: hasRecord
-                ? AppTypography.metricLarge(theme.brightness)
-                      .copyWith(color: colors.primary)
-                : theme.textTheme.headlineSmall?.copyWith(
+          !hasRecord
+              ? Text(
+                  'Not recorded',
+                  key: const Key('daily_steps_count'),
+                  style: theme.textTheme.headlineSmall?.copyWith(
                     color: colors.onSurfaceVariant,
                   ),
-          ),
+                )
+              : Semantics(
+                  container: true,
+                  label: formatStepCount(record!.stepCount),
+                  excludeSemantics: true,
+                  child: FitTrackAnimatedNumber(
+                    key: const ValueKey('daily_steps_count_animated'),
+                    value: record!.stepCount.toDouble(),
+                    initialFromValue: initialSteps,
+                    resetKey: date,
+                    onValueChanged: onStepsChanged,
+                    builder: (context, animatedSteps) => Text(
+                      formatStepCount(animatedSteps.round()),
+                      key: const Key('daily_steps_count'),
+                      style: AppTypography.metricLarge(theme.brightness)
+                          .copyWith(color: colors.primary),
+                    ),
+                  ),
+                ),
           if (!hasRecord) ...[
             const SizedBox(height: AppSpacing.xs),
             Text(
@@ -384,59 +520,99 @@ class _SummaryCard extends StatelessWidget {
               label: progress.achievedPercent == null
                   ? 'Goal progress is unavailable until today’s steps are recorded.'
                   : '${progress.achievedPercent!.toStringAsFixed(0)} percent of daily step goal achieved',
-              child: LinearProgressIndicator(
-                key: const Key('daily_steps_progress_indicator'),
+              child: FitTrackAnimatedLinearProgress(
+                indicatorKey: const Key('daily_steps_progress_indicator'),
                 value: progress.visualProgress,
+                initialFromValue: initialVisualProgress,
+                initialFromColor: initialProgressColor,
+                resetKey: date,
                 minHeight: 10,
                 backgroundColor: colors.surfaceContainerHighest,
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  progress.goalReached ? achievedColor : colors.primary,
-                ),
+                color: barColor,
+                useValueColor: true,
                 borderRadius: BorderRadius.circular(AppRadii.compact),
+                onProgressChanged: onVisualProgressChanged,
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
-            if (!progress.hasRecord)
-              Text(
-                'Progress will appear after recording today’s steps.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              )
-            else if (progress.goalReached)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ExcludeSemantics(
-                    child: Icon(
-                      Icons.check_circle_outline,
-                      size: AppIconSizes.standard,
-                      color: achievedColor,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                  Expanded(
-                    child: Text(
-                      'Daily goal reached · ${progress.achievedPercent!.toStringAsFixed(0)}% achieved',
-                      key: const Key('daily_steps_goal_complete'),
+            FitTrackAnimatedStateSwitch(
+              child: !progress.hasRecord
+                  ? Text(
+                      'Progress will appear after recording today’s steps.',
+                      key: const ValueKey('steps_status_unrecorded'),
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        color: achievedColor,
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: colors.onSurfaceVariant,
+                      ),
+                    )
+                  : progress.goalReached
+                  ? Row(
+                      key: const ValueKey('steps_status_complete'),
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ExcludeSemantics(
+                          child: Icon(
+                            Icons.check_circle_outline,
+                            size: AppIconSizes.standard,
+                            color: achievedColor,
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        Expanded(
+                          child: Semantics(
+                            label:
+                                'Daily goal reached · ${progress.achievedPercent!.toStringAsFixed(0)}% achieved',
+                            excludeSemantics: true,
+                            child: FitTrackAnimatedNumber(
+                              value: progress.achievedPercent!,
+                              initialFromValue: initialAchievedPercent,
+                              resetKey: date,
+                              onValueChanged: onAchievedPercentChanged,
+                              builder: (context, animatedPercent) => Text(
+                                'Daily goal reached · ${animatedPercent.toStringAsFixed(0)}% achieved',
+                                key: const Key('daily_steps_goal_complete'),
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: achievedColor,
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  : Semantics(
+                      key: const ValueKey('steps_status_remaining'),
+                      label:
+                          '${formatStepCount(progress.remainingSteps!)} steps remaining · ${progress.achievedPercent!.toStringAsFixed(0)}% achieved',
+                      excludeSemantics: true,
+                      child: FitTrackAnimatedNumber(
+                        value: progress.remainingSteps!.toDouble(),
+                        initialFromValue: initialRemainingSteps,
+                        resetKey: date,
+                        onValueChanged: onRemainingStepsChanged,
+                        builder: (context, animatedRemaining) =>
+                            FitTrackAnimatedNumber(
+                              value: progress.achievedPercent!,
+                              initialFromValue: initialAchievedPercent,
+                              resetKey: date,
+                              onValueChanged: onAchievedPercentChanged,
+                              builder: (context, animatedPercent) => Text(
+                                '${formatStepCount(animatedRemaining.round())} steps remaining · ${animatedPercent.toStringAsFixed(0)}% achieved',
+                                key: const Key('daily_steps_remaining'),
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
                       ),
                     ),
-                  ),
-                ],
-              )
-            else
-              Text(
-                '${formatStepCount(progress.remainingSteps!)} steps remaining · ${progress.achievedPercent!.toStringAsFixed(0)}% achieved',
-                key: const Key('daily_steps_remaining'),
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
+            ),
           ],
         ],
       ),

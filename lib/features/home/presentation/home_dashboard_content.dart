@@ -1718,17 +1718,28 @@ class _OverviewMetric extends StatelessWidget {
                           width: 104,
                           child: IgnorePointer(
                             child: ExcludeSemantics(
-                              child: FitTrackHeartRateRings(
-                                key: const Key('home_featured_workout_rings'),
-                                color: brand.electricLime,
-                                ringCount: 3,
-                                maxRadius: 40,
-                                intensity: 0.62,
-                                opacity: 0.24,
-                                strokeWidth: 1.5,
-                                showCenterAccent: true,
-                                alignment: Alignment.center,
-                                size: Size.zero,
+                              child: AmbientMotionHost(
+                                key: const Key(
+                                  'home_featured_workout_rings_motion_host',
+                                ),
+                                duration: FitTrackMotion.ambientPulse,
+                                builder: (context, sharedProgress) =>
+                                    FitTrackHeartRateRings(
+                                      key: const Key(
+                                        'home_featured_workout_rings',
+                                      ),
+                                      progress: sharedProgress,
+                                      color: brand.electricLime,
+                                      ringCount: 3,
+                                      maxRadius: 40,
+                                      intensity: 0.62,
+                                      opacity: 0.24,
+                                      strokeWidth: 1.5,
+                                      showCenterAccent: true,
+                                      alignment: Alignment.center,
+                                      size: Size.zero,
+                                      isolateRepaint: false,
+                                    ),
                               ),
                             ),
                           ),

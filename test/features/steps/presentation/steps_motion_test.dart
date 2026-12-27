@@ -354,4 +354,177 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'DailyStepsPage animates progress bar, count, and remaining steps on updates and clamps over-goal progress',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final today = _today();
+        final repo = FakeDailyStepsRepository()
+          ..records[formatStepsDate(today)] = _stepRecord(today, 2500)
+          ..goal = StepGoal(
+            userId: fakeStepsOwner,
+            dailyTarget: 10000,
+            createdAt: DateTime.utc(2026, 12, 1),
+            updatedAt: DateTime.utc(2026, 12, 1),
+          );
+
+        await tester.pumpWidget(_wrapApp(DailyStepsPage(repository: repo)));
+        await _pumpSettleSafe(tester);
+        expect(
+          tester
+              .widget<LinearProgressIndicator>(
+                find.byKey(const Key('daily_steps_progress_indicator')),
+              )
+              .value,
+          closeTo(0.25, 1e-6),
+        );
+        expect(
+          tester.widget<Text>(find.byKey(const Key('daily_steps_count'))).data,
+          '2,500',
+        );
+
+        // Update steps from 2,500 -> 7,500 (0.25 -> 0.75) and check mid-flight interpolation.
+        repo.records[formatStepsDate(today)] = _stepRecord(today, 7500);
+        await tester.tap(find.byKey(const Key('refresh_daily_steps')));
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 110));
+        final midProgress = tester
+            .widget<LinearProgressIndicator>(
+              find.byKey(const Key('daily_steps_progress_indicator')),
+            )
+            .value!;
+        expect(midProgress, greaterThan(0.25));
+        expect(midProgress, lessThan(0.75));
+        expect(find.bySemanticsLabel('7,500'), findsOneWidget);
+
+        await _pumpSettleSafe(tester);
+        expect(
+          tester
+              .widget<LinearProgressIndicator>(
+                find.byKey(const Key('daily_steps_progress_indicator')),
+              )
+              .value,
+          closeTo(0.75, 1e-6),
+        );
+        expect(
+          tester.widget<Text>(find.byKey(const Key('daily_steps_count'))).data,
+          '7,500',
+        );
+
+        // Over-goal clamps progress bar at 1.0 while displaying accurate count.
+        repo.records[formatStepsDate(today)] = _stepRecord(today, 12500);
+        await tester.tap(find.byKey(const Key('refresh_daily_steps')));
+        await _pumpSettleSafe(tester);
+        expect(
+          tester
+              .widget<LinearProgressIndicator>(
+                find.byKey(const Key('daily_steps_progress_indicator')),
+              )
+              .value,
+          1.0,
+        );
+        expect(
+          tester.widget<Text>(find.byKey(const Key('daily_steps_count'))).data,
+          '12,500',
+        );
+        expect(
+          find.byKey(const Key('daily_steps_goal_complete')),
+          findsOneWidget,
+        );
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'DailyStepsPage keeps unrecorded state distinct from zero and snaps under reduced motion and disabled TickerMode',
+    (tester) async {
+      final today = _today();
+      final repo = FakeDailyStepsRepository()
+        ..goal = StepGoal(
+          userId: fakeStepsOwner,
+          dailyTarget: 10000,
+          createdAt: DateTime.utc(2026, 12, 1),
+          updatedAt: DateTime.utc(2026, 12, 1),
+        );
+
+      await tester.pumpWidget(
+        _wrapApp(
+          DailyStepsPage(repository: repo),
+          motionConfig: const FitTrackMotionConfig(reducedMotion: true),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('daily_steps_count'))).data,
+        'Not recorded',
+      );
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byKey(const Key('daily_steps_progress_indicator')),
+            )
+            .value,
+        0.0,
+      );
+
+      // Recording steps under reduced motion snaps immediately.
+      repo.records[formatStepsDate(today)] = _stepRecord(today, 6000);
+      await tester.tap(find.byKey(const Key('refresh_daily_steps')));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('daily_steps_count'))).data,
+        '6,000',
+      );
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byKey(const Key('daily_steps_progress_indicator')),
+            )
+            .value,
+        closeTo(0.6, 1e-6),
+      );
+
+      // Disabled TickerMode inside MaterialApp also snaps immediately.
+      await tester.pumpWidget(
+        _wrapApp(
+          TickerMode(
+            enabled: false,
+            child: DailyStepsPage(
+              key: const ValueKey('tm_steps'),
+              repository: repo,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      repo.records[formatStepsDate(today)] = _stepRecord(today, 8500);
+      await tester.tap(find.byKey(const Key('refresh_daily_steps')));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('daily_steps_count'))).data,
+        '8,500',
+      );
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byKey(const Key('daily_steps_progress_indicator')),
+            )
+            .value,
+        closeTo(0.85, 1e-6),
+      );
+    },
+  );
 }

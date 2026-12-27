@@ -660,7 +660,7 @@ void main() {
   });
 
   testWidgets(
-    'nutrition inherits shell canvas and preserves ChoiceChip material interaction',
+    'nutrition inherits shell canvas and preserves Material interaction',
     (tester) async {
       await _pumpAuthenticated(tester);
 
@@ -685,14 +685,47 @@ void main() {
       expect(nutritionMaterial.type, MaterialType.transparency);
       expect(nutritionMaterial.color, isNull);
 
-      await tester.tap(find.byKey(const Key('nutrition_section_foods')));
+      final foodsSegment = find.byKey(const Key('nutrition_section_foods'));
+      final overviewSegment = find.byKey(
+        const Key('nutrition_section_overview'),
+      );
+      await tester.tap(foodsSegment);
       await _pumpSettleSafe(tester);
       expect(find.text('Food Library'), findsOneWidget);
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Fruits'));
+      expect(find.byType(ChoiceChip), findsNothing);
+      expect(
+        tester
+            .widget<Semantics>(
+              find
+                  .ancestor(of: foodsSegment, matching: find.byType(Semantics))
+                  .first,
+            )
+            .properties
+            .selected,
+        isTrue,
+      );
+      final searchField = find.widgetWithText(TextField, 'Search foods');
+      expect(searchField, findsOneWidget);
+      await tester.enterText(searchField, 'banana');
       await _pumpSettleSafe(tester);
+      expect(tester.widget<TextField>(searchField).controller?.text, 'banana');
 
-      await tester.tap(find.byKey(const Key('nutrition_section_overview')));
+      await tester.tap(overviewSegment);
       await _pumpSettleSafe(tester);
+      expect(
+        tester
+            .widget<Semantics>(
+              find
+                  .ancestor(
+                    of: overviewSegment,
+                    matching: find.byType(Semantics),
+                  )
+                  .first,
+            )
+            .properties
+            .selected,
+        isTrue,
+      );
       expect(find.text('Meal data is unavailable'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

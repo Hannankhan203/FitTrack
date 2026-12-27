@@ -3717,48 +3717,39 @@ class _ProgressPageState extends State<ProgressPage>
                   ),
                   // Keep anchors mounted for direct navigation within this viewport.
                   sliver: SliverToBoxAdapter(
-                    child: FitTrackEntranceHost(
-                      duration: const Duration(milliseconds: 750),
-                      visible: widget.visible,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _constrainProgressWidth(
-                            KeyedSubtree(
-                              key: _weeklySectionAnchor,
-                              child: FitTrackEntranceItem(
-                                begin: 0.00,
-                                end: 0.38,
-                                offsetY: 10.0,
-                                child: WeeklyProgressSection(
-                                  key: const Key('progress_weekly_overview'),
-                                  analytics: _scheduleAwareWeeklyAnalytics(),
-                                  selectedDate: _weeklySelectedDate,
-                                  currentWeekStart: currentWeekStart,
-                                  loading: _weeklyLoading,
-                                  error: _weeklyError,
-                                  visible: widget.visible,
-                                  trackingScheduleLoading:
-                                      _trackingPreferencesController?.loading ??
-                                      false,
-                                  trackingScheduleError:
-                                      _trackingPreferencesController?.loadError,
-                                  onRetryTrackingSchedules:
-                                      _trackingPreferencesController == null
-                                      ? null
-                                      : () => unawaited(
-                                          _trackingPreferencesController!
-                                              .retry(),
-                                        ),
-                                  onOpenTrackingPreferences:
-                                      widget.onOpenTrackingPreferences,
-                                  onPrevious: () => _shiftWeekly(-7),
-                                  onNext: () => _shiftWeekly(7),
-                                  onRetry: _retryWeeklyProgress,
-                                ),
-                              ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _constrainProgressWidth(
+                          KeyedSubtree(
+                            key: _weeklySectionAnchor,
+                            child: WeeklyProgressSection(
+                              key: const Key('progress_weekly_overview'),
+                              analytics: _scheduleAwareWeeklyAnalytics(),
+                              selectedDate: _weeklySelectedDate,
+                              currentWeekStart: currentWeekStart,
+                              loading: _weeklyLoading,
+                              error: _weeklyError,
+                              visible: widget.visible,
+                              trackingScheduleLoading:
+                                  _trackingPreferencesController?.loading ??
+                                  false,
+                              trackingScheduleError:
+                                  _trackingPreferencesController?.loadError,
+                              onRetryTrackingSchedules:
+                                  _trackingPreferencesController == null
+                                  ? null
+                                  : () => unawaited(
+                                      _trackingPreferencesController!.retry(),
+                                    ),
+                              onOpenTrackingPreferences:
+                                  widget.onOpenTrackingPreferences,
+                              onPrevious: () => _shiftWeekly(-7),
+                              onNext: () => _shiftWeekly(7),
+                              onRetry: _retryWeeklyProgress,
                             ),
                           ),
+                        ),
                         const SizedBox(height: AppSpacing.xl),
                         _constrainProgressWidth(
                           Divider(
@@ -3838,12 +3829,7 @@ class _ProgressPageState extends State<ProgressPage>
                         _constrainProgressWidth(
                           KeyedSubtree(
                             key: _goalsSectionAnchor,
-                            child: FitTrackEntranceItem(
-                              begin: 0.06,
-                              end: 0.44,
-                              offsetY: 10.0,
-                              child: goalCompletion,
-                            ),
+                            child: goalCompletion,
                           ),
                         ),
                         const SizedBox(height: AppSpacing.md),
@@ -3851,11 +3837,7 @@ class _ProgressPageState extends State<ProgressPage>
                           _constrainProgressWidth(
                             KeyedSubtree(
                               key: _weightSectionAnchor,
-                              child: FitTrackEntranceItem(
-                                begin: 0.12,
-                                end: 0.50,
-                                offsetY: 10.0,
-                                child: WeightProgressSummaryCard(
+                              child: WeightProgressSummaryCard(
                                 rangeLabel: _weightRange.label,
                                 analytics: _weightAnalytics,
                                 latestWeightKg: _latestWeightKg,
@@ -3872,6 +3854,7 @@ class _ProgressPageState extends State<ProgressPage>
                                 onRetry: _loadWeight,
                                 onOpenHistory: _openWeightHistory,
                                 onManageGoal: _manageWeightGoal,
+                                visible: widget.visible,
                                 goalBaselineKg: _weightGoalTracking.startingKg,
                                 goalBaselineSource:
                                     _weightGoalTracking.baselineSource,
@@ -3900,8 +3883,7 @@ class _ProgressPageState extends State<ProgressPage>
                                 goalIsPartial: _weightGoalTracking.isPartial,
                                 goalHistoryUnavailable:
                                     _weightGoalHistoryUnavailable,
-                                  unit: _weightUnit,
-                                ),
+                                unit: _weightUnit,
                               ),
                             ),
                           ),
@@ -3910,108 +3892,18 @@ class _ProgressPageState extends State<ProgressPage>
                         _constrainProgressWidth(
                           KeyedSubtree(
                             key: _workoutSectionAnchor,
-                            child: SectionHeader(
-                              title: 'Workout analysis',
-                              subtitle:
-                                  'Completed workout records · ${_rangeLabel(_range)} selected',
+                            child: _WorkoutProgressSection(
+                              range: _range,
+                              rangeLabel: _rangeLabel(_range),
+                              loading: _loading,
+                              error: _error,
+                              summary: summary,
+                              now: _snapshotNow,
+                              visible: widget.visible,
+                              onRetry: _load,
                             ),
                           ),
                         ),
-                        const SizedBox(height: AppSpacing.sm),
-                        if (_loading)
-                          _constrainProgressWidth(
-                            Center(
-                              child: Padding(
-                                padding: EdgeInsets.all(AppSpacing.lg),
-                                child: Semantics(
-                                  liveRegion: true,
-                                  label: 'Loading workout analytics',
-                                  child: CircularProgressIndicator(
-                                    key: Key('analytics_loading'),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        if (!_loading && _error != null)
-                          _constrainProgressWidth(
-                            _AnalyticsError(message: _error!, onRetry: _load),
-                          ),
-                        if (!_loading &&
-                            _error == null &&
-                            summary?.isPartial == true) ...[
-                          _constrainProgressWidth(
-                            _StepStatusPanel(
-                              icon: Icons.warning_amber_rounded,
-                              liveRegion: true,
-                              backgroundColor:
-                                  theme
-                                      .extension<AppSemanticColors>()
-                                      ?.warningContainer ??
-                                  theme.colorScheme.tertiaryContainer,
-                              foregroundColor:
-                                  theme
-                                      .extension<AppSemanticColors>()
-                                      ?.onWarningContainer ??
-                                  theme.colorScheme.onTertiaryContainer,
-                              child: Text(
-                                'Workout analytics are partial. Some saved history pages could not be read safely.',
-                                key: const Key('progress_workout_partial'),
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color:
-                                      theme
-                                          .extension<AppSemanticColors>()
-                                          ?.onWarningContainer ??
-                                      theme.colorScheme.onTertiaryContainer,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                        ],
-                        if (!_loading &&
-                            _error == null &&
-                            (summary == null ||
-                                (summary.completedWorkouts == 0 &&
-                                    !summary.isPartial)))
-                          _constrainProgressWidth(const _AnalyticsEmpty()),
-                        if (!_loading &&
-                            _error == null &&
-                            summary?.completedWorkouts == 0 &&
-                            summary?.isPartial == true)
-                          _constrainProgressWidth(
-                            _StepStatusPanel(
-                              icon: Icons.info_outline,
-                              backgroundColor:
-                                  theme.extension<AppSurfaceColors>()?.raised ??
-                                  theme.colorScheme.surfaceContainer,
-                              foregroundColor:
-                                  theme.colorScheme.onSurfaceVariant,
-                              child: Text(
-                                'No completed workout records were confirmed in the available pages.',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                          ),
-                        if (!_loading &&
-                            _error == null &&
-                            summary != null &&
-                            summary.completedWorkouts > 0) ...[
-                          _constrainProgressWidth(
-                            FitTrackEntranceItem(
-                              begin: 0.18,
-                              end: 0.56,
-                              offsetY: 10.0,
-                              child: WorkoutFrequencyChartCard(
-                                summary: summary,
-                                range: _range,
-                                now: _snapshotNow,
-                              ),
-                            ),
-                          ),
-                        ],
                         const SizedBox(height: AppSpacing.md),
                         _constrainProgressWidth(
                           KeyedSubtree(
@@ -4025,6 +3917,7 @@ class _ProgressPageState extends State<ProgressPage>
                               trends: _cardioTrends,
                               historyPartial: _cardioHistoryPartial,
                               now: _snapshotNow,
+                              visible: widget.visible,
                               onRetry: _loadCardio,
                             ),
                           ),
@@ -4040,6 +3933,7 @@ class _ProgressPageState extends State<ProgressPage>
                               error: _nutritionError,
                               analytics: _nutritionAnalytics,
                               partial: _nutritionPartial,
+                              visible: widget.visible,
                               onRetry: _loadNutrition,
                             ),
                           ),
@@ -4080,45 +3974,37 @@ class _ProgressPageState extends State<ProgressPage>
                         ],
                         if (_stepsRepository != null) ...[
                           _constrainProgressWidth(
-                            FitTrackEntranceItem(
-                              begin: 0.43,
-                              end: 0.81,
-                              offsetY: 10.0,
-                              child: _DailyStepProgressSection(
-                                range: _range,
-                                rangeLabel: _rangeLabel(_range),
-                                loading: _stepsLoading,
-                                error: _stepsError,
-                                summary: _stepsSummary,
-                                records: _stepsRecords,
-                                partial: _stepsPartial,
-                                goal: _stepsGoal,
-                                goalUnavailable: _stepsGoalUnavailable,
-                                now: _snapshotNow,
-                                onRetry: _loadSteps,
-                              ),
+                            _DailyStepProgressSection(
+                              range: _range,
+                              rangeLabel: _rangeLabel(_range),
+                              loading: _stepsLoading,
+                              error: _stepsError,
+                              summary: _stepsSummary,
+                              records: _stepsRecords,
+                              partial: _stepsPartial,
+                              goal: _stepsGoal,
+                              goalUnavailable: _stepsGoalUnavailable,
+                              now: _snapshotNow,
+                              visible: widget.visible,
+                              onRetry: _loadSteps,
                             ),
                           ),
                           const SizedBox(height: AppSpacing.md),
                         ],
                         if (_hydrationRepository != null) ...[
                           _constrainProgressWidth(
-                            FitTrackEntranceItem(
-                              begin: 0.49,
-                              end: 0.87,
-                              offsetY: 10.0,
-                              child: _HydrationProgressSection(
-                                range: _range,
-                                rangeLabel: _rangeLabel(_range),
-                                loading: _hydrationLoading,
-                                error: _hydrationError,
-                                summary: _hydrationSummary,
-                                partial: _hydrationPartial,
-                                goal: _hydrationGoal,
-                                goalUnavailable: _hydrationGoalUnavailable,
-                                now: _snapshotNow,
-                                onRetry: _loadHydration,
-                              ),
+                            _HydrationProgressSection(
+                              range: _range,
+                              rangeLabel: _rangeLabel(_range),
+                              loading: _hydrationLoading,
+                              error: _hydrationError,
+                              summary: _hydrationSummary,
+                              partial: _hydrationPartial,
+                              goal: _hydrationGoal,
+                              goalUnavailable: _hydrationGoalUnavailable,
+                              now: _snapshotNow,
+                              visible: widget.visible,
+                              onRetry: _loadHydration,
                             ),
                           ),
                           const SizedBox(height: AppSpacing.md),
@@ -4126,27 +4012,22 @@ class _ProgressPageState extends State<ProgressPage>
                         _constrainProgressWidth(
                           KeyedSubtree(
                             key: _historySectionAnchor,
-                            child: FitTrackEntranceItem(
-                              begin: 0.56,
-                              end: 0.94,
-                              offsetY: 10.0,
-                              child: ProgressActivityHistorySection(
-                                key: const Key('progress_activity_history'),
-                                repository: _activityHistoryRepository,
-                                range: _range,
-                                nonInteractiveCategories: const {
-                                  ProgressActivityCategory.hydration,
-                                },
-                                ownerChanges: _sessionController != null
-                                    ? _activityOwnerController.stream
-                                    : (_photoRepositories
-                                              ?.authenticatedUserChanges ??
-                                          _weeklyRepository
-                                              ?.authenticatedUserChanges),
-                                onOpenActivity: _openProgressActivity,
-                                refreshVersion: _activityRefreshVersion,
-                                visible: widget.visible,
-                              ),
+                            child: ProgressActivityHistorySection(
+                              key: const Key('progress_activity_history'),
+                              repository: _activityHistoryRepository,
+                              range: _range,
+                              nonInteractiveCategories: const {
+                                ProgressActivityCategory.hydration,
+                              },
+                              ownerChanges: _sessionController != null
+                                  ? _activityOwnerController.stream
+                                  : (_photoRepositories
+                                            ?.authenticatedUserChanges ??
+                                        _weeklyRepository
+                                            ?.authenticatedUserChanges),
+                              onOpenActivity: _openProgressActivity,
+                              refreshVersion: _activityRefreshVersion,
+                              visible: widget.visible,
                             ),
                           ),
                         ),
@@ -4155,24 +4036,18 @@ class _ProgressPageState extends State<ProgressPage>
                           _constrainProgressWidth(
                             KeyedSubtree(
                               key: _photosSectionAnchor,
-                              child: FitTrackEntranceItem(
-                                begin: 0.62,
-                                end: 1.00,
-                                offsetY: 10.0,
-                                child: ProgressPhotoSection(
-                                  repositories: repositories,
-                                  refreshVersion:
-                                      widget.refreshVersion +
-                                      _photoRefreshVersion,
-                                  onPhotosChanged: _handlePhotosChanged,
-                                  visible: widget.visible,
-                                ),
+                              child: ProgressPhotoSection(
+                                repositories: repositories,
+                                refreshVersion:
+                                    widget.refreshVersion +
+                                    _photoRefreshVersion,
+                                onPhotosChanged: _handlePhotosChanged,
+                                visible: widget.visible,
                               ),
                             ),
                           ),
                         ],
-                        ],
-                      ),
+                      ],
                     ),
                   ),
                 ),
@@ -4642,6 +4517,7 @@ class _DailyStepProgressSection extends StatelessWidget {
     required this.goal,
     required this.goalUnavailable,
     required this.now,
+    required this.visible,
     required this.onRetry,
   });
 
@@ -4655,6 +4531,7 @@ class _DailyStepProgressSection extends StatelessWidget {
   final StepGoal? goal;
   final bool goalUnavailable;
   final DateTime now;
+  final bool visible;
   final VoidCallback onRetry;
 
   @override
@@ -4664,50 +4541,12 @@ class _DailyStepProgressSection extends StatelessWidget {
     final surfaces = theme.extension<AppSurfaceColors>();
     final semantic = theme.extension<AppSemanticColors>();
     final value = summary;
-    return AppCard(
-      key: const Key('progress_daily_steps_section'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SectionHeader(
-            title: 'Daily step progress',
-            subtitle: '$rangeLabel · recorded entries',
-            leading: ExcludeSemantics(
-              child: Container(
-                width: AppSpacing.xl,
-                height: AppSpacing.xl,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: colors.primaryContainer,
-                  borderRadius: BorderRadius.circular(AppRadii.compact),
-                ),
-                child: Icon(
-                  Icons.directions_walk_rounded,
-                  size: AppIconSizes.standard,
-                  color: colors.onPrimaryContainer,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'Missing dates are not counted as zero.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          if (loading) ...[
-            Semantics(
-              key: const Key('progress_steps_loading'),
-              container: true,
-              liveRegion: true,
-              label: 'Loading daily step progress',
-              child: const ExcludeSemantics(child: LinearProgressIndicator()),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            const _DailyStepsLoadingPlaceholder(),
-          ] else if (error != null) ...[
+
+    Widget buildResolvedBody() {
+      if (error != null) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Semantics(
               container: true,
               liveRegion: true,
@@ -4759,189 +4598,261 @@ class _DailyStepProgressSection extends StatelessWidget {
                 label: const Text('Retry'),
               ),
             ),
-          ] else if (value == null) ...[
+          ],
+        );
+      }
+      if (value == null) {
+        return _StepStatusPanel(
+          icon: Icons.info_outline,
+          backgroundColor: surfaces?.raised ?? colors.surfaceContainer,
+          foregroundColor: colors.onSurfaceVariant,
+          child: Text(
+            'Unavailable',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+        );
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (partial) ...[
+            _StepStatusPanel(
+              icon: Icons.warning_amber_rounded,
+              liveRegion: true,
+              backgroundColor:
+                  semantic?.warningContainer ?? colors.tertiaryContainer,
+              foregroundColor:
+                  semantic?.onWarningContainer ?? colors.onTertiaryContainer,
+              child: Text(
+                'Showing a partial history; some saved records could not be read safely.',
+                key: const Key('progress_steps_partial'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color:
+                      semantic?.onWarningContainer ??
+                      colors.onTertiaryContainer,
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+          Builder(
+            builder: (context) {
+              final hasRecords = value.recordedDays > 0;
+              final highest = value.highestRecord;
+              final dateText = highest == null
+                  ? null
+                  : MaterialLocalizations.of(context).formatShortDate(
+                      DateTime(
+                        highest.calendarDate.year,
+                        highest.calendarDate.month,
+                        highest.calendarDate.day,
+                      ),
+                    );
+              return _DailyActivitySummaryStrip(
+                stripKey: const Key('steps_summary_strip'),
+                items: [
+                  (
+                    const Key('steps_summary_total'),
+                    'Total steps',
+                    hasRecords
+                        ? formatStepCount(value.totalSteps)
+                        : 'Not recorded',
+                    !hasRecords,
+                  ),
+                  (
+                    const Key('steps_summary_days'),
+                    'Days recorded',
+                    '${value.recordedDays}',
+                    false,
+                  ),
+                  (
+                    const Key('steps_summary_average'),
+                    'Average per recorded day',
+                    value.averageStepsPerRecordedDay == null
+                        ? 'Not recorded'
+                        : formatStepAverage(value.averageStepsPerRecordedDay!),
+                    value.averageStepsPerRecordedDay == null,
+                  ),
+                  (
+                    const Key('steps_summary_highest'),
+                    'Highest day',
+                    highest == null
+                        ? 'Not recorded'
+                        : '${formatStepCount(highest.stepCount)} · $dateText',
+                    highest == null,
+                  ),
+                ],
+              );
+            },
+          ),
+          if (value.recordedDays == 0) ...[
+            const SizedBox(height: AppSpacing.sm),
             _StepStatusPanel(
               icon: Icons.info_outline,
               backgroundColor: surfaces?.raised ?? colors.surfaceContainer,
               foregroundColor: colors.onSurfaceVariant,
               child: Text(
-                'Unavailable',
+                'No recorded step days in this range.',
+                key: const Key('progress_steps_empty'),
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: colors.onSurfaceVariant,
                 ),
               ),
             ),
-          ] else ...[
-            if (partial) ...[
-              _StepStatusPanel(
-                icon: Icons.warning_amber_rounded,
-                liveRegion: true,
-                backgroundColor:
-                    semantic?.warningContainer ?? colors.tertiaryContainer,
-                foregroundColor:
-                    semantic?.onWarningContainer ?? colors.onTertiaryContainer,
-                child: Text(
-                  'Showing a partial history; some saved records could not be read safely.',
-                  key: const Key('progress_steps_partial'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color:
-                        semantic?.onWarningContainer ??
-                        colors.onTertiaryContainer,
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-            ],
-            Builder(
-              builder: (context) {
-                final hasRecords = value.recordedDays > 0;
-                final highest = value.highestRecord;
-                final dateText = highest == null
-                    ? null
-                    : MaterialLocalizations.of(context).formatShortDate(
-                        DateTime(
-                          highest.calendarDate.year,
-                          highest.calendarDate.month,
-                          highest.calendarDate.day,
-                        ),
-                      );
-                return _DailyActivitySummaryStrip(
-                  stripKey: const Key('steps_summary_strip'),
-                  items: [
-                    (
-                      const Key('steps_summary_total'),
-                      'Total steps',
-                      hasRecords
-                          ? formatStepCount(value.totalSteps)
-                          : 'Not recorded',
-                      !hasRecords,
-                    ),
-                    (
-                      const Key('steps_summary_days'),
-                      'Days recorded',
-                      '${value.recordedDays}',
-                      false,
-                    ),
-                    (
-                      const Key('steps_summary_average'),
-                      'Average per recorded day',
-                      value.averageStepsPerRecordedDay == null
-                          ? 'Not recorded'
-                          : formatStepAverage(
-                              value.averageStepsPerRecordedDay!,
-                            ),
-                      value.averageStepsPerRecordedDay == null,
-                    ),
-                    (
-                      const Key('steps_summary_highest'),
-                      'Highest day',
-                      highest == null
-                          ? 'Not recorded'
-                          : '${formatStepCount(highest.stepCount)} · $dateText',
-                      highest == null,
-                    ),
-                  ],
-                );
-              },
-            ),
-            if (value.recordedDays == 0) ...[
-              const SizedBox(height: AppSpacing.sm),
-              _StepStatusPanel(
-                icon: Icons.info_outline,
-                backgroundColor: surfaces?.raised ?? colors.surfaceContainer,
-                foregroundColor: colors.onSurfaceVariant,
-                child: Text(
-                  'No recorded step days in this range.',
-                  key: const Key('progress_steps_empty'),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ],
-            if (records.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.sm),
-              _StepHistoryChart(
-                records: records,
-                goal: goal,
-                range: range,
-                rangeLabel: rangeLabel,
-                isPartial: partial,
-                now: now,
-              ),
-            ],
-            const SizedBox(height: AppSpacing.sm),
-            if (goalUnavailable)
-              _StepStatusPanel(
-                icon: Icons.info_outline,
-                backgroundColor: colors.surfaceContainerHighest,
-                foregroundColor: colors.onSurfaceVariant,
-                child: Text(
-                  'Daily goal data is unavailable.',
-                  key: const Key('progress_steps_goal_unavailable'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              )
-            else if (goal == null)
-              _StepStatusPanel(
-                icon: Icons.flag_outlined,
-                backgroundColor: colors.surfaceContainerHighest,
-                foregroundColor: colors.onSurfaceVariant,
-                child: Text(
-                  'No daily step goal is set.',
-                  key: const Key('progress_steps_no_goal'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              )
-            else
-              _StepStatusPanel(
-                icon: (value.goalAchievedDays ?? 0) > 0
-                    ? Icons.check_circle_outline
-                    : Icons.flag_outlined,
-                backgroundColor: (value.goalAchievedDays ?? 0) > 0
-                    ? (semantic?.successContainer ?? colors.secondaryContainer)
-                    : (surfaces?.raised ?? colors.surfaceContainer),
-                foregroundColor: (value.goalAchievedDays ?? 0) > 0
-                    ? (semantic?.onSuccessContainer ??
-                          colors.onSecondaryContainer)
-                    : colors.onSurfaceVariant,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Met current goal on ${value.goalAchievedDays ?? 0} of ${value.recordedDays} recorded ${value.recordedDays == 1 ? 'day' : 'days'}.',
-                      key: const Key('progress_steps_goal_days'),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: (value.goalAchievedDays ?? 0) > 0
-                            ? (semantic?.onSuccessContainer ??
-                                  colors.onSecondaryContainer)
-                            : colors.onSurface,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs / 2),
-                    Text(
-                      'Current daily goal: ${formatStepCount(goal!.dailyTarget)} steps.',
-                      key: const Key('progress_steps_goal_context'),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: (value.goalAchievedDays ?? 0) > 0
-                            ? (semantic?.onSuccessContainer ??
-                                  colors.onSecondaryContainer)
-                            : colors.onSurfaceVariant,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
           ],
+          if (records.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.sm),
+            _StepHistoryChart(
+              records: records,
+              goal: goal,
+              range: range,
+              rangeLabel: rangeLabel,
+              isPartial: partial,
+              now: now,
+            ),
+          ],
+          const SizedBox(height: AppSpacing.sm),
+          if (goalUnavailable)
+            _StepStatusPanel(
+              icon: Icons.info_outline,
+              backgroundColor: colors.surfaceContainerHighest,
+              foregroundColor: colors.onSurfaceVariant,
+              child: Text(
+                'Daily goal data is unavailable.',
+                key: const Key('progress_steps_goal_unavailable'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            )
+          else if (goal == null)
+            _StepStatusPanel(
+              icon: Icons.flag_outlined,
+              backgroundColor: colors.surfaceContainerHighest,
+              foregroundColor: colors.onSurfaceVariant,
+              child: Text(
+                'No daily step goal is set.',
+                key: const Key('progress_steps_no_goal'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            )
+          else
+            _StepStatusPanel(
+              icon: (value.goalAchievedDays ?? 0) > 0
+                  ? Icons.check_circle_outline
+                  : Icons.flag_outlined,
+              backgroundColor: (value.goalAchievedDays ?? 0) > 0
+                  ? (semantic?.successContainer ?? colors.secondaryContainer)
+                  : (surfaces?.raised ?? colors.surfaceContainer),
+              foregroundColor: (value.goalAchievedDays ?? 0) > 0
+                  ? (semantic?.onSuccessContainer ??
+                        colors.onSecondaryContainer)
+                  : colors.onSurfaceVariant,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Met current goal on ${value.goalAchievedDays ?? 0} of ${value.recordedDays} recorded ${value.recordedDays == 1 ? 'day' : 'days'}.',
+                    key: const Key('progress_steps_goal_days'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: (value.goalAchievedDays ?? 0) > 0
+                          ? (semantic?.onSuccessContainer ??
+                                colors.onSecondaryContainer)
+                          : colors.onSurface,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs / 2),
+                  Text(
+                    'Current daily goal: ${formatStepCount(goal!.dailyTarget)} steps.',
+                    key: const Key('progress_steps_goal_context'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: (value.goalAchievedDays ?? 0) > 0
+                          ? (semantic?.onSuccessContainer ??
+                                colors.onSecondaryContainer)
+                          : colors.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ),
         ],
-      ),
+      );
+    }
+
+    return FitTrackViewportEntranceHost(
+      visible: visible,
+      ready: !loading,
+      builder: (context, animateBodyOnly) {
+        final card = AppCard(
+          key: const Key('progress_daily_steps_section'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SectionHeader(
+                title: 'Daily step progress',
+                subtitle: '$rangeLabel · recorded entries',
+                leading: ExcludeSemantics(
+                  child: Container(
+                    width: AppSpacing.xl,
+                    height: AppSpacing.xl,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: colors.primaryContainer,
+                      borderRadius: BorderRadius.circular(AppRadii.compact),
+                    ),
+                    child: Icon(
+                      Icons.directions_walk_rounded,
+                      size: AppIconSizes.standard,
+                      color: colors.onPrimaryContainer,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'Missing dates are not counted as zero.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              if (loading) ...[
+                Semantics(
+                  key: const Key('progress_steps_loading'),
+                  container: true,
+                  liveRegion: true,
+                  label: 'Loading daily step progress',
+                  child: const ExcludeSemantics(
+                    child: LinearProgressIndicator(),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                const _DailyStepsLoadingPlaceholder(),
+              ] else if (animateBodyOnly)
+                FitTrackEntranceItem(
+                  offsetY: 10.0,
+                  child: buildResolvedBody(),
+                )
+              else
+                buildResolvedBody(),
+            ],
+          ),
+        );
+        if (animateBodyOnly) {
+          return card;
+        }
+        return FitTrackEntranceItem(
+          offsetY: 10.0,
+          child: card,
+        );
+      },
     );
   }
 }
@@ -5389,6 +5300,132 @@ class _ProgressLegendMarkPainter extends CustomPainter {
       oldDelegate.dashed != dashed;
 }
 
+class _WorkoutProgressSection extends StatelessWidget {
+  const _WorkoutProgressSection({
+    required this.range,
+    required this.rangeLabel,
+    required this.loading,
+    required this.error,
+    required this.summary,
+    required this.now,
+    required this.visible,
+    required this.onRetry,
+  });
+
+  final ProgressAnalyticsRange range;
+  final String rangeLabel;
+  final bool loading;
+  final String? error;
+  final WorkoutAnalyticsSummary? summary;
+  final DateTime now;
+  final bool visible;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final surfaces = theme.extension<AppSurfaceColors>();
+    final semantic = theme.extension<AppSemanticColors>();
+    final value = summary;
+
+    Widget buildResolvedBody() {
+      if (error != null) {
+        return _AnalyticsError(message: error!, onRetry: onRetry);
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (value?.isPartial == true) ...[
+            _StepStatusPanel(
+              icon: Icons.warning_amber_rounded,
+              liveRegion: true,
+              backgroundColor:
+                  semantic?.warningContainer ?? colors.tertiaryContainer,
+              foregroundColor:
+                  semantic?.onWarningContainer ?? colors.onTertiaryContainer,
+              child: Text(
+                'Workout analytics are partial. Some saved history pages could not be read safely.',
+                key: const Key('progress_workout_partial'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color:
+                      semantic?.onWarningContainer ??
+                      colors.onTertiaryContainer,
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+          if (value == null || (value.completedWorkouts == 0 && !value.isPartial))
+            const _AnalyticsEmpty()
+          else if (value.completedWorkouts == 0 && value.isPartial)
+            _StepStatusPanel(
+              icon: Icons.info_outline,
+              backgroundColor: surfaces?.raised ?? colors.surfaceContainer,
+              foregroundColor: colors.onSurfaceVariant,
+              child: Text(
+                'No completed workout records were confirmed in the available pages.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            )
+          else if (value.completedWorkouts > 0)
+            WorkoutFrequencyChartCard(
+              summary: value,
+              range: range,
+              now: now,
+            ),
+        ],
+      );
+    }
+
+    return FitTrackViewportEntranceHost(
+      visible: visible,
+      ready: !loading,
+      builder: (context, animateBodyOnly) {
+        final content = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SectionHeader(
+              title: 'Workout analysis',
+              subtitle: 'Completed workout records · $rangeLabel selected',
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            if (loading)
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  child: Semantics(
+                    liveRegion: true,
+                    label: 'Loading workout analytics',
+                    child: const CircularProgressIndicator(
+                      key: Key('analytics_loading'),
+                    ),
+                  ),
+                ),
+              )
+            else if (animateBodyOnly)
+              FitTrackEntranceItem(
+                offsetY: 10.0,
+                child: buildResolvedBody(),
+              )
+            else
+              buildResolvedBody(),
+          ],
+        );
+        if (animateBodyOnly) {
+          return content;
+        }
+        return FitTrackEntranceItem(
+          offsetY: 10.0,
+          child: content,
+        );
+      },
+    );
+  }
+}
+
 class _CardioProgressSection extends StatelessWidget {
   const _CardioProgressSection({
     required this.range,
@@ -5399,6 +5436,7 @@ class _CardioProgressSection extends StatelessWidget {
     required this.trends,
     required this.historyPartial,
     required this.now,
+    required this.visible,
     required this.onRetry,
   });
 
@@ -5410,129 +5448,149 @@ class _CardioProgressSection extends StatelessWidget {
   final CardioTrendSeries? trends;
   final bool historyPartial;
   final DateTime now;
+  final bool visible;
   final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SectionHeader(
-          key: const Key('cardio_progress_heading'),
-          title: 'Cardio progress',
-          subtitle:
-              '$rangeLabel selected · recorded cardio sessions and optional metrics',
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        if (loading)
-          Center(
-            child: Padding(
-              padding: EdgeInsets.all(AppSpacing.lg),
-              child: Semantics(
+
+    Widget buildResolvedBody() {
+      if (error != null) {
+        return AppCard(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                container: true,
                 liveRegion: true,
-                label: 'Loading cardio progress',
-                child: CircularProgressIndicator(
-                  key: Key('cardio_progress_loading'),
-                ),
-              ),
-            ),
-          )
-        else if (error != null)
-          AppCard(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Semantics(
-                  container: true,
-                  liveRegion: true,
-                  child: Container(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    decoration: BoxDecoration(
-                      color: colors.errorContainer,
-                      borderRadius: BorderRadius.circular(AppRadii.control),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        ExcludeSemantics(
-                          child: Icon(
-                            Icons.cloud_off_outlined,
-                            size: AppIconSizes.standard,
+                child: Container(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: colors.errorContainer,
+                    borderRadius: BorderRadius.circular(AppRadii.control),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ExcludeSemantics(
+                        child: Icon(
+                          Icons.cloud_off_outlined,
+                          size: AppIconSizes.standard,
+                          color: colors.onErrorContainer,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          error!,
+                          key: const Key('cardio_progress_error'),
+                          style: theme.textTheme.bodyMedium?.copyWith(
                             color: colors.onErrorContainer,
                           ),
                         ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: Text(
-                            error!,
-                            key: const Key('cardio_progress_error'),
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: colors.onErrorContainer,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: AppSpacing.xs),
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.xs,
-                  children: [
-                    TextButton.icon(
-                      key: const Key('retry_cardio_progress'),
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(
-                          AppSizes.minimumTapTarget,
-                          AppSizes.minimumTapTarget,
-                        ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  TextButton.icon(
+                    key: const Key('retry_cardio_progress'),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(
+                        AppSizes.minimumTapTarget,
+                        AppSizes.minimumTapTarget,
                       ),
-                      onPressed: onRetry,
-                      icon: const ExcludeSemantics(
-                        child: Icon(Icons.refresh, size: AppIconSizes.standard),
-                      ),
-                      label: const Text('Retry'),
                     ),
-                  ],
-                ),
-              ],
-            ),
-          )
-        else if (summary == null || summary!.activityCount == 0)
-          AppCard(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'No cardio activities in this range.',
-                  key: const Key('cardio_progress_empty'),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
+                    onPressed: onRetry,
+                    icon: const ExcludeSemantics(
+                      child: Icon(Icons.refresh, size: AppIconSizes.standard),
+                    ),
+                    label: const Text('Retry'),
                   ),
-                ),
-              ],
-            ),
-          )
-        else ...[
-          FitTrackEntranceItem(
-            begin: 0.24,
-            end: 0.62,
-            offsetY: 10.0,
-            child: _CardioActivityTrendCard(
-              summary: summary!,
-              trends: trends,
-              range: range,
-              historyPartial: historyPartial,
-              now: now,
-            ),
+                ],
+              ),
+            ],
           ),
-        ],
-      ],
+        );
+      }
+      if (summary == null || summary!.activityCount == 0) {
+        return AppCard(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'No cardio activities in this range.',
+                key: const Key('cardio_progress_empty'),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        );
+      }
+      return _CardioActivityTrendCard(
+        summary: summary!,
+        trends: trends,
+        range: range,
+        historyPartial: historyPartial,
+        now: now,
+      );
+    }
+
+    return FitTrackViewportEntranceHost(
+      visible: visible,
+      ready: !loading,
+      builder: (context, animateBodyOnly) {
+        final content = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SectionHeader(
+              key: const Key('cardio_progress_heading'),
+              title: 'Cardio progress',
+              subtitle:
+                  '$rangeLabel selected · recorded cardio sessions and optional metrics',
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            if (loading)
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  child: Semantics(
+                    liveRegion: true,
+                    label: 'Loading cardio progress',
+                    child: const CircularProgressIndicator(
+                      key: Key('cardio_progress_loading'),
+                    ),
+                  ),
+                ),
+              )
+            else if (animateBodyOnly)
+              FitTrackEntranceItem(
+                offsetY: 10.0,
+                child: buildResolvedBody(),
+              )
+            else
+              buildResolvedBody(),
+          ],
+        );
+        if (animateBodyOnly) {
+          return content;
+        }
+        return FitTrackEntranceItem(
+          offsetY: 10.0,
+          child: content,
+        );
+      },
     );
   }
 }
@@ -5938,6 +5996,7 @@ class _HydrationProgressSection extends StatelessWidget {
     required this.goal,
     required this.goalUnavailable,
     required this.now,
+    required this.visible,
     required this.onRetry,
   });
 
@@ -5949,6 +6008,7 @@ class _HydrationProgressSection extends StatelessWidget {
   final bool partial;
   final HydrationGoal? goal;
   final DateTime now;
+  final bool visible;
   final VoidCallback onRetry;
 
   @override
@@ -5961,50 +6021,11 @@ class _HydrationProgressSection extends StatelessWidget {
     final value = summary;
     final goal = this.goal;
 
-    return AppCard(
-      key: const Key('progress_hydration_section'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SectionHeader(
-            title: 'Hydration progress',
-            subtitle: '$rangeLabel selected · recorded intake only',
-            leading: ExcludeSemantics(
-              child: Container(
-                width: AppSpacing.xl,
-                height: AppSpacing.xl,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: colors.primaryContainer,
-                  borderRadius: BorderRadius.circular(AppRadii.compact),
-                ),
-                child: Icon(
-                  Icons.water_drop_outlined,
-                  size: AppIconSizes.standard,
-                  color: colors.onPrimaryContainer,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'Missing dates are omitted.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          if (loading) ...[
-            Semantics(
-              key: const Key('progress_hydration_loading'),
-              container: true,
-              liveRegion: true,
-              label: 'Loading hydration progress',
-              child: const ExcludeSemantics(child: LinearProgressIndicator()),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            const _DailyStepsLoadingPlaceholder(),
-          ] else if (error != null) ...[
+    Widget buildResolvedBody() {
+      if (error != null) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Semantics(
               container: true,
               liveRegion: true,
@@ -6056,240 +6077,310 @@ class _HydrationProgressSection extends StatelessWidget {
                 label: const Text('Retry hydration progress'),
               ),
             ),
-          ] else if (value == null) ...[
+          ],
+        );
+      }
+      if (value == null) {
+        return _StepStatusPanel(
+          icon: Icons.info_outline,
+          backgroundColor: surfaces?.raised ?? colors.surfaceContainer,
+          foregroundColor: colors.onSurfaceVariant,
+          child: Text(
+            'Unavailable',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+        );
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (partial) ...[
+            _StepStatusPanel(
+              icon: Icons.warning_amber_rounded,
+              liveRegion: true,
+              backgroundColor:
+                  semantic?.warningContainer ?? colors.tertiaryContainer,
+              foregroundColor:
+                  semantic?.onWarningContainer ?? colors.onTertiaryContainer,
+              child: Text(
+                'Showing a partial history; some saved records could not be read safely.',
+                key: const Key('progress_hydration_partial'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color:
+                      semantic?.onWarningContainer ??
+                      colors.onTertiaryContainer,
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+          Builder(
+            builder: (context) {
+              final hasRecords = value.days.isNotEmpty;
+              final bestDay = value.bestDay;
+              final bestDayDate = bestDay == null
+                  ? null
+                  : localizations.formatShortDate(
+                      DateTime(
+                        bestDay.date.year,
+                        bestDay.date.month,
+                        bestDay.date.day,
+                      ),
+                    );
+              final avgMl = value.averageMlPerRecordedDay;
+              return _DailyActivitySummaryStrip(
+                stripKey: const Key('hydration_summary_strip'),
+                items: [
+                  (
+                    const Key('hydration_summary_total'),
+                    'Total intake',
+                    hasRecords
+                        ? '${formatStepCount(value.totalMl)} ml'
+                        : 'Not recorded',
+                    !hasRecords,
+                  ),
+                  (
+                    const Key('hydration_summary_days'),
+                    'Days with intake',
+                    '${value.recordedDays}',
+                    false,
+                  ),
+                  (
+                    const Key('hydration_summary_average'),
+                    'Average per recorded day',
+                    avgMl == null
+                        ? 'Not recorded'
+                        : '${formatStepCount(int.parse(avgMl.toStringAsFixed(0)))} ml',
+                    avgMl == null,
+                  ),
+                  (
+                    const Key('hydration_summary_highest'),
+                    'Highest day',
+                    bestDay == null
+                        ? 'Not recorded'
+                        : '${formatStepCount(bestDay.totalMl)} ml · $bestDayDate',
+                    bestDay == null,
+                  ),
+                ],
+              );
+            },
+          ),
+          if (value.days.isEmpty) ...[
+            const SizedBox(height: AppSpacing.sm),
             _StepStatusPanel(
               icon: Icons.info_outline,
               backgroundColor: surfaces?.raised ?? colors.surfaceContainer,
               foregroundColor: colors.onSurfaceVariant,
               child: Text(
-                'Unavailable',
+                'No recorded intake for this range.',
+                key: const Key('progress_hydration_empty'),
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: colors.onSurfaceVariant,
                 ),
               ),
             ),
-          ] else ...[
-            if (partial) ...[
-              _StepStatusPanel(
-                icon: Icons.warning_amber_rounded,
-                liveRegion: true,
-                backgroundColor:
-                    semantic?.warningContainer ?? colors.tertiaryContainer,
-                foregroundColor:
-                    semantic?.onWarningContainer ?? colors.onTertiaryContainer,
-                child: Text(
-                  'Showing a partial history; some saved records could not be read safely.',
-                  key: const Key('progress_hydration_partial'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color:
-                        semantic?.onWarningContainer ??
-                        colors.onTertiaryContainer,
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-            ],
-            Builder(
-              builder: (context) {
-                final hasRecords = value.days.isNotEmpty;
-                final bestDay = value.bestDay;
-                final bestDayDate = bestDay == null
-                    ? null
-                    : localizations.formatShortDate(
-                        DateTime(
-                          bestDay.date.year,
-                          bestDay.date.month,
-                          bestDay.date.day,
-                        ),
-                      );
-                final avgMl = value.averageMlPerRecordedDay;
-                return _DailyActivitySummaryStrip(
-                  stripKey: const Key('hydration_summary_strip'),
-                  items: [
-                    (
-                      const Key('hydration_summary_total'),
-                      'Total intake',
-                      hasRecords
-                          ? '${formatStepCount(value.totalMl)} ml'
-                          : 'Not recorded',
-                      !hasRecords,
-                    ),
-                    (
-                      const Key('hydration_summary_days'),
-                      'Days with intake',
-                      '${value.recordedDays}',
-                      false,
-                    ),
-                    (
-                      const Key('hydration_summary_average'),
-                      'Average per recorded day',
-                      avgMl == null
-                          ? 'Not recorded'
-                          : '${formatStepCount(int.parse(avgMl.toStringAsFixed(0)))} ml',
-                      avgMl == null,
-                    ),
-                    (
-                      const Key('hydration_summary_highest'),
-                      'Highest day',
-                      bestDay == null
-                          ? 'Not recorded'
-                          : '${formatStepCount(bestDay.totalMl)} ml · $bestDayDate',
-                      bestDay == null,
-                    ),
-                  ],
-                );
-              },
-            ),
-            if (value.days.isEmpty) ...[
-              const SizedBox(height: AppSpacing.sm),
-              _StepStatusPanel(
-                icon: Icons.info_outline,
-                backgroundColor: surfaces?.raised ?? colors.surfaceContainer,
-                foregroundColor: colors.onSurfaceVariant,
-                child: Text(
-                  'No recorded intake for this range.',
-                  key: const Key('progress_hydration_empty'),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ],
-            if (value.days.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Wrap(
-                spacing: AppSpacing.md,
-                runSpacing: AppSpacing.xs,
-                children: [
-                  if (goal == null)
-                    _ChartLegendItem(
-                      color: AppColors.dataBlueOf(theme.brightness),
-                      label: 'Recorded intake · ml',
-                    )
-                  else ...[
-                    _ChartLegendItem(
-                      color: AppColors.dataBlueOf(theme.brightness),
-                      label: 'Below current goal',
-                    ),
-                    _ChartLegendItem(
-                      color: semantic?.success ?? colors.tertiary,
-                      label: 'Current goal met',
-                    ),
-                    _ChartLegendItem(
-                      color: colors.tertiary,
-                      label: 'Target · ${formatStepCount(goal.targetMl)} ml',
-                      line: true,
-                      dashed: true,
-                    ),
-                  ],
-                ],
-              ),
-              _HydrationBars(
-                days: value.days,
-                range: range,
-                rangeLabel: rangeLabel,
-                goal: goal,
-                isPartial: partial,
-                now: now,
-              ),
-            ],
+          ],
+          if (value.days.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.sm),
-            if (goal == null && goalUnavailable)
-              _StepStatusPanel(
-                icon: Icons.info_outline,
-                backgroundColor: colors.surfaceContainerHighest,
-                foregroundColor: colors.onSurfaceVariant,
-                child: Text(
-                  'The configured hydration goal could not be loaded; goal status is unavailable.',
-                  key: const Key('progress_hydration_goal_unavailable'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
+            Wrap(
+              spacing: AppSpacing.md,
+              runSpacing: AppSpacing.xs,
+              children: [
+                if (goal == null)
+                  _ChartLegendItem(
+                    color: AppColors.dataBlueOf(theme.brightness),
+                    label: 'Recorded intake · ml',
+                  )
+                else ...[
+                  _ChartLegendItem(
+                    color: AppColors.dataBlueOf(theme.brightness),
+                    label: 'Below current goal',
                   ),
-                ),
-              )
-            else if (goal == null)
-              _StepStatusPanel(
-                icon: Icons.flag_outlined,
-                backgroundColor: colors.surfaceContainerHighest,
-                foregroundColor: colors.onSurfaceVariant,
-                child: Text(
-                  value.days.isEmpty
-                      ? 'Goal not set'
-                      : '${value.recordedDays} ${value.recordedDays == 1 ? 'day' : 'days'} with intake · Goal not set',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
+                  _ChartLegendItem(
+                    color: semantic?.success ?? colors.tertiary,
+                    label: 'Current goal met',
                   ),
+                  _ChartLegendItem(
+                    color: colors.tertiary,
+                    label: 'Target · ${formatStepCount(goal.targetMl)} ml',
+                    line: true,
+                    dashed: true,
+                  ),
+                ],
+              ],
+            ),
+            _HydrationBars(
+              days: value.days,
+              range: range,
+              rangeLabel: rangeLabel,
+              goal: goal,
+              isPartial: partial,
+              now: now,
+            ),
+          ],
+          const SizedBox(height: AppSpacing.sm),
+          if (goal == null && goalUnavailable)
+            _StepStatusPanel(
+              icon: Icons.info_outline,
+              backgroundColor: colors.surfaceContainerHighest,
+              foregroundColor: colors.onSurfaceVariant,
+              child: Text(
+                'The configured hydration goal could not be loaded; goal status is unavailable.',
+                key: const Key('progress_hydration_goal_unavailable'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
                 ),
-              )
-            else
-              _StepStatusPanel(
-                icon: (value.goalAchievedDays ?? 0) > 0
-                    ? Icons.check_circle_outline
-                    : Icons.flag_outlined,
-                backgroundColor: (value.goalAchievedDays ?? 0) > 0
-                    ? (semantic?.successContainer ?? colors.secondaryContainer)
-                    : (surfaces?.raised ?? colors.surfaceContainer),
-                foregroundColor: (value.goalAchievedDays ?? 0) > 0
-                    ? (semantic?.onSuccessContainer ??
-                          colors.onSecondaryContainer)
-                    : colors.onSurfaceVariant,
-                child: Builder(
-                  builder: (context) {
-                    final achievedDays = value.goalAchievedDays ?? 0;
-                    final exceededDays = value.days
-                        .where((day) => (day.exceededMl ?? 0) > 0)
-                        .length;
-                    final primaryColor = achievedDays > 0
-                        ? (semantic?.onSuccessContainer ??
-                              colors.onSecondaryContainer)
-                        : colors.onSurface;
-                    final secondaryColor = achievedDays > 0
-                        ? (semantic?.onSuccessContainer ??
-                              colors.onSecondaryContainer)
-                        : colors.onSurfaceVariant;
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Met current goal on $achievedDays of ${value.recordedDays} recorded ${value.recordedDays == 1 ? 'day' : 'days'}.',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                            color: primaryColor,
-                          ),
+              ),
+            )
+          else if (goal == null)
+            _StepStatusPanel(
+              icon: Icons.flag_outlined,
+              backgroundColor: colors.surfaceContainerHighest,
+              foregroundColor: colors.onSurfaceVariant,
+              child: Text(
+                value.days.isEmpty
+                    ? 'Goal not set'
+                    : '${value.recordedDays} ${value.recordedDays == 1 ? 'day' : 'days'} with intake · Goal not set',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            )
+          else
+            _StepStatusPanel(
+              icon: (value.goalAchievedDays ?? 0) > 0
+                  ? Icons.check_circle_outline
+                  : Icons.flag_outlined,
+              backgroundColor: (value.goalAchievedDays ?? 0) > 0
+                  ? (semantic?.successContainer ?? colors.secondaryContainer)
+                  : (surfaces?.raised ?? colors.surfaceContainer),
+              foregroundColor: (value.goalAchievedDays ?? 0) > 0
+                  ? (semantic?.onSuccessContainer ??
+                        colors.onSecondaryContainer)
+                  : colors.onSurfaceVariant,
+              child: Builder(
+                builder: (context) {
+                  final achievedDays = value.goalAchievedDays ?? 0;
+                  final exceededDays = value.days
+                      .where((day) => (day.exceededMl ?? 0) > 0)
+                      .length;
+                  final primaryColor = achievedDays > 0
+                      ? (semantic?.onSuccessContainer ??
+                            colors.onSecondaryContainer)
+                      : colors.onSurface;
+                  final secondaryColor = achievedDays > 0
+                      ? (semantic?.onSuccessContainer ??
+                            colors.onSecondaryContainer)
+                      : colors.onSurfaceVariant;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Met current goal on $achievedDays of ${value.recordedDays} recorded ${value.recordedDays == 1 ? 'day' : 'days'}.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: primaryColor,
                         ),
-                        if (exceededDays > 0) ...[
-                          const SizedBox(height: AppSpacing.xs / 2),
-                          Text(
-                            '$exceededDays recorded ${exceededDays == 1 ? 'day' : 'days'} exceeded the current goal.',
-                            key: const Key(
-                              'progress_hydration_over_target_note',
-                            ),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                              color: secondaryColor,
-                            ),
-                          ),
-                        ],
+                      ),
+                      if (exceededDays > 0) ...[
                         const SizedBox(height: AppSpacing.xs / 2),
                         Text(
-                          'Current daily goal: ${formatStepCount(goal.targetMl)} ml.',
-                          key: const Key('progress_hydration_goal_context'),
+                          '$exceededDays recorded ${exceededDays == 1 ? 'day' : 'days'} exceeded the current goal.',
+                          key: const Key('progress_hydration_over_target_note'),
                           style: theme.textTheme.bodySmall?.copyWith(
                             fontFeatures: const [FontFeature.tabularFigures()],
                             color: secondaryColor,
                           ),
                         ),
                       ],
-                    );
-                  },
+                      const SizedBox(height: AppSpacing.xs / 2),
+                      Text(
+                        'Current daily goal: ${formatStepCount(goal.targetMl)} ml.',
+                        key: const Key('progress_hydration_goal_context'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: secondaryColor,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+        ],
+      );
+    }
+
+    return FitTrackViewportEntranceHost(
+      visible: visible,
+      ready: !loading,
+      builder: (context, animateBodyOnly) {
+        final card = AppCard(
+          key: const Key('progress_hydration_section'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SectionHeader(
+                title: 'Hydration progress',
+                subtitle: '$rangeLabel selected · recorded intake only',
+                leading: ExcludeSemantics(
+                  child: Container(
+                    width: AppSpacing.xl,
+                    height: AppSpacing.xl,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: colors.primaryContainer,
+                      borderRadius: BorderRadius.circular(AppRadii.compact),
+                    ),
+                    child: Icon(
+                      Icons.water_drop_outlined,
+                      size: AppIconSizes.standard,
+                      color: colors.onPrimaryContainer,
+                    ),
+                  ),
                 ),
               ),
-          ],
-        ],
-      ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'Missing dates are omitted.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              if (loading) ...[
+                Semantics(
+                  key: const Key('progress_hydration_loading'),
+                  container: true,
+                  liveRegion: true,
+                  label: 'Loading hydration progress',
+                  child: const ExcludeSemantics(
+                    child: LinearProgressIndicator(),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                const _DailyStepsLoadingPlaceholder(),
+              ] else if (animateBodyOnly)
+                FitTrackEntranceItem(
+                  offsetY: 10.0,
+                  child: buildResolvedBody(),
+                )
+              else
+                buildResolvedBody(),
+            ],
+          ),
+        );
+        if (animateBodyOnly) {
+          return card;
+        }
+        return FitTrackEntranceItem(
+          offsetY: 10.0,
+          child: card,
+        );
+      },
     );
   }
 }

@@ -5,6 +5,7 @@ import 'package:fittrack/app/fit_track_app.dart';
 import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/core/motion/ambient_ticker_controller.dart';
 import 'package:fittrack/core/motion/fit_track_motion.dart';
+import 'package:fittrack/core/theme/app_brand_colors.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
@@ -45,7 +46,7 @@ Future<void> _pumpSettleSafe(WidgetTester tester) async {
 void main() {
   group('Home Dashboard animations', () {
     testWidgets(
-      'HomePage uses a single AmbientMotionHost sharing one controller across Style E background, Style C header lines, and Style D featured workout rings in light and dark themes',
+      'HomePage shares one 14-second AmbientMotionHost across Style E background, Style C header lines, and Daily Goals while scoping Style D featured workout rings to a local 3.2-second ambientPulse host in light and dark themes',
       (tester) async {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
@@ -72,7 +73,7 @@ void main() {
 
             expect(
               find.byType(AmbientMotionHost),
-              findsOneWidget,
+              findsNWidgets(2),
               reason: '${theme.brightness} @ $viewport',
             );
             expect(find.byType(FitTrackAmbientBackdrop), findsNWidgets(3));
@@ -121,6 +122,24 @@ void main() {
             );
             expect(ringsFinder, findsOneWidget);
             expect(find.byType(FitTrackHeartRateRings), findsOneWidget);
+            expect(
+              find.byKey(const Key('home_featured_workout_rings_motion_host')),
+              findsOneWidget,
+            );
+            final ringsWidget = tester.widget<FitTrackHeartRateRings>(
+              ringsFinder,
+            );
+            expect(
+              ringsWidget.color,
+              theme.extension<AppBrandColors>()!.electricLime,
+            );
+            expect(ringsWidget.ringCount, 3);
+            expect(ringsWidget.maxRadius, 40);
+            expect(ringsWidget.intensity, 0.62);
+            expect(ringsWidget.opacity, 0.24);
+            expect(ringsWidget.strokeWidth, 1.5);
+            expect(ringsWidget.showCenterAccent, isTrue);
+
             final workoutsHero = find.byWidgetPredicate(
               (widget) =>
                   widget is Semantics &&
@@ -152,7 +171,9 @@ void main() {
               );
             }
 
-            // All three regions share the exact same AmbientTickerController instance.
+            // Background, header, and Daily Goals share the 14s ambientDrift
+            // controller, while featured workout rings run on an independent
+            // 3.2s ambientPulse controller.
             final backgroundController = AmbientMotionScope.maybeControllerOf(
               tester.element(
                 find.byKey(const Key('home_dashboard_background_backdrop')),
@@ -163,18 +184,42 @@ void main() {
                 find.byKey(const Key('home_header_motion_backdrop')),
               ),
             );
+            final dailyGoalsController = AmbientMotionScope.maybeControllerOf(
+              tester.element(
+                find.byKey(const Key('home_daily_goals_motion_backdrop')),
+              ),
+            );
             final ringsController = AmbientMotionScope.maybeControllerOf(
               tester.element(ringsFinder),
             );
             expect(backgroundController, isNotNull);
             expect(identical(backgroundController, headerController), isTrue);
-            expect(identical(backgroundController, ringsController), isTrue);
-            expect(backgroundController!.isAnimating, isTrue);
+            expect(
+              identical(backgroundController, dailyGoalsController),
+              isTrue,
+            );
+            expect(
+              backgroundController!.duration,
+              FitTrackMotion.ambientDrift,
+            );
+            expect(backgroundController.isAnimating, isTrue);
+
+            expect(ringsController, isNotNull);
+            expect(identical(backgroundController, ringsController), isFalse);
+            expect(ringsController!.duration, FitTrackMotion.ambientPulse);
+            expect(
+              identical(ringsWidget.progress, ringsController.progress),
+              isTrue,
+            );
+            expect(ringsController.isAnimating, isTrue);
 
             final t0 = backgroundController.value;
+            final rings0 = ringsController.value;
             await tester.pump(const Duration(milliseconds: 180));
             final t1 = backgroundController.value;
+            final rings1 = ringsController.value;
             expect(t1, isNot(equals(t0)));
+            expect(rings1, isNot(equals(rings0)));
             expect(tester.takeException(), isNull);
           }
         }
@@ -219,7 +264,7 @@ void main() {
         await _pumpSettleSafe(tester);
 
         expect(find.byType(HomePage), findsOneWidget);
-        expect(find.byType(AmbientMotionHost), findsOneWidget);
+        expect(find.byType(AmbientMotionHost), findsNWidgets(2));
 
         final homeBackdropElement = tester.element(
           find.byKey(const Key('home_dashboard_background_backdrop')),
@@ -227,10 +272,19 @@ void main() {
         final homeController = AmbientMotionScope.maybeControllerOf(
           homeBackdropElement,
         );
+        final ringsController = AmbientMotionScope.maybeControllerOf(
+          tester.element(find.byKey(const Key('home_featured_workout_rings'))),
+        );
         expect(homeController, isNotNull);
         expect(homeController!.isVisible, isTrue);
         expect(homeController.isTickerModeEnabled, isTrue);
         expect(homeController.isAnimating, isTrue);
+        expect(ringsController, isNotNull);
+        expect(identical(ringsController, homeController), isFalse);
+        expect(ringsController!.duration, FitTrackMotion.ambientPulse);
+        expect(ringsController.isVisible, isTrue);
+        expect(ringsController.isTickerModeEnabled, isTrue);
+        expect(ringsController.isAnimating, isTrue);
 
         // Scroll Home before switching tabs.
         final scrollView = find.byKey(const Key('home_dashboard_scroll_view'));
@@ -253,6 +307,8 @@ void main() {
         expect(homeController.isVisible, isFalse);
         expect(homeController.isTickerModeEnabled, isFalse);
         expect(homeController.isAnimating, isFalse);
+        expect(ringsController.isTickerModeEnabled, isFalse);
+        expect(ringsController.isAnimating, isFalse);
 
         final workoutsController = AmbientMotionScope.maybeControllerOf(
           tester.element(
@@ -265,10 +321,12 @@ void main() {
         expect(workoutsController.isAnimating, isTrue);
 
         final pausedProgress = homeController.value;
+        final pausedRingsProgress = ringsController.value;
         await tester.pump(const Duration(milliseconds: 200));
         expect(homeController.value, pausedProgress);
+        expect(ringsController.value, pausedRingsProgress);
 
-        // Switch back to Home tab: same controller resumes cleanly and scroll stays preserved.
+        // Switch back to Home tab: same controllers resume cleanly and scroll stays preserved.
         await tester.tap(find.text('Home').last);
         await _pumpSettleSafe(tester);
 
@@ -277,10 +335,16 @@ void main() {
             find.byKey(const Key('home_dashboard_background_backdrop')),
           ),
         );
+        final resumedRingsController = AmbientMotionScope.maybeControllerOf(
+          tester.element(find.byKey(const Key('home_featured_workout_rings'))),
+        );
         expect(identical(resumedController, homeController), isTrue);
+        expect(identical(resumedRingsController, ringsController), isTrue);
         expect(homeController.isVisible, isTrue);
         expect(homeController.isTickerModeEnabled, isTrue);
         expect(homeController.isAnimating, isTrue);
+        expect(ringsController.isTickerModeEnabled, isTrue);
+        expect(ringsController.isAnimating, isTrue);
         expect(workoutsController.isVisible, isFalse);
         expect(workoutsController.isTickerModeEnabled, isFalse);
         expect(workoutsController.isAnimating, isFalse);
@@ -291,6 +355,7 @@ void main() {
 
         await tester.pumpWidget(const SizedBox.shrink());
         expect(homeController.isDisposed, isTrue);
+        expect(ringsController.isDisposed, isTrue);
         await tester.pumpAndSettle();
       },
     );
@@ -333,13 +398,20 @@ void main() {
             find.byKey(const Key('home_dashboard_background_backdrop')),
           ),
         )!;
+        final ringsController = AmbientMotionScope.maybeControllerOf(
+          tester.element(find.byKey(const Key('home_featured_workout_rings'))),
+        )!;
         expect(homeController.isAnimating, isTrue);
+        expect(ringsController.duration, FitTrackMotion.ambientPulse);
+        expect(ringsController.isAnimating, isTrue);
 
         // App lifecycle pause stops ticking; resume restarts cleanly.
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
         await tester.pump();
         expect(homeController.isAppForeground, isFalse);
         expect(homeController.isAnimating, isFalse);
+        expect(ringsController.isAppForeground, isFalse);
+        expect(ringsController.isAnimating, isFalse);
 
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
@@ -347,8 +419,10 @@ void main() {
         await tester.pump();
         expect(homeController.isAppForeground, isTrue);
         expect(homeController.isAnimating, isTrue);
+        expect(ringsController.isAppForeground, isTrue);
+        expect(ringsController.isAnimating, isTrue);
 
-        // Pushing a full-screen route pauses Home's ticker; popping resumes.
+        // Pushing a full-screen route pauses Home's tickers; popping resumes.
         Navigator.of(tester.element(find.byType(HomePage))).push<void>(
           MaterialPageRoute<void>(
             builder: (_) => const Scaffold(body: Center(child: Text('Detail'))),
@@ -358,11 +432,15 @@ void main() {
         expect(find.text('Detail'), findsOneWidget);
         expect(homeController.isTickerModeEnabled, isFalse);
         expect(homeController.isAnimating, isFalse);
+        expect(ringsController.isTickerModeEnabled, isFalse);
+        expect(ringsController.isAnimating, isFalse);
 
         Navigator.of(tester.element(find.text('Detail'))).pop();
         await _pumpSettleSafe(tester);
         expect(homeController.isTickerModeEnabled, isTrue);
         expect(homeController.isAnimating, isTrue);
+        expect(ringsController.isTickerModeEnabled, isTrue);
+        expect(ringsController.isAnimating, isTrue);
 
         // MediaQuery.disableAnimations freezes motion at reducedMotionStaticProgress.
         await tester.pumpWidget(
@@ -373,6 +451,12 @@ void main() {
         expect(homeController.isAnimating, isFalse);
         expect(
           homeController.value,
+          FitTrackMotion.reducedMotionStaticProgress,
+        );
+        expect(ringsController.isReducedMotion, isTrue);
+        expect(ringsController.isAnimating, isFalse);
+        expect(
+          ringsController.value,
           FitTrackMotion.reducedMotionStaticProgress,
         );
         expect(tester.takeException(), isNull);
@@ -388,11 +472,14 @@ void main() {
         await _pumpSettleSafe(tester);
         expect(homeController.isEnabled, isFalse);
         expect(homeController.isAnimating, isFalse);
+        expect(ringsController.isEnabled, isFalse);
+        expect(ringsController.isAnimating, isFalse);
         expect(tester.takeException(), isNull);
 
         // Disposal cleans up all controllers without ticker leaks.
         await tester.pumpWidget(const SizedBox.shrink());
         expect(homeController.isDisposed, isTrue);
+        expect(ringsController.isDisposed, isTrue);
         await tester.pumpAndSettle();
       },
     );
@@ -904,6 +991,120 @@ void main() {
           );
           expect(backdropRect, cardRect);
         }
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'HomeDashboardContent featured workout rings keep 3.2s ambientPulse scope even beneath a 14s ambientDrift ancestor',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.dark,
+            home: AmbientMotionHost(
+              key: const Key('test_parent_drift_host'),
+              duration: FitTrackMotion.ambientDrift,
+              child: Scaffold(
+                body: SingleChildScrollView(
+                  child: HomeDashboardContent(
+                    summary: _populatedMotionSummary(),
+                    onOpenWorkouts: () {},
+                    onOpenNutrition: () {},
+                    onOpenHydration: () {},
+                    onOpenSteps: () {},
+                    onOpenWeight: () {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await _pumpSettleSafe(tester);
+
+        final parentCtrl = AmbientMotionScope.maybeControllerOf(
+          tester.element(
+            find.byKey(const Key('home_daily_goals_motion_backdrop')),
+          ),
+        )!;
+        final ringsFinder = find.byKey(
+          const Key('home_featured_workout_rings'),
+        );
+        final ringsCtrl = AmbientMotionScope.maybeControllerOf(
+          tester.element(ringsFinder),
+        )!;
+        final rings = tester.widget<FitTrackHeartRateRings>(ringsFinder);
+
+        expect(parentCtrl.duration, FitTrackMotion.ambientDrift);
+        expect(ringsCtrl.duration, FitTrackMotion.ambientPulse);
+        expect(identical(ringsCtrl, parentCtrl), isFalse);
+        expect(identical(rings.progress, ringsCtrl.progress), isTrue);
+        expect(rings.intensity, 0.62);
+        expect(rings.opacity, 0.24);
+        expect(ringsCtrl.isAnimating, isTrue);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        expect(parentCtrl.isDisposed, isTrue);
+        expect(ringsCtrl.isDisposed, isTrue);
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'HomePage decorative backdrops and featured workout rings each isolate CustomPaint behind a single RepaintBoundary without wrapping foreground content',
+      (tester) async {
+        final repository = HomeDashboardRepository(
+          currentUserId: () => fakeProfileUserId,
+        );
+        addTearDown(repository.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.dark,
+            home: Scaffold(body: HomePage(dashboardRepository: repository)),
+          ),
+        );
+        await _pumpSettleSafe(tester);
+
+        final headerBoundary = find.descendant(
+          of: find.byKey(const Key('home_header_motion_backdrop')),
+          matching: find.byType(RepaintBoundary),
+        );
+        expect(headerBoundary, findsOneWidget);
+        expect(
+          find.descendant(
+            of: headerBoundary,
+            matching: find.byKey(const Key('home_welcome_heading')),
+          ),
+          findsNothing,
+        );
+
+        final goalsBoundary = find.descendant(
+          of: find.byKey(const Key('home_daily_goals_motion_backdrop')),
+          matching: find.byType(RepaintBoundary),
+        );
+        expect(goalsBoundary, findsOneWidget);
+        expect(
+          find.descendant(
+            of: goalsBoundary,
+            matching: find.text('Daily goals'),
+          ),
+          findsNothing,
+        );
+
+        final ringsBoundary = find.descendant(
+          of: find.byKey(const Key('home_featured_workout_rings_motion_host')),
+          matching: find.byType(RepaintBoundary),
+        );
+        expect(ringsBoundary, findsOneWidget);
+        expect(
+          find.descendant(
+            of: ringsBoundary,
+            matching: find.byType(CustomPaint),
+          ),
+          findsOneWidget,
+        );
 
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpAndSettle();

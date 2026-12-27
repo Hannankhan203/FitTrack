@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_entrance.dart';
 import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
@@ -99,114 +100,136 @@ class ProgressGoalCompletionSection extends StatelessWidget {
     }();
     final groupDividerColor = colors.outlineVariant.withValues(alpha: 0.45);
     const showWindowLegend = true;
+    final allGroupsLoading =
+        nutrition.loading && hydration.loading && steps.loading;
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: AppCard(
-        key: const Key('progress_goal_completion'),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AmbientMotionHost(
-              key: const Key('goal_completion_motion_host'),
-              visible: visible,
-              duration: FitTrackMotion.ambientDrift,
-              isolateRepaint: false,
-              builder: (context, sharedProgress) => FitTrackAmbientBackdrop(
-                key: const Key('goal_completion_motion_backdrop'),
-                progress: sharedProgress,
-                primaryStyle: FitTrackAmbientStyle.animatedGradient,
-                secondaryStyle: highlightAchievement
-                    ? FitTrackAmbientStyle.energyPulse
-                    : null,
-                accentColor: highlightAchievement
-                    ? (semanticColors?.success ?? colors.primary)
-                    : colors.primary,
-                intensity: highlightAchievement ? 0.44 : 0.34,
-                opacity: isDark ? 0.14 : 0.08,
-                borderRadius: BorderRadius.circular(AppRadii.control),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm,
-                  vertical: AppSpacing.xs,
-                ),
-                visible: visible,
-                child: SectionHeader(
-                  title: 'Goal completion',
-                  subtitle: '${range.label} vs current targets',
-                  semanticHeader: true,
-                ),
-              ),
-            ),
-            if (cappedFromRangeLabel != null &&
-                range == GoalCompletionRange.thirtyDays) ...[
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                'Showing latest 30 days (maximum goal-completion window) while $cappedFromRangeLabel is selected.',
-                key: const Key('goal_completion_range_cap_note'),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ],
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Recorded-day adherence reflects logged days only; unrecorded days are shown separately.',
-              key: const Key('goal_completion_overview_note'),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            const _StatusLegend(
-              key: Key('goal_completion_legend'),
-              includeUnrecorded: showWindowLegend,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Column(
-              key: const Key('goal_completion_daily_group'),
+    return FitTrackViewportEntranceHost(
+      visible: visible,
+      ready: !allGroupsLoading,
+      initialDelay: const Duration(milliseconds: 55),
+      builder: (context, animateBodyOnly) {
+        final card = Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+          child: AppCard(
+            key: const Key('progress_goal_completion'),
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _DailyGoalGroup(
-                  source: nutrition,
-                  now: effectiveNow,
-                  from: bounds.from,
-                  through: bounds.through,
-                  metrics: const [
-                    DailyProgressGoalMetric.calories,
-                    DailyProgressGoalMetric.protein,
-                    DailyProgressGoalMetric.carbohydrates,
-                    DailyProgressGoalMetric.fat,
+                AmbientMotionHost(
+                  key: const Key('goal_completion_motion_host'),
+                  visible: visible,
+                  duration: FitTrackMotion.ambientDrift,
+                  isolateRepaint: false,
+                  builder: (context, sharedProgress) => FitTrackAmbientBackdrop(
+                    key: const Key('goal_completion_motion_backdrop'),
+                    progress: sharedProgress,
+                    primaryStyle: FitTrackAmbientStyle.animatedGradient,
+                    secondaryStyle: highlightAchievement
+                        ? FitTrackAmbientStyle.energyPulse
+                        : null,
+                    accentColor: highlightAchievement
+                        ? (semanticColors?.success ?? colors.primary)
+                        : colors.primary,
+                    intensity: highlightAchievement ? 0.44 : 0.34,
+                    opacity: isDark ? 0.14 : 0.08,
+                    borderRadius: BorderRadius.circular(AppRadii.control),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: AppSpacing.xs,
+                    ),
+                    visible: visible,
+                    child: SectionHeader(
+                      title: 'Goal completion',
+                      subtitle: '${range.label} vs current targets',
+                      semanticHeader: true,
+                    ),
+                  ),
+                ),
+                if (cappedFromRangeLabel != null &&
+                    range == GoalCompletionRange.thirtyDays) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Showing latest 30 days (maximum goal-completion window) while $cappedFromRangeLabel is selected.',
+                    key: const Key('goal_completion_range_cap_note'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'Recorded-day adherence reflects logged days only; unrecorded days are shown separately.',
+                  key: const Key('goal_completion_overview_note'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                const _StatusLegend(
+                  key: Key('goal_completion_legend'),
+                  includeUnrecorded: showWindowLegend,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Column(
+                  key: const Key('goal_completion_daily_group'),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _DailyGoalGroup(
+                      source: nutrition,
+                      now: effectiveNow,
+                      from: bounds.from,
+                      through: bounds.through,
+                      visible: visible,
+                      parentAnimatingWholeCard: !animateBodyOnly,
+                      metrics: const [
+                        DailyProgressGoalMetric.calories,
+                        DailyProgressGoalMetric.protein,
+                        DailyProgressGoalMetric.carbohydrates,
+                        DailyProgressGoalMetric.fat,
+                      ],
+                    ),
+                    Divider(
+                      height: AppSpacing.lg,
+                      thickness: 1,
+                      color: groupDividerColor,
+                    ),
+                    _DailyGoalGroup(
+                      source: hydration,
+                      now: effectiveNow,
+                      from: bounds.from,
+                      through: bounds.through,
+                      visible: visible,
+                      parentAnimatingWholeCard: !animateBodyOnly,
+                      metrics: const [DailyProgressGoalMetric.hydration],
+                    ),
+                    Divider(
+                      height: AppSpacing.lg,
+                      thickness: 1,
+                      color: groupDividerColor,
+                    ),
+                    _DailyGoalGroup(
+                      source: steps,
+                      now: effectiveNow,
+                      from: bounds.from,
+                      through: bounds.through,
+                      visible: visible,
+                      parentAnimatingWholeCard: !animateBodyOnly,
+                      metrics: const [DailyProgressGoalMetric.steps],
+                    ),
                   ],
-                ),
-                Divider(
-                  height: AppSpacing.lg,
-                  thickness: 1,
-                  color: groupDividerColor,
-                ),
-                _DailyGoalGroup(
-                  source: hydration,
-                  now: effectiveNow,
-                  from: bounds.from,
-                  through: bounds.through,
-                  metrics: const [DailyProgressGoalMetric.hydration],
-                ),
-                Divider(
-                  height: AppSpacing.lg,
-                  thickness: 1,
-                  color: groupDividerColor,
-                ),
-                _DailyGoalGroup(
-                  source: steps,
-                  now: effectiveNow,
-                  from: bounds.from,
-                  through: bounds.through,
-                  metrics: const [DailyProgressGoalMetric.steps],
                 ),
               ],
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+        if (animateBodyOnly) {
+          return card;
+        }
+        return FitTrackEntranceItem(
+          offsetY: 10.0,
+          child: card,
+        );
+      },
     );
   }
 }
@@ -289,12 +312,14 @@ class _LegendItem extends StatelessWidget {
   );
 }
 
-class _DailyGoalGroup extends StatelessWidget {
+class _DailyGoalGroup extends StatefulWidget {
   const _DailyGoalGroup({
     required this.source,
     required this.now,
     required this.from,
     required this.through,
+    required this.visible,
+    required this.parentAnimatingWholeCard,
     required this.metrics,
   });
 
@@ -302,10 +327,42 @@ class _DailyGoalGroup extends StatelessWidget {
   final DateTime now;
   final DateTime? from;
   final DateTime through;
+  final bool visible;
+  final bool parentAnimatingWholeCard;
   final List<DailyProgressGoalMetric> metrics;
 
   @override
+  State<_DailyGoalGroup> createState() => _DailyGoalGroupState();
+}
+
+class _DailyGoalGroupState extends State<_DailyGoalGroup> {
+  bool _usesOwnEntrance = false;
+  bool _coveredByOuterEntrance = false;
+
+  void _syncEntranceMode(BuildContext context) {
+    if (_usesOwnEntrance || _coveredByOuterEntrance) return;
+    final outerProgress = FitTrackEntranceScope.maybeOf(context)?.progress;
+    final outerStarted =
+        outerProgress != null &&
+        outerProgress.status != AnimationStatus.dismissed;
+    if (widget.source.loading) {
+      if (widget.parentAnimatingWholeCard && outerStarted) {
+        _usesOwnEntrance = true;
+      }
+      return;
+    }
+    if (!widget.parentAnimatingWholeCard || outerStarted) {
+      _usesOwnEntrance = true;
+    } else {
+      _coveredByOuterEntrance = true;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    _syncEntranceMode(context);
+    final source = widget.source;
+    final metrics = widget.metrics;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final semanticColors = theme.extension<AppSemanticColors>();
@@ -320,91 +377,71 @@ class _DailyGoalGroup extends StatelessWidget {
             metric: metric,
             target: source.targets[metric],
             observations: source.days[metric] ?? const <DailyGoalObservation>[],
-            from: from,
-            through: through,
-            now: now,
+            from: widget.from,
+            through: widget.through,
+            now: widget.now,
             isPartial: source.partial,
           ),
     };
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _GroupHeader(
-          title: source.title,
-          action:
-              !source.loading && !source.unauthenticated && manageAction != null
-              ? _GoalActionButton(
-                  icon: Icons.tune,
-                  label: source.manageLabel,
-                  onPressed: manageAction,
-                )
-              : null,
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        if (source.loading)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-            child: Semantics(
+    Widget resolvedBody() {
+      if (source.unauthenticated) {
+        return _GoalNotice(
+          key: Key('goal_completion_unauthenticated_${metrics.first.name}'),
+          icon: Icons.person_outline,
+          iconColor: colors.onSurfaceVariant,
+          backgroundColor: colors.surfaceContainerHighest,
+          foregroundColor: colors.onSurfaceVariant,
+          liveRegion: true,
+          text: 'Sign in to view goal completion.',
+        );
+      }
+      if (source.unavailable) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _GoalNotice(
+              icon: Icons.cloud_off_outlined,
+              iconColor:
+                  semanticColors?.onWarningContainer ??
+                  colors.onTertiaryContainer,
+              backgroundColor:
+                  semanticColors?.warningContainer ?? colors.tertiaryContainer,
+              foregroundColor:
+                  semanticColors?.onWarningContainer ??
+                  colors.onTertiaryContainer,
               liveRegion: true,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadii.pill),
-                child: const LinearProgressIndicator(
-                  key: Key('goal_completion_source_loading'),
-                  minHeight: 6,
-                  semanticsLabel: 'Loading goal completion data',
-                ),
-              ),
+              text: 'History is unavailable; completion cannot be verified.',
             ),
-          )
-        else if (source.unauthenticated)
-          _GoalNotice(
-            key: Key('goal_completion_unauthenticated_${metrics.first.name}'),
-            icon: Icons.person_outline,
-            iconColor: colors.onSurfaceVariant,
-            backgroundColor: colors.surfaceContainerHighest,
-            foregroundColor: colors.onSurfaceVariant,
-            liveRegion: true,
-            text: 'Sign in to view goal completion.',
-          )
-        else if (source.unavailable) ...[
-          _GoalNotice(
-            icon: Icons.cloud_off_outlined,
-            iconColor:
-                semanticColors?.onWarningContainer ??
-                colors.onTertiaryContainer,
-            backgroundColor:
-                semanticColors?.warningContainer ?? colors.tertiaryContainer,
-            foregroundColor:
-                semanticColors?.onWarningContainer ??
-                colors.onTertiaryContainer,
-            liveRegion: true,
-            text: 'History is unavailable; completion cannot be verified.',
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          for (final metric in metrics)
-            Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.xs / 2),
-              child: Text(
-                _unavailableMetricText(metric, source),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
-          if (retryAction != null) ...[
             const SizedBox(height: AppSpacing.xs),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: _GoalActionButton(
-                icon: Icons.refresh,
-                label: 'Retry',
-                onPressed: retryAction,
+            for (final metric in metrics)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.xs / 2),
+                child: Text(
+                  _unavailableMetricText(metric, source),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
               ),
-            ),
+            if (retryAction != null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: _GoalActionButton(
+                  icon: Icons.refresh,
+                  label: 'Retry',
+                  onPressed: retryAction,
+                ),
+              ),
+            ],
           ],
-        ] else ...[
+        );
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           if (source.targetUnavailable) ...[
             _GoalNotice(
               icon: Icons.cloud_off_outlined,
@@ -428,14 +465,64 @@ class _DailyGoalGroup extends StatelessWidget {
               source: source,
               metric: metrics[index],
               summary: summaries[metrics[index]]!,
-              from: from,
-              through: through,
-              now: now,
+              from: widget.from,
+              through: widget.through,
+              now: widget.now,
               targetUnavailable: source.targetUnavailable,
             ),
           ],
         ],
+      );
+    }
+
+    final Widget bodySlot = source.loading
+        ? Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+            child: Semantics(
+              liveRegion: true,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadii.pill),
+                child: const LinearProgressIndicator(
+                  key: Key('goal_completion_source_loading'),
+                  minHeight: 6,
+                  semanticsLabel: 'Loading goal completion data',
+                ),
+              ),
+            ),
+          )
+        : _usesOwnEntrance
+        ? FitTrackEntranceItem(
+            offsetY: 10.0,
+            child: resolvedBody(),
+          )
+        : resolvedBody();
+
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _GroupHeader(
+          title: source.title,
+          action:
+              !source.loading && !source.unauthenticated && manageAction != null
+              ? _GoalActionButton(
+                  icon: Icons.tune,
+                  label: source.manageLabel,
+                  onPressed: manageAction,
+                )
+              : null,
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        bodySlot,
       ],
+    );
+
+    if (!_usesOwnEntrance) {
+      return content;
+    }
+    return FitTrackViewportEntranceHost(
+      visible: widget.visible,
+      ready: !source.loading,
+      child: content,
     );
   }
 }

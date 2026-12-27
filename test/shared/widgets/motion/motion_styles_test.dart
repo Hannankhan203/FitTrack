@@ -296,5 +296,68 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'wraps standalone style painters in a single RepaintBoundary by default and respects isolateRepaint: false',
+      (tester) async {
+        const progress = AlwaysStoppedAnimation<double>(0.4);
+
+        await tester.pumpWidget(
+          _themedHarness(
+            theme: AppTheme.dark,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: const [
+                  FitTrackEnergyPulse(progress: progress),
+                  FitTrackFloatingParticles(progress: progress),
+                  FitTrackFlowingLines(progress: progress),
+                  FitTrackHeartRateRings(progress: progress),
+                  FitTrackAnimatedGradient(progress: progress),
+                  FitTrackEnergyPulse(
+                    key: Key('unisolated_pulse'),
+                    progress: progress,
+                    isolateRepaint: false,
+                  ),
+                  FitTrackAnimatedGradient(
+                    key: Key('unisolated_gradient'),
+                    progress: progress,
+                    isolateRepaint: false,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+
+        for (final finder in [
+          find.byType(FitTrackEnergyPulse).first,
+          find.byType(FitTrackFloatingParticles),
+          find.byType(FitTrackFlowingLines),
+          find.byType(FitTrackHeartRateRings),
+          find.byType(FitTrackAnimatedGradient).first,
+        ]) {
+          expect(
+            find.descendant(of: finder, matching: find.byType(RepaintBoundary)),
+            findsOneWidget,
+          );
+        }
+
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('unisolated_pulse')),
+            matching: find.byType(RepaintBoundary),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('unisolated_gradient')),
+            matching: find.byType(RepaintBoundary),
+          ),
+          findsNothing,
+        );
+      },
+    );
   });
 }

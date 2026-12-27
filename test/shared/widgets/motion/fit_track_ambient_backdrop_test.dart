@@ -216,5 +216,104 @@ void main() {
         await tester.pumpAndSettle();
       },
     );
+
+    testWidgets(
+      'isolates decorative CustomPaint layers in a single RepaintBoundary without wrapping foreground content or nesting duplicate boundaries',
+      (tester) async {
+        const internalKey = Key('internal_backdrop');
+        const hostChildKey = Key('host_child_backdrop');
+        const hostBuilderKey = Key('host_builder_backdrop');
+
+        await tester.pumpWidget(
+          _backdropHarness(
+            theme: AppTheme.dark,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(
+                  width: 240,
+                  height: 90,
+                  child: FitTrackAmbientBackdrop(
+                    key: internalKey,
+                    primaryStyle: FitTrackAmbientStyle.animatedGradient,
+                    secondaryStyle: FitTrackAmbientStyle.flowingLines,
+                    child: Center(child: Text('Internal foreground')),
+                  ),
+                ),
+                AmbientMotionHost(
+                  isolateRepaint: false,
+                  child: const SizedBox(
+                    width: 240,
+                    height: 90,
+                    child: FitTrackAmbientBackdrop(
+                      key: hostChildKey,
+                      primaryStyle: FitTrackAmbientStyle.animatedGradient,
+                      secondaryStyle: FitTrackAmbientStyle.energyPulse,
+                      child: Center(child: Text('Scope foreground')),
+                    ),
+                  ),
+                ),
+                AmbientMotionHost(
+                  isolateRepaint: false,
+                  builder: (context, sharedProgress) => SizedBox(
+                    width: 240,
+                    height: 90,
+                    child: FitTrackAmbientBackdrop(
+                      key: hostBuilderKey,
+                      progress: sharedProgress,
+                      primaryStyle: FitTrackAmbientStyle.flowingLines,
+                      child: const Center(child: Text('Builder foreground')),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+
+        for (final (backdropKey, foregroundText, painterCount) in const [
+          (internalKey, 'Internal foreground', 2),
+          (hostChildKey, 'Scope foreground', 2),
+          (hostBuilderKey, 'Builder foreground', 1),
+        ]) {
+          final boundaryFinder = find.descendant(
+            of: find.byKey(backdropKey),
+            matching: find.byType(RepaintBoundary),
+          );
+          expect(
+            boundaryFinder,
+            findsOneWidget,
+            reason: '$backdropKey should have exactly one decorative boundary',
+          );
+          expect(
+            find.descendant(
+              of: boundaryFinder,
+              matching: find.byType(CustomPaint),
+            ),
+            findsNWidgets(painterCount),
+          );
+          expect(
+            find.descendant(
+              of: boundaryFinder,
+              matching: find.text(foregroundText),
+            ),
+            findsNothing,
+          );
+        }
+
+        // Outer AmbientMotionHost(isolateRepaint: false) adds zero extra boundaries
+        // around its foreground subtree.
+        expect(
+          find.descendant(
+            of: find.byType(AmbientMotionHost).first,
+            matching: find.byType(RepaintBoundary),
+          ),
+          findsOneWidget,
+        );
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      },
+    );
   });
 }

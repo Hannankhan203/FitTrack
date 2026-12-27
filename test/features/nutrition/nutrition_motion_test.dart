@@ -293,9 +293,13 @@ void main() {
           ),
           findsNothing,
         );
-        // Goal is not yet reached (1200 / 2000), so pulse accent is absent.
+        // Goal is not yet reached (1200 / 2000), so pulse accent and its host are absent.
         expect(
           find.byKey(const ValueKey('nutrition_calorie_goal_pulse')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('nutrition_calorie_goal_pulse_motion_host')),
           findsNothing,
         );
 
@@ -344,6 +348,21 @@ void main() {
         );
         expect(excludeSemantics, findsWidgets);
 
+        // Hero backdrop isolates decorative painters behind one RepaintBoundary
+        // without wrapping foreground readouts.
+        final heroBackdropBoundary = find.descendant(
+          of: find.byKey(backdropKey),
+          matching: find.byType(RepaintBoundary),
+        );
+        expect(heroBackdropBoundary, findsOneWidget);
+        expect(
+          find.descendant(
+            of: heroBackdropBoundary,
+            matching: find.text('1200 / 2000 kcal'),
+          ),
+          findsNothing,
+        );
+
         // Macro tiles stay static without ambient hosts.
         expect(
           find.descendant(
@@ -358,44 +377,82 @@ void main() {
   );
 
   testWidgets(
-    'overview calorie hero adds restrained Style A pulse sharing the hero controller only when daily goal is reached',
+    'overview calorie hero adds restrained 3.2s Style A pulse independent of the 14s hero host only when exact daily goal is reached',
     (tester) async {
       final meals = _FakeMealRepo(
         entries: [_mealEntry(index: 1, type: MealType.dinner, calories: 2000)],
       );
       final goals = _FakeGoalsRepo(saved: _goal(calories: 2000));
-
-      await tester.pumpWidget(
-        _wrap(
-          child: DailyNutritionDashboardPage(
-            date: _today(),
-            onDateChanged: (_) {},
-            mealRepository: meals,
-            goalsRepository: goals,
-            onViewMeals: () {},
-          ),
-        ),
-      );
-      await _pumpSettleSafe(tester);
-
       final backdropKey = const Key('nutrition_calorie_hero_motion_backdrop');
-      final controller = _controllerOf(tester, backdropKey);
       final pulseFinder = find.byKey(
         const ValueKey('nutrition_calorie_goal_pulse'),
       );
-      expect(pulseFinder, findsOneWidget);
-      final pulse = tester.widget<FitTrackEnergyPulse>(pulseFinder);
-      expect(identical(pulse.progress, controller.progress), isTrue);
-      expect(find.text('Met'), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byKey(const ValueKey('nutrition_calorie_hero')),
-          matching: find.byType(AmbientMotionHost),
-        ),
-        findsOneWidget,
+      final pulseHostFinder = find.byKey(
+        const Key('nutrition_calorie_goal_pulse_motion_host'),
       );
 
-      // Excessive intake keeps status as Met with neutral over-target detail and suppresses celebratory pulse.
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        await tester.pumpWidget(
+          _wrap(
+            theme: theme,
+            child: DailyNutritionDashboardPage(
+              key: ValueKey('overview_exact_${theme.brightness}'),
+              date: _today(),
+              onDateChanged: (_) {},
+              mealRepository: meals,
+              goalsRepository: goals,
+              onViewMeals: () {},
+            ),
+          ),
+        );
+        await _pumpSettleSafe(tester);
+
+        final heroController = _controllerOf(tester, backdropKey);
+        expect(pulseFinder, findsOneWidget);
+        expect(pulseHostFinder, findsOneWidget);
+
+        final pulseController = AmbientMotionScope.maybeControllerOf(
+          tester.element(pulseFinder),
+        );
+        final pulse = tester.widget<FitTrackEnergyPulse>(pulseFinder);
+        expect(heroController.duration, FitTrackMotion.ambientDrift);
+        expect(pulseController, isNotNull);
+        expect(identical(pulseController, heroController), isFalse);
+        expect(pulseController!.duration, FitTrackMotion.ambientPulse);
+        expect(identical(pulse.progress, pulseController.progress), isTrue);
+        expect(pulseController.isAnimating, isTrue);
+
+        // Preserve existing visual configuration in light and dark themes.
+        final isDark = theme.brightness == Brightness.dark;
+        expect(pulse.intensity, 0.55);
+        expect(pulse.opacity, isDark ? 0.24 : 0.16);
+        expect(pulse.waveCount, 2);
+        expect(pulse.strokeWidth, 1.5);
+        expect(find.text('Met'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('nutrition_calorie_hero')),
+            matching: find.byType(AmbientMotionHost),
+          ),
+          findsNWidgets(2),
+        );
+        expect(
+          find.descendant(
+            of: pulseHostFinder,
+            matching: find.byType(RepaintBoundary),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(backdropKey),
+            matching: find.byType(RepaintBoundary),
+          ),
+          findsNWidgets(2),
+        );
+      }
+
+      // Excessive intake keeps status as Met with neutral over-target detail and suppresses celebratory pulse & its host.
       final overTargetMeals = _FakeMealRepo(
         entries: [_mealEntry(index: 2, type: MealType.dinner, calories: 2400)],
       );
@@ -414,6 +471,14 @@ void main() {
       await _pumpSettleSafe(tester);
 
       expect(pulseFinder, findsNothing);
+      expect(pulseHostFinder, findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('nutrition_calorie_hero')),
+          matching: find.byType(AmbientMotionHost),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Met'), findsOneWidget);
       expect(find.text('400 kcal over target'), findsOneWidget);
       expect(find.byIcon(Icons.warning_amber_rounded), findsNothing);
@@ -613,6 +678,144 @@ void main() {
   );
 
   testWidgets(
+    'exact-target calorie pulse respects reduced motion, MediaQuery.disableAnimations, TickerMode, visible gate, lifecycle pause/resume, and clean disposal',
+    (tester) async {
+      final meals = _FakeMealRepo(
+        entries: [_mealEntry(index: 1, type: MealType.dinner, calories: 2000)],
+      );
+      final goals = _FakeGoalsRepo(saved: _goal(calories: 2000));
+      final pulseFinder = find.byKey(
+        const ValueKey('nutrition_calorie_goal_pulse'),
+      );
+
+      // MediaQuery.disableAnimations holds staticProgress cleanly.
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: MaterialApp(
+            theme: AppTheme.light,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: DailyNutritionDashboardPage(
+                date: _today(),
+                onDateChanged: (_) {},
+                mealRepository: meals,
+                goalsRepository: goals,
+                onViewMeals: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await _pumpSettleSafe(tester);
+
+      final mqReducedPulseCtrl = AmbientMotionScope.maybeControllerOf(
+        tester.element(pulseFinder),
+      )!;
+      expect(mqReducedPulseCtrl.duration, FitTrackMotion.ambientPulse);
+      expect(mqReducedPulseCtrl.isReducedMotion, isTrue);
+      expect(mqReducedPulseCtrl.isAnimating, isFalse);
+      expect(
+        mqReducedPulseCtrl.progress.value,
+        FitTrackMotion.reducedMotionStaticProgress,
+      );
+
+      // FitTrackMotionScope reducedMotion freezes pulse cleanly.
+      await tester.pumpWidget(
+        _wrap(
+          motionConfig: const FitTrackMotionConfig(reducedMotion: true),
+          child: DailyNutritionDashboardPage(
+            key: const ValueKey('pulse_scope_reduced'),
+            date: _today(),
+            onDateChanged: (_) {},
+            mealRepository: meals,
+            goalsRepository: goals,
+            onViewMeals: () {},
+          ),
+        ),
+      );
+      await _pumpSettleSafe(tester);
+      final scopeReducedPulseCtrl = AmbientMotionScope.maybeControllerOf(
+        tester.element(pulseFinder),
+      )!;
+      expect(scopeReducedPulseCtrl.isReducedMotion, isTrue);
+      expect(scopeReducedPulseCtrl.isAnimating, isFalse);
+      expect(
+        scopeReducedPulseCtrl.progress.value,
+        FitTrackMotion.reducedMotionStaticProgress,
+      );
+
+      // visible gate, TickerMode, and app lifecycle control pulse playback.
+      Widget buildLive({required bool visible, required bool tickerEnabled}) =>
+          _wrap(
+            child: TickerMode(
+              enabled: tickerEnabled,
+              child: DailyNutritionDashboardPage(
+                key: const ValueKey('pulse_live'),
+                visible: visible,
+                date: _today(),
+                onDateChanged: (_) {},
+                mealRepository: meals,
+                goalsRepository: goals,
+                onViewMeals: () {},
+              ),
+            ),
+          );
+
+      await tester.pumpWidget(buildLive(visible: false, tickerEnabled: true));
+      await _pumpSettleSafe(tester);
+      final livePulseCtrl = AmbientMotionScope.maybeControllerOf(
+        tester.element(pulseFinder),
+      )!;
+      expect(livePulseCtrl.duration, FitTrackMotion.ambientPulse);
+      expect(livePulseCtrl.isVisible, isFalse);
+      expect(livePulseCtrl.isAnimating, isFalse);
+
+      await tester.pumpWidget(buildLive(visible: true, tickerEnabled: true));
+      await _pumpSettleSafe(tester);
+      expect(
+        identical(
+          AmbientMotionScope.maybeControllerOf(tester.element(pulseFinder)),
+          livePulseCtrl,
+        ),
+        isTrue,
+      );
+      expect(livePulseCtrl.isVisible, isTrue);
+      expect(livePulseCtrl.isTickerModeEnabled, isTrue);
+      expect(livePulseCtrl.isAnimating, isTrue);
+
+      await tester.pumpWidget(buildLive(visible: true, tickerEnabled: false));
+      await _pumpSettleSafe(tester);
+      expect(livePulseCtrl.isTickerModeEnabled, isFalse);
+      expect(livePulseCtrl.isAnimating, isFalse);
+
+      await tester.pumpWidget(buildLive(visible: true, tickerEnabled: true));
+      await _pumpSettleSafe(tester);
+      expect(livePulseCtrl.isTickerModeEnabled, isTrue);
+      expect(livePulseCtrl.isAnimating, isTrue);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(livePulseCtrl.isAppForeground, isFalse);
+      expect(livePulseCtrl.isAnimating, isFalse);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(livePulseCtrl.isAppForeground, isTrue);
+      expect(livePulseCtrl.isAnimating, isTrue);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      expect(mqReducedPulseCtrl.isDisposed, isTrue);
+      expect(scopeReducedPulseCtrl.isDisposed, isTrue);
+      expect(livePulseCtrl.isDisposed, isTrue);
+    },
+  );
+
+  testWidgets(
     'renders cleanly across 320px/2.0x text scale, 412px phone, and 720x1600 Chrome viewports',
     (tester) async {
       final viewports = <(Size, double)>[
@@ -650,6 +853,182 @@ void main() {
           expect(tester.takeException(), isNull);
         }
       }
+    },
+  );
+
+  testWidgets(
+    'calorie and macro bars animate independently when only one macro changes while keeping empty fallback intact',
+    (tester) async {
+      final meals = _FakeMealRepo(
+        entries: [
+          _mealEntry(
+            index: 1,
+            type: MealType.lunch,
+            calories: 1000,
+            protein: 35,
+            carbs: 110,
+            fat: 26,
+          ),
+        ],
+      );
+      final goals = _FakeGoalsRepo(saved: _goal(calories: 2000));
+
+      Widget buildPage(int refreshVersion) => _wrap(
+        child: DailyNutritionDashboardPage(
+          date: _today(),
+          onDateChanged: (_) {},
+          mealRepository: meals,
+          goalsRepository: goals,
+          onViewMeals: () {},
+          refreshVersion: refreshVersion,
+        ),
+      );
+
+      await tester.pumpWidget(buildPage(1));
+      await _pumpSettleSafe(tester);
+
+      final calBarFinder = find.byKey(
+        const ValueKey('nutrition_calories_progress_bar'),
+      );
+      final proteinBarFinder = find.byKey(
+        const ValueKey('nutrition_macro_progress_protein'),
+      );
+      final carbsBarFinder = find.byKey(
+        const ValueKey('nutrition_macro_progress_carbohydrates'),
+      );
+      final fatBarFinder = find.byKey(
+        const ValueKey('nutrition_macro_progress_fat'),
+      );
+
+      final initialCarbs = tester
+          .widget<LinearProgressIndicator>(carbsBarFinder)
+          .value!;
+      final initialFat = tester
+          .widget<LinearProgressIndicator>(fatBarFinder)
+          .value!;
+      expect(
+        tester.widget<LinearProgressIndicator>(calBarFinder).value,
+        closeTo(0.5, 1e-6),
+      );
+      expect(
+        tester.widget<LinearProgressIndicator>(proteinBarFinder).value,
+        closeTo(0.25, 1e-6),
+      );
+
+      // Update only calories + protein; carbs and fat must remain settled at their exact values.
+      meals.entries = [
+        _mealEntry(
+          index: 1,
+          type: MealType.lunch,
+          calories: 1500,
+          protein: 70,
+          carbs: 110,
+          fat: 26,
+        ),
+      ];
+      await tester.pumpWidget(buildPage(2));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 110));
+
+      final calMid = tester
+          .widget<LinearProgressIndicator>(calBarFinder)
+          .value!;
+      final proteinMid = tester
+          .widget<LinearProgressIndicator>(proteinBarFinder)
+          .value!;
+      expect(calMid, greaterThan(0.5));
+      expect(calMid, lessThan(0.75));
+      expect(proteinMid, greaterThan(0.25));
+      expect(proteinMid, lessThan(0.5));
+      expect(
+        tester.widget<LinearProgressIndicator>(carbsBarFinder).value,
+        closeTo(initialCarbs, 1e-6),
+      );
+      expect(
+        tester.widget<LinearProgressIndicator>(fatBarFinder).value,
+        closeTo(initialFat, 1e-6),
+      );
+
+      await _pumpSettleSafe(tester);
+      expect(
+        tester.widget<LinearProgressIndicator>(calBarFinder).value,
+        closeTo(0.75, 1e-6),
+      );
+      expect(
+        tester.widget<LinearProgressIndicator>(proteinBarFinder).value,
+        closeTo(0.5, 1e-6),
+      );
+
+      // Empty day preserves non-LinearProgressIndicator Container fallback.
+      meals.entries = const [];
+      await tester.pumpWidget(buildPage(3));
+      await _pumpSettleSafe(tester);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'calorie and macro progress snap immediately under reduced motion and disabled TickerMode',
+    (tester) async {
+      final meals = _FakeMealRepo(
+        entries: [
+          _mealEntry(index: 1, type: MealType.lunch, calories: 800, protein: 28),
+        ],
+      );
+      final goals = _FakeGoalsRepo(saved: _goal(calories: 2000));
+
+      await tester.pumpWidget(
+        _wrap(
+          motionConfig: const FitTrackMotionConfig(reducedMotion: true),
+          child: DailyNutritionDashboardPage(
+            date: _today(),
+            onDateChanged: (_) {},
+            mealRepository: meals,
+            goalsRepository: goals,
+            onViewMeals: () {},
+            refreshVersion: 1,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      meals.entries = [
+        _mealEntry(index: 1, type: MealType.lunch, calories: 1600, protein: 84),
+      ];
+      await tester.pumpWidget(
+        _wrap(
+          motionConfig: const FitTrackMotionConfig(reducedMotion: true),
+          child: DailyNutritionDashboardPage(
+            date: _today(),
+            onDateChanged: (_) {},
+            mealRepository: meals,
+            goalsRepository: goals,
+            onViewMeals: () {},
+            refreshVersion: 2,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byKey(const ValueKey('nutrition_calories_progress_bar')),
+            )
+            .value,
+        closeTo(0.8, 1e-6),
+      );
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byKey(const ValueKey('nutrition_macro_progress_protein')),
+            )
+            .value,
+        closeTo(0.6, 1e-6),
+      );
     },
   );
 }

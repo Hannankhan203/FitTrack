@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_entrance.dart';
 import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../shared/widgets/app_card.dart';
@@ -329,244 +330,281 @@ class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
     final previewPhotos = _photos.take(_visibleThumbnailCount).toList();
     final canCompare = !_loading && _error == null && _canCompare;
 
-    return AppCard(
-      key: const Key('progress_photo_section'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AmbientMotionHost(
-            key: const Key('progress_photos_section_motion_host'),
-            visible: widget.visible,
-            duration: FitTrackMotion.ambientDrift,
-            isolateRepaint: false,
-            builder: (context, sharedProgress) => FitTrackAmbientBackdrop(
-              key: const Key('progress_photos_section_motion_backdrop'),
-              progress: sharedProgress,
-              primaryStyle: FitTrackAmbientStyle.animatedGradient,
-              accentColor: colors.primary,
-              intensity: 0.30,
-              opacity: isDark ? 0.12 : 0.07,
-              borderRadius: BorderRadius.circular(AppRadii.control),
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.sm,
-                vertical: AppSpacing.xs,
-              ),
-              visible: widget.visible,
-              child: SectionHeader(
-                title: 'Progress photos',
-                subtitle: 'Your private chronological photo history.',
-                metadata: _statusMetadata(context),
-                semanticHeader: true,
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          if (_loading)
-            Semantics(
-              liveRegion: true,
-              label: 'Loading progress photos',
-              child: const Column(
-                key: Key('progress_photo_section_loading'),
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  LinearProgressIndicator(),
-                  SizedBox(height: AppSpacing.sm),
-                  Text('Checking your recent photos…'),
-                ],
-              ),
-            )
-          else if (_error != null)
-            Semantics(
-              key: const Key('progress_photo_section_error'),
-              liveRegion: true,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(AppSpacing.md),
-                decoration: BoxDecoration(
-                  color: colors.errorContainer,
+    Widget wrapResolvedBody(Widget bodyChild, {required bool animateBodyOnly}) {
+      if (!animateBodyOnly || _loading) {
+        return bodyChild;
+      }
+      return FitTrackEntranceItem(
+        offsetY: 10.0,
+        child: bodyChild,
+      );
+    }
+
+    return FitTrackViewportEntranceHost(
+      visible: widget.visible,
+      ready: !_loading,
+      builder: (context, animateBodyOnly) {
+        final card = AppCard(
+          key: const Key('progress_photo_section'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AmbientMotionHost(
+                key: const Key('progress_photos_section_motion_host'),
+                visible: widget.visible,
+                duration: FitTrackMotion.ambientDrift,
+                isolateRepaint: false,
+                builder: (context, sharedProgress) => FitTrackAmbientBackdrop(
+                  key: const Key('progress_photos_section_motion_backdrop'),
+                  progress: sharedProgress,
+                  primaryStyle: FitTrackAmbientStyle.animatedGradient,
+                  accentColor: colors.primary,
+                  intensity: 0.30,
+                  opacity: isDark ? 0.12 : 0.07,
                   borderRadius: BorderRadius.circular(AppRadii.control),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm,
+                    vertical: AppSpacing.xs,
+                  ),
+                  visible: widget.visible,
+                  child: SectionHeader(
+                    title: 'Progress photos',
+                    subtitle: 'Your private chronological photo history.',
+                    metadata: _statusMetadata(context),
+                    semanticHeader: true,
+                  ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        ExcludeSemantics(
-                          child: Icon(
-                            Icons.cloud_off_outlined,
-                            size: AppIconSizes.standard,
-                            color: colors.onErrorContainer,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              if (_loading)
+                Semantics(
+                  liveRegion: true,
+                  label: 'Loading progress photos',
+                  child: const Column(
+                    key: Key('progress_photo_section_loading'),
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      LinearProgressIndicator(),
+                      SizedBox(height: AppSpacing.sm),
+                      Text('Checking your recent photos…'),
+                    ],
+                  ),
+                )
+              else if (_error != null)
+                wrapResolvedBody(
+                  Semantics(
+                    key: const Key('progress_photo_section_error'),
+                    liveRegion: true,
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      decoration: BoxDecoration(
+                        color: colors.errorContainer,
+                        borderRadius: BorderRadius.circular(AppRadii.control),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              ExcludeSemantics(
+                                child: Icon(
+                                  Icons.cloud_off_outlined,
+                                  size: AppIconSizes.standard,
+                                  color: colors.onErrorContainer,
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Expanded(
+                                child: Text(
+                                  _error!,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: colors.onErrorContainer,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
+                          const SizedBox(height: AppSpacing.xs),
+                          TextButton.icon(
+                            key: const Key('progress_photo_section_retry'),
+                            onPressed: _loadPreview,
+                            style: TextButton.styleFrom(
+                              foregroundColor: colors.onErrorContainer,
+                              minimumSize: const Size(
+                                AppSizes.minimumTapTarget,
+                                AppSizes.buttonHeight,
+                              ),
+                            ),
+                            icon: const ExcludeSemantics(
+                              child: Icon(
+                                Icons.refresh,
+                                size: AppIconSizes.standard,
+                              ),
+                            ),
+                            label: const Text('Retry'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  animateBodyOnly: animateBodyOnly,
+                )
+              else if (_photos.isEmpty)
+                wrapResolvedBody(
+                  Semantics(
+                    key: const Key('progress_photo_section_empty'),
+                    label:
+                        'No progress photos yet. Add your first photo to start tracking visual progress.',
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(AppRadii.control),
+                        border: Border.all(
+                          color: colors.outlineVariant.withValues(alpha: 0.7),
                         ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: Text(
-                            _error!,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: colors.onErrorContainer,
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ExcludeSemantics(
+                            child: Icon(
+                              Icons.photo_library_outlined,
+                              size: AppIconSizes.standard,
+                              color: colors.onSurfaceVariant,
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    TextButton.icon(
-                      key: const Key('progress_photo_section_retry'),
-                      onPressed: _loadPreview,
-                      style: TextButton.styleFrom(
-                        foregroundColor: colors.onErrorContainer,
-                        minimumSize: const Size(
-                          AppSizes.minimumTapTarget,
-                          AppSizes.buttonHeight,
-                        ),
-                      ),
-                      icon: const ExcludeSemantics(
-                        child: Icon(Icons.refresh, size: AppIconSizes.standard),
-                      ),
-                      label: const Text('Retry'),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          else if (_photos.isEmpty)
-            Semantics(
-              key: const Key('progress_photo_section_empty'),
-              label: 'No progress photos yet. Add your first photo to start tracking visual progress.',
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(AppSpacing.md),
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(AppRadii.control),
-                  border: Border.all(
-                    color: colors.outlineVariant.withValues(alpha: 0.7),
-                  ),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ExcludeSemantics(
-                      child: Icon(
-                        Icons.photo_library_outlined,
-                        size: AppIconSizes.standard,
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: ExcludeSemantics(
-                        child: Text(
-                          'No progress photos yet. Add your first private photo to begin tracking visual changes over time.',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colors.onSurfaceVariant,
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: ExcludeSemantics(
+                              child: Text(
+                                'No progress photos yet. Add your first private photo to begin tracking visual changes over time.',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
                           ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  animateBodyOnly: animateBodyOnly,
+                )
+              else
+                wrapResolvedBody(
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final maxThumbWidth =
+                          ((constraints.maxWidth -
+                                      AppSpacing.sm *
+                                          (previewPhotos.length - 1)) /
+                                  previewPhotos.length)
+                              .clamp(72.0, 128.0);
+                      final thumbWidth = constraints.maxWidth < 260
+                          ? constraints.maxWidth
+                          : maxThumbWidth;
+                      return Wrap(
+                        key: const Key('progress_photo_section_thumbnails'),
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.sm,
+                        children: [
+                          for (final photo in previewPhotos)
+                            _SectionThumbnail(
+                              key: ValueKey('section_thumb_${photo.id}'),
+                              photo: photo,
+                              urls: _urls,
+                              owner: _owner,
+                              imageGeneration: _imageGeneration,
+                              width: thumbWidth,
+                              onTap: () => _openDetail(photo),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                  animateBodyOnly: animateBodyOnly,
+                ),
+              const SizedBox(height: AppSpacing.md),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                children: [
+                  if (_photos.isEmpty && !_loading && _error == null) ...[
+                    FilledButton.icon(
+                      key: const Key('progress_photo_add'),
+                      onPressed: _addPhoto,
+                      icon: const ExcludeSemantics(
+                        child: Icon(
+                          Icons.add_photo_alternate_outlined,
+                          size: AppIconSizes.standard,
                         ),
                       ),
+                      label: const Text('Add progress photo'),
                     ),
-                  ],
-                ),
-              ),
-            )
-          else
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final maxThumbWidth =
-                    ((constraints.maxWidth -
-                                AppSpacing.sm * (previewPhotos.length - 1)) /
-                            previewPhotos.length)
-                        .clamp(72.0, 128.0);
-                final thumbWidth = constraints.maxWidth < 260
-                    ? constraints.maxWidth
-                    : maxThumbWidth;
-                return Wrap(
-                  key: const Key('progress_photo_section_thumbnails'),
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
-                  children: [
-                    for (final photo in previewPhotos)
-                      _SectionThumbnail(
-                        key: ValueKey('section_thumb_${photo.id}'),
-                        photo: photo,
-                        urls: _urls,
-                        owner: _owner,
-                        imageGeneration: _imageGeneration,
-                        width: thumbWidth,
-                        onTap: () => _openDetail(photo),
+                    OutlinedButton.icon(
+                      key: const Key('progress_photo_view_all'),
+                      onPressed: _openGallery,
+                      icon: const ExcludeSemantics(
+                        child: Icon(
+                          Icons.photo_library_outlined,
+                          size: AppIconSizes.standard,
+                        ),
                       ),
+                      label: const Text('View all photos'),
+                    ),
+                  ] else ...[
+                    FilledButton.icon(
+                      key: const Key('progress_photo_view_all'),
+                      onPressed: _openGallery,
+                      icon: const ExcludeSemantics(
+                        child: Icon(
+                          Icons.photo_library_outlined,
+                          size: AppIconSizes.standard,
+                        ),
+                      ),
+                      label: const Text('View all photos'),
+                    ),
+                    OutlinedButton.icon(
+                      key: const Key('progress_photo_add'),
+                      onPressed: _addPhoto,
+                      icon: const ExcludeSemantics(
+                        child: Icon(
+                          Icons.add_photo_alternate_outlined,
+                          size: AppIconSizes.standard,
+                        ),
+                      ),
+                      label: const Text('Add progress photo'),
+                    ),
                   ],
-                );
-              },
-            ),
-          const SizedBox(height: AppSpacing.md),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
-            children: [
-              if (_photos.isEmpty && !_loading && _error == null) ...[
-                FilledButton.icon(
-                  key: const Key('progress_photo_add'),
-                  onPressed: _addPhoto,
-                  icon: const ExcludeSemantics(
-                    child: Icon(
-                      Icons.add_photo_alternate_outlined,
-                      size: AppIconSizes.standard,
+                  if (canCompare)
+                    OutlinedButton.icon(
+                      key: const Key('progress_photo_compare'),
+                      onPressed: _comparePhotos,
+                      icon: const ExcludeSemantics(
+                        child: Icon(
+                          Icons.compare_outlined,
+                          size: AppIconSizes.standard,
+                        ),
+                      ),
+                      label: const Text('Compare photos'),
                     ),
-                  ),
-                  label: const Text('Add progress photo'),
-                ),
-                OutlinedButton.icon(
-                  key: const Key('progress_photo_view_all'),
-                  onPressed: _openGallery,
-                  icon: const ExcludeSemantics(
-                    child: Icon(
-                      Icons.photo_library_outlined,
-                      size: AppIconSizes.standard,
-                    ),
-                  ),
-                  label: const Text('View all photos'),
-                ),
-              ] else ...[
-                FilledButton.icon(
-                  key: const Key('progress_photo_view_all'),
-                  onPressed: _openGallery,
-                  icon: const ExcludeSemantics(
-                    child: Icon(
-                      Icons.photo_library_outlined,
-                      size: AppIconSizes.standard,
-                    ),
-                  ),
-                  label: const Text('View all photos'),
-                ),
-                OutlinedButton.icon(
-                  key: const Key('progress_photo_add'),
-                  onPressed: _addPhoto,
-                  icon: const ExcludeSemantics(
-                    child: Icon(
-                      Icons.add_photo_alternate_outlined,
-                      size: AppIconSizes.standard,
-                    ),
-                  ),
-                  label: const Text('Add progress photo'),
-                ),
-              ],
-              if (canCompare)
-                OutlinedButton.icon(
-                  key: const Key('progress_photo_compare'),
-                  onPressed: _comparePhotos,
-                  icon: const ExcludeSemantics(
-                    child: Icon(
-                      Icons.compare_outlined,
-                      size: AppIconSizes.standard,
-                    ),
-                  ),
-                  label: const Text('Compare photos'),
-                ),
+                ],
+              ),
             ],
           ),
-        ],
-      ),
+        );
+        if (animateBodyOnly) {
+          return card;
+        }
+        return FitTrackEntranceItem(
+          offsetY: 10.0,
+          child: card,
+        );
+      },
     );
   }
 }

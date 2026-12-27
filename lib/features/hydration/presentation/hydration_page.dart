@@ -10,6 +10,7 @@ import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
+import '../../../shared/widgets/fit_track_animated_progress.dart';
 
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 
@@ -65,6 +66,28 @@ class _HydrationPageState extends State<HydrationPage> {
   final Map<String, int> _pendingEditAmounts = {};
   int _request = 0;
 
+  DateTime? _renderedDate;
+  int? _renderedGoalMl;
+  bool? _renderedHasEntries;
+  double? _renderedTotalMl;
+  double? _renderedProgress;
+  double? _renderedAchievedPercent;
+  double? _renderedRemainingMl;
+  double? _renderedExceededMl;
+  Color? _renderedProgressColor;
+
+  void _clearMotionBaselines() {
+    _renderedDate = null;
+    _renderedGoalMl = null;
+    _renderedHasEntries = null;
+    _renderedTotalMl = null;
+    _renderedProgress = null;
+    _renderedAchievedPercent = null;
+    _renderedRemainingMl = null;
+    _renderedExceededMl = null;
+    _renderedProgressColor = null;
+  }
+
   static DateTime get _today {
     final now = DateTime.now();
     return DateTime(now.year, now.month, now.day);
@@ -91,6 +114,7 @@ class _HydrationPageState extends State<HydrationPage> {
     final entries = _entries;
     final goals = _goals;
     if (entries == null || goals == null) {
+      _clearMotionBaselines();
       setState(() {
         _loading = false;
         _loadError = 'Hydration is unavailable until you are signed in.';
@@ -122,6 +146,7 @@ class _HydrationPageState extends State<HydrationPage> {
     final entryResult = values[0] as HydrationResult<List<HydrationEntry>>;
     final goalResult = values[1] as HydrationResult<HydrationGoal?>;
     if (entryResult is HydrationFailure<List<HydrationEntry>>) {
+      _clearMotionBaselines();
       setState(() {
         _loading = false;
         _loadError = _message(entryResult.kind);
@@ -132,6 +157,14 @@ class _HydrationPageState extends State<HydrationPage> {
     final goal = goalResult is HydrationSuccess<HydrationGoal?>
         ? goalResult.value
         : null;
+    if (goalResult is HydrationFailure<HydrationGoal?>) {
+      _renderedGoalMl = null;
+      _renderedProgress = null;
+      _renderedAchievedPercent = null;
+      _renderedRemainingMl = null;
+      _renderedExceededMl = null;
+      _renderedProgressColor = null;
+    }
     setState(() {
       _dayEntries = List.unmodifiable(daily);
       _goal = goal;
@@ -357,10 +390,11 @@ class _HydrationPageState extends State<HydrationPage> {
       helpText: 'Choose hydration date',
     );
     if (selected == null || !mounted) return;
-    setState(
-      () =>
-          _selectedDate = DateTime(selected.year, selected.month, selected.day),
-    );
+    final picked = DateTime(selected.year, selected.month, selected.day);
+    if (picked != _selectedDate) {
+      _clearMotionBaselines();
+    }
+    setState(() => _selectedDate = picked);
     await _load();
   }
 
@@ -371,6 +405,9 @@ class _HydrationPageState extends State<HydrationPage> {
       _selectedDate.day + days,
     );
     if (next.isAfter(_today)) return;
+    if (next != _selectedDate) {
+      _clearMotionBaselines();
+    }
     setState(() => _selectedDate = next);
     _load();
   }
@@ -550,6 +587,54 @@ class _HydrationPageState extends State<HydrationPage> {
         ? (exceededMl > 0 ? ', met, $exceededMl ml over target' : ', met')
         : ', not met, ${progress.remainingMl} ml remaining';
 
+    final hasBaseline = _renderedDate == _selectedDate;
+    final initialTotalMl = hasBaseline ? _renderedTotalMl : null;
+    final initialProgress = hasBaseline
+        ? (_renderedProgress ??
+              (goal != null && _renderedGoalMl == null ? 0.0 : null))
+        : null;
+    final initialColor = hasBaseline
+        ? (_renderedProgressColor ?? fillColor)
+        : null;
+    final double? initialAchievedPercent =
+        hasBaseline && goal != null && hasEntries
+        ? (_renderedHasEntries == true ? _renderedAchievedPercent : 0.0)
+        : null;
+    final double? initialRemainingMl =
+        hasBaseline && goal != null && hasEntries && !isAchieved
+        ? (_renderedHasEntries == true
+              ? _renderedRemainingMl
+              : goal.targetMl.toDouble())
+        : null;
+    final double? initialExceededMl =
+        hasBaseline &&
+            goal != null &&
+            hasEntries &&
+            isAchieved &&
+            exceededMl > 0
+        ? (_renderedExceededMl ?? 0.0)
+        : null;
+
+    _renderedDate = _selectedDate;
+    _renderedGoalMl = goal?.targetMl;
+    _renderedHasEntries = hasEntries;
+    _renderedProgressColor = fillColor;
+    if (goal == null || progress == null) {
+      _renderedProgress = null;
+      _renderedAchievedPercent = null;
+      _renderedRemainingMl = null;
+      _renderedExceededMl = null;
+    } else if (!hasEntries) {
+      _renderedAchievedPercent = null;
+      _renderedRemainingMl = null;
+      _renderedExceededMl = null;
+    } else if (isAchieved) {
+      _renderedRemainingMl = null;
+      if (exceededMl == 0) _renderedExceededMl = null;
+    } else {
+      _renderedExceededMl = null;
+    }
+
     return AppCard(
       color: waterContainer,
       padding: EdgeInsets.zero,
@@ -577,11 +662,21 @@ class _HydrationPageState extends State<HydrationPage> {
                 style: theme.textTheme.titleMedium?.copyWith(color: foreground),
               ),
               const SizedBox(height: AppSpacing.xs),
-              Text(
-                '$totalMl ml',
-                key: const Key('hydration_total'),
-                style: AppTypography.metricLarge(theme.brightness)
-                    .copyWith(color: foreground),
+              Semantics(
+                label: '$totalMl ml',
+                excludeSemantics: true,
+                child: FitTrackAnimatedNumber(
+                  value: totalMl.toDouble(),
+                  initialFromValue: initialTotalMl,
+                  resetKey: _selectedDate,
+                  onValueChanged: (v) => _renderedTotalMl = v,
+                  builder: (context, animatedTotal) => Text(
+                    '${animatedTotal.round()} ml',
+                    key: const Key('hydration_total'),
+                    style: AppTypography.metricLarge(theme.brightness)
+                        .copyWith(color: foreground),
+                  ),
+                ),
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
@@ -597,124 +692,201 @@ class _HydrationPageState extends State<HydrationPage> {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(AppRadii.pill),
                   child: hasEntries
-                      ? LinearProgressIndicator(
-                          key: const Key('hydration_summary_progress'),
+                      ? FitTrackAnimatedLinearProgress(
+                          indicatorKey: const Key('hydration_summary_progress'),
                           value: progress.visualProgress,
+                          initialFromValue: initialProgress,
+                          initialFromColor: initialColor,
+                          resetKey: _selectedDate,
                           minHeight: 8,
                           backgroundColor: trackColor,
-                          valueColor: AlwaysStoppedAnimation<Color>(fillColor),
+                          color: fillColor,
+                          useValueColor: true,
                           semanticsLabel:
                               'Water goal progress: $totalMl of ${goal.targetMl} ml$statusSemantics',
                           semanticsValue:
                               '${_percentage(progress.visualProgress * 100)}%',
+                          onProgressChanged: (v) => _renderedProgress = v,
                         )
                       : Semantics(
                           container: true,
                           label:
                               'Water goal progress: no water logged of ${goal.targetMl} ml$statusSemantics',
                           child: ExcludeSemantics(
-                            child: LinearProgressIndicator(
-                              key: const Key('hydration_summary_progress'),
+                            child: FitTrackAnimatedLinearProgress(
+                              indicatorKey: const Key(
+                                'hydration_summary_progress',
+                              ),
                               value: 0,
+                              initialFromValue: initialProgress,
+                              initialFromColor: initialColor,
+                              resetKey: _selectedDate,
                               minHeight: 8,
                               backgroundColor: trackColor,
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                fillColor,
-                              ),
+                              color: fillColor,
+                              useValueColor: true,
+                              onProgressChanged: (v) => _renderedProgress = v,
                             ),
                           ),
                         ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                Text(
-                  '$totalMl of ${goal.targetMl} ml goal',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: foreground,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                Semantics(
+                  label: '$totalMl of ${goal.targetMl} ml goal',
+                  excludeSemantics: true,
+                  child: FitTrackAnimatedNumber(
+                    value: totalMl.toDouble(),
+                    initialFromValue: initialTotalMl,
+                    resetKey: _selectedDate,
+                    builder: (context, animatedTotal) => Text(
+                      '${animatedTotal.round()} of ${goal.targetMl} ml goal',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: foreground,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
-                if (!hasEntries)
-                  Text(
-                    'No water logged',
-                    key: const Key('hydration_goal_no_entries'),
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: foreground,
-                    ),
-                  )
-                else
-                  Wrap(
-                    spacing: AppSpacing.sm,
-                    runSpacing: AppSpacing.xs,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        '${_percentage(progress.achievedPercent!)}% achieved',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: foreground,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      if (!isAchieved) ...[
-                        Text(
-                          'Not met',
-                          key: const Key('hydration_goal_not_met'),
+                FitTrackAnimatedStateSwitch(
+                  child: !hasEntries
+                      ? Text(
+                          'No water logged',
+                          key: const Key('hydration_goal_no_entries'),
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: foreground,
-                            fontWeight: FontWeight.w600,
                           ),
-                        ),
-                        Text(
-                          '${progress.remainingMl} ml remaining',
-                          key: const Key('hydration_goal_remaining'),
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: foreground,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ] else ...[
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
+                        )
+                      : Wrap(
+                          key: ValueKey('hydration_status_$isAchieved'),
+                          spacing: AppSpacing.sm,
+                          runSpacing: AppSpacing.xs,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            ExcludeSemantics(
-                              child: Icon(
-                                Icons.check_circle_outline,
-                                size: AppIconSizes.small,
-                                color: foreground,
+                            Semantics(
+                              label:
+                                  '${_percentage(progress.achievedPercent!)}% achieved',
+                              excludeSemantics: true,
+                              child: FitTrackAnimatedNumber(
+                                value: progress.achievedPercent!,
+                                initialFromValue: initialAchievedPercent,
+                                resetKey: _selectedDate,
+                                onValueChanged: (v) =>
+                                    _renderedAchievedPercent = v,
+                                builder: (context, animatedPercent) {
+                                  final targetPercent =
+                                      progress.achievedPercent!;
+                                  final rounded =
+                                      targetPercent % 1 == 0 &&
+                                          (initialAchievedPercent == null ||
+                                              initialAchievedPercent % 1 == 0)
+                                      ? animatedPercent.roundToDouble()
+                                      : (animatedPercent * 10).round() / 10;
+                                  return Text(
+                                    '${_percentage(rounded)}% achieved',
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: foreground,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  );
+                                },
                               ),
                             ),
-                            const SizedBox(width: AppSpacing.xs),
-                            Flexible(
-                              child: Text(
-                                'Met',
-                                key: const Key('hydration_goal_achieved'),
+                            if (!isAchieved) ...[
+                              Text(
+                                'Not met',
+                                key: const Key('hydration_goal_not_met'),
                                 style: theme.textTheme.bodyMedium?.copyWith(
                                   color: foreground,
-                                  fontWeight: FontWeight.w700,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
-                            ),
+                              if (progress.remainingMl case final remainingMl?)
+                                Semantics(
+                                  label: '$remainingMl ml remaining',
+                                  excludeSemantics: true,
+                                  child: FitTrackAnimatedNumber(
+                                    value: remainingMl.toDouble(),
+                                    initialFromValue: initialRemainingMl,
+                                    resetKey: _selectedDate,
+                                    onValueChanged: (v) =>
+                                        _renderedRemainingMl = v,
+                                    builder: (context, animatedRemaining) => Text(
+                                      '${animatedRemaining.round()} ml remaining',
+                                      key: const Key(
+                                        'hydration_goal_remaining',
+                                      ),
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            color: foreground,
+                                            fontWeight: FontWeight.w600,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                    ),
+                                  ),
+                                ),
+                            ] else ...[
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  ExcludeSemantics(
+                                    child: Icon(
+                                      Icons.check_circle_outline,
+                                      size: AppIconSizes.small,
+                                      color: foreground,
+                                    ),
+                                  ),
+                                  const SizedBox(width: AppSpacing.xs),
+                                  Flexible(
+                                    child: Text(
+                                      'Met',
+                                      key: const Key('hydration_goal_achieved'),
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            color: foreground,
+                                            fontWeight: FontWeight.w700,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (exceededMl > 0)
+                                Semantics(
+                                  label: '$exceededMl ml over target',
+                                  excludeSemantics: true,
+                                  child: FitTrackAnimatedNumber(
+                                    value: exceededMl.toDouble(),
+                                    initialFromValue: initialExceededMl,
+                                    resetKey: _selectedDate,
+                                    onValueChanged: (v) =>
+                                        _renderedExceededMl = v,
+                                    builder: (context, animatedExceeded) => Text(
+                                      '${animatedExceeded.round()} ml over target',
+                                      key: const Key(
+                                        'hydration_goal_over_target',
+                                      ),
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            color: foreground,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ],
                         ),
-                        if (exceededMl > 0)
-                          Text(
-                            '$exceededMl ml over target',
-                            key: const Key('hydration_goal_over_target'),
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: foreground,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ],
-                  ),
+                ),
               ],
             ],
           ),

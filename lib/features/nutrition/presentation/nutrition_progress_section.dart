@@ -11,6 +11,7 @@ import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/fit_track_animated_progress.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../progress/domain/calendar_timeline_series.dart';
 import '../../progress/domain/goal_completion_analytics.dart';
@@ -134,6 +135,7 @@ class NutritionProgressSection extends StatelessWidget {
     required this.partial,
     required this.onRetry,
     this.range,
+    this.visible = true,
     super.key,
   });
 
@@ -144,6 +146,7 @@ class NutritionProgressSection extends StatelessWidget {
   final bool partial;
   final VoidCallback onRetry;
   final ProgressAnalyticsRange? range;
+  final bool visible;
 
   @override
   Widget build(BuildContext context) {
@@ -152,118 +155,187 @@ class NutritionProgressSection extends StatelessWidget {
     final data = analytics;
     final effectivePartial = partial || (data?.isPartial ?? false);
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: AppCard(
-        key: const Key('progress_nutrition_section'),
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SectionHeader(
-              title: 'Nutrition trends',
-              subtitle: '$rangeLabel · saved meal snapshots',
-              metadata: effectivePartial
-                  ? 'Partial history loaded · totals reflect loaded meals only.'
-                  : 'Averages use recorded nutrition days only · missing dates are omitted.',
-            ),
-            if (loading)
-              Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Semantics(
-                  container: true,
-                  liveRegion: true,
-                  label: 'Loading nutrition trends',
-                  child: const Center(
-                    child: CircularProgressIndicator(
-                      key: Key('progress_nutrition_loading'),
-                    ),
-                  ),
+    return FitTrackViewportEntranceHost(
+      visible: visible,
+      ready: !loading,
+      duration: const Duration(milliseconds: 420),
+      builder: (context, animateBodyOnly) {
+        final card = Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+          child: AppCard(
+            key: const Key('progress_nutrition_section'),
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SectionHeader(
+                  title: 'Nutrition trends',
+                  subtitle: '$rangeLabel · saved meal snapshots',
+                  metadata: effectivePartial
+                      ? 'Partial history loaded · totals reflect loaded meals only.'
+                      : 'Averages use recorded nutrition days only · missing dates are omitted.',
                 ),
-              )
-            else if (error != null)
-              _NutritionLoadError(message: error!, onRetry: onRetry)
-            else if (data == null)
-              Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.md),
-                child: Text(
-                  'Nutrition history is unavailable.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              )
-            else ...[
-              if (effectivePartial)
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.md),
-                  child: Builder(
-                    builder: (context) {
-                      final semantic = _nutritionSemantics(theme);
-                      return _NutritionNoticePanel(
-                        icon: Icons.info_outline,
-                        backgroundColor: semantic.warningContainer,
-                        foregroundColor: semantic.onWarningContainer,
-                        borderColor: semantic.warning.withValues(alpha: 0.35),
-                        liveRegion: true,
-                        child: Text(
-                          'Showing partial nutrition history. Some saved meal pages could not be read safely; totals and averages reflect loaded meals only and do not represent the full reporting period.',
-                          key: const Key('progress_nutrition_partial'),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: semantic.onWarningContainer,
-                          ),
+                if (loading)
+                  Padding(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    child: Semantics(
+                      container: true,
+                      liveRegion: true,
+                      label: 'Loading nutrition trends',
+                      child: const Center(
+                        child: CircularProgressIndicator(
+                          key: Key('progress_nutrition_loading'),
                         ),
-                      );
-                    },
-                  ),
-                ),
-              if (data.recordedDays == 0) ...[
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.md),
-                  child: _NutritionNoticePanel(
-                    icon: Icons.restaurant_menu_outlined,
-                    child: Text(
-                      'No meal entries were recorded in this range. Missing dates are not counted as zero-intake days.',
-                      key: const Key('progress_nutrition_empty'),
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
                       ),
                     ),
-                  ),
-                ),
-              ] else ...[
-                const SizedBox(height: AppSpacing.md),
-                _NutritionMetricGrid(
-                  analytics: data,
-                  isPartial: effectivePartial,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                FitTrackEntranceItem(
-                  begin: 0.31,
-                  end: 0.69,
-                  offsetY: 10.0,
-                  child: _InteractiveNutritionTrendCard(
-                    analytics: data,
-                    range: range ?? _inferRangeFromLabel(rangeLabel),
-                    rangeLabel: rangeLabel,
-                    isPartial: effectivePartial,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                FitTrackEntranceItem(
-                  begin: 0.37,
-                  end: 0.75,
-                  offsetY: 10.0,
-                  child: _MealDistribution(
-                    analytics: data,
-                    isPartial: effectivePartial,
-                  ),
-                ),
+                  )
+                else if (error != null)
+                  animateBodyOnly
+                      ? FitTrackEntranceItem(
+                          offsetY: 10.0,
+                          child: _NutritionLoadError(
+                            message: error!,
+                            onRetry: onRetry,
+                          ),
+                        )
+                      : _NutritionLoadError(message: error!, onRetry: onRetry)
+                else if (data == null)
+                  animateBodyOnly
+                      ? FitTrackEntranceItem(
+                          offsetY: 10.0,
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: AppSpacing.md),
+                            child: Text(
+                              'Nutrition history is unavailable.',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        )
+                      : Padding(
+                          padding: const EdgeInsets.only(top: AppSpacing.md),
+                          child: Text(
+                            'Nutrition history is unavailable.',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        )
+                else ...[
+                  if (effectivePartial)
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.md),
+                      child: Builder(
+                        builder: (context) {
+                          final semantic = _nutritionSemantics(theme);
+                          return _NutritionNoticePanel(
+                            icon: Icons.info_outline,
+                            backgroundColor: semantic.warningContainer,
+                            foregroundColor: semantic.onWarningContainer,
+                            borderColor: semantic.warning.withValues(alpha: 0.35),
+                            liveRegion: true,
+                            child: Text(
+                              'Showing partial nutrition history. Some saved meal pages could not be read safely; totals and averages reflect loaded meals only and do not represent the full reporting period.',
+                              key: const Key('progress_nutrition_partial'),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: semantic.onWarningContainer,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  if (data.recordedDays == 0) ...[
+                    Builder(
+                      builder: (context) {
+                        final notice = Padding(
+                          padding: const EdgeInsets.only(top: AppSpacing.md),
+                          child: _NutritionNoticePanel(
+                            icon: Icons.restaurant_menu_outlined,
+                            child: Text(
+                              'No meal entries were recorded in this range. Missing dates are not counted as zero-intake days.',
+                              key: const Key('progress_nutrition_empty'),
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        );
+                        if (!animateBodyOnly) return notice;
+                        return FitTrackEntranceItem(
+                          offsetY: 10.0,
+                          child: notice,
+                        );
+                      },
+                    ),
+                  ] else if (animateBodyOnly) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    FitTrackEntranceItem(
+                      begin: 0.00,
+                      end: 0.78,
+                      offsetY: 10.0,
+                      child: _NutritionMetricGrid(
+                        analytics: data,
+                        isPartial: effectivePartial,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    FitTrackEntranceItem(
+                      begin: 0.11,
+                      end: 0.89,
+                      offsetY: 10.0,
+                      child: _InteractiveNutritionTrendCard(
+                        analytics: data,
+                        range: range ?? _inferRangeFromLabel(rangeLabel),
+                        rangeLabel: rangeLabel,
+                        isPartial: effectivePartial,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    FitTrackEntranceItem(
+                      begin: 0.22,
+                      end: 1.00,
+                      offsetY: 10.0,
+                      child: _MealDistribution(
+                        analytics: data,
+                        rangeLabel: rangeLabel,
+                        isPartial: effectivePartial,
+                      ),
+                    ),
+                  ] else ...[
+                    const SizedBox(height: AppSpacing.md),
+                    _NutritionMetricGrid(
+                      analytics: data,
+                      isPartial: effectivePartial,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    _InteractiveNutritionTrendCard(
+                      analytics: data,
+                      range: range ?? _inferRangeFromLabel(rangeLabel),
+                      rangeLabel: rangeLabel,
+                      isPartial: effectivePartial,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    _MealDistribution(
+                      analytics: data,
+                      rangeLabel: rangeLabel,
+                      isPartial: effectivePartial,
+                    ),
+                  ],
+                ],
               ],
-            ],
-          ],
-        ),
-      ),
+            ),
+          ),
+        );
+        if (animateBodyOnly) {
+          return card;
+        }
+        return FitTrackEntranceItem(
+          offsetY: 10.0,
+          child: card,
+        );
+      },
     );
   }
 }
@@ -505,9 +577,14 @@ String _formatCoverageSummary({
 }
 
 class _MealDistribution extends StatelessWidget {
-  const _MealDistribution({required this.analytics, required this.isPartial});
+  const _MealDistribution({
+    required this.analytics,
+    required this.rangeLabel,
+    required this.isPartial,
+  });
 
   final NutritionRangeAnalytics analytics;
+  final String rangeLabel;
   final bool isPartial;
 
   @override
@@ -541,6 +618,7 @@ class _MealDistribution extends StatelessWidget {
             if (i > 0) const SizedBox(height: AppSpacing.sm),
             _MealDistributionRow(
               meal: MealType.values[i],
+              rangeLabel: rangeLabel,
               calories: analytics.mealCalories[MealType.values[i]] ?? 0,
               entryCount: analytics.mealCounts[MealType.values[i]] ?? 0,
               totalCalories: totalCalories,
@@ -564,12 +642,14 @@ class _MealDistribution extends StatelessWidget {
 class _MealDistributionRow extends StatelessWidget {
   const _MealDistributionRow({
     required this.meal,
+    required this.rangeLabel,
     required this.calories,
     required this.entryCount,
     required this.totalCalories,
   });
 
   final MealType meal;
+  final String rangeLabel;
   final double calories;
   final int entryCount;
   final double totalCalories;
@@ -626,11 +706,13 @@ class _MealDistributionRow extends StatelessWidget {
               const SizedBox(height: AppSpacing.xs),
               ClipRRect(
                 borderRadius: BorderRadius.circular(AppRadii.pill),
-                child: LinearProgressIndicator(
+                child: FitTrackAnimatedLinearProgress(
                   minHeight: 6,
                   value: share,
+                  resetKey: rangeLabel,
                   backgroundColor: colors.surfaceContainerHighest,
-                  valueColor: AlwaysStoppedAnimation<Color>(colors.primary),
+                  color: colors.primary,
+                  useValueColor: true,
                 ),
               ),
               const SizedBox(height: AppSpacing.xs),

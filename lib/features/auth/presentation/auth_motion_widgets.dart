@@ -62,16 +62,30 @@ class _AuthEntranceHostState extends State<AuthEntranceHost>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _syncPlayback();
+  }
+
+  void _syncPlayback() {
     final reducedMotion = FitTrackMotion.isReducedMotion(context);
     final tickerEnabled = TickerMode.valuesOf(context).enabled;
     _reducedMotion = reducedMotion;
 
-    if (reducedMotion || !tickerEnabled) {
+    if (reducedMotion) {
       if (_controller.isAnimating) {
         _controller.stop(canceled: false);
       }
       _controller.value = 1.0;
       _started = true;
+      return;
+    }
+
+    if (!tickerEnabled) {
+      if (_started) {
+        if (_controller.isAnimating) {
+          _controller.stop(canceled: false);
+        }
+        _controller.value = 1.0;
+      }
       return;
     }
 

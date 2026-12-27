@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/motion/ambient_ticker_controller.dart';
+import '../../../core/motion/fit_track_entrance.dart';
 import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
@@ -81,184 +82,239 @@ class WeeklyProgressSection extends StatelessWidget {
     final isCurrentWeekClipped = bounds.through.isBefore(
       _addCalendarDays(bounds.from, 6),
     );
+    final isLoadingInitial = data == null && loading;
+    final ready = !isLoadingInitial;
 
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AmbientMotionHost(
-            key: const Key('weekly_progress_header_motion_host'),
-            visible: visible,
-            duration: FitTrackMotion.ambientDrift,
-            isolateRepaint: false,
-            builder: (context, sharedProgress) => FitTrackAmbientBackdrop(
-              key: const Key('weekly_progress_header_motion_backdrop'),
-              progress: sharedProgress,
-              primaryStyle: FitTrackAmbientStyle.animatedGradient,
-              accentColor: colors.primary,
-              intensity: 0.36,
-              opacity: isDark ? 0.13 : 0.08,
-              borderRadius: BorderRadius.circular(AppRadii.control),
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.sm,
-                vertical: AppSpacing.xs,
-              ),
-              visible: visible,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: AppSpacing.sm,
-                    runSpacing: AppSpacing.xs,
+    Widget wrapBodyContent(Widget bodyChild, {required bool animateBodyOnly}) {
+      if (!animateBodyOnly || !ready) {
+        return bodyChild;
+      }
+      return FitTrackEntranceItem(
+        offsetY: 10.0,
+        child: bodyChild,
+      );
+    }
+
+    return FitTrackViewportEntranceHost(
+      visible: visible,
+      ready: ready,
+      builder: (context, animateBodyOnly) {
+        final card = AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AmbientMotionHost(
+                key: const Key('weekly_progress_header_motion_host'),
+                visible: visible,
+                duration: FitTrackMotion.ambientDrift,
+                isolateRepaint: false,
+                builder: (context, sharedProgress) => FitTrackAmbientBackdrop(
+                  key: const Key('weekly_progress_header_motion_backdrop'),
+                  progress: sharedProgress,
+                  primaryStyle: FitTrackAmbientStyle.animatedGradient,
+                  accentColor: colors.primary,
+                  intensity: 0.36,
+                  opacity: isDark ? 0.13 : 0.08,
+                  borderRadius: BorderRadius.circular(AppRadii.control),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm,
+                    vertical: AppSpacing.xs,
+                  ),
+                  visible: visible,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Semantics(
-                        container: true,
-                        header: true,
-                        label: 'Weekly progress',
-                        child: ExcludeSemantics(
-                          child: Text(
-                            'Weekly progress',
-                            style: theme.textTheme.titleLarge,
-                          ),
-                        ),
-                      ),
-                      if (isCurrentWeekClipped)
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: surfaces?.raised ?? colors.surfaceContainer,
-                            borderRadius: BorderRadius.circular(AppRadii.pill),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.sm,
-                              vertical: AppSpacing.xs,
-                            ),
-                            child: Text(
-                              'Current week · through today',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: colors.onSurfaceVariant,
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.xs,
+                        children: [
+                          Semantics(
+                            container: true,
+                            header: true,
+                            label: 'Weekly progress',
+                            child: ExcludeSemantics(
+                              child: Text(
+                                'Weekly progress',
+                                style: theme.textTheme.titleLarge,
                               ),
                             ),
                           ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Row(
-                    children: [
-                      IconButton(
-                        tooltip: 'Previous week',
-                        constraints: const BoxConstraints(
-                          minWidth: AppSizes.minimumTapTarget,
-                          minHeight: AppSizes.minimumTapTarget,
-                        ),
-                        onPressed: onPrevious,
-                        icon: const Icon(Icons.chevron_left),
+                          if (isCurrentWeekClipped)
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                color:
+                                    surfaces?.raised ?? colors.surfaceContainer,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.pill,
+                                ),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.sm,
+                                  vertical: AppSpacing.xs,
+                                ),
+                                child: Text(
+                                  'Current week · through today',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
-                      Expanded(
-                        child: Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            '${_localizedDate(context, bounds.from)} – ${_localizedDate(context, bounds.through)}',
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
+                      const SizedBox(height: AppSpacing.xs),
+                      Row(
+                        children: [
+                          IconButton(
+                            tooltip: 'Previous week',
+                            constraints: const BoxConstraints(
+                              minWidth: AppSizes.minimumTapTarget,
+                              minHeight: AppSizes.minimumTapTarget,
+                            ),
+                            onPressed: onPrevious,
+                            icon: const Icon(Icons.chevron_left),
+                          ),
+                          Expanded(
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                '${_localizedDate(context, bounds.from)} – ${_localizedDate(context, bounds.through)}',
+                                textAlign: TextAlign.center,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Next week',
-                        constraints: const BoxConstraints(
-                          minWidth: AppSizes.minimumTapTarget,
-                          minHeight: AppSizes.minimumTapTarget,
-                        ),
-                        onPressed: canNext ? onNext : null,
-                        icon: const Icon(Icons.chevron_right),
+                          IconButton(
+                            tooltip: 'Next week',
+                            constraints: const BoxConstraints(
+                              minWidth: AppSizes.minimumTapTarget,
+                              minHeight: AppSizes.minimumTapTarget,
+                            ),
+                            onPressed: canNext ? onNext : null,
+                            icon: const Icon(Icons.chevron_right),
+                          ),
+                        ],
                       ),
                     ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (data == null && loading) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Semantics(
-              liveRegion: true,
-              child: LinearProgressIndicator(
-                key: Key('weekly_progress_loading'),
-                semanticsLabel: 'Loading weekly progress',
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            const _WeeklyLoadingPlaceholder(),
-          ] else if (data == null && error != null) ...[
-            const SizedBox(height: AppSpacing.sm),
-            _WeeklyErrorBanner(message: error!, onRetry: onRetry),
-          ] else if (data == null) ...[
-            const SizedBox(height: AppSpacing.sm),
-            _WeeklyEmptyNotice(
-              icon: Icons.calendar_today_outlined,
-              message: 'No weekly data is available yet.',
-            ),
-          ] else ...[
-            if (loading) ...[
-              const SizedBox(height: AppSpacing.xs),
-              const LinearProgressIndicator(
-                semanticsLabel: 'Refreshing weekly progress',
-              ),
-            ],
-            if (data.current.partial) ...[
-              const SizedBox(height: AppSpacing.sm),
-              const _PartialNoticeBanner(
-                key: Key('weekly_progress_partial'),
-                message: 'Some weekly sources are partial. Comparisons are withheld for incomplete sources.',
-              ),
-            ],
-            const SizedBox(height: AppSpacing.md),
-            _WeeklyConsistencyScorecard(
-              analytics: data,
-              trackingScheduleLoading: trackingScheduleLoading,
-              trackingScheduleError: trackingScheduleError,
-              onRetryTrackingSchedules: onRetryTrackingSchedules,
-              onOpenTrackingPreferences: onOpenTrackingPreferences,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            _WeeklySnapshotGrid(analytics: data),
-            if ((data.current.estimatedStrengthDurationSeconds ?? 0) > 0) ...[
-              const SizedBox(height: AppSpacing.sm),
-              _WeeklyTrainingDurationChart(summary: data.current),
-            ],
-            if (showComparisonFooter) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-                child: Text(
-                  hasCaloriesComparison
-                      ? 'Compared to '
-                            '${_localizedDate(context, comparisonSummary.from)} – '
-                            '${_localizedDate(context, comparisonThrough)} '
-                            '(same weekdays). '
-                            'Calorie deltas compare matching-day totals.'
-                      : 'Compared to '
-                            '${_localizedDate(context, comparisonSummary.from)} – '
-                            '${_localizedDate(context, comparisonThrough)} '
-                            '(same weekdays).',
-                  key: const Key('weekly_comparison_context'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
                   ),
                 ),
               ),
+              if (isLoadingInitial) ...[
+                const SizedBox(height: AppSpacing.xs),
+                Semantics(
+                  liveRegion: true,
+                  child: LinearProgressIndicator(
+                    key: Key('weekly_progress_loading'),
+                    semanticsLabel: 'Loading weekly progress',
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                const _WeeklyLoadingPlaceholder(),
+              ] else if (data == null && error != null)
+                wrapBodyContent(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox(height: AppSpacing.sm),
+                      _WeeklyErrorBanner(message: error!, onRetry: onRetry),
+                    ],
+                  ),
+                  animateBodyOnly: animateBodyOnly,
+                )
+              else if (data == null)
+                wrapBodyContent(
+                  const Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(height: AppSpacing.sm),
+                      _WeeklyEmptyNotice(
+                        icon: Icons.calendar_today_outlined,
+                        message: 'No weekly data is available yet.',
+                      ),
+                    ],
+                  ),
+                  animateBodyOnly: animateBodyOnly,
+                )
+              else
+                wrapBodyContent(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (loading) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        const LinearProgressIndicator(
+                          semanticsLabel: 'Refreshing weekly progress',
+                        ),
+                      ],
+                      if (data.current.partial) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        const _PartialNoticeBanner(
+                          key: Key('weekly_progress_partial'),
+                          message:
+                              'Some weekly sources are partial. Comparisons are withheld for incomplete sources.',
+                        ),
+                      ],
+                      const SizedBox(height: AppSpacing.md),
+                      _WeeklyConsistencyScorecard(
+                        analytics: data,
+                        trackingScheduleLoading: trackingScheduleLoading,
+                        trackingScheduleError: trackingScheduleError,
+                        onRetryTrackingSchedules: onRetryTrackingSchedules,
+                        onOpenTrackingPreferences: onOpenTrackingPreferences,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      _WeeklySnapshotGrid(analytics: data),
+                      if ((data.current.estimatedStrengthDurationSeconds ?? 0) >
+                          0) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        _WeeklyTrainingDurationChart(summary: data.current),
+                      ],
+                      if (showComparisonFooter) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.xs,
+                          ),
+                          child: Text(
+                            hasCaloriesComparison
+                                ? 'Compared to '
+                                      '${_localizedDate(context, comparisonSummary.from)} – '
+                                      '${_localizedDate(context, comparisonThrough)} '
+                                      '(same weekdays). '
+                                      'Calorie deltas compare matching-day totals.'
+                                : 'Compared to '
+                                      '${_localizedDate(context, comparisonSummary.from)} – '
+                                      '${_localizedDate(context, comparisonThrough)} '
+                                      '(same weekdays).',
+                            key: const Key('weekly_comparison_context'),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  animateBodyOnly: animateBodyOnly,
+                ),
             ],
-          ],
-        ],
-      ),
+          ),
+        );
+        if (animateBodyOnly) {
+          return card;
+        }
+        return FitTrackEntranceItem(
+          offsetY: 10.0,
+          child: card,
+        );
+      },
     );
   }
 }

@@ -8,6 +8,7 @@ import '../../../core/theme/app_semantic_colors.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
+import '../../../shared/widgets/fit_track_animated_progress.dart';
 
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 
@@ -1091,7 +1092,10 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
                 label: 'Goal progress',
                 value: '${(progress.fraction! * 100).round()}%',
                 child: ExcludeSemantics(
-                  child: LinearProgressIndicator(value: progress.fraction),
+                  child: FitTrackAnimatedLinearProgress(
+                    value: progress.fraction!,
+                    resetKey: _goal?.id,
+                  ),
                 ),
               ),
               const SizedBox(height: AppSpacing.xs),

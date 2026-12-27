@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
+import '../../../shared/widgets/fit_track_animated_progress.dart';
 import '../domain/bmi_interpretation.dart';
 
 const double bmiIndicatorMinimum = 15;
@@ -43,10 +44,6 @@ class BmiRangeIndicator extends StatelessWidget {
             LayoutBuilder(
               builder: (context, constraints) {
                 final width = constraints.maxWidth;
-                final markerLeft = (position * width - 2).clamp(
-                  0.0,
-                  (width - 4).clamp(0.0, double.infinity),
-                );
                 return SizedBox(
                   height: 24,
                   child: Stack(
@@ -93,20 +90,36 @@ class BmiRangeIndicator extends StatelessWidget {
                           ),
                         ),
                       ),
-                      Positioned(
-                        left: markerLeft,
-                        top: 0,
-                        bottom: 0,
-                        child: Container(
-                          width: 4,
-                          decoration: BoxDecoration(
-                            color: colors.onSurface,
-                            borderRadius: BorderRadius.circular(2),
-                            border: Border.all(
-                              color: colors.surface,
-                              width: 0.5,
-                            ),
-                          ),
+                      Positioned.fill(
+                        child: FitTrackAnimatedNumber(
+                          value: position,
+                          builder: (context, animatedPosition) {
+                            final markerLeft =
+                                (animatedPosition.clamp(0.0, 1.0) * width - 2)
+                                    .clamp(
+                                      0.0,
+                                      (width - 4).clamp(0.0, double.infinity),
+                                    );
+                            return Align(
+                              alignment: Alignment.centerLeft,
+                              child: Transform.translate(
+                                offset: Offset(markerLeft, 0),
+                                child: Container(
+                                  key: const Key('bmi_range_marker'),
+                                  width: 4,
+                                  height: double.infinity,
+                                  decoration: BoxDecoration(
+                                    color: colors.onSurface,
+                                    borderRadius: BorderRadius.circular(2),
+                                    border: Border.all(
+                                      color: colors.surface,
+                                      width: 0.5,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
                         ),
                       ),
                     ],

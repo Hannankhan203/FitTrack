@@ -28,6 +28,7 @@ class FitTrackFlowingLines extends StatelessWidget {
     this.staticProgress = FitTrackMotion.reducedMotionStaticProgress,
     this.visible = true,
     this.enabled = true,
+    this.isolateRepaint = true,
   }) : assert(lineCount >= 1 && lineCount <= 6),
        assert(strokeWidth > 0.0),
        assert(intensity >= 0.0),
@@ -77,6 +78,9 @@ class FitTrackFlowingLines extends StatelessWidget {
   /// Explicit enablement gate.
   final bool enabled;
 
+  /// Whether to wrap this animated layer in its own [RepaintBoundary].
+  final bool isolateRepaint;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -116,23 +120,25 @@ class FitTrackFlowingLines extends StatelessWidget {
         effectiveAnimation = externalProgress;
       }
 
-      return RepaintBoundary(
-        child: CustomPaint(
-          size: size,
-          painter: _FitTrackFlowingLinesPainter(
-            progress: effectiveAnimation,
-            primaryColor: primary,
-            secondaryColor: secondary,
-            lineCount: lineCount,
-            strokeWidth: strokeWidth,
-            baseOpacity: resolvedOpacity,
-            intensity: effectiveIntensity,
-            amplitudeFactor: amplitudeFactor,
-            reverseDirection: reverseDirection,
-            shouldPaint: shouldPaint,
-          ),
+      final paint = CustomPaint(
+        size: size,
+        painter: _FitTrackFlowingLinesPainter(
+          progress: effectiveAnimation,
+          primaryColor: primary,
+          secondaryColor: secondary,
+          lineCount: lineCount,
+          strokeWidth: strokeWidth,
+          baseOpacity: resolvedOpacity,
+          intensity: effectiveIntensity,
+          amplitudeFactor: amplitudeFactor,
+          reverseDirection: reverseDirection,
+          shouldPaint: shouldPaint,
         ),
       );
+      if (!isolateRepaint) {
+        return paint;
+      }
+      return RepaintBoundary(child: paint);
     }
 
     return AmbientMotionHost(
@@ -140,6 +146,7 @@ class FitTrackFlowingLines extends StatelessWidget {
       enabled: enabled,
       duration: duration,
       staticProgress: staticProgress,
+      isolateRepaint: isolateRepaint,
       builder: (context, sharedProgress) => CustomPaint(
         size: size,
         painter: _FitTrackFlowingLinesPainter(

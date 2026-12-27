@@ -3,11 +3,13 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
+import '../../../core/motion/fit_track_entrance.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_surface_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/fit_track_animated_progress.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../profile/domain/profile_values.dart';
 import '../domain/weight_goal.dart';
@@ -35,6 +37,7 @@ class WeightProgressSummaryCard extends StatelessWidget {
     required this.onRetry,
     required this.onOpenHistory,
     required this.onManageGoal,
+    this.visible = true,
     this.goalBaselineKg,
     this.goalBaselineSource,
     this.goalSnapshotSource,
@@ -67,6 +70,7 @@ class WeightProgressSummaryCard extends StatelessWidget {
   final VoidCallback onRetry;
   final VoidCallback onOpenHistory;
   final VoidCallback? onManageGoal;
+  final bool visible;
   final double? goalBaselineKg;
   final WeightGoalBaselineSource? goalBaselineSource;
   final WeightGoalStartingWeightSource? goalSnapshotSource;
@@ -86,66 +90,103 @@ class WeightProgressSummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SectionHeader(
-            title: 'Weight progress',
-            subtitle: 'Current snapshot and your selected $rangeLabel period',
-            leading: ExcludeSemantics(
-              child: Container(
-                width: 32,
-                height: 32,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: colors.secondary.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(AppRadii.compact),
-                ),
-                child: Icon(
-                  Icons.monitor_weight_outlined,
-                  size: AppIconSizes.standard,
-                  color: colors.secondary,
+    final ready = !loading;
+
+    Widget wrapResolvedBody(Widget bodyChild, {required bool animateBodyOnly}) {
+      if (!animateBodyOnly || loading) {
+        return bodyChild;
+      }
+      return FitTrackEntranceItem(
+        offsetY: 10.0,
+        child: bodyChild,
+      );
+    }
+
+    return FitTrackViewportEntranceHost(
+      visible: visible,
+      ready: ready,
+      builder: (context, animateBodyOnly) {
+        final card = AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SectionHeader(
+                title: 'Weight progress',
+                subtitle: 'Current snapshot and your selected $rangeLabel period',
+                leading: ExcludeSemantics(
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: colors.secondary.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(AppRadii.compact),
+                    ),
+                    child: Icon(
+                      Icons.monitor_weight_outlined,
+                      size: AppIconSizes.standard,
+                      color: colors.secondary,
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          if (loading) ...[
-            Semantics(
-              key: const Key('progress_weight_loading'),
-              container: true,
-              label: 'Loading weight progress',
-              child: const ExcludeSemantics(child: LinearProgressIndicator()),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            const _WeightLoadingPlaceholder(),
-          ] else if (error != null &&
-              latestWeightKg == null &&
-              goal == null) ...[
-            _errorRetryPanel(context, error!),
-          ] else ...[
-            _latestSnapshot(context),
-            const _SectionDivider(),
-            _goalSection(context),
-            const _SectionDivider(),
-            _periodSection(context),
-          ],
-          const SizedBox(height: AppSpacing.md),
-          OutlinedButton.icon(
-            key: const Key('progress_open_weight_history'),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(
-                AppSizes.minimumTapTarget,
-                AppSizes.minimumTapTarget,
+              const SizedBox(height: AppSpacing.md),
+              if (loading) ...[
+                Semantics(
+                  key: const Key('progress_weight_loading'),
+                  container: true,
+                  label: 'Loading weight progress',
+                  child: const ExcludeSemantics(
+                    child: LinearProgressIndicator(),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                const _WeightLoadingPlaceholder(),
+              ] else if (error != null &&
+                  latestWeightKg == null &&
+                  goal == null)
+                wrapResolvedBody(
+                  _errorRetryPanel(context, error!),
+                  animateBodyOnly: animateBodyOnly,
+                )
+              else
+                wrapResolvedBody(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _latestSnapshot(context),
+                      const _SectionDivider(),
+                      _goalSection(context),
+                      const _SectionDivider(),
+                      _periodSection(context),
+                    ],
+                  ),
+                  animateBodyOnly: animateBodyOnly,
+                ),
+              const SizedBox(height: AppSpacing.md),
+              OutlinedButton.icon(
+                key: const Key('progress_open_weight_history'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(
+                    AppSizes.minimumTapTarget,
+                    AppSizes.minimumTapTarget,
+                  ),
+                ),
+                onPressed: onOpenHistory,
+                icon: const Icon(Icons.show_chart),
+                label: const Text('Open weight history'),
               ),
-            ),
-            onPressed: onOpenHistory,
-            icon: const Icon(Icons.show_chart),
-            label: const Text('Open weight history'),
+            ],
           ),
-        ],
-      ),
+        );
+        if (animateBodyOnly) {
+          return card;
+        }
+        return FitTrackEntranceItem(
+          offsetY: 10.0,
+          child: card,
+        );
+      },
     );
   }
 
@@ -479,12 +520,14 @@ class WeightProgressSummaryCard extends StatelessWidget {
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(AppRadii.pill),
-                    child: LinearProgressIndicator(
-                      key: const Key('progress_weight_goal_indicator'),
+                    child: FitTrackAnimatedLinearProgress(
+                      indicatorKey: const Key('progress_weight_goal_indicator'),
                       minHeight: 6,
                       value: effectiveFraction,
+                      resetKey: goal?.id,
                       backgroundColor: colors.surfaceContainerHighest,
                       color: isComplete ? completedColor : null,
+                      useValueColor: false,
                       semanticsLabel: 'Weight goal progress',
                       semanticsValue: '${(effectiveFraction * 100).round()}%',
                     ),

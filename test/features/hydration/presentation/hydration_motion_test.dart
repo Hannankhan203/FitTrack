@@ -41,12 +41,16 @@ Widget _wrapHydration(
   FitTrackMotionConfig? motionConfig,
   double textScale = 1.0,
   bool visible = true,
+  bool tickerEnabled = true,
 }) {
-  Widget page = HydrationPage(
-    entryRepository: repo.entryRepository,
-    goalRepository: repo.goalRepository,
-    initialDate: _today(),
-    visible: visible,
+  Widget page = TickerMode(
+    enabled: tickerEnabled,
+    child: HydrationPage(
+      entryRepository: repo.entryRepository,
+      goalRepository: repo.goalRepository,
+      initialDate: _today(),
+      visible: visible,
+    ),
   );
   if (motionConfig != null) {
     page = FitTrackMotionScope(config: motionConfig, child: page);
@@ -312,6 +316,143 @@ void main() {
           expect(tester.takeException(), isNull);
         }
       }
+    },
+  );
+
+  testWidgets(
+    'water progress bar and totals animate smoothly across updates, retarget mid-flight, and keep authoritative semantics',
+    (tester) async {
+      final repo = FakeHydrationRepository()
+        ..goal = _goal(targetMl: 2000)
+        ..records.add(_entry(id: _entryUuid(1), amountMl: 500));
+
+      await tester.pumpWidget(_wrapHydration(repo));
+      await _pumpSettleSafe(tester);
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byKey(const Key('hydration_summary_progress')),
+            )
+            .value,
+        closeTo(0.25, 1e-6),
+      );
+
+      // First update: 500 -> 1000 ml (0.25 -> 0.50).
+      repo.records.add(_entry(id: _entryUuid(2), amountMl: 500));
+      await tester.tap(find.byKey(const Key('hydration_refresh')));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 110));
+      final midValue = tester
+          .widget<LinearProgressIndicator>(
+            find.byKey(const Key('hydration_summary_progress')),
+          )
+          .value!;
+      expect(midValue, greaterThan(0.25));
+      expect(midValue, lessThan(0.5));
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byKey(const Key('hydration_summary_progress')),
+            )
+            .semanticsLabel,
+        'Water goal progress: 1000 of 2000 ml, not met, 1000 ml remaining',
+      );
+
+      // Settle and verify final values.
+      await _pumpSettleSafe(tester);
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byKey(const Key('hydration_summary_progress')),
+            )
+            .value,
+        closeTo(0.5, 1e-6),
+      );
+      expect(
+        tester.widget<Text>(find.byKey(const Key('hydration_total'))).data,
+        '1000 ml',
+      );
+
+      // Over-target updates keep status row mounted and animate over-target readout cleanly.
+      repo.records.add(_entry(id: _entryUuid(3), amountMl: 1300));
+      await tester.tap(find.byKey(const Key('hydration_refresh')));
+      await _pumpSettleSafe(tester);
+      final overTargetWrapBefore = find.byKey(
+        const ValueKey('hydration_status_true'),
+      );
+      expect(overTargetWrapBefore, findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('hydration_goal_over_target')))
+            .data,
+        '300 ml over target',
+      );
+
+      repo.records.add(_entry(id: _entryUuid(4), amountMl: 250));
+      await tester.tap(find.byKey(const Key('hydration_refresh')));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 110));
+      expect(find.byKey(const ValueKey('hydration_status_true')), findsOneWidget);
+      await _pumpSettleSafe(tester);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('hydration_goal_over_target')))
+            .data,
+        '550 ml over target',
+      );
+    },
+  );
+
+  testWidgets(
+    'water progress snaps cleanly under TickerMode disabled and switches cleanly to empty day on date change',
+    (tester) async {
+      final repo = FakeHydrationRepository()
+        ..goal = _goal(targetMl: 2000)
+        ..records.add(_entry(id: _entryUuid(1), amountMl: 600));
+
+      await tester.pumpWidget(_wrapHydration(repo, tickerEnabled: false));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byKey(const Key('hydration_summary_progress')),
+            )
+            .value,
+        closeTo(0.3, 1e-6),
+      );
+
+      repo.records.add(_entry(id: _entryUuid(2), amountMl: 600));
+      await tester.tap(find.byKey(const Key('hydration_refresh')));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byKey(const Key('hydration_summary_progress')),
+            )
+            .value,
+        closeTo(0.6, 1e-6),
+      );
+      expect(
+        tester.widget<Text>(find.byKey(const Key('hydration_total'))).data,
+        '1200 ml',
+      );
+
+      // Previous day has no entries; resets cleanly to 0 without animating from today's 1200 ml.
+      await tester.tap(find.byKey(const Key('hydration_previous_day')));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('hydration_total'))).data,
+        '0 ml',
+      );
+      expect(find.byKey(const Key('hydration_goal_no_entries')), findsOneWidget);
     },
   );
 }

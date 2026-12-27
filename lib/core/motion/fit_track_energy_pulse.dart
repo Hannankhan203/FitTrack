@@ -28,6 +28,7 @@ class FitTrackEnergyPulse extends StatelessWidget {
     this.staticProgress = FitTrackMotion.reducedMotionStaticProgress,
     this.visible = true,
     this.enabled = true,
+    this.isolateRepaint = true,
   }) : assert(waveCount >= 1 && waveCount <= 6),
        assert(intensity >= 0.0),
        assert(strokeWidth > 0.0),
@@ -74,6 +75,9 @@ class FitTrackEnergyPulse extends StatelessWidget {
   /// Explicit enablement gate.
   final bool enabled;
 
+  /// Whether to wrap this animated layer in its own [RepaintBoundary].
+  final bool isolateRepaint;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -110,22 +114,24 @@ class FitTrackEnergyPulse extends StatelessWidget {
         effectiveAnimation = externalProgress;
       }
 
-      return RepaintBoundary(
-        child: CustomPaint(
-          size: size,
-          painter: _FitTrackEnergyPulsePainter(
-            progress: effectiveAnimation,
-            color: resolvedColor,
-            waveCount: waveCount,
-            maxRadius: maxRadius,
-            intensity: effectiveIntensity,
-            baseOpacity: resolvedOpacity,
-            strokeWidth: strokeWidth,
-            alignment: alignment,
-            shouldPaint: shouldPaint,
-          ),
+      final paint = CustomPaint(
+        size: size,
+        painter: _FitTrackEnergyPulsePainter(
+          progress: effectiveAnimation,
+          color: resolvedColor,
+          waveCount: waveCount,
+          maxRadius: maxRadius,
+          intensity: effectiveIntensity,
+          baseOpacity: resolvedOpacity,
+          strokeWidth: strokeWidth,
+          alignment: alignment,
+          shouldPaint: shouldPaint,
         ),
       );
+      if (!isolateRepaint) {
+        return paint;
+      }
+      return RepaintBoundary(child: paint);
     }
 
     return AmbientMotionHost(
@@ -133,6 +139,7 @@ class FitTrackEnergyPulse extends StatelessWidget {
       enabled: enabled,
       duration: duration,
       staticProgress: staticProgress,
+      isolateRepaint: isolateRepaint,
       builder: (context, sharedProgress) => CustomPaint(
         size: size,
         painter: _FitTrackEnergyPulsePainter(

@@ -25,6 +25,7 @@ class FitTrackAnimatedGradient extends StatelessWidget {
     this.staticProgress = FitTrackMotion.reducedMotionStaticProgress,
     this.visible = true,
     this.enabled = true,
+    this.isolateRepaint = true,
     this.child,
   }) : assert(colors == null || colors.length >= 2),
        assert(intensity >= 0.0),
@@ -64,6 +65,9 @@ class FitTrackAnimatedGradient extends StatelessWidget {
 
   /// Explicit enablement gate.
   final bool enabled;
+
+  /// Whether to wrap this animated layer in its own [RepaintBoundary].
+  final bool isolateRepaint;
 
   /// Optional foreground widget layered above the gradient.
   final Widget? child;
@@ -123,7 +127,11 @@ class FitTrackAnimatedGradient extends StatelessWidget {
       } else {
         effectiveAnimation = externalProgress;
       }
-      return RepaintBoundary(child: buildPaint(effectiveAnimation));
+      final paintLayer = buildPaint(effectiveAnimation);
+      if (!isolateRepaint) {
+        return paintLayer;
+      }
+      return RepaintBoundary(child: paintLayer);
     }
 
     return AmbientMotionHost(
@@ -131,6 +139,7 @@ class FitTrackAnimatedGradient extends StatelessWidget {
       enabled: enabled,
       duration: duration,
       staticProgress: staticProgress,
+      isolateRepaint: isolateRepaint,
       builder: (context, sharedProgress) => buildPaint(sharedProgress),
     );
   }
