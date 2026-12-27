@@ -3771,10 +3771,27 @@ void main() {
       );
 
       // Hidden while switching to another date whose meals load is in flight.
-      await _tapVisible(
-        tester,
-        find.byKey(const Key('daily_nutrition_previous_day')),
+      // Line 3763 scrolled down to the bottom empty-state card, which can
+      // evict the date card above the ListView cache extent; scroll back up
+      // before invoking _tapVisible (whose helper only scrolls downward).
+      final previousDayButton = find.byKey(
+        const Key('daily_nutrition_previous_day'),
       );
+      if (previousDayButton.evaluate().isEmpty) {
+        final verticalScrollables = find
+            .byWidgetPredicate(
+              (widget) => widget is Scrollable && widget.axis == Axis.vertical,
+            )
+            .hitTestable();
+        if (verticalScrollables.evaluate().isNotEmpty) {
+          await tester.scrollUntilVisible(
+            previousDayButton,
+            -200,
+            scrollable: verticalScrollables.last,
+          );
+        }
+      }
+      await _tapVisible(tester, previousDayButton);
       await tester.pump();
       expect(emptyCard, findsNothing);
       expect(logMealButton, findsNothing);
