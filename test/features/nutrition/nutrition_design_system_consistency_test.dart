@@ -987,9 +987,7 @@ FoodItem _customFoodFixture() {
       fiberG: 2.6,
       sugarG: 12.2,
     ),
-    servings: [
-      FoodServing(id: 'medium', label: '1 medium', weightGrams: 118),
-    ],
+    servings: [FoodServing(id: 'medium', label: '1 medium', weightGrams: 118)],
     isBuiltIn: false,
     ownerUserId: _owner,
     aliases: const ['kela'],

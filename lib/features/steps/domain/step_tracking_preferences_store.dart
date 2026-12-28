@@ -1,7 +1,4 @@
-enum StepTrackingPreferenceFailureKind {
-  invalidOwner,
-  storageUnavailable,
-}
+enum StepTrackingPreferenceFailureKind { invalidOwner, storageUnavailable }
 
 sealed class StepTrackingPreferenceResult<T> {
   const StepTrackingPreferenceResult();

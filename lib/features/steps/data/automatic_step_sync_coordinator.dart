@@ -36,6 +36,7 @@ enum StepSyncOutcome {
   reconciledRemoteDevice,
   reconciledRemoteDeletion,
   localSaveFailed,
+  pendingPriorDaySync,
   failed,
   rejectedOwnerMismatch,
 }
@@ -104,17 +105,14 @@ final class StepManualDeletedMutation extends StepManualMutation {
 /// - Isolates all state and storage by authenticated `ownerUserId`.
 class AutomaticStepSyncCoordinator {
   AutomaticStepSyncCoordinator({
-    required DailyStepsRepository repository,
-    required StepCheckpointStore checkpointStore,
+    required this._repository,
+    required this._checkpointStore,
     this.policy = const AutomaticStepSyncPolicy(),
     DateTime Function()? clock,
     Timer Function(Duration, void Function())? timerFactory,
-    void Function(StepSyncResult result)? onSyncResult,
-  }) : _repository = repository,
-       _checkpointStore = checkpointStore,
-       _clock = clock ?? DateTime.now,
-       _timerFactory = timerFactory ?? Timer.new,
-       _onSyncResult = onSyncResult {
+    this._onSyncResult,
+  }) : _clock = clock ?? DateTime.now,
+       _timerFactory = timerFactory ?? Timer.new {
     if (policy.stepThreshold < 1) {
       throw ArgumentError.value(
         policy.stepThreshold,
@@ -151,6 +149,16 @@ class AutomaticStepSyncCoordinator {
   String? get attachedOwnerId => _attachedOwnerId;
   DailyStepCheckpoint? get currentCheckpoint => _currentCheckpoint;
   bool get hasSyncInFlight => _inFlightSync != null;
+
+  /// True when the active local checkpoint belongs to a calendar date earlier
+  /// than [targetDate] and still has unsynchronized changes.
+  bool hasUnsynchronizedPriorDay(DateTime targetDate) {
+    final normalizedDate = stepsCalendarDate(targetDate);
+    final existing = _currentCheckpoint;
+    return existing != null &&
+        existing.calendarDate.isBefore(normalizedDate) &&
+        existing.pendingSync;
+  }
 
   /// Attaches this coordinator to one authenticated account and loads that
   /// account's persisted local checkpoint.
@@ -229,14 +237,25 @@ class AutomaticStepSyncCoordinator {
     final generation = _attachmentGeneration;
     final now = _clock();
     final existing = _currentCheckpoint;
+    if (existing != null &&
+        existing.calendarDate.isBefore(accumulatorState.calendarDate) &&
+        existing.pendingSync) {
+      return StepSyncResult(
+        outcome: StepSyncOutcome.pendingPriorDaySync,
+        checkpoint: existing,
+        failureKind: DailyStepsFailureKind.unavailable,
+      );
+    }
     final sameDate =
-        existing != null && existing.calendarDate == accumulatorState.calendarDate;
+        existing != null &&
+        existing.calendarDate == accumulatorState.calendarDate;
 
     final lastSyncedSteps = sameDate ? existing.lastSyncedSteps : null;
     final lastSyncedRecordId = sameDate ? existing.lastSyncedRecordId : null;
     final lastSyncedUpdatedAt = sameDate ? existing.lastSyncedUpdatedAt : null;
-    final manualBaselineUpdatedAt =
-        sameDate ? existing.manualBaselineUpdatedAt : null;
+    final manualBaselineUpdatedAt = sameDate
+        ? existing.manualBaselineUpdatedAt
+        : null;
 
     // Never create an unprompted 0-step device record before actual movement.
     final hasMeaningfulRemoteDelta = lastSyncedSteps == null
@@ -292,7 +311,10 @@ class AutomaticStepSyncCoordinator {
 
     if (shouldSyncNow) {
       _cancelDebounceTimer();
-      return _enqueueSync(ownerUserId: _attachedOwnerId!, generation: generation);
+      return _enqueueSync(
+        ownerUserId: _attachedOwnerId!,
+        generation: generation,
+      );
     }
 
     _scheduleDebounceIfNeeded(
@@ -362,7 +384,8 @@ class AutomaticStepSyncCoordinator {
     _mutationVersion++;
 
     final now = _clock();
-    final existingSensor = _currentCheckpoint?.sensorKind ?? StepSensorKind.none;
+    final existingSensor =
+        _currentCheckpoint?.sensorKind ?? StepSensorKind.none;
 
     final DailyStepCheckpoint reanchored;
     final StepSyncOutcome outcome;
@@ -408,7 +431,8 @@ class AutomaticStepSyncCoordinator {
         outcome = StepSyncOutcome.reconciledManualDeletion;
         authoritativeRecord = null;
     }
-    _lastMutationWasDeletion = outcome == StepSyncOutcome.reconciledManualDeletion;
+    _lastMutationWasDeletion =
+        outcome == StepSyncOutcome.reconciledManualDeletion;
 
     final saved = await _checkpointStore.save(reanchored);
     if (_attachmentGeneration != generation || !_isAttachedOwner(ownerId)) {
@@ -573,10 +597,7 @@ class AutomaticStepSyncCoordinator {
 
     if (snapshot.lastSyncedSteps != null &&
         snapshot.lastSyncedSteps == snapshot.accumulatedSteps) {
-      final clean = snapshot.copyWith(
-        pendingSync: false,
-        updatedAt: _clock(),
-      );
+      final clean = snapshot.copyWith(pendingSync: false, updatedAt: _clock());
       final persisted = await _persistIfStillValid(
         ownerUserId: ownerUserId,
         generation: generation,
@@ -705,8 +726,7 @@ class AutomaticStepSyncCoordinator {
       );
     }
 
-    final remote =
-        (fetchResult as DailyStepsSuccess<DailyStepRecord?>).value;
+    final remote = (fetchResult as DailyStepsSuccess<DailyStepRecord?>).value;
 
     if (remote == null) {
       if (snapshot.lastSyncedRecordId != null) {
@@ -906,26 +926,27 @@ class AutomaticStepSyncCoordinator {
         latest.calendarDate == record.calendarDate &&
         latest.accumulatedSteps != record.stepCount;
 
-    final updated = (latest != null && latest.calendarDate == record.calendarDate
-            ? latest
-            : DailyStepCheckpoint(
-                ownerUserId: ownerUserId,
-                calendarDate: record.calendarDate,
-                accumulatedSteps: record.stepCount,
-                sensorKind: latest?.sensorKind ?? StepSensorKind.none,
-                updatedAt: _clock(),
-                pendingSync: false,
-              ))
-        .copyWith(
-          updatedAt: _clock(),
-          lastSyncedSteps: record.stepCount,
-          lastSyncedRecordId: record.id,
-          lastSyncedUpdatedAt: record.updatedAt,
-          pendingSync: stillDirty,
-          isManualBaseline: preserveManualFlag
-              ? (latest?.isManualBaseline ?? true)
-              : false,
-        );
+    final updated =
+        (latest != null && latest.calendarDate == record.calendarDate
+                ? latest
+                : DailyStepCheckpoint(
+                    ownerUserId: ownerUserId,
+                    calendarDate: record.calendarDate,
+                    accumulatedSteps: record.stepCount,
+                    sensorKind: latest?.sensorKind ?? StepSensorKind.none,
+                    updatedAt: _clock(),
+                    pendingSync: false,
+                  ))
+            .copyWith(
+              updatedAt: _clock(),
+              lastSyncedSteps: record.stepCount,
+              lastSyncedRecordId: record.id,
+              lastSyncedUpdatedAt: record.updatedAt,
+              pendingSync: stillDirty,
+              isManualBaseline: preserveManualFlag
+                  ? (latest?.isManualBaseline ?? true)
+                  : false,
+            );
 
     final persisted = await _persistIfStillValid(
       ownerUserId: ownerUserId,
@@ -1140,7 +1161,9 @@ class AutomaticStepSyncCoordinator {
     final delay = remaining.isNegative ? Duration.zero : remaining;
     _debounceTimer = _timerFactory(delay, () {
       _debounceTimer = null;
-      unawaited(_onDebounceFired(ownerUserId: ownerUserId, generation: generation));
+      unawaited(
+        _onDebounceFired(ownerUserId: ownerUserId, generation: generation),
+      );
     });
   }
 

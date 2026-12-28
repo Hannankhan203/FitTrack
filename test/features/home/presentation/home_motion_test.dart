@@ -198,10 +198,7 @@ void main() {
               identical(backgroundController, dailyGoalsController),
               isTrue,
             );
-            expect(
-              backgroundController!.duration,
-              FitTrackMotion.ambientDrift,
-            );
+            expect(backgroundController!.duration, FitTrackMotion.ambientDrift);
             expect(backgroundController.isAnimating, isTrue);
 
             expect(ringsController, isNotNull);

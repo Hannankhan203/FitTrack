@@ -3039,34 +3039,31 @@ void main() {
     },
   );
 
-  test(
-    'localCalendarDate and stepsCalendarDate preserve calendar dates across zones, leap day, and DST boundaries',
-    () {
-      final samples = [
-        DateTime.utc(2026, 12, 26),
-        DateTime(2026, 12, 26, 23, 59, 59),
-        DateTime.utc(2024, 2, 29),
-        DateTime(2026, 3, 8, 1, 30),
-        DateTime(2026, 11, 1, 23, 45),
-      ];
-      for (final sample in samples) {
-        final local = localCalendarDate(sample);
-        final carrier = stepsCalendarDate(local);
-        expect(local.isUtc, isFalse);
-        expect(carrier.isUtc, isTrue);
-        expect(local.year, sample.year);
-        expect(local.month, sample.month);
-        expect(local.day, sample.day);
-        expect(carrier.year, sample.year);
-        expect(carrier.month, sample.month);
-        expect(carrier.day, sample.day);
-      }
-      expect(
-        () => localCalendarDate(DateTime.utc(99, 12, 31)),
-        throwsA(isA<DailyStepsValidationException>()),
-      );
-    },
-  );
+  test('localCalendarDate and stepsCalendarDate preserve calendar dates across zones, leap day, and DST boundaries', () {
+    final samples = [
+      DateTime.utc(2026, 12, 26),
+      DateTime(2026, 12, 26, 23, 59, 59),
+      DateTime.utc(2024, 2, 29),
+      DateTime(2026, 3, 8, 1, 30),
+      DateTime(2026, 11, 1, 23, 45),
+    ];
+    for (final sample in samples) {
+      final local = localCalendarDate(sample);
+      final carrier = stepsCalendarDate(local);
+      expect(local.isUtc, isFalse);
+      expect(carrier.isUtc, isTrue);
+      expect(local.year, sample.year);
+      expect(local.month, sample.month);
+      expect(local.day, sample.day);
+      expect(carrier.year, sample.year);
+      expect(carrier.month, sample.month);
+      expect(carrier.day, sample.day);
+    }
+    expect(
+      () => localCalendarDate(DateTime.utc(99, 12, 31)),
+      throwsA(isA<DailyStepsValidationException>()),
+    );
+  });
 
   testWidgets(
     'NutritionPage rolls over selected date on resume and refresh only when viewing previous today',
@@ -3284,11 +3281,7 @@ void main() {
       final goals = _Goals()..saved = _goal(calories: 2000);
 
       await tester.pumpWidget(
-        _app(
-          meals: meals,
-          goals: goals,
-          onViewMeals: () => viewMealsTaps++,
-        ),
+        _app(meals: meals, goals: goals, onViewMeals: () => viewMealsTaps++),
       );
       await tester.pumpAndSettle();
 
@@ -3433,7 +3426,9 @@ void main() {
     'Overview cards use shared AppCard while Meal breakdown preserves Clip.antiAlias Card',
     (tester) async {
       final meals = _Meals()
-        ..entries = [_entry(0, MealType.breakfast, 420, 24, carbs: 48, fat: 14)];
+        ..entries = [
+          _entry(0, MealType.breakfast, 420, 24, carbs: 48, fat: 14),
+        ];
       final goals = _Goals()..failLoad = true;
 
       await tester.pumpWidget(_app(meals: meals, goals: goals));
@@ -3441,7 +3436,9 @@ void main() {
 
       // Date card and goals error card sit at the top and are backed by AppCard.
       expect(
-        tester.widget<AppCard>(find.byKey(const Key('daily_nutrition_date_card'))),
+        tester.widget<AppCard>(
+          find.byKey(const Key('daily_nutrition_date_card')),
+        ),
         isA<AppCard>(),
       );
       final errorAppCard = tester.widget<AppCard>(
@@ -3538,7 +3535,10 @@ void main() {
           find.byKey(const Key('daily_nutrition_choose_date')),
           findsOneWidget,
         );
-        expect(find.byKey(const Key('daily_nutrition_next_day')), findsOneWidget);
+        expect(
+          find.byKey(const Key('daily_nutrition_next_day')),
+          findsOneWidget,
+        );
 
         // Selecting a historical date updates heading label cleanly without duplicate text.
         await tester.tap(find.byKey(const Key('daily_nutrition_previous_day')));
@@ -3573,10 +3573,7 @@ void main() {
       ]) {
         tester.view.physicalSize = Size(entry.width, 900);
         await tester.pumpWidget(
-          _app(
-            meals: _Meals(),
-            goals: _Goals()..saved = _goal(calories: 2000),
-          ),
+          _app(meals: _Meals(), goals: _Goals()..saved = _goal(calories: 2000)),
         );
         await tester.pumpAndSettle();
 
@@ -3683,7 +3680,9 @@ void main() {
       await tester.pumpWidget(_app(meals: _Meals(), goals: goals));
       await tester.pumpAndSettle();
 
-      final buttonFinder = find.byKey(const Key('daily_nutrition_goals_action'));
+      final buttonFinder = find.byKey(
+        const Key('daily_nutrition_goals_action'),
+      );
       expect(find.text('Set daily goals'), findsOneWidget);
 
       final goalSemanticsWidget = tester.widget<Semantics>(
@@ -3756,7 +3755,9 @@ void main() {
       await tester.pumpAndSettle();
 
       // Visible on a successfully loaded empty date.
-      final emptyCard = find.byKey(const Key('daily_nutrition_empty_meals_card'));
+      final emptyCard = find.byKey(
+        const Key('daily_nutrition_empty_meals_card'),
+      );
       final logMealButton = find.byKey(
         const Key('daily_nutrition_empty_log_meal'),
       );

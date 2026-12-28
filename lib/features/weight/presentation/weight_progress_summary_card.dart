@@ -96,10 +96,7 @@ class WeightProgressSummaryCard extends StatelessWidget {
       if (!animateBodyOnly || loading) {
         return bodyChild;
       }
-      return FitTrackEntranceItem(
-        offsetY: 10.0,
-        child: bodyChild,
-      );
+      return FitTrackEntranceItem(offsetY: 10.0, child: bodyChild);
     }
 
     return FitTrackViewportEntranceHost(
@@ -112,7 +109,8 @@ class WeightProgressSummaryCard extends StatelessWidget {
             children: [
               SectionHeader(
                 title: 'Weight progress',
-                subtitle: 'Current snapshot and your selected $rangeLabel period',
+                subtitle:
+                    'Current snapshot and your selected $rangeLabel period',
                 leading: ExcludeSemantics(
                   child: Container(
                     width: 32,
@@ -182,10 +180,7 @@ class WeightProgressSummaryCard extends StatelessWidget {
         if (animateBodyOnly) {
           return card;
         }
-        return FitTrackEntranceItem(
-          offsetY: 10.0,
-          child: card,
-        );
+        return FitTrackEntranceItem(offsetY: 10.0, child: card);
       },
     );
   }

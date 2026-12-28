@@ -113,6 +113,7 @@ final class HomeDashboardRepository {
         ? history as WorkoutAnalyticsRepository
         : null;
   }
+
   int _generation = 0;
   int _weeklyGeneration = 0;
   Future<HydrationResult<HydrationGoal?>>? _hydrationGoalRead;

@@ -229,10 +229,7 @@ class WorkoutLoadFields extends StatelessWidget {
             (loadUnit == WorkoutLoadUnit.kg || loadUnit == WorkoutLoadUnit.lb)
             ? loadUnit
             : WorkoutLoadUnit.kg,
-        decoration: const InputDecoration(
-          labelText: 'Unit',
-          errorMaxLines: 4,
-        ),
+        decoration: const InputDecoration(labelText: 'Unit', errorMaxLines: 4),
         items: const [
           DropdownMenuItem(value: WorkoutLoadUnit.kg, child: Text('kg')),
           DropdownMenuItem(value: WorkoutLoadUnit.lb, child: Text('lb')),
@@ -256,10 +253,7 @@ class WorkoutLoadFields extends StatelessWidget {
                 loadBasis == WorkoutLoadBasis.perHand)
             ? loadBasis
             : null,
-        decoration: const InputDecoration(
-          labelText: 'Basis',
-          errorMaxLines: 4,
-        ),
+        decoration: const InputDecoration(labelText: 'Basis', errorMaxLines: 4),
         hint: const Text('Select basis'),
         items: const [
           DropdownMenuItem(value: WorkoutLoadBasis.total, child: Text('Total')),

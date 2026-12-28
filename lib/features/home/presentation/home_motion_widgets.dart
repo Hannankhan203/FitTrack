@@ -7,7 +7,6 @@ typedef HomeEntranceScope = FitTrackEntranceScope;
 typedef HomeEntranceHost = FitTrackEntranceHost;
 typedef HomeEntranceItem = FitTrackEntranceItem;
 
-
 /// Animates a [LinearProgressIndicator] fill from `0` to [value] in sync with
 /// [HomeEntranceScope], snapping immediately to [value] when reduced motion is
 /// active or once settled.

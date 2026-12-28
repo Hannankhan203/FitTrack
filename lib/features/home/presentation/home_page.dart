@@ -251,7 +251,9 @@ class _HomePageState extends State<HomePage> {
     } else if (baseRecord.source == StepRecordingSource.manual) {
       shouldOverlay =
           live.manualBaselineUpdatedAt != null &&
-          live.manualBaselineUpdatedAt!.isAtSameMomentAs(baseRecord.updatedAt) &&
+          live.manualBaselineUpdatedAt!.isAtSameMomentAs(
+            baseRecord.updatedAt,
+          ) &&
           live.todaySteps! != baseRecord.stepCount;
     } else if (baseRecord.source == StepRecordingSource.device) {
       shouldOverlay =

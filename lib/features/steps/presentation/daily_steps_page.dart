@@ -117,7 +117,10 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
     setState(() {});
   }
 
-  int? _resolveDisplayedSteps(DateTime today, AutomaticStepTrackingSnapshot? live) {
+  int? _resolveDisplayedSteps(
+    DateTime today,
+    AutomaticStepTrackingSnapshot? live,
+  ) {
     final record = _record;
     if (live == null ||
         live.ownerUserId == null ||
@@ -917,6 +920,7 @@ class _AutomaticTrackingCard extends StatelessWidget {
     if (!snapshot.permissionState.isAllowed && snapshot.isEnabled) {
       return 'Permission needed';
     }
+    if (snapshot.isRolloverBlocked) return 'Sync pending';
     if (snapshot.status == StepTrackingStatus.error) return 'Unavailable';
     if (!snapshot.isEnabled) return 'Off';
     if (snapshot.isListening) return 'Active (foreground)';
@@ -960,6 +964,7 @@ class _AutomaticTrackingCard extends StatelessWidget {
         snapshot.todaySteps != null &&
         (!snapshot.isManualBaseline || snapshot.lastSyncedUpdatedAt == null);
     final canRetry =
+        snapshot.isRolloverBlocked ||
         snapshot.status == StepTrackingStatus.error ||
         (!snapshot.capabilities.isSupported && snapshot.initialized);
 
@@ -987,9 +992,7 @@ class _AutomaticTrackingCard extends StatelessWidget {
             _statusLabel(),
             key: const Key('automatic_steps_status'),
             style: theme.textTheme.titleSmall?.copyWith(
-              color: snapshot.isListening
-                  ? colors.primary
-                  : colors.onSurface,
+              color: snapshot.isListening ? colors.primary : colors.onSurface,
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
@@ -1047,7 +1050,9 @@ class _AutomaticTrackingCard extends StatelessWidget {
               if (canRetry)
                 AppActionButton(
                   key: const Key('automatic_steps_refresh'),
-                  label: 'Refresh status',
+                  label: snapshot.isRolloverBlocked
+                      ? 'Retry sync'
+                      : 'Refresh status',
                   variant: AppButtonVariant.text,
                   onPressed: snapshot.isBusy ? null : onRefresh,
                 ),

@@ -190,6 +190,107 @@ void main() {
       );
     });
 
+    testWidgets(
+      'Device source filter shows only device records without extra queries or confusing health integration',
+      (tester) async {
+        final repository = FakeDailyStepsRepository();
+        final manualDate = _today();
+        final deviceDate = _today().subtract(const Duration(days: 1));
+        final healthDate = _today().subtract(const Duration(days: 2));
+        repository.records[formatStepsDate(manualDate)] = _record(
+          manualDate,
+          1100,
+          id: 1,
+          source: StepRecordingSource.manual,
+        );
+        repository.records[formatStepsDate(deviceDate)] = _record(
+          deviceDate,
+          2200,
+          id: 2,
+          source: StepRecordingSource.device,
+        );
+        repository.records[formatStepsDate(healthDate)] = _record(
+          healthDate,
+          3300,
+          id: 3,
+          source: StepRecordingSource.healthIntegration,
+        );
+
+        await _pumpHistory(tester, repository);
+        final listCallsAfterLoad = repository.listCalls;
+
+        // All sources includes manual, device, and health integration.
+        expect(find.text('1,100 steps'), findsOneWidget);
+        expect(find.text('2,200 steps'), findsOneWidget);
+        expect(find.text('3,300 steps'), findsOneWidget);
+        expect(find.text('Device recorded'), findsOneWidget);
+
+        // Device filter shows only StepRecordingSource.device (excludes manual & healthIntegration).
+        await tester.tap(find.byKey(const Key('step_history_source_filter')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Device').last);
+        await tester.pumpAndSettle();
+        expect(find.text('2,200 steps'), findsOneWidget);
+        expect(find.text('1,100 steps'), findsNothing);
+        expect(find.text('3,300 steps'), findsNothing);
+        expect(repository.listCalls, listCallsAfterLoad);
+
+        // Manual filter excludes device and healthIntegration.
+        await tester.tap(find.byKey(const Key('step_history_source_filter')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Manual').last);
+        await tester.pumpAndSettle();
+        expect(find.text('1,100 steps'), findsOneWidget);
+        expect(find.text('2,200 steps'), findsNothing);
+        expect(find.text('3,300 steps'), findsNothing);
+        expect(repository.listCalls, listCallsAfterLoad);
+
+        // Returning to Device opens details with exact Device source label.
+        await tester.tap(find.byKey(const Key('step_history_source_filter')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Device').last);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(
+            const Key(
+              'step_history_record_123e4567-e89b-42d3-a456-426614174002',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(StepRecordDetailsPage), findsOneWidget);
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('step_record_details_source')))
+              .data,
+          'Device',
+        );
+      },
+    );
+
+    testWidgets(
+      'Device source filter displays empty filter state when only manual records exist',
+      (tester) async {
+        final repository = FakeDailyStepsRepository()
+          ..records[formatStepsDate(_today())] = _record(
+            _today(),
+            950,
+            id: 10,
+            source: StepRecordingSource.manual,
+          );
+        await _pumpHistory(tester, repository);
+        await tester.tap(find.byKey(const Key('step_history_source_filter')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Device').last);
+        await tester.pumpAndSettle();
+        expect(find.text('950 steps'), findsNothing);
+        expect(
+          find.text('No saved records match this source filter.'),
+          findsOneWidget,
+        );
+      },
+    );
+
     testWidgets('empty and load failure states are retryable', (tester) async {
       final repository = FakeDailyStepsRepository()
         ..listFailure = DailyStepsFailureKind.unavailable;

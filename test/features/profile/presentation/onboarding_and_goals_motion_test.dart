@@ -708,9 +708,7 @@ void main() {
       await tester.tap(find.text('Back'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 110));
-      final backMid = tester
-          .widget<LinearProgressIndicator>(barFinder)
-          .value!;
+      final backMid = tester.widget<LinearProgressIndicator>(barFinder).value!;
       expect(backMid, greaterThan(0.25));
       expect(backMid, lessThan(0.5));
       await _pumpSettleSafe(tester);

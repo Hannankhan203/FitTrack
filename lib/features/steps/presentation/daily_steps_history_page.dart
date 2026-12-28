@@ -21,7 +21,7 @@ import 'step_record_details_page.dart';
 
 enum StepHistoryRange { sevenDays, thirtyDays, ninetyDays, allHistory, custom }
 
-enum _StepSourceFilter { all, manual }
+enum _StepSourceFilter { all, manual, device }
 
 class DailyStepsHistoryPage extends StatefulWidget {
   const DailyStepsHistoryPage({
@@ -274,6 +274,10 @@ class _DailyStepsHistoryPageState extends State<DailyStepsHistoryPage> {
       _records
           .where((record) => record.source == StepRecordingSource.manual)
           .toList(growable: false),
+    _StepSourceFilter.device =>
+      _records
+          .where((record) => record.source == StepRecordingSource.device)
+          .toList(growable: false),
   };
 
   String _failureMessage(DailyStepsFailureKind kind) => switch (kind) {
@@ -404,6 +408,10 @@ class _DailyStepsHistoryPageState extends State<DailyStepsHistoryPage> {
                         DropdownMenuItem(
                           value: _StepSourceFilter.manual,
                           child: Text('Manual'),
+                        ),
+                        DropdownMenuItem(
+                          value: _StepSourceFilter.device,
+                          child: Text('Device'),
                         ),
                       ],
                       onChanged: (value) {

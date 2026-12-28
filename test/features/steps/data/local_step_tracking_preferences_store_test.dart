@@ -62,9 +62,7 @@ void main() {
     final loadB = await store.loadEnabled(ownerUserId: _ownerB);
     expect((loadB as StepTrackingPreferenceSuccess<bool>).value, isFalse);
 
-    final upperA = await store.loadEnabled(
-      ownerUserId: _ownerA.toUpperCase(),
-    );
+    final upperA = await store.loadEnabled(ownerUserId: _ownerA.toUpperCase());
     expect((upperA as StepTrackingPreferenceSuccess<bool>).value, isTrue);
 
     final disableA = await store.setEnabled(
@@ -91,8 +89,9 @@ void main() {
 
   test('treats non-boolean corrupt stored value as disabled', () async {
     backing.values[LocalStepTrackingPreferencesStore.storageKeyForOwner(
-      _ownerA,
-    )] = 'true';
+          _ownerA,
+        )] =
+        'true';
     final result = await store.loadEnabled(ownerUserId: _ownerA);
     expect(result, isA<StepTrackingPreferenceSuccess<bool>>());
     expect((result as StepTrackingPreferenceSuccess<bool>).value, isFalse);
@@ -121,50 +120,53 @@ void main() {
     expect(backing.values, isEmpty);
   });
 
-  test('reports storageUnavailable honestly on read, write, and remove failures', () async {
-    backing.failRead = true;
-    final load = await store.loadEnabled(ownerUserId: _ownerA);
-    expect(
-      (load as StepTrackingPreferenceFailure<bool>).kind,
-      StepTrackingPreferenceFailureKind.storageUnavailable,
-    );
+  test(
+    'reports storageUnavailable honestly on read, write, and remove failures',
+    () async {
+      backing.failRead = true;
+      final load = await store.loadEnabled(ownerUserId: _ownerA);
+      expect(
+        (load as StepTrackingPreferenceFailure<bool>).kind,
+        StepTrackingPreferenceFailureKind.storageUnavailable,
+      );
 
-    backing.failWriteReturnFalse = true;
-    final writeFalse = await store.setEnabled(
-      ownerUserId: _ownerA,
-      enabled: true,
-    );
-    expect(
-      (writeFalse as StepTrackingPreferenceFailure<void>).kind,
-      StepTrackingPreferenceFailureKind.storageUnavailable,
-    );
+      backing.failWriteReturnFalse = true;
+      final writeFalse = await store.setEnabled(
+        ownerUserId: _ownerA,
+        enabled: true,
+      );
+      expect(
+        (writeFalse as StepTrackingPreferenceFailure<void>).kind,
+        StepTrackingPreferenceFailureKind.storageUnavailable,
+      );
 
-    backing.failWriteReturnFalse = false;
-    backing.throwOnWrite = true;
-    final writeThrow = await store.setEnabled(
-      ownerUserId: _ownerA,
-      enabled: true,
-    );
-    expect(
-      (writeThrow as StepTrackingPreferenceFailure<void>).kind,
-      StepTrackingPreferenceFailureKind.storageUnavailable,
-    );
+      backing.failWriteReturnFalse = false;
+      backing.throwOnWrite = true;
+      final writeThrow = await store.setEnabled(
+        ownerUserId: _ownerA,
+        enabled: true,
+      );
+      expect(
+        (writeThrow as StepTrackingPreferenceFailure<void>).kind,
+        StepTrackingPreferenceFailureKind.storageUnavailable,
+      );
 
-    backing.failRemoveReturnFalse = true;
-    final removeFalse = await store.clear(ownerUserId: _ownerA);
-    expect(
-      (removeFalse as StepTrackingPreferenceFailure<void>).kind,
-      StepTrackingPreferenceFailureKind.storageUnavailable,
-    );
+      backing.failRemoveReturnFalse = true;
+      final removeFalse = await store.clear(ownerUserId: _ownerA);
+      expect(
+        (removeFalse as StepTrackingPreferenceFailure<void>).kind,
+        StepTrackingPreferenceFailureKind.storageUnavailable,
+      );
 
-    backing.failRemoveReturnFalse = false;
-    backing.throwOnRemove = true;
-    final removeThrow = await store.clear(ownerUserId: _ownerA);
-    expect(
-      (removeThrow as StepTrackingPreferenceFailure<void>).kind,
-      StepTrackingPreferenceFailureKind.storageUnavailable,
-    );
-  });
+      backing.failRemoveReturnFalse = false;
+      backing.throwOnRemove = true;
+      final removeThrow = await store.clear(ownerUserId: _ownerA);
+      expect(
+        (removeThrow as StepTrackingPreferenceFailure<void>).kind,
+        StepTrackingPreferenceFailureKind.storageUnavailable,
+      );
+    },
+  );
 
   test('SharedPreferences adapter preserves unrelated keys when clearing one owner', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{
@@ -180,15 +182,15 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('unrelated_pref'), 'keep_me');
     expect(
-      (await prefsBacked.loadEnabled(ownerUserId: _ownerA)
-              as StepTrackingPreferenceSuccess<bool>)
-          .value,
+      (await prefsBacked.loadEnabled(
+        ownerUserId: _ownerA,
+      ) as StepTrackingPreferenceSuccess<bool>).value,
       isFalse,
     );
     expect(
-      (await prefsBacked.loadEnabled(ownerUserId: _ownerB)
-              as StepTrackingPreferenceSuccess<bool>)
-          .value,
+      (await prefsBacked.loadEnabled(
+        ownerUserId: _ownerB,
+      ) as StepTrackingPreferenceSuccess<bool>).value,
       isTrue,
     );
   });

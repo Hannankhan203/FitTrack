@@ -973,7 +973,12 @@ void main() {
     (tester) async {
       final meals = _FakeMealRepo(
         entries: [
-          _mealEntry(index: 1, type: MealType.lunch, calories: 800, protein: 28),
+          _mealEntry(
+            index: 1,
+            type: MealType.lunch,
+            calories: 800,
+            protein: 28,
+          ),
         ],
       );
       final goals = _FakeGoalsRepo(saved: _goal(calories: 2000));

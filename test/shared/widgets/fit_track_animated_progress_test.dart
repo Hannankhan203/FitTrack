@@ -19,9 +19,8 @@ Widget _host(
   return MaterialApp(
     theme: AppTheme.light,
     builder: (context, inner) => MediaQuery(
-      data: MediaQuery.of(context).copyWith(
-        disableAnimations: disableAnimations,
-      ),
+      data: MediaQuery.of(context)
+          .copyWith(disableAnimations: disableAnimations),
       child: inner ?? const SizedBox.shrink(),
     ),
     home: Scaffold(body: Center(child: content)),

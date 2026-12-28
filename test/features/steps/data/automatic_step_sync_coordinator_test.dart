@@ -88,17 +88,25 @@ class _FakeDailyStepsRepository implements DailyStepsRepository {
     String? id,
     DateTime? updatedAt,
   }) {
+    final key = _key(owner, date);
+    final existing = recordsByKey[key];
     final ts = (updatedAt ?? serverClock).toUtc();
+    final createdAt = existing != null && !ts.isBefore(existing.createdAt)
+        ? existing.createdAt
+        : ts;
+    if (ts.isAfter(serverClock)) {
+      serverClock = ts;
+    }
     final record = DailyStepRecord(
       id: id ?? '123e4567-e89b-42d3-a456-426614174${100 + _idSequence++}',
       ownerUserId: owner,
       calendarDate: date,
       stepCount: steps,
       source: source,
-      createdAt: ts,
+      createdAt: createdAt,
       updatedAt: ts,
     );
-    recordsByKey[_key(owner, date)] = record;
+    recordsByKey[key] = record;
     return record;
   }
 
@@ -171,7 +179,10 @@ class _FakeDailyStepsRepository implements DailyStepsRepository {
         return const DailyStepsFailure(DailyStepsFailureKind.conflict);
       }
 
-      serverClock = serverClock.add(const Duration(seconds: 1));
+      final baselineClock = existing.updatedAt.isAfter(serverClock)
+          ? existing.updatedAt
+          : serverClock;
+      serverClock = baselineClock.add(const Duration(seconds: 1));
       final updated = DailyStepRecord(
         id: existing.id,
         ownerUserId: existing.ownerUserId,
@@ -974,5 +985,69 @@ void main() {
             .value;
     expect(reloaded?.accumulatedSteps, 14);
     expect(reloaded?.lastCounterValue, isNull);
+  });
+
+  test('refuses to overwrite an unsynchronized prior-day checkpoint until flushed cleanly', () async {
+    await coordinator.attachOwner(_ownerA);
+    final yesterday = DateTime(today.year, today.month, today.day - 1);
+    final pendingYesterday = DailyStepCheckpoint(
+      ownerUserId: _ownerA,
+      calendarDate: yesterday,
+      accumulatedSteps: 42,
+      sensorKind: StepSensorKind.stepCounter,
+      lastCounterValue: 5042,
+      lastElapsedRealtimeMs: 120000,
+      lastEventTimestamp: DateTime.utc(
+        yesterday.year,
+        yesterday.month,
+        yesterday.day,
+        23,
+        55,
+      ),
+      updatedAt: DateTime.utc(
+        yesterday.year,
+        yesterday.month,
+        yesterday.day,
+        23,
+        55,
+      ),
+      pendingSync: true,
+    );
+    await checkpointStore.save(pendingYesterday);
+    await coordinator.attachOwner(_ownerA);
+    expect(coordinator.hasUnsynchronizedPriorDay(today), isTrue);
+
+    // Direct rollover write must fail closed and preserve yesterday verbatim.
+    final blocked = await coordinator.recordAutomaticUpdate(
+      ownerUserId: _ownerA,
+      accumulatorState: _accState(date: today, steps: 0, lastCounter: 5100),
+    );
+    expect(blocked.outcome, StepSyncOutcome.pendingPriorDaySync);
+    expect(blocked.checkpoint?.calendarDate, stepsCalendarDate(yesterday));
+    expect(blocked.checkpoint?.accumulatedSteps, 42);
+    expect(blocked.checkpoint?.pendingSync, isTrue);
+    expect(repository.saveForDateCallCount, 0);
+
+    final persistedWhileBlocked =
+        (await checkpointStore.load(ownerUserId: _ownerA)
+                as StepCheckpointStoreSuccess<DailyStepCheckpoint?>)
+            .value;
+    expect(persistedWhileBlocked?.calendarDate, stepsCalendarDate(yesterday));
+    expect(persistedWhileBlocked?.accumulatedSteps, 42);
+    expect(persistedWhileBlocked?.pendingSync, isTrue);
+
+    // Flush succeeds -> rollover proceeds with no spurious 0-step remote write.
+    final flushed = await coordinator.flush(ownerUserId: _ownerA);
+    expect(flushed.outcome, StepSyncOutcome.synced);
+    expect(flushed.syncedRecord?.calendarDate, stepsCalendarDate(yesterday));
+    expect(flushed.syncedRecord?.stepCount, 42);
+    expect(coordinator.hasUnsynchronizedPriorDay(today), isFalse);
+
+    final todayAnchor = await coordinator.recordAutomaticUpdate(
+      ownerUserId: _ownerA,
+      accumulatorState: _accState(date: today, steps: 0, lastCounter: 5100),
+    );
+    expect(todayAnchor.outcome, StepSyncOutcome.skippedUnchanged);
+    expect(repository.saveForDateCallCount, 1);
   });
 }

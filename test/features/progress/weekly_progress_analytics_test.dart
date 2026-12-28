@@ -1902,11 +1902,15 @@ void main() {
           );
 
           expect(
-            analytics.metric(WeeklyProgressMetricKind.cardioDuration).currentTotal,
+            analytics
+                .metric(WeeklyProgressMetricKind.cardioDuration)
+                .currentTotal,
             1800,
           );
           expect(
-            analytics.metric(WeeklyProgressMetricKind.strengthDuration).currentTotal,
+            analytics
+                .metric(WeeklyProgressMetricKind.strengthDuration)
+                .currentTotal,
             isNull,
           );
           expect(analytics.current.workoutDurationSeconds, 1800);
@@ -1921,7 +1925,9 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          final trainingTile = find.byKey(const Key('weekly_snapshot_training'));
+          final trainingTile = find.byKey(
+            const Key('weekly_snapshot_training'),
+          );
           expect(
             find.descendant(of: trainingTile, matching: find.text('30 min')),
             findsOneWidget,
@@ -1937,9 +1943,7 @@ void main() {
           );
           expect(
             tester.getSemantics(trainingTile).label,
-            contains(
-              'estimated strength ~14 min excluded from recorded total',
-            ),
+            contains('estimated strength ~14 min excluded from recorded total'),
           );
 
           final chart = find.byKey(const Key('weekly_training_duration_chart'));
@@ -1993,9 +1997,7 @@ void main() {
                   find.bySemanticsLabel(RegExp('Daily activity sessions')),
                 )
                 .label,
-            contains(
-              'estimated strength ~14 min excluded from recorded total',
-            ),
+            contains('estimated strength ~14 min excluded from recorded total'),
           );
           expect(tester.takeException(), isNull);
         } finally {
@@ -2038,7 +2040,9 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          final trainingTile = find.byKey(const Key('weekly_snapshot_training'));
+          final trainingTile = find.byKey(
+            const Key('weekly_snapshot_training'),
+          );
           expect(
             find.descendant(
               of: trainingTile,
@@ -2229,7 +2233,9 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          final trainingTile = find.byKey(const Key('weekly_snapshot_training'));
+          final trainingTile = find.byKey(
+            const Key('weekly_snapshot_training'),
+          );
           expect(
             find.descendant(of: trainingTile, matching: find.text('20 min')),
             findsOneWidget,
@@ -2380,7 +2386,9 @@ void main() {
         final semanticsHandle = tester.ensureSemantics();
         try {
           final start = DateTime.utc(2025, 1, 6);
-          final trainingTile = find.byKey(const Key('weekly_snapshot_training'));
+          final trainingTile = find.byKey(
+            const Key('weekly_snapshot_training'),
+          );
           final chart = find.byKey(const Key('weekly_training_duration_chart'));
 
           final bothUnavailable = weekWithDays(
@@ -2480,10 +2488,7 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          expect(
-            find.text('Could not load weekly summary.'),
-            findsOneWidget,
-          );
+          expect(find.text('Could not load weekly summary.'), findsOneWidget);
           expect(find.text('Retry'), findsOneWidget);
           expect(chart, findsNothing);
           expect(tester.takeException(), isNull);
@@ -2533,9 +2538,8 @@ void main() {
           _reducedMotionApp(
             MaterialApp(
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                  textScaler: const TextScaler.linear(2.0),
-                ),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
                 child: child!,
               ),
               home: Scaffold(

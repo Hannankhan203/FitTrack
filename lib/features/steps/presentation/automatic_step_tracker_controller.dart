@@ -33,6 +33,8 @@ final class AutomaticStepTrackingSnapshot {
     this.todaySteps,
     this.isManualBaseline = false,
     this.hasPendingSync = false,
+    this.pendingPriorDayDate,
+    this.pendingPriorDaySteps,
     this.checkpointUpdatedAt,
     this.lastSyncedUpdatedAt,
     this.manualBaselineUpdatedAt,
@@ -59,10 +61,20 @@ final class AutomaticStepTrackingSnapshot {
   final int? todaySteps;
   final bool isManualBaseline;
   final bool hasPendingSync;
+
+  /// Earlier calendar date whose unsynchronized checkpoint is blocking rollover
+  /// in the single-active-checkpoint store, or `null` when rollover is clear.
+  final DateTime? pendingPriorDayDate;
+
+  /// Step count preserved locally for [pendingPriorDayDate], or `null` when
+  /// no prior-day checkpoint is blocking rollover.
+  final int? pendingPriorDaySteps;
   final DateTime? checkpointUpdatedAt;
   final DateTime? lastSyncedUpdatedAt;
   final DateTime? manualBaselineUpdatedAt;
   final String? errorMessage;
+
+  bool get isRolloverBlocked => pendingPriorDayDate != null;
 
   bool get canOpenAppSettings =>
       capabilities.isSupported &&
@@ -88,16 +100,13 @@ final class AutomaticStepTrackingSnapshot {
 /// boot receivers, or multi-day offline queues are started here.
 class AutomaticStepTrackerController extends ChangeNotifier {
   AutomaticStepTrackerController({
-    required StepSensorSource sensorSource,
-    required StepTrackingPreferencesStore preferencesStore,
-    required AutomaticStepSyncCoordinator syncCoordinator,
+    required this._sensorSource,
+    required this._preferencesStore,
+    required this._syncCoordinator,
     DailyStepAccumulator? accumulator,
     DateTime Function()? clock,
     bool initialForeground = true,
-  }) : _sensorSource = sensorSource,
-       _preferencesStore = preferencesStore,
-       _syncCoordinator = syncCoordinator,
-       _accumulator = accumulator ?? DailyStepAccumulator(),
+  }) : _accumulator = accumulator ?? DailyStepAccumulator(),
        _clock = clock ?? DateTime.now,
        _isForeground = initialForeground {
     _snapshot = AutomaticStepTrackingSnapshot(isForeground: initialForeground);
@@ -247,14 +256,31 @@ class AutomaticStepTrackerController extends ChangeNotifier {
 
       // Handle calendar-date rollover if persisted checkpoint is from a prior day.
       final nowDate = _todayCarrier;
+      var rolloverBlocked = false;
       if (restoredCheckpoint != null &&
           restoredCheckpoint.calendarDate.isBefore(nowDate)) {
         if (restoredCheckpoint.pendingSync) {
-          await _syncCoordinator.flush(ownerUserId: normalizedOwner);
+          final flushed = await _attemptPriorDayFlush(
+            owner: normalizedOwner,
+            targetDate: nowDate,
+            opGeneration: opGeneration,
+          );
           if (_disposed || opGeneration != _ownerGeneration) return;
+          if (!flushed) {
+            final preserved =
+                _syncCoordinator.currentCheckpoint ?? restoredCheckpoint;
+            restoredCheckpoint = preserved;
+            rolloverBlocked = true;
+            _accumulator.restoreState(preserved.toAccumulatorState());
+            loadError ??= _pendingRolloverMessage(preserved);
+          } else {
+            restoredCheckpoint = null;
+            _accumulator.reset();
+          }
+        } else {
+          restoredCheckpoint = null;
+          _accumulator.reset();
         }
-        restoredCheckpoint = null;
-        _accumulator.reset();
       } else if (restoredCheckpoint != null) {
         _accumulator.restoreState(restoredCheckpoint.toAccumulatorState());
       } else {
@@ -296,8 +322,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       );
 
       // 4. Start listening ONLY when explicitly opted in, foregrounded,
-      //    supported, and permitted.
-      if (enabled &&
+      //    supported, permitted, and not blocked on an unsynchronized prior day.
+      if (!rolloverBlocked &&
+          enabled &&
           _isForeground &&
           capabilities.isSupported &&
           permission.isAllowed) {
@@ -417,6 +444,10 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     await _checkDateRollover(owner: owner, opGeneration: opGeneration);
     if (_disposed || opGeneration != _ownerGeneration) return;
 
+    final rolloverBlocked = _syncCoordinator.hasUnsynchronizedPriorDay(
+      _todayCarrier,
+    );
+
     final capabilities = await _safeGetCapabilities();
     if (_disposed || opGeneration != _ownerGeneration) return;
 
@@ -449,13 +480,18 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         permissionState: permission,
         activeSensor: capabilities.preferredSensor,
         status: status,
-        errorMessage: capabilities.isSupported
-            ? null
-            : 'This device does not support automatic step tracking. Manual entry remains available.',
+        errorMessage: !capabilities.isSupported
+            ? 'This device does not support automatic step tracking. Manual entry remains available.'
+            : rolloverBlocked
+            ? _snapshot.errorMessage
+            : null,
       ),
     );
 
-    if (_isForeground && capabilities.isSupported && permission.isAllowed) {
+    if (!rolloverBlocked &&
+        _isForeground &&
+        capabilities.isSupported &&
+        permission.isAllowed) {
       await _startListeningIfEligible(expectedGeneration: opGeneration);
     }
   }
@@ -492,12 +528,18 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     final storageFailed =
         prefSaved is StepTrackingPreferenceFailure<void> ||
         pauseResult.outcome == StepSyncOutcome.localSaveFailed;
+    final pausedCheckpoint =
+        pauseResult.checkpoint ?? _syncCoordinator.currentCheckpoint;
+    final today = _todayCarrier;
+    final pendingPriorDay = _isPriorDayPendingFor(today, pausedCheckpoint)
+        ? pausedCheckpoint
+        : null;
 
     _updateSnapshot(
       _snapshotFromCheckpoint(
         ownerUserId: owner,
-        activeDate: _todayCarrier,
-        checkpoint: pauseResult.checkpoint ?? _syncCoordinator.currentCheckpoint,
+        activeDate: today,
+        checkpoint: pausedCheckpoint,
         initialized: _snapshot.initialized,
         isLoading: false,
         isBusy: false,
@@ -512,6 +554,8 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         activeSensor: _snapshot.capabilities.preferredSensor,
         errorMessage: storageFailed
             ? 'Tracking stopped, but updated local preferences could not be saved.'
+            : pendingPriorDay != null
+            ? _pendingRolloverMessage(pendingPriorDay)
             : null,
       ),
     );
@@ -558,7 +602,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         permissionState: permission,
         activeSensor: capabilities.preferredSensor,
         status: status,
-        errorMessage: null,
+        errorMessage: _snapshot.isRolloverBlocked
+            ? _snapshot.errorMessage
+            : null,
       ),
     );
 
@@ -588,6 +634,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     await _checkDateRollover(owner: owner, opGeneration: opGeneration);
     if (_disposed || opGeneration != _ownerGeneration) return;
 
+    final today = _todayCarrier;
+    final rolloverBlocked = _syncCoordinator.hasUnsynchronizedPriorDay(today);
+
     final capabilities = await _safeGetCapabilities();
     if (_disposed || opGeneration != _ownerGeneration) return;
     final permission = capabilities.isSupported
@@ -596,6 +645,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     if (_disposed || opGeneration != _ownerGeneration) return;
 
     final stillEligible =
+        !rolloverBlocked &&
         _snapshot.isEnabled &&
         _isForeground &&
         capabilities.isSupported &&
@@ -614,13 +664,13 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     );
     _updateSnapshot(
       _copySnapshot(
-        activeDate: _todayCarrier,
+        activeDate: today,
         capabilities: capabilities,
         permissionState: permission,
         activeSensor: capabilities.preferredSensor,
         isListening: stillEligible && _snapshot.isListening,
         status: status,
-        errorMessage: null,
+        errorMessage: rolloverBlocked ? _snapshot.errorMessage : null,
       ),
     );
 
@@ -638,7 +688,11 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     if (record.ownerUserId.toLowerCase() != owner) return;
 
     final today = _todayCarrier;
-    if (record.calendarDate != today) return;
+    final existing = _syncCoordinator.currentCheckpoint;
+    final isPendingPriorDay =
+        _isPriorDayPendingFor(today, existing) &&
+        existing!.calendarDate == record.calendarDate;
+    if (record.calendarDate != today && !isPendingPriorDay) return;
 
     final opGeneration = _ownerGeneration;
     final result = await _syncCoordinator.reanchorFromManualMutation(
@@ -647,6 +701,38 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     if (_disposed || opGeneration != _ownerGeneration) return;
 
     final checkpoint = result.checkpoint;
+    if (isPendingPriorDay) {
+      if (result.outcome == StepSyncOutcome.localSaveFailed) {
+        _updateSnapshot(
+          _copySnapshot(
+            errorMessage:
+                'Manual count saved, but the pending prior-day checkpoint could not be updated locally.',
+          ),
+        );
+        return;
+      }
+      _accumulator.reset();
+      _updateSnapshot(
+        _snapshotFromCheckpoint(
+          ownerUserId: owner,
+          activeDate: today,
+          checkpoint: null,
+          initialized: _snapshot.initialized,
+          isLoading: false,
+          isBusy: _snapshot.isBusy,
+          isEnabled: _snapshot.isEnabled,
+          isListening: _snapshot.isListening,
+          isForeground: _isForeground,
+          capabilities: _snapshot.capabilities,
+          permissionState: _snapshot.permissionState,
+          status: _snapshot.status,
+          activeSensor: _snapshot.activeSensor,
+          errorMessage: null,
+        ),
+      );
+      return;
+    }
+
     if (checkpoint != null) {
       _accumulator.restoreState(checkpoint.toAccumulatorState());
       _updateSnapshot(
@@ -685,15 +771,51 @@ class AutomaticStepTrackerController extends ChangeNotifier {
 
     final today = _todayCarrier;
     final normalizedDate = stepsCalendarDate(calendarDate);
-    if (normalizedDate != today) return;
+    final existing = _syncCoordinator.currentCheckpoint;
+    final isPendingPriorDay =
+        _isPriorDayPendingFor(today, existing) &&
+        existing!.calendarDate == normalizedDate;
+    if (normalizedDate != today && !isPendingPriorDay) return;
 
     final opGeneration = _ownerGeneration;
     final result = await _syncCoordinator.reanchorFromManualMutation(
-      StepManualDeletedMutation(ownerUserId: owner, calendarDate: today),
+      StepManualDeletedMutation(ownerUserId: owner, calendarDate: normalizedDate),
     );
     if (_disposed || opGeneration != _ownerGeneration) return;
 
     final checkpoint = result.checkpoint;
+    if (isPendingPriorDay) {
+      if (result.outcome == StepSyncOutcome.localSaveFailed) {
+        _updateSnapshot(
+          _copySnapshot(
+            errorMessage:
+                'Record deleted, but the pending prior-day checkpoint could not be cleared locally.',
+          ),
+        );
+        return;
+      }
+      _accumulator.reset();
+      _updateSnapshot(
+        _snapshotFromCheckpoint(
+          ownerUserId: owner,
+          activeDate: today,
+          checkpoint: null,
+          initialized: _snapshot.initialized,
+          isLoading: false,
+          isBusy: _snapshot.isBusy,
+          isEnabled: _snapshot.isEnabled,
+          isListening: _snapshot.isListening,
+          isForeground: _isForeground,
+          capabilities: _snapshot.capabilities,
+          permissionState: _snapshot.permissionState,
+          status: _snapshot.status,
+          activeSensor: _snapshot.activeSensor,
+          errorMessage: null,
+        ),
+      );
+      return;
+    }
+
     if (checkpoint != null) {
       _accumulator.restoreState(checkpoint.toAccumulatorState());
       _updateSnapshot(
@@ -730,7 +852,8 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         !_snapshot.capabilities.isSupported ||
         !_snapshot.permissionState.isAllowed ||
         _snapshot.isListening ||
-        _isStartingListening) {
+        _isStartingListening ||
+        _syncCoordinator.hasUnsynchronizedPriorDay(_todayCarrier)) {
       return;
     }
 
@@ -803,10 +926,39 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     }
   }
 
+  /// Waits for already-emitted sensor stream events to enter the serialized
+  /// reading queue, then awaits completion of all queued reading, checkpoint,
+  /// and triggered sync work.
+  ///
+  /// Inside `testWidgets` (`FakeAsync`), drive this future with
+  /// `pumpUntilComplete` / `tester.pump()` rather than awaiting it directly.
+  @visibleForTesting
+  Future<void> waitForPendingReadings() async {
+    await Future<void>.microtask(() {});
+    Future<void> pending;
+    do {
+      pending = _eventQueue;
+      await pending;
+    } while (!identical(pending, _eventQueue));
+  }
+
   void _enqueueReading(StepSensorReading reading, int expectedGeneration) {
     _eventQueue = _eventQueue
         .then((_) => _processReading(reading, expectedGeneration))
-        .catchError((Object _) {});
+        .catchError((Object error, StackTrace stackTrace) {
+          if (kDebugMode) {
+            FlutterError.reportError(
+              FlutterErrorDetails(
+                exception: error,
+                stack: stackTrace,
+                library: 'fittrack.steps',
+                context: ErrorDescription(
+                  'while processing an automatic step sensor reading',
+                ),
+              ),
+            );
+          }
+        });
   }
 
   Future<void> _processReading(
@@ -822,7 +974,54 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       return;
     }
 
+    final readingDate = stepsCalendarDate(reading.timestamp.toLocal());
     final previousCheckpoint = _syncCoordinator.currentCheckpoint;
+
+    // Never advance the single active checkpoint across midnight while
+    // yesterday's checkpoint still has unsynchronized steps.
+    if (_isPriorDayPendingFor(readingDate, previousCheckpoint)) {
+      final flushed = await _attemptPriorDayFlush(
+        owner: owner,
+        targetDate: readingDate,
+        opGeneration: expectedGeneration,
+      );
+      if (_disposed || expectedGeneration != _ownerGeneration) return;
+      if (!flushed) {
+        final preserved =
+            _syncCoordinator.currentCheckpoint ?? previousCheckpoint!;
+        _accumulator.restoreState(preserved.toAccumulatorState());
+        await _stopSensorAndSubscription();
+        if (_disposed || expectedGeneration != _ownerGeneration) return;
+        _updateSnapshot(
+          _snapshotFromCheckpoint(
+            ownerUserId: owner,
+            activeDate: readingDate,
+            checkpoint: preserved,
+            initialized: true,
+            isLoading: false,
+            isBusy: _snapshot.isBusy,
+            isEnabled: _snapshot.isEnabled,
+            isListening: false,
+            isForeground: _isForeground,
+            capabilities: _snapshot.capabilities,
+            permissionState: _snapshot.permissionState,
+            status: _deriveStatus(
+              capabilities: _snapshot.capabilities,
+              permission: _snapshot.permissionState,
+              enabled: _snapshot.isEnabled,
+              listening: false,
+            ),
+            activeSensor: _snapshot.activeSensor,
+            errorMessage: _pendingRolloverMessage(preserved),
+          ),
+        );
+        return;
+      }
+      // Yesterday flushed cleanly: reset before processing today's reading so
+      // cumulative counters anchor at 0 with no spurious 0-step remote write.
+      _accumulator.reset();
+    }
+
     final accumulation = _accumulator.processReading(reading);
     final nextState = accumulation.state;
 
@@ -832,20 +1031,47 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       return;
     }
 
-    // Midnight rollover detected via sensor event: flush yesterday's pending
-    // sync before replacing the coordinator's active checkpoint with today's.
-    if (accumulation.outcome == StepAccumulationOutcome.rolledOverToNewDay &&
-        previousCheckpoint != null &&
-        previousCheckpoint.pendingSync) {
-      await _syncCoordinator.flush(ownerUserId: owner);
-      if (_disposed || expectedGeneration != _ownerGeneration) return;
-    }
-
     final syncResult = await _syncCoordinator.recordAutomaticUpdate(
       ownerUserId: owner,
       accumulatorState: nextState,
     );
     if (_disposed || expectedGeneration != _ownerGeneration) return;
+
+    if (syncResult.outcome == StepSyncOutcome.pendingPriorDaySync) {
+      final preserved =
+          syncResult.checkpoint ?? _syncCoordinator.currentCheckpoint;
+      if (preserved != null) {
+        _accumulator.restoreState(preserved.toAccumulatorState());
+      }
+      await _stopSensorAndSubscription();
+      if (_disposed || expectedGeneration != _ownerGeneration) return;
+      _updateSnapshot(
+        _snapshotFromCheckpoint(
+          ownerUserId: owner,
+          activeDate: readingDate,
+          checkpoint: preserved,
+          initialized: true,
+          isLoading: false,
+          isBusy: _snapshot.isBusy,
+          isEnabled: _snapshot.isEnabled,
+          isListening: false,
+          isForeground: _isForeground,
+          capabilities: _snapshot.capabilities,
+          permissionState: _snapshot.permissionState,
+          status: _deriveStatus(
+            capabilities: _snapshot.capabilities,
+            permission: _snapshot.permissionState,
+            enabled: _snapshot.isEnabled,
+            listening: false,
+          ),
+          activeSensor: _snapshot.activeSensor,
+          errorMessage: preserved != null
+              ? _pendingRolloverMessage(preserved)
+              : 'Automatic tracking is paused until previous steps finish syncing.',
+        ),
+      );
+      return;
+    }
 
     if (syncResult.requiresAccumulatorReanchor &&
         syncResult.checkpoint != null) {
@@ -892,6 +1118,36 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     );
   }
 
+  bool _isPriorDayPendingFor(
+    DateTime targetDate,
+    DailyStepCheckpoint? checkpoint,
+  ) =>
+      checkpoint != null &&
+      checkpoint.calendarDate.isBefore(targetDate) &&
+      checkpoint.pendingSync;
+
+  String _pendingRolloverMessage(DailyStepCheckpoint pending) =>
+      'Automatic tracking is paused until ${pending.accumulatedSteps} '
+      'unsynchronized steps from ${formatStepsDate(pending.calendarDate)} '
+      'finish syncing. Retry to resume today’s tracking.';
+
+  Future<bool> _attemptPriorDayFlush({
+    required String owner,
+    required DateTime targetDate,
+    required int opGeneration,
+  }) async {
+    final current = _syncCoordinator.currentCheckpoint;
+    if (!_isPriorDayPendingFor(targetDate, current)) return true;
+
+    await _syncCoordinator.flush(ownerUserId: owner);
+    if (_disposed || opGeneration != _ownerGeneration) return false;
+
+    return !_isPriorDayPendingFor(
+      targetDate,
+      _syncCoordinator.currentCheckpoint,
+    );
+  }
+
   Future<void> _checkDateRollover({
     required String owner,
     required int opGeneration,
@@ -900,8 +1156,44 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     final current = _syncCoordinator.currentCheckpoint;
     if (current != null && current.calendarDate.isBefore(today)) {
       if (current.pendingSync) {
-        await _syncCoordinator.flush(ownerUserId: owner);
+        final flushed = await _attemptPriorDayFlush(
+          owner: owner,
+          targetDate: today,
+          opGeneration: opGeneration,
+        );
         if (_disposed || opGeneration != _ownerGeneration) return;
+        if (!flushed) {
+          final preserved = _syncCoordinator.currentCheckpoint ?? current;
+          _accumulator.restoreState(preserved.toAccumulatorState());
+          if (_snapshot.isListening) {
+            await _stopSensorAndSubscription();
+            if (_disposed || opGeneration != _ownerGeneration) return;
+          }
+          _updateSnapshot(
+            _snapshotFromCheckpoint(
+              ownerUserId: owner,
+              activeDate: today,
+              checkpoint: preserved,
+              initialized: _snapshot.initialized,
+              isLoading: false,
+              isBusy: _snapshot.isBusy,
+              isEnabled: _snapshot.isEnabled,
+              isListening: false,
+              isForeground: _isForeground,
+              capabilities: _snapshot.capabilities,
+              permissionState: _snapshot.permissionState,
+              status: _deriveStatus(
+                capabilities: _snapshot.capabilities,
+                permission: _snapshot.permissionState,
+                enabled: _snapshot.isEnabled,
+                listening: false,
+              ),
+              activeSensor: _snapshot.activeSensor,
+              errorMessage: _pendingRolloverMessage(preserved),
+            ),
+          );
+          return;
+        }
       }
       _accumulator.reset();
       _updateSnapshot(
@@ -919,13 +1211,23 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           permissionState: _snapshot.permissionState,
           status: _snapshot.status,
           activeSensor: _snapshot.activeSensor,
-          errorMessage: _snapshot.errorMessage,
+          errorMessage: _snapshot.isRolloverBlocked
+              ? null
+              : _snapshot.errorMessage,
         ),
       );
     } else if (_snapshot.activeDate != null &&
         _snapshot.activeDate!.isBefore(today)) {
       _accumulator.reset();
-      _updateSnapshot(_copySnapshot(activeDate: today, clearTodaySteps: true));
+      _updateSnapshot(
+        _copySnapshot(
+          activeDate: today,
+          clearTodaySteps: true,
+          errorMessage: _snapshot.isRolloverBlocked
+              ? null
+              : _snapshot.errorMessage,
+        ),
+      );
     }
   }
 
@@ -940,8 +1242,8 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     }
     final activeCheckpoint =
         result.checkpoint ?? _syncCoordinator.currentCheckpoint;
-    if (activeCheckpoint != null &&
-        activeCheckpoint.calendarDate == _todayCarrier) {
+    final today = _todayCarrier;
+    if (activeCheckpoint != null && activeCheckpoint.calendarDate == today) {
       _updateSnapshot(
         _snapshotFromCheckpoint(
           ownerUserId: owner,
@@ -958,6 +1260,27 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           status: _snapshot.status,
           activeSensor: _snapshot.activeSensor,
           errorMessage: _snapshot.errorMessage,
+        ),
+      );
+    } else if (_snapshot.isRolloverBlocked &&
+        !_isPriorDayPendingFor(today, activeCheckpoint)) {
+      _accumulator.reset();
+      _updateSnapshot(
+        _snapshotFromCheckpoint(
+          ownerUserId: owner,
+          activeDate: today,
+          checkpoint: null,
+          initialized: _snapshot.initialized,
+          isLoading: false,
+          isBusy: _snapshot.isBusy,
+          isEnabled: _snapshot.isEnabled,
+          isListening: _snapshot.isListening,
+          isForeground: _isForeground,
+          capabilities: _snapshot.capabilities,
+          permissionState: _snapshot.permissionState,
+          status: _snapshot.status,
+          activeSensor: _snapshot.activeSensor,
+          errorMessage: null,
         ),
       );
     }
@@ -1051,6 +1374,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         checkpoint != null && checkpoint.calendarDate == activeDate
         ? checkpoint
         : null;
+    final pendingPriorDay = _isPriorDayPendingFor(activeDate, checkpoint)
+        ? checkpoint
+        : null;
     // Never fabricate 0 for an unrecorded initial anchor or deleted baseline.
     final int? visibleSteps;
     if (matchingCheckpoint == null) {
@@ -1079,7 +1405,10 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       activeSensor: activeSensor,
       todaySteps: visibleSteps,
       isManualBaseline: matchingCheckpoint?.isManualBaseline ?? false,
-      hasPendingSync: matchingCheckpoint?.pendingSync ?? false,
+      hasPendingSync:
+          pendingPriorDay != null || (matchingCheckpoint?.pendingSync ?? false),
+      pendingPriorDayDate: pendingPriorDay?.calendarDate,
+      pendingPriorDaySteps: pendingPriorDay?.accumulatedSteps,
       checkpointUpdatedAt: matchingCheckpoint?.updatedAt,
       lastSyncedUpdatedAt: matchingCheckpoint?.lastSyncedUpdatedAt,
       manualBaselineUpdatedAt: matchingCheckpoint?.manualBaselineUpdatedAt,
@@ -1115,6 +1444,12 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     todaySteps: clearTodaySteps ? null : _snapshot.todaySteps,
     isManualBaseline: clearTodaySteps ? false : _snapshot.isManualBaseline,
     hasPendingSync: clearTodaySteps ? false : _snapshot.hasPendingSync,
+    pendingPriorDayDate: clearTodaySteps
+        ? null
+        : _snapshot.pendingPriorDayDate,
+    pendingPriorDaySteps: clearTodaySteps
+        ? null
+        : _snapshot.pendingPriorDaySteps,
     checkpointUpdatedAt: clearTodaySteps ? null : _snapshot.checkpointUpdatedAt,
     lastSyncedUpdatedAt: clearTodaySteps ? null : _snapshot.lastSyncedUpdatedAt,
     manualBaselineUpdatedAt: clearTodaySteps

@@ -11,11 +11,7 @@ final class UnavailableFoodRepository implements FoodRepository {
   const UnavailableFoodRepository();
 
   @override
-  Future<FoodPage> browse({
-    String query = '',
-    int offset = 0,
-    int limit = 30,
-  }) {
+  Future<FoodPage> browse({String query = '', int offset = 0, int limit = 30}) {
     if (offset < 0 || limit < 1 || limit > 100) {
       return Future.error(ArgumentError('Invalid food page bounds.'));
     }

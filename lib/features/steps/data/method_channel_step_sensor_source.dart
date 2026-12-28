@@ -16,10 +16,9 @@ class MethodChannelStepSensorSource implements StepSensorSource {
   MethodChannelStepSensorSource({
     MethodChannel? methodChannel,
     EventChannel? eventChannel,
-    bool? isAndroidOverride,
+    this._isAndroidOverride,
   }) : _methodChannel = methodChannel ?? const MethodChannel(methodChannelName),
-       _eventChannel = eventChannel ?? const EventChannel(eventChannelName),
-       _isAndroidOverride = isAndroidOverride;
+       _eventChannel = eventChannel ?? const EventChannel(eventChannelName);
 
   static const String methodChannelName = 'com.example.fittrack/step_sensor';
   static const String eventChannelName =

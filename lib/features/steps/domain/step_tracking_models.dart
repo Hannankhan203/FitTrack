@@ -135,8 +135,12 @@ final class StepSensorCapabilities {
           other.preferredSensor == preferredSensor;
 
   @override
-  int get hashCode =>
-      Object.hash(isSupported, hasStepCounter, hasStepDetector, preferredSensor);
+  int get hashCode => Object.hash(
+    isSupported,
+    hasStepCounter,
+    hasStepDetector,
+    preferredSensor,
+  );
 }
 
 /// Structured response from starting native step sensor listening.

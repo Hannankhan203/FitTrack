@@ -677,615 +677,570 @@ void main() {
       );
     }
 
-    test(
-      '1 completed template session with 5 completed exercises yields 1 workout and 5 exercises in daily and weekly summaries',
-      () async {
-        final session = makeSession(
-          1,
-          localStart: DateTime(2026, 3, 18, 9),
-        );
-        final records = [
-          for (var i = 0; i < 5; i++)
-            makeExerciseRecord(
-              session: session,
-              exerciseEntrySeed: 100 + i,
-              exerciseId: 'exercise_$i',
-              order: i + 1,
-              setSeed: 200 + i,
-              setCompleted: true,
-            ),
-        ];
-        final workouts = _WorkoutHistoryAndAnalytics(
+    test('1 completed template session with 5 completed exercises yields 1 workout and 5 exercises in daily and weekly summaries', () async {
+      final session = makeSession(1, localStart: DateTime(2026, 3, 18, 9));
+      final records = [
+        for (var i = 0; i < 5; i++)
+          makeExerciseRecord(
+            session: session,
+            exerciseEntrySeed: 100 + i,
+            exerciseId: 'exercise_$i',
+            order: i + 1,
+            setSeed: 200 + i,
+            setCompleted: true,
+          ),
+      ];
+      final workouts = _WorkoutHistoryAndAnalytics(
+        sessions: [session],
+        analyticsRecords: records,
+      );
+      final repository = HomeDashboardRepository(
+        currentUserId: () => _ownerA,
+        workouts: workouts,
+        cardio: FakeCardioActivityRepository(ownerId: _ownerA),
+        clock: () => fixedNow,
+      );
+
+      final daily = (await repository.loadDaily(
+        wednesday,
+      ) as HomeDashboardLoaded).summary;
+      final workoutSummary =
+          (daily.workouts
+                  as HomeDashboardAvailable<HomeDashboardWorkoutSummary>)
+              .value;
+      expect(
+        (workoutSummary.completedStrengthSessions
+                as HomeDashboardAvailable<int>)
+            .value,
+        1,
+      );
+      expect(
+        (workoutSummary.completedStrengthExercises
+                as HomeDashboardAvailable<int>)
+            .value,
+        5,
+      );
+      expect(
+        (workoutSummary.cardio as HomeDashboardAvailable<CardioAnalytics>)
+            .value
+            .activityCount,
+        0,
+      );
+
+      final weekly = (await repository.loadWeekly(
+        wednesday,
+      ) as HomeDashboardWeeklyLoaded).summary;
+      final wedDay = weekly.days.singleWhere(
+        (day) => day.date == DateTime.utc(2026, 3, 18),
+      );
+      expect(wedDay.completedStrengthWorkouts, 1);
+      expect(wedDay.completedStrengthExercises, 5);
+      expect(weekly.completedStrengthWorkouts, 1);
+      expect(weekly.completedStrengthExercises, 5);
+      expect(workouts.analyticsCalls, 2);
+    });
+
+    test('1 completed session with 5 planned exercises where only 3 have completed sets yields 1 workout and 3 exercises', () async {
+      final session = makeSession(2, localStart: DateTime(2026, 3, 18, 10));
+      final records = [
+        for (var i = 0; i < 3; i++)
+          makeExerciseRecord(
+            session: session,
+            exerciseEntrySeed: 300 + i,
+            exerciseId: 'completed_ex_$i',
+            order: i + 1,
+            setSeed: 400 + i,
+            setCompleted: true,
+          ),
+        // Planned exercise with only an incomplete set.
+        makeExerciseRecord(
+          session: session,
+          exerciseEntrySeed: 303,
+          exerciseId: 'incomplete_ex',
+          order: 4,
+          setSeed: 403,
+          setCompleted: false,
+        ),
+        // Planned exercise with no sets logged.
+        makeExerciseRecord(
+          session: session,
+          exerciseEntrySeed: 304,
+          exerciseId: 'unlogged_ex',
+          order: 5,
+          setSeed: null,
+        ),
+      ];
+      final repository = HomeDashboardRepository(
+        currentUserId: () => _ownerA,
+        workouts: _WorkoutHistoryAndAnalytics(
           sessions: [session],
           analyticsRecords: records,
-        );
-        final repository = HomeDashboardRepository(
-          currentUserId: () => _ownerA,
-          workouts: workouts,
-          cardio: FakeCardioActivityRepository(ownerId: _ownerA),
-          clock: () => fixedNow,
-        );
+        ),
+        cardio: FakeCardioActivityRepository(ownerId: _ownerA),
+        clock: () => fixedNow,
+      );
 
-        final daily =
-            (await repository.loadDaily(wednesday) as HomeDashboardLoaded)
-                .summary;
-        final workoutSummary =
-            (daily.workouts
-                    as HomeDashboardAvailable<HomeDashboardWorkoutSummary>)
-                .value;
-        expect(
-          (workoutSummary.completedStrengthSessions
-                  as HomeDashboardAvailable<int>)
-              .value,
-          1,
-        );
-        expect(
-          (workoutSummary.completedStrengthExercises
-                  as HomeDashboardAvailable<int>)
-              .value,
-          5,
-        );
-        expect(
-          (workoutSummary.cardio as HomeDashboardAvailable<CardioAnalytics>)
-              .value
-              .activityCount,
-          0,
-        );
+      final daily = (await repository.loadDaily(
+        wednesday,
+      ) as HomeDashboardLoaded).summary;
+      final workoutSummary =
+          (daily.workouts
+                  as HomeDashboardAvailable<HomeDashboardWorkoutSummary>)
+              .value;
+      expect(
+        (workoutSummary.completedStrengthSessions
+                as HomeDashboardAvailable<int>)
+            .value,
+        1,
+      );
+      expect(
+        (workoutSummary.completedStrengthExercises
+                as HomeDashboardAvailable<int>)
+            .value,
+        3,
+      );
 
-        final weekly =
-            (await repository.loadWeekly(wednesday)
-                    as HomeDashboardWeeklyLoaded)
-                .summary;
-        final wedDay = weekly.days.singleWhere(
-          (day) => day.date == DateTime.utc(2026, 3, 18),
-        );
-        expect(wedDay.completedStrengthWorkouts, 1);
-        expect(wedDay.completedStrengthExercises, 5);
-        expect(weekly.completedStrengthWorkouts, 1);
-        expect(weekly.completedStrengthExercises, 5);
-        expect(workouts.analyticsCalls, 2);
-      },
-    );
+      final weekly = (await repository.loadWeekly(
+        wednesday,
+      ) as HomeDashboardWeeklyLoaded).summary;
+      expect(weekly.completedStrengthWorkouts, 1);
+      expect(weekly.completedStrengthExercises, 3);
+    });
 
-    test(
-      '1 completed session with 5 planned exercises where only 3 have completed sets yields 1 workout and 3 exercises',
-      () async {
-        final session = makeSession(
-          2,
-          localStart: DateTime(2026, 3, 18, 10),
-        );
-        final records = [
-          for (var i = 0; i < 3; i++)
-            makeExerciseRecord(
-              session: session,
-              exerciseEntrySeed: 300 + i,
-              exerciseId: 'completed_ex_$i',
-              order: i + 1,
-              setSeed: 400 + i,
-              setCompleted: true,
-            ),
-          // Planned exercise with only an incomplete set.
-          makeExerciseRecord(
-            session: session,
-            exerciseEntrySeed: 303,
-            exerciseId: 'incomplete_ex',
-            order: 4,
-            setSeed: 403,
-            setCompleted: false,
-          ),
-          // Planned exercise with no sets logged.
-          makeExerciseRecord(
-            session: session,
-            exerciseEntrySeed: 304,
-            exerciseId: 'unlogged_ex',
-            order: 5,
-            setSeed: null,
-          ),
-        ];
-        final repository = HomeDashboardRepository(
-          currentUserId: () => _ownerA,
-          workouts: _WorkoutHistoryAndAnalytics(
-            sessions: [session],
-            analyticsRecords: records,
-          ),
-          cardio: FakeCardioActivityRepository(ownerId: _ownerA),
-          clock: () => fixedNow,
-        );
+    test('1 completed session with 0 completed exercises yields 1 workout and 0 exercises', () async {
+      final session = makeSession(3, localStart: DateTime(2026, 3, 18, 11));
+      final records = [
+        makeExerciseRecord(
+          session: session,
+          exerciseEntrySeed: 500,
+          exerciseId: 'bench_press',
+          order: 1,
+          setSeed: 600,
+          setCompleted: false,
+        ),
+        WorkoutAnalyticsRecord(session: session),
+      ];
+      final repository = HomeDashboardRepository(
+        currentUserId: () => _ownerA,
+        workouts: _WorkoutHistoryAndAnalytics(
+          sessions: [session],
+          analyticsRecords: records,
+        ),
+        cardio: FakeCardioActivityRepository(ownerId: _ownerA),
+        clock: () => fixedNow,
+      );
 
-        final daily =
-            (await repository.loadDaily(wednesday) as HomeDashboardLoaded)
-                .summary;
-        final workoutSummary =
-            (daily.workouts
-                    as HomeDashboardAvailable<HomeDashboardWorkoutSummary>)
-                .value;
-        expect(
-          (workoutSummary.completedStrengthSessions
-                  as HomeDashboardAvailable<int>)
-              .value,
-          1,
-        );
-        expect(
-          (workoutSummary.completedStrengthExercises
-                  as HomeDashboardAvailable<int>)
-              .value,
-          3,
-        );
+      final daily = (await repository.loadDaily(
+        wednesday,
+      ) as HomeDashboardLoaded).summary;
+      final workoutSummary =
+          (daily.workouts
+                  as HomeDashboardAvailable<HomeDashboardWorkoutSummary>)
+              .value;
+      expect(
+        (workoutSummary.completedStrengthSessions
+                as HomeDashboardAvailable<int>)
+            .value,
+        1,
+      );
+      expect(
+        (workoutSummary.completedStrengthExercises
+                as HomeDashboardAvailable<int>)
+            .value,
+        0,
+      );
 
-        final weekly =
-            (await repository.loadWeekly(wednesday)
-                    as HomeDashboardWeeklyLoaded)
-                .summary;
-        expect(weekly.completedStrengthWorkouts, 1);
-        expect(weekly.completedStrengthExercises, 3);
-      },
-    );
+      final weekly = (await repository.loadWeekly(
+        wednesday,
+      ) as HomeDashboardWeeklyLoaded).summary;
+      final wedDay = weekly.days.singleWhere(
+        (day) => day.date == DateTime.utc(2026, 3, 18),
+      );
+      expect(wedDay.completedStrengthWorkouts, 1);
+      expect(wedDay.completedStrengthExercises, 0);
+    });
 
-    test(
-      '1 completed session with 0 completed exercises yields 1 workout and 0 exercises',
-      () async {
-        final session = makeSession(
-          3,
-          localStart: DateTime(2026, 3, 18, 11),
-        );
-        final records = [
-          makeExerciseRecord(
-            session: session,
-            exerciseEntrySeed: 500,
-            exerciseId: 'bench_press',
-            order: 1,
-            setSeed: 600,
-            setCompleted: false,
-          ),
-          WorkoutAnalyticsRecord(session: session),
-        ];
-        final repository = HomeDashboardRepository(
-          currentUserId: () => _ownerA,
-          workouts: _WorkoutHistoryAndAnalytics(
-            sessions: [session],
-            analyticsRecords: records,
-          ),
-          cardio: FakeCardioActivityRepository(ownerId: _ownerA),
-          clock: () => fixedNow,
-        );
-
-        final daily =
-            (await repository.loadDaily(wednesday) as HomeDashboardLoaded)
-                .summary;
-        final workoutSummary =
-            (daily.workouts
-                    as HomeDashboardAvailable<HomeDashboardWorkoutSummary>)
-                .value;
-        expect(
-          (workoutSummary.completedStrengthSessions
-                  as HomeDashboardAvailable<int>)
-              .value,
-          1,
-        );
-        expect(
-          (workoutSummary.completedStrengthExercises
-                  as HomeDashboardAvailable<int>)
-              .value,
-          0,
-        );
-
-        final weekly =
-            (await repository.loadWeekly(wednesday)
-                    as HomeDashboardWeeklyLoaded)
-                .summary;
-        final wedDay = weekly.days.singleWhere(
-          (day) => day.date == DateTime.utc(2026, 3, 18),
-        );
-        expect(wedDay.completedStrengthWorkouts, 1);
-        expect(wedDay.completedStrengthExercises, 0);
-      },
-    );
-
-    test(
-      'multiple completed sets and duplicate join rows for 1 exercise count once, while repeated exercise identities in 1 session count separately',
-      () async {
-        final session = makeSession(
-          4,
-          localStart: DateTime(2026, 3, 18, 12),
-        );
-        final firstSetRow = makeExerciseRecord(
+    test('multiple completed sets and duplicate join rows for 1 exercise count once, while repeated exercise identities in 1 session count separately', () async {
+      final session = makeSession(4, localStart: DateTime(2026, 3, 18, 12));
+      final firstSetRow = makeExerciseRecord(
+        session: session,
+        exerciseEntrySeed: 700,
+        exerciseId: 'bench_press',
+        order: 1,
+        setSeed: 800,
+        setNumber: 1,
+        setCompleted: true,
+      );
+      final records = [
+        // First exercise entry with 3 completed sets + a duplicate join row.
+        firstSetRow,
+        firstSetRow,
+        makeExerciseRecord(
           session: session,
           exerciseEntrySeed: 700,
           exerciseId: 'bench_press',
           order: 1,
-          setSeed: 800,
+          setSeed: 801,
+          setNumber: 2,
+          setCompleted: true,
+        ),
+        makeExerciseRecord(
+          session: session,
+          exerciseEntrySeed: 700,
+          exerciseId: 'bench_press',
+          order: 1,
+          setSeed: 802,
+          setNumber: 3,
+          setCompleted: true,
+        ),
+        // Second distinct workout_session_exercises entry with the same exercise identity.
+        makeExerciseRecord(
+          session: session,
+          exerciseEntrySeed: 701,
+          exerciseId: 'bench_press',
+          order: 2,
+          setSeed: 803,
           setNumber: 1,
           setCompleted: true,
-        );
-        final records = [
-          // First exercise entry with 3 completed sets + a duplicate join row.
-          firstSetRow,
-          firstSetRow,
-          makeExerciseRecord(
-            session: session,
-            exerciseEntrySeed: 700,
-            exerciseId: 'bench_press',
-            order: 1,
-            setSeed: 801,
-            setNumber: 2,
-            setCompleted: true,
-          ),
-          makeExerciseRecord(
-            session: session,
-            exerciseEntrySeed: 700,
-            exerciseId: 'bench_press',
-            order: 1,
-            setSeed: 802,
-            setNumber: 3,
-            setCompleted: true,
-          ),
-          // Second distinct workout_session_exercises entry with the same exercise identity.
-          makeExerciseRecord(
-            session: session,
-            exerciseEntrySeed: 701,
-            exerciseId: 'bench_press',
-            order: 2,
-            setSeed: 803,
-            setNumber: 1,
-            setCompleted: true,
-          ),
-        ];
-        final repository = HomeDashboardRepository(
-          currentUserId: () => _ownerA,
-          workouts: _WorkoutHistoryAndAnalytics(
-            sessions: [session],
-            analyticsRecords: records,
-          ),
-          cardio: FakeCardioActivityRepository(ownerId: _ownerA),
-          clock: () => fixedNow,
-        );
+        ),
+      ];
+      final repository = HomeDashboardRepository(
+        currentUserId: () => _ownerA,
+        workouts: _WorkoutHistoryAndAnalytics(
+          sessions: [session],
+          analyticsRecords: records,
+        ),
+        cardio: FakeCardioActivityRepository(ownerId: _ownerA),
+        clock: () => fixedNow,
+      );
 
-        final daily =
-            (await repository.loadDaily(wednesday) as HomeDashboardLoaded)
-                .summary;
-        final workoutSummary =
-            (daily.workouts
-                    as HomeDashboardAvailable<HomeDashboardWorkoutSummary>)
-                .value;
-        expect(
-          (workoutSummary.completedStrengthSessions
-                  as HomeDashboardAvailable<int>)
-              .value,
-          1,
-        );
-        expect(
-          (workoutSummary.completedStrengthExercises
-                  as HomeDashboardAvailable<int>)
-              .value,
-          2,
-        );
+      final daily = (await repository.loadDaily(
+        wednesday,
+      ) as HomeDashboardLoaded).summary;
+      final workoutSummary =
+          (daily.workouts
+                  as HomeDashboardAvailable<HomeDashboardWorkoutSummary>)
+              .value;
+      expect(
+        (workoutSummary.completedStrengthSessions
+                as HomeDashboardAvailable<int>)
+            .value,
+        1,
+      );
+      expect(
+        (workoutSummary.completedStrengthExercises
+                as HomeDashboardAvailable<int>)
+            .value,
+        2,
+      );
 
-        final weekly =
-            (await repository.loadWeekly(wednesday)
-                    as HomeDashboardWeeklyLoaded)
-                .summary;
-        expect(weekly.completedStrengthWorkouts, 1);
-        expect(weekly.completedStrengthExercises, 2);
-      },
-    );
+      final weekly = (await repository.loadWeekly(
+        wednesday,
+      ) as HomeDashboardWeeklyLoaded).summary;
+      expect(weekly.completedStrengthWorkouts, 1);
+      expect(weekly.completedStrengthExercises, 2);
+    });
 
-    test(
-      'unfinished and abandoned sessions are excluded even when they contain completed sets',
-      () async {
-        final unfinished = makeSession(
-          5,
-          localStart: DateTime(2026, 3, 18, 8),
-          status: WorkoutSessionStatus.unfinished,
-        );
-        final abandoned = makeSession(
-          6,
-          localStart: DateTime(2026, 3, 18, 9),
-          status: WorkoutSessionStatus.abandoned,
-        );
-        final records = [
-          makeExerciseRecord(
-            session: unfinished,
-            exerciseEntrySeed: 900,
-            exerciseId: 'squat',
-            order: 1,
-            setSeed: 950,
-            setCompleted: true,
-          ),
-          makeExerciseRecord(
-            session: abandoned,
-            exerciseEntrySeed: 901,
-            exerciseId: 'deadlift',
-            order: 1,
-            setSeed: 951,
-            setCompleted: true,
-          ),
-        ];
-        final repository = HomeDashboardRepository(
-          currentUserId: () => _ownerA,
-          workouts: _WorkoutHistoryAndAnalytics(
-            sessions: [unfinished, abandoned],
-            analyticsRecords: records,
-          ),
-          cardio: FakeCardioActivityRepository(ownerId: _ownerA),
-          clock: () => fixedNow,
-        );
+    test('unfinished and abandoned sessions are excluded even when they contain completed sets', () async {
+      final unfinished = makeSession(
+        5,
+        localStart: DateTime(2026, 3, 18, 8),
+        status: WorkoutSessionStatus.unfinished,
+      );
+      final abandoned = makeSession(
+        6,
+        localStart: DateTime(2026, 3, 18, 9),
+        status: WorkoutSessionStatus.abandoned,
+      );
+      final records = [
+        makeExerciseRecord(
+          session: unfinished,
+          exerciseEntrySeed: 900,
+          exerciseId: 'squat',
+          order: 1,
+          setSeed: 950,
+          setCompleted: true,
+        ),
+        makeExerciseRecord(
+          session: abandoned,
+          exerciseEntrySeed: 901,
+          exerciseId: 'deadlift',
+          order: 1,
+          setSeed: 951,
+          setCompleted: true,
+        ),
+      ];
+      final repository = HomeDashboardRepository(
+        currentUserId: () => _ownerA,
+        workouts: _WorkoutHistoryAndAnalytics(
+          sessions: [unfinished, abandoned],
+          analyticsRecords: records,
+        ),
+        cardio: FakeCardioActivityRepository(ownerId: _ownerA),
+        clock: () => fixedNow,
+      );
 
-        final daily =
-            (await repository.loadDaily(wednesday) as HomeDashboardLoaded)
-                .summary;
-        final workoutSummary =
-            (daily.workouts
-                    as HomeDashboardAvailable<HomeDashboardWorkoutSummary>)
-                .value;
-        expect(
-          (workoutSummary.completedStrengthSessions
-                  as HomeDashboardAvailable<int>)
-              .value,
-          0,
-        );
-        expect(
-          (workoutSummary.completedStrengthExercises
-                  as HomeDashboardAvailable<int>)
-              .value,
-          0,
-        );
+      final daily = (await repository.loadDaily(
+        wednesday,
+      ) as HomeDashboardLoaded).summary;
+      final workoutSummary =
+          (daily.workouts
+                  as HomeDashboardAvailable<HomeDashboardWorkoutSummary>)
+              .value;
+      expect(
+        (workoutSummary.completedStrengthSessions
+                as HomeDashboardAvailable<int>)
+            .value,
+        0,
+      );
+      expect(
+        (workoutSummary.completedStrengthExercises
+                as HomeDashboardAvailable<int>)
+            .value,
+        0,
+      );
 
-        final weekly =
-            (await repository.loadWeekly(wednesday)
-                    as HomeDashboardWeeklyLoaded)
-                .summary;
-        expect(weekly.completedStrengthWorkouts, 0);
-        expect(weekly.completedStrengthExercises, 0);
-      },
-    );
+      final weekly = (await repository.loadWeekly(
+        wednesday,
+      ) as HomeDashboardWeeklyLoaded).summary;
+      expect(weekly.completedStrengthWorkouts, 0);
+      expect(weekly.completedStrengthExercises, 0);
+    });
 
-    test(
-      'daily and weekly summaries align across multiple days while keeping cardio independent',
-      () async {
-        final mondaySession = makeSession(
-          10,
-          localStart: DateTime(2026, 3, 16, 8),
-        );
-        final tuesdaySession = makeSession(
-          11,
-          localStart: DateTime(2026, 3, 17, 17),
-        );
-        final wednesdaySession = makeSession(
-          12,
-          localStart: DateTime(2026, 3, 18, 9),
-        );
-        final cardioMon = CardioActivity(
-          id: uuid(1001),
-          ownerUserId: _ownerA,
-          activityType: CardioActivityType.running,
-          activityAt: DateTime(2026, 3, 16, 18).toUtc(),
-          durationSeconds: 1800,
-          createdAt: DateTime(2026, 3, 16, 18).toUtc(),
-          updatedAt: DateTime(2026, 3, 16, 18).toUtc(),
-        );
-        final cardioWed = CardioActivity(
-          id: uuid(1002),
-          ownerUserId: _ownerA,
-          activityType: CardioActivityType.outdoorCycling,
-          activityAt: DateTime(2026, 3, 18, 15).toUtc(),
-          durationSeconds: 2400,
-          createdAt: DateTime(2026, 3, 18, 15).toUtc(),
-          updatedAt: DateTime(2026, 3, 18, 15).toUtc(),
-        );
+    test('daily and weekly summaries align across multiple days while keeping cardio independent', () async {
+      final mondaySession = makeSession(
+        10,
+        localStart: DateTime(2026, 3, 16, 8),
+      );
+      final tuesdaySession = makeSession(
+        11,
+        localStart: DateTime(2026, 3, 17, 17),
+      );
+      final wednesdaySession = makeSession(
+        12,
+        localStart: DateTime(2026, 3, 18, 9),
+      );
+      final cardioMon = CardioActivity(
+        id: uuid(1001),
+        ownerUserId: _ownerA,
+        activityType: CardioActivityType.running,
+        activityAt: DateTime(2026, 3, 16, 18).toUtc(),
+        durationSeconds: 1800,
+        createdAt: DateTime(2026, 3, 16, 18).toUtc(),
+        updatedAt: DateTime(2026, 3, 16, 18).toUtc(),
+      );
+      final cardioWed = CardioActivity(
+        id: uuid(1002),
+        ownerUserId: _ownerA,
+        activityType: CardioActivityType.outdoorCycling,
+        activityAt: DateTime(2026, 3, 18, 15).toUtc(),
+        durationSeconds: 2400,
+        createdAt: DateTime(2026, 3, 18, 15).toUtc(),
+        updatedAt: DateTime(2026, 3, 18, 15).toUtc(),
+      );
 
-        final records = [
-          // Monday: 1 session, 2 completed exercises.
-          makeExerciseRecord(
-            session: mondaySession,
-            exerciseEntrySeed: 1100,
-            exerciseId: 'squat',
-            order: 1,
-            setSeed: 1200,
-          ),
-          makeExerciseRecord(
-            session: mondaySession,
-            exerciseEntrySeed: 1101,
-            exerciseId: 'lunge',
-            order: 2,
-            setSeed: 1201,
-          ),
-          // Tuesday: 1 session, 0 completed exercises.
-          makeExerciseRecord(
-            session: tuesdaySession,
-            exerciseEntrySeed: 1102,
-            exerciseId: 'pull_up',
-            order: 1,
-            setSeed: 1202,
-            setCompleted: false,
-          ),
-          // Wednesday: 1 session, 4 completed exercises (1 incomplete excluded).
-          for (var i = 0; i < 4; i++)
-            makeExerciseRecord(
-              session: wednesdaySession,
-              exerciseEntrySeed: 1110 + i,
-              exerciseId: 'wed_ex_$i',
-              order: i + 1,
-              setSeed: 1210 + i,
-            ),
+      final records = [
+        // Monday: 1 session, 2 completed exercises.
+        makeExerciseRecord(
+          session: mondaySession,
+          exerciseEntrySeed: 1100,
+          exerciseId: 'squat',
+          order: 1,
+          setSeed: 1200,
+        ),
+        makeExerciseRecord(
+          session: mondaySession,
+          exerciseEntrySeed: 1101,
+          exerciseId: 'lunge',
+          order: 2,
+          setSeed: 1201,
+        ),
+        // Tuesday: 1 session, 0 completed exercises.
+        makeExerciseRecord(
+          session: tuesdaySession,
+          exerciseEntrySeed: 1102,
+          exerciseId: 'pull_up',
+          order: 1,
+          setSeed: 1202,
+          setCompleted: false,
+        ),
+        // Wednesday: 1 session, 4 completed exercises (1 incomplete excluded).
+        for (var i = 0; i < 4; i++)
           makeExerciseRecord(
             session: wednesdaySession,
-            exerciseEntrySeed: 1114,
-            exerciseId: 'wed_incomplete',
-            order: 5,
-            setSeed: 1214,
-            setCompleted: false,
+            exerciseEntrySeed: 1110 + i,
+            exerciseId: 'wed_ex_$i',
+            order: i + 1,
+            setSeed: 1210 + i,
           ),
-        ];
+        makeExerciseRecord(
+          session: wednesdaySession,
+          exerciseEntrySeed: 1114,
+          exerciseId: 'wed_incomplete',
+          order: 5,
+          setSeed: 1214,
+          setCompleted: false,
+        ),
+      ];
 
-        final repository = HomeDashboardRepository(
-          currentUserId: () => _ownerA,
-          workouts: _WorkoutHistoryAndAnalytics(
-            sessions: [mondaySession, tuesdaySession, wednesdaySession],
-            analyticsRecords: records,
-          ),
-          cardio: FakeCardioActivityRepository(
-            ownerId: _ownerA,
-            initial: [cardioMon, cardioWed],
-          ),
-          clock: () => fixedNow,
-        );
+      final repository = HomeDashboardRepository(
+        currentUserId: () => _ownerA,
+        workouts: _WorkoutHistoryAndAnalytics(
+          sessions: [mondaySession, tuesdaySession, wednesdaySession],
+          analyticsRecords: records,
+        ),
+        cardio: FakeCardioActivityRepository(
+          ownerId: _ownerA,
+          initial: [cardioMon, cardioWed],
+        ),
+        clock: () => fixedNow,
+      );
 
-        final dailyMon =
-            (await repository.loadDaily(monday) as HomeDashboardLoaded).summary;
-        final dailyTue =
-            (await repository.loadDaily(tuesday) as HomeDashboardLoaded)
-                .summary;
-        final dailyWed =
-            (await repository.loadDaily(wednesday) as HomeDashboardLoaded)
-                .summary;
+      final dailyMon =
+          (await repository.loadDaily(monday) as HomeDashboardLoaded).summary;
+      final dailyTue =
+          (await repository.loadDaily(tuesday) as HomeDashboardLoaded).summary;
+      final dailyWed = (await repository.loadDaily(
+        wednesday,
+      ) as HomeDashboardLoaded).summary;
 
-        int dailyExercises(HomeDashboardDailySummary s) =>
-            ((s.workouts as HomeDashboardAvailable<HomeDashboardWorkoutSummary>)
-                        .value
-                        .completedStrengthExercises
-                    as HomeDashboardAvailable<int>)
-                .value;
-        int dailyWorkouts(HomeDashboardDailySummary s) =>
-            ((s.workouts as HomeDashboardAvailable<HomeDashboardWorkoutSummary>)
-                        .value
-                        .completedStrengthSessions
-                    as HomeDashboardAvailable<int>)
-                .value;
-        int dailyCardio(HomeDashboardDailySummary s) =>
-            ((s.workouts as HomeDashboardAvailable<HomeDashboardWorkoutSummary>)
-                        .value
-                        .cardio
-                    as HomeDashboardAvailable<CardioAnalytics>)
-                .value
-                .activityCount;
-
-        expect(dailyWorkouts(dailyMon), 1);
-        expect(dailyExercises(dailyMon), 2);
-        expect(dailyCardio(dailyMon), 1);
-
-        expect(dailyWorkouts(dailyTue), 1);
-        expect(dailyExercises(dailyTue), 0);
-        expect(dailyCardio(dailyTue), 0);
-
-        expect(dailyWorkouts(dailyWed), 1);
-        expect(dailyExercises(dailyWed), 4);
-        expect(dailyCardio(dailyWed), 1);
-
-        final weekly =
-            (await repository.loadWeekly(wednesday)
-                    as HomeDashboardWeeklyLoaded)
-                .summary;
-        expect(weekly.days.length, 3);
-        expect(weekly.days[0].completedStrengthWorkouts, 1);
-        expect(weekly.days[0].completedStrengthExercises, 2);
-        expect(weekly.days[0].cardioActivities, 1);
-
-        expect(weekly.days[1].completedStrengthWorkouts, 1);
-        expect(weekly.days[1].completedStrengthExercises, 0);
-        expect(weekly.days[1].cardioActivities, 0);
-
-        expect(weekly.days[2].completedStrengthWorkouts, 1);
-        expect(weekly.days[2].completedStrengthExercises, 4);
-        expect(weekly.days[2].cardioActivities, 1);
-
-        expect(weekly.completedStrengthWorkouts, 3);
-        expect(weekly.completedStrengthExercises, 6);
-        expect(weekly.cardioActivities, 2);
-      },
-    );
-
-    test(
-      'analytics failure or ownership mismatch marks completed exercises unavailable without discarding workout session count',
-      () async {
-        final session = makeSession(
-          20,
-          localStart: DateTime(2026, 3, 18, 9),
-        );
-        final failedRepo = HomeDashboardRepository(
-          currentUserId: () => _ownerA,
-          workouts: _WorkoutHistoryAndAnalytics(
-            sessions: [session],
-            analyticsRecords: const [],
-            analyticsFailure: WorkoutFailureKind.unavailable,
-          ),
-          cardio: FakeCardioActivityRepository(ownerId: _ownerA),
-          clock: () => fixedNow,
-        );
-
-        final failedDaily =
-            (await failedRepo.loadDaily(wednesday) as HomeDashboardLoaded)
-                .summary;
-        expect(failedDaily.workouts.isPartial, isTrue);
-        final failedWorkouts =
-            (failedDaily.workouts
-                    as HomeDashboardAvailable<HomeDashboardWorkoutSummary>)
-                .value;
-        expect(
-          (failedWorkouts.completedStrengthSessions
+      int dailyExercises(HomeDashboardDailySummary s) =>
+          ((s.workouts as HomeDashboardAvailable<HomeDashboardWorkoutSummary>)
+                      .value
+                      .completedStrengthExercises
                   as HomeDashboardAvailable<int>)
-              .value,
-          1,
-        );
-        expect(
-          (failedWorkouts.completedStrengthExercises
-                  as HomeDashboardUnavailable<int>)
-              .reason,
-          HomeDashboardUnavailableReason.unavailable,
-        );
+              .value;
+      int dailyWorkouts(HomeDashboardDailySummary s) =>
+          ((s.workouts as HomeDashboardAvailable<HomeDashboardWorkoutSummary>)
+                      .value
+                      .completedStrengthSessions
+                  as HomeDashboardAvailable<int>)
+              .value;
+      int dailyCardio(HomeDashboardDailySummary s) =>
+          ((s.workouts as HomeDashboardAvailable<HomeDashboardWorkoutSummary>)
+                      .value
+                      .cardio
+                  as HomeDashboardAvailable<CardioAnalytics>)
+              .value
+              .activityCount;
 
-        final failedWeekly =
-            (await failedRepo.loadWeekly(wednesday)
-                    as HomeDashboardWeeklyLoaded)
-                .summary;
-        expect(failedWeekly.workoutsPartial, isTrue);
-        expect(failedWeekly.completedStrengthWorkouts, 1);
-        expect(failedWeekly.completedStrengthExercises, isNull);
+      expect(dailyWorkouts(dailyMon), 1);
+      expect(dailyExercises(dailyMon), 2);
+      expect(dailyCardio(dailyMon), 1);
 
-        final foreignSession = makeSession(
-          21,
-          localStart: DateTime(2026, 3, 18, 9),
-          ownerId: _ownerB,
-        );
-        final mismatchRepo = HomeDashboardRepository(
-          currentUserId: () => _ownerA,
-          workouts: _WorkoutHistoryAndAnalytics(
-            sessions: [session],
-            analyticsRecords: [
-              makeExerciseRecord(
-                session: foreignSession,
-                exerciseEntrySeed: 1300,
-                exerciseId: 'bench_press',
-                order: 1,
-                setSeed: 1400,
-              ),
-            ],
-          ),
-          cardio: FakeCardioActivityRepository(ownerId: _ownerA),
-          clock: () => fixedNow,
-        );
+      expect(dailyWorkouts(dailyTue), 1);
+      expect(dailyExercises(dailyTue), 0);
+      expect(dailyCardio(dailyTue), 0);
 
-        final mismatchDaily =
-            (await mismatchRepo.loadDaily(wednesday) as HomeDashboardLoaded)
-                .summary;
-        final mismatchWorkouts =
-            (mismatchDaily.workouts
-                    as HomeDashboardAvailable<HomeDashboardWorkoutSummary>)
-                .value;
-        expect(
-          (mismatchWorkouts.completedStrengthExercises
-                  as HomeDashboardUnavailable<int>)
-              .reason,
-          HomeDashboardUnavailableReason.ownershipMismatch,
-        );
+      expect(dailyWorkouts(dailyWed), 1);
+      expect(dailyExercises(dailyWed), 4);
+      expect(dailyCardio(dailyWed), 1);
 
-        final mismatchWeekly =
-            (await mismatchRepo.loadWeekly(wednesday)
-                    as HomeDashboardWeeklyLoaded)
-                .summary;
-        expect(mismatchWeekly.workoutsPartial, isTrue);
-        expect(mismatchWeekly.completedStrengthExercises, isNull);
-      },
-    );
+      final weekly = (await repository.loadWeekly(
+        wednesday,
+      ) as HomeDashboardWeeklyLoaded).summary;
+      expect(weekly.days.length, 3);
+      expect(weekly.days[0].completedStrengthWorkouts, 1);
+      expect(weekly.days[0].completedStrengthExercises, 2);
+      expect(weekly.days[0].cardioActivities, 1);
+
+      expect(weekly.days[1].completedStrengthWorkouts, 1);
+      expect(weekly.days[1].completedStrengthExercises, 0);
+      expect(weekly.days[1].cardioActivities, 0);
+
+      expect(weekly.days[2].completedStrengthWorkouts, 1);
+      expect(weekly.days[2].completedStrengthExercises, 4);
+      expect(weekly.days[2].cardioActivities, 1);
+
+      expect(weekly.completedStrengthWorkouts, 3);
+      expect(weekly.completedStrengthExercises, 6);
+      expect(weekly.cardioActivities, 2);
+    });
+
+    test('analytics failure or ownership mismatch marks completed exercises unavailable without discarding workout session count', () async {
+      final session = makeSession(20, localStart: DateTime(2026, 3, 18, 9));
+      final failedRepo = HomeDashboardRepository(
+        currentUserId: () => _ownerA,
+        workouts: _WorkoutHistoryAndAnalytics(
+          sessions: [session],
+          analyticsRecords: const [],
+          analyticsFailure: WorkoutFailureKind.unavailable,
+        ),
+        cardio: FakeCardioActivityRepository(ownerId: _ownerA),
+        clock: () => fixedNow,
+      );
+
+      final failedDaily = (await failedRepo.loadDaily(
+        wednesday,
+      ) as HomeDashboardLoaded).summary;
+      expect(failedDaily.workouts.isPartial, isTrue);
+      final failedWorkouts =
+          (failedDaily.workouts
+                  as HomeDashboardAvailable<HomeDashboardWorkoutSummary>)
+              .value;
+      expect(
+        (failedWorkouts.completedStrengthSessions
+                as HomeDashboardAvailable<int>)
+            .value,
+        1,
+      );
+      expect(
+        (failedWorkouts.completedStrengthExercises
+                as HomeDashboardUnavailable<int>)
+            .reason,
+        HomeDashboardUnavailableReason.unavailable,
+      );
+
+      final failedWeekly = (await failedRepo.loadWeekly(
+        wednesday,
+      ) as HomeDashboardWeeklyLoaded).summary;
+      expect(failedWeekly.workoutsPartial, isTrue);
+      expect(failedWeekly.completedStrengthWorkouts, 1);
+      expect(failedWeekly.completedStrengthExercises, isNull);
+
+      final foreignSession = makeSession(
+        21,
+        localStart: DateTime(2026, 3, 18, 9),
+        ownerId: _ownerB,
+      );
+      final mismatchRepo = HomeDashboardRepository(
+        currentUserId: () => _ownerA,
+        workouts: _WorkoutHistoryAndAnalytics(
+          sessions: [session],
+          analyticsRecords: [
+            makeExerciseRecord(
+              session: foreignSession,
+              exerciseEntrySeed: 1300,
+              exerciseId: 'bench_press',
+              order: 1,
+              setSeed: 1400,
+            ),
+          ],
+        ),
+        cardio: FakeCardioActivityRepository(ownerId: _ownerA),
+        clock: () => fixedNow,
+      );
+
+      final mismatchDaily = (await mismatchRepo.loadDaily(
+        wednesday,
+      ) as HomeDashboardLoaded).summary;
+      final mismatchWorkouts =
+          (mismatchDaily.workouts
+                  as HomeDashboardAvailable<HomeDashboardWorkoutSummary>)
+              .value;
+      expect(
+        (mismatchWorkouts.completedStrengthExercises
+                as HomeDashboardUnavailable<int>)
+            .reason,
+        HomeDashboardUnavailableReason.ownershipMismatch,
+      );
+
+      final mismatchWeekly = (await mismatchRepo.loadWeekly(
+        wednesday,
+      ) as HomeDashboardWeeklyLoaded).summary;
+      expect(mismatchWeekly.workoutsPartial, isTrue);
+      expect(mismatchWeekly.completedStrengthExercises, isNull);
+    });
   });
 }
 

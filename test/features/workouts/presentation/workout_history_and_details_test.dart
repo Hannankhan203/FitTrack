@@ -123,10 +123,8 @@ WorkoutSet _makeSet({
       loadType ??
       (weightKg == null ? WorkoutLoadType.bodyweight : WorkoutLoadType.mass),
   loadValue: loadValue ?? weightKg,
-  loadUnit:
-      loadUnit ?? (weightKg == null ? null : WorkoutLoadUnit.kg),
-  loadBasis:
-      loadBasis ?? (weightKg == null ? null : WorkoutLoadBasis.total),
+  loadUnit: loadUnit ?? (weightKg == null ? null : WorkoutLoadUnit.kg),
+  loadBasis: loadBasis ?? (weightKg == null ? null : WorkoutLoadBasis.total),
   isCompleted: isCompleted,
   createdAt: timestamp,
   updatedAt: timestamp,
@@ -409,7 +407,9 @@ void main() {
         expect(
           find.descendant(
             of: ex0Status,
-            matching: find.textContaining('Completed exercise · 1 completed set'),
+            matching: find.textContaining(
+              'Completed exercise · 1 completed set',
+            ),
           ),
           findsOneWidget,
         );
@@ -905,7 +905,10 @@ void main() {
         await tester.tap(find.byKey(const Key('history_filter_abandoned')));
         await _pumpSettleSafe(tester);
 
-        expect(find.byKey(const Key('history_completed_summary')), findsNothing);
+        expect(
+          find.byKey(const Key('history_completed_summary')),
+          findsNothing,
+        );
         expect(find.byKey(const Key('history_$abandonedId')), findsOneWidget);
         expect(
           find.descendant(
@@ -1043,7 +1046,9 @@ void main() {
         gate.complete();
         await _pumpSettleSafe(tester);
         expect(
-          find.text('Workout history is temporarily unavailable. Please retry.'),
+          find.text(
+            'Workout history is temporarily unavailable. Please retry.',
+          ),
           findsOneWidget,
         );
 
@@ -1121,7 +1126,10 @@ void main() {
           _wrapApp(
             WorkoutHistoryPage(
               key: const ValueKey('history_empty_page'),
-              sessions: _FakeHistoryRepository(sessions: const [], exercises: const []),
+              sessions: _FakeHistoryRepository(
+                sessions: const [],
+                exercises: const [],
+              ),
               sets: _FakeBatchSetRepository(sets: const []),
               exercises: catalog,
             ),
@@ -1129,7 +1137,10 @@ void main() {
         );
         await _pumpSettleSafe(tester);
         expect(find.byKey(const Key('history_empty')), findsOneWidget);
-        expect(find.byKey(const Key('history_completed_summary')), findsNothing);
+        expect(
+          find.byKey(const Key('history_completed_summary')),
+          findsNothing,
+        );
         expect(tester.takeException(), isNull);
       },
     );
@@ -1253,7 +1264,8 @@ void main() {
         // 1. Canonical WorkoutAnalyticsCalculator
         final analyticsResult = await repo.analytics();
         final analyticsRecords =
-            (analyticsResult as WorkoutSuccess<WorkoutAnalyticsData>).value
+            (analyticsResult as WorkoutSuccess<WorkoutAnalyticsData>)
+                .value
                 .records;
         final canonical = const WorkoutAnalyticsCalculator().calculate(
           analyticsRecords,
@@ -1418,7 +1430,9 @@ class _FakeHistoryRepository
     }
     final filtered =
         sessions.where((session) {
-          if (!ignoreStatusFilter && status != null && session.status != status) {
+          if (!ignoreStatusFilter &&
+              status != null &&
+              session.status != status) {
             return false;
           }
           if (from != null && session.startedAt.isBefore(from)) return false;
@@ -1475,9 +1489,9 @@ class _FakeHistoryRepository
   }) async {
     final setsByExercise = <String, List<WorkoutSet>>{};
     for (final setRow in analyticsSets) {
-      setsByExercise.putIfAbsent(setRow.sessionExerciseId, () => []).add(
-        setRow,
-      );
+      setsByExercise
+          .putIfAbsent(setRow.sessionExerciseId, () => [])
+          .add(setRow);
     }
     final records = <WorkoutAnalyticsRecord>[];
     for (final session in sessions) {
@@ -1485,7 +1499,9 @@ class _FakeHistoryRepository
       if (through != null && !session.startedAt.isBefore(through.toUtc())) {
         continue;
       }
-      final entries = exercises.where((e) => e.sessionId == session.id).toList();
+      final entries = exercises
+          .where((e) => e.sessionId == session.id)
+          .toList();
       if (entries.isEmpty) {
         records.add(WorkoutAnalyticsRecord(session: session));
       } else {
@@ -1535,7 +1551,9 @@ class _FakeBatchSetRepository
   Future<WorkoutResult<List<WorkoutSet>>> listSets(
     String sessionExerciseId,
   ) async => WorkoutSuccess(
-    sets.where((setRow) => setRow.sessionExerciseId == sessionExerciseId).toList(),
+    sets
+        .where((setRow) => setRow.sessionExerciseId == sessionExerciseId)
+        .toList(),
   );
 
   @override
@@ -1553,7 +1571,9 @@ class _FakeNonBatchSetRepository implements WorkoutSetRepository {
   ) async {
     listSetsCalls++;
     return WorkoutSuccess(
-      sets.where((setRow) => setRow.sessionExerciseId == sessionExerciseId).toList(),
+      sets
+          .where((setRow) => setRow.sessionExerciseId == sessionExerciseId)
+          .toList(),
     );
   }
 

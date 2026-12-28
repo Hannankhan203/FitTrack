@@ -99,67 +99,64 @@ void main() {
     },
   );
 
-  test(
-    'only completed sessions contribute, while exercises without completed sets are excluded',
-    () {
-      final records = [
-        _record(session: current, exerciseId: 'bench_press'),
-        _record(
-          session: _session(
-            '123e4567-e89b-42d3-a456-426614174014',
-            dayOne.subtract(const Duration(seconds: 1)),
-            WorkoutSessionStatus.completed,
-          ),
-          exerciseId: 'bench_press',
-          set: _set(
-            id: '123e4567-e89b-42d3-a456-426614174035',
-            parent: rowA,
-            kg: 60,
-            reps: 8,
-          ),
+  test('only completed sessions contribute, while exercises without completed sets are excluded', () {
+    final records = [
+      _record(session: current, exerciseId: 'bench_press'),
+      _record(
+        session: _session(
+          '123e4567-e89b-42d3-a456-426614174014',
+          dayOne.subtract(const Duration(seconds: 1)),
+          WorkoutSessionStatus.completed,
         ),
-        _record(
-          session: _session(
-            '123e4567-e89b-42d3-a456-426614174015',
-            dayOne.add(const Duration(days: 7)),
-            WorkoutSessionStatus.completed,
-          ),
-          exerciseId: 'bench_press',
-          set: _set(
-            id: '123e4567-e89b-42d3-a456-426614174036',
-            parent: rowA,
-            kg: 60,
-            reps: 8,
-          ),
+        exerciseId: 'bench_press',
+        set: _set(
+          id: '123e4567-e89b-42d3-a456-426614174035',
+          parent: rowA,
+          kg: 60,
+          reps: 8,
         ),
-        WorkoutAnalyticsRecord(
-          session: _session(
-            '123e4567-e89b-42d3-a456-426614174012',
-            dayOne.add(const Duration(days: 1)),
-            WorkoutSessionStatus.abandoned,
-          ),
+      ),
+      _record(
+        session: _session(
+          '123e4567-e89b-42d3-a456-426614174015',
+          dayOne.add(const Duration(days: 7)),
+          WorkoutSessionStatus.completed,
         ),
-        WorkoutAnalyticsRecord(
-          session: _session(
-            '123e4567-e89b-42d3-a456-426614174013',
-            dayOne.add(const Duration(days: 2)),
-            WorkoutSessionStatus.unfinished,
-          ),
+        exerciseId: 'bench_press',
+        set: _set(
+          id: '123e4567-e89b-42d3-a456-426614174036',
+          parent: rowA,
+          kg: 60,
+          reps: 8,
         ),
-      ];
-      final result = calculator.calculate(
-        records,
-        periodStart: dayOne,
-        periodEndExclusive: dayOne.add(const Duration(days: 7)),
-        allHistory: false,
-      );
-      expect(result.completedWorkouts, 1);
-      expect(result.completedExercises, 0);
-      expect(result.exerciseFrequency, isEmpty);
-      expect(result.categoryFrequency, isEmpty);
-      expect(result.performanceByIdentity, isEmpty);
-    },
-  );
+      ),
+      WorkoutAnalyticsRecord(
+        session: _session(
+          '123e4567-e89b-42d3-a456-426614174012',
+          dayOne.add(const Duration(days: 1)),
+          WorkoutSessionStatus.abandoned,
+        ),
+      ),
+      WorkoutAnalyticsRecord(
+        session: _session(
+          '123e4567-e89b-42d3-a456-426614174013',
+          dayOne.add(const Duration(days: 2)),
+          WorkoutSessionStatus.unfinished,
+        ),
+      ),
+    ];
+    final result = calculator.calculate(
+      records,
+      periodStart: dayOne,
+      periodEndExclusive: dayOne.add(const Duration(days: 7)),
+      allHistory: false,
+    );
+    expect(result.completedWorkouts, 1);
+    expect(result.completedExercises, 0);
+    expect(result.exerciseFrequency, isEmpty);
+    expect(result.categoryFrequency, isEmpty);
+    expect(result.performanceByIdentity, isEmpty);
+  });
 
   test('future completed rows are excluded even in all-history bounds', () {
     final future = _session(
@@ -1286,633 +1283,609 @@ void main() {
     const entry4 = '123e4567-e89b-42d3-a456-426614174104';
     const entry5 = '123e4567-e89b-42d3-a456-426614174105';
 
-    test(
-      'five completed exercises in one completed session count as one workout and five completed exercises',
-      () {
-        final duplicateSet = _set(
-          id: '123e4567-e89b-42d3-a456-426614174201',
-          parent: entry1,
-          kg: 60,
-          reps: 8,
-        );
-        final records = [
-          _record(
-            session: current,
-            sessionExerciseId: entry1,
-            exerciseId: 'bench_press',
-            order: 1,
-            category: 'chest',
-            set: duplicateSet,
+    test('five completed exercises in one completed session count as one workout and five completed exercises', () {
+      final duplicateSet = _set(
+        id: '123e4567-e89b-42d3-a456-426614174201',
+        parent: entry1,
+        kg: 60,
+        reps: 8,
+      );
+      final records = [
+        _record(
+          session: current,
+          sessionExerciseId: entry1,
+          exerciseId: 'bench_press',
+          order: 1,
+          category: 'chest',
+          set: duplicateSet,
+        ),
+        // Duplicate join row and second completed set for the same entry must
+        // still count entry1 exactly once.
+        _record(
+          session: current,
+          sessionExerciseId: entry1,
+          exerciseId: 'bench_press',
+          order: 1,
+          category: 'chest',
+          set: duplicateSet,
+        ),
+        _record(
+          session: current,
+          sessionExerciseId: entry1,
+          exerciseId: 'bench_press',
+          order: 1,
+          category: 'chest',
+          set: _set(
+            id: '123e4567-e89b-42d3-a456-426614174202',
+            parent: entry1,
+            kg: 60,
+            reps: 6,
           ),
-          // Duplicate join row and second completed set for the same entry must
-          // still count entry1 exactly once.
-          _record(
-            session: current,
-            sessionExerciseId: entry1,
-            exerciseId: 'bench_press',
-            order: 1,
-            category: 'chest',
-            set: duplicateSet,
+        ),
+        _record(
+          session: current,
+          sessionExerciseId: entry2,
+          exerciseId: 'squat',
+          order: 2,
+          category: 'legs',
+          set: _set(
+            id: '123e4567-e89b-42d3-a456-426614174203',
+            parent: entry2,
+            kg: 80,
+            reps: 5,
           ),
-          _record(
-            session: current,
-            sessionExerciseId: entry1,
-            exerciseId: 'bench_press',
-            order: 1,
-            category: 'chest',
-            set: _set(
-              id: '123e4567-e89b-42d3-a456-426614174202',
-              parent: entry1,
-              kg: 60,
-              reps: 6,
-            ),
+        ),
+        _record(
+          session: current,
+          sessionExerciseId: entry3,
+          exerciseId: 'barbell_row',
+          order: 3,
+          category: 'back',
+          set: _set(
+            id: '123e4567-e89b-42d3-a456-426614174204',
+            parent: entry3,
+            kg: 50,
+            reps: 10,
           ),
-          _record(
-            session: current,
-            sessionExerciseId: entry2,
-            exerciseId: 'squat',
-            order: 2,
-            category: 'legs',
-            set: _set(
-              id: '123e4567-e89b-42d3-a456-426614174203',
-              parent: entry2,
-              kg: 80,
-              reps: 5,
-            ),
+        ),
+        _record(
+          session: current,
+          sessionExerciseId: entry4,
+          exerciseId: 'overhead_press',
+          order: 4,
+          category: 'shoulders',
+          set: _set(
+            id: '123e4567-e89b-42d3-a456-426614174205',
+            parent: entry4,
+            kg: 40,
+            reps: 8,
           ),
-          _record(
-            session: current,
-            sessionExerciseId: entry3,
-            exerciseId: 'barbell_row',
-            order: 3,
-            category: 'back',
-            set: _set(
-              id: '123e4567-e89b-42d3-a456-426614174204',
-              parent: entry3,
-              kg: 50,
-              reps: 10,
-            ),
+        ),
+        _record(
+          session: current,
+          sessionExerciseId: entry5,
+          exerciseId: 'deadlift',
+          order: 5,
+          category: 'back',
+          set: _set(
+            id: '123e4567-e89b-42d3-a456-426614174206',
+            parent: entry5,
+            kg: 100,
+            reps: 5,
           ),
-          _record(
-            session: current,
-            sessionExerciseId: entry4,
-            exerciseId: 'overhead_press',
-            order: 4,
-            category: 'shoulders',
-            set: _set(
-              id: '123e4567-e89b-42d3-a456-426614174205',
-              parent: entry4,
-              kg: 40,
-              reps: 8,
-            ),
-          ),
-          _record(
-            session: current,
-            sessionExerciseId: entry5,
-            exerciseId: 'deadlift',
-            order: 5,
-            category: 'back',
-            set: _set(
-              id: '123e4567-e89b-42d3-a456-426614174206',
-              parent: entry5,
-              kg: 100,
-              reps: 5,
-            ),
-          ),
-        ];
+        ),
+      ];
 
-        final result = calculator.calculate(
-          records,
-          periodStart: dayOne,
-          periodEndExclusive: dayOne.add(const Duration(days: 1)),
-          allHistory: false,
-        );
+      final result = calculator.calculate(
+        records,
+        periodStart: dayOne,
+        periodEndExclusive: dayOne.add(const Duration(days: 1)),
+        allHistory: false,
+      );
 
-        expect(result.completedWorkouts, 1);
-        expect(result.completedExercises, 5);
-        expect(result.completedSets, 6);
-        expect(result.repetitions, 42);
-        expect(result.weightedVolumeKgReps, 2560);
-        expect(result.exerciseFrequency, {
-          'built_in:bench_press:': 1,
-          'built_in:squat:': 1,
-          'built_in:barbell_row:': 1,
-          'built_in:overhead_press:': 1,
-          'built_in:deadlift:': 1,
-        });
-        expect(result.categoryFrequency, {
-          'chest': 1,
-          'legs': 1,
-          'back': 2,
-          'shoulders': 1,
-        });
-        expect(result.performanceByIdentity.length, 5);
-        for (final perf in result.performanceByIdentity.values) {
-          expect(perf.sessions, 1);
-        }
-      },
-    );
-
-    test(
-      'three completed exercises in a five-exercise session exclude unperformed planned exercises',
-      () {
-        final records = [
-          _record(
-            session: current,
-            sessionExerciseId: entry1,
-            exerciseId: 'bench_press',
-            order: 1,
-            category: 'chest',
-            set: _set(
-              id: '123e4567-e89b-42d3-a456-426614174211',
-              parent: entry1,
-              kg: 60,
-              reps: 8,
-            ),
-          ),
-          _record(
-            session: current,
-            sessionExerciseId: entry2,
-            exerciseId: 'squat',
-            order: 2,
-            category: 'legs',
-            set: _set(
-              id: '123e4567-e89b-42d3-a456-426614174212',
-              parent: entry2,
-              kg: 80,
-              reps: 5,
-            ),
-          ),
-          _record(
-            session: current,
-            sessionExerciseId: entry2,
-            exerciseId: 'squat',
-            order: 2,
-            category: 'legs',
-            set: _set(
-              id: '123e4567-e89b-42d3-a456-426614174213',
-              parent: entry2,
-              kg: 90,
-              reps: 10,
-              complete: false,
-            ),
-          ),
-          _record(
-            session: current,
-            sessionExerciseId: entry3,
-            exerciseId: 'barbell_row',
-            order: 3,
-            category: 'back',
-            set: _set(
-              id: '123e4567-e89b-42d3-a456-426614174214',
-              parent: entry3,
-              kg: 50,
-              reps: 10,
-            ),
-          ),
-          // Planned exercise 4 has no sets at all.
-          _record(
-            session: current,
-            sessionExerciseId: entry4,
-            exerciseId: 'overhead_press',
-            order: 4,
-            category: 'shoulders',
-          ),
-          // Planned exercise 5 has only an incomplete set.
-          _record(
-            session: current,
-            sessionExerciseId: entry5,
-            exerciseId: 'deadlift',
-            order: 5,
-            category: 'back',
-            set: _set(
-              id: '123e4567-e89b-42d3-a456-426614174215',
-              parent: entry5,
-              kg: 120,
-              reps: 5,
-              complete: false,
-            ),
-          ),
-        ];
-
-        final result = calculator.calculate(
-          records,
-          periodStart: dayOne,
-          periodEndExclusive: dayOne.add(const Duration(days: 1)),
-          allHistory: false,
-        );
-
-        expect(result.completedWorkouts, 1);
-        expect(result.completedExercises, 3);
-        expect(result.completedSets, 3);
-        expect(result.repetitions, 23);
-        expect(result.weightedVolumeKgReps, 1380);
-        expect(result.exerciseFrequency, {
-          'built_in:bench_press:': 1,
-          'built_in:squat:': 1,
-          'built_in:barbell_row:': 1,
-        });
-        expect(result.categoryFrequency, {'chest': 1, 'legs': 1, 'back': 1});
-        expect(result.performanceByIdentity.keys.toSet(), {
-          'built_in:bench_press:',
-          'built_in:squat:',
-          'built_in:barbell_row:',
-        });
-      },
-    );
-
-    test(
-      'completed sessions with zero completed exercises count sessions without counting exercises',
-      () {
-        final records = [
-          WorkoutAnalyticsRecord(session: current),
-          _record(
-            session: later,
-            sessionExerciseId: entry1,
-            exerciseId: 'bench_press',
-            order: 1,
-          ),
-          _record(
-            session: later,
-            sessionExerciseId: entry2,
-            exerciseId: 'squat',
-            order: 2,
-            category: 'legs',
-            set: _set(
-              id: '123e4567-e89b-42d3-a456-426614174221',
-              parent: entry2,
-              kg: 100,
-              reps: 5,
-              complete: false,
-            ),
-          ),
-        ];
-
-        final result = calculator.calculate(
-          records,
-          periodStart: dayOne,
-          periodEndExclusive: later.startedAt.add(const Duration(days: 1)),
-          allHistory: false,
-        );
-
-        expect(result.completedWorkouts, 2);
-        expect(result.completedExercises, 0);
-        expect(result.completedSets, 0);
-        expect(result.repetitions, 0);
-        expect(result.weightedVolumeKgReps, 0);
-        expect(result.volume, isEmpty);
-        expect(result.weightedVolume, isEmpty);
-        expect(result.exerciseFrequency, isEmpty);
-        expect(result.categoryFrequency, isEmpty);
-        expect(result.performanceByIdentity, isEmpty);
-      },
-    );
-
-    test(
-      'exercise with no sets does not count or advance mostRecent session for that identity',
-      () {
-        final records = [
-          _record(
-            session: current,
-            sessionExerciseId: entry1,
-            exerciseId: 'overhead_press',
-            order: 1,
-            category: 'shoulders',
-            set: _set(
-              id: '123e4567-e89b-42d3-a456-426614174231',
-              parent: entry1,
-              kg: 45,
-              reps: 8,
-            ),
-          ),
-          // Same exercise planned in a later completed session with no sets.
-          _record(
-            session: later,
-            sessionExerciseId: entry2,
-            exerciseId: 'overhead_press',
-            order: 1,
-            category: 'shoulders',
-          ),
-        ];
-
-        final result = calculator.calculate(
-          records,
-          periodStart: dayOne,
-          periodEndExclusive: later.startedAt.add(const Duration(days: 1)),
-          allHistory: false,
-        );
-
-        final perf = result.performanceByIdentity['built_in:overhead_press:']!;
-        expect(result.completedWorkouts, 2);
-        expect(result.completedExercises, 1);
-        expect(result.exerciseFrequency, {'built_in:overhead_press:': 1});
-        expect(result.categoryFrequency, {'shoulders': 1});
+      expect(result.completedWorkouts, 1);
+      expect(result.completedExercises, 5);
+      expect(result.completedSets, 6);
+      expect(result.repetitions, 42);
+      expect(result.weightedVolumeKgReps, 2560);
+      expect(result.exerciseFrequency, {
+        'built_in:bench_press:': 1,
+        'built_in:squat:': 1,
+        'built_in:barbell_row:': 1,
+        'built_in:overhead_press:': 1,
+        'built_in:deadlift:': 1,
+      });
+      expect(result.categoryFrequency, {
+        'chest': 1,
+        'legs': 1,
+        'back': 2,
+        'shoulders': 1,
+      });
+      expect(result.performanceByIdentity.length, 5);
+      for (final perf in result.performanceByIdentity.values) {
         expect(perf.sessions, 1);
-        expect(perf.mostRecent?.id, current.id);
-        expect(perf.loggedSets, 1);
-        expect(perf.repetitions, 8);
-      },
-    );
+      }
+    });
 
-    test(
-      'exercise with only incomplete sets is excluded from completed exercises, frequency, performance, and volume',
-      () {
-        final records = [
-          _record(
-            session: current,
-            sessionExerciseId: entry1,
-            exerciseId: 'deadlift',
-            order: 1,
-            category: 'back',
-            set: _set(
-              id: '123e4567-e89b-42d3-a456-426614174241',
-              parent: entry1,
-              kg: 120,
-              reps: 5,
-              complete: false,
-            ),
+    test('three completed exercises in a five-exercise session exclude unperformed planned exercises', () {
+      final records = [
+        _record(
+          session: current,
+          sessionExerciseId: entry1,
+          exerciseId: 'bench_press',
+          order: 1,
+          category: 'chest',
+          set: _set(
+            id: '123e4567-e89b-42d3-a456-426614174211',
+            parent: entry1,
+            kg: 60,
+            reps: 8,
           ),
-          _record(
-            session: current,
-            sessionExerciseId: entry1,
-            exerciseId: 'deadlift',
-            order: 1,
-            category: 'back',
-            set: _set(
-              id: '123e4567-e89b-42d3-a456-426614174242',
-              parent: entry1,
-              kg: 130,
-              reps: 3,
-              complete: false,
-            ),
+        ),
+        _record(
+          session: current,
+          sessionExerciseId: entry2,
+          exerciseId: 'squat',
+          order: 2,
+          category: 'legs',
+          set: _set(
+            id: '123e4567-e89b-42d3-a456-426614174212',
+            parent: entry2,
+            kg: 80,
+            reps: 5,
           ),
-        ];
+        ),
+        _record(
+          session: current,
+          sessionExerciseId: entry2,
+          exerciseId: 'squat',
+          order: 2,
+          category: 'legs',
+          set: _set(
+            id: '123e4567-e89b-42d3-a456-426614174213',
+            parent: entry2,
+            kg: 90,
+            reps: 10,
+            complete: false,
+          ),
+        ),
+        _record(
+          session: current,
+          sessionExerciseId: entry3,
+          exerciseId: 'barbell_row',
+          order: 3,
+          category: 'back',
+          set: _set(
+            id: '123e4567-e89b-42d3-a456-426614174214',
+            parent: entry3,
+            kg: 50,
+            reps: 10,
+          ),
+        ),
+        // Planned exercise 4 has no sets at all.
+        _record(
+          session: current,
+          sessionExerciseId: entry4,
+          exerciseId: 'overhead_press',
+          order: 4,
+          category: 'shoulders',
+        ),
+        // Planned exercise 5 has only an incomplete set.
+        _record(
+          session: current,
+          sessionExerciseId: entry5,
+          exerciseId: 'deadlift',
+          order: 5,
+          category: 'back',
+          set: _set(
+            id: '123e4567-e89b-42d3-a456-426614174215',
+            parent: entry5,
+            kg: 120,
+            reps: 5,
+            complete: false,
+          ),
+        ),
+      ];
 
-        final result = calculator.calculate(
-          records,
-          periodStart: dayOne,
-          periodEndExclusive: dayOne.add(const Duration(days: 1)),
-          allHistory: false,
-        );
+      final result = calculator.calculate(
+        records,
+        periodStart: dayOne,
+        periodEndExclusive: dayOne.add(const Duration(days: 1)),
+        allHistory: false,
+      );
 
-        expect(result.completedWorkouts, 1);
-        expect(result.completedExercises, 0);
-        expect(result.completedSets, 0);
-        expect(result.repetitions, 0);
-        expect(result.weightedVolumeKgReps, 0);
-        expect(result.volume, isEmpty);
-        expect(result.weightedVolume, isEmpty);
-        expect(result.exerciseFrequency, isEmpty);
-        expect(result.categoryFrequency, isEmpty);
-        expect(result.performanceByIdentity, isEmpty);
-      },
-    );
+      expect(result.completedWorkouts, 1);
+      expect(result.completedExercises, 3);
+      expect(result.completedSets, 3);
+      expect(result.repetitions, 23);
+      expect(result.weightedVolumeKgReps, 1380);
+      expect(result.exerciseFrequency, {
+        'built_in:bench_press:': 1,
+        'built_in:squat:': 1,
+        'built_in:barbell_row:': 1,
+      });
+      expect(result.categoryFrequency, {'chest': 1, 'legs': 1, 'back': 1});
+      expect(result.performanceByIdentity.keys.toSet(), {
+        'built_in:bench_press:',
+        'built_in:squat:',
+        'built_in:barbell_row:',
+      });
+    });
 
-    test(
-      'exercise with partially completed sets counts once and excludes incomplete sets from reps, sets, and volume',
-      () {
-        final records = [
-          _record(
-            session: current,
-            sessionExerciseId: entry1,
-            exerciseId: 'bench_press',
-            order: 1,
-            category: 'chest',
-            set: _set(
-              id: '123e4567-e89b-42d3-a456-426614174251',
-              parent: entry1,
-              kg: 60,
-              reps: 8,
-              complete: true,
-            ),
+    test('completed sessions with zero completed exercises count sessions without counting exercises', () {
+      final records = [
+        WorkoutAnalyticsRecord(session: current),
+        _record(
+          session: later,
+          sessionExerciseId: entry1,
+          exerciseId: 'bench_press',
+          order: 1,
+        ),
+        _record(
+          session: later,
+          sessionExerciseId: entry2,
+          exerciseId: 'squat',
+          order: 2,
+          category: 'legs',
+          set: _set(
+            id: '123e4567-e89b-42d3-a456-426614174221',
+            parent: entry2,
+            kg: 100,
+            reps: 5,
+            complete: false,
           ),
-          _record(
-            session: current,
-            sessionExerciseId: entry1,
-            exerciseId: 'bench_press',
-            order: 1,
-            category: 'chest',
-            set: _set(
-              id: '123e4567-e89b-42d3-a456-426614174252',
-              parent: entry1,
-              kg: 70,
-              reps: 6,
-              complete: true,
-            ),
-          ),
-          _record(
-            session: current,
-            sessionExerciseId: entry1,
-            exerciseId: 'bench_press',
-            order: 1,
-            category: 'chest',
-            set: _set(
-              id: '123e4567-e89b-42d3-a456-426614174253',
-              parent: entry1,
-              kg: 110,
-              reps: 12,
-              complete: false,
-            ),
-          ),
-        ];
+        ),
+      ];
 
-        final result = calculator.calculate(
-          records,
-          periodStart: dayOne,
-          periodEndExclusive: dayOne.add(const Duration(days: 1)),
-          allHistory: false,
-        );
+      final result = calculator.calculate(
+        records,
+        periodStart: dayOne,
+        periodEndExclusive: later.startedAt.add(const Duration(days: 1)),
+        allHistory: false,
+      );
 
-        final perf = result.performanceByIdentity['built_in:bench_press:']!;
-        expect(result.completedWorkouts, 1);
-        expect(result.completedExercises, 1);
-        expect(result.completedSets, 2);
-        expect(result.repetitions, 14);
-        // 60*8 + 70*6 = 480 + 420 = 900; incomplete 110*12 excluded.
-        expect(result.weightedVolumeKgReps, 900);
-        expect(result.volume.fold(0.0, (sum, point) => sum + point.value), 900);
-        expect(
-          result.weightedVolume.fold(0.0, (sum, point) => sum + point.value),
-          900,
-        );
-        expect(result.exerciseFrequency, {'built_in:bench_press:': 1});
-        expect(perf.sessions, 1);
-        expect(perf.loggedSets, 2);
-        expect(perf.repetitions, 14);
-        expect(perf.heaviest?.value, 70);
-        expect(perf.highestRepetitions?.value, 8);
-      },
-    );
+      expect(result.completedWorkouts, 2);
+      expect(result.completedExercises, 0);
+      expect(result.completedSets, 0);
+      expect(result.repetitions, 0);
+      expect(result.weightedVolumeKgReps, 0);
+      expect(result.volume, isEmpty);
+      expect(result.weightedVolume, isEmpty);
+      expect(result.exerciseFrequency, isEmpty);
+      expect(result.categoryFrequency, isEmpty);
+      expect(result.performanceByIdentity, isEmpty);
+    });
 
-    test(
-      'unfinished and abandoned sessions with completed sets are completely excluded',
-      () {
-        final unfinished = _session(
-          '123e4567-e89b-42d3-a456-426614174261',
-          dayOne,
-          WorkoutSessionStatus.unfinished,
-        );
-        final abandoned = _session(
-          '123e4567-e89b-42d3-a456-426614174262',
-          dayOne.add(const Duration(hours: 2)),
-          WorkoutSessionStatus.abandoned,
-        );
-        final records = [
-          _record(
-            session: unfinished,
-            sessionExerciseId: entry1,
-            exerciseId: 'bench_press',
-            order: 1,
-            category: 'chest',
-            set: _set(
-              id: '123e4567-e89b-42d3-a456-426614174263',
-              parent: entry1,
-              kg: 80,
-              reps: 8,
-              complete: true,
-            ),
+    test('exercise with no sets does not count or advance mostRecent session for that identity', () {
+      final records = [
+        _record(
+          session: current,
+          sessionExerciseId: entry1,
+          exerciseId: 'overhead_press',
+          order: 1,
+          category: 'shoulders',
+          set: _set(
+            id: '123e4567-e89b-42d3-a456-426614174231',
+            parent: entry1,
+            kg: 45,
+            reps: 8,
           ),
-          _record(
-            session: abandoned,
-            sessionExerciseId: entry2,
-            exerciseId: 'squat',
-            order: 1,
-            category: 'legs',
-            set: _set(
-              id: '123e4567-e89b-42d3-a456-426614174264',
-              parent: entry2,
-              kg: 100,
-              reps: 5,
-              complete: true,
-            ),
-          ),
-        ];
+        ),
+        // Same exercise planned in a later completed session with no sets.
+        _record(
+          session: later,
+          sessionExerciseId: entry2,
+          exerciseId: 'overhead_press',
+          order: 1,
+          category: 'shoulders',
+        ),
+      ];
 
-        final result = calculator.calculate(
-          records,
-          periodStart: dayOne,
-          periodEndExclusive: dayOne.add(const Duration(days: 1)),
-          allHistory: false,
-        );
+      final result = calculator.calculate(
+        records,
+        periodStart: dayOne,
+        periodEndExclusive: later.startedAt.add(const Duration(days: 1)),
+        allHistory: false,
+      );
 
-        expect(result.completedWorkouts, 0);
-        expect(result.completedExercises, 0);
-        expect(result.completedSets, 0);
-        expect(result.repetitions, 0);
-        expect(result.weightedVolumeKgReps, 0);
-        expect(result.volume, isEmpty);
-        expect(result.weightedVolume, isEmpty);
-        expect(result.exerciseFrequency, isEmpty);
-        expect(result.categoryFrequency, isEmpty);
-        expect(result.performanceByIdentity, isEmpty);
-      },
-    );
+      final perf = result.performanceByIdentity['built_in:overhead_press:']!;
+      expect(result.completedWorkouts, 2);
+      expect(result.completedExercises, 1);
+      expect(result.exerciseFrequency, {'built_in:overhead_press:': 1});
+      expect(result.categoryFrequency, {'shoulders': 1});
+      expect(perf.sessions, 1);
+      expect(perf.mostRecent?.id, current.id);
+      expect(perf.loggedSets, 1);
+      expect(perf.repetitions, 8);
+    });
 
-    test(
-      'repeated exercise identities in the same session count each qualifying entry once while preserving identity grouping',
-      () {
-        final records = [
-          _record(
-            session: current,
-            sessionExerciseId: entry1,
-            exerciseId: 'bench_press',
-            order: 1,
-            category: 'chest',
-            set: _set(
-              id: '123e4567-e89b-42d3-a456-426614174271',
-              parent: entry1,
-              kg: 60,
-              reps: 8,
-              complete: true,
-            ),
+    test('exercise with only incomplete sets is excluded from completed exercises, frequency, performance, and volume', () {
+      final records = [
+        _record(
+          session: current,
+          sessionExerciseId: entry1,
+          exerciseId: 'deadlift',
+          order: 1,
+          category: 'back',
+          set: _set(
+            id: '123e4567-e89b-42d3-a456-426614174241',
+            parent: entry1,
+            kg: 120,
+            reps: 5,
+            complete: false,
           ),
-          _record(
-            session: current,
-            sessionExerciseId: entry1,
-            exerciseId: 'bench_press',
-            order: 1,
-            category: 'chest',
-            set: _set(
-              id: '123e4567-e89b-42d3-a456-426614174272',
-              parent: entry1,
-              kg: 65,
-              reps: 6,
-              complete: true,
-            ),
+        ),
+        _record(
+          session: current,
+          sessionExerciseId: entry1,
+          exerciseId: 'deadlift',
+          order: 1,
+          category: 'back',
+          set: _set(
+            id: '123e4567-e89b-42d3-a456-426614174242',
+            parent: entry1,
+            kg: 130,
+            reps: 3,
+            complete: false,
           ),
-          _record(
-            session: current,
-            sessionExerciseId: entry2,
-            exerciseId: 'bench_press',
-            order: 2,
-            category: 'chest',
-            set: _set(
-              id: '123e4567-e89b-42d3-a456-426614174273',
-              parent: entry2,
-              kg: 70,
-              reps: 5,
-              complete: true,
-            ),
-          ),
-          _record(
-            session: current,
-            sessionExerciseId: entry2,
-            exerciseId: 'bench_press',
-            order: 2,
-            category: 'chest',
-            set: _set(
-              id: '123e4567-e89b-42d3-a456-426614174274',
-              parent: entry2,
-              kg: 95,
-              reps: 10,
-              complete: false,
-            ),
-          ),
-          // Third repeated entry in the same session has only an incomplete set
-          // and must not be counted.
-          _record(
-            session: current,
-            sessionExerciseId: entry3,
-            exerciseId: 'bench_press',
-            order: 3,
-            category: 'chest',
-            set: _set(
-              id: '123e4567-e89b-42d3-a456-426614174275',
-              parent: entry3,
-              kg: 100,
-              reps: 12,
-              complete: false,
-            ),
-          ),
-        ];
+        ),
+      ];
 
-        final result = calculator.calculate(
-          records,
-          periodStart: dayOne,
-          periodEndExclusive: dayOne.add(const Duration(days: 1)),
-          allHistory: false,
-        );
+      final result = calculator.calculate(
+        records,
+        periodStart: dayOne,
+        periodEndExclusive: dayOne.add(const Duration(days: 1)),
+        allHistory: false,
+      );
 
-        final perf = result.performanceByIdentity['built_in:bench_press:']!;
-        expect(result.completedWorkouts, 1);
-        expect(result.completedExercises, 2);
-        expect(result.completedSets, 3);
-        expect(result.repetitions, 19);
-        // 60*8 + 65*6 + 70*5 = 480 + 390 + 350 = 1220.
-        expect(result.weightedVolumeKgReps, 1220);
-        expect(result.exerciseFrequency, {'built_in:bench_press:': 1});
-        expect(result.categoryFrequency, {'chest': 1});
-        expect(perf.sessions, 1);
-        expect(perf.loggedSets, 3);
-        expect(perf.repetitions, 19);
-        expect(perf.heaviest?.value, 70);
-        expect(perf.highestRepetitions?.value, 8);
-        expect(
-          perf.bestEstimatedOneRepMax?.value,
-          closeTo(70 * (1 + 5 / 30), 0.0001),
-        );
-        expect(perf.trend, hasLength(1));
-      },
-    );
+      expect(result.completedWorkouts, 1);
+      expect(result.completedExercises, 0);
+      expect(result.completedSets, 0);
+      expect(result.repetitions, 0);
+      expect(result.weightedVolumeKgReps, 0);
+      expect(result.volume, isEmpty);
+      expect(result.weightedVolume, isEmpty);
+      expect(result.exerciseFrequency, isEmpty);
+      expect(result.categoryFrequency, isEmpty);
+      expect(result.performanceByIdentity, isEmpty);
+    });
+
+    test('exercise with partially completed sets counts once and excludes incomplete sets from reps, sets, and volume', () {
+      final records = [
+        _record(
+          session: current,
+          sessionExerciseId: entry1,
+          exerciseId: 'bench_press',
+          order: 1,
+          category: 'chest',
+          set: _set(
+            id: '123e4567-e89b-42d3-a456-426614174251',
+            parent: entry1,
+            kg: 60,
+            reps: 8,
+            complete: true,
+          ),
+        ),
+        _record(
+          session: current,
+          sessionExerciseId: entry1,
+          exerciseId: 'bench_press',
+          order: 1,
+          category: 'chest',
+          set: _set(
+            id: '123e4567-e89b-42d3-a456-426614174252',
+            parent: entry1,
+            kg: 70,
+            reps: 6,
+            complete: true,
+          ),
+        ),
+        _record(
+          session: current,
+          sessionExerciseId: entry1,
+          exerciseId: 'bench_press',
+          order: 1,
+          category: 'chest',
+          set: _set(
+            id: '123e4567-e89b-42d3-a456-426614174253',
+            parent: entry1,
+            kg: 110,
+            reps: 12,
+            complete: false,
+          ),
+        ),
+      ];
+
+      final result = calculator.calculate(
+        records,
+        periodStart: dayOne,
+        periodEndExclusive: dayOne.add(const Duration(days: 1)),
+        allHistory: false,
+      );
+
+      final perf = result.performanceByIdentity['built_in:bench_press:']!;
+      expect(result.completedWorkouts, 1);
+      expect(result.completedExercises, 1);
+      expect(result.completedSets, 2);
+      expect(result.repetitions, 14);
+      // 60*8 + 70*6 = 480 + 420 = 900; incomplete 110*12 excluded.
+      expect(result.weightedVolumeKgReps, 900);
+      expect(result.volume.fold(0.0, (sum, point) => sum + point.value), 900);
+      expect(
+        result.weightedVolume.fold(0.0, (sum, point) => sum + point.value),
+        900,
+      );
+      expect(result.exerciseFrequency, {'built_in:bench_press:': 1});
+      expect(perf.sessions, 1);
+      expect(perf.loggedSets, 2);
+      expect(perf.repetitions, 14);
+      expect(perf.heaviest?.value, 70);
+      expect(perf.highestRepetitions?.value, 8);
+    });
+
+    test('unfinished and abandoned sessions with completed sets are completely excluded', () {
+      final unfinished = _session(
+        '123e4567-e89b-42d3-a456-426614174261',
+        dayOne,
+        WorkoutSessionStatus.unfinished,
+      );
+      final abandoned = _session(
+        '123e4567-e89b-42d3-a456-426614174262',
+        dayOne.add(const Duration(hours: 2)),
+        WorkoutSessionStatus.abandoned,
+      );
+      final records = [
+        _record(
+          session: unfinished,
+          sessionExerciseId: entry1,
+          exerciseId: 'bench_press',
+          order: 1,
+          category: 'chest',
+          set: _set(
+            id: '123e4567-e89b-42d3-a456-426614174263',
+            parent: entry1,
+            kg: 80,
+            reps: 8,
+            complete: true,
+          ),
+        ),
+        _record(
+          session: abandoned,
+          sessionExerciseId: entry2,
+          exerciseId: 'squat',
+          order: 1,
+          category: 'legs',
+          set: _set(
+            id: '123e4567-e89b-42d3-a456-426614174264',
+            parent: entry2,
+            kg: 100,
+            reps: 5,
+            complete: true,
+          ),
+        ),
+      ];
+
+      final result = calculator.calculate(
+        records,
+        periodStart: dayOne,
+        periodEndExclusive: dayOne.add(const Duration(days: 1)),
+        allHistory: false,
+      );
+
+      expect(result.completedWorkouts, 0);
+      expect(result.completedExercises, 0);
+      expect(result.completedSets, 0);
+      expect(result.repetitions, 0);
+      expect(result.weightedVolumeKgReps, 0);
+      expect(result.volume, isEmpty);
+      expect(result.weightedVolume, isEmpty);
+      expect(result.exerciseFrequency, isEmpty);
+      expect(result.categoryFrequency, isEmpty);
+      expect(result.performanceByIdentity, isEmpty);
+    });
+
+    test('repeated exercise identities in the same session count each qualifying entry once while preserving identity grouping', () {
+      final records = [
+        _record(
+          session: current,
+          sessionExerciseId: entry1,
+          exerciseId: 'bench_press',
+          order: 1,
+          category: 'chest',
+          set: _set(
+            id: '123e4567-e89b-42d3-a456-426614174271',
+            parent: entry1,
+            kg: 60,
+            reps: 8,
+            complete: true,
+          ),
+        ),
+        _record(
+          session: current,
+          sessionExerciseId: entry1,
+          exerciseId: 'bench_press',
+          order: 1,
+          category: 'chest',
+          set: _set(
+            id: '123e4567-e89b-42d3-a456-426614174272',
+            parent: entry1,
+            kg: 65,
+            reps: 6,
+            complete: true,
+          ),
+        ),
+        _record(
+          session: current,
+          sessionExerciseId: entry2,
+          exerciseId: 'bench_press',
+          order: 2,
+          category: 'chest',
+          set: _set(
+            id: '123e4567-e89b-42d3-a456-426614174273',
+            parent: entry2,
+            kg: 70,
+            reps: 5,
+            complete: true,
+          ),
+        ),
+        _record(
+          session: current,
+          sessionExerciseId: entry2,
+          exerciseId: 'bench_press',
+          order: 2,
+          category: 'chest',
+          set: _set(
+            id: '123e4567-e89b-42d3-a456-426614174274',
+            parent: entry2,
+            kg: 95,
+            reps: 10,
+            complete: false,
+          ),
+        ),
+        // Third repeated entry in the same session has only an incomplete set
+        // and must not be counted.
+        _record(
+          session: current,
+          sessionExerciseId: entry3,
+          exerciseId: 'bench_press',
+          order: 3,
+          category: 'chest',
+          set: _set(
+            id: '123e4567-e89b-42d3-a456-426614174275',
+            parent: entry3,
+            kg: 100,
+            reps: 12,
+            complete: false,
+          ),
+        ),
+      ];
+
+      final result = calculator.calculate(
+        records,
+        periodStart: dayOne,
+        periodEndExclusive: dayOne.add(const Duration(days: 1)),
+        allHistory: false,
+      );
+
+      final perf = result.performanceByIdentity['built_in:bench_press:']!;
+      expect(result.completedWorkouts, 1);
+      expect(result.completedExercises, 2);
+      expect(result.completedSets, 3);
+      expect(result.repetitions, 19);
+      // 60*8 + 65*6 + 70*5 = 480 + 390 + 350 = 1220.
+      expect(result.weightedVolumeKgReps, 1220);
+      expect(result.exerciseFrequency, {'built_in:bench_press:': 1});
+      expect(result.categoryFrequency, {'chest': 1});
+      expect(perf.sessions, 1);
+      expect(perf.loggedSets, 3);
+      expect(perf.repetitions, 19);
+      expect(perf.heaviest?.value, 70);
+      expect(perf.highestRepetitions?.value, 8);
+      expect(
+        perf.bestEstimatedOneRepMax?.value,
+        closeTo(70 * (1 + 5 / 30), 0.0001),
+      );
+      expect(perf.trend, hasLength(1));
+    });
   });
 }

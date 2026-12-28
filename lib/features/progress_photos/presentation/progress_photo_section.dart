@@ -334,10 +334,7 @@ class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
       if (!animateBodyOnly || _loading) {
         return bodyChild;
       }
-      return FitTrackEntranceItem(
-        offsetY: 10.0,
-        child: bodyChild,
-      );
+      return FitTrackEntranceItem(offsetY: 10.0, child: bodyChild);
     }
 
     return FitTrackViewportEntranceHost(
@@ -455,8 +452,7 @@ class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
                 wrapResolvedBody(
                   Semantics(
                     key: const Key('progress_photo_section_empty'),
-                    label:
-                        'No progress photos yet. Add your first photo to start tracking visual progress.',
+                    label: 'No progress photos yet. Add your first photo to start tracking visual progress.',
                     child: Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(AppSpacing.md),
@@ -600,10 +596,7 @@ class _ProgressPhotoSectionState extends State<ProgressPhotoSection> {
         if (animateBodyOnly) {
           return card;
         }
-        return FitTrackEntranceItem(
-          offsetY: 10.0,
-          child: card,
-        );
+        return FitTrackEntranceItem(offsetY: 10.0, child: card);
       },
     );
   }

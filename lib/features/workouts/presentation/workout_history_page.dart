@@ -194,9 +194,9 @@ class _WorkoutHistoryPageState extends State<WorkoutHistoryPage> {
     }
     final setsByExercise = <String, List<WorkoutSet>>{};
     for (final setRow in setRows) {
-      setsByExercise.putIfAbsent(setRow.sessionExerciseId, () => []).add(
-        setRow,
-      );
+      setsByExercise
+          .putIfAbsent(setRow.sessionExerciseId, () => [])
+          .add(setRow);
     }
     final loaded = sessions.map((session) {
       final entries = [
@@ -1081,7 +1081,8 @@ class _HistorySummaryStrip extends StatelessWidget {
             : constraints.maxWidth >= 420
             ? 2
             : 1;
-        final width = (constraints.maxWidth - spacing * (columns - 1)) / columns;
+        final width =
+            (constraints.maxWidth - spacing * (columns - 1)) / columns;
         return Wrap(
           spacing: spacing,
           runSpacing: spacing,
@@ -1138,9 +1139,9 @@ List<WorkoutAnalyticsRecord> _analyticsRecordsForSession({
 }) {
   final setsByExerciseId = <String, List<WorkoutSet>>{};
   for (final setRow in sets) {
-    setsByExerciseId.putIfAbsent(setRow.sessionExerciseId, () => []).add(
-      setRow,
-    );
+    setsByExerciseId
+        .putIfAbsent(setRow.sessionExerciseId, () => [])
+        .add(setRow);
   }
   final records = <WorkoutAnalyticsRecord>[];
   final sessionEntries = [

@@ -233,7 +233,9 @@ class NutritionProgressSection extends StatelessWidget {
                             icon: Icons.info_outline,
                             backgroundColor: semantic.warningContainer,
                             foregroundColor: semantic.onWarningContainer,
-                            borderColor: semantic.warning.withValues(alpha: 0.35),
+                            borderColor: semantic.warning.withValues(
+                              alpha: 0.35,
+                            ),
                             liveRegion: true,
                             child: Text(
                               'Showing partial nutrition history. Some saved meal pages could not be read safely; totals and averages reflect loaded meals only and do not represent the full reporting period.',
@@ -331,10 +333,7 @@ class NutritionProgressSection extends StatelessWidget {
         if (animateBodyOnly) {
           return card;
         }
-        return FitTrackEntranceItem(
-          offsetY: 10.0,
-          child: card,
-        );
+        return FitTrackEntranceItem(offsetY: 10.0, child: card);
       },
     );
   }

@@ -648,7 +648,10 @@ void main() {
         await tester.pump(const Duration(milliseconds: 140));
         for (final key in targetCardKeys) {
           expect(
-            identical(tester.widget<AppCard>(find.byKey(key)), initialCards[key]),
+            identical(
+              tester.widget<AppCard>(find.byKey(key)),
+              initialCards[key],
+            ),
             isTrue,
             reason: 'Entrance frame must not rebuild $key',
           );

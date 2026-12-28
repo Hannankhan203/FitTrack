@@ -243,9 +243,9 @@ void main() {
     }
     expect(collected, hasLength(125));
     expect(collected.map((food) => food.id).toSet(), hasLength(125));
-    final expectedSortedIds = ([...collected]..sort(compareFoodItems))
-        .map((food) => food.id)
-        .toList();
+    final expectedSortedIds = ([
+      ...collected,
+    ]..sort(compareFoodItems)).map((food) => food.id).toList();
     expect(collected.map((food) => food.id).toList(), expectedSortedIds);
 
     expect(() => catalog.browse(offset: -1), throwsArgumentError);
@@ -259,11 +259,8 @@ void main() {
     );
     final dedupCatalog = CustomFoodCatalogRepository(
       _StubCustomFoodRepository(
-        onSearch: (_) => CustomFoodSuccess([
-          trailingItem,
-          duplicateItem,
-          duplicateItem,
-        ]),
+        onSearch: (_) =>
+            CustomFoodSuccess([trailingItem, duplicateItem, duplicateItem]),
       ),
     );
     final dedupPage = await dedupCatalog.browse();
@@ -913,7 +910,9 @@ class _StubCustomFoodRepository implements CustomFoodRepository {
       onGetById?.call(id) ?? const CustomFoodSuccess<FoodItem?>(null);
 
   @override
-  Future<CustomFoodResult<FoodItem>> createCustom(CustomFoodDraft draft) async =>
+  Future<CustomFoodResult<FoodItem>> createCustom(
+    CustomFoodDraft draft,
+  ) async =>
       const CustomFoodFailure<FoodItem>(CustomFoodFailureKind.unavailable);
 
   @override

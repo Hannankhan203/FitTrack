@@ -202,7 +202,8 @@ class _FitTrackAnimatedLinearProgressState
     if (_controller.isCompleted || _reducedOrDisabled) {
       return _targetValue;
     }
-    return ui.lerpDouble(_fromValue, _targetValue, _curvedAnimation.value)!
+    return ui
+        .lerpDouble(_fromValue, _targetValue, _curvedAnimation.value)!
         .clamp(0.0, 1.0)
         .toDouble();
   }
@@ -403,7 +404,8 @@ class _FitTrackAnimatedCircularProgressState
     if (_controller.isCompleted || _reducedOrDisabled) {
       return _targetValue;
     }
-    return ui.lerpDouble(_fromValue, _targetValue, _curvedAnimation.value)!
+    return ui
+        .lerpDouble(_fromValue, _targetValue, _curvedAnimation.value)!
         .clamp(0.0, 1.0)
         .toDouble();
   }
@@ -473,8 +475,8 @@ class _FitTrackAnimatedNumberState extends State<FitTrackAnimatedNumber>
   void initState() {
     super.initState();
     _targetValue = widget.value.isFinite ? widget.value : 0.0;
-    _fromValue = widget.initialFromValue != null &&
-            widget.initialFromValue!.isFinite
+    _fromValue =
+        widget.initialFromValue != null && widget.initialFromValue!.isFinite
         ? widget.initialFromValue!
         : _targetValue;
     _controller = AnimationController(
@@ -535,8 +537,8 @@ class _FitTrackAnimatedNumberState extends State<FitTrackAnimatedNumber>
 
     if (reset) {
       _controller.stop();
-      _fromValue = widget.initialFromValue != null &&
-              widget.initialFromValue!.isFinite
+      _fromValue =
+          widget.initialFromValue != null && widget.initialFromValue!.isFinite
           ? widget.initialFromValue!
           : nextValue;
       _targetValue = nextValue;
@@ -633,10 +635,7 @@ class FitTrackAnimatedStateSwitch extends StatelessWidget {
       switchOutCurve: FitTrackMotion.standard,
       layoutBuilder: (currentChild, previousChildren) => Stack(
         alignment: alignment,
-        children: [
-          ...previousChildren,
-          ?currentChild,
-        ],
+        children: [...previousChildren, ?currentChild],
       ),
       child: child,
     );

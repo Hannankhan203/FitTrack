@@ -3829,7 +3829,10 @@ void main() {
 
         final workoutsTile = find.byKey(const Key('home_overview_workouts'));
         expect(
-          find.descendant(of: workoutsTile, matching: find.text('2 activities')),
+          find.descendant(
+            of: workoutsTile,
+            matching: find.text('2 activities'),
+          ),
           findsOneWidget,
         );
         expect(
@@ -3972,7 +3975,10 @@ void main() {
         await _pumpSettleSafe(tester);
 
         expect(find.text('3 activities'), findsOneWidget);
-        expect(find.text('2 workouts · 8 exercises · 1 cardio'), findsOneWidget);
+        expect(
+          find.text('2 workouts · 8 exercises · 1 cardio'),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
       },
     );

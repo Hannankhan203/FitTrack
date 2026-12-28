@@ -15,11 +15,7 @@ class FoodLookupException implements Exception {
 }
 
 abstract interface class FoodRepository {
-  Future<FoodPage> browse({
-    String query = '',
-    int offset = 0,
-    int limit = 30,
-  });
+  Future<FoodPage> browse({String query = '', int offset = 0, int limit = 30});
 
   Future<FoodItem?> getById(String id);
 }

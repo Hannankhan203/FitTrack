@@ -636,280 +636,287 @@ class _FoodLibraryViewState extends State<_FoodLibraryView> {
             AppSpacing.lg,
           ),
           children: [
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: AppSizes.pageContentWide,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (widget.sectionSwitcher != null) ...[
-                  widget.sectionSwitcher!,
-                  const SizedBox(height: AppSpacing.md),
-                ],
-                if (widget.pageHeading != null) ...[
-                  widget.pageHeading!,
-                  const SizedBox(height: AppSpacing.md),
-                ],
-                _FoodLibraryHeader(
-                  onCreateCustomFood: _custom == null ? null : _create,
-                  horizontalBackdropInset: horizontalPadding / 2,
-                  visible: widget.visible,
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.pageContentWide,
                 ),
-                const SizedBox(height: AppSpacing.md),
-                TextField(
-                  controller: _search,
-                  onChanged: _onSearchChanged,
-                  onSubmitted: _onSearchSubmitted,
-                  textInputAction: TextInputAction.search,
-                  decoration: InputDecoration(
-                    labelText: 'Search foods',
-                    hintText: 'Enter a food name or alias',
-                    prefixIcon: const Icon(Icons.search),
-                    helperText: 'Matches food names, local names, and aliases.',
-                    suffixIcon: _search.text.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: 'Clear search',
-                            icon: const Icon(Icons.clear),
-                            onPressed: () {
-                              _search.clear();
-                              _onSearchChanged('');
-                            },
-                          ),
-                  ),
-                ),
-                if (_searchBusy)
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.sm),
-                    child: Semantics(
-                      container: true,
-                      liveRegion: true,
-                      label: 'Searching foods',
-                      child: const LinearProgressIndicator(),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (widget.sectionSwitcher != null) ...[
+                      widget.sectionSwitcher!,
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    if (widget.pageHeading != null) ...[
+                      widget.pageHeading!,
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    _FoodLibraryHeader(
+                      onCreateCustomFood: _custom == null ? null : _create,
+                      horizontalBackdropInset: horizontalPadding / 2,
+                      visible: widget.visible,
                     ),
-                  ),
-                const SizedBox(height: AppSpacing.md),
-                if (_loading && _foods.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
-                    child: Center(
-                      child: AppLoadingIndicator(
-                        message: 'Loading foods…',
-                        presentation: LoadingPresentation.page,
+                    const SizedBox(height: AppSpacing.md),
+                    TextField(
+                      controller: _search,
+                      onChanged: _onSearchChanged,
+                      onSubmitted: _onSearchSubmitted,
+                      textInputAction: TextInputAction.search,
+                      decoration: InputDecoration(
+                        labelText: 'Search foods',
+                        hintText: 'Enter a food name or alias',
+                        prefixIcon: const Icon(Icons.search),
+                        helperText:
+                            'Matches food names, local names, and aliases.',
+                        suffixIcon: _search.text.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: 'Clear search',
+                                icon: const Icon(Icons.clear),
+                                onPressed: () {
+                                  _search.clear();
+                                  _onSearchChanged('');
+                                },
+                              ),
                       ),
                     ),
-                  )
-                else if (_loadError != null && _foods.isEmpty)
-                  Builder(
-                    builder: (context) {
-                      final failure = _loadFailureCopy(_loadError!);
-                      return _StatusMessageCard(
-                        icon: failure.icon,
-                        iconRole: failure.iconRole,
-                        title: failure.title,
-                        message: failure.message,
-                        action: FilledButton.tonal(
-                          onPressed: () => _refresh(),
-                          child: const Text('Retry'),
+                    if (_searchBusy)
+                      Padding(
+                        padding: const EdgeInsets.only(top: AppSpacing.sm),
+                        child: Semantics(
+                          container: true,
+                          liveRegion: true,
+                          label: 'Searching foods',
+                          child: const LinearProgressIndicator(),
                         ),
-                      );
-                    },
-                  )
-                else if (_foods.isEmpty)
-                  _search.text.trim().isNotEmpty
-                      ? const _StatusMessageCard(
-                          icon: Icons.search_off,
-                          iconRole: AppIconRole.nutrition,
-                          title: 'No matching foods',
-                          message: 'Try another search term.',
-                        )
-                      : _StatusMessageCard(
-                          icon: Icons.restaurant_menu_outlined,
-                          iconRole: AppIconRole.nutrition,
-                          title: 'No custom foods yet',
-                          message:
-                              'Create your first food to start building your food library.',
-                          action: _custom == null
-                              ? null
-                              : FilledButton.tonalIcon(
-                                  onPressed: _create,
-                                  icon: const Icon(
-                                    Icons.add,
-                                    size: AppIconSizes.small,
-                                  ),
-                                  label: const Text('Create your first food'),
-                                ),
-                        )
-                else
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (_loading)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                          child: Semantics(
-                            container: true,
-                            liveRegion: true,
-                            label: 'Refreshing foods',
-                            child: const LinearProgressIndicator(),
+                      ),
+                    const SizedBox(height: AppSpacing.md),
+                    if (_loading && _foods.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
+                        child: Center(
+                          child: AppLoadingIndicator(
+                            message: 'Loading foods…',
+                            presentation: LoadingPresentation.page,
                           ),
                         ),
-                      if (_loadError != null) ...[
-                        Builder(
-                          builder: (context) {
-                            final failure = _loadFailureCopy(_loadError!);
-                            return _StatusMessageCard(
-                              icon: failure.icon,
-                              iconRole: AppIconRole.warning,
-                              title: 'Could not refresh foods',
-                              message:
-                                  'Showing the previously loaded list. ${failure.message}',
-                              action: FilledButton.tonal(
-                                onPressed: () =>
-                                    _refresh(preserveResults: true),
-                                child: const Text('Retry'),
+                      )
+                    else if (_loadError != null && _foods.isEmpty)
+                      Builder(
+                        builder: (context) {
+                          final failure = _loadFailureCopy(_loadError!);
+                          return _StatusMessageCard(
+                            icon: failure.icon,
+                            iconRole: failure.iconRole,
+                            title: failure.title,
+                            message: failure.message,
+                            action: FilledButton.tonal(
+                              onPressed: () => _refresh(),
+                              child: const Text('Retry'),
+                            ),
+                          );
+                        },
+                      )
+                    else if (_foods.isEmpty)
+                      _search.text.trim().isNotEmpty
+                          ? const _StatusMessageCard(
+                              icon: Icons.search_off,
+                              iconRole: AppIconRole.nutrition,
+                              title: 'No matching foods',
+                              message: 'Try another search term.',
+                            )
+                          : _StatusMessageCard(
+                              icon: Icons.restaurant_menu_outlined,
+                              iconRole: AppIconRole.nutrition,
+                              title: 'No custom foods yet',
+                              message: 'Create your first food to start building your food library.',
+                              action: _custom == null
+                                  ? null
+                                  : FilledButton.tonalIcon(
+                                      onPressed: _create,
+                                      icon: const Icon(
+                                        Icons.add,
+                                        size: AppIconSizes.small,
+                                      ),
+                                      label: const Text(
+                                        'Create your first food',
+                                      ),
+                                    ),
+                            )
+                    else
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (_loading)
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: AppSpacing.sm,
                               ),
-                            );
-                          },
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                      ],
-                      Semantics(
-                        container: true,
-                        liveRegion: true,
-                        child: Wrap(
-                          spacing: AppSpacing.sm,
-                          runSpacing: AppSpacing.xs,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(
-                              '$_totalCount ${_totalCount == 1 ? 'food' : 'foods'} found',
-                              key: const Key('food_library_result_count'),
-                              style: theme.textTheme.labelLarge?.copyWith(
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
+                              child: Semantics(
+                                container: true,
+                                liveRegion: true,
+                                label: 'Refreshing foods',
+                                child: const LinearProgressIndicator(),
                               ),
                             ),
-                            if (hasPagination)
-                              Text(
-                                'Showing ${_foods.length} of $_totalCount',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          final textScale = MediaQuery.textScalerOf(context)
-                              .scale(1);
-                          final useTwoColumns =
-                              constraints.maxWidth >= 680 &&
-                              textScale <= 1.35 &&
-                              _foods.length > 1;
-                          final cardOuterWidth = useTwoColumns
-                              ? (constraints.maxWidth - AppSpacing.md) / 2
-                              : constraints.maxWidth;
-                          final availableContentWidth = math.max(
-                            0.0,
-                            cardOuterWidth - AppSpacing.md * 2,
-                          );
-                          if (!useTwoColumns) {
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                for (var i = 0; i < _foods.length; i++) ...[
-                                  if (i > 0)
-                                    const SizedBox(height: AppSpacing.sm),
-                                  _buildFoodCard(
-                                    _foods[i],
-                                    availableContentWidth:
-                                        availableContentWidth,
+                          if (_loadError != null) ...[
+                            Builder(
+                              builder: (context) {
+                                final failure = _loadFailureCopy(_loadError!);
+                                return _StatusMessageCard(
+                                  icon: failure.icon,
+                                  iconRole: AppIconRole.warning,
+                                  title: 'Could not refresh foods',
+                                  message:
+                                      'Showing the previously loaded list. ${failure.message}',
+                                  action: FilledButton.tonal(
+                                    onPressed: () =>
+                                        _refresh(preserveResults: true),
+                                    child: const Text('Retry'),
                                   ),
-                                ],
+                                );
+                              },
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                          ],
+                          Semantics(
+                            container: true,
+                            liveRegion: true,
+                            child: Wrap(
+                              spacing: AppSpacing.sm,
+                              runSpacing: AppSpacing.xs,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  '$_totalCount ${_totalCount == 1 ? 'food' : 'foods'} found',
+                                  key: const Key('food_library_result_count'),
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                                if (hasPagination)
+                                  Text(
+                                    'Showing ${_foods.length} of $_totalCount',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
                               ],
-                            );
-                          }
-                          final rows = <Widget>[];
-                          for (var i = 0; i < _foods.length; i += 2) {
-                            if (i > 0) {
-                              rows.add(const SizedBox(height: AppSpacing.sm));
-                            }
-                            final first = _foods[i];
-                            final second = i + 1 < _foods.length
-                                ? _foods[i + 1]
-                                : null;
-                            rows.add(
-                              IntrinsicHeight(
-                                child: Row(
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final textScale = MediaQuery.textScalerOf(context)
+                                  .scale(1);
+                              final useTwoColumns =
+                                  constraints.maxWidth >= 680 &&
+                                  textScale <= 1.35 &&
+                                  _foods.length > 1;
+                              final cardOuterWidth = useTwoColumns
+                                  ? (constraints.maxWidth - AppSpacing.md) / 2
+                                  : constraints.maxWidth;
+                              final availableContentWidth = math.max(
+                                0.0,
+                                cardOuterWidth - AppSpacing.md * 2,
+                              );
+                              if (!useTwoColumns) {
+                                return Column(
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: [
-                                    Expanded(
-                                      child: _buildFoodCard(
-                                        first,
+                                    for (var i = 0; i < _foods.length; i++) ...[
+                                      if (i > 0)
+                                        const SizedBox(height: AppSpacing.sm),
+                                      _buildFoodCard(
+                                        _foods[i],
                                         availableContentWidth:
                                             availableContentWidth,
                                       ),
-                                    ),
-                                    const SizedBox(width: AppSpacing.md),
-                                    Expanded(
-                                      child: second == null
-                                          ? const SizedBox.shrink()
-                                          : _buildFoodCard(
-                                              second,
-                                              availableContentWidth:
-                                                  availableContentWidth,
-                                            ),
-                                    ),
+                                    ],
                                   ],
+                                );
+                              }
+                              final rows = <Widget>[];
+                              for (var i = 0; i < _foods.length; i += 2) {
+                                if (i > 0) {
+                                  rows.add(
+                                    const SizedBox(height: AppSpacing.sm),
+                                  );
+                                }
+                                final first = _foods[i];
+                                final second = i + 1 < _foods.length
+                                    ? _foods[i + 1]
+                                    : null;
+                                rows.add(
+                                  IntrinsicHeight(
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        Expanded(
+                                          child: _buildFoodCard(
+                                            first,
+                                            availableContentWidth:
+                                                availableContentWidth,
+                                          ),
+                                        ),
+                                        const SizedBox(width: AppSpacing.md),
+                                        Expanded(
+                                          child: second == null
+                                              ? const SizedBox.shrink()
+                                              : _buildFoodCard(
+                                                  second,
+                                                  availableContentWidth:
+                                                      availableContentWidth,
+                                                ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              }
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: rows,
+                              );
+                            },
+                          ),
+                          if (hasPagination) ...[
+                            const SizedBox(height: AppSpacing.md),
+                            Center(
+                              child: Semantics(
+                                liveRegion: _loadingMore,
+                                child: OutlinedButton.icon(
+                                  onPressed: _loadingMore ? null : _loadMore,
+                                  icon: _loadingMore
+                                      ? const SizedBox.square(
+                                          dimension: AppIconSizes.small,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(Icons.expand_more),
+                                  label: Text(
+                                    _loadingMore ? 'Loading…' : 'Load more',
+                                  ),
                                 ),
                               ),
-                            );
-                          }
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: rows,
-                          );
-                        },
-                      ),
-                      if (hasPagination) ...[
-                        const SizedBox(height: AppSpacing.md),
-                        Center(
-                          child: Semantics(
-                            liveRegion: _loadingMore,
-                            child: OutlinedButton.icon(
-                              onPressed: _loadingMore ? null : _loadMore,
-                              icon: _loadingMore
-                                  ? const SizedBox.square(
-                                      dimension: AppIconSizes.small,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : const Icon(Icons.expand_more),
-                              label: Text(
-                                _loadingMore ? 'Loading…' : 'Load more',
-                              ),
                             ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-              ],
+                          ],
+                        ],
+                      ),
+                  ],
+                ),
+              ),
             ),
-          ),
-        ),
-      ],
+          ],
         );
       },
     );
@@ -1018,8 +1025,7 @@ String? _formatServingWeightGrams(double grams) {
   if (!grams.isFinite || grams <= 0) return null;
   if (grams == grams.roundToDouble()) return grams.toStringAsFixed(0);
   final rounded = grams.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
-  final wasRounded =
-      (grams * 100 - (grams * 100).roundToDouble()).abs() > 1e-6;
+  final wasRounded = (grams * 100 - (grams * 100).roundToDouble()).abs() > 1e-6;
   return wasRounded ? '≈ $rounded' : rounded;
 }
 

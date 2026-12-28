@@ -2086,478 +2086,49 @@ class _ProfilePageState extends State<ProfilePage> {
                   offsetY: 10.0,
                   child: _buildProfileHeader(context, theme),
                 ),
-              if (_loadFailed && _error != null) ...[
-                const SizedBox(height: AppSpacing.md),
-                if (_postSaveRefreshFailed)
-                  Builder(
-                    builder: (context) {
-                      final colors = theme.colorScheme;
-                      final semantic = theme.extension<AppSemanticColors>();
-                      final background =
-                          semantic?.warningContainer ?? colors.errorContainer;
-                      final foreground =
-                          semantic?.onWarningContainer ??
-                          colors.onErrorContainer;
-                      const message =
-                          'The latest profile view could not be refreshed. Retry to load the newest values.';
-                      return Semantics(
-                        key: const Key('profile_refresh_warning'),
-                        container: true,
-                        liveRegion: true,
-                        label: message,
-                        child: ExcludeSemantics(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: background,
-                              borderRadius: BorderRadius.circular(
-                                AppRadii.control,
-                              ),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.all(AppSpacing.md),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Icon(
-                                    Icons.warning_amber_rounded,
-                                    size: AppIconSizes.standard,
-                                    color: foreground,
-                                  ),
-                                  const SizedBox(width: AppSpacing.sm),
-                                  Expanded(
-                                    child: Text(
-                                      message,
-                                      style: theme.textTheme.bodyMedium
-                                          ?.copyWith(color: foreground),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  )
-                else
-                  _ProfileErrorBanner(
-                    messageKey: const Key('profile_error'),
-                    message: _error!,
-                  ),
-                const SizedBox(height: AppSpacing.xs),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: AppActionButton(
-                    key: const Key('profile_retry_load'),
-                    label: 'Retry loading profile',
-                    leadingIcon: Icons.refresh,
-                    variant: AppButtonVariant.text,
-                    onPressed: _loading
-                        ? null
-                        : _postSaveRefreshFailed
-                        ? () => _load(
-                            preserveCurrent: true,
-                            preservePostSaveRefreshWarning: true,
-                          )
-                        : _load,
-                  ),
-                ),
-              ],
-              const SizedBox(height: AppSpacing.md),
-              AmbientMotionHost(
-                key: const Key('profile_header_motion_host'),
-                visible: widget.visible,
-                duration: FitTrackMotion.ambientDrift,
-                isolateRepaint: false,
-                builder: (context, sharedProgress) => FitTrackAmbientBackdrop(
-                  key: const Key('profile_header_motion_backdrop'),
-                  progress: sharedProgress,
-                  primaryStyle: FitTrackAmbientStyle.animatedGradient,
-                  secondaryStyle: FitTrackAmbientStyle.flowingLines,
-                  accentColor: theme.colorScheme.primary,
-                  intensity: 0.28,
-                  opacity: theme.brightness == Brightness.dark ? 0.12 : 0.07,
-                  borderRadius: BorderRadius.circular(AppRadii.control),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.sm,
-                    vertical: AppSpacing.xs,
-                  ),
-                  visible: widget.visible,
-                  child: SectionHeader(
-                    title: 'Your profile',
-                    subtitle: 'Personal information and fitness details saved to your profile.',
-                    leading: _sectionIconWell(
-                      theme.colorScheme,
-                      Icons.badge_outlined,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              FitTrackEntranceItem(
-                begin: 0.11,
-                end: 0.65,
-                offsetY: 10.0,
-                child: AppCard(
-                  key: const Key('profile_personal_card'),
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _cardTitle(
-                        theme,
-                        'Personal information',
-                        icon: Icons.person_outline_rounded,
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      _personalContent(),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              FitTrackEntranceItem(
-                begin: 0.22,
-                end: 0.76,
-                offsetY: 10.0,
-                child: AppCard(
-                  key: const Key('profile_fitness_card'),
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _cardTitle(
-                        theme,
-                        'Fitness details',
-                        icon: Icons.fitness_center_outlined,
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      _fitnessContent(),
-                    ],
-                  ),
-                ),
-              ),
-              if (_success != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: AppSpacing.sm),
-                  child: Semantics(
-                    key: const Key('profile_status_success'),
-                    container: true,
-                    liveRegion: true,
-                    label: _success,
-                    child: ExcludeSemantics(
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.check_circle_outline,
-                            size: AppIconSizes.standard,
-                            color: successColor,
-                          ),
-                          const SizedBox(width: AppSpacing.xs),
-                          Expanded(
-                            child: Text(
-                              _success!,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: successColor,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              if (_hasGeneralError) _sectionErrorBanner(includeReload: true),
-              if (_editing) ...[
-                const SizedBox(height: AppSpacing.md),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final vertical =
-                        constraints.maxWidth < 380 ||
-                        MediaQuery.textScalerOf(context).scale(14) > 18;
-                    final cancel = AppActionButton(
-                      key: const Key('profile_cancel_edit'),
-                      label: 'Cancel',
-                      variant: AppButtonVariant.secondary,
-                      expand: vertical,
-                      onPressed: _saving || _reloading ? null : _cancelEdit,
-                    );
-                    final save = AppActionButton(
-                      key: const Key('profile_save_name'),
-                      label: _saving ? 'Saving…' : 'Save changes',
-                      variant: AppButtonVariant.primary,
-                      isLoading: _saving,
-                      expand: vertical,
-                      onPressed: _saving || _reloading ? null : _save,
-                    );
-                    if (vertical) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          cancel,
-                          const SizedBox(height: AppSpacing.sm),
-                          save,
-                        ],
-                      );
-                    }
-                    return Row(
-                      children: [
-                        Expanded(child: cancel),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(child: save),
-                      ],
-                    );
-                  },
-                ),
-              ],
-              const SizedBox(height: AppSpacing.lg),
-              SectionHeader(
-                title: 'Goals and settings',
-                subtitle: 'Manage app preferences, nutrition, weight, and fitness targets.',
-                leading: _sectionIconWell(
-                  theme.colorScheme,
-                  Icons.tune_rounded,
-                ),
-              ),
-              if (navigationLocked) ...[
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  _saving
-                      ? 'Saving profile changes. Navigation is temporarily locked.'
-                      : 'Save or cancel your edits to open these pages.',
-                  key: const Key('profile_navigation_locked_note'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-              const SizedBox(height: AppSpacing.sm),
-              FitTrackEntranceItem(
-                begin: 0.33,
-                end: 0.87,
-                offsetY: 10.0,
-                child: AppCard(
-                  key: const Key('profile_goals_settings_card'),
-                  padding: EdgeInsets.zero,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(AppRadii.card),
-                    child: ListTileTheme.merge(
-                      iconColor: navigationLocked ? disabledColor : null,
-                      textColor: navigationLocked ? disabledColor : null,
-                      subtitleTextStyle: navigationLocked
-                          ? (theme.listTileTheme.subtitleTextStyle ??
-                                    theme.textTheme.bodyMedium)
-                                ?.copyWith(inherit: false, color: disabledColor)
-                          : null,
-                      child: Column(
-                        children: [
-                          SettingsNavigationTile(
-                            key: const Key('profile_open_settings'),
-                            icon: Icons.settings_outlined,
-                            title: 'Settings',
-                            subtitle:
-                                'Appearance, notifications, privacy, and account',
-                            onTap: navigationLocked ? null : _openSettings,
-                          ),
-                          const Divider(height: 1, indent: 56),
-                          SettingsNavigationTile(
-                            key: const Key('profile_open_nutrition_goals'),
-                            icon: Icons.restaurant_outlined,
-                            title: 'Daily nutrition goals',
-                            subtitle: 'Calorie and macro targets for daily nutrition progress',
-                            onTap: navigationLocked
-                                ? null
-                                : () => _openDestination(
-                                    NutritionGoalsPage(
-                                      repository: FoodRepositoryScope.goalsOf(
-                                        context,
-                                      ),
-                                    ),
-                                  ),
-                          ),
-                          const Divider(height: 1, indent: 56),
-                          SettingsNavigationTile(
-                            key: const Key('profile_open_weight_management'),
-                            icon: Icons.monitor_weight_outlined,
-                            title: 'Weight management',
-                            subtitle: 'Weight records and target, separate from Profile weight',
-                            onTap: navigationLocked
-                                ? null
-                                : _openWeightManagement,
-                          ),
-                          const Divider(height: 1, indent: 56),
-                          SettingsNavigationTile(
-                            key: const Key('open_fitness_goals'),
-                            icon: Icons.flag_outlined,
-                            title: 'Fitness goals and targets',
-                            subtitle: 'Fitness goal, weight, calorie, and macro targets',
-                            onTap: navigationLocked
-                                ? null
-                                : () =>
-                                      _openDestination(const FitnessGoalsPage()),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              FitTrackEntranceItem(
-                begin: 0.44,
-                end: 1.00,
-                offsetY: 10.0,
-                child: AppCard(
-                  key: const Key('profile_account_card'),
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _cardTitle(
-                        theme,
-                        'Account',
-                        icon: Icons.manage_accounts_outlined,
-                      ),
+                if (_loadFailed && _error != null) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  if (_postSaveRefreshFailed)
                     Builder(
                       builder: (context) {
-                        final accountName = _originalAccountName?.trim() ?? '';
-                        final profileName = _profile?.fullName.trim() ?? '';
-                        final showAccountNameValue =
-                            accountName.isEmpty || accountName != profileName;
-                        if (!showAccountNameValue) {
-                          return const SizedBox.shrink();
-                        }
-                        return Padding(
-                          padding: const EdgeInsets.only(top: AppSpacing.xs),
-                          child: LayoutBuilder(
-                            builder: (context, constraints) {
-                              final stacked =
-                                  constraints.maxWidth < 280 ||
-                                  MediaQuery.textScalerOf(context).scale(14) >
-                                      18;
-                              final label = Text(
-                                'Account display name',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              );
-                              final value = Text(
-                                accountName.isEmpty
-                                    ? 'Not provided'
-                                    : accountName,
-                                textAlign: stacked
-                                    ? TextAlign.start
-                                    : TextAlign.end,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: accountName.isEmpty
-                                      ? theme.colorScheme.onSurfaceVariant
-                                      : theme.colorScheme.onSurface,
-                                  fontStyle: accountName.isEmpty
-                                      ? FontStyle.italic
-                                      : null,
-                                ),
-                              );
-                              if (stacked) {
-                                return Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    label,
-                                    const SizedBox(height: 2),
-                                    value,
-                                  ],
-                                );
-                              }
-                              return Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(child: label),
-                                  const SizedBox(width: AppSpacing.md),
-                                  Flexible(child: value),
-                                ],
-                              );
-                            },
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Semantics(
-                      key: const Key('profile_account_name_note'),
-                      container: true,
-                      label: 'Synchronized automatically from Personal information to Full name.',
-                      child: ExcludeSemantics(
-                        child: Text.rich(
-                          TextSpan(
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                            children: [
-                              const TextSpan(
-                                text: 'Synchronized automatically from Personal information ',
-                              ),
-                              WidgetSpan(
-                                alignment: PlaceholderAlignment.middle,
-                                child: Icon(
-                                  Icons.arrow_forward_rounded,
-                                  size: AppIconSizes.small,
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                              const TextSpan(text: ' Full name.'),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    if ((_profile?.fullName.length ?? 0) > 80)
-                      Padding(
-                        padding: const EdgeInsets.only(top: AppSpacing.sm),
-                        child: Semantics(
+                        final colors = theme.colorScheme;
+                        final semantic = theme.extension<AppSemanticColors>();
+                        final background =
+                            semantic?.warningContainer ?? colors.errorContainer;
+                        final foreground =
+                            semantic?.onWarningContainer ??
+                            colors.onErrorContainer;
+                        const message =
+                            'The latest profile view could not be refreshed. Retry to load the newest values.';
+                        return Semantics(
+                          key: const Key('profile_refresh_warning'),
                           container: true,
-                          label: 'This saved profile name is longer than the supported account display-name limit. Edit it to 80 characters or fewer to synchronize the account name.',
+                          liveRegion: true,
+                          label: message,
                           child: ExcludeSemantics(
                             child: DecoratedBox(
-                              key: const Key('profile_name_length_warning'),
                               decoration: BoxDecoration(
-                                color:
-                                    theme
-                                        .extension<AppSemanticColors>()
-                                        ?.warningContainer ??
-                                    theme.colorScheme.errorContainer,
+                                color: background,
                                 borderRadius: BorderRadius.circular(
                                   AppRadii.control,
                                 ),
                               ),
                               child: Padding(
-                                padding: const EdgeInsets.all(AppSpacing.sm),
+                                padding: const EdgeInsets.all(AppSpacing.md),
                                 child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Icon(
                                       Icons.warning_amber_rounded,
                                       size: AppIconSizes.standard,
-                                      color:
-                                          theme
-                                              .extension<AppSemanticColors>()
-                                              ?.onWarningContainer ??
-                                          theme.colorScheme.onErrorContainer,
+                                      color: foreground,
                                     ),
-                                    const SizedBox(width: AppSpacing.xs),
+                                    const SizedBox(width: AppSpacing.sm),
                                     Expanded(
                                       child: Text(
-                                        'This saved profile name is longer than the supported account display-name limit. Edit it to 80 characters or fewer to synchronize the account name.',
-                                        style: theme.textTheme.bodySmall
-                                            ?.copyWith(
-                                              color:
-                                                  theme
-                                                      .extension<
-                                                        AppSemanticColors
-                                                      >()
-                                                      ?.onWarningContainer ??
-                                                  theme
-                                                      .colorScheme
-                                                      .onErrorContainer,
-                                            ),
+                                        message,
+                                        style: theme.textTheme.bodyMedium
+                                            ?.copyWith(color: foreground),
                                       ),
                                     ),
                                   ],
@@ -2565,18 +2136,464 @@ class _ProfilePageState extends State<ProfilePage> {
                               ),
                             ),
                           ),
-                        ),
+                        );
+                      },
+                    )
+                  else
+                    _ProfileErrorBanner(
+                      messageKey: const Key('profile_error'),
+                      message: _error!,
+                    ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: AppActionButton(
+                      key: const Key('profile_retry_load'),
+                      label: 'Retry loading profile',
+                      leadingIcon: Icons.refresh,
+                      variant: AppButtonVariant.text,
+                      onPressed: _loading
+                          ? null
+                          : _postSaveRefreshFailed
+                          ? () => _load(
+                              preserveCurrent: true,
+                              preservePostSaveRefreshWarning: true,
+                            )
+                          : _load,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.md),
+                AmbientMotionHost(
+                  key: const Key('profile_header_motion_host'),
+                  visible: widget.visible,
+                  duration: FitTrackMotion.ambientDrift,
+                  isolateRepaint: false,
+                  builder: (context, sharedProgress) => FitTrackAmbientBackdrop(
+                    key: const Key('profile_header_motion_backdrop'),
+                    progress: sharedProgress,
+                    primaryStyle: FitTrackAmbientStyle.animatedGradient,
+                    secondaryStyle: FitTrackAmbientStyle.flowingLines,
+                    accentColor: theme.colorScheme.primary,
+                    intensity: 0.28,
+                    opacity: theme.brightness == Brightness.dark ? 0.12 : 0.07,
+                    borderRadius: BorderRadius.circular(AppRadii.control),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: AppSpacing.xs,
+                    ),
+                    visible: widget.visible,
+                    child: SectionHeader(
+                      title: 'Your profile',
+                      subtitle: 'Personal information and fitness details saved to your profile.',
+                      leading: _sectionIconWell(
+                        theme.colorScheme,
+                        Icons.badge_outlined,
                       ),
-                      if (_hasAccountError) _sectionErrorBanner(),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              _buildSignOutSection(disabled: _signingOut || navigationLocked),
-            ],
-          ),
-        );
+                const SizedBox(height: AppSpacing.sm),
+                FitTrackEntranceItem(
+                  begin: 0.11,
+                  end: 0.65,
+                  offsetY: 10.0,
+                  child: AppCard(
+                    key: const Key('profile_personal_card'),
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _cardTitle(
+                          theme,
+                          'Personal information',
+                          icon: Icons.person_outline_rounded,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        _personalContent(),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                FitTrackEntranceItem(
+                  begin: 0.22,
+                  end: 0.76,
+                  offsetY: 10.0,
+                  child: AppCard(
+                    key: const Key('profile_fitness_card'),
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _cardTitle(
+                          theme,
+                          'Fitness details',
+                          icon: Icons.fitness_center_outlined,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        _fitnessContent(),
+                      ],
+                    ),
+                  ),
+                ),
+                if (_success != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.sm),
+                    child: Semantics(
+                      key: const Key('profile_status_success'),
+                      container: true,
+                      liveRegion: true,
+                      label: _success,
+                      child: ExcludeSemantics(
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.check_circle_outline,
+                              size: AppIconSizes.standard,
+                              color: successColor,
+                            ),
+                            const SizedBox(width: AppSpacing.xs),
+                            Expanded(
+                              child: Text(
+                                _success!,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: successColor,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                if (_hasGeneralError) _sectionErrorBanner(includeReload: true),
+                if (_editing) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final vertical =
+                          constraints.maxWidth < 380 ||
+                          MediaQuery.textScalerOf(context).scale(14) > 18;
+                      final cancel = AppActionButton(
+                        key: const Key('profile_cancel_edit'),
+                        label: 'Cancel',
+                        variant: AppButtonVariant.secondary,
+                        expand: vertical,
+                        onPressed: _saving || _reloading ? null : _cancelEdit,
+                      );
+                      final save = AppActionButton(
+                        key: const Key('profile_save_name'),
+                        label: _saving ? 'Saving…' : 'Save changes',
+                        variant: AppButtonVariant.primary,
+                        isLoading: _saving,
+                        expand: vertical,
+                        onPressed: _saving || _reloading ? null : _save,
+                      );
+                      if (vertical) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            cancel,
+                            const SizedBox(height: AppSpacing.sm),
+                            save,
+                          ],
+                        );
+                      }
+                      return Row(
+                        children: [
+                          Expanded(child: cancel),
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(child: save),
+                        ],
+                      );
+                    },
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.lg),
+                SectionHeader(
+                  title: 'Goals and settings',
+                  subtitle: 'Manage app preferences, nutrition, weight, and fitness targets.',
+                  leading: _sectionIconWell(
+                    theme.colorScheme,
+                    Icons.tune_rounded,
+                  ),
+                ),
+                if (navigationLocked) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    _saving
+                        ? 'Saving profile changes. Navigation is temporarily locked.'
+                        : 'Save or cancel your edits to open these pages.',
+                    key: const Key('profile_navigation_locked_note'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.sm),
+                FitTrackEntranceItem(
+                  begin: 0.33,
+                  end: 0.87,
+                  offsetY: 10.0,
+                  child: AppCard(
+                    key: const Key('profile_goals_settings_card'),
+                    padding: EdgeInsets.zero,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(AppRadii.card),
+                      child: ListTileTheme.merge(
+                        iconColor: navigationLocked ? disabledColor : null,
+                        textColor: navigationLocked ? disabledColor : null,
+                        subtitleTextStyle: navigationLocked
+                            ? (theme.listTileTheme.subtitleTextStyle ??
+                                      theme.textTheme.bodyMedium)
+                                  ?.copyWith(
+                                    inherit: false,
+                                    color: disabledColor,
+                                  )
+                            : null,
+                        child: Column(
+                          children: [
+                            SettingsNavigationTile(
+                              key: const Key('profile_open_settings'),
+                              icon: Icons.settings_outlined,
+                              title: 'Settings',
+                              subtitle: 'Appearance, notifications, privacy, and account',
+                              onTap: navigationLocked ? null : _openSettings,
+                            ),
+                            const Divider(height: 1, indent: 56),
+                            SettingsNavigationTile(
+                              key: const Key('profile_open_nutrition_goals'),
+                              icon: Icons.restaurant_outlined,
+                              title: 'Daily nutrition goals',
+                              subtitle: 'Calorie and macro targets for daily nutrition progress',
+                              onTap: navigationLocked
+                                  ? null
+                                  : () => _openDestination(
+                                      NutritionGoalsPage(
+                                        repository: FoodRepositoryScope.goalsOf(
+                                          context,
+                                        ),
+                                      ),
+                                    ),
+                            ),
+                            const Divider(height: 1, indent: 56),
+                            SettingsNavigationTile(
+                              key: const Key('profile_open_weight_management'),
+                              icon: Icons.monitor_weight_outlined,
+                              title: 'Weight management',
+                              subtitle: 'Weight records and target, separate from Profile weight',
+                              onTap: navigationLocked
+                                  ? null
+                                  : _openWeightManagement,
+                            ),
+                            const Divider(height: 1, indent: 56),
+                            SettingsNavigationTile(
+                              key: const Key('open_fitness_goals'),
+                              icon: Icons.flag_outlined,
+                              title: 'Fitness goals and targets',
+                              subtitle: 'Fitness goal, weight, calorie, and macro targets',
+                              onTap: navigationLocked
+                                  ? null
+                                  : () => _openDestination(
+                                      const FitnessGoalsPage(),
+                                    ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                FitTrackEntranceItem(
+                  begin: 0.44,
+                  end: 1.00,
+                  offsetY: 10.0,
+                  child: AppCard(
+                    key: const Key('profile_account_card'),
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _cardTitle(
+                          theme,
+                          'Account',
+                          icon: Icons.manage_accounts_outlined,
+                        ),
+                        Builder(
+                          builder: (context) {
+                            final accountName =
+                                _originalAccountName?.trim() ?? '';
+                            final profileName = _profile?.fullName.trim() ?? '';
+                            final showAccountNameValue =
+                                accountName.isEmpty ||
+                                accountName != profileName;
+                            if (!showAccountNameValue) {
+                              return const SizedBox.shrink();
+                            }
+                            return Padding(
+                              padding: const EdgeInsets.only(
+                                top: AppSpacing.xs,
+                              ),
+                              child: LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final stacked =
+                                      constraints.maxWidth < 280 ||
+                                      MediaQuery.textScalerOf(context)
+                                              .scale(14) >
+                                          18;
+                                  final label = Text(
+                                    'Account display name',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  );
+                                  final value = Text(
+                                    accountName.isEmpty
+                                        ? 'Not provided'
+                                        : accountName,
+                                    textAlign: stacked
+                                        ? TextAlign.start
+                                        : TextAlign.end,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: accountName.isEmpty
+                                          ? theme.colorScheme.onSurfaceVariant
+                                          : theme.colorScheme.onSurface,
+                                      fontStyle: accountName.isEmpty
+                                          ? FontStyle.italic
+                                          : null,
+                                    ),
+                                  );
+                                  if (stacked) {
+                                    return Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        label,
+                                        const SizedBox(height: 2),
+                                        value,
+                                      ],
+                                    );
+                                  }
+                                  return Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(child: label),
+                                      const SizedBox(width: AppSpacing.md),
+                                      Flexible(child: value),
+                                    ],
+                                  );
+                                },
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Semantics(
+                          key: const Key('profile_account_name_note'),
+                          container: true,
+                          label: 'Synchronized automatically from Personal information to Full name.',
+                          child: ExcludeSemantics(
+                            child: Text.rich(
+                              TextSpan(
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                                children: [
+                                  const TextSpan(
+                                    text: 'Synchronized automatically from Personal information ',
+                                  ),
+                                  WidgetSpan(
+                                    alignment: PlaceholderAlignment.middle,
+                                    child: Icon(
+                                      Icons.arrow_forward_rounded,
+                                      size: AppIconSizes.small,
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  const TextSpan(text: ' Full name.'),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        if ((_profile?.fullName.length ?? 0) > 80)
+                          Padding(
+                            padding: const EdgeInsets.only(top: AppSpacing.sm),
+                            child: Semantics(
+                              container: true,
+                              label: 'This saved profile name is longer than the supported account display-name limit. Edit it to 80 characters or fewer to synchronize the account name.',
+                              child: ExcludeSemantics(
+                                child: DecoratedBox(
+                                  key: const Key('profile_name_length_warning'),
+                                  decoration: BoxDecoration(
+                                    color:
+                                        theme
+                                            .extension<AppSemanticColors>()
+                                            ?.warningContainer ??
+                                        theme.colorScheme.errorContainer,
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.control,
+                                    ),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(
+                                      AppSpacing.sm,
+                                    ),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Icon(
+                                          Icons.warning_amber_rounded,
+                                          size: AppIconSizes.standard,
+                                          color:
+                                              theme
+                                                  .extension<
+                                                    AppSemanticColors
+                                                  >()
+                                                  ?.onWarningContainer ??
+                                              theme
+                                                  .colorScheme
+                                                  .onErrorContainer,
+                                        ),
+                                        const SizedBox(width: AppSpacing.xs),
+                                        Expanded(
+                                          child: Text(
+                                            'This saved profile name is longer than the supported account display-name limit. Edit it to 80 characters or fewer to synchronize the account name.',
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                                  color:
+                                                      theme
+                                                          .extension<
+                                                            AppSemanticColors
+                                                          >()
+                                                          ?.onWarningContainer ??
+                                                      theme
+                                                          .colorScheme
+                                                          .onErrorContainer,
+                                                ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (_hasAccountError) _sectionErrorBanner(),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                _buildSignOutSection(disabled: _signingOut || navigationLocked),
+              ],
+            ),
+          );
 
     final scrollView = SingleChildScrollView(
       key: const Key('profile_scroll'),

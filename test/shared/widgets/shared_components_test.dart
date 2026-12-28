@@ -1466,8 +1466,7 @@ void main() {
                   TimelineRow(
                     key: Key('timeline_wrapped_first'),
                     title: '1. Incline Barbell Bench Press With Controlled Eccentric Tempo',
-                    metadata:
-                        '4 planned sets · 10 target reps · 42.5 kg total target across working sets',
+                    metadata: '4 planned sets · 10 target reps · 42.5 kg total target across working sets',
                     trailing: Text('Completed'),
                     isLast: false,
                   ),
@@ -1524,10 +1523,7 @@ void main() {
         final dotRect = tester.getRect(wrappedDot);
         expect(connectorRect.width, closeTo(1.0, 0.01));
         expect(connectorRect.height, greaterThan(44));
-        expect(
-          connectorRect.bottom,
-          closeTo(wrappedMetadataRect.bottom, 1.5),
-        );
+        expect(connectorRect.bottom, closeTo(wrappedMetadataRect.bottom, 1.5));
         expect(dotRect.top, greaterThanOrEqualTo(wrappedTitleRect.top));
         expect(dotRect.bottom, lessThanOrEqualTo(wrappedTitleRect.bottom));
       },

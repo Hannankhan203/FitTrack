@@ -150,8 +150,7 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
                   '${exercise.source.name}:${exercise.id}': exercise,
               });
             case ExerciseRepositoryFailure<List<Exercise>>():
-              customError =
-                  'Custom exercises could not be loaded. Retry to verify custom template references.';
+              customError = 'Custom exercises could not be loaded. Retry to verify custom template references.';
           }
         }
         final deletedDuringThisFetch =
@@ -215,8 +214,7 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
           _exercisesByKey = nextByKey;
           _customExercisesError = null;
         case ExerciseRepositoryFailure<List<Exercise>>():
-          _customExercisesError =
-              'Custom exercises could not be loaded. Retry to verify custom template references.';
+          _customExercisesError = 'Custom exercises could not be loaded. Retry to verify custom template references.';
       }
     });
   }
@@ -536,7 +534,8 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
                                       key: const Key(
                                         'templates_custom_exercise_retry',
                                       ),
-                                      onPressed: (_customExercisesLoading ||
+                                      onPressed:
+                                          (_customExercisesLoading ||
                                               _loading ||
                                               _refreshing)
                                           ? null
@@ -1284,8 +1283,7 @@ String _listFailureMessage(WorkoutFailureKind kind) => switch (kind) {
     'Workout templates are not available for the current account.',
   WorkoutFailureKind.notFound =>
     'Workout templates could not be loaded. Refresh and try again.',
-  WorkoutFailureKind.referenceConflict =>
-    'Workout templates could not be loaded because a referenced record is unavailable. Refresh and try again.',
+  WorkoutFailureKind.referenceConflict => 'Workout templates could not be loaded because a referenced record is unavailable. Refresh and try again.',
   WorkoutFailureKind.invalidData =>
     'Some saved workout template data could not be read. Retry to refresh.',
   WorkoutFailureKind.conflict =>
@@ -1295,16 +1293,13 @@ String _listFailureMessage(WorkoutFailureKind kind) => switch (kind) {
 };
 
 String _deleteFailureMessage(WorkoutFailureKind kind) => switch (kind) {
-  WorkoutFailureKind.unauthenticated =>
-    'Sign in to delete workout templates.',
+  WorkoutFailureKind.unauthenticated => 'Sign in to delete workout templates.',
   WorkoutFailureKind.permissionDenied || WorkoutFailureKind.ownershipMismatch =>
     'This template is not available to the current account.',
   WorkoutFailureKind.notFound =>
     'This template could not be found. Refresh and try again.',
-  WorkoutFailureKind.referenceConflict =>
-    'This template could not be deleted because a workout record still references it. Refresh and try again.',
-  WorkoutFailureKind.invalidData =>
-    'This template could not be deleted because its request was invalid. Refresh and try again.',
+  WorkoutFailureKind.referenceConflict => 'This template could not be deleted because a workout record still references it. Refresh and try again.',
+  WorkoutFailureKind.invalidData => 'This template could not be deleted because its request was invalid. Refresh and try again.',
   WorkoutFailureKind.conflict =>
     'This template changed while deleting. Refresh and try again.',
   WorkoutFailureKind.unavailable || WorkoutFailureKind.unexpected =>

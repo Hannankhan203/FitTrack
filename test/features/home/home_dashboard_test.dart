@@ -58,121 +58,115 @@ void main() {
     );
   });
 
-  test(
-    'weekly completed strength exercises sum separately from workouts and cardio',
-    () {
-      final summary = HomeDashboardWeeklySummary(
-        from: DateTime(2024, 3, 4),
-        through: DateTime(2024, 3, 6),
-        days: [
-          HomeDashboardWeeklyDay(
-            date: DateTime(2024, 3, 4),
-            completedStrengthWorkouts: 1,
-            completedStrengthExercises: 5,
-            cardioActivities: 1,
-          ),
-          HomeDashboardWeeklyDay(
-            date: DateTime(2024, 3, 5),
-            completedStrengthWorkouts: 1,
-            completedStrengthExercises: 0,
-            cardioActivities: 0,
-          ),
-          HomeDashboardWeeklyDay(
-            date: DateTime(2024, 3, 6),
-            completedStrengthWorkouts: 0,
-            completedStrengthExercises: null,
-            cardioActivities: 2,
-          ),
-        ],
-      );
+  test('weekly completed strength exercises sum separately from workouts and cardio', () {
+    final summary = HomeDashboardWeeklySummary(
+      from: DateTime(2024, 3, 4),
+      through: DateTime(2024, 3, 6),
+      days: [
+        HomeDashboardWeeklyDay(
+          date: DateTime(2024, 3, 4),
+          completedStrengthWorkouts: 1,
+          completedStrengthExercises: 5,
+          cardioActivities: 1,
+        ),
+        HomeDashboardWeeklyDay(
+          date: DateTime(2024, 3, 5),
+          completedStrengthWorkouts: 1,
+          completedStrengthExercises: 0,
+          cardioActivities: 0,
+        ),
+        HomeDashboardWeeklyDay(
+          date: DateTime(2024, 3, 6),
+          completedStrengthWorkouts: 0,
+          completedStrengthExercises: null,
+          cardioActivities: 2,
+        ),
+      ],
+    );
 
-      expect(summary.completedStrengthWorkouts, 2);
-      expect(summary.completedStrengthExercises, 5);
-      expect(summary.cardioActivities, 3);
+    expect(summary.completedStrengthWorkouts, 2);
+    expect(summary.completedStrengthExercises, 5);
+    expect(summary.cardioActivities, 3);
 
-      final allUnavailable = HomeDashboardWeeklySummary(
-        from: DateTime(2024, 3, 4),
-        through: DateTime(2024, 3, 4),
-        days: [
-          HomeDashboardWeeklyDay(
-            date: DateTime(2024, 3, 4),
-            completedStrengthWorkouts: 1,
-            completedStrengthExercises: null,
-          ),
-        ],
-      );
-      expect(allUnavailable.completedStrengthExercises, isNull);
-    },
-  );
+    final allUnavailable = HomeDashboardWeeklySummary(
+      from: DateTime(2024, 3, 4),
+      through: DateTime(2024, 3, 4),
+      days: [
+        HomeDashboardWeeklyDay(
+          date: DateTime(2024, 3, 4),
+          completedStrengthWorkouts: 1,
+          completedStrengthExercises: null,
+        ),
+      ],
+    );
+    expect(allUnavailable.completedStrengthExercises, isNull);
+  });
 
-  test(
-    'isEmptyActivity treats unavailable or positive completed strength exercises as non-empty',
-    () {
-      HomeDashboardDailySummary makeSummary(
-        HomeDashboardSection<int> completedExercises,
-      ) => HomeDashboardDailySummary(
-        date: DateTime(2024, 3, 1),
-        workouts: HomeDashboardAvailable(
-          HomeDashboardWorkoutSummary(
-            completedStrengthSessions: const HomeDashboardAvailable(0),
-            completedStrengthExercises: completedExercises,
-            completedStrengthDurationSeconds: const HomeDashboardAvailable(0),
-            recentStrengthWorkoutName: const HomeDashboardAvailable(null),
-            cardio: const HomeDashboardAvailable(
-              CardioAnalytics(
-                activityCount: 0,
-                durationSeconds: 0,
-                distance: CardioMetricTotal(value: 0, recordedCount: 0),
-                calories: CardioMetricTotal(value: 0, recordedCount: 0),
-                byType: [],
-              ),
+  test('isEmptyActivity treats unavailable or positive completed strength exercises as non-empty', () {
+    HomeDashboardDailySummary makeSummary(
+      HomeDashboardSection<int> completedExercises,
+    ) => HomeDashboardDailySummary(
+      date: DateTime(2024, 3, 1),
+      workouts: HomeDashboardAvailable(
+        HomeDashboardWorkoutSummary(
+          completedStrengthSessions: const HomeDashboardAvailable(0),
+          completedStrengthExercises: completedExercises,
+          completedStrengthDurationSeconds: const HomeDashboardAvailable(0),
+          recentStrengthWorkoutName: const HomeDashboardAvailable(null),
+          cardio: const HomeDashboardAvailable(
+            CardioAnalytics(
+              activityCount: 0,
+              durationSeconds: 0,
+              distance: CardioMetricTotal(value: 0, recordedCount: 0),
+              calories: CardioMetricTotal(value: 0, recordedCount: 0),
+              byType: [],
             ),
           ),
         ),
-        nutrition: HomeDashboardAvailable(
-          HomeDashboardNutritionSummary(
-            intake: DailyNutritionSummary.calculate(DateTime(2024, 3, 1), []),
-            goals: const HomeDashboardAvailable(null),
-          ),
+      ),
+      nutrition: HomeDashboardAvailable(
+        HomeDashboardNutritionSummary(
+          intake: DailyNutritionSummary.calculate(DateTime(2024, 3, 1), []),
+          goals: const HomeDashboardAvailable(null),
         ),
-        hydration: const HomeDashboardAvailable(
-          HomeDashboardHydrationSummary(
-            consumedMl: 0,
-            goal: HomeDashboardAvailable(null),
-          ),
+      ),
+      hydration: const HomeDashboardAvailable(
+        HomeDashboardHydrationSummary(
+          consumedMl: 0,
+          goal: HomeDashboardAvailable(null),
         ),
-        steps: const HomeDashboardAvailable(
-          HomeDashboardStepsSummary(
-            record: null,
-            goal: HomeDashboardAvailable(null),
-          ),
+      ),
+      steps: const HomeDashboardAvailable(
+        HomeDashboardStepsSummary(
+          record: null,
+          goal: HomeDashboardAvailable(null),
         ),
-        weight: const HomeDashboardUnavailable(
-          HomeDashboardUnavailableReason.notConfigured,
-        ),
-        fitnessTargets: const HomeDashboardUnavailable(
-          HomeDashboardUnavailableReason.notConfigured,
-        ),
-      );
+      ),
+      weight: const HomeDashboardUnavailable(
+        HomeDashboardUnavailableReason.notConfigured,
+      ),
+      fitnessTargets: const HomeDashboardUnavailable(
+        HomeDashboardUnavailableReason.notConfigured,
+      ),
+    );
 
-      expect(
-        makeSummary(const HomeDashboardAvailable(0)).isEmptyActivity,
-        isTrue,
-      );
-      expect(
-        makeSummary(const HomeDashboardAvailable(2)).isEmptyActivity,
-        isFalse,
-      );
-      expect(
-        makeSummary(
-          const HomeDashboardUnavailable(
-            HomeDashboardUnavailableReason.unavailable,
-          ),
-        ).isEmptyActivity,
-        isFalse,
-      );
-    },
-  );
+    expect(
+      makeSummary(const HomeDashboardAvailable(0)).isEmptyActivity,
+      isTrue,
+    );
+    expect(
+      makeSummary(const HomeDashboardAvailable(2)).isEmptyActivity,
+      isFalse,
+    );
+    expect(
+      makeSummary(
+        const HomeDashboardUnavailable(
+          HomeDashboardUnavailableReason.unavailable,
+        ),
+      ).isEmptyActivity,
+      isFalse,
+    );
+  });
 
   test(
     'weekly estimated strength duration sums separately from recorded duration',

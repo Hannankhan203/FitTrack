@@ -2514,7 +2514,9 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.textContaining('Cardio exercises cannot be saved in workout templates.'),
+        find.textContaining(
+          'Cardio exercises cannot be saved in workout templates.',
+        ),
         findsOneWidget,
       );
 
@@ -2711,7 +2713,9 @@ void main() {
       expect(find.text('Hill Sprints'), findsNothing);
 
       // Built-in bodyweight exercise remains selectable alongside strength.
-      await tester.tap(find.byKey(const Key('template_picker_source_built_in')));
+      await tester.tap(
+        find.byKey(const Key('template_picker_source_built_in')),
+      );
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const Key('template_exercise_search')),
@@ -3175,10 +3179,7 @@ void main() {
       await _openTemplates(tester);
 
       // Existing Create template button on Templates page remains intact.
-      expect(
-        find.byKey(const Key('create_workout_template')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('create_workout_template')), findsOneWidget);
 
       await _scrollTemplatesAndTap(
         tester,
@@ -3360,7 +3361,9 @@ void main() {
       await tester.ensureVisible(secondReps);
       await tester.pumpAndSettle();
       await tester.enterText(secondReps, '12');
-      final secondNotes = find.widgetWithText(TextField, 'Notes (optional)').at(1);
+      final secondNotes = find
+          .widgetWithText(TextField, 'Notes (optional)')
+          .at(1);
       await tester.ensureVisible(secondNotes);
       await tester.pumpAndSettle();
       await tester.enterText(secondNotes, 'Strict elbows');
@@ -4043,202 +4046,197 @@ void main() {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = const Size(360, 640);
 
-        final catalog = const LocalExerciseRepository().getAllBuiltInExercises();
+        final catalog = const LocalExerciseRepository()
+            .getAllBuiltInExercises();
         final bench = catalog.firstWhere(
           (item) => item.id == 'barbell_bench_press',
         );
         final press = catalog.firstWhere(
           (item) => item.id == 'seated_dumbbell_shoulder_press',
         );
-      final curl = catalog.firstWhere((item) => item.id == 'barbell_curl');
-      final template = WorkoutTemplate(
-        id: templateKey,
-        ownerId: ownerId,
-        name: 'Validation Matrix Plan',
-        createdAt: created,
-        updatedAt: created,
-        exercises: [
-          WorkoutTemplateExercise(
-            id: exerciseKey,
-            templateId: templateKey,
-            exercise: WorkoutExerciseReference(
-              exerciseId: bench.id,
-              isCustom: false,
+        final curl = catalog.firstWhere((item) => item.id == 'barbell_curl');
+        final template = WorkoutTemplate(
+          id: templateKey,
+          ownerId: ownerId,
+          name: 'Validation Matrix Plan',
+          createdAt: created,
+          updatedAt: created,
+          exercises: [
+            WorkoutTemplateExercise(
+              id: exerciseKey,
+              templateId: templateKey,
+              exercise: WorkoutExerciseReference(
+                exerciseId: bench.id,
+                isCustom: false,
+              ),
+              order: 1,
+              plannedSets: 3,
+              targetLoadType: WorkoutLoadType.mass,
+              targetLoadValue: 60,
+              targetLoadUnit: WorkoutLoadUnit.kg,
+              targetLoadBasis: WorkoutLoadBasis.total,
             ),
-            order: 1,
-            plannedSets: 3,
-            targetLoadType: WorkoutLoadType.mass,
-            targetLoadValue: 60,
-            targetLoadUnit: WorkoutLoadUnit.kg,
-            targetLoadBasis: WorkoutLoadBasis.total,
-          ),
-          WorkoutTemplateExercise(
-            id: '123e4567-e89b-42d3-a456-426614174012',
-            templateId: templateKey,
-            exercise: WorkoutExerciseReference(
-              exerciseId: press.id,
-              isCustom: false,
+            WorkoutTemplateExercise(
+              id: '123e4567-e89b-42d3-a456-426614174012',
+              templateId: templateKey,
+              exercise: WorkoutExerciseReference(
+                exerciseId: press.id,
+                isCustom: false,
+              ),
+              order: 2,
+              plannedSets: 2,
+              targetWeightKg: 20,
+              targetLoadType: WorkoutLoadType.mass,
+              targetLoadValue: 20,
+              targetLoadUnit: WorkoutLoadUnit.kg,
+              targetLoadBasis: WorkoutLoadBasis.legacyUnspecified,
             ),
-            order: 2,
-            plannedSets: 2,
-            targetWeightKg: 20,
-            targetLoadType: WorkoutLoadType.mass,
-            targetLoadValue: 20,
-            targetLoadUnit: WorkoutLoadUnit.kg,
-            targetLoadBasis: WorkoutLoadBasis.legacyUnspecified,
-          ),
-          WorkoutTemplateExercise(
-            id: '123e4567-e89b-42d3-a456-426614174013',
-            templateId: templateKey,
-            exercise: WorkoutExerciseReference(
-              exerciseId: curl.id,
-              isCustom: false,
+            WorkoutTemplateExercise(
+              id: '123e4567-e89b-42d3-a456-426614174013',
+              templateId: templateKey,
+              exercise: WorkoutExerciseReference(
+                exerciseId: curl.id,
+                isCustom: false,
+              ),
+              order: 3,
+              plannedSets: 2,
+              targetLoadType: WorkoutLoadType.mass,
+              targetLoadValue: 15,
+              targetLoadUnit: WorkoutLoadUnit.kg,
+              targetLoadBasis: WorkoutLoadBasis.total,
             ),
-            order: 3,
-            plannedSets: 2,
-            targetLoadType: WorkoutLoadType.mass,
-            targetLoadValue: 15,
-            targetLoadUnit: WorkoutLoadUnit.kg,
-            targetLoadBasis: WorkoutLoadBasis.total,
-          ),
-        ],
-      );
-      final sessions = _ManualSessionRepository();
-      await tester.pumpWidget(
-        _reducedMotionApp(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: Scaffold(
-              body: WorkoutLoggingPage(
-                exercises: const LocalExerciseRepository(),
-                sessions: sessions,
-                history: sessions,
-                cardio: null,
-                dashboard: null,
-                template: template,
+          ],
+        );
+        final sessions = _ManualSessionRepository();
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: WorkoutLoggingPage(
+                  exercises: const LocalExerciseRepository(),
+                  sessions: sessions,
+                  history: sessions,
+                  cardio: null,
+                  dashboard: null,
+                  template: template,
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Exercise 0: add invalid set (reps '0', weight '-5').
-      final add0 = find.byKey(const Key('template_add_actual_set_0'));
-      await Scrollable.ensureVisible(tester.element(add0), alignment: 0.5);
-      await tester.pumpAndSettle();
-      await tester.tap(add0);
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('template_set_reps_0_0')),
-        '0',
-      );
-      await tester.enterText(
-        find.byKey(const Key('template_set_weight_0_0')),
-        '-5',
-      );
-      FocusManager.instance.primaryFocus?.unfocus();
-      await _dismissKeyboard(tester);
+        // Exercise 0: add invalid set (reps '0', weight '-5').
+        final add0 = find.byKey(const Key('template_add_actual_set_0'));
+        await Scrollable.ensureVisible(tester.element(add0), alignment: 0.5);
+        await tester.pumpAndSettle();
+        await tester.tap(add0);
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('template_set_reps_0_0')),
+          '0',
+        );
+        await tester.enterText(
+          find.byKey(const Key('template_set_weight_0_0')),
+          '-5',
+        );
+        FocusManager.instance.primaryFocus?.unfocus();
+        await _dismissKeyboard(tester);
 
-      // Exercise 1: add valid set values while legacy loadBasis remains unselected.
-      final add1 = find.byKey(const Key('template_add_actual_set_1'));
-      expect(add1, findsOneWidget);
-      await Scrollable.ensureVisible(tester.element(add1), alignment: 0.3);
-      await tester.pumpAndSettle();
-      final add1Rect = tester.getRect(add1);
-      expect(add1Rect.top, greaterThanOrEqualTo(0));
-      expect(add1Rect.bottom, lessThanOrEqualTo(640));
-      await tester.tap(add1);
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('template_set_reps_1_0')),
-        '8',
-      );
-      await tester.enterText(
-        find.byKey(const Key('template_set_weight_1_0')),
-        '12',
-      );
+        // Exercise 1: add valid set values while legacy loadBasis remains unselected.
+        final add1 = find.byKey(const Key('template_add_actual_set_1'));
+        expect(add1, findsOneWidget);
+        await Scrollable.ensureVisible(tester.element(add1), alignment: 0.3);
+        await tester.pumpAndSettle();
+        final add1Rect = tester.getRect(add1);
+        expect(add1Rect.top, greaterThanOrEqualTo(0));
+        expect(add1Rect.bottom, lessThanOrEqualTo(640));
+        await tester.tap(add1);
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('template_set_reps_1_0')),
+          '8',
+        );
+        await tester.enterText(
+          find.byKey(const Key('template_set_weight_1_0')),
+          '12',
+        );
 
-      // Keep focus while typing in weight field.
-      final editable1Weight = tester.widget<EditableText>(
-        find.descendant(
-          of: find.byKey(const Key('template_set_weight_1_0')),
-          matching: find.byType(EditableText),
-        ),
-      );
-      expect(editable1Weight.focusNode.hasFocus, isTrue);
-      FocusManager.instance.primaryFocus?.unfocus();
-      await _dismissKeyboard(tester);
+        // Keep focus while typing in weight field.
+        final editable1Weight = tester.widget<EditableText>(
+          find.descendant(
+            of: find.byKey(const Key('template_set_weight_1_0')),
+            matching: find.byType(EditableText),
+          ),
+        );
+        expect(editable1Weight.focusNode.hasFocus, isTrue);
+        FocusManager.instance.primaryFocus?.unfocus();
+        await _dismissKeyboard(tester);
 
-      // Exercise 2 intentionally has 0 actual sets; duration gets invalid input.
-      final durationField = find.byKey(
-        const Key('template_actual_duration_minutes'),
-      );
-      await Scrollable.ensureVisible(
-        tester.element(durationField),
-        alignment: 0.5,
-      );
-      await tester.pumpAndSettle();
-      await tester.enterText(durationField, 'abc');
-      await _dismissKeyboard(tester);
+        // Exercise 2 intentionally has 0 actual sets; duration gets invalid input.
+        final durationField = find.byKey(
+          const Key('template_actual_duration_minutes'),
+        );
+        await Scrollable.ensureVisible(
+          tester.element(durationField),
+          alignment: 0.5,
+        );
+        await tester.pumpAndSettle();
+        await tester.enterText(durationField, 'abc');
+        await _dismissKeyboard(tester);
 
-      // Scroll to save button so top invalid exercise 0 is scrolled off-screen above.
-      final saveButton = find.byKey(const Key('save_template_workout'));
-      await Scrollable.ensureVisible(
-        tester.element(saveButton),
-        alignment: 0.5,
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(saveButton);
-      await tester.pumpAndSettle();
+        // Scroll to save button so top invalid exercise 0 is scrolled off-screen above.
+        final saveButton = find.byKey(const Key('save_template_workout'));
+        await Scrollable.ensureVisible(
+          tester.element(saveButton),
+          alignment: 0.5,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(saveButton);
+        await tester.pumpAndSettle();
 
-      // No validation SnackBar spam; coordinated inline errors + live banner appear.
-      expect(sessions.batchCalls, 0);
-      expect(find.byType(SnackBar), findsNothing);
-      final formError = find.byKey(const Key('template_log_form_error'));
-      expect(formError, findsOneWidget);
-      expect(
-        tester.getSemantics(formError).flagsCollection.isLiveRegion,
-        isTrue,
-      );
+        // No validation SnackBar spam; coordinated inline errors + live banner appear.
+        expect(sessions.batchCalls, 0);
+        expect(find.byType(SnackBar), findsNothing);
+        final formError = find.byKey(const Key('template_log_form_error'));
+        expect(formError, findsOneWidget);
+        expect(
+          tester.getSemantics(formError).flagsCollection.isLiveRegion,
+          isTrue,
+        );
 
-      // All issues reported in one coordinated pass without duplicating basis message on weight field.
-      expect(find.text('Enter a positive whole number.'), findsOneWidget);
-      expect(find.text('Weight must be 0 or more.'), findsOneWidget);
-      expect(
-        find.byKey(const Key('template_load_error_1')),
-        findsOneWidget,
-      );
-      expect(
-        find.text('Choose Total or Per hand before saving.'),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const Key('template_sets_error_2')),
-        findsOneWidget,
-      );
-      expect(
-        find.text('Enter a positive whole number of minutes.'),
-        findsOneWidget,
-      );
+        // All issues reported in one coordinated pass without duplicating basis message on weight field.
+        expect(find.text('Enter a positive whole number.'), findsOneWidget);
+        expect(find.text('Weight must be 0 or more.'), findsOneWidget);
+        expect(find.byKey(const Key('template_load_error_1')), findsOneWidget);
+        expect(
+          find.text('Choose Total or Per hand before saving.'),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('template_sets_error_2')), findsOneWidget);
+        expect(
+          find.text('Enter a positive whole number of minutes.'),
+          findsOneWidget,
+        );
 
-      // First off-screen invalid field was scrolled back into view.
-      final firstInvalidRect = tester.getRect(
-        find.byKey(const Key('template_set_reps_0_0')),
-      );
-      expect(firstInvalidRect.top, greaterThanOrEqualTo(0));
-      expect(firstInvalidRect.bottom, lessThanOrEqualTo(640));
+        // First off-screen invalid field was scrolled back into view.
+        final firstInvalidRect = tester.getRect(
+          find.byKey(const Key('template_set_reps_0_0')),
+        );
+        expect(firstInvalidRect.top, greaterThanOrEqualTo(0));
+        expect(firstInvalidRect.bottom, lessThanOrEqualTo(640));
 
-      // Valid user inputs on Exercise 1 are preserved.
-      expect(
-        tester
-            .widget<TextFormField>(
-              find.byKey(const Key('template_set_reps_1_0')),
-            )
-            .controller!
-            .text,
-        '8',
-      );
+        // Valid user inputs on Exercise 1 are preserved.
+        expect(
+          tester
+              .widget<TextFormField>(
+                find.byKey(const Key('template_set_reps_1_0')),
+              )
+              .controller!
+              .text,
+          '8',
+        );
         expect(
           tester
               .widget<TextFormField>(
@@ -4319,10 +4317,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(
-        find.byKey(const Key('template_plan_notes_0')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('template_plan_notes_0')), findsOneWidget);
       expect(
         tester.getSize(find.byKey(const Key('exit_template_mode'))).height,
         greaterThanOrEqualTo(AppSizes.minimumTapTarget),
@@ -4405,42 +4400,37 @@ void main() {
         find.descendant(of: switcher, matching: find.text('Log Workout')),
       );
       await tester.pumpAndSettle();
-      expect(
-        tester.getRect(switcher).left,
-        closeTo(librarySwitcherLeft, 0.01),
-      );
+      expect(tester.getRect(switcher).left, closeTo(librarySwitcherLeft, 0.01));
       expect(
         tester.getRect(find.byKey(const Key('manual_workout_heading'))).left,
         closeTo(AppSpacing.md, 0.5),
       );
 
       await _openTemplates(tester);
-      expect(
-        tester.getRect(switcher).left,
-        closeTo(librarySwitcherLeft, 0.01),
-      );
+      expect(tester.getRect(switcher).left, closeTo(librarySwitcherLeft, 0.01));
       expect(
         tester.getRect(find.byKey(const Key('workout_templates_heading'))).left,
         closeTo(AppSpacing.md, 0.5),
       );
       expect(
-        tester.getRect(find.byKey(const Key('workout_template_$templateKey'))).left,
+        tester
+            .getRect(find.byKey(const Key('workout_template_$templateKey')))
+            .left,
         closeTo(AppSpacing.md, 0.5),
       );
 
       // At and above 600px: consistent 24px horizontal padding across subpages.
       tester.view.physicalSize = const Size(720, 800);
       await tester.pumpAndSettle();
-      expect(
-        tester.getRect(switcher).left,
-        closeTo(AppSpacing.lg, 0.5),
-      );
+      expect(tester.getRect(switcher).left, closeTo(AppSpacing.lg, 0.5));
       expect(
         tester.getRect(find.byKey(const Key('workout_templates_heading'))).left,
         closeTo(AppSpacing.lg, 0.5),
       );
       expect(
-        tester.getRect(find.byKey(const Key('workout_template_$templateKey'))).left,
+        tester
+            .getRect(find.byKey(const Key('workout_template_$templateKey')))
+            .left,
         closeTo(AppSpacing.lg, 0.5),
       );
 
@@ -4457,10 +4447,7 @@ void main() {
         find.descendant(of: switcher, matching: find.text('Library')),
       );
       await tester.pumpAndSettle();
-      expect(
-        tester.getRect(switcher).left,
-        closeTo(AppSpacing.lg, 0.5),
-      );
+      expect(tester.getRect(switcher).left, closeTo(AppSpacing.lg, 0.5));
       expect(
         tester.getRect(find.byKey(const Key('exercise_library_heading'))).left,
         closeTo(AppSpacing.lg, 0.5),
@@ -4498,7 +4485,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        tester.getRect(find.byKey(const Key('workout_template_$templateKey'))).left,
+        tester
+            .getRect(find.byKey(const Key('workout_template_$templateKey')))
+            .left,
         closeTo(AppSpacing.md, 0.5),
       );
     },
@@ -4560,9 +4549,9 @@ void main() {
       expect(repository.listCalls, 1);
 
       // Initial load failure keeps empty state hidden and shows contextual Retry.
-      repository.pendingListCompleters.removeAt(0).complete(
-        const WorkoutFailure(WorkoutFailureKind.unavailable),
-      );
+      repository.pendingListCompleters
+          .removeAt(0)
+          .complete(const WorkoutFailure(WorkoutFailureKind.unavailable));
       await tester.pumpAndSettle();
       expect(find.text('No workout templates yet.'), findsNothing);
       expect(find.textContaining('Your edits are still here'), findsNothing);
@@ -4578,9 +4567,9 @@ void main() {
       await tester.pump();
       expect(repository.listCalls, 2);
       expect(find.text('Loading workout templates…'), findsOneWidget);
-      repository.pendingListCompleters.removeAt(0).complete(
-        const WorkoutSuccess([]),
-      );
+      repository.pendingListCompleters
+          .removeAt(0)
+          .complete(const WorkoutSuccess([]));
       await tester.pumpAndSettle();
       expect(find.text('No workout templates yet.'), findsOneWidget);
 
@@ -4588,9 +4577,9 @@ void main() {
       await tester.pumpWidget(buildPage(1));
       await tester.pump();
       expect(repository.listCalls, 3);
-      repository.pendingListCompleters.removeAt(0).complete(
-        WorkoutSuccess([firstTemplate]),
-      );
+      repository.pendingListCompleters
+          .removeAt(0)
+          .complete(WorkoutSuccess([firstTemplate]));
       await tester.pumpAndSettle();
       expect(find.byKey(Key('workout_template_$templateKey')), findsOneWidget);
 
@@ -4606,9 +4595,9 @@ void main() {
       expect(find.text('Loading workout templates…'), findsNothing);
 
       // Refresh failure retains existing cards and offers Retry banner without duplicating requests.
-      repository.pendingListCompleters.removeAt(0).complete(
-        const WorkoutFailure(WorkoutFailureKind.unavailable),
-      );
+      repository.pendingListCompleters
+          .removeAt(0)
+          .complete(const WorkoutFailure(WorkoutFailureKind.unavailable));
       await tester.pumpAndSettle();
       expect(find.byKey(Key('workout_template_$templateKey')), findsOneWidget);
       expect(find.byKey(const Key('templates_refresh_error')), findsOneWidget);
@@ -4621,9 +4610,9 @@ void main() {
       expect(repository.listCalls, 5);
       expect(find.byKey(const Key('templates_refresh_retry')), findsNothing);
       expect(find.byKey(Key('workout_template_$templateKey')), findsOneWidget);
-      repository.pendingListCompleters.removeAt(0).complete(
-        WorkoutSuccess([firstTemplate, secondTemplate]),
-      );
+      repository.pendingListCompleters
+          .removeAt(0)
+          .complete(WorkoutSuccess([firstTemplate, secondTemplate]));
       await tester.pumpAndSettle();
       expect(find.byKey(Key('workout_template_$templateKey')), findsOneWidget);
       expect(
@@ -4728,7 +4717,9 @@ void main() {
       );
 
       gateway.failReads = false;
-      await tester.tap(find.byKey(const Key('templates_custom_exercise_retry')));
+      await tester.tap(
+        find.byKey(const Key('templates_custom_exercise_retry')),
+      );
       await tester.pumpAndSettle();
 
       expect(repository.listCalls, 1);
@@ -4771,8 +4762,7 @@ void main() {
         ],
       );
 
-      final repository = _TemplateRepository()
-        ..values = [templateA, templateB];
+      final repository = _TemplateRepository()..values = [templateA, templateB];
       var refreshVersion = 0;
 
       await tester.pumpWidget(
@@ -4875,24 +4865,18 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
       expect(find.text('Template deleted.'), findsOneWidget);
-      expect(
-        find.byKey(Key('workout_template_${templateA.id}')),
-        findsNothing,
-      );
+      expect(find.byKey(Key('workout_template_${templateA.id}')), findsNothing);
       expect(
         find.byKey(Key('workout_template_${templateB.id}')),
         findsOneWidget,
       );
 
       // Stale refresh resolving with pre-delete snapshot must NOT resurrect templateA.
-      repository.pendingListCompleters.removeAt(0).complete(
-        WorkoutSuccess([templateA, templateB]),
-      );
+      repository.pendingListCompleters
+          .removeAt(0)
+          .complete(WorkoutSuccess([templateA, templateB]));
       await tester.pumpAndSettle();
-      expect(
-        find.byKey(Key('workout_template_${templateA.id}')),
-        findsNothing,
-      );
+      expect(find.byKey(Key('workout_template_${templateA.id}')), findsNothing);
       expect(
         find.byKey(Key('workout_template_${templateB.id}')),
         findsOneWidget,
@@ -4961,135 +4945,143 @@ void main() {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = const Size(320, 840);
 
-      final catalog = const LocalExerciseRepository().getAllBuiltInExercises();
-      final incline = catalog.firstWhere(
-        (item) => item.id == 'incline_dumbbell_chest_press',
-      );
-      final curl = catalog.firstWhere((item) => item.id == 'barbell_curl');
-      final populated = WorkoutTemplate(
-        id: templateKey,
-        ownerId: ownerId,
-        name: 'Upper Split',
-        createdAt: created,
-        updatedAt: created,
-        exercises: [
-          WorkoutTemplateExercise(
-            id: exerciseKey,
-            templateId: templateKey,
-            exercise: WorkoutExerciseReference(
-              exerciseId: incline.id,
-              isCustom: false,
+        final catalog = const LocalExerciseRepository()
+            .getAllBuiltInExercises();
+        final incline = catalog.firstWhere(
+          (item) => item.id == 'incline_dumbbell_chest_press',
+        );
+        final curl = catalog.firstWhere((item) => item.id == 'barbell_curl');
+        final populated = WorkoutTemplate(
+          id: templateKey,
+          ownerId: ownerId,
+          name: 'Upper Split',
+          createdAt: created,
+          updatedAt: created,
+          exercises: [
+            WorkoutTemplateExercise(
+              id: exerciseKey,
+              templateId: templateKey,
+              exercise: WorkoutExerciseReference(
+                exerciseId: incline.id,
+                isCustom: false,
+              ),
+              order: 1,
+              plannedSets: 4,
+              targetRepetitions: 10,
+              targetLoadType: WorkoutLoadType.mass,
+              targetLoadValue: 22.5,
+              targetLoadUnit: WorkoutLoadUnit.lb,
+              targetLoadBasis: WorkoutLoadBasis.perHand,
             ),
-            order: 1,
-            plannedSets: 4,
-            targetRepetitions: 10,
-            targetLoadType: WorkoutLoadType.mass,
-            targetLoadValue: 22.5,
-            targetLoadUnit: WorkoutLoadUnit.lb,
-            targetLoadBasis: WorkoutLoadBasis.perHand,
-          ),
-          WorkoutTemplateExercise(
-            id: '123e4567-e89b-42d3-a456-426614174012',
-            templateId: templateKey,
-            exercise: WorkoutExerciseReference(
-              exerciseId: curl.id,
-              isCustom: false,
+            WorkoutTemplateExercise(
+              id: '123e4567-e89b-42d3-a456-426614174012',
+              templateId: templateKey,
+              exercise: WorkoutExerciseReference(
+                exerciseId: curl.id,
+                isCustom: false,
+              ),
+              order: 2,
+              plannedSets: 3,
             ),
-            order: 2,
-            plannedSets: 3,
-          ),
-        ],
-      );
-      const emptyId = '123e4567-e89b-42d3-a456-426614174040';
-      final emptyTemplate = WorkoutTemplate(
-        id: emptyId,
-        ownerId: ownerId,
-        name: 'Empty Draft',
-        createdAt: created,
-        updatedAt: created,
-        exercises: const [],
-      );
-      WorkoutTemplate? loggedTemplate;
-      final repository = _TemplateRepository()
-        ..values = [populated, emptyTemplate];
+          ],
+        );
+        const emptyId = '123e4567-e89b-42d3-a456-426614174040';
+        final emptyTemplate = WorkoutTemplate(
+          id: emptyId,
+          ownerId: ownerId,
+          name: 'Empty Draft',
+          createdAt: created,
+          updatedAt: created,
+          exercises: const [],
+        );
+        WorkoutTemplate? loggedTemplate;
+        final repository = _TemplateRepository()
+          ..values = [populated, emptyTemplate];
 
-      await tester.pumpWidget(
-        _reducedMotionApp(
-          MaterialApp(
-            theme: AppTheme.light,
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: const TextScaler.linear(2)),
-              child: child!,
-            ),
-            home: Scaffold(
-              body: WorkoutRepositoryScope(
-                repositories: WorkoutRepositories(templates: repository),
-                child: ExerciseRepositoryScope(
-                  repository: const LocalExerciseRepository(),
-                  child: WorkoutTemplatesPage(
-                    onLogTemplate: (template) => loggedTemplate = template,
+        await tester.pumpWidget(
+          _reducedMotionApp(
+            MaterialApp(
+              theme: AppTheme.light,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2)),
+                child: child!,
+              ),
+              home: Scaffold(
+                body: WorkoutRepositoryScope(
+                  repositories: WorkoutRepositories(templates: repository),
+                  child: ExerciseRepositoryScope(
+                    repository: const LocalExerciseRepository(),
+                    child: WorkoutTemplatesPage(
+                      onLogTemplate: (template) => loggedTemplate = template,
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Populated template timeline connector stretches past 44px on wrapped rows at 320px 2.0x.
-      final firstTimeline = find.byKey(Key('template_plan_${templateKey}_0'));
-      final timelineConnector = find.descendant(
-        of: firstTimeline,
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is Container &&
-              widget.color != null &&
-              widget.decoration == null,
-        ),
-      );
-      expect(timelineConnector, findsOneWidget);
-      expect(tester.getRect(timelineConnector).height, greaterThan(44));
-      expect(tester.takeException(), isNull);
+        // Populated template timeline connector stretches past 44px on wrapped rows at 320px 2.0x.
+        final firstTimeline = find.byKey(Key('template_plan_${templateKey}_0'));
+        final timelineConnector = find.descendant(
+          of: firstTimeline,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Container &&
+                widget.color != null &&
+                widget.decoration == null,
+          ),
+        );
+        expect(timelineConnector, findsOneWidget);
+        expect(tester.getRect(timelineConnector).height, greaterThan(44));
+        expect(tester.takeException(), isNull);
 
-      // Empty template Log from Template is disabled with tooltip and semantics explanation.
-      final emptyLogButton = find.byKey(const Key('log_workout_template_$emptyId'));
-      await tester.scrollUntilVisible(
-        emptyLogButton,
-        200,
-        scrollable: _templatesScrollable(),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<ButtonStyleButton>(emptyLogButton).onPressed,
-        isNull,
-      );
-      const expectedEmptyReason =
-          'Add at least one supported exercise to log from this template.';
-      expect(find.byTooltip(expectedEmptyReason), findsOneWidget);
-      final emptySemantics = tester.getSemantics(emptyLogButton).getSemanticsData();
-      expect(emptySemantics.tooltip, expectedEmptyReason);
-      expect(emptySemantics.flagsCollection.isButton, isTrue);
-      expect(emptySemantics.flagsCollection.isEnabled.name, 'isFalse');
+        // Empty template Log from Template is disabled with tooltip and semantics explanation.
+        final emptyLogButton = find.byKey(
+          const Key('log_workout_template_$emptyId'),
+        );
+        await tester.scrollUntilVisible(
+          emptyLogButton,
+          200,
+          scrollable: _templatesScrollable(),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<ButtonStyleButton>(emptyLogButton).onPressed,
+          isNull,
+        );
+        const expectedEmptyReason =
+            'Add at least one supported exercise to log from this template.';
+        expect(find.byTooltip(expectedEmptyReason), findsOneWidget);
+        final emptySemantics = tester
+            .getSemantics(emptyLogButton)
+            .getSemanticsData();
+        expect(emptySemantics.tooltip, expectedEmptyReason);
+        expect(emptySemantics.flagsCollection.isButton, isTrue);
+        expect(emptySemantics.flagsCollection.isEnabled.name, 'isFalse');
 
-      await tester.tap(emptyLogButton, warnIfMissed: false);
-      await tester.pumpAndSettle();
-      expect(loggedTemplate, isNull);
+        await tester.tap(emptyLogButton, warnIfMissed: false);
+        await tester.pumpAndSettle();
+        expect(loggedTemplate, isNull);
 
-      // Populated template Log from Template remains enabled and triggers logging.
-      final populatedLogButton = find.byKey(
-        Key('log_workout_template_$templateKey'),
-      );
-      await tester.scrollUntilVisible(
-        populatedLogButton,
-        -200,
-        scrollable: _templatesScrollable(),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('Manually log a completed workout from Upper Split'), findsOneWidget);
-      await tester.tap(populatedLogButton);
-      await tester.pumpAndSettle();
+        // Populated template Log from Template remains enabled and triggers logging.
+        final populatedLogButton = find.byKey(
+          Key('log_workout_template_$templateKey'),
+        );
+        await tester.scrollUntilVisible(
+          populatedLogButton,
+          -200,
+          scrollable: _templatesScrollable(),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byTooltip('Manually log a completed workout from Upper Split'),
+          findsOneWidget,
+        );
+        await tester.tap(populatedLogButton);
+        await tester.pumpAndSettle();
         expect(loggedTemplate?.id, templateKey);
         expect(tester.takeException(), isNull);
       } finally {

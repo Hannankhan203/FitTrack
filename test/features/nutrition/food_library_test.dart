@@ -515,42 +515,41 @@ void main() {
     expect(find.text('Custom sample'), findsNothing);
     expect(find.text('No custom foods yet'), findsOneWidget);
     expect(
-      find.text(
-        'Create your first food to start building your food library.',
-      ),
+      find.text('Create your first food to start building your food library.'),
       findsOneWidget,
     );
     expect(find.text('Create your first food'), findsOneWidget);
   });
 
-  testWidgets('search hint is neutral and avoids removed built-in catalog items', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _reducedMotionApp(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: NutritionPage(
-            repository: _FoodListRepository(_sampleCustomFoods()),
+  testWidgets(
+    'search hint is neutral and avoids removed built-in catalog items',
+    (tester) async {
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: NutritionPage(
+              repository: _FoodListRepository(_sampleCustomFoods()),
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nutrition_section_foods')));
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('nutrition_section_foods')));
+      await tester.pumpAndSettle();
 
-    final hint = tester
-        .widget<TextField>(find.byType(TextField))
-        .decoration
-        ?.hintText;
-    expect(hint, 'Enter a food name or alias');
-    expect(hint, isNot(contains('banana')));
-    expect(hint, isNot(contains('mango')));
-    expect(hint, isNot(contains('kela')));
-    expect(hint, isNot(contains('chapati')));
-    expect(hint, isNot(contains('daal')));
-  });
+      final hint = tester
+          .widget<TextField>(find.byType(TextField))
+          .decoration
+          ?.hintText;
+      expect(hint, 'Enter a food name or alias');
+      expect(hint, isNot(contains('banana')));
+      expect(hint, isNot(contains('mango')));
+      expect(hint, isNot(contains('kela')));
+      expect(hint, isNot(contains('chapati')));
+      expect(hint, isNot(contains('daal')));
+    },
+  );
 
   testWidgets(
     'superseded load-more request resets loading state when a new search runs',
@@ -1023,7 +1022,9 @@ void main() {
       await tester.tap(find.byKey(const Key('nutrition_section_foods')));
       await tester.pumpAndSettle();
 
-      final appleWide = tester.getRect(find.byKey(Key('food_result_$_appleId')));
+      final appleWide = tester.getRect(
+        find.byKey(Key('food_result_$_appleId')),
+      );
       final bananaWide = tester.getRect(
         find.byKey(Key('food_result_$_bananaId')),
       );
@@ -1276,10 +1277,7 @@ void main() {
         expect(countOccurrences(bananaLabels, 'Fat 0.3 g'), 1);
         final bananaButton = findButtonNode(bananaRoot);
         expect(bananaButton, isNotNull);
-        expect(
-          bananaButton!.getSemanticsData().hint,
-          'Open food details',
-        );
+        expect(bananaButton!.getSemanticsData().hint, 'Open food details');
 
         // Manageable custom card without serving has one summary button plus focusable menu.
         final repository = _LibraryCustomRepository();
@@ -1638,8 +1636,7 @@ void main() {
         id: _fixtureUuid(414),
         name: 'Spiced roasted chickpeas with herbs',
         category: FoodCategory.snacks,
-        description:
-            'A longer two-line custom description used to confirm equal-height paired card alignment on wide screens.',
+        description: 'A longer two-line custom description used to confirm equal-height paired card alignment on wide screens.',
         caloriesKcal: 364,
         proteinG: 19.3,
         carbohydratesG: 60.7,
@@ -1742,10 +1739,7 @@ void main() {
         240,
         scrollable: scrollable,
       );
-      expect(
-        find.text('Spiced roasted chickpeas with herbs'),
-        findsOneWidget,
-      );
+      expect(find.text('Spiced roasted chickpeas with herbs'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -1817,33 +1811,39 @@ void main() {
     },
   );
 
-  testWidgets('food library header copy is custom-only with no source filters', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _reducedMotionApp(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: NutritionPage(repository: _FoodListRepository(_sampleCustomFoods())),
+  testWidgets(
+    'food library header copy is custom-only with no source filters',
+    (tester) async {
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: NutritionPage(
+              repository: _FoodListRepository(_sampleCustomFoods()),
+            ),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nutrition_section_foods')));
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('nutrition_section_foods')));
+      await tester.pumpAndSettle();
 
-    expect(
-      find.text(
-        'Create and manage your saved foods. Values are shown per 100 g.',
-      ),
-      findsOneWidget,
-    );
-    expect(find.textContaining('offline food catalog'), findsNothing);
-    expect(find.textContaining('offline fruit catalog'), findsNothing);
-    expect(find.textContaining('Built-in foods remain available'), findsNothing);
-    expect(find.byType(ChoiceChip), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
+      expect(
+        find.text(
+          'Create and manage your saved foods. Values are shown per 100 g.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('offline food catalog'), findsNothing);
+      expect(find.textContaining('offline fruit catalog'), findsNothing);
+      expect(
+        find.textContaining('Built-in foods remain available'),
+        findsNothing,
+      );
+      expect(find.byType(ChoiceChip), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'food library header backdrop provides horizontal inset without shifting page gutter alignment',
@@ -1960,10 +1960,7 @@ void main() {
           CustomFoodFailureKind.conflict,
           'This food changed elsewhere. Refresh before deleting it.',
         ),
-        (
-          CustomFoodFailureKind.notFound,
-          'This custom food no longer exists.',
-        ),
+        (CustomFoodFailureKind.notFound, 'This custom food no longer exists.'),
         (
           CustomFoodFailureKind.permissionDenied,
           'You do not have access to this custom food.',
@@ -2100,8 +2097,7 @@ class _FoodListRepository implements FoodRepository {
       foods.where((food) => food.id == id).firstOrNull;
 }
 
-class _LibraryCustomRepository
-    implements FoodRepository, CustomFoodRepository {
+class _LibraryCustomRepository implements FoodRepository, CustomFoodRepository {
   _LibraryCustomRepository() {
     foods.add(_customFood());
   }
@@ -2269,11 +2265,7 @@ class _ControlledSearchFoodRepository implements FoodRepository {
   }
 
   @override
-  Future<FoodPage> browse({
-    String query = '',
-    int offset = 0,
-    int limit = 30,
-  }) {
+  Future<FoodPage> browse({String query = '', int offset = 0, int limit = 30}) {
     if (query.trim().isEmpty) {
       return _delegate.browse(query: query, offset: offset, limit: limit);
     }
@@ -2297,11 +2289,7 @@ class _ControlledPaginationRepository implements FoodRepository {
   Completer<FoodPage>? staleLoadMore;
 
   @override
-  Future<FoodPage> browse({
-    String query = '',
-    int offset = 0,
-    int limit = 30,
-  }) {
+  Future<FoodPage> browse({String query = '', int offset = 0, int limit = 30}) {
     if (query.trim().isEmpty && offset > 0) {
       staleLoadMore = Completer<FoodPage>();
       return staleLoadMore!.future;

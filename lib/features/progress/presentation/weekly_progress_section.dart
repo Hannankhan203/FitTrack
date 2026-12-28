@@ -89,10 +89,7 @@ class WeeklyProgressSection extends StatelessWidget {
       if (!animateBodyOnly || !ready) {
         return bodyChild;
       }
-      return FitTrackEntranceItem(
-        offsetY: 10.0,
-        child: bodyChild,
-      );
+      return FitTrackEntranceItem(offsetY: 10.0, child: bodyChild);
     }
 
     return FitTrackViewportEntranceHost(
@@ -257,8 +254,7 @@ class WeeklyProgressSection extends StatelessWidget {
                         const SizedBox(height: AppSpacing.sm),
                         const _PartialNoticeBanner(
                           key: Key('weekly_progress_partial'),
-                          message:
-                              'Some weekly sources are partial. Comparisons are withheld for incomplete sources.',
+                          message: 'Some weekly sources are partial. Comparisons are withheld for incomplete sources.',
                         ),
                       ],
                       const SizedBox(height: AppSpacing.md),
@@ -310,10 +306,7 @@ class WeeklyProgressSection extends StatelessWidget {
         if (animateBodyOnly) {
           return card;
         }
-        return FitTrackEntranceItem(
-          offsetY: 10.0,
-          child: card,
-        );
+        return FitTrackEntranceItem(offsetY: 10.0, child: card);
       },
     );
   }

@@ -83,55 +83,63 @@ void main() {
     store = LocalStepCheckpointStore(store: kvStore);
   });
 
-  test('saves and loads a checkpoint with full accumulator and sync metadata', () async {
-    final original = _checkpoint(
-      isManualBaseline: true,
-      manualBaselineUpdatedAt: DateTime.utc(2026, 12, 28, 9, 30),
-    );
+  test(
+    'saves and loads a checkpoint with full accumulator and sync metadata',
+    () async {
+      final original = _checkpoint(
+        isManualBaseline: true,
+        manualBaselineUpdatedAt: DateTime.utc(2026, 12, 28, 9, 30),
+      );
 
-    final saveResult = await store.save(original);
-    expect(saveResult, isA<StepCheckpointStoreSuccess<void>>());
+      final saveResult = await store.save(original);
+      expect(saveResult, isA<StepCheckpointStoreSuccess<void>>());
 
-    final loadResult = await store.load(ownerUserId: _ownerA);
-    final loaded =
-        (loadResult as StepCheckpointStoreSuccess<DailyStepCheckpoint?>).value;
-    expect(loaded, original);
+      final loadResult = await store.load(ownerUserId: _ownerA);
+      final loaded =
+          (loadResult as StepCheckpointStoreSuccess<DailyStepCheckpoint?>)
+              .value;
+      expect(loaded, original);
 
-    final accumulatorState = loaded!.toAccumulatorState();
-    expect(accumulatorState.calendarDate, DateTime.utc(2026, 12, 28));
-    expect(accumulatorState.accumulatedSteps, 1250);
-    expect(accumulatorState.sensorKind, StepSensorKind.stepCounter);
-    expect(accumulatorState.lastCounterValue, 18400);
-    expect(accumulatorState.lastElapsedRealtimeMs, 950000);
-    expect(accumulatorState.lastEventTimestamp, DateTime.utc(2026, 12, 28, 10, 15));
-    expect(accumulatorState.isManualBaseline, isTrue);
-  });
+      final accumulatorState = loaded!.toAccumulatorState();
+      expect(accumulatorState.calendarDate, DateTime.utc(2026, 12, 28));
+      expect(accumulatorState.accumulatedSteps, 1250);
+      expect(accumulatorState.sensorKind, StepSensorKind.stepCounter);
+      expect(accumulatorState.lastCounterValue, 18400);
+      expect(accumulatorState.lastElapsedRealtimeMs, 950000);
+      expect(
+        accumulatorState.lastEventTimestamp,
+        DateTime.utc(2026, 12, 28, 10, 15),
+      );
+      expect(accumulatorState.isManualBaseline, isTrue);
+    },
+  );
 
-  test('isolates checkpoints across different authenticated accounts', () async {
-    final checkpointA = _checkpoint(owner: _ownerA, steps: 2400);
-    final checkpointB = _checkpoint(
-      owner: _ownerB,
-      steps: 6100,
-      lastSyncedSteps: 6000,
-    );
+  test(
+    'isolates checkpoints across different authenticated accounts',
+    () async {
+      final checkpointA = _checkpoint(owner: _ownerA, steps: 2400);
+      final checkpointB = _checkpoint(
+        owner: _ownerB,
+        steps: 6100,
+        lastSyncedSteps: 6000,
+      );
 
-    await store.save(checkpointA);
-    await store.save(checkpointB);
+      await store.save(checkpointA);
+      await store.save(checkpointB);
 
-    final loadedA =
-        (await store.load(ownerUserId: _ownerA)
-                as StepCheckpointStoreSuccess<DailyStepCheckpoint?>)
-            .value;
-    final loadedB =
-        (await store.load(ownerUserId: _ownerB)
-                as StepCheckpointStoreSuccess<DailyStepCheckpoint?>)
-            .value;
+      final loadedA = (await store.load(
+        ownerUserId: _ownerA,
+      ) as StepCheckpointStoreSuccess<DailyStepCheckpoint?>).value;
+      final loadedB = (await store.load(
+        ownerUserId: _ownerB,
+      ) as StepCheckpointStoreSuccess<DailyStepCheckpoint?>).value;
 
-    expect(loadedA?.ownerUserId, _ownerA);
-    expect(loadedA?.accumulatedSteps, 2400);
-    expect(loadedB?.ownerUserId, _ownerB);
-    expect(loadedB?.accumulatedSteps, 6100);
-  });
+      expect(loadedA?.ownerUserId, _ownerA);
+      expect(loadedA?.accumulatedSteps, 2400);
+      expect(loadedB?.ownerUserId, _ownerB);
+      expect(loadedB?.accumulatedSteps, 6100);
+    },
+  );
 
   test('clearing User A removes only User A and preserves User B and unrelated prefs', () async {
     kvStore.values['fittrack.appearance'] = 'dark';
@@ -141,14 +149,12 @@ void main() {
     final clearResult = await store.clear(ownerUserId: _ownerA);
     expect(clearResult, isA<StepCheckpointStoreSuccess<void>>());
 
-    final loadedA =
-        (await store.load(ownerUserId: _ownerA)
-                as StepCheckpointStoreSuccess<DailyStepCheckpoint?>)
-            .value;
-    final loadedB =
-        (await store.load(ownerUserId: _ownerB)
-                as StepCheckpointStoreSuccess<DailyStepCheckpoint?>)
-            .value;
+    final loadedA = (await store.load(
+      ownerUserId: _ownerA,
+    ) as StepCheckpointStoreSuccess<DailyStepCheckpoint?>).value;
+    final loadedB = (await store.load(
+      ownerUserId: _ownerB,
+    ) as StepCheckpointStoreSuccess<DailyStepCheckpoint?>).value;
 
     expect(loadedA, isNull);
     expect(loadedB?.accumulatedSteps, 900);
@@ -169,35 +175,49 @@ void main() {
     );
   });
 
-  test('handles malformed, outdated, partial, and foreign-owner payloads safely', () async {
-    final keyA = LocalStepCheckpointStore.storageKeyForOwner(_ownerA);
-    final validJson = _checkpoint(owner: _ownerA).toJson();
+  test(
+    'handles malformed, outdated, partial, and foreign-owner payloads safely',
+    () async {
+      final keyA = LocalStepCheckpointStore.storageKeyForOwner(_ownerA);
+      final validJson = _checkpoint(owner: _ownerA).toJson();
 
-    final corruptPayloads = <String>[
-      '{not-json',
-      '[]',
-      jsonEncode({...validJson, 'schema_version': 999}),
-      jsonEncode({...validJson, 'accumulated_steps': -10}),
-      jsonEncode({...validJson, 'sensor_kind': 'unknown_sensor'}),
-      jsonEncode({...validJson, 'last_synced_steps': null}), // partial sync metadata
-      jsonEncode({...validJson, 'last_synced_updated_at': null}), // missing optimistic-concurrency token
-      jsonEncode({...validJson, 'last_synced_record_id': null}), // missing record id with timestamp
-      jsonEncode({...validJson, 'owner_user_id': _ownerB}), // foreign owner!
-    ];
+      final corruptPayloads = <String>[
+        '{not-json',
+        '[]',
+        jsonEncode({...validJson, 'schema_version': 999}),
+        jsonEncode({...validJson, 'accumulated_steps': -10}),
+        jsonEncode({...validJson, 'sensor_kind': 'unknown_sensor'}),
+        jsonEncode({
+          ...validJson,
+          'last_synced_steps': null,
+        }), // partial sync metadata
+        jsonEncode({
+          ...validJson,
+          'last_synced_updated_at': null,
+        }), // missing optimistic-concurrency token
+        jsonEncode({
+          ...validJson,
+          'last_synced_record_id': null,
+        }), // missing record id with timestamp
+        jsonEncode({...validJson, 'owner_user_id': _ownerB}), // foreign owner!
+      ];
 
-    for (final payload in corruptPayloads) {
-      kvStore.values[keyA] = payload;
-      final result = await store.load(ownerUserId: _ownerA);
-      expect(
-        (result as StepCheckpointStoreSuccess<DailyStepCheckpoint?>).value,
-        isNull,
-        reason: 'Payload should be rejected safely: $payload',
-      );
-    }
-  });
+      for (final payload in corruptPayloads) {
+        kvStore.values[keyA] = payload;
+        final result = await store.load(ownerUserId: _ownerA);
+        expect(
+          (result as StepCheckpointStoreSuccess<DailyStepCheckpoint?>).value,
+          isNull,
+          reason: 'Payload should be rejected safely: $payload',
+        );
+      }
+    },
+  );
 
   test('updates an existing checkpoint atomically and rejects cross-owner transforms', () async {
-    await store.save(_checkpoint(owner: _ownerA, steps: 300, pendingSync: true));
+    await store.save(
+      _checkpoint(owner: _ownerA, steps: 300, pendingSync: true),
+    );
 
     final updatedResult = await store.update(
       ownerUserId: _ownerA,
@@ -209,15 +229,15 @@ void main() {
       ),
     );
     final updated =
-        (updatedResult as StepCheckpointStoreSuccess<DailyStepCheckpoint>).value;
+        (updatedResult as StepCheckpointStoreSuccess<DailyStepCheckpoint>)
+            .value;
     expect(updated.accumulatedSteps, 450);
     expect(updated.lastCounterValue, 18550);
     expect(updated.pendingSync, isFalse);
 
-    final reloaded =
-        (await store.load(ownerUserId: _ownerA)
-                as StepCheckpointStoreSuccess<DailyStepCheckpoint?>)
-            .value;
+    final reloaded = (await store.load(
+      ownerUserId: _ownerA,
+    ) as StepCheckpointStoreSuccess<DailyStepCheckpoint?>).value;
     expect(reloaded, updated);
 
     final foreignTransform = await store.update(
@@ -225,7 +245,8 @@ void main() {
       transform: (_) => _checkpoint(owner: _ownerB, steps: 999),
     );
     expect(
-      (foreignTransform as StepCheckpointStoreFailure<DailyStepCheckpoint>).kind,
+      (foreignTransform as StepCheckpointStoreFailure<DailyStepCheckpoint>)
+          .kind,
       StepCheckpointStoreFailureKind.invalidOwner,
     );
   });
@@ -263,49 +284,49 @@ void main() {
     );
   });
 
-  test('SharedPreferences adapter persists, isolates, and clears per-owner keys', () async {
-    TestWidgetsFlutterBinding.ensureInitialized();
-    SharedPreferences.setMockInitialValues(<String, Object>{
-      'fittrack.appearance': 'system',
-    });
+  test(
+    'SharedPreferences adapter persists, isolates, and clears per-owner keys',
+    () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'fittrack.appearance': 'system',
+      });
 
-    final prefsStore = LocalStepCheckpointStore(
-      store: SharedPreferencesStepCheckpointKeyValueStore(),
-    );
-    final checkpointA = _checkpoint(owner: _ownerA, steps: 3333);
-    final checkpointB = _checkpoint(owner: _ownerB, steps: 7777);
+      final prefsStore = LocalStepCheckpointStore(
+        store: SharedPreferencesStepCheckpointKeyValueStore(),
+      );
+      final checkpointA = _checkpoint(owner: _ownerA, steps: 3333);
+      final checkpointB = _checkpoint(owner: _ownerB, steps: 7777);
 
-    expect(
-      await prefsStore.save(checkpointA),
-      isA<StepCheckpointStoreSuccess<void>>(),
-    );
-    expect(
-      await prefsStore.save(checkpointB),
-      isA<StepCheckpointStoreSuccess<void>>(),
-    );
+      expect(
+        await prefsStore.save(checkpointA),
+        isA<StepCheckpointStoreSuccess<void>>(),
+      );
+      expect(
+        await prefsStore.save(checkpointB),
+        isA<StepCheckpointStoreSuccess<void>>(),
+      );
 
-    final loadedA =
-        (await prefsStore.load(ownerUserId: _ownerA)
-                as StepCheckpointStoreSuccess<DailyStepCheckpoint?>)
-            .value;
-    expect(loadedA, checkpointA);
+      final loadedA = (await prefsStore.load(
+        ownerUserId: _ownerA,
+      ) as StepCheckpointStoreSuccess<DailyStepCheckpoint?>).value;
+      expect(loadedA, checkpointA);
 
-    expect(
-      await prefsStore.clear(ownerUserId: _ownerA),
-      isA<StepCheckpointStoreSuccess<void>>(),
-    );
-    final afterClearA =
-        (await prefsStore.load(ownerUserId: _ownerA)
-                as StepCheckpointStoreSuccess<DailyStepCheckpoint?>)
-            .value;
-    final afterClearB =
-        (await prefsStore.load(ownerUserId: _ownerB)
-                as StepCheckpointStoreSuccess<DailyStepCheckpoint?>)
-            .value;
-    final prefs = await SharedPreferences.getInstance();
+      expect(
+        await prefsStore.clear(ownerUserId: _ownerA),
+        isA<StepCheckpointStoreSuccess<void>>(),
+      );
+      final afterClearA = (await prefsStore.load(
+        ownerUserId: _ownerA,
+      ) as StepCheckpointStoreSuccess<DailyStepCheckpoint?>).value;
+      final afterClearB = (await prefsStore.load(
+        ownerUserId: _ownerB,
+      ) as StepCheckpointStoreSuccess<DailyStepCheckpoint?>).value;
+      final prefs = await SharedPreferences.getInstance();
 
-    expect(afterClearA, isNull);
-    expect(afterClearB, checkpointB);
-    expect(prefs.getString('fittrack.appearance'), 'system');
-  });
+      expect(afterClearA, isNull);
+      expect(afterClearB, checkpointB);
+      expect(prefs.getString('fittrack.appearance'), 'system');
+    },
+  );
 }

@@ -225,10 +225,7 @@ class ProgressGoalCompletionSection extends StatelessWidget {
         if (animateBodyOnly) {
           return card;
         }
-        return FitTrackEntranceItem(
-          offsetY: 10.0,
-          child: card,
-        );
+        return FitTrackEntranceItem(offsetY: 10.0, child: card);
       },
     );
   }
@@ -491,10 +488,7 @@ class _DailyGoalGroupState extends State<_DailyGoalGroup> {
             ),
           )
         : _usesOwnEntrance
-        ? FitTrackEntranceItem(
-            offsetY: 10.0,
-            child: resolvedBody(),
-          )
+        ? FitTrackEntranceItem(offsetY: 10.0, child: resolvedBody())
         : resolvedBody();
 
     final content = Column(

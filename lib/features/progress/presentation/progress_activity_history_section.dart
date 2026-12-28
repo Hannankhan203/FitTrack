@@ -202,10 +202,7 @@ class _ProgressActivityHistorySectionState
       if (!animateBodyOnly || _loading) {
         return bodyChild;
       }
-      return FitTrackEntranceItem(
-        offsetY: 10.0,
-        child: bodyChild,
-      );
+      return FitTrackEntranceItem(offsetY: 10.0, child: bodyChild);
     }
 
     return FitTrackViewportEntranceHost(
@@ -355,18 +352,19 @@ class _ProgressActivityHistorySectionState
                                 ))
                               Padding(
                                 padding: EdgeInsets.only(
-                                  top: index == 0 ? AppSpacing.xs : AppSpacing.sm,
+                                  top: index == 0
+                                      ? AppSpacing.xs
+                                      : AppSpacing.sm,
                                   bottom: AppSpacing.xs / 2,
                                 ),
                                 child: Semantics(
                                   container: true,
                                   header: true,
                                   child: Text(
-                                    MaterialLocalizations.of(
-                                      context,
-                                    ).formatMediumDate(
-                                      displayed[index].calendarDate,
-                                    ),
+                                    MaterialLocalizations.of(context)
+                                        .formatMediumDate(
+                                          displayed[index].calendarDate,
+                                        ),
                                     style: theme.textTheme.labelLarge?.copyWith(
                                       color: colors.onSurfaceVariant,
                                       fontFeatures: const [
@@ -404,7 +402,9 @@ class _ProgressActivityHistorySectionState
                               (_visibleCount > _initialVisibleCount &&
                                   items.length > _initialVisibleCount))
                             Padding(
-                              padding: const EdgeInsets.only(top: AppSpacing.xs),
+                              padding: const EdgeInsets.only(
+                                top: AppSpacing.xs,
+                              ),
                               child: Wrap(
                                 alignment: WrapAlignment.center,
                                 spacing: AppSpacing.sm,
@@ -478,10 +478,7 @@ class _ProgressActivityHistorySectionState
         if (animateBodyOnly) {
           return card;
         }
-        return FitTrackEntranceItem(
-          offsetY: 10.0,
-          child: card,
-        );
+        return FitTrackEntranceItem(offsetY: 10.0, child: card);
       },
     );
   }

@@ -9,6 +9,7 @@ import 'package:fittrack/features/steps/domain/daily_step_checkpoint.dart';
 import 'package:fittrack/features/steps/domain/daily_step_record.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_repository.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_values.dart';
+import 'package:fittrack/features/steps/domain/step_checkpoint_store.dart';
 import 'package:fittrack/features/steps/domain/step_goal.dart';
 import 'package:fittrack/features/steps/domain/step_sensor_source.dart';
 import 'package:fittrack/features/steps/domain/step_tracking_models.dart';
@@ -164,6 +165,7 @@ class _FakeStepsRepo implements DailyStepsRepository {
   int saveForDateCalls = 0;
   int _seq = 1;
   DateTime serverClock = DateTime.utc(2026, 12, 28, 12, 0);
+  DailyStepsFailureKind? saveFailure;
 
   String _key(String owner, DateTime date) =>
       '${owner.toLowerCase()}::${formatStepsDate(date)}';
@@ -203,6 +205,9 @@ class _FakeStepsRepo implements DailyStepsRepository {
   }) async {
     saveForDateCalls++;
     savedDrafts.add(draft);
+    if (saveFailure != null) {
+      return DailyStepsFailure(saveFailure!);
+    }
     final key = _key(activeOwner, draft.calendarDate);
     final existing = records[key];
     if (existing == null && updateRecordId != null) {
@@ -311,53 +316,59 @@ void main() {
     await sensorSource.close();
   });
 
-  test('does not start listening or request permission without explicit opt-in', () async {
-    await controller.syncWithAuthSession(
-      status: AuthSessionStatus.authenticated,
-      userId: _ownerA,
-      generation: 1,
-    );
+  test(
+    'does not start listening or request permission without explicit opt-in',
+    () async {
+      await controller.syncWithAuthSession(
+        status: AuthSessionStatus.authenticated,
+        userId: _ownerA,
+        generation: 1,
+      );
 
-    expect(controller.snapshot.initialized, isTrue);
-    expect(controller.snapshot.isEnabled, isFalse);
-    expect(controller.snapshot.isListening, isFalse);
-    expect(controller.snapshot.todaySteps, isNull);
-    expect(sensorSource.startListeningCalls, 0);
-    expect(sensorSource.requestPermissionCalls, 0);
-  });
+      expect(controller.snapshot.initialized, isTrue);
+      expect(controller.snapshot.isEnabled, isFalse);
+      expect(controller.snapshot.isListening, isFalse);
+      expect(controller.snapshot.todaySteps, isNull);
+      expect(sensorSource.startListeningCalls, 0);
+      expect(sensorSource.requestPermissionCalls, 0);
+    },
+  );
 
-  test('restores opted-in owner checkpoint and guards duplicate init/listening', () async {
-    await prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true);
-    await checkpointStore.save(
-      DailyStepCheckpoint(
-        ownerUserId: _ownerA,
-        calendarDate: DateTime(2026, 12, 28),
-        accumulatedSteps: 420,
-        sensorKind: StepSensorKind.stepCounter,
-        lastCounterValue: 5420,
-        lastElapsedRealtimeMs: 50000,
-        lastEventTimestamp: fakeNow.toUtc(),
-        updatedAt: fakeNow.toUtc(),
-        pendingSync: false,
-      ),
-    );
+  test(
+    'restores opted-in owner checkpoint and guards duplicate init/listening',
+    () async {
+      await prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true);
+      await checkpointStore.save(
+        DailyStepCheckpoint(
+          ownerUserId: _ownerA,
+          calendarDate: DateTime(2026, 12, 28),
+          accumulatedSteps: 420,
+          sensorKind: StepSensorKind.stepCounter,
+          lastCounterValue: 5420,
+          lastElapsedRealtimeMs: 50000,
+          lastEventTimestamp: fakeNow.toUtc(),
+          updatedAt: fakeNow.toUtc(),
+          pendingSync: false,
+        ),
+      );
 
-    await controller.syncWithAuthSession(
-      status: AuthSessionStatus.authenticated,
-      userId: _ownerA,
-      generation: 1,
-    );
-    await controller.syncWithAuthSession(
-      status: AuthSessionStatus.authenticated,
-      userId: _ownerA,
-      generation: 1,
-    );
+      await controller.syncWithAuthSession(
+        status: AuthSessionStatus.authenticated,
+        userId: _ownerA,
+        generation: 1,
+      );
+      await controller.syncWithAuthSession(
+        status: AuthSessionStatus.authenticated,
+        userId: _ownerA,
+        generation: 1,
+      );
 
-    expect(controller.snapshot.todaySteps, 420);
-    expect(controller.snapshot.isEnabled, isTrue);
-    expect(controller.snapshot.isListening, isTrue);
-    expect(sensorSource.startListeningCalls, 1);
-  });
+      expect(controller.snapshot.todaySteps, 420);
+      expect(controller.snapshot.isEnabled, isTrue);
+      expect(controller.snapshot.isListening, isTrue);
+      expect(sensorSource.startListeningCalls, 1);
+    },
+  );
 
   test('explicit enable requests permission when denied and handles permanentlyDenied/unsupported', () async {
     sensorSource.permission = StepPermissionState.denied;
@@ -489,26 +500,29 @@ void main() {
     expect(controller.snapshot.todaySteps, 60);
   });
 
-  test('sensor stream error stops listening honestly and refresh recovers', () async {
-    await controller.syncWithAuthSession(
-      status: AuthSessionStatus.authenticated,
-      userId: _ownerA,
-      generation: 1,
-    );
-    await controller.enable();
-    expect(controller.snapshot.isListening, isTrue);
+  test(
+    'sensor stream error stops listening honestly and refresh recovers',
+    () async {
+      await controller.syncWithAuthSession(
+        status: AuthSessionStatus.authenticated,
+        userId: _ownerA,
+        generation: 1,
+      );
+      await controller.enable();
+      expect(controller.snapshot.isListening, isTrue);
 
-    sensorSource.emitError(StateError('sensor dropped'));
-    await _flushMicrotasks();
-    expect(controller.snapshot.isListening, isFalse);
-    expect(controller.snapshot.status, StepTrackingStatus.error);
-    expect(controller.snapshot.errorMessage, isNotNull);
+      sensorSource.emitError(StateError('sensor dropped'));
+      await _flushMicrotasks();
+      expect(controller.snapshot.isListening, isFalse);
+      expect(controller.snapshot.status, StepTrackingStatus.error);
+      expect(controller.snapshot.errorMessage, isNotNull);
 
-    await controller.refreshCapabilities();
-    expect(controller.snapshot.isListening, isTrue);
-    expect(controller.snapshot.status, StepTrackingStatus.listening);
-    expect(controller.snapshot.errorMessage, isNull);
-  });
+      await controller.refreshCapabilities();
+      expect(controller.snapshot.isListening, isTrue);
+      expect(controller.snapshot.status, StepTrackingStatus.listening);
+      expect(controller.snapshot.errorMessage, isNull);
+    },
+  );
 
   test('lifecycle pause stops listening and flushes; resume rechecks permission granted in settings', () async {
     await controller.syncWithAuthSession(
@@ -579,7 +593,10 @@ void main() {
     );
 
     expect(stepsRepo.saveForDateCalls, 1);
-    expect(stepsRepo.savedDrafts.single.calendarDate, stepsCalendarDate(yesterday));
+    expect(
+      stepsRepo.savedDrafts.single.calendarDate,
+      stepsCalendarDate(yesterday),
+    );
     expect(stepsRepo.savedDrafts.single.stepCount, 18);
     expect(controller.snapshot.activeDate, stepsCalendarDate(fakeNow));
     expect(controller.snapshot.todaySteps, isNull);
@@ -629,31 +646,34 @@ void main() {
     expect(stepsRepo.saveForDateCalls, 0);
   });
 
-  test('rejects stale async auth init completions after account switch', () async {
-    final gate = Completer<void>();
-    prefsKv.readGate = gate;
+  test(
+    'rejects stale async auth init completions after account switch',
+    () async {
+      final gate = Completer<void>();
+      prefsKv.readGate = gate;
 
-    final initA = controller.syncWithAuthSession(
-      status: AuthSessionStatus.authenticated,
-      userId: _ownerA,
-      generation: 1,
-    );
-    await _flushMicrotasks();
+      final initA = controller.syncWithAuthSession(
+        status: AuthSessionStatus.authenticated,
+        userId: _ownerA,
+        generation: 1,
+      );
+      await _flushMicrotasks();
 
-    // Switch immediately to Owner B while Owner A preference read is pending.
-    prefsKv.readGate = null;
-    await controller.syncWithAuthSession(
-      status: AuthSessionStatus.authenticated,
-      userId: _ownerB,
-      generation: 2,
-    );
-    gate.complete();
-    await initA;
-    await _flushMicrotasks();
+      // Switch immediately to Owner B while Owner A preference read is pending.
+      prefsKv.readGate = null;
+      await controller.syncWithAuthSession(
+        status: AuthSessionStatus.authenticated,
+        userId: _ownerB,
+        generation: 2,
+      );
+      gate.complete();
+      await initA;
+      await _flushMicrotasks();
 
-    expect(controller.snapshot.ownerUserId, _ownerB);
-    expect(controller.snapshot.initialized, isTrue);
-  });
+      expect(controller.snapshot.ownerUserId, _ownerB);
+      expect(controller.snapshot.initialized, isTrue);
+    },
+  );
 
   test('manual save re-anchors baseline and manual delete resets without resurrecting steps', () async {
     await controller.syncWithAuthSession(
@@ -729,5 +749,330 @@ void main() {
   test('dispose is idempotent', () {
     controller.dispose();
     expect(() => controller.dispose(), returnsNormally);
+  });
+
+  test('failed pending rollover during auth restore preserves checkpoint across repeated retries until sync succeeds', () async {
+    await prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true);
+    final yesterday = DateTime(2026, 12, 27);
+    final pendingYesterday = DailyStepCheckpoint(
+      ownerUserId: _ownerA,
+      calendarDate: yesterday,
+      accumulatedSteps: 18,
+      sensorKind: StepSensorKind.stepCounter,
+      lastCounterValue: 5018,
+      lastElapsedRealtimeMs: 10000,
+      lastEventTimestamp: DateTime.utc(2026, 12, 27, 23, 55),
+      updatedAt: DateTime.utc(2026, 12, 27, 23, 55),
+      pendingSync: true,
+    );
+    await checkpointStore.save(pendingYesterday);
+    stepsRepo.saveFailure = DailyStepsFailureKind.unavailable;
+
+    // 1. Initial auth restore encounters failed flush -> preserves checkpoint & pauses tracking.
+    await controller.syncWithAuthSession(
+      status: AuthSessionStatus.authenticated,
+      userId: _ownerA,
+      generation: 1,
+    );
+    expect(controller.snapshot.isRolloverBlocked, isTrue);
+    expect(controller.snapshot.hasPendingSync, isTrue);
+    expect(
+      controller.snapshot.pendingPriorDayDate,
+      stepsCalendarDate(yesterday),
+    );
+    expect(controller.snapshot.pendingPriorDaySteps, 18);
+    expect(controller.snapshot.todaySteps, isNull);
+    expect(controller.snapshot.isListening, isFalse);
+    expect(controller.snapshot.errorMessage, contains('18'));
+    expect(controller.snapshot.errorMessage, contains('2026-12-27'));
+    expect(sensorSource.startListeningCalls, 0);
+
+    final afterFirstFail = (await checkpointStore.load(
+      ownerUserId: _ownerA,
+    ) as StepCheckpointStoreSuccess<DailyStepCheckpoint?>).value;
+    expect(afterFirstFail, pendingYesterday);
+
+    // 2. Repeated rollover attempts while still offline must NOT overwrite pending data.
+    await controller.refreshCapabilities();
+    await controller.enable();
+    await controller.setForeground(true);
+    expect(controller.snapshot.isRolloverBlocked, isTrue);
+    expect(controller.snapshot.hasPendingSync, isTrue);
+    expect(controller.snapshot.isListening, isFalse);
+    expect(controller.snapshot.errorMessage, contains('18'));
+    expect(sensorSource.startListeningCalls, 0);
+
+    final afterRepeatedAttempts = (await checkpointStore.load(
+      ownerUserId: _ownerA,
+    ) as StepCheckpointStoreSuccess<DailyStepCheckpoint?>).value;
+    expect(afterRepeatedAttempts, pendingYesterday);
+
+    // 3. Network recovers -> successful retry flushes yesterday, clears block, and resumes listening.
+    stepsRepo.saveFailure = null;
+    await controller.refreshCapabilities();
+    expect(controller.snapshot.isRolloverBlocked, isFalse);
+    expect(controller.snapshot.hasPendingSync, isFalse);
+    expect(controller.snapshot.pendingPriorDayDate, isNull);
+    expect(controller.snapshot.pendingPriorDaySteps, isNull);
+    expect(controller.snapshot.errorMessage, isNull);
+    expect(controller.snapshot.isListening, isTrue);
+    expect(controller.snapshot.activeDate, stepsCalendarDate(fakeNow));
+    expect(controller.snapshot.todaySteps, isNull);
+    expect(
+      stepsRepo.savedDrafts.last.calendarDate,
+      stepsCalendarDate(yesterday),
+    );
+    expect(stepsRepo.savedDrafts.last.stepCount, 18);
+
+    // 4. First counter reading on today anchors at 0 with NO spurious 0-step remote write.
+    final savesAfterFlush = stepsRepo.saveForDateCalls;
+    sensorSource.emitReading(
+      StepSensorReading(
+        sensorKind: StepSensorKind.stepCounter,
+        rawValue: 5200,
+        timestamp: fakeNow,
+        elapsedRealtimeMs: 86400000,
+      ),
+    );
+    await _flushMicrotasks();
+    expect(stepsRepo.saveForDateCalls, savesAfterFlush);
+    expect(controller.snapshot.todaySteps, isNull);
+
+    // Subsequent walking counts only today's new delta (25 -> syncs today).
+    sensorSource.emitReading(
+      StepSensorReading(
+        sensorKind: StepSensorKind.stepCounter,
+        rawValue: 5225,
+        timestamp: fakeNow.add(const Duration(seconds: 15)),
+        elapsedRealtimeMs: 86415000,
+      ),
+    );
+    await _flushMicrotasks();
+    expect(controller.snapshot.todaySteps, 25);
+    expect(stepsRepo.savedDrafts.last.calendarDate, stepsCalendarDate(fakeNow));
+    expect(stepsRepo.savedDrafts.last.stepCount, 25);
+  });
+
+  test('failed pending rollover triggered by midnight sensor reading stops listening and preserves yesterday', () async {
+    fakeNow = DateTime(2026, 12, 27, 23, 58, 0);
+    await controller.syncWithAuthSession(
+      status: AuthSessionStatus.authenticated,
+      userId: _ownerA,
+      generation: 1,
+    );
+    await controller.enable();
+
+    sensorSource.emitReading(
+      StepSensorReading(
+        sensorKind: StepSensorKind.stepCounter,
+        rawValue: 4000,
+        timestamp: fakeNow,
+        elapsedRealtimeMs: 1000,
+      ),
+    );
+    sensorSource.emitReading(
+      StepSensorReading(
+        sensorKind: StepSensorKind.stepCounter,
+        rawValue: 4014,
+        timestamp: fakeNow.add(const Duration(seconds: 10)),
+        elapsedRealtimeMs: 11000,
+      ),
+    );
+    await _flushMicrotasks();
+    expect(controller.snapshot.todaySteps, 14);
+    expect(controller.snapshot.hasPendingSync, isTrue);
+    expect(stepsRepo.saveForDateCalls, 0);
+
+    // Cross midnight while offline -> reading triggers rollover flush failure.
+    stepsRepo.saveFailure = DailyStepsFailureKind.unavailable;
+    final afterMidnight = DateTime(2026, 12, 28, 0, 2, 0);
+    fakeNow = afterMidnight;
+    sensorSource.emitReading(
+      StepSensorReading(
+        sensorKind: StepSensorKind.stepCounter,
+        rawValue: 4030,
+        timestamp: afterMidnight,
+        elapsedRealtimeMs: 251000,
+      ),
+    );
+    await _flushMicrotasks();
+
+    expect(controller.snapshot.isRolloverBlocked, isTrue);
+    expect(controller.snapshot.hasPendingSync, isTrue);
+    expect(
+      controller.snapshot.pendingPriorDayDate,
+      stepsCalendarDate(DateTime(2026, 12, 27)),
+    );
+    expect(controller.snapshot.pendingPriorDaySteps, 14);
+    expect(controller.snapshot.todaySteps, isNull);
+    expect(controller.snapshot.isListening, isFalse);
+    expect(controller.snapshot.errorMessage, contains('14'));
+
+    final preserved = (await checkpointStore.load(
+      ownerUserId: _ownerA,
+    ) as StepCheckpointStoreSuccess<DailyStepCheckpoint?>).value;
+    expect(preserved?.calendarDate, stepsCalendarDate(DateTime(2026, 12, 27)));
+    expect(preserved?.accumulatedSteps, 14);
+    expect(preserved?.pendingSync, isTrue);
+
+    // Retry after reconnection finishes yesterday's sync and resumes cleanly.
+    stepsRepo.saveFailure = null;
+    await controller.refreshCapabilities();
+    expect(controller.snapshot.isRolloverBlocked, isFalse);
+    expect(controller.snapshot.isListening, isTrue);
+    expect(
+      stepsRepo.savedDrafts.last.calendarDate,
+      stepsCalendarDate(DateTime(2026, 12, 27)),
+    );
+    expect(stepsRepo.savedDrafts.last.stepCount, 14);
+
+    // First reading on Dec 28 anchors without a spurious 0-step remote write.
+    final savesBeforeAnchor = stepsRepo.saveForDateCalls;
+    sensorSource.emitReading(
+      StepSensorReading(
+        sensorKind: StepSensorKind.stepCounter,
+        rawValue: 4050,
+        timestamp: afterMidnight.add(const Duration(minutes: 1)),
+        elapsedRealtimeMs: 311000,
+      ),
+    );
+    await _flushMicrotasks();
+    expect(stepsRepo.saveForDateCalls, savesBeforeAnchor);
+    expect(controller.snapshot.todaySteps, isNull);
+  });
+
+  test('account switching preserves Owner A pending prior-day checkpoint without exposing it to Owner B', () async {
+    final yesterday = DateTime(2026, 12, 27);
+    final pendingOwnerA = DailyStepCheckpoint(
+      ownerUserId: _ownerA,
+      calendarDate: yesterday,
+      accumulatedSteps: 21,
+      sensorKind: StepSensorKind.stepCounter,
+      lastCounterValue: 7021,
+      lastElapsedRealtimeMs: 50000,
+      lastEventTimestamp: DateTime.utc(2026, 12, 27, 23, 50),
+      updatedAt: DateTime.utc(2026, 12, 27, 23, 50),
+      pendingSync: true,
+    );
+    await prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true);
+    await checkpointStore.save(pendingOwnerA);
+
+    // Owner A hits offline rollover failure.
+    stepsRepo.saveFailure = DailyStepsFailureKind.unavailable;
+    await controller.syncWithAuthSession(
+      status: AuthSessionStatus.authenticated,
+      userId: _ownerA,
+      generation: 1,
+    );
+    expect(controller.snapshot.isRolloverBlocked, isTrue);
+    expect(controller.snapshot.pendingPriorDaySteps, 21);
+
+    // Switch to Owner B (online) -> must NOT inherit Owner A pending state or block Owner B.
+    stepsRepo.saveFailure = null;
+    stepsRepo.activeOwner = _ownerB;
+    await controller.syncWithAuthSession(
+      status: AuthSessionStatus.authenticated,
+      userId: _ownerB,
+      generation: 2,
+    );
+    expect(controller.snapshot.ownerUserId, _ownerB);
+    expect(controller.snapshot.isRolloverBlocked, isFalse);
+    expect(controller.snapshot.hasPendingSync, isFalse);
+    expect(controller.snapshot.pendingPriorDayDate, isNull);
+    expect(controller.snapshot.pendingPriorDaySteps, isNull);
+    expect(controller.snapshot.errorMessage, isNull);
+
+    // Owner B enables tracking and syncs today's steps -> Owner A checkpoint untouched.
+    await controller.enable();
+    sensorSource.emitReading(
+      StepSensorReading(
+        sensorKind: StepSensorKind.stepCounter,
+        rawValue: 9000,
+        timestamp: fakeNow,
+        elapsedRealtimeMs: 1000,
+      ),
+    );
+    sensorSource.emitReading(
+      StepSensorReading(
+        sensorKind: StepSensorKind.stepCounter,
+        rawValue: 9030,
+        timestamp: fakeNow.add(const Duration(seconds: 10)),
+        elapsedRealtimeMs: 11000,
+      ),
+    );
+    await _flushMicrotasks();
+    expect(controller.snapshot.todaySteps, 30);
+
+    final stillPreservedOwnerA = (await checkpointStore.load(
+      ownerUserId: _ownerA,
+    ) as StepCheckpointStoreSuccess<DailyStepCheckpoint?>).value;
+    expect(stillPreservedOwnerA, pendingOwnerA);
+
+    // Switch back to Owner A (now online) -> flushes Owner A's 21 steps from yesterday cleanly.
+    stepsRepo.activeOwner = _ownerA;
+    await controller.syncWithAuthSession(
+      status: AuthSessionStatus.authenticated,
+      userId: _ownerA,
+      generation: 3,
+    );
+    expect(controller.snapshot.ownerUserId, _ownerA);
+    expect(controller.snapshot.isRolloverBlocked, isFalse);
+    expect(controller.snapshot.hasPendingSync, isFalse);
+    expect(controller.snapshot.isListening, isTrue);
+    expect(
+      stepsRepo.savedDrafts.last.calendarDate,
+      stepsCalendarDate(yesterday),
+    );
+    expect(stepsRepo.savedDrafts.last.stepCount, 21);
+  });
+
+  test('manual edit on blocked prior day remains authoritative and unblocks rollover', () async {
+    final yesterday = DateTime(2026, 12, 27);
+    await prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true);
+    await checkpointStore.save(
+      DailyStepCheckpoint(
+        ownerUserId: _ownerA,
+        calendarDate: yesterday,
+        accumulatedSteps: 19,
+        sensorKind: StepSensorKind.stepCounter,
+        lastCounterValue: 5019,
+        lastElapsedRealtimeMs: 10000,
+        lastEventTimestamp: DateTime.utc(2026, 12, 27, 23, 55),
+        updatedAt: DateTime.utc(2026, 12, 27, 23, 55),
+        pendingSync: true,
+      ),
+    );
+    stepsRepo.saveFailure = DailyStepsFailureKind.unavailable;
+
+    await controller.syncWithAuthSession(
+      status: AuthSessionStatus.authenticated,
+      userId: _ownerA,
+      generation: 1,
+    );
+    expect(controller.snapshot.isRolloverBlocked, isTrue);
+
+    final manualYesterday = stepsRepo.seed(
+      owner: _ownerA,
+      date: yesterday,
+      steps: 4200,
+      source: StepRecordingSource.manual,
+      updatedAt: DateTime.utc(2026, 12, 28, 10, 5),
+    );
+    await controller.notifyManualSaveSucceeded(manualYesterday);
+
+    expect(controller.snapshot.isRolloverBlocked, isFalse);
+    expect(controller.snapshot.hasPendingSync, isFalse);
+    expect(controller.snapshot.errorMessage, isNull);
+    expect(controller.snapshot.todaySteps, isNull);
+
+    // Refresh resumes tracking cleanly on today without overwriting yesterday's manual row.
+    stepsRepo.saveFailure = null;
+    await controller.refreshCapabilities();
+    expect(controller.snapshot.isListening, isTrue);
+    final remoteYesterday = (await stepsRepo.getForDate(
+      yesterday,
+    ) as DailyStepsSuccess<DailyStepRecord?>).value;
+    expect(remoteYesterday?.stepCount, 4200);
+    expect(remoteYesterday?.source, StepRecordingSource.manual);
   });
 }

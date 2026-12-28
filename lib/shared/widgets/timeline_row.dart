@@ -141,10 +141,7 @@ class TimelineRow extends StatelessWidget {
 }
 
 class _TimelineMarker extends StatelessWidget {
-  const _TimelineMarker({
-    required this.isLast,
-    required this.dotTopOffset,
-  });
+  const _TimelineMarker({required this.isLast, required this.dotTopOffset});
 
   final bool isLast;
   final double dotTopOffset;

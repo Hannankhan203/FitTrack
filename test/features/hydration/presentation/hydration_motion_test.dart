@@ -394,7 +394,10 @@ void main() {
       await tester.pump();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 110));
-      expect(find.byKey(const ValueKey('hydration_status_true')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('hydration_status_true')),
+        findsOneWidget,
+      );
       await _pumpSettleSafe(tester);
       expect(
         tester
@@ -452,7 +455,10 @@ void main() {
         tester.widget<Text>(find.byKey(const Key('hydration_total'))).data,
         '0 ml',
       );
-      expect(find.byKey(const Key('hydration_goal_no_entries')), findsOneWidget);
+      expect(
+        find.byKey(const Key('hydration_goal_no_entries')),
+        findsOneWidget,
+      );
     },
   );
 }

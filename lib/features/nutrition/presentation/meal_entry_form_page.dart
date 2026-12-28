@@ -125,10 +125,7 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
       _loadMoreError = null;
     });
     try {
-      final page = await _foodRepository.browse(
-        query: _search.text,
-        limit: 30,
-      );
+      final page = await _foodRepository.browse(query: _search.text, limit: 30);
       if (!mounted || generation != _requestGeneration) return;
       setState(() {
         _foods = page.foods;
@@ -510,7 +507,8 @@ class _MealEntryFormPageState extends State<MealEntryFormPage> {
                     const SizedBox(height: AppSpacing.lg),
                     const SectionHeader(
                       title: 'Choose a food',
-                      subtitle: 'Search and select a saved food to add to this meal.',
+                      subtitle:
+                          'Search and select a saved food to add to this meal.',
                     ),
                     const SizedBox(height: AppSpacing.md),
                     TextField(

@@ -88,14 +88,13 @@ class CustomFoodCatalogRepository
     return FoodPage(foods: page, totalCount: unique.length, offset: offset);
   }
 
-  static FoodLookupFailureKind _lookupFailureKind(
-    CustomFoodFailureKind kind,
-  ) => switch (kind) {
-    CustomFoodFailureKind.unauthenticated =>
-      FoodLookupFailureKind.unauthenticated,
-    CustomFoodFailureKind.permissionDenied ||
-    CustomFoodFailureKind.ownershipMismatch =>
-      FoodLookupFailureKind.permissionDenied,
-    _ => FoodLookupFailureKind.unavailable,
-  };
+  static FoodLookupFailureKind _lookupFailureKind(CustomFoodFailureKind kind) =>
+      switch (kind) {
+        CustomFoodFailureKind.unauthenticated =>
+          FoodLookupFailureKind.unauthenticated,
+        CustomFoodFailureKind.permissionDenied ||
+        CustomFoodFailureKind.ownershipMismatch =>
+          FoodLookupFailureKind.permissionDenied,
+        _ => FoodLookupFailureKind.unavailable,
+      };
 }

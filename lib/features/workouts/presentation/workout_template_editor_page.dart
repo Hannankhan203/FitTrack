@@ -1295,7 +1295,10 @@ class _TemplateExerciseCard extends StatelessWidget {
                           children: [
                             Expanded(child: headerInfo),
                             const SizedBox(width: AppSpacing.xs),
-                            Row(mainAxisSize: MainAxisSize.min, children: actions),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: actions,
+                            ),
                           ],
                         );
                       }
@@ -1314,7 +1317,9 @@ class _TemplateExerciseCard extends StatelessWidget {
                     DecoratedBox(
                       key: Key('template_editor_cardio_note_$index'),
                       decoration: BoxDecoration(
-                        color: colorScheme.errorContainer.withValues(alpha: 0.45),
+                        color: colorScheme.errorContainer.withValues(
+                          alpha: 0.45,
+                        ),
                         borderRadius: BorderRadius.circular(AppRadii.compact),
                       ),
                       child: Padding(
@@ -1551,7 +1556,9 @@ class _UnavailableExerciseCard extends StatelessWidget {
         ? 'Unavailable saved exercise'
         : 'Custom exercise (could not load)';
     final refId = item.exercise.exerciseId;
-    final shortRef = refId.length > 6 ? refId.substring(refId.length - 6) : refId;
+    final shortRef = refId.length > 6
+        ? refId.substring(refId.length - 6)
+        : refId;
     final identityLabel = item.exercise.isCustom
         ? 'Saved custom exercise · Ref #$shortRef'
         : 'Saved built-in exercise · $refId';
@@ -1816,8 +1823,7 @@ class _TemplateSnapshot {
   }
 
   @override
-  int get hashCode =>
-      Object.hash(name, description, Object.hashAll(entries));
+  int get hashCode => Object.hash(name, description, Object.hashAll(entries));
 }
 
 class _TemplateEntrySnapshot {
@@ -2371,7 +2377,8 @@ class _ExercisePickerState extends State<_ExercisePicker> {
                           const SizedBox(height: AppSpacing.sm),
                           AppActionButton(
                             key: const Key('template_picker_clear_filters'),
-                            label: normalizedQuery.isNotEmpty &&
+                            label:
+                                normalizedQuery.isNotEmpty &&
                                     _sourceFilter == _PickerSourceFilter.all &&
                                     _selectedCategoryId == null
                                 ? 'Clear search'
@@ -2585,8 +2592,7 @@ String _editorFailureMessage(WorkoutFailureKind kind) => switch (kind) {
     'This template is not available to the current account.',
   WorkoutFailureKind.notFound =>
     'The template could not be found. Refresh and try again.',
-  WorkoutFailureKind.referenceConflict =>
-    'A referenced exercise or template is no longer available. Check your entries and try again.',
+  WorkoutFailureKind.referenceConflict => 'A referenced exercise or template is no longer available. Check your entries and try again.',
   WorkoutFailureKind.invalidData => 'Some template information or exercise references are invalid. Check the entries and retry.',
   WorkoutFailureKind.conflict =>
     'A conflicting template update occurred. Reload and try again.',

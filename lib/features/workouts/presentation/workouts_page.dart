@@ -207,8 +207,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
             ExerciseRepositoryFailureKind.duplicateName =>
               'Duplicate custom exercise names need to be resolved.',
             ExerciseRepositoryFailureKind.unavailable ||
-            ExerciseRepositoryFailureKind.unexpected =>
-              'Custom exercises are temporarily unavailable. Built-in exercises remain available offline.',
+            ExerciseRepositoryFailureKind.unexpected => 'Custom exercises are temporarily unavailable. Built-in exercises remain available offline.',
           };
         });
     }

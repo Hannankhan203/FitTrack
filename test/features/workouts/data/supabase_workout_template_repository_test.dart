@@ -730,84 +730,78 @@ void main() {
     );
   });
 
-  test(
-    'maps SQLSTATE 23503 to referenceConflict instead of notFound on template deletion',
-    () async {
-      final created = await repository.createTemplate(
-        _draft(
-          exercise: WorkoutExerciseReference(
-            exerciseId: builtin.id,
-            isCustom: false,
-          ),
+  test('maps SQLSTATE 23503 to referenceConflict instead of notFound on template deletion', () async {
+    final created = await repository.createTemplate(
+      _draft(
+        exercise: WorkoutExerciseReference(
+          exerciseId: builtin.id,
+          isCustom: false,
         ),
-      );
-      final id = (created as WorkoutSuccess<WorkoutTemplate>).value.id;
+      ),
+    );
+    final id = (created as WorkoutSuccess<WorkoutTemplate>).value.id;
 
-      final mappedKind = SupabaseWorkoutTemplateGateway.mapPostgrestCode('23503');
-      expect(mappedKind, WorkoutGatewayFailureKind.foreignKeyViolation);
-      gateway.forcedDeleteFailure = mappedKind;
+    final mappedKind = SupabaseWorkoutTemplateGateway.mapPostgrestCode('23503');
+    expect(mappedKind, WorkoutGatewayFailureKind.foreignKeyViolation);
+    gateway.forcedDeleteFailure = mappedKind;
 
-      final result = await repository.deleteTemplate(id);
-      expect(result, isA<WorkoutFailure<void>>());
-      expect(
-        (result as WorkoutFailure<void>).kind,
-        WorkoutFailureKind.referenceConflict,
-      );
-      expect(gateway.templates.containsKey(id), isTrue);
+    final result = await repository.deleteTemplate(id);
+    expect(result, isA<WorkoutFailure<void>>());
+    expect(
+      (result as WorkoutFailure<void>).kind,
+      WorkoutFailureKind.referenceConflict,
+    );
+    expect(gateway.templates.containsKey(id), isTrue);
 
-      gateway.forcedDeleteFailure = null;
-      const missingId = '123e4567-e89b-42d3-a456-426614174098';
-      final missingResult = await repository.deleteTemplate(missingId);
-      expect(
-        (missingResult as WorkoutFailure<void>).kind,
-        WorkoutFailureKind.notFound,
-      );
-    },
-  );
+    gateway.forcedDeleteFailure = null;
+    const missingId = '123e4567-e89b-42d3-a456-426614174098';
+    final missingResult = await repository.deleteTemplate(missingId);
+    expect(
+      (missingResult as WorkoutFailure<void>).kind,
+      WorkoutFailureKind.notFound,
+    );
+  });
 
-  test(
-    'fake-gateway simulation clears only source_template_id on historical sessions when template is deleted',
-    () async {
-      final created = await repository.createTemplate(
-        _draft(
-          exercise: WorkoutExerciseReference(
-            exerciseId: builtin.id,
-            isCustom: false,
-          ),
+  test('fake-gateway simulation clears only source_template_id on historical sessions when template is deleted', () async {
+    final created = await repository.createTemplate(
+      _draft(
+        exercise: WorkoutExerciseReference(
+          exerciseId: builtin.id,
+          isCustom: false,
         ),
-      );
-      final id = (created as WorkoutSuccess<WorkoutTemplate>).value.id;
-      const completedSessionId = '123e4567-e89b-42d3-a456-426614174201';
-      gateway.historicalSessions[completedSessionId] = {
-        'id': completedSessionId,
-        'owner_user_id': user,
-        'source_template_id': id,
-        'workout_name': 'Morning plan',
-        'status': 'completed',
-        'recorded_duration_seconds': 1800,
-        'duration_source': 'user_entered',
-        'started_at': now,
-        'completed_at': now,
-        'updated_at': now,
-      };
+      ),
+    );
+    final id = (created as WorkoutSuccess<WorkoutTemplate>).value.id;
+    const completedSessionId = '123e4567-e89b-42d3-a456-426614174201';
+    gateway.historicalSessions[completedSessionId] = {
+      'id': completedSessionId,
+      'owner_user_id': user,
+      'source_template_id': id,
+      'workout_name': 'Morning plan',
+      'status': 'completed',
+      'recorded_duration_seconds': 1800,
+      'duration_source': 'user_entered',
+      'started_at': now,
+      'completed_at': now,
+      'updated_at': now,
+    };
 
-      final deleted = await repository.deleteTemplate(id);
-      expect(deleted, isA<WorkoutSuccess<void>>());
-      expect(gateway.templates.containsKey(id), isFalse);
-      expect(gateway.children.containsKey(id), isFalse);
+    final deleted = await repository.deleteTemplate(id);
+    expect(deleted, isA<WorkoutSuccess<void>>());
+    expect(gateway.templates.containsKey(id), isFalse);
+    expect(gateway.children.containsKey(id), isFalse);
 
-      final preserved = gateway.historicalSessions[completedSessionId]!;
-      expect(preserved['source_template_id'], isNull);
-      expect(preserved['owner_user_id'], user);
-      expect(preserved['workout_name'], 'Morning plan');
-      expect(preserved['status'], 'completed');
-      expect(preserved['recorded_duration_seconds'], 1800);
-      expect(preserved['duration_source'], 'user_entered');
-      expect(preserved['started_at'], now);
-      expect(preserved['completed_at'], now);
-      expect(preserved['updated_at'], now);
-    },
-  );
+    final preserved = gateway.historicalSessions[completedSessionId]!;
+    expect(preserved['source_template_id'], isNull);
+    expect(preserved['owner_user_id'], user);
+    expect(preserved['workout_name'], 'Morning plan');
+    expect(preserved['status'], 'completed');
+    expect(preserved['recorded_duration_seconds'], 1800);
+    expect(preserved['duration_source'], 'user_entered');
+    expect(preserved['started_at'], now);
+    expect(preserved['completed_at'], now);
+    expect(preserved['updated_at'], now);
+  });
 }
 
 class _Ft09TemplateGateway extends _MemoryGateway {

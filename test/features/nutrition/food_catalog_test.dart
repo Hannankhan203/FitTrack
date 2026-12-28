@@ -102,76 +102,68 @@ void main() {
     );
   });
 
-  test(
-    'custom food item serializes and validates UUID identity, owner, and timestamps',
-    () {
-      final original = _customFoodFixture();
-      final decoded = FoodItem.fromJson(original.toJson());
-      expect(decoded.id, original.id);
-      expect(decoded.isBuiltIn, isFalse);
-      expect(decoded.ownerUserId, _ownerId);
-      expect(decoded.localName, 'نمونہ خوراک');
-      expect(decoded.aliases, ['sample']);
-      expect(decoded.nutrition?.caloriesKcal, original.nutrition?.caloriesKcal);
-      expect(decoded.provenance.quality, FoodDataQuality.userProvided);
-      expect(decoded.createdAt, original.createdAt);
-      expect(decoded.updatedAt, original.updatedAt);
+  test('custom food item serializes and validates UUID identity, owner, and timestamps', () {
+    final original = _customFoodFixture();
+    final decoded = FoodItem.fromJson(original.toJson());
+    expect(decoded.id, original.id);
+    expect(decoded.isBuiltIn, isFalse);
+    expect(decoded.ownerUserId, _ownerId);
+    expect(decoded.localName, 'نمونہ خوراک');
+    expect(decoded.aliases, ['sample']);
+    expect(decoded.nutrition?.caloriesKcal, original.nutrition?.caloriesKcal);
+    expect(decoded.provenance.quality, FoodDataQuality.userProvided);
+    expect(decoded.createdAt, original.createdAt);
+    expect(decoded.updatedAt, original.updatedAt);
 
-      expect(
-        () => FoodItem.fromJson({...original.toJson(), 'id': 'not-a-uuid'}),
-        throwsA(isA<FoodValidationException>()),
-      );
-      expect(
-        () => FoodItem.fromJson({...original.toJson(), 'owner_user_id': null}),
-        throwsA(isA<FoodValidationException>()),
-      );
-      expect(
-        () => FoodItem.fromJson({...original.toJson(), 'created_at': null}),
-        throwsA(isA<FoodValidationException>()),
-      );
-      expect(
-        () => FoodItem.fromJson({
-          ...original.toJson(),
-          'nutrition_per_100g': null,
-        }),
-        throwsA(isA<FoodValidationException>()),
-      );
-      expect(
-        () => FoodItem.fromJson({
-          ...original.toJson(),
-          'provenance': {
-            ...original.provenance.toJson(),
-            'quality': FoodDataQuality.unavailable.name,
-          },
-        }),
-        throwsA(isA<FoodValidationException>()),
-      );
-    },
-  );
+    expect(
+      () => FoodItem.fromJson({...original.toJson(), 'id': 'not-a-uuid'}),
+      throwsA(isA<FoodValidationException>()),
+    );
+    expect(
+      () => FoodItem.fromJson({...original.toJson(), 'owner_user_id': null}),
+      throwsA(isA<FoodValidationException>()),
+    );
+    expect(
+      () => FoodItem.fromJson({...original.toJson(), 'created_at': null}),
+      throwsA(isA<FoodValidationException>()),
+    );
+    expect(
+      () =>
+          FoodItem.fromJson({...original.toJson(), 'nutrition_per_100g': null}),
+      throwsA(isA<FoodValidationException>()),
+    );
+    expect(
+      () => FoodItem.fromJson({
+        ...original.toJson(),
+        'provenance': {
+          ...original.provenance.toJson(),
+          'quality': FoodDataQuality.unavailable.name,
+        },
+      }),
+      throwsA(isA<FoodValidationException>()),
+    );
+  });
 
-  test(
-    'food item retains slug ID validation for legacy built-in JSON compatibility',
-    () {
-      final legacyJson = {
-        ..._customFoodFixture().toJson(),
-        'id': 'legacy-sample',
-        'is_built_in': true,
-        'owner_user_id': null,
-        'created_at': '2026-12-09T00:00:00.000Z',
-        'updated_at': '2026-12-09T00:00:00.000Z',
-      };
-      final decoded = FoodItem.fromJson(legacyJson);
-      expect(decoded.id, 'legacy-sample');
-      expect(decoded.isBuiltIn, isTrue);
-      expect(decoded.ownerUserId, isNull);
-      expect(decoded.createdAt, isNotNull);
+  test('food item retains slug ID validation for legacy built-in JSON compatibility', () {
+    final legacyJson = {
+      ..._customFoodFixture().toJson(),
+      'id': 'legacy-sample',
+      'is_built_in': true,
+      'owner_user_id': null,
+      'created_at': '2026-12-09T00:00:00.000Z',
+      'updated_at': '2026-12-09T00:00:00.000Z',
+    };
+    final decoded = FoodItem.fromJson(legacyJson);
+    expect(decoded.id, 'legacy-sample');
+    expect(decoded.isBuiltIn, isTrue);
+    expect(decoded.ownerUserId, isNull);
+    expect(decoded.createdAt, isNotNull);
 
-      expect(
-        () => FoodItem.fromJson({...legacyJson, 'id': 'not a slug'}),
-        throwsA(isA<FoodValidationException>()),
-      );
-    },
-  );
+    expect(
+      () => FoodItem.fromJson({...legacyJson, 'id': 'not a slug'}),
+      throwsA(isA<FoodValidationException>()),
+    );
+  });
 
   test('portion nutrients scale from canonical 100 gram values', () {
     final food = _customFoodFixture();

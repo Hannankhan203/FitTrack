@@ -48,9 +48,7 @@ FoodItem _customBanana() {
       fiberG: 2.6,
       sugarG: 12.2,
     ),
-    servings: [
-      FoodServing(id: 'medium', label: '1 medium', weightGrams: 118),
-    ],
+    servings: [FoodServing(id: 'medium', label: '1 medium', weightGrams: 118)],
     isBuiltIn: false,
     ownerUserId: _owner,
     aliases: const ['kela'],
@@ -265,12 +263,7 @@ void main() {
 
       // Missing food state remains static.
       await tester.pumpWidget(
-        _wrapApp(
-          FoodDetailPage(
-            foodId: 'missing-id',
-            repository: repository,
-          ),
-        ),
+        _wrapApp(FoodDetailPage(foodId: 'missing-id', repository: repository)),
       );
       await _pumpSettleSafe(tester);
       expect(find.text('Food not found'), findsOneWidget);
@@ -284,10 +277,7 @@ void main() {
       final repository = _FixtureFoodRepo([_customBanana()]);
       await tester.pumpWidget(
         _wrapApp(
-          FoodDetailPage(
-            foodId: _customBananaId,
-            repository: repository,
-          ),
+          FoodDetailPage(foodId: _customBananaId, repository: repository),
           motionConfig: const FitTrackMotionConfig(reducedMotion: true),
         ),
       );
