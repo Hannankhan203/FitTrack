@@ -434,6 +434,60 @@ class AutomaticStepSyncCoordinator {
     );
   }
 
+  /// Cancels scheduled automatic sync timers and clears the hardware counter
+  /// baseline while preserving today's accumulated total and sync metadata.
+  ///
+  /// Used when the user disables automatic tracking so steps walked while
+  /// disabled are never added upon re-enabling, and existing remote records or
+  /// manual step history remain untouched.
+  Future<StepSyncResult> pauseAndClearCounterAnchor({
+    required String ownerUserId,
+  }) async {
+    if (!_isAttachedOwner(ownerUserId)) {
+      return const StepSyncResult(
+        outcome: StepSyncOutcome.rejectedOwnerMismatch,
+        failureKind: DailyStepsFailureKind.ownershipMismatch,
+      );
+    }
+
+    final generation = _attachmentGeneration;
+    _cancelDebounceTimer();
+    _followUpRequested = false;
+
+    final existing = _currentCheckpoint;
+    if (existing == null) {
+      return const StepSyncResult(outcome: StepSyncOutcome.skippedUnchanged);
+    }
+
+    final paused = existing.copyWith(
+      clearLastCounterValue: true,
+      clearLastEventTimestamp: true,
+      clearLastElapsedRealtimeMs: true,
+      updatedAt: _clock(),
+    );
+
+    final saved = await _checkpointStore.save(paused);
+    if (_attachmentGeneration != generation || !_isAttachedOwner(ownerUserId)) {
+      return const StepSyncResult(
+        outcome: StepSyncOutcome.rejectedOwnerMismatch,
+        failureKind: DailyStepsFailureKind.ownershipMismatch,
+      );
+    }
+    if (saved is StepCheckpointStoreFailure<void>) {
+      return StepSyncResult(
+        outcome: StepSyncOutcome.localSaveFailed,
+        checkpoint: _currentCheckpoint,
+        failureKind: DailyStepsFailureKind.unavailable,
+      );
+    }
+
+    _currentCheckpoint = paused;
+    return StepSyncResult(
+      outcome: StepSyncOutcome.skippedUnchanged,
+      checkpoint: paused,
+    );
+  }
+
   /// Releases timers and invalidates in-flight callbacks.
   void dispose() {
     _cancelDebounceTimer();

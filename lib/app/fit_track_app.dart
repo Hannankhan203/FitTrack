@@ -4,7 +4,16 @@ import 'package:flutter/material.dart';
 
 import '../features/cardio/domain/cardio_activity_repository.dart';
 import '../features/cardio/presentation/cardio_repository_scope.dart';
+import '../features/steps/data/automatic_step_sync_coordinator.dart';
+import '../features/steps/data/local_step_checkpoint_store.dart';
+import '../features/steps/data/local_step_tracking_preferences_store.dart';
+import '../features/steps/data/method_channel_step_sensor_source.dart';
 import '../features/steps/domain/daily_steps_repository.dart';
+import '../features/steps/domain/step_checkpoint_store.dart';
+import '../features/steps/domain/step_sensor_source.dart';
+import '../features/steps/domain/step_tracking_preferences_store.dart';
+import '../features/steps/presentation/automatic_step_tracker_controller.dart';
+import '../features/steps/presentation/automatic_step_tracker_scope.dart';
 import '../features/steps/presentation/daily_steps_repository_scope.dart';
 import '../features/nutrition/data/unavailable_food_repository.dart';
 import '../features/nutrition/domain/food_repository.dart';
@@ -80,6 +89,10 @@ class FitTrackApp extends StatefulWidget {
     this.notificationPreferencesRepository,
     this.trackingScheduleRepository,
     this.personalDataRepository,
+    this.automaticStepTrackerController,
+    this.stepSensorSource,
+    this.stepCheckpointStore,
+    this.stepTrackingPreferencesStore,
     super.key,
   });
   final AuthRepository? authRepository;
@@ -108,11 +121,15 @@ class FitTrackApp extends StatefulWidget {
   final NotificationPreferencesRepository? notificationPreferencesRepository;
   final TrackingSchedulePreferencesRepository? trackingScheduleRepository;
   final PersonalDataRepository? personalDataRepository;
+  final AutomaticStepTrackerController? automaticStepTrackerController;
+  final StepSensorSource? stepSensorSource;
+  final StepCheckpointStore? stepCheckpointStore;
+  final StepTrackingPreferencesStore? stepTrackingPreferencesStore;
   @override
   State<FitTrackApp> createState() => _FitTrackAppState();
 }
 
-class _FitTrackAppState extends State<FitTrackApp> {
+class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
   late final AuthSessionController _controller =
       widget.sessionController ??
       AuthSessionController(
@@ -139,18 +156,65 @@ class _FitTrackAppState extends State<FitTrackApp> {
       widget.trackingScheduleRepository == null
       ? null
       : TrackingPreferencesController(widget.trackingScheduleRepository!);
+  late final AutomaticStepTrackerController? _automaticStepTrackerController =
+      _createAutomaticStepTrackerController();
   bool get _ownsController => widget.sessionController == null;
+  bool get _ownsStepTrackerController =>
+      widget.automaticStepTrackerController == null &&
+      _automaticStepTrackerController != null;
+
+  AutomaticStepTrackerController? _createAutomaticStepTrackerController() {
+    if (widget.automaticStepTrackerController != null) {
+      return widget.automaticStepTrackerController;
+    }
+    final stepsRepository = widget.dailyStepsRepository;
+    if (stepsRepository == null) return null;
+    final checkpointStore =
+        widget.stepCheckpointStore ?? LocalStepCheckpointStore();
+    return AutomaticStepTrackerController(
+      sensorSource: widget.stepSensorSource ?? MethodChannelStepSensorSource(),
+      preferencesStore:
+          widget.stepTrackingPreferencesStore ??
+          LocalStepTrackingPreferencesStore(),
+      syncCoordinator: AutomaticStepSyncCoordinator(
+        repository: stepsRepository,
+        checkpointStore: checkpointStore,
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _controller.start();
+    _automaticStepTrackerController?.bindAuthController(_controller);
     _appearanceController.load();
     _notificationPreferencesController.load();
     _trackingPreferencesController?.load();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final stepTracker = _automaticStepTrackerController;
+    if (stepTracker == null) return;
+    switch (state) {
+      case AppLifecycleState.resumed:
+        unawaited(stepTracker.setForeground(true));
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.detached:
+        unawaited(stepTracker.setForeground(false));
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (_ownsStepTrackerController) {
+      _automaticStepTrackerController?.dispose();
+    }
     widget.homeDashboardRepository?.dispose();
     final personalData = widget.personalDataRepository;
     if (personalData is DisposablePersonalDataRepository) {
@@ -200,23 +264,26 @@ class _FitTrackAppState extends State<FitTrackApp> {
                             controller: _appearanceController,
                             child: NotificationPreferencesControllerScope(
                               controller: _notificationPreferencesController,
-                              child: _maybeTrackingPreferencesScope(
-                                controller: _trackingPreferencesController,
-                                child: AnimatedBuilder(
-                                  animation: _appearanceController,
-                                  builder: (context, _) => AnimatedBuilder(
-                                    animation: _controller,
-                                    builder: (context, _) => MaterialApp(
-                                      key: ValueKey(_controller.generation),
-                                      title: AppConfig.appName,
-                                      debugShowCheckedModeBanner: false,
-                                      theme: AppTheme.light,
-                                      darkTheme: AppTheme.dark,
-                                      themeMode:
-                                          _appearanceController.themeMode,
-                                      home: _appearanceController.initialized
-                                          ? const _AuthGate()
-                                          : const _AppearanceLoadingPage(),
+                              child: _maybeAutomaticStepTrackerScope(
+                                controller: _automaticStepTrackerController,
+                                child: _maybeTrackingPreferencesScope(
+                                  controller: _trackingPreferencesController,
+                                  child: AnimatedBuilder(
+                                    animation: _appearanceController,
+                                    builder: (context, _) => AnimatedBuilder(
+                                      animation: _controller,
+                                      builder: (context, _) => MaterialApp(
+                                        key: ValueKey(_controller.generation),
+                                        title: AppConfig.appName,
+                                        debugShowCheckedModeBanner: false,
+                                        theme: AppTheme.light,
+                                        darkTheme: AppTheme.dark,
+                                        themeMode:
+                                            _appearanceController.themeMode,
+                                        home: _appearanceController.initialized
+                                            ? const _AuthGate()
+                                            : const _AppearanceLoadingPage(),
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -235,6 +302,13 @@ class _FitTrackAppState extends State<FitTrackApp> {
       ),
     ),
   );
+
+  Widget _maybeAutomaticStepTrackerScope({
+    required AutomaticStepTrackerController? controller,
+    required Widget child,
+  }) => controller == null
+      ? child
+      : AutomaticStepTrackerScope(controller: controller, child: child);
 
   Widget _maybeTrackingPreferencesScope({
     required TrackingPreferencesController? controller,

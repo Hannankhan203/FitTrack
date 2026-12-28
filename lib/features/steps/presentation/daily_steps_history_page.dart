@@ -14,6 +14,8 @@ import '../../../shared/widgets/section_header.dart';
 import '../domain/daily_step_record.dart';
 import '../domain/daily_steps_repository.dart';
 import '../domain/daily_steps_values.dart';
+import 'automatic_step_tracker_controller.dart';
+import 'automatic_step_tracker_scope.dart';
 import 'step_formatters.dart';
 import 'step_record_details_page.dart';
 
@@ -26,12 +28,14 @@ class DailyStepsHistoryPage extends StatefulWidget {
     required this.repository,
     this.initialDate,
     this.visible = true,
+    this.trackingController,
     super.key,
   });
 
   final DailyStepsRepository repository;
   final DateTime? initialDate;
   final bool visible;
+  final AutomaticStepTrackerController? trackingController;
 
   @override
   State<DailyStepsHistoryPage> createState() => _DailyStepsHistoryPageState();
@@ -250,11 +254,14 @@ class _DailyStepsHistoryPageState extends State<DailyStepsHistoryPage> {
   }
 
   Future<void> _openRecord(DailyStepRecord record) async {
+    final tracker =
+        widget.trackingController ?? AutomaticStepTrackerScope.maybeOf(context);
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => StepRecordDetailsPage(
           repository: widget.repository,
           record: record,
+          trackingController: tracker,
         ),
       ),
     );

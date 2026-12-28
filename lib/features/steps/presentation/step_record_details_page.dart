@@ -8,6 +8,8 @@ import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../domain/daily_step_record.dart';
 import '../domain/daily_steps_repository.dart';
+import 'automatic_step_tracker_controller.dart';
+import 'automatic_step_tracker_scope.dart';
 import 'daily_steps_record_form_page.dart';
 import 'step_formatters.dart';
 
@@ -15,11 +17,13 @@ class StepRecordDetailsPage extends StatefulWidget {
   const StepRecordDetailsPage({
     required this.repository,
     required this.record,
+    this.trackingController,
     super.key,
   });
 
   final DailyStepsRepository repository;
   final DailyStepRecord record;
+  final AutomaticStepTrackerController? trackingController;
 
   @override
   State<StepRecordDetailsPage> createState() => _StepRecordDetailsPageState();
@@ -28,6 +32,14 @@ class StepRecordDetailsPage extends StatefulWidget {
 class _StepRecordDetailsPageState extends State<StepRecordDetailsPage> {
   bool _deleting = false;
   String? _error;
+  AutomaticStepTrackerController? _trackingController;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _trackingController =
+        widget.trackingController ?? AutomaticStepTrackerScope.maybeOf(context);
+  }
 
   Future<void> _edit() async {
     final changed = await Navigator.of(context).push<bool>(
@@ -36,6 +48,7 @@ class _StepRecordDetailsPageState extends State<StepRecordDetailsPage> {
           repository: widget.repository,
           initialDate: widget.record.calendarDate,
           requireExistingRecord: true,
+          trackingController: _trackingController,
         ),
       ),
     );
@@ -96,6 +109,14 @@ class _StepRecordDetailsPageState extends State<StepRecordDetailsPage> {
     if (!mounted) return;
     switch (result) {
       case DailyStepsSuccess<void>():
+        final tracker = _trackingController;
+        if (tracker != null) {
+          await tracker.notifyManualDeleteSucceeded(
+            ownerUserId: widget.record.ownerUserId,
+            calendarDate: widget.record.calendarDate,
+          );
+          if (!mounted) return;
+        }
         Navigator.of(context).pop(true);
       case DailyStepsFailure<void>(:final kind):
         if (kind == DailyStepsFailureKind.notFound ||

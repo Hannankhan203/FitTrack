@@ -8,18 +8,22 @@ import '../../../shared/widgets/section_header.dart';
 import '../domain/daily_step_record.dart';
 import '../domain/daily_steps_repository.dart';
 import '../domain/daily_steps_values.dart';
+import 'automatic_step_tracker_controller.dart';
+import 'automatic_step_tracker_scope.dart';
 
 class DailyStepsRecordFormPage extends StatefulWidget {
   const DailyStepsRecordFormPage({
     required this.repository,
     required this.initialDate,
     this.requireExistingRecord = false,
+    this.trackingController,
     super.key,
   });
 
   final DailyStepsRepository repository;
   final DateTime initialDate;
   final bool requireExistingRecord;
+  final AutomaticStepTrackerController? trackingController;
 
   @override
   State<DailyStepsRecordFormPage> createState() =>
@@ -38,6 +42,7 @@ class _DailyStepsRecordFormPageState extends State<DailyStepsRecordFormPage> {
   bool _dirty = false;
   bool _loadFailed = false;
   int _loadRequest = 0;
+  AutomaticStepTrackerController? _trackingController;
 
   DateTime get _today {
     final now = DateTime.now();
@@ -49,6 +54,13 @@ class _DailyStepsRecordFormPageState extends State<DailyStepsRecordFormPage> {
     super.initState();
     _selectedDate = _localDate(widget.initialDate);
     _loadSelectedDate();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _trackingController =
+        widget.trackingController ?? AutomaticStepTrackerScope.maybeOf(context);
   }
 
   DateTime _localDate(DateTime date) =>
@@ -212,7 +224,12 @@ class _DailyStepsRecordFormPageState extends State<DailyStepsRecordFormPage> {
     }
     if (!mounted) return;
     switch (result) {
-      case DailyStepsSuccess<DailyStepRecord>():
+      case DailyStepsSuccess<DailyStepRecord>(:final value):
+        final tracker = _trackingController;
+        if (tracker != null) {
+          await tracker.notifyManualSaveSucceeded(value);
+          if (!mounted) return;
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(

@@ -16,8 +16,12 @@ import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../domain/daily_step_record.dart';
 import '../domain/daily_steps_repository.dart';
+import '../domain/daily_steps_values.dart';
 import '../domain/step_goal.dart';
 import '../domain/step_goal_progress.dart';
+import '../domain/step_tracking_models.dart';
+import 'automatic_step_tracker_controller.dart';
+import 'automatic_step_tracker_scope.dart';
 import 'daily_steps_history_page.dart';
 import 'daily_steps_record_form_page.dart';
 import 'daily_steps_repository_scope.dart';
@@ -25,9 +29,15 @@ import 'step_formatters.dart';
 import 'step_goal_form_page.dart';
 
 class DailyStepsPage extends StatefulWidget {
-  const DailyStepsPage({this.repository, this.visible = true, super.key});
+  const DailyStepsPage({
+    this.repository,
+    this.trackingController,
+    this.visible = true,
+    super.key,
+  });
 
   final DailyStepsRepository? repository;
+  final AutomaticStepTrackerController? trackingController;
   final bool visible;
 
   @override
@@ -36,6 +46,7 @@ class DailyStepsPage extends StatefulWidget {
 
 class _DailyStepsPageState extends State<DailyStepsPage> {
   DailyStepsRepository? _repository;
+  AutomaticStepTrackerController? _trackingController;
   DailyStepRecord? _record;
   StepGoal? _goal;
   bool _loading = true;
@@ -70,7 +81,110 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
     super.didChangeDependencies();
     _repository ??=
         widget.repository ?? DailyStepsRepositoryScope.maybeOf(context);
+    final nextTracker =
+        widget.trackingController ?? AutomaticStepTrackerScope.maybeOf(context);
+    if (!identical(_trackingController, nextTracker)) {
+      _trackingController?.removeListener(_handleTrackingChanged);
+      _trackingController = nextTracker;
+      _trackingController?.addListener(_handleTrackingChanged);
+    }
     if (_request == 0) _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant DailyStepsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.trackingController, widget.trackingController)) {
+      final nextTracker =
+          widget.trackingController ??
+          AutomaticStepTrackerScope.maybeOf(context);
+      if (!identical(_trackingController, nextTracker)) {
+        _trackingController?.removeListener(_handleTrackingChanged);
+        _trackingController = nextTracker;
+        _trackingController?.addListener(_handleTrackingChanged);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _trackingController?.removeListener(_handleTrackingChanged);
+    super.dispose();
+  }
+
+  void _handleTrackingChanged() {
+    if (!mounted) return;
+    setState(() {});
+  }
+
+  int? _resolveDisplayedSteps(DateTime today, AutomaticStepTrackingSnapshot? live) {
+    final record = _record;
+    if (live == null ||
+        live.ownerUserId == null ||
+        live.activeDate != stepsCalendarDate(today) ||
+        live.todaySteps == null) {
+      return record?.stepCount;
+    }
+    if (record == null) {
+      return live.isEnabled &&
+              live.todaySteps! > 0 &&
+              (!live.isManualBaseline || live.lastSyncedUpdatedAt == null)
+          ? live.todaySteps
+          : null;
+    }
+    if (record.source == StepRecordingSource.manual) {
+      final incrementedAfterManual =
+          live.manualBaselineUpdatedAt != null &&
+          live.manualBaselineUpdatedAt!.isAtSameMomentAs(record.updatedAt) &&
+          live.todaySteps != record.stepCount;
+      return incrementedAfterManual ? live.todaySteps : record.stepCount;
+    }
+    if (record.source == StepRecordingSource.device) {
+      final isFresh =
+          live.checkpointUpdatedAt != null &&
+          !live.checkpointUpdatedAt!.isBefore(record.updatedAt) &&
+          (live.lastSyncedUpdatedAt == null ||
+              !record.updatedAt.isAfter(live.lastSyncedUpdatedAt!));
+      return isFresh ? live.todaySteps : record.stepCount;
+    }
+    return record.stepCount;
+  }
+
+  String? _resolveDisplayedSourceLabel(
+    DateTime today,
+    AutomaticStepTrackingSnapshot? live,
+  ) {
+    final record = _record;
+    if (record == null) {
+      if (live != null &&
+          live.ownerUserId != null &&
+          live.activeDate == stepsCalendarDate(today) &&
+          live.isEnabled &&
+          live.todaySteps != null &&
+          live.todaySteps! > 0 &&
+          (!live.isManualBaseline || live.lastSyncedUpdatedAt == null)) {
+        return 'Automatic device tracking';
+      }
+      return null;
+    }
+    if (record.source == StepRecordingSource.manual) {
+      final incrementedAfterManual =
+          live != null &&
+          live.ownerUserId != null &&
+          live.activeDate == stepsCalendarDate(today) &&
+          live.manualBaselineUpdatedAt != null &&
+          live.manualBaselineUpdatedAt!.isAtSameMomentAs(record.updatedAt) &&
+          live.todaySteps != null &&
+          live.todaySteps != record.stepCount;
+      return incrementedAfterManual
+          ? 'Automatic tracking from manual baseline'
+          : 'Manual entry';
+    }
+    return switch (record.source) {
+      StepRecordingSource.device => 'Automatic device tracking',
+      StepRecordingSource.healthIntegration => 'Health integration',
+      StepRecordingSource.manual => 'Manual entry',
+    };
   }
 
   Future<void> _load() async {
@@ -155,6 +269,7 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
         builder: (_) => DailyStepsRecordFormPage(
           repository: repository,
           initialDate: _today,
+          trackingController: _trackingController,
         ),
       ),
     );
@@ -177,7 +292,10 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
     if (repository == null) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => DailyStepsHistoryPage(repository: repository),
+        builder: (_) => DailyStepsHistoryPage(
+          repository: repository,
+          trackingController: _trackingController,
+        ),
       ),
     );
     if (mounted) await _load();
@@ -188,8 +306,16 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final repository = _repository;
+    final tracker = _trackingController;
+    final liveSnapshot = tracker?.snapshot;
+    final today = _today;
+    final displayedSteps = _resolveDisplayedSteps(today, liveSnapshot);
+    final displayedSourceLabel = _resolveDisplayedSourceLabel(
+      today,
+      liveSnapshot,
+    );
     final progress = StepGoalProgress.calculate(
-      recordedSteps: _record?.stepCount,
+      recordedSteps: displayedSteps,
       goal: _goal?.dailyTarget,
     );
     return Scaffold(
@@ -266,7 +392,7 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
                                     ? achievedColor
                                     : colors.primary;
                                 final initialSteps =
-                                    hasSameDayBaseline && _record != null
+                                    hasSameDayBaseline && displayedSteps != null
                                     ? _renderedSteps
                                     : null;
                                 final initialProgress =
@@ -299,7 +425,7 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
                                 _renderedProgressColor = _goal == null
                                     ? null
                                     : targetColor;
-                                if (_record == null) {
+                                if (displayedSteps == null) {
                                   _renderedSteps = null;
                                   _renderedAchievedPercent = null;
                                   _renderedRemainingSteps = null;
@@ -312,7 +438,8 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
 
                                 return _SummaryCard(
                                   date: today,
-                                  record: _record,
+                                  displayedSteps: displayedSteps,
+                                  sourceLabel: displayedSourceLabel,
                                   goal: _goal,
                                   progress: progress,
                                   visible: widget.visible,
@@ -331,6 +458,18 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
                                 );
                               },
                             ),
+                            if (tracker != null && liveSnapshot != null) ...[
+                              const SizedBox(height: AppSpacing.md),
+                              _AutomaticTrackingCard(
+                                snapshot: liveSnapshot,
+                                onToggle: () => liveSnapshot.isEnabled
+                                    ? tracker.disable()
+                                    : tracker.enable(),
+                                onRequestPermission: tracker.requestPermission,
+                                onOpenSettings: tracker.openAppSettings,
+                                onRefresh: tracker.refreshCapabilities,
+                              ),
+                            ],
                             const SizedBox(height: AppSpacing.lg),
                             AppActionButton(
                               key: const Key('record_daily_steps'),
@@ -376,7 +515,8 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
 class _SummaryCard extends StatelessWidget {
   const _SummaryCard({
     required this.date,
-    required this.record,
+    required this.displayedSteps,
+    this.sourceLabel,
     required this.goal,
     required this.progress,
     required this.visible,
@@ -392,7 +532,8 @@ class _SummaryCard extends StatelessWidget {
   });
 
   final DateTime date;
-  final DailyStepRecord? record;
+  final int? displayedSteps;
+  final String? sourceLabel;
   final StepGoal? goal;
   final StepGoalProgress progress;
   final bool visible;
@@ -413,7 +554,7 @@ class _SummaryCard extends StatelessWidget {
     final semantic = theme.extension<AppSemanticColors>();
     final isDark = theme.brightness == Brightness.dark;
     final achievedColor = semantic?.success ?? colors.primary;
-    final hasRecord = record != null;
+    final hasRecord = displayedSteps != null;
     final barColor = progress.goalReached ? achievedColor : colors.primary;
 
     return AppCard(
@@ -466,11 +607,11 @@ class _SummaryCard extends StatelessWidget {
                 )
               : Semantics(
                   container: true,
-                  label: formatStepCount(record!.stepCount),
+                  label: formatStepCount(displayedSteps!),
                   excludeSemantics: true,
                   child: FitTrackAnimatedNumber(
                     key: const ValueKey('daily_steps_count_animated'),
-                    value: record!.stepCount.toDouble(),
+                    value: displayedSteps!.toDouble(),
                     initialFromValue: initialSteps,
                     resetKey: date,
                     onValueChanged: onStepsChanged,
@@ -488,6 +629,15 @@ class _SummaryCard extends StatelessWidget {
               'No step count has been recorded for today.',
               key: const Key('daily_steps_unrecorded'),
               style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ] else if (sourceLabel != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              sourceLabel!,
+              key: const Key('daily_steps_source_label'),
+              style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
               ),
             ),
@@ -738,6 +888,172 @@ class _Unavailable extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _AutomaticTrackingCard extends StatelessWidget {
+  const _AutomaticTrackingCard({
+    required this.snapshot,
+    required this.onToggle,
+    required this.onRequestPermission,
+    required this.onOpenSettings,
+    required this.onRefresh,
+  });
+
+  final AutomaticStepTrackingSnapshot snapshot;
+  final VoidCallback onToggle;
+  final VoidCallback onRequestPermission;
+  final VoidCallback onOpenSettings;
+  final VoidCallback onRefresh;
+
+  String _statusLabel() {
+    if (snapshot.isLoading || !snapshot.initialized) return 'Checking status…';
+    if (!snapshot.capabilities.isSupported) return 'Sensor unavailable';
+    if (snapshot.permissionState == StepPermissionState.permanentlyDenied) {
+      return 'Permission denied';
+    }
+    if (!snapshot.permissionState.isAllowed && snapshot.isEnabled) {
+      return 'Permission needed';
+    }
+    if (snapshot.status == StepTrackingStatus.error) return 'Unavailable';
+    if (!snapshot.isEnabled) return 'Off';
+    if (snapshot.isListening) return 'Active (foreground)';
+    return 'Ready';
+  }
+
+  String _statusDetail() {
+    if (snapshot.isLoading || !snapshot.initialized) {
+      return 'Checking hardware step sensor and permission status.';
+    }
+    if (snapshot.errorMessage != null) return snapshot.errorMessage!;
+    if (!snapshot.capabilities.isSupported) {
+      return 'This device does not provide a supported step sensor. Manual step entry remains available.';
+    }
+    if (snapshot.permissionState == StepPermissionState.permanentlyDenied) {
+      return 'Activity recognition permission is blocked. Open Settings to allow automatic step tracking.';
+    }
+    if (!snapshot.permissionState.isAllowed && snapshot.isEnabled) {
+      return 'Allow activity recognition permission to count steps automatically while FitTrack is open.';
+    }
+    if (!snapshot.isEnabled) {
+      return 'Automatic tracking is off. Enable it to count steps while FitTrack is open.';
+    }
+    final sensorName = switch (snapshot.activeSensor) {
+      StepSensorKind.stepCounter => 'Step counter',
+      StepSensorKind.stepDetector => 'Step detector',
+      StepSensorKind.none => 'Step sensor',
+    };
+    if (snapshot.isListening) {
+      return '$sensorName active while FitTrack is open.';
+    }
+    return '$sensorName ready. Tracking resumes when FitTrack is active.';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final showDeviceTotal =
+        snapshot.isEnabled &&
+        snapshot.todaySteps != null &&
+        (!snapshot.isManualBaseline || snapshot.lastSyncedUpdatedAt == null);
+    final canRetry =
+        snapshot.status == StepTrackingStatus.error ||
+        (!snapshot.capabilities.isSupported && snapshot.initialized);
+
+    return AppCard(
+      key: const Key('automatic_steps_card'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionHeader(
+            title: 'Automatic tracking',
+            leading: ExcludeSemantics(
+              child: Icon(
+                snapshot.isListening
+                    ? Icons.sensors_rounded
+                    : Icons.sensors_off_outlined,
+                color: snapshot.isListening
+                    ? colors.primary
+                    : colors.onSurfaceVariant,
+                size: AppIconSizes.standard,
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            _statusLabel(),
+            key: const Key('automatic_steps_status'),
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: snapshot.isListening
+                  ? colors.primary
+                  : colors.onSurface,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            _statusDetail(),
+            key: const Key('automatic_steps_detail'),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          if (showDeviceTotal) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'Device-tracked today · ${formatStepCount(snapshot.todaySteps!)} steps',
+              key: const Key('automatic_steps_device_total'),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurface,
+                fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              AppActionButton(
+                key: const Key('automatic_steps_toggle'),
+                label: snapshot.isEnabled
+                    ? 'Disable automatic tracking'
+                    : 'Enable automatic tracking',
+                variant: snapshot.isEnabled
+                    ? AppButtonVariant.secondary
+                    : AppButtonVariant.primary,
+                isLoading: snapshot.isBusy,
+                onPressed: snapshot.isBusy || snapshot.isLoading
+                    ? null
+                    : onToggle,
+              ),
+              if (snapshot.needsPermissionRequest && snapshot.isEnabled)
+                AppActionButton(
+                  key: const Key('automatic_steps_request_permission'),
+                  label: 'Allow permission',
+                  variant: AppButtonVariant.secondary,
+                  onPressed: snapshot.isBusy ? null : onRequestPermission,
+                ),
+              if (snapshot.canOpenAppSettings)
+                AppActionButton(
+                  key: const Key('automatic_steps_open_settings'),
+                  label: 'Open settings',
+                  variant: AppButtonVariant.secondary,
+                  onPressed: snapshot.isBusy ? null : onOpenSettings,
+                ),
+              if (canRetry)
+                AppActionButton(
+                  key: const Key('automatic_steps_refresh'),
+                  label: 'Refresh status',
+                  variant: AppButtonVariant.text,
+                  onPressed: snapshot.isBusy ? null : onRefresh,
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }

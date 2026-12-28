@@ -945,4 +945,34 @@ void main() {
     expect(repository.saveForDateCallCount, 0);
     expect(coordinator.currentCheckpoint, isNull);
   });
+
+  test('pauseAndClearCounterAnchor cancels debounce timer and clears anchor without losing accumulated steps', () async {
+    await coordinator.attachOwner(_ownerA);
+
+    final deferred = await coordinator.recordAutomaticUpdate(
+      ownerUserId: _ownerA,
+      accumulatorState: _accState(date: today, steps: 14, lastCounter: 2014),
+    );
+    expect(deferred.outcome, StepSyncOutcome.deferredLocalOnly);
+    expect(timers, hasLength(1));
+    expect(timers.single.isActive, isTrue);
+
+    final paused = await coordinator.pauseAndClearCounterAnchor(
+      ownerUserId: _ownerA,
+    );
+    expect(paused.outcome, StepSyncOutcome.skippedUnchanged);
+    expect(timers.single.isActive, isFalse);
+    expect(paused.checkpoint?.accumulatedSteps, 14);
+    expect(paused.checkpoint?.lastCounterValue, isNull);
+    expect(paused.checkpoint?.lastEventTimestamp, isNull);
+    expect(paused.checkpoint?.lastElapsedRealtimeMs, isNull);
+    expect(repository.saveForDateCallCount, 0);
+
+    final reloaded =
+        (await checkpointStore.load(ownerUserId: _ownerA)
+                as StepCheckpointStoreSuccess<DailyStepCheckpoint?>)
+            .value;
+    expect(reloaded?.accumulatedSteps, 14);
+    expect(reloaded?.lastCounterValue, isNull);
+  });
 }

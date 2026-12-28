@@ -23,6 +23,9 @@ import '../../profile/domain/profile_data_repositories.dart';
 import '../../profile/domain/profile_data_result.dart';
 import '../../profile/domain/profile_values.dart';
 import '../../profile/presentation/profile_repository_scope.dart';
+import '../../steps/domain/daily_step_record.dart';
+import '../../steps/presentation/automatic_step_tracker_controller.dart';
+import '../../steps/presentation/automatic_step_tracker_scope.dart';
 import '../../steps/presentation/daily_steps_page.dart';
 import '../../steps/presentation/daily_steps_repository_scope.dart';
 import '../../weight/presentation/weight_management_page.dart';
@@ -38,6 +41,7 @@ class HomePage extends StatefulWidget {
     this.visible = true,
     this.refreshVersion = 0,
     this.dashboardRepository,
+    this.trackingController,
     this.clock,
     this.timerFactory,
     this.onOpenWorkouts,
@@ -49,6 +53,7 @@ class HomePage extends StatefulWidget {
   final bool visible;
   final int refreshVersion;
   final HomeDashboardRepository? dashboardRepository;
+  final AutomaticStepTrackerController? trackingController;
   final DateTime Function()? clock;
   final Timer Function(Duration, void Function())? timerFactory;
   final VoidCallback? onOpenWorkouts;
@@ -64,6 +69,7 @@ class _HomePageState extends State<HomePage> {
   Timer? _dateBoundaryTimer;
   HomeDashboardRepository? _repository;
   AuthSessionController? _sessionController;
+  AutomaticStepTrackerController? _trackingController;
   ProfileDataRepositories? _profileRepositories;
   StreamSubscription<String?>? _ownerSubscription;
   HomeDashboardDailySummary? _summary;
@@ -155,6 +161,14 @@ class _HomePageState extends State<HomePage> {
       _loadDisplayName();
     }
 
+    final tracker =
+        widget.trackingController ?? AutomaticStepTrackerScope.maybeOf(context);
+    if (!identical(tracker, _trackingController)) {
+      _trackingController?.removeListener(_handleTrackingChanged);
+      _trackingController = tracker;
+      _trackingController?.addListener(_handleTrackingChanged);
+    }
+
     if (profileRepositoriesChanged && !triggeredDashboardLoad) {
       unawaited(_loadPreferredWeightUnit());
     }
@@ -193,6 +207,87 @@ class _HomePageState extends State<HomePage> {
         _loadDisplayName();
       }
     }
+    if (!identical(oldWidget.trackingController, widget.trackingController)) {
+      final tracker =
+          widget.trackingController ??
+          AutomaticStepTrackerScope.maybeOf(context);
+      if (!identical(tracker, _trackingController)) {
+        _trackingController?.removeListener(_handleTrackingChanged);
+        _trackingController = tracker;
+        _trackingController?.addListener(_handleTrackingChanged);
+      }
+    }
+  }
+
+  void _handleTrackingChanged() {
+    if (!mounted || _summary == null) return;
+    setState(() {});
+  }
+
+  HomeDashboardDailySummary _applyLiveSteps(HomeDashboardDailySummary base) {
+    final live = _trackingController?.snapshot;
+    final knownOwner = _knownOwner;
+    if (live == null ||
+        knownOwner == null ||
+        live.ownerUserId == null ||
+        live.ownerUserId != knownOwner.toLowerCase() ||
+        live.activeDate != base.date ||
+        live.todaySteps == null) {
+      return base;
+    }
+    final stepsSection = base.steps;
+    if (stepsSection is! HomeDashboardAvailable<HomeDashboardStepsSummary>) {
+      return base;
+    }
+    final stepsValue = stepsSection.value;
+    final baseRecord = stepsValue.record;
+
+    bool shouldOverlay = false;
+    if (baseRecord == null) {
+      shouldOverlay =
+          live.isEnabled &&
+          live.todaySteps! > 0 &&
+          (!live.isManualBaseline || live.lastSyncedUpdatedAt == null);
+    } else if (baseRecord.source == StepRecordingSource.manual) {
+      shouldOverlay =
+          live.manualBaselineUpdatedAt != null &&
+          live.manualBaselineUpdatedAt!.isAtSameMomentAs(baseRecord.updatedAt) &&
+          live.todaySteps! != baseRecord.stepCount;
+    } else if (baseRecord.source == StepRecordingSource.device) {
+      shouldOverlay =
+          live.todaySteps! != baseRecord.stepCount &&
+          live.checkpointUpdatedAt != null &&
+          !live.checkpointUpdatedAt!.isBefore(baseRecord.updatedAt) &&
+          (live.lastSyncedUpdatedAt == null ||
+              !baseRecord.updatedAt.isAfter(live.lastSyncedUpdatedAt!));
+    }
+
+    if (!shouldOverlay) return base;
+
+    final ts = (live.checkpointUpdatedAt ?? _now()).toUtc();
+    final overlayRecord = DailyStepRecord(
+      id: baseRecord?.id ?? '00000000-0000-4000-8000-000000000000',
+      ownerUserId: knownOwner,
+      calendarDate: base.date,
+      stepCount: live.todaySteps!,
+      source: StepRecordingSource.device,
+      createdAt: baseRecord?.createdAt ?? ts,
+      updatedAt: baseRecord != null && baseRecord.updatedAt.isAfter(ts)
+          ? baseRecord.updatedAt
+          : ts,
+    );
+    return HomeDashboardDailySummary(
+      date: base.date,
+      workouts: base.workouts,
+      nutrition: base.nutrition,
+      hydration: base.hydration,
+      steps: HomeDashboardAvailable(
+        HomeDashboardStepsSummary(record: overlayRecord, goal: stepsValue.goal),
+        partial: stepsSection.partial,
+      ),
+      weight: base.weight,
+      fitnessTargets: base.fitnessTargets,
+    );
   }
 
   bool _consumeRecentBoundaryRefresh() {
@@ -215,6 +310,7 @@ class _HomePageState extends State<HomePage> {
     _profileRevision++;
     _weightUnitRevision++;
     _dateBoundaryTimer?.cancel();
+    _trackingController?.removeListener(_handleTrackingChanged);
     _scrollController.dispose();
     unawaited(_ownerSubscription?.cancel());
     super.dispose();
@@ -421,6 +517,7 @@ class _HomePageState extends State<HomePage> {
       MaterialPageRoute<void>(
         builder: (_) => DailyStepsPage(
           repository: DailyStepsRepositoryScope.maybeOf(context),
+          trackingController: _trackingController,
         ),
       ),
     );
@@ -643,7 +740,7 @@ class _HomePageState extends State<HomePage> {
                       )
                     else
                       HomeDashboardContent(
-                        summary: summary,
+                        summary: _applyLiveSteps(summary),
                         weightUnit: _weightUnit,
                         onOpenWorkouts: _openWorkouts,
                         onOpenNutrition: _openNutrition,
