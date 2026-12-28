@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Tightly cropped monochrome FitTrack FT monogram for status-bar small icon use.
+         Derived directly from ic_launcher_monochrome.xml with crisp white artwork and
+         transparent background for reliable contrast on Android status bars. -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M1.00,2.98 L11.34,2.98 L10.02,6.28 L4.30,6.28 L4.30,10.46 L9.80,10.46 L8.57,13.54 L4.30,13.54 L4.30,21.02 L1.00,21.02 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M10.90,10.46 L14.42,10.46 L13.19,13.54 L9.67,13.54 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M13.10,2.98 L23.00,2.98 L23.00,6.28 L19.04,6.28 L19.04,21.02 L15.74,21.02 L15.74,6.28 L11.78,6.28 Z" />
+</vector>

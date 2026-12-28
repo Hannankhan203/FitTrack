@@ -1,20 +1,28 @@
 package com.example.fittrack
 
+import com.example.fittrack.steps.StepNotificationChannelHandler
 import com.example.fittrack.steps.StepSensorChannelHandler
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : FlutterActivity() {
     private var stepSensorChannelHandler: StepSensorChannelHandler? = null
+    private var stepNotificationChannelHandler: StepNotificationChannelHandler? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        val handler = StepSensorChannelHandler(activity = this)
-        handler.attach(flutterEngine.dartExecutor.binaryMessenger)
-        stepSensorChannelHandler = handler
+        val sensorHandler = StepSensorChannelHandler(activity = this)
+        sensorHandler.attach(flutterEngine.dartExecutor.binaryMessenger)
+        stepSensorChannelHandler = sensorHandler
+
+        val notificationHandler = StepNotificationChannelHandler(activity = this)
+        notificationHandler.attach(flutterEngine.dartExecutor.binaryMessenger)
+        stepNotificationChannelHandler = notificationHandler
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        stepNotificationChannelHandler?.detach()
+        stepNotificationChannelHandler = null
         stepSensorChannelHandler?.detach()
         stepSensorChannelHandler = null
         super.cleanUpFlutterEngine(flutterEngine)
@@ -31,12 +39,21 @@ class MainActivity : FlutterActivity() {
         permissions: Array<out String>,
         grantResults: IntArray,
     ) {
-        val handled = stepSensorChannelHandler?.onRequestPermissionsResult(
+        val sensorHandled = stepSensorChannelHandler?.onRequestPermissionsResult(
             requestCode = requestCode,
             permissions = permissions,
             grantResults = grantResults,
         ) ?: false
-        if (!handled) {
+        val notificationHandled = if (sensorHandled) {
+            false
+        } else {
+            stepNotificationChannelHandler?.onRequestPermissionsResult(
+                requestCode = requestCode,
+                permissions = permissions,
+                grantResults = grantResults,
+            ) ?: false
+        }
+        if (!sensorHandled && !notificationHandled) {
             super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         }
     }
