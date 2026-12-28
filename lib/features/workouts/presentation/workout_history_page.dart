@@ -17,6 +17,7 @@ import '../../../shared/widgets/section_header.dart';
 import '../../../shared/widgets/timeline_row.dart';
 import '../domain/exercise.dart';
 import '../domain/exercise_repository.dart';
+import '../domain/workout_analytics.dart';
 import '../domain/workout_models.dart';
 import '../domain/workout_repositories.dart';
 import 'workout_load_formatting.dart';
@@ -123,64 +124,93 @@ class _WorkoutHistoryPageState extends State<WorkoutHistoryPage> {
       });
       return;
     }
-    final sessions = (result as WorkoutSuccess<List<WorkoutSession>>).value;
-    final exerciseResult = await history.exercisesForSessions(
-      sessions.map((e) => e.id).toList(),
-    );
-    if (!mounted) return;
-    if (exerciseResult case WorkoutFailure<List<WorkoutSessionExercise>>(
-      :final kind,
-    )) {
-      setState(() {
-        _loading = false;
-        _moreLoading = false;
-        _error = _historyFailure(kind);
-      });
-      return;
-    }
-    final exerciseRows =
-        (exerciseResult as WorkoutSuccess<List<WorkoutSessionExercise>>).value;
-    final batchSets = _batchSets;
-    WorkoutResult<List<WorkoutSet>> setResult;
-    if (batchSets != null) {
-      setResult = await batchSets.setsForExercises(
-        exerciseRows.map((e) => e.id).toList(),
-      );
+    final rawSessions = (result as WorkoutSuccess<List<WorkoutSession>>).value;
+    final sessions = rawSessions
+        .where(
+          (session) =>
+              session.status != WorkoutSessionStatus.unfinished &&
+              (_status == null || session.status == _status),
+        )
+        .toList();
+    final List<WorkoutSessionExercise> exerciseRows;
+    if (sessions.isEmpty) {
+      exerciseRows = const [];
     } else {
-      final allSets = <WorkoutSet>[];
-      WorkoutFailure<List<WorkoutSet>>? failure;
-      for (final exercise in exerciseRows) {
-        final result = await widget.sets.listSets(exercise.id);
-        if (result case WorkoutFailure<List<WorkoutSet>>(:final kind)) {
-          failure = WorkoutFailure(kind);
-          break;
-        }
-        allSets.addAll((result as WorkoutSuccess<List<WorkoutSet>>).value);
+      final exerciseResult = await history.exercisesForSessions(
+        sessions.map((e) => e.id).toList(),
+      );
+      if (!mounted) return;
+      if (exerciseResult case WorkoutFailure<List<WorkoutSessionExercise>>(
+        :final kind,
+      )) {
+        setState(() {
+          _loading = false;
+          _moreLoading = false;
+          _error = _historyFailure(kind);
+        });
+        return;
       }
-      setResult = failure ?? WorkoutSuccess(allSets);
+      exerciseRows =
+          (exerciseResult as WorkoutSuccess<List<WorkoutSessionExercise>>)
+              .value;
     }
-    if (!mounted) return;
-    if (setResult case WorkoutFailure<List<WorkoutSet>>(:final kind)) {
-      setState(() {
-        _loading = false;
-        _moreLoading = false;
-        _error = _historyFailure(kind);
-      });
-      return;
+    final List<WorkoutSet> setRows;
+    if (exerciseRows.isEmpty) {
+      setRows = const [];
+    } else {
+      final batchSets = _batchSets;
+      WorkoutResult<List<WorkoutSet>> setResult;
+      if (batchSets != null) {
+        setResult = await batchSets.setsForExercises(
+          exerciseRows.map((e) => e.id).toList(),
+        );
+      } else {
+        final allSets = <WorkoutSet>[];
+        WorkoutFailure<List<WorkoutSet>>? failure;
+        for (final exercise in exerciseRows) {
+          final result = await widget.sets.listSets(exercise.id);
+          if (result case WorkoutFailure<List<WorkoutSet>>(:final kind)) {
+            failure = WorkoutFailure(kind);
+            break;
+          }
+          allSets.addAll((result as WorkoutSuccess<List<WorkoutSet>>).value);
+        }
+        setResult = failure ?? WorkoutSuccess(allSets);
+      }
+      if (!mounted) return;
+      if (setResult case WorkoutFailure<List<WorkoutSet>>(:final kind)) {
+        setState(() {
+          _loading = false;
+          _moreLoading = false;
+          _error = _historyFailure(kind);
+        });
+        return;
+      }
+      setRows = (setResult as WorkoutSuccess<List<WorkoutSet>>).value;
     }
-    final setRows = (setResult as WorkoutSuccess<List<WorkoutSet>>).value;
+    final entriesBySession = <String, List<WorkoutSessionExercise>>{};
+    for (final entry in exerciseRows) {
+      entriesBySession.putIfAbsent(entry.sessionId, () => []).add(entry);
+    }
+    final setsByExercise = <String, List<WorkoutSet>>{};
+    for (final setRow in setRows) {
+      setsByExercise.putIfAbsent(setRow.sessionExerciseId, () => []).add(
+        setRow,
+      );
+    }
     final loaded = sessions.map((session) {
-      final entries =
-          exerciseRows.where((e) => e.sessionId == session.id).toList()
-            ..sort((a, b) => a.order.compareTo(b.order));
-      final sets = setRows
-          .where((s) => entries.any((e) => e.id == s.sessionExerciseId))
-          .toList();
-      return _HistoryItem(session, entries, sets);
+      final entries = [
+        ...(entriesBySession[session.id] ?? const <WorkoutSessionExercise>[]),
+      ]..sort((a, b) => a.order.compareTo(b.order));
+      final sets = <WorkoutSet>[
+        for (final entry in entries)
+          ...(setsByExercise[entry.id] ?? const <WorkoutSet>[]),
+      ];
+      return _HistoryItem.fromCanonical(session, entries, sets);
     }).toList();
     setState(() {
       _items.addAll(loaded);
-      _hasMore = sessions.length == _pageSize;
+      _hasMore = rawSessions.length == _pageSize;
       _loading = false;
       _moreLoading = false;
     });
@@ -351,6 +381,21 @@ class _WorkoutHistoryPageState extends State<WorkoutHistoryPage> {
                         : 'No completed workouts in this range.',
                   ),
                 if (_items.isNotEmpty) ...[
+                  if (_status == WorkoutSessionStatus.completed) ...[
+                    _HistorySummaryStrip(
+                      key: const Key('history_completed_summary'),
+                      summary: _calculateCanonicalSummary([
+                        for (final item in _items)
+                          ..._analyticsRecordsForSession(
+                            session: item.session,
+                            exercises: item.exercises,
+                            sets: item.sets,
+                          ),
+                      ]),
+                      isPartial: _hasMore,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
                   SectionHeader(
                     title: _status == WorkoutSessionStatus.abandoned
                         ? 'Abandoned workouts'
@@ -366,8 +411,7 @@ class _WorkoutHistoryPageState extends State<WorkoutHistoryPage> {
                     key: Key('history_${item.session.id}'),
                     child: TimelineRow(
                       title: item.session.name,
-                      metadata:
-                          '${_date(item.session.startedAt)} · ${_historyTiming(item.session)} · ${_statusLabel(item.session.status)}\n${item.exercises.length} ${item.exercises.length == 1 ? 'exercise' : 'exercises'} · ${item.completedSets} completed ${item.completedSets == 1 ? 'set' : 'sets'} · ${item.repetitions} reps · ${_duration(item.session)}',
+                      metadata: _historyRowMetadata(item),
                       leading: ExcludeSemantics(
                         child: CircleAvatar(
                           backgroundColor:
@@ -679,13 +723,30 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
                         final width =
                             (constraints.maxWidth - spacing * (columns - 1)) /
                             columns;
-                        final completedSets = _sets
-                            .where((set) => set.isCompleted)
-                            .length;
-                        final repetitions = _sets.fold<int>(
-                          0,
-                          (total, set) => total + set.repetitions,
+                        final sessionSummary = _calculateCanonicalSummary(
+                          _analyticsRecordsForSession(
+                            session: _session!,
+                            exercises: _entries,
+                            sets: _sets,
+                          ),
                         );
+                        final uniqueIncompleteSets = {
+                          for (final set in _sets)
+                            if (!set.isCompleted &&
+                                _entries.any(
+                                  (entry) =>
+                                      entry.sessionId == _session!.id &&
+                                      entry.id == set.sessionExerciseId,
+                                ))
+                              set.id,
+                        }.length;
+                        final exercisesSupporting =
+                            _sessionExercisesSupportingText(
+                              _session!,
+                              completedExercises:
+                                  sessionSummary.completedExercises,
+                              plannedExercises: _entries.length,
+                            );
                         return Wrap(
                           spacing: spacing,
                           runSpacing: spacing,
@@ -693,27 +754,51 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
                             SizedBox(
                               width: width,
                               child: MetricTile(
+                                key: const Key(
+                                  'session_details_exercises_tile',
+                                ),
                                 label: 'Exercises',
-                                value: '${_entries.length}',
+                                value: '${sessionSummary.completedExercises}',
+                                supportingText: exercisesSupporting,
                               ),
                             ),
                             SizedBox(
                               width: width,
                               child: MetricTile(
+                                key: const Key('session_details_sets_tile'),
                                 label: 'Completed sets',
-                                value: '$completedSets',
+                                value: '${sessionSummary.completedSets}',
+                                supportingText: uniqueIncompleteSets > 0
+                                    ? '$uniqueIncompleteSets not completed (excluded)'
+                                    : null,
                               ),
                             ),
                             SizedBox(
                               width: width,
                               child: MetricTile(
+                                key: const Key('session_details_reps_tile'),
                                 label: 'Repetitions',
-                                value: '$repetitions',
+                                value: '${sessionSummary.repetitions}',
+                                supportingText: 'Completed sets only',
                               ),
                             ),
                             SizedBox(
                               width: width,
                               child: MetricTile(
+                                key: const Key('session_details_volume_tile'),
+                                label: 'Volume',
+                                value:
+                                    '${_formatDecimal(sessionSummary.weightedVolumeKgReps)} kg',
+                                supportingText:
+                                    sessionSummary.weightedVolumeKgReps > 0
+                                    ? 'Completed weighted sets'
+                                    : 'No weighted completed sets',
+                              ),
+                            ),
+                            SizedBox(
+                              width: width,
+                              child: MetricTile(
+                                key: const Key('session_details_duration_tile'),
                                 label: formatWorkoutDurationTileLabel(
                                   _session!,
                                 ),
@@ -738,6 +823,17 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
                       title: 'Exercises and sets',
                       subtitle: 'Recorded values are shown as saved.',
                     ),
+                    if (_entries.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: AppSpacing.md),
+                        child: Text(
+                          'No exercises were recorded in this session.',
+                          key: const Key('session_details_no_exercises'),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
                     for (final entry
                         in (_entries.toList()
                           ..sort((a, b) => a.order.compareTo(b.order))))
@@ -754,6 +850,34 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
         _exerciseDetails['${entry.exercise.isCustom ? 'custom' : 'builtIn'}:${entry.exercise.exerciseId}:${entry.exercise.ownerUserId ?? ''}'];
     final sets = _sets.where((s) => s.sessionExerciseId == entry.id).toList()
       ..sort((a, b) => a.setNumber.compareTo(b.setNumber));
+    final exerciseSummary = _calculateCanonicalSummary(
+      _analyticsRecordsForSession(
+        session: _session!,
+        exercises: [entry],
+        sets: sets,
+      ),
+    );
+    final isExerciseCompleted = exerciseSummary.completedExercises > 0;
+    final semantic =
+        theme.extension<AppSemanticColors>() ??
+        (theme.brightness == Brightness.dark
+            ? AppSemanticColors.dark
+            : AppSemanticColors.light);
+    final statusIcon = isExerciseCompleted
+        ? Icons.check_circle_outline
+        : _session!.status != WorkoutSessionStatus.completed
+        ? Icons.remove_circle_outline
+        : Icons.radio_button_unchecked;
+    final statusColor = isExerciseCompleted
+        ? semantic.success
+        : theme.colorScheme.onSurfaceVariant;
+    final statusText = isExerciseCompleted
+        ? 'Completed exercise · ${exerciseSummary.completedSets} completed ${exerciseSummary.completedSets == 1 ? 'set' : 'sets'} · ${exerciseSummary.repetitions} reps${exerciseSummary.weightedVolumeKgReps > 0 ? ' · ${_formatDecimal(exerciseSummary.weightedVolumeKgReps)} kg volume' : ''}'
+        : _session!.status != WorkoutSessionStatus.completed
+        ? 'Not counted as completed · abandoned session'
+        : sets.isEmpty
+        ? 'Planned · not completed (no sets logged)'
+        : 'Planned · not completed (no completed sets)';
     final previous = _previous[entry.id];
     final preservedManualName =
         exercise == null &&
@@ -770,6 +894,7 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
             : 'Exercise details unavailable');
     final sourceLabel = entry.exercise.isCustom ? 'Custom' : 'Built-in';
     return Card(
+      key: Key('session_exercise_card_${entry.id}'),
       margin: const EdgeInsets.only(top: AppSpacing.md),
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.md),
@@ -782,6 +907,30 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
                   ? (preservedManualName == null ? null : sourceLabel)
                   : '$sourceLabel · ${widget.exercises.categories.where((c) => c.id == exercise.categoryId).firstOrNull?.displayName ?? exercise.categoryId} · ${exercise.primaryMuscles.join(', ')}',
             ),
+            const SizedBox(height: AppSpacing.xs),
+            Row(
+              key: Key('session_exercise_status_${entry.id}'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ExcludeSemantics(
+                  child: Icon(
+                    statusIcon,
+                    size: AppIconSizes.small,
+                    color: statusColor,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: Text(
+                    statusText,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: statusColor,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.xs),
             if (exercise == null && entry.exercise.isCustom)
               Text(
                 preservedManualName == null
@@ -881,13 +1030,201 @@ class _WorkoutSessionDetailsPageState extends State<WorkoutSessionDetailsPage> {
 }
 
 class _HistoryItem {
-  const _HistoryItem(this.session, this.exercises, this.sets);
+  const _HistoryItem(this.session, this.exercises, this.sets, this.analytics);
+
+  factory _HistoryItem.fromCanonical(
+    WorkoutSession session,
+    List<WorkoutSessionExercise> exercises,
+    List<WorkoutSet> sets,
+  ) => _HistoryItem(
+    session,
+    exercises,
+    sets,
+    _calculateCanonicalSummary(
+      _analyticsRecordsForSession(
+        session: session,
+        exercises: exercises,
+        sets: sets,
+      ),
+    ),
+  );
+
   final WorkoutSession session;
   final List<WorkoutSessionExercise> exercises;
   final List<WorkoutSet> sets;
-  int get completedSets => sets.where((s) => s.isCompleted).length;
-  int get repetitions => sets.fold(0, (n, s) => n + s.repetitions);
+  final WorkoutAnalyticsSummary analytics;
+
+  int get plannedExercises => exercises.length;
+  int get completedExercises => analytics.completedExercises;
+  int get completedSets => analytics.completedSets;
+  int get repetitions => analytics.repetitions;
+  double get weightedVolumeKgReps => analytics.weightedVolumeKgReps;
 }
+
+class _HistorySummaryStrip extends StatelessWidget {
+  const _HistorySummaryStrip({
+    required this.summary,
+    required this.isPartial,
+    super.key,
+  });
+
+  final WorkoutAnalyticsSummary summary;
+  final bool isPartial;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const spacing = AppSpacing.sm;
+        final columns = constraints.maxWidth >= 720
+            ? 4
+            : constraints.maxWidth >= 420
+            ? 2
+            : 1;
+        final width = (constraints.maxWidth - spacing * (columns - 1)) / columns;
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: [
+            SizedBox(
+              width: width,
+              child: MetricTile(
+                key: const Key('history_summary_workouts_tile'),
+                label: 'Completed workouts',
+                value: '${summary.completedWorkouts}',
+                supportingText: isPartial ? 'Loaded so far' : 'In current view',
+              ),
+            ),
+            SizedBox(
+              width: width,
+              child: MetricTile(
+                key: const Key('history_summary_exercises_tile'),
+                label: 'Completed exercises',
+                value: '${summary.completedExercises}',
+                supportingText: 'With completed sets',
+              ),
+            ),
+            SizedBox(
+              width: width,
+              child: MetricTile(
+                key: const Key('history_summary_sets_tile'),
+                label: 'Completed sets',
+                value: '${summary.completedSets}',
+                supportingText: '${summary.repetitions} reps',
+              ),
+            ),
+            SizedBox(
+              width: width,
+              child: MetricTile(
+                key: const Key('history_summary_volume_tile'),
+                label: 'Volume',
+                value: '${_formatDecimal(summary.weightedVolumeKgReps)} kg',
+                supportingText: summary.weightedVolumeKgReps > 0
+                    ? 'Completed weighted sets'
+                    : 'No weighted completed sets',
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+List<WorkoutAnalyticsRecord> _analyticsRecordsForSession({
+  required WorkoutSession session,
+  required List<WorkoutSessionExercise> exercises,
+  required List<WorkoutSet> sets,
+}) {
+  final setsByExerciseId = <String, List<WorkoutSet>>{};
+  for (final setRow in sets) {
+    setsByExerciseId.putIfAbsent(setRow.sessionExerciseId, () => []).add(
+      setRow,
+    );
+  }
+  final records = <WorkoutAnalyticsRecord>[];
+  final sessionEntries = [
+    for (final entry in exercises)
+      if (entry.sessionId == session.id) entry,
+  ];
+  if (sessionEntries.isEmpty) {
+    records.add(WorkoutAnalyticsRecord(session: session));
+  } else {
+    for (final entry in sessionEntries) {
+      final entrySets = setsByExerciseId[entry.id];
+      if (entrySets == null || entrySets.isEmpty) {
+        records.add(WorkoutAnalyticsRecord(session: session, exercise: entry));
+      } else {
+        for (final setRow in entrySets) {
+          records.add(
+            WorkoutAnalyticsRecord(
+              session: session,
+              exercise: entry,
+              set: setRow,
+            ),
+          );
+        }
+      }
+    }
+  }
+  return records;
+}
+
+WorkoutAnalyticsSummary _calculateCanonicalSummary(
+  List<WorkoutAnalyticsRecord> records,
+) {
+  DateTime referenceNow = DateTime.now().toUtc();
+  for (final record in records) {
+    final startedAtUtc = record.session.startedAt.toUtc();
+    if (startedAtUtc.isAfter(referenceNow)) {
+      referenceNow = startedAtUtc;
+    }
+  }
+  return const WorkoutAnalyticsCalculator().calculate(
+    records,
+    periodStart: referenceNow,
+    periodEndExclusive: referenceNow.add(const Duration(microseconds: 1)),
+    allHistory: true,
+    now: referenceNow,
+  );
+}
+
+String _historyExerciseSummary(_HistoryItem item) {
+  if (item.session.status != WorkoutSessionStatus.completed) {
+    return item.plannedExercises > 0
+        ? '0 completed exercises (${item.plannedExercises} planned)'
+        : '0 completed exercises';
+  }
+  if (item.plannedExercises > item.completedExercises) {
+    return '${item.completedExercises} completed ${item.completedExercises == 1 ? 'exercise' : 'exercises'} (${item.plannedExercises} planned)';
+  }
+  return '${item.completedExercises} ${item.completedExercises == 1 ? 'exercise' : 'exercises'}';
+}
+
+String _historyRowMetadata(_HistoryItem item) {
+  final volumePart = item.weightedVolumeKgReps > 0
+      ? ' · ${_formatDecimal(item.weightedVolumeKgReps)} kg volume'
+      : '';
+  return '${_date(item.session.startedAt)} · ${_historyTiming(item.session)} · ${_statusLabel(item.session.status)}\n'
+      '${_historyExerciseSummary(item)} · ${item.completedSets} completed ${item.completedSets == 1 ? 'set' : 'sets'} · ${item.repetitions} reps$volumePart · ${_duration(item.session)}';
+}
+
+String _sessionExercisesSupportingText(
+  WorkoutSession session, {
+  required int completedExercises,
+  required int plannedExercises,
+}) {
+  if (session.status != WorkoutSessionStatus.completed) {
+    return '0 completed ($plannedExercises planned)';
+  }
+  if (plannedExercises > completedExercises) {
+    return '$completedExercises completed of $plannedExercises planned';
+  }
+  return '$completedExercises completed';
+}
+
+String _formatDecimal(double value) =>
+    value.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
 
 class _ErrorPanel extends StatelessWidget {
   const _ErrorPanel({required this.message, required this.onRetry});

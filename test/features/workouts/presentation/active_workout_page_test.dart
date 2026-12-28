@@ -1563,7 +1563,7 @@ void _noop() {}
 
 Future<void> _pumpSettleSafe(WidgetTester tester) async {
   await tester.pump();
-  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump(const Duration(milliseconds: 850));
   await tester.pump(const Duration(milliseconds: 50));
   await tester.pump();
 }

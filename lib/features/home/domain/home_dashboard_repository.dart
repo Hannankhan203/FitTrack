@@ -21,6 +21,7 @@ import '../../steps/domain/step_goal.dart';
 import '../../weight/domain/weight_goal.dart';
 import '../../weight/domain/weight_record.dart';
 import '../../weight/domain/weight_repository.dart';
+import '../../workouts/domain/workout_analytics.dart';
 import '../../workouts/domain/workout_models.dart';
 import '../../workouts/domain/workout_repositories.dart';
 import 'home_dashboard.dart';
@@ -71,6 +72,7 @@ final class HomeDashboardRepository {
   HomeDashboardRepository({
     required this.currentUserId,
     this.workouts,
+    this.workoutAnalytics,
     this.cardio,
     this.meals,
     this.nutritionGoals,
@@ -89,6 +91,7 @@ final class HomeDashboardRepository {
 
   final String? Function() currentUserId;
   final WorkoutHistoryRepository? workouts;
+  final WorkoutAnalyticsRepository? workoutAnalytics;
   final CardioActivityRepository? cardio;
   final MealRepository? meals;
   final NutritionGoalsRepository? nutritionGoals;
@@ -101,6 +104,15 @@ final class HomeDashboardRepository {
   final DateTime Function()? clock;
   StreamSubscription<String?>? _ownerSubscription;
   String? _knownOwner;
+
+  WorkoutAnalyticsRepository? get _analyticsRepository {
+    final explicit = workoutAnalytics;
+    if (explicit != null) return explicit;
+    final history = workouts;
+    return history is WorkoutAnalyticsRepository
+        ? history as WorkoutAnalyticsRepository
+        : null;
+  }
   int _generation = 0;
   int _weeklyGeneration = 0;
   Future<HydrationResult<HydrationGoal?>>? _hydrationGoalRead;
@@ -269,6 +281,7 @@ final class HomeDashboardRepository {
     final endInclusive = localEndExclusive.subtract(
       const Duration(microseconds: 1),
     );
+    final analyticsRepository = _analyticsRepository;
     final results = await Future.wait<Object?>([
       _readWeeklyPages<WorkoutSession>(
         fetch: (before) => _asObject(
@@ -362,6 +375,12 @@ final class HomeDashboardRepository {
       ),
       _asObject(_readHydrationGoal),
       _asObject(_readStepsGoal),
+      _asObject(
+        () => analyticsRepository?.analytics(
+          from: localStart,
+          through: localEndExclusive,
+        ),
+      ),
     ]);
     if (request != _weeklyGeneration || owner != currentUserId()) {
       return const HomeDashboardWeeklySuperseded();
@@ -374,6 +393,8 @@ final class HomeDashboardRepository {
     final weightResult = results[5] as _WeeklyRows<WeightRecord>;
     final hydrationGoalResult = results[6] as HydrationResult<HydrationGoal?>?;
     final stepGoalResult = results[7] as DailyStepsResult<StepGoal?>?;
+    final workoutAnalyticsResult =
+        results[8] as WorkoutResult<WorkoutAnalyticsData>?;
     final validSessions =
         sessions.available &&
         sessions.rows.every((r) {
@@ -383,6 +404,24 @@ final class HomeDashboardRepository {
               !local.isBefore(localStart) &&
               local.isBefore(localEndExclusive);
         });
+    final rawAnalyticsData =
+        workoutAnalyticsResult is WorkoutSuccess<WorkoutAnalyticsData>
+        ? workoutAnalyticsResult.value
+        : null;
+    final validAnalyticsData =
+        analyticsRepository != null &&
+            rawAnalyticsData != null &&
+            rawAnalyticsData.records.every(
+              (record) => record.session.ownerId == owner,
+            )
+        ? rawAnalyticsData
+        : null;
+    final workoutExercisesPartial =
+        (analyticsRepository != null &&
+            (validAnalyticsData == null || validAnalyticsData.isPartial)) ||
+        (analyticsRepository == null &&
+            validSessions &&
+            sessions.rows.isNotEmpty);
     final validCardio =
         cardioResult.available &&
         cardioResult.rows.every(
@@ -503,10 +542,30 @@ final class HomeDashboardRepository {
           strengthDurations!.recordedSeconds!,
         ...?recordedCardioDurations,
       ];
+      final dayLocalStart = DateTime(day.year, day.month, day.day);
+      final nextDayLocalStart = DateTime(day.year, day.month, day.day + 1);
+      final completedExercisesForDay = validAnalyticsData != null
+          ? const WorkoutAnalyticsCalculator()
+                .calculate(
+                  validAnalyticsData.records,
+                  periodStart: dayLocalStart,
+                  periodEndExclusive: nextDayLocalStart,
+                  allHistory: false,
+                  isPartial: validAnalyticsData.isPartial,
+                  now: nextDayLocalStart,
+                )
+                .completedExercises
+          : (analyticsRepository == null &&
+                    validSessions &&
+                    sessionsForDay != null &&
+                    sessionsForDay.isEmpty
+                ? 0
+                : null);
       days.add(
         HomeDashboardWeeklyDay(
           date: day,
           completedStrengthWorkouts: distinctSessions,
+          completedStrengthExercises: completedExercisesForDay,
           cardioActivities: distinctCardio,
           workoutDurationSeconds: sessionsForDay == null || cardioForDay == null
               ? null
@@ -572,6 +631,7 @@ final class HomeDashboardRepository {
         !validHydrationGoal ||
         !validStepGoal ||
         sessions.partial ||
+        workoutExercisesPartial ||
         cardioResult.partial ||
         mealResult.partial ||
         hydrationResult.partial ||
@@ -598,7 +658,7 @@ final class HomeDashboardRepository {
         hydrationAvailable: validHydration,
         stepsAvailable: validSteps,
         weightAvailable: validWeights,
-        workoutsPartial: sessions.partial,
+        workoutsPartial: sessions.partial || workoutExercisesPartial,
         cardioPartial: cardioResult.partial,
         nutritionPartial: mealResult.partial,
         hydrationPartial: hydrationResult.partial,
@@ -627,8 +687,11 @@ final class HomeDashboardRepository {
     DateTime throughExclusive,
   ) async {
     final sessionsRepository = workouts;
+    final analyticsRepository = _analyticsRepository;
     final cardioRepository = cardio;
-    if (sessionsRepository == null && cardioRepository == null) {
+    if (sessionsRepository == null &&
+        analyticsRepository == null &&
+        cardioRepository == null) {
       return const HomeDashboardUnavailable(
         HomeDashboardUnavailableReason.notConfigured,
       );
@@ -644,17 +707,27 @@ final class HomeDashboardRepository {
           )
         else
           Future<Object?>.value(),
+        if (analyticsRepository != null)
+          analyticsRepository.analytics(from: from, through: throughExclusive)
+        else
+          Future<Object?>.value(),
         if (cardioRepository != null)
           cardioRepository.analytics(from: from, through: throughExclusive)
         else
           Future<Object?>.value(),
       ]);
       final sessionResult = results[0] as WorkoutResult<List<WorkoutSession>>?;
-      final cardioResult = results[1] as CardioResult<CardioAnalytics>?;
+      final analyticsResult =
+          results[1] as WorkoutResult<WorkoutAnalyticsData>?;
+      final cardioResult = results[2] as CardioResult<CardioAnalytics>?;
       HomeDashboardSection<int> strength;
+      HomeDashboardSection<int> strengthExercises;
       HomeDashboardSection<int?> strengthDuration;
       HomeDashboardSection<int?> estimatedStrengthDuration;
       HomeDashboardSection<String?> recentStrengthWorkout;
+      List<WorkoutSession>? loadedSessions;
+      var sessionsPartial = false;
+      final owner = currentUserId();
       if (sessionsRepository == null) {
         strength = const HomeDashboardUnavailable(
           HomeDashboardUnavailableReason.notConfigured,
@@ -677,7 +750,6 @@ final class HomeDashboardRepository {
       } else {
         final sessions =
             (sessionResult as WorkoutSuccess<List<WorkoutSession>>).value;
-        final owner = currentUserId();
         if (sessions.any(
           (session) =>
               session.status != WorkoutSessionStatus.completed ||
@@ -696,16 +768,17 @@ final class HomeDashboardRepository {
             HomeDashboardUnavailableReason.ownershipMismatch,
           );
         } else {
+          loadedSessions = sessions;
           final latest = sessions.isEmpty
               ? null
               : sessions.reduce(
                   (left, right) =>
                       left.startedAt.isAfter(right.startedAt) ? left : right,
                 );
-          final partial = sessions.length == 100;
+          sessionsPartial = sessions.length == 100;
           strength = HomeDashboardAvailable<int>(
             sessions.length,
-            partial: partial,
+            partial: sessionsPartial,
           );
           final durationTotals = _strengthDurationTotals(sessions);
           strengthDuration = HomeDashboardAvailable<int?>(
@@ -716,9 +789,60 @@ final class HomeDashboardRepository {
           );
           recentStrengthWorkout = HomeDashboardAvailable<String?>(
             latest?.name,
-            partial: partial,
+            partial: sessionsPartial,
           );
         }
+      }
+      if (analyticsRepository != null) {
+        if (analyticsResult is WorkoutFailure<WorkoutAnalyticsData>) {
+          strengthExercises = HomeDashboardUnavailable(
+            _workoutReason(analyticsResult.kind),
+          );
+        } else {
+          final analyticsData =
+              (analyticsResult as WorkoutSuccess<WorkoutAnalyticsData>).value;
+          if (analyticsData.records.any(
+            (record) => record.session.ownerId != owner,
+          )) {
+            strengthExercises = const HomeDashboardUnavailable(
+              HomeDashboardUnavailableReason.ownershipMismatch,
+            );
+          } else {
+            final summary = const WorkoutAnalyticsCalculator().calculate(
+              analyticsData.records,
+              periodStart: from,
+              periodEndExclusive: throughExclusive,
+              allHistory: false,
+              isPartial: analyticsData.isPartial,
+              now: throughExclusive,
+            );
+            strengthExercises = HomeDashboardAvailable<int>(
+              summary.completedExercises,
+              partial: analyticsData.isPartial || sessionsPartial,
+            );
+          }
+        }
+      } else if (sessionsRepository == null) {
+        strengthExercises = const HomeDashboardUnavailable(
+          HomeDashboardUnavailableReason.notConfigured,
+        );
+      } else if (sessionResult is WorkoutFailure<List<WorkoutSession>>) {
+        strengthExercises = HomeDashboardUnavailable(
+          _workoutReason(sessionResult.kind),
+        );
+      } else if (loadedSessions == null) {
+        strengthExercises = const HomeDashboardUnavailable(
+          HomeDashboardUnavailableReason.ownershipMismatch,
+        );
+      } else if (loadedSessions.isEmpty) {
+        strengthExercises = HomeDashboardAvailable<int>(
+          0,
+          partial: sessionsPartial,
+        );
+      } else {
+        strengthExercises = const HomeDashboardUnavailable(
+          HomeDashboardUnavailableReason.notConfigured,
+        );
       }
       HomeDashboardSection<CardioAnalytics> cardioSection;
       if (cardioRepository == null) {
@@ -737,6 +861,7 @@ final class HomeDashboardRepository {
       return HomeDashboardAvailable(
         HomeDashboardWorkoutSummary(
           completedStrengthSessions: strength,
+          completedStrengthExercises: strengthExercises,
           completedStrengthDurationSeconds: strengthDuration,
           estimatedStrengthDurationSeconds: estimatedStrengthDuration,
           recentStrengthWorkoutName: recentStrengthWorkout,
@@ -745,6 +870,8 @@ final class HomeDashboardRepository {
         partial:
             !strength.isAvailable ||
             strength.isPartial ||
+            !strengthExercises.isAvailable ||
+            strengthExercises.isPartial ||
             !strengthDuration.isAvailable ||
             strengthDuration.isPartial ||
             !estimatedStrengthDuration.isAvailable ||

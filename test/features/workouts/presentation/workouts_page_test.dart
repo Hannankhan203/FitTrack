@@ -8574,9 +8574,13 @@ void main() {
     (tester) async {
       final semantics = tester.ensureSemantics();
       try {
-        // Use a Monday in local time so all 7 days map predictably.
-        final now = DateTime.now();
-        final todayLocal = DateTime(now.year, now.month, now.day);
+        // Use a deterministic mid-week local clock so today and yesterday share the same Mon–Sun week.
+        final fixedNow = DateTime(2026, 12, 16, 12);
+        final todayLocal = DateTime(
+          fixedNow.year,
+          fixedNow.month,
+          fixedNow.day,
+        );
         final weekdayNames = const [
           'Monday',
           'Tuesday',
@@ -8591,9 +8595,15 @@ void main() {
             weekdayNames[todayLocal.subtract(const Duration(days: 1)).weekday -
                 1];
 
-        final todayUtc = DateTime(now.year, now.month, now.day, 10).toUtc();
+        final todayUtc = DateTime(
+          fixedNow.year,
+          fixedNow.month,
+          fixedNow.day,
+          10,
+        ).toUtc();
         final yesterdayUtc = todayUtc.subtract(const Duration(days: 1));
         final sessions = _UnifiedWorkoutLogRepository(
+          clock: () => fixedNow,
           initialSessions: [
             WorkoutSession(
               id: '123e4567-e89b-42d3-a456-426614174740',
@@ -8619,11 +8629,12 @@ void main() {
             ),
           ],
         );
-        final cardio = FakeCardioActivityRepository();
+        final cardio = FakeCardioActivityRepository(clock: () => fixedNow);
         final dashboard = HomeDashboardRepository(
           currentUserId: () => cardioTestOwner,
           workouts: sessions,
           cardio: cardio,
+          clock: () => fixedNow,
         );
         addTearDown(dashboard.dispose);
 
@@ -8821,6 +8832,1181 @@ void main() {
       expect(outerBuildCount, buildsBeforeTyping);
     },
   );
+
+  group('canonical completed-exercise counting in Workout Logging', () {
+    WorkoutSession makeSession({
+      required String id,
+      required String name,
+      required DateTime startedAt,
+      WorkoutSessionStatus status = WorkoutSessionStatus.completed,
+      int? durationSeconds = 1800,
+      bool isManualLog = false,
+    }) {
+      final isCompleted = status == WorkoutSessionStatus.completed;
+      final effectiveDuration = isCompleted ? durationSeconds : null;
+      return WorkoutSession(
+        id: id,
+        ownerId: cardioTestOwner,
+        name: name,
+        startedAt: startedAt,
+        completedAt: isCompleted
+            ? startedAt.add(Duration(seconds: durationSeconds ?? 600))
+            : null,
+        recordedDurationSeconds: effectiveDuration,
+        durationSource: effectiveDuration == null
+            ? WorkoutDurationSource.none
+            : WorkoutDurationSource.userEntered,
+        isManualLog: isManualLog,
+        status: status,
+      );
+    }
+
+    WorkoutSessionExercise makeExercise({
+      required String id,
+      required String sessionId,
+      required String exerciseId,
+      required int order,
+      int plannedSets = 3,
+    }) => WorkoutSessionExercise(
+      id: id,
+      sessionId: sessionId,
+      exercise: WorkoutExerciseReference(
+        exerciseId: exerciseId,
+        isCustom: false,
+      ),
+      order: order,
+      plannedSets: plannedSets,
+    );
+
+    WorkoutSet makeSet({
+      required String id,
+      required String sessionExerciseId,
+      required int setNumber,
+      required DateTime timestamp,
+      int repetitions = 10,
+      double? weightKg = 50,
+      bool isCompleted = true,
+    }) => WorkoutSet(
+      id: id,
+      ownerId: cardioTestOwner,
+      sessionExerciseId: sessionExerciseId,
+      setNumber: setNumber,
+      repetitions: repetitions,
+      weightKg: weightKg,
+      loadType: weightKg == null
+          ? WorkoutLoadType.bodyweight
+          : WorkoutLoadType.mass,
+      loadValue: weightKg,
+      loadUnit: weightKg == null ? null : WorkoutLoadUnit.kg,
+      loadBasis: weightKg == null ? null : WorkoutLoadBasis.total,
+      isCompleted: isCompleted,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    );
+
+    testWidgets(
+      '1 completed template session with 5 completed exercises shows 1 workout, 5 completed exercises, and 5 exercises on recent log',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        try {
+          final now = DateTime.now();
+          final today = DateTime(now.year, now.month, now.day, 9).toUtc();
+          const sessionId = '123e4567-e89b-42d3-a456-426614175001';
+          const exerciseIds = [
+            '123e4567-e89b-42d3-a456-426614175011',
+            '123e4567-e89b-42d3-a456-426614175012',
+            '123e4567-e89b-42d3-a456-426614175013',
+            '123e4567-e89b-42d3-a456-426614175014',
+            '123e4567-e89b-42d3-a456-426614175015',
+          ];
+          const catalogIds = [
+            'barbell_bench_press',
+            'barbell_squat',
+            'barbell_row',
+            'overhead_press',
+            'romanian_deadlift',
+          ];
+
+          final sessions = _UnifiedWorkoutLogRepository(
+            initialSessions: [
+              makeSession(
+                id: sessionId,
+                name: 'Full Body Template',
+                startedAt: today,
+              ),
+            ],
+            initialExercises: [
+              for (var i = 0; i < 5; i++)
+                makeExercise(
+                  id: exerciseIds[i],
+                  sessionId: sessionId,
+                  exerciseId: catalogIds[i],
+                  order: i + 1,
+                ),
+            ],
+          );
+          final sets = _UnifiedWorkoutSetRepository(
+            initialSets: [
+              for (var i = 0; i < 5; i++)
+                makeSet(
+                  id: '123e4567-e89b-42d3-a456-42661417502${i + 1}',
+                  sessionExerciseId: exerciseIds[i],
+                  setNumber: 1,
+                  timestamp: today,
+                  repetitions: 10,
+                  weightKg: 40,
+                ),
+            ],
+          );
+          sessions.attachedSetRepository = sets;
+          final cardio = FakeCardioActivityRepository();
+          final dashboard = HomeDashboardRepository(
+            currentUserId: () => cardioTestOwner,
+            workouts: sessions,
+            cardio: cardio,
+          );
+          addTearDown(dashboard.dispose);
+
+          await _open(
+            tester,
+            sessions: sessions,
+            sets: sets,
+            cardio: cardio,
+            dashboard: dashboard,
+          );
+          await _openManualStrengthLogger(tester);
+
+          final workoutsCard = find.byKey(
+            const Key('today_strength_workouts_card'),
+          );
+          final exercisesCard = find.byKey(
+            const Key('today_completed_exercises_card'),
+          );
+          final cardioCard = find.byKey(
+            const Key('today_cardio_activities_card'),
+          );
+
+          expect(
+            find.descendant(of: workoutsCard, matching: find.text('1')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: exercisesCard,
+              matching: find.text('Completed exercises'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: exercisesCard, matching: find.text('5')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: exercisesCard,
+              matching: find.text('Strength exercises today.'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: cardioCard, matching: find.text('0')),
+            findsOneWidget,
+          );
+          expect(
+            tester.getSemantics(exercisesCard).label,
+            'Completed exercises: 5. Strength exercises today.',
+          );
+
+          final recentCard = find.byKey(const Key('recent_workout_log_0'));
+          await tester.scrollUntilVisible(
+            recentCard,
+            250,
+            scrollable: _loggingScrollable(),
+          );
+          await tester.pumpAndSettle();
+
+          expect(
+            find.descendant(
+              of: recentCard,
+              matching: find.text('Full Body Template'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: recentCard, matching: find.text('5 exercises')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: recentCard, matching: find.text('5 sets')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: recentCard,
+              matching: find.text('2000 kg volume'),
+            ),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+        } finally {
+          semantics.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      '5 planned exercises with only 3 completed counts 3 completed exercises and excludes incomplete-only and unset exercises',
+      (tester) async {
+        final now = DateTime.now();
+        final today = DateTime(now.year, now.month, now.day, 10).toUtc();
+        const sessionId = '123e4567-e89b-42d3-a456-426614175101';
+        const exerciseIds = [
+          '123e4567-e89b-42d3-a456-426614175111',
+          '123e4567-e89b-42d3-a456-426614175112',
+          '123e4567-e89b-42d3-a456-426614175113',
+          '123e4567-e89b-42d3-a456-426614175114',
+          '123e4567-e89b-42d3-a456-426614175115',
+        ];
+        const catalogIds = [
+          'barbell_bench_press',
+          'barbell_squat',
+          'barbell_row',
+          'overhead_press',
+          'romanian_deadlift',
+        ];
+
+        final sessions = _UnifiedWorkoutLogRepository(
+          initialSessions: [
+            makeSession(
+              id: sessionId,
+              name: 'Partial Template Session',
+              startedAt: today,
+            ),
+          ],
+          initialExercises: [
+            for (var i = 0; i < 5; i++)
+              makeExercise(
+                id: exerciseIds[i],
+                sessionId: sessionId,
+                exerciseId: catalogIds[i],
+                order: i + 1,
+              ),
+          ],
+        );
+        final sets = _UnifiedWorkoutSetRepository(
+          initialSets: [
+            // Exercises 0, 1, 2 each have a completed set.
+            for (var i = 0; i < 3; i++)
+              makeSet(
+                id: '123e4567-e89b-42d3-a456-42661417512${i + 1}',
+                sessionExerciseId: exerciseIds[i],
+                setNumber: 1,
+                timestamp: today,
+                repetitions: 8,
+                weightKg: 60,
+                isCompleted: true,
+              ),
+            // Exercise 3 has only incomplete sets -> excluded.
+            makeSet(
+              id: '123e4567-e89b-42d3-a456-426614175124',
+              sessionExerciseId: exerciseIds[3],
+              setNumber: 1,
+              timestamp: today,
+              repetitions: 12,
+              weightKg: 100,
+              isCompleted: false,
+            ),
+            // Exercise 4 has no sets at all -> excluded.
+          ],
+        );
+        sessions.attachedSetRepository = sets;
+        final cardio = FakeCardioActivityRepository();
+        final dashboard = HomeDashboardRepository(
+          currentUserId: () => cardioTestOwner,
+          workouts: sessions,
+          cardio: cardio,
+        );
+        addTearDown(dashboard.dispose);
+
+        await _open(
+          tester,
+          sessions: sessions,
+          sets: sets,
+          cardio: cardio,
+          dashboard: dashboard,
+        );
+        await _openManualStrengthLogger(tester);
+
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('today_strength_workouts_card')),
+            matching: find.text('1'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('today_completed_exercises_card')),
+            matching: find.text('3'),
+          ),
+          findsOneWidget,
+        );
+
+        final recentCard = find.byKey(const Key('recent_workout_log_0'));
+        await tester.scrollUntilVisible(
+          recentCard,
+          250,
+          scrollable: _loggingScrollable(),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.descendant(of: recentCard, matching: find.text('3 exercises')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: recentCard, matching: find.text('3 sets')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: recentCard,
+            matching: find.text('24 reps (8/set)'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: recentCard, matching: find.text('60 kg total')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: recentCard,
+            matching: find.text('1440 kg volume'),
+          ),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      '1 completed session with 0 completed exercises shows 1 workout, 0 completed exercises, and 0 exercises without 0 sets',
+      (tester) async {
+        final now = DateTime.now();
+        final today = DateTime(now.year, now.month, now.day, 11).toUtc();
+        const sessionId = '123e4567-e89b-42d3-a456-426614175201';
+        const exerciseId = '123e4567-e89b-42d3-a456-426614175211';
+
+        final sessions = _UnifiedWorkoutLogRepository(
+          initialSessions: [
+            makeSession(
+              id: sessionId,
+              name: 'Unchecked Sets Session',
+              startedAt: today,
+            ),
+          ],
+          initialExercises: [
+            makeExercise(
+              id: exerciseId,
+              sessionId: sessionId,
+              exerciseId: 'barbell_bench_press',
+              order: 1,
+            ),
+          ],
+        );
+        final sets = _UnifiedWorkoutSetRepository(
+          initialSets: [
+            makeSet(
+              id: '123e4567-e89b-42d3-a456-426614175221',
+              sessionExerciseId: exerciseId,
+              setNumber: 1,
+              timestamp: today,
+              repetitions: 10,
+              weightKg: 80,
+              isCompleted: false,
+            ),
+          ],
+        );
+        sessions.attachedSetRepository = sets;
+        final cardio = FakeCardioActivityRepository();
+        final dashboard = HomeDashboardRepository(
+          currentUserId: () => cardioTestOwner,
+          workouts: sessions,
+          cardio: cardio,
+        );
+        addTearDown(dashboard.dispose);
+
+        await _open(
+          tester,
+          sessions: sessions,
+          sets: sets,
+          cardio: cardio,
+          dashboard: dashboard,
+        );
+        await _openManualStrengthLogger(tester);
+
+        expect(find.byKey(const Key('today_activity_empty')), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('today_strength_workouts_card')),
+            matching: find.text('1'),
+          ),
+          findsOneWidget,
+        );
+        final exercisesCard = find.byKey(
+          const Key('today_completed_exercises_card'),
+        );
+        expect(
+          find.descendant(of: exercisesCard, matching: find.text('0')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: exercisesCard,
+            matching: find.text('None completed today.'),
+          ),
+          findsOneWidget,
+        );
+
+        final recentCard = find.byKey(const Key('recent_workout_log_0'));
+        await tester.scrollUntilVisible(
+          recentCard,
+          250,
+          scrollable: _loggingScrollable(),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.descendant(of: recentCard, matching: find.text('0 exercises')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: recentCard,
+            matching: find.textContaining('0 sets'),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: recentCard,
+            matching: find.textContaining('kg volume'),
+          ),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'multiple completed sets and incomplete sets for 1 exercise count as 1 exercise and exclude incomplete sets from reps, load, and volume',
+      (tester) async {
+        final now = DateTime.now();
+        final today = DateTime(now.year, now.month, now.day, 12).toUtc();
+        const sessionId = '123e4567-e89b-42d3-a456-426614175301';
+        const exerciseId = '123e4567-e89b-42d3-a456-426614175311';
+        final completedSet1 = makeSet(
+          id: '123e4567-e89b-42d3-a456-426614175321',
+          sessionExerciseId: exerciseId,
+          setNumber: 1,
+          timestamp: today,
+          repetitions: 10,
+          weightKg: 50,
+          isCompleted: true,
+        );
+        final completedSet2 = makeSet(
+          id: '123e4567-e89b-42d3-a456-426614175322',
+          sessionExerciseId: exerciseId,
+          setNumber: 2,
+          timestamp: today,
+          repetitions: 10,
+          weightKg: 50,
+          isCompleted: true,
+        );
+        final incompleteSet = makeSet(
+          id: '123e4567-e89b-42d3-a456-426614175323',
+          sessionExerciseId: exerciseId,
+          setNumber: 3,
+          timestamp: today,
+          repetitions: 20,
+          weightKg: 200,
+          isCompleted: false,
+        );
+
+        final sessions = _UnifiedWorkoutLogRepository(
+          initialSessions: [
+            makeSession(
+              id: sessionId,
+              name: 'Bench Press Focus',
+              startedAt: today,
+            ),
+          ],
+          initialExercises: [
+            makeExercise(
+              id: exerciseId,
+              sessionId: sessionId,
+              exerciseId: 'barbell_bench_press',
+              order: 1,
+            ),
+          ],
+        );
+        final sets = _UnifiedWorkoutSetRepository(
+          initialSets: [
+            completedSet1,
+            // Duplicate set row simulates duplicate join rows; must deduplicate.
+            completedSet1,
+            completedSet2,
+            // Incomplete set with huge reps and load must be completely excluded.
+            incompleteSet,
+          ],
+        );
+        sessions.attachedSetRepository = sets;
+        final cardio = FakeCardioActivityRepository();
+        final dashboard = HomeDashboardRepository(
+          currentUserId: () => cardioTestOwner,
+          workouts: sessions,
+          cardio: cardio,
+        );
+        addTearDown(dashboard.dispose);
+
+        await _open(
+          tester,
+          sessions: sessions,
+          sets: sets,
+          cardio: cardio,
+          dashboard: dashboard,
+        );
+        await _openManualStrengthLogger(tester);
+
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('today_completed_exercises_card')),
+            matching: find.text('1'),
+          ),
+          findsOneWidget,
+        );
+
+        final recentCard = find.byKey(const Key('recent_workout_log_0'));
+        await tester.scrollUntilVisible(
+          recentCard,
+          250,
+          scrollable: _loggingScrollable(),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.descendant(of: recentCard, matching: find.text('1 exercise')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: recentCard, matching: find.text('2 sets')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: recentCard,
+            matching: find.text('20 reps (10/set)'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: recentCard, matching: find.text('50 kg total')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: recentCard,
+            matching: find.text('1000 kg volume'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: recentCard, matching: find.textContaining('200')),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'repeated instances of the same exercise identity with distinct session-exercise IDs count separately',
+      (tester) async {
+        final now = DateTime.now();
+        final today = DateTime(now.year, now.month, now.day, 13).toUtc();
+        const sessionId = '123e4567-e89b-42d3-a456-426614175401';
+        const firstBenchId = '123e4567-e89b-42d3-a456-426614175411';
+        const secondBenchId = '123e4567-e89b-42d3-a456-426614175412';
+
+        final sessions = _UnifiedWorkoutLogRepository(
+          initialSessions: [
+            makeSession(
+              id: sessionId,
+              name: 'Double Bench Block',
+              startedAt: today,
+            ),
+          ],
+          initialExercises: [
+            makeExercise(
+              id: firstBenchId,
+              sessionId: sessionId,
+              exerciseId: 'barbell_bench_press',
+              order: 1,
+            ),
+            makeExercise(
+              id: secondBenchId,
+              sessionId: sessionId,
+              exerciseId: 'barbell_bench_press',
+              order: 2,
+            ),
+          ],
+        );
+        final sets = _UnifiedWorkoutSetRepository(
+          initialSets: [
+            makeSet(
+              id: '123e4567-e89b-42d3-a456-426614175421',
+              sessionExerciseId: firstBenchId,
+              setNumber: 1,
+              timestamp: today,
+              repetitions: 5,
+              weightKg: 80,
+            ),
+            makeSet(
+              id: '123e4567-e89b-42d3-a456-426614175422',
+              sessionExerciseId: secondBenchId,
+              setNumber: 1,
+              timestamp: today,
+              repetitions: 10,
+              weightKg: 60,
+            ),
+          ],
+        );
+        sessions.attachedSetRepository = sets;
+        final cardio = FakeCardioActivityRepository();
+        final dashboard = HomeDashboardRepository(
+          currentUserId: () => cardioTestOwner,
+          workouts: sessions,
+          cardio: cardio,
+        );
+        addTearDown(dashboard.dispose);
+
+        await _open(
+          tester,
+          sessions: sessions,
+          sets: sets,
+          cardio: cardio,
+          dashboard: dashboard,
+        );
+        await _openManualStrengthLogger(tester);
+
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('today_strength_workouts_card')),
+            matching: find.text('1'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('today_completed_exercises_card')),
+            matching: find.text('2'),
+          ),
+          findsOneWidget,
+        );
+
+        final recentCard = find.byKey(const Key('recent_workout_log_0'));
+        await tester.scrollUntilVisible(
+          recentCard,
+          250,
+          scrollable: _loggingScrollable(),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.descendant(of: recentCard, matching: find.text('2 exercises')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: recentCard, matching: find.text('2 sets')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: recentCard,
+            matching: find.text('1000 kg volume'),
+          ),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'unfinished and abandoned sessions with completed sets are excluded while cardio stays independent',
+      (tester) async {
+        final now = DateTime.now();
+        final today = DateTime(now.year, now.month, now.day, 14).toUtc();
+        const completedId = '123e4567-e89b-42d3-a456-426614175501';
+        const inProgressId = '123e4567-e89b-42d3-a456-426614175502';
+        const abandonedId = '123e4567-e89b-42d3-a456-426614175503';
+        const completedExId = '123e4567-e89b-42d3-a456-426614175511';
+        const inProgressExId = '123e4567-e89b-42d3-a456-426614175512';
+        const abandonedExId = '123e4567-e89b-42d3-a456-426614175513';
+
+        final sessions = _UnifiedWorkoutLogRepository(
+          initialSessions: [
+            makeSession(
+              id: completedId,
+              name: 'Completed Upper',
+              startedAt: today,
+              status: WorkoutSessionStatus.completed,
+            ),
+            makeSession(
+              id: inProgressId,
+              name: 'Active In-Progress',
+              startedAt: today.add(const Duration(minutes: 10)),
+              status: WorkoutSessionStatus.unfinished,
+            ),
+            makeSession(
+              id: abandonedId,
+              name: 'Abandoned Leg Day',
+              startedAt: today.add(const Duration(minutes: 20)),
+              status: WorkoutSessionStatus.abandoned,
+            ),
+          ],
+          initialExercises: [
+            makeExercise(
+              id: completedExId,
+              sessionId: completedId,
+              exerciseId: 'barbell_bench_press',
+              order: 1,
+            ),
+            makeExercise(
+              id: inProgressExId,
+              sessionId: inProgressId,
+              exerciseId: 'barbell_squat',
+              order: 1,
+            ),
+            makeExercise(
+              id: abandonedExId,
+              sessionId: abandonedId,
+              exerciseId: 'barbell_row',
+              order: 1,
+            ),
+          ],
+        );
+        final sets = _UnifiedWorkoutSetRepository(
+          initialSets: [
+            makeSet(
+              id: '123e4567-e89b-42d3-a456-426614175521',
+              sessionExerciseId: completedExId,
+              setNumber: 1,
+              timestamp: today,
+              repetitions: 8,
+              weightKg: 70,
+            ),
+            makeSet(
+              id: '123e4567-e89b-42d3-a456-426614175522',
+              sessionExerciseId: inProgressExId,
+              setNumber: 1,
+              timestamp: today,
+              repetitions: 10,
+              weightKg: 100,
+            ),
+            makeSet(
+              id: '123e4567-e89b-42d3-a456-426614175523',
+              sessionExerciseId: abandonedExId,
+              setNumber: 1,
+              timestamp: today,
+              repetitions: 10,
+              weightKg: 90,
+            ),
+          ],
+        );
+        sessions.attachedSetRepository = sets;
+        final cardio = FakeCardioActivityRepository(
+          initial: [
+            CardioActivity(
+              id: '123e4567-e89b-42d3-a456-426614175531',
+              ownerUserId: cardioTestOwner,
+              activityType: CardioActivityType.running,
+              activityAt: today.add(const Duration(minutes: 30)),
+              durationSeconds: 1500,
+              distanceKm: 4.5,
+              caloriesBurnedKcal: 310,
+              title: 'Tempo Run',
+              createdAt: today,
+              updatedAt: today,
+            ),
+          ],
+        );
+        final dashboard = HomeDashboardRepository(
+          currentUserId: () => cardioTestOwner,
+          workouts: sessions,
+          cardio: cardio,
+        );
+        addTearDown(dashboard.dispose);
+
+        await _open(
+          tester,
+          sessions: sessions,
+          sets: sets,
+          cardio: cardio,
+          dashboard: dashboard,
+        );
+        await _openManualStrengthLogger(tester);
+
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('today_strength_workouts_card')),
+            matching: find.text('1'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('today_completed_exercises_card')),
+            matching: find.text('1'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('today_cardio_activities_card')),
+            matching: find.text('1'),
+          ),
+          findsOneWidget,
+        );
+
+        final recent0 = find.byKey(const Key('recent_workout_log_0'));
+        final recent1 = find.byKey(const Key('recent_workout_log_1'));
+        await tester.scrollUntilVisible(
+          recent1,
+          250,
+          scrollable: _loggingScrollable(),
+        );
+        await tester.pumpAndSettle();
+
+        // Cardio stays independent and keeps its existing log card presentation.
+        expect(
+          find.descendant(of: recent0, matching: find.text('Tempo Run')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: recent0, matching: find.text('4.5 km')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: recent0,
+            matching: find.textContaining('exercise'),
+          ),
+          findsNothing,
+        );
+
+        // Only the completed strength session appears in recent logs.
+        expect(
+          find.descendant(of: recent1, matching: find.text('Completed Upper')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: recent1, matching: find.text('1 exercise')),
+          findsOneWidget,
+        );
+        expect(find.text('Active In-Progress'), findsNothing);
+        expect(find.text('Abandoned Leg Day'), findsNothing);
+        expect(find.byKey(const Key('recent_workout_log_2')), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'recent workout logs display accurate per-session completed-exercise counts across multiple sessions via non-batch fallback',
+      (tester) async {
+        final now = DateTime.now();
+        final t1 = DateTime(now.year, now.month, now.day, 8).toUtc();
+        final t2 = DateTime(now.year, now.month, now.day, 9).toUtc();
+        final t3 = DateTime(now.year, now.month, now.day, 10).toUtc();
+        const sessionA = '123e4567-e89b-42d3-a456-426614175601';
+        const sessionB = '123e4567-e89b-42d3-a456-426614175602';
+        const sessionC = '123e4567-e89b-42d3-a456-426614175603';
+
+        final sessions = _UnifiedWorkoutLogRepository(
+          initialSessions: [
+            makeSession(id: sessionA, name: 'Zero Exercise Log', startedAt: t1),
+            makeSession(
+              id: sessionB,
+              name: 'Single Exercise Log',
+              startedAt: t2,
+            ),
+            makeSession(
+              id: sessionC,
+              name: 'Three Exercise Log',
+              startedAt: t3,
+            ),
+          ],
+          initialExercises: [
+            makeExercise(
+              id: '123e4567-e89b-42d3-a456-426614175611',
+              sessionId: sessionB,
+              exerciseId: 'barbell_bench_press',
+              order: 1,
+            ),
+            makeExercise(
+              id: '123e4567-e89b-42d3-a456-426614175612',
+              sessionId: sessionC,
+              exerciseId: 'barbell_squat',
+              order: 1,
+            ),
+            makeExercise(
+              id: '123e4567-e89b-42d3-a456-426614175613',
+              sessionId: sessionC,
+              exerciseId: 'barbell_row',
+              order: 2,
+            ),
+            makeExercise(
+              id: '123e4567-e89b-42d3-a456-426614175614',
+              sessionId: sessionC,
+              exerciseId: 'overhead_press',
+              order: 3,
+            ),
+          ],
+        );
+        final nonBatchSets = _NonBatchWorkoutSetRepository(
+          initialSets: [
+            makeSet(
+              id: '123e4567-e89b-42d3-a456-426614175621',
+              sessionExerciseId: '123e4567-e89b-42d3-a456-426614175611',
+              setNumber: 1,
+              timestamp: t2,
+            ),
+            makeSet(
+              id: '123e4567-e89b-42d3-a456-426614175622',
+              sessionExerciseId: '123e4567-e89b-42d3-a456-426614175612',
+              setNumber: 1,
+              timestamp: t3,
+            ),
+            makeSet(
+              id: '123e4567-e89b-42d3-a456-426614175623',
+              sessionExerciseId: '123e4567-e89b-42d3-a456-426614175613',
+              setNumber: 1,
+              timestamp: t3,
+            ),
+            makeSet(
+              id: '123e4567-e89b-42d3-a456-426614175624',
+              sessionExerciseId: '123e4567-e89b-42d3-a456-426614175614',
+              setNumber: 1,
+              timestamp: t3,
+            ),
+          ],
+        );
+        sessions.additionalAnalyticsSets = nonBatchSets.sets;
+        final cardio = FakeCardioActivityRepository();
+        final dashboard = HomeDashboardRepository(
+          currentUserId: () => cardioTestOwner,
+          workouts: sessions,
+          cardio: cardio,
+        );
+        addTearDown(dashboard.dispose);
+
+        await _open(
+          tester,
+          sessions: sessions,
+          sets: nonBatchSets,
+          cardio: cardio,
+          dashboard: dashboard,
+        );
+        await _openManualStrengthLogger(tester);
+
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('today_strength_workouts_card')),
+            matching: find.text('3'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('today_completed_exercises_card')),
+            matching: find.text('4'),
+          ),
+          findsOneWidget,
+        );
+
+        final log0 = find.byKey(const Key('recent_workout_log_0'));
+        final log1 = find.byKey(const Key('recent_workout_log_1'));
+        final log2 = find.byKey(const Key('recent_workout_log_2'));
+        await tester.scrollUntilVisible(
+          log2,
+          250,
+          scrollable: _loggingScrollable(),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.descendant(of: log0, matching: find.text('Three Exercise Log')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: log0, matching: find.text('3 exercises')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: log1, matching: find.text('Single Exercise Log')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: log1, matching: find.text('1 exercise')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: log2, matching: find.text('Zero Exercise Log')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: log2, matching: find.text('0 exercises')),
+          findsOneWidget,
+        );
+        expect(nonBatchSets.listSetsCalls, 4);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'analytics failure surfaces partial error and unavailable completed exercises without fabricating 0, recovers on retry, and fits narrow 2x layout',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 720);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final now = DateTime.now();
+        final today = DateTime(now.year, now.month, now.day, 15).toUtc();
+        const sessionId = '123e4567-e89b-42d3-a456-426614175701';
+        const exerciseId = '123e4567-e89b-42d3-a456-426614175711';
+
+        final sessions = _UnifiedWorkoutLogRepository(
+          initialSessions: [
+            makeSession(
+              id: sessionId,
+              name: 'Retryable Session',
+              startedAt: today,
+            ),
+          ],
+          initialExercises: [
+            makeExercise(
+              id: exerciseId,
+              sessionId: sessionId,
+              exerciseId: 'barbell_squat',
+              order: 1,
+            ),
+          ],
+        )..analyticsFailure = WorkoutFailureKind.unavailable;
+        final sets = _UnifiedWorkoutSetRepository(
+          initialSets: [
+            makeSet(
+              id: '123e4567-e89b-42d3-a456-426614175721',
+              sessionExerciseId: exerciseId,
+              setNumber: 1,
+              timestamp: today,
+            ),
+          ],
+        );
+        sessions.attachedSetRepository = sets;
+        final cardio = FakeCardioActivityRepository();
+        final dashboard = HomeDashboardRepository(
+          currentUserId: () => cardioTestOwner,
+          workouts: sessions,
+          cardio: cardio,
+        );
+        addTearDown(dashboard.dispose);
+
+        await _open(
+          tester,
+          sessions: sessions,
+          sets: sets,
+          cardio: cardio,
+          dashboard: dashboard,
+          textScale: 2,
+        );
+        await _openManualStrengthLogger(tester);
+
+        expect(find.byKey(const Key('today_activity_empty')), findsNothing);
+        expect(
+          find.byKey(const Key('today_activity_partial_error')),
+          findsOneWidget,
+        );
+        final exercisesCard = find.byKey(
+          const Key('today_completed_exercises_card'),
+        );
+        expect(
+          find.descendant(
+            of: exercisesCard,
+            matching: find.text('Unavailable'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: exercisesCard,
+            matching: find.text('Exercise records unavailable.'),
+          ),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+
+        // Retry recovers the canonical completed-exercise count.
+        sessions.analyticsFailure = null;
+        await _scrollLoggingAndTap(
+          tester,
+          find.descendant(
+            of: find.byKey(const Key('today_activity_partial_error')),
+            matching: find.text('Retry'),
+          ),
+        );
+
+        expect(
+          find.byKey(const Key('today_activity_partial_error')),
+          findsNothing,
+        );
+        expect(
+          find.descendant(of: exercisesCard, matching: find.text('1')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'partial analytics with 0 exercises is not misclassified as an empty day',
+      (tester) async {
+        final sessions = _UnifiedWorkoutLogRepository()
+          ..analyticsPartial = true;
+        final cardio = FakeCardioActivityRepository();
+        final dashboard = HomeDashboardRepository(
+          currentUserId: () => cardioTestOwner,
+          workouts: sessions,
+          cardio: cardio,
+        );
+        addTearDown(dashboard.dispose);
+
+        await _open(
+          tester,
+          sessions: sessions,
+          cardio: cardio,
+          dashboard: dashboard,
+        );
+        await _openManualStrengthLogger(tester);
+
+        expect(find.byKey(const Key('today_activity_empty')), findsNothing);
+        expect(
+          find.byKey(const Key('today_completed_exercises_card')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
 }
 
 void _expectSwitcherSegmentSemantics(
@@ -9096,7 +10282,8 @@ class _CountingTemplateRepository implements WorkoutTemplateRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _HistorySummaryRepository implements WorkoutHistoryRepository {
+class _HistorySummaryRepository
+    implements WorkoutHistoryRepository, WorkoutAnalyticsRepository {
   _HistorySummaryRepository(this.sessions);
   final List<WorkoutSession> sessions;
 
@@ -9128,6 +10315,20 @@ class _HistorySummaryRepository implements WorkoutHistoryRepository {
           return dateOrder == 0 ? b.id.compareTo(a.id) : dateOrder;
         });
     return WorkoutSuccess(filtered.take(limit).toList());
+  }
+
+  @override
+  Future<WorkoutResult<WorkoutAnalyticsData>> analytics({
+    DateTime? from,
+    DateTime? through,
+  }) async {
+    final records = <WorkoutAnalyticsRecord>[
+      for (final session in sessions)
+        if ((from == null || !session.startedAt.isBefore(from.toUtc())) &&
+            (through == null || session.startedAt.isBefore(through.toUtc())))
+          WorkoutAnalyticsRecord(session: session),
+    ];
+    return WorkoutSuccess(WorkoutAnalyticsData(records: records));
   }
 
   @override
@@ -9436,7 +10637,10 @@ class _CountingSummaryWorkoutsRepository implements WorkoutHistoryRepository {
 }
 
 class _UnifiedWorkoutLogRepository
-    implements WorkoutSessionRepository, WorkoutHistoryRepository {
+    implements
+        WorkoutSessionRepository,
+        WorkoutHistoryRepository,
+        WorkoutAnalyticsRepository {
   _UnifiedWorkoutLogRepository({
     DateTime Function()? clock,
     List<WorkoutSession> initialSessions = const [],
@@ -9451,13 +10655,17 @@ class _UnifiedWorkoutLogRepository
   final List<WorkoutSessionExercise> exercises;
   final bool ignoreStatusFilterInHistory;
   _UnifiedWorkoutSetRepository? attachedSetRepository;
+  List<WorkoutSet> additionalAnalyticsSets = const [];
   WorkoutFailureKind? historyFailure;
   WorkoutFailureKind? exercisesFailure;
+  WorkoutFailureKind? analyticsFailure;
+  bool analyticsPartial = false;
   WorkoutFailureKind? deleteFailure;
   Completer<void>? deleteGate;
   bool throwOnDelete = false;
   int historyCalls = 0;
   int exercisesForSessionsCalls = 0;
+  int analyticsCalls = 0;
   int deleteCalls = 0;
   int? lastHistoryLimit;
   int _sequence = 0;
@@ -9574,18 +10782,23 @@ class _UnifiedWorkoutLogRepository
       return WorkoutFailure(failure);
     }
     final filtered =
-        sessions
-            .where(
-              (session) =>
-                  ignoreStatusFilterInHistory ||
-                  status == null ||
-                  session.status == status,
-            )
-            .toList()
-          ..sort((a, b) {
-            final dateOrder = b.startedAt.compareTo(a.startedAt);
-            return dateOrder == 0 ? b.id.compareTo(a.id) : dateOrder;
-          });
+        sessions.where((session) {
+          if (!ignoreStatusFilterInHistory &&
+              status != null &&
+              session.status != status) {
+            return false;
+          }
+          if (from != null && session.startedAt.isBefore(from.toUtc())) {
+            return false;
+          }
+          if (through != null && session.startedAt.isAfter(through.toUtc())) {
+            return false;
+          }
+          return true;
+        }).toList()..sort((a, b) {
+          final dateOrder = b.startedAt.compareTo(a.startedAt);
+          return dateOrder == 0 ? b.id.compareTo(a.id) : dateOrder;
+        });
     return WorkoutSuccess(filtered.take(limit).toList());
   }
 
@@ -9600,6 +10813,64 @@ class _UnifiedWorkoutLogRepository
     final ids = sessionIds.toSet();
     return WorkoutSuccess(
       exercises.where((entry) => ids.contains(entry.sessionId)).toList(),
+    );
+  }
+
+  @override
+  Future<WorkoutResult<WorkoutAnalyticsData>> analytics({
+    DateTime? from,
+    DateTime? through,
+  }) async {
+    analyticsCalls++;
+    if (analyticsFailure case final failure?) {
+      return WorkoutFailure(failure);
+    }
+    final allSets = <WorkoutSet>[
+      ...?attachedSetRepository?.sets,
+      ...additionalAnalyticsSets,
+    ];
+    final setsByExercise = <String, List<WorkoutSet>>{};
+    for (final setRow in allSets) {
+      setsByExercise
+          .putIfAbsent(setRow.sessionExerciseId, () => [])
+          .add(setRow);
+    }
+    final entriesBySession = <String, List<WorkoutSessionExercise>>{};
+    for (final entry in exercises) {
+      entriesBySession.putIfAbsent(entry.sessionId, () => []).add(entry);
+    }
+    final records = <WorkoutAnalyticsRecord>[];
+    for (final session in sessions) {
+      if (from != null && session.startedAt.isBefore(from.toUtc())) continue;
+      if (through != null && !session.startedAt.isBefore(through.toUtc())) {
+        continue;
+      }
+      final sessionEntries = entriesBySession[session.id] ?? const [];
+      if (sessionEntries.isEmpty) {
+        records.add(WorkoutAnalyticsRecord(session: session));
+      } else {
+        for (final entry in sessionEntries) {
+          final entrySets = setsByExercise[entry.id] ?? const [];
+          if (entrySets.isEmpty) {
+            records.add(
+              WorkoutAnalyticsRecord(session: session, exercise: entry),
+            );
+          } else {
+            for (final setRow in entrySets) {
+              records.add(
+                WorkoutAnalyticsRecord(
+                  session: session,
+                  exercise: entry,
+                  set: setRow,
+                ),
+              );
+            }
+          }
+        }
+      }
+    }
+    return WorkoutSuccess(
+      WorkoutAnalyticsData(records: records, isPartial: analyticsPartial),
     );
   }
 

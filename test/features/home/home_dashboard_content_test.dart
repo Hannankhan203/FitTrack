@@ -3813,6 +3813,170 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  group('Workouts overview completed-exercise breakdown', () {
+    testWidgets(
+      'displays completed workouts, completed exercises, and cardio separately with accessible semantics',
+      (tester) async {
+        await _pumpContent(
+          tester,
+          _populatedSummary(
+            strengthCount: 1,
+            strengthExercisesCount: 5,
+            cardioCount: 1,
+          ),
+        );
+
+        final workoutsTile = find.byKey(const Key('home_overview_workouts'));
+        expect(
+          find.descendant(of: workoutsTile, matching: find.text('2 activities')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('home_overview_workouts_breakdown')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: workoutsTile,
+            matching: find.text('1 workout · 5 exercises · 1 cardio'),
+          ),
+          findsOneWidget,
+        );
+
+        final semanticsWidget = tester.widget<Semantics>(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is Semantics &&
+                widget.properties.label == 'Workouts: 2 activities',
+          ),
+        );
+        expect(
+          semanticsWidget.properties.value,
+          '1 workout · 5 exercises · 1 cardio',
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'distinguishes completed template sessions with zero exercises, partial exercises, cardio-only days, and unavailable exercise counts',
+      (tester) async {
+        // 1 completed strength session with 0 completed exercises, no cardio.
+        await _pumpContent(
+          tester,
+          _populatedSummary(
+            strengthCount: 1,
+            strengthExercisesCount: 0,
+            cardioCount: 0,
+          ),
+        );
+        expect(find.text('1 activity'), findsOneWidget);
+        expect(find.text('1 workout · 0 exercises'), findsOneWidget);
+
+        // 1 completed strength session with 1 completed exercise (singular).
+        await _pumpContent(
+          tester,
+          _populatedSummary(
+            strengthCount: 1,
+            strengthExercisesCount: 1,
+            cardioCount: 0,
+          ),
+        );
+        expect(find.text('1 activity'), findsOneWidget);
+        expect(find.text('1 workout · 1 exercise'), findsOneWidget);
+
+        // Cardio-only day stays distinct from strength workouts and exercises.
+        await _pumpContent(
+          tester,
+          _populatedSummary(
+            strengthCount: 0,
+            strengthExercisesCount: 0,
+            cardioCount: 2,
+          ),
+        );
+        expect(find.text('2 activities'), findsOneWidget);
+        expect(find.text('2 cardio'), findsOneWidget);
+        expect(find.textContaining('exercise'), findsNothing);
+
+        // Unavailable completed-exercise count does not fabricate zero.
+        await _pumpContent(
+          tester,
+          _populatedSummary(
+            strengthCount: 1,
+            completedStrengthExercises: const HomeDashboardUnavailable(
+              HomeDashboardUnavailableReason.unavailable,
+            ),
+            cardioCount: 1,
+          ),
+        );
+        expect(find.text('2 activities'), findsOneWidget);
+        expect(
+          find.text('1 workout · Exercises unavailable · 1 cardio'),
+          findsOneWidget,
+        );
+
+        // Empty day omits breakdown and keeps clean 'No activity'.
+        await _pumpContent(
+          tester,
+          _populatedSummary(
+            strengthCount: 0,
+            strengthExercisesCount: 0,
+            cardioCount: 0,
+          ),
+        );
+        expect(find.text('No activity'), findsOneWidget);
+        expect(
+          find.byKey(const Key('home_overview_workouts_breakdown')),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'breakdown remains readable without overflow on narrow width and 2.0x text scale',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 720);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(
+              size: Size(320, 720),
+              textScaler: TextScaler.linear(2.0),
+            ),
+            child: MaterialApp(
+              theme: AppTheme.dark,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: HomeDashboardContent(
+                    summary: _populatedSummary(
+                      strengthCount: 2,
+                      strengthExercisesCount: 8,
+                      cardioCount: 1,
+                    ),
+                    onOpenWorkouts: () {},
+                    onOpenNutrition: () {},
+                    onOpenHydration: () {},
+                    onOpenSteps: () {},
+                    onOpenWeight: () {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await _pumpSettleSafe(tester);
+
+        expect(find.text('3 activities'), findsOneWidget);
+        expect(find.text('2 workouts · 8 exercises · 1 cardio'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
 }
 
 Future<void> _pumpContent(
@@ -3850,6 +4014,8 @@ Future<void> _pumpSettleSafe(WidgetTester tester) async {
 
 HomeDashboardDailySummary _populatedSummary({
   int strengthCount = 1,
+  int strengthExercisesCount = 0,
+  HomeDashboardSection<int>? completedStrengthExercises,
   int strengthDuration = 2700,
   String? recentWorkout = 'Upper Body Strength',
   int cardioCount = 1,
@@ -3964,6 +4130,9 @@ HomeDashboardDailySummary _populatedSummary({
         HomeDashboardAvailable(
           HomeDashboardWorkoutSummary(
             completedStrengthSessions: HomeDashboardAvailable(strengthCount),
+            completedStrengthExercises:
+                completedStrengthExercises ??
+                HomeDashboardAvailable(strengthExercisesCount),
             completedStrengthDurationSeconds: HomeDashboardAvailable(
               strengthDuration,
             ),

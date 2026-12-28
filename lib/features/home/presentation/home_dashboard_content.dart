@@ -102,6 +102,10 @@ class HomeDashboardContent extends StatelessWidget {
                         icon: Icons.fitness_center_outlined,
                         label: 'Workouts',
                         value: _workoutOverview(summary.workouts),
+                        detail: _workoutOverviewDetail(summary.workouts),
+                        detailKey: const Key(
+                          'home_overview_workouts_breakdown',
+                        ),
                         destinationHint: 'Opens Workouts',
                         onTap: onOpenWorkouts,
                         featured: true,
@@ -1472,6 +1476,8 @@ class _OverviewMetric extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.value,
+    this.detail,
+    this.detailKey,
     this.actionKey,
     this.destinationHint,
     this.onTap,
@@ -1482,6 +1488,8 @@ class _OverviewMetric extends StatelessWidget {
   final IconData icon;
   final String label;
   final String value;
+  final String? detail;
+  final Key? detailKey;
   final Key? actionKey;
   final String? destinationHint;
   final VoidCallback? onTap;
@@ -1543,9 +1551,9 @@ class _OverviewMetric extends StatelessWidget {
       metricBody = ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 72),
         child: Padding(
-          padding: const EdgeInsets.symmetric(
+          padding: EdgeInsets.symmetric(
             horizontal: AppSpacing.md,
-            vertical: AppSpacing.sm + 4,
+            vertical: detail == null ? AppSpacing.sm + 4 : AppSpacing.sm + 2,
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -1582,6 +1590,18 @@ class _OverviewMetric extends StatelessWidget {
                       style: AppTypography.metricMedium(theme.brightness)
                           .copyWith(color: foreground),
                     ),
+                    if (detail != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        detail!,
+                        key: detailKey,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: foreground.withValues(alpha: 0.86),
+                          height: 1.3,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -1689,6 +1709,7 @@ class _OverviewMetric extends StatelessWidget {
       container: true,
       button: onTap != null,
       label: '$label: $value',
+      value: detail,
       hint: onTap != null ? destinationHint : null,
       onTap: onTap,
       child: ExcludeSemantics(
@@ -1826,6 +1847,42 @@ String _workoutOverview(
   return count == 0
       ? 'No activity'
       : '$count ${count == 1 ? 'activity' : 'activities'}';
+}
+
+String? _workoutOverviewDetail(
+  HomeDashboardSection<HomeDashboardWorkoutSummary> section,
+) {
+  final summary = _sectionValue(section);
+  if (summary == null) return null;
+  final strength = _sectionValue(summary.completedStrengthSessions);
+  final exercises = _sectionValue(summary.completedStrengthExercises);
+  final cardio = _sectionValue(summary.cardio);
+  if (strength == null && exercises == null && cardio == null) return null;
+  final cardioCount = cardio?.activityCount;
+  if (strength == 0 && exercises == 0 && cardioCount == 0) return null;
+
+  final parts = <String>[];
+  if (strength == null) {
+    parts.add('Workouts unavailable');
+  } else if (strength > 0 || (exercises != null && exercises > 0)) {
+    parts.add('$strength ${strength == 1 ? 'workout' : 'workouts'}');
+  }
+
+  if (exercises == null) {
+    if (strength != null) {
+      parts.add('Exercises unavailable');
+    }
+  } else if (strength == null || strength > 0 || exercises > 0) {
+    parts.add('$exercises ${exercises == 1 ? 'exercise' : 'exercises'}');
+  }
+
+  if (cardioCount == null) {
+    parts.add('Cardio unavailable');
+  } else if (cardioCount > 0) {
+    parts.add('$cardioCount cardio');
+  }
+
+  return parts.isEmpty ? null : parts.join(' · ');
 }
 
 String _calorieOverview(

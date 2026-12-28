@@ -53,6 +53,7 @@ final class HomeDashboardUnavailable<T> extends HomeDashboardSection<T> {
 final class HomeDashboardWorkoutSummary {
   const HomeDashboardWorkoutSummary({
     required this.completedStrengthSessions,
+    this.completedStrengthExercises = const HomeDashboardAvailable<int>(0),
     required this.completedStrengthDurationSeconds,
     this.estimatedStrengthDurationSeconds = const HomeDashboardAvailable<int?>(
       null,
@@ -62,6 +63,12 @@ final class HomeDashboardWorkoutSummary {
   });
 
   final HomeDashboardSection<int> completedStrengthSessions;
+
+  /// Count of distinct completed strength exercise entries
+  /// (`workout_session_exercises` inside completed sessions with at least one
+  /// completed set). Kept strictly separate from [completedStrengthSessions]
+  /// and [cardio].
+  final HomeDashboardSection<int> completedStrengthExercises;
   final HomeDashboardSection<int?> completedStrengthDurationSeconds;
 
   /// Sum of completed strength sessions with [WorkoutDurationSource.estimated],
@@ -299,15 +306,20 @@ final class HomeDashboardDailySummary {
     final step =
         (steps as HomeDashboardAvailable<HomeDashboardStepsSummary>).value;
     if (!workout.completedStrengthSessions.isAvailable ||
+        !workout.completedStrengthExercises.isAvailable ||
         !workout.cardio.isAvailable) {
       return false;
     }
     final completed =
         (workout.completedStrengthSessions as HomeDashboardAvailable<int>)
             .value;
+    final completedExercises =
+        (workout.completedStrengthExercises as HomeDashboardAvailable<int>)
+            .value;
     final cardio =
         (workout.cardio as HomeDashboardAvailable<CardioAnalytics>).value;
     return completed == 0 &&
+        completedExercises == 0 &&
         cardio.activityCount == 0 &&
         meal.entryCount == 0 &&
         water.consumedMl == 0 &&
@@ -343,6 +355,7 @@ final class HomeDashboardWeeklyDay {
   HomeDashboardWeeklyDay({
     required DateTime date,
     this.completedStrengthWorkouts,
+    this.completedStrengthExercises,
     this.cardioActivities,
     this.workoutDurationSeconds,
     this.strengthDurationSeconds,
@@ -364,6 +377,8 @@ final class HomeDashboardWeeklyDay {
     this.maximumWeightKg,
   }) : date = stepsCalendarDate(date) {
     if ((completedStrengthWorkouts != null && completedStrengthWorkouts! < 0) ||
+        (completedStrengthExercises != null &&
+            completedStrengthExercises! < 0) ||
         (cardioActivities != null && cardioActivities! < 0) ||
         (workoutDurationSeconds != null && workoutDurationSeconds! < 0) ||
         (strengthDurationSeconds != null && strengthDurationSeconds! < 0) ||
@@ -398,6 +413,10 @@ final class HomeDashboardWeeklyDay {
 
   final DateTime date;
   final int? completedStrengthWorkouts;
+
+  /// Count of distinct completed strength exercise entries for this day, kept
+  /// strictly separate from [completedStrengthWorkouts] and [cardioActivities].
+  final int? completedStrengthExercises;
   final int? cardioActivities;
   final int? workoutDurationSeconds;
   final int? strengthDurationSeconds;
@@ -504,6 +523,8 @@ final class HomeDashboardWeeklySummary {
 
   int? get completedStrengthWorkouts =>
       _sumKnown(days.map((day) => day.completedStrengthWorkouts));
+  int? get completedStrengthExercises =>
+      _sumKnown(days.map((day) => day.completedStrengthExercises));
   int? get cardioActivities =>
       _sumKnown(days.map((day) => day.cardioActivities));
   int? get workoutDurationSeconds =>

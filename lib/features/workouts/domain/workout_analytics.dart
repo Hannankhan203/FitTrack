@@ -48,6 +48,7 @@ class ExercisePerformanceSummary {
 class WorkoutAnalyticsSummary {
   const WorkoutAnalyticsSummary({
     required this.completedWorkouts,
+    this.completedExercises = 0,
     required this.duration,
     required this.averageDuration,
     required this.durationRecords,
@@ -78,6 +79,11 @@ class WorkoutAnalyticsSummary {
     this.weightedVolume = const [],
   });
   final int completedWorkouts, completedSets, repetitions;
+
+  /// Count of distinct `workout_session_exercises` entries inside completed
+  /// workout sessions that have at least one completed set
+  /// (`is_completed == true`). Kept separate from [completedWorkouts].
+  final int completedExercises;
 
   /// Sum of measured ([WorkoutDurationSource.activeTimer]) and user-entered
   /// ([WorkoutDurationSource.userEntered]) workout durations only.
@@ -152,28 +158,30 @@ class WorkoutAnalyticsCalculator {
         )
         .toList();
     final sessions = <String, WorkoutSession>{};
-    final exercises = <String, WorkoutSessionExercise>{};
+    final completedSessionExerciseKeys = <String>{};
+    final performedSessionIdentities = <String, String>{};
     final exerciseCategories = <String, String>{};
+    final qualifyingRowsByIdentity = <String, List<WorkoutAnalyticsRecord>>{};
+    final completedSetsById = <String, WorkoutSet>{};
     for (final row in rows) {
       sessions[row.session.id] = row.session;
-      final exercise = row.exercise;
-      if (exercise != null) {
-        final identity = exerciseIdentity(exercise.exercise);
-        exercises['${row.session.id}:$identity'] = exercise;
-        if (row.categoryId != null) {
-          exerciseCategories[identity] = row.categoryId!;
-        }
+      if (!_isQualifyingCompletedExerciseRow(row)) continue;
+      final exercise = row.exercise!;
+      final set = row.set!;
+      final identity = exerciseIdentity(exercise.exercise);
+      completedSessionExerciseKeys.add('${row.session.id}:${exercise.id}');
+      performedSessionIdentities['${row.session.id}:$identity'] = identity;
+      if (row.categoryId != null) {
+        exerciseCategories[identity] = row.categoryId!;
       }
+      (qualifyingRowsByIdentity[identity] ??= <WorkoutAnalyticsRecord>[]).add(
+        row,
+      );
+      completedSetsById[set.id] = set;
     }
     final sessionList = sessions.values.toList()
       ..sort((a, b) => a.startedAt.compareTo(b.startedAt));
-    final completedSetsById = <String, WorkoutSet>{};
-    for (final set in rows.map((r) => r.set).whereType<WorkoutSet>()) {
-      completedSetsById[set.id] = set;
-    }
-    final completedSets = completedSetsById.values
-        .where((s) => s.isCompleted)
-        .toList();
+    final completedSets = completedSetsById.values.toList();
 
     var activeTimerDuration = Duration.zero;
     var activeTimerDurationRecords = 0;
@@ -228,8 +236,7 @@ class WorkoutAnalyticsCalculator {
         .length;
     final categoryCounts = <String, int>{};
     final exerciseCounts = <String, int>{};
-    for (final entry in exercises.entries) {
-      final identity = entry.key.substring(entry.key.indexOf(':') + 1);
+    for (final identity in performedSessionIdentities.values) {
       exerciseCounts[identity] = (exerciseCounts[identity] ?? 0) + 1;
       final category = exerciseCategories[identity];
       if (category != null) {
@@ -238,30 +245,24 @@ class WorkoutAnalyticsCalculator {
     }
     final performance = <String, ExercisePerformanceSummary>{};
     for (final identity in exerciseCounts.keys) {
-      final sessionExerciseRows = rows
-          .where(
-            (r) =>
-                r.exercise != null &&
-                exerciseIdentity(r.exercise!.exercise) == identity,
-          )
-          .toList();
+      final sessionExerciseRows =
+          qualifyingRowsByIdentity[identity] ?? const [];
       final sessionIds = sessionExerciseRows.map((r) => r.session.id).toSet();
       final exerciseSetsById = <String, WorkoutSet>{};
-      for (final set
-          in sessionExerciseRows.map((r) => r.set).whereType<WorkoutSet>()) {
+      for (final row in sessionExerciseRows) {
+        final set = row.set!;
         exerciseSetsById[set.id] = set;
       }
-      final exerciseSets = exerciseSetsById.values
-          .where((s) => s.isCompleted)
-          .toList();
+      final exerciseSets = exerciseSetsById.values.toList();
       WorkoutRecordValue? heaviest, highestReps, bestE1rm;
       final bestE1rmBySession = <String, WorkoutMetricPoint>{};
       var hasNonMassSets = false;
       var hasLegacyUnspecifiedLoad = false;
       var hasPerHandMassSets = false;
+      final seenSetIds = <String>{};
       for (final row in sessionExerciseRows) {
-        final set = row.set;
-        if (set == null || !set.isCompleted) continue;
+        final set = row.set!;
+        if (!seenSetIds.add(set.id)) continue;
         if (set.loadType != WorkoutLoadType.mass) {
           hasNonMassSets = true;
         } else {
@@ -340,8 +341,8 @@ class WorkoutAnalyticsCalculator {
     }
     final volumeSetIds = <String>{};
     for (final row in rows) {
-      final set = row.set;
-      if (set == null || !set.isCompleted) continue;
+      if (!_isQualifyingCompletedExerciseRow(row)) continue;
+      final set = row.set!;
       final massKg = _canonicalPositiveMassKg(set);
       if (massKg == null || !volumeSetIds.add(set.id)) {
         continue;
@@ -374,8 +375,8 @@ class WorkoutAnalyticsCalculator {
     final weightedVolByDay = <DateTime, double>{};
     final dayVolSetIds = <String>{};
     for (final row in rows) {
-      final set = row.set;
-      if (set == null || !set.isCompleted) continue;
+      if (!_isQualifyingCompletedExerciseRow(row)) continue;
+      final set = row.set!;
       final massKg = _canonicalPositiveMassKg(set);
       if (massKg == null || !dayVolSetIds.add(set.id)) continue;
       final local = row.session.startedAt.toLocal();
@@ -422,6 +423,7 @@ class WorkoutAnalyticsCalculator {
     }
     return WorkoutAnalyticsSummary(
       completedWorkouts: sessionList.length,
+      completedExercises: completedSessionExerciseKeys.length,
       duration: totalDuration,
       averageDuration: averageDuration,
       durationRecords: durationRecords,
@@ -453,6 +455,17 @@ class WorkoutAnalyticsCalculator {
       recentSessions: List.unmodifiable(sortedRecent),
       performanceByIdentity: Map.unmodifiable(performance),
     );
+  }
+
+  static bool _isQualifyingCompletedExerciseRow(WorkoutAnalyticsRecord row) {
+    final exercise = row.exercise;
+    final set = row.set;
+    return row.session.status == WorkoutSessionStatus.completed &&
+        exercise != null &&
+        exercise.sessionId == row.session.id &&
+        set != null &&
+        set.isCompleted &&
+        set.sessionExerciseId == exercise.id;
   }
 
   static double? _canonicalPositiveMassKg(WorkoutSet set) {

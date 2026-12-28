@@ -27,6 +27,7 @@ import '../domain/exercise.dart';
 import '../domain/exercise_category.dart';
 import '../domain/exercise_repository.dart';
 import '../domain/strength_duration_estimator.dart';
+import '../domain/workout_analytics.dart';
 import '../domain/workout_models.dart';
 import '../domain/workout_repositories.dart';
 import 'workout_history_page.dart';
@@ -550,15 +551,12 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
       if (exercise == null) {
         if (planned.exercise.isCustom && _customExercisesError != null) {
           hasLoadError = true;
-          nextError ??=
-              'Custom exercises could not be loaded. Retry to verify this template before logging.';
+          nextError ??= 'Custom exercises could not be loaded. Retry to verify this template before logging.';
         } else {
-          nextError ??=
-              'An exercise in this template is unavailable. The complete template is shown, but cannot be logged until every reference is available.';
+          nextError ??= 'An exercise in this template is unavailable. The complete template is shown, but cannot be logged until every reference is available.';
         }
       } else if (exercise.type == ExerciseType.cardio) {
-        nextError ??=
-            'This template includes cardio. Log cardio through the Cardio workflow in Log Workout; batch template logging supports strength and bodyweight exercises only.';
+        nextError ??= 'This template includes cardio. Log cardio through the Cardio workflow in Log Workout; batch template logging supports strength and bodyweight exercises only.';
       }
     }
     return (error: nextError, hasLoadError: hasLoadError);
@@ -605,7 +603,10 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
         final entry = _templateEntries[i];
         final wasNull = entry.exercise == null;
         entry.exercise = resolved[i];
-        if (wasNull && resolved[i] != null && entry.sets.isEmpty && !entry.hasModifiedLoadConfig) {
+        if (wasNull &&
+            resolved[i] != null &&
+            entry.sets.isEmpty &&
+            !entry.hasModifiedLoadConfig) {
           entry.syncDefaultsFromResolvedExercise(resolved[i]);
         }
       }
@@ -626,9 +627,7 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
   }
 
   void _scheduleEntryDisposals(Iterable<_TemplateLogEntry> entries) {
-    _scheduleControllerDisposals(
-      entries.expand((entry) => entry.takeSets()),
-    );
+    _scheduleControllerDisposals(entries.expand((entry) => entry.takeSets()));
   }
 
   void _flushPendingControllerDisposals() {
@@ -716,7 +715,7 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
       _dailyError = null;
       _weeklyError = null;
     });
-    final today = DateTime.now();
+    final today = (repository.clock ?? DateTime.now)();
     try {
       await Future.wait([
         _loadDailySummary(repository, today, generation),
@@ -865,6 +864,10 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
             _RecentStrengthWorkoutLog(
               session: item.session,
               sets: metadata.loadedSetsBySessionId[item.session.id],
+              completedExercises:
+                  metadata.completedExercisesBySessionId[item.session.id],
+              weightedVolumeKgReps:
+                  metadata.completedVolumeBySessionId[item.session.id],
               metadataFailed: metadata.failedSessionIds.contains(
                 item.session.id,
               ),
@@ -916,11 +919,83 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
               _RecentStrengthWorkoutLog(
                 session: session,
                 sets: metadata.loadedSetsBySessionId[session.id],
+                completedExercises:
+                    metadata.completedExercisesBySessionId[session.id],
+                weightedVolumeKgReps:
+                    metadata.completedVolumeBySessionId[session.id],
                 metadataFailed: metadata.failedSessionIds.contains(session.id),
               ),
           ],
         );
     }
+  }
+
+  ({
+    int completedExercises,
+    List<WorkoutSet> completedSets,
+    double weightedVolumeKgReps,
+  })
+  _summarizeSessionMetadata({
+    required WorkoutSession session,
+    required List<WorkoutSessionExercise> entries,
+    required List<WorkoutSet> rawSets,
+  }) {
+    final setsByExerciseId = <String, List<WorkoutSet>>{};
+    for (final setRow in rawSets) {
+      setsByExerciseId
+          .putIfAbsent(setRow.sessionExerciseId, () => [])
+          .add(setRow);
+    }
+    final records = <WorkoutAnalyticsRecord>[];
+    if (entries.isEmpty) {
+      records.add(WorkoutAnalyticsRecord(session: session));
+    } else {
+      for (final entry in entries) {
+        final entrySets = setsByExerciseId[entry.id];
+        if (entrySets == null || entrySets.isEmpty) {
+          records.add(
+            WorkoutAnalyticsRecord(session: session, exercise: entry),
+          );
+        } else {
+          for (final setRow in entrySets) {
+            records.add(
+              WorkoutAnalyticsRecord(
+                session: session,
+                exercise: entry,
+                set: setRow,
+              ),
+            );
+          }
+        }
+      }
+    }
+    final analytics = const WorkoutAnalyticsCalculator().calculate(
+      records,
+      periodStart: session.startedAt,
+      periodEndExclusive: session.startedAt.add(
+        const Duration(microseconds: 1),
+      ),
+      allHistory: true,
+      now: session.startedAt,
+    );
+    final validExerciseIds = <String>{
+      if (session.status == WorkoutSessionStatus.completed)
+        for (final entry in entries)
+          if (entry.sessionId == session.id) entry.id,
+    };
+    final completedSetsById = <String, WorkoutSet>{};
+    for (final setRow in rawSets) {
+      if (!setRow.isCompleted) continue;
+      if (!validExerciseIds.contains(setRow.sessionExerciseId)) continue;
+      completedSetsById[setRow.id] = setRow;
+    }
+    final completedSets = completedSetsById.values.toList()
+      ..sort((a, b) => a.setNumber.compareTo(b.setNumber));
+    return (
+      completedExercises: analytics.completedExercises,
+      completedSets: completedSets,
+      weightedVolumeKgReps: analytics.weightedVolumeKgReps,
+    );
   }
 
   Future<_StrengthMetadataLoadResult> _loadSetsBySession({
@@ -931,19 +1006,18 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     if (sessions.isEmpty || setRepository == null) {
       return const _StrengthMetadataLoadResult();
     }
+    final sessionById = <String, WorkoutSession>{
+      for (final session in sessions) session.id: session,
+    };
     final sessionIds = [for (final session in sessions) session.id];
     final WorkoutResult<List<WorkoutSessionExercise>> exerciseResult;
     try {
       exerciseResult = await history.exercisesForSessions(sessionIds);
     } catch (_) {
-      return _StrengthMetadataLoadResult(
-        failedSessionIds: sessionIds.toSet(),
-      );
+      return _StrengthMetadataLoadResult(failedSessionIds: sessionIds.toSet());
     }
     if (exerciseResult is! WorkoutSuccess<List<WorkoutSessionExercise>>) {
-      return _StrengthMetadataLoadResult(
-        failedSessionIds: sessionIds.toSet(),
-      );
+      return _StrengthMetadataLoadResult(failedSessionIds: sessionIds.toSet());
     }
     final entries = exerciseResult.value;
     final entriesBySession = <String, List<WorkoutSessionExercise>>{};
@@ -952,10 +1026,14 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     }
 
     final loadedSetsBySessionId = <String, List<WorkoutSet>>{};
+    final completedExercisesBySessionId = <String, int>{};
+    final completedVolumeBySessionId = <String, double>{};
     final sessionsWithEntries = <String>{};
     for (final sessionId in sessionIds) {
       if ((entriesBySession[sessionId] ?? const []).isEmpty) {
         loadedSetsBySessionId[sessionId] = const [];
+        completedExercisesBySessionId[sessionId] = 0;
+        completedVolumeBySessionId[sessionId] = 0;
       } else {
         sessionsWithEntries.add(sessionId);
       }
@@ -963,6 +1041,8 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     if (entries.isEmpty) {
       return _StrengthMetadataLoadResult(
         loadedSetsBySessionId: loadedSetsBySessionId,
+        completedExercisesBySessionId: completedExercisesBySessionId,
+        completedVolumeBySessionId: completedVolumeBySessionId,
       );
     }
 
@@ -977,12 +1057,16 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
       } catch (_) {
         return _StrengthMetadataLoadResult(
           loadedSetsBySessionId: loadedSetsBySessionId,
+          completedExercisesBySessionId: completedExercisesBySessionId,
+          completedVolumeBySessionId: completedVolumeBySessionId,
           failedSessionIds: sessionsWithEntries,
         );
       }
       if (batchResult is! WorkoutSuccess<List<WorkoutSet>>) {
         return _StrengthMetadataLoadResult(
           loadedSetsBySessionId: loadedSetsBySessionId,
+          completedExercisesBySessionId: completedExercisesBySessionId,
+          completedVolumeBySessionId: completedVolumeBySessionId,
           failedSessionIds: sessionsWithEntries,
         );
       }
@@ -998,12 +1082,23 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
           grouped[sessionId]?.add(setRow);
         }
       }
-      for (final list in grouped.values) {
-        list.sort((a, b) => a.setNumber.compareTo(b.setNumber));
+      for (final sessionId in sessionsWithEntries) {
+        final session = sessionById[sessionId];
+        if (session == null) continue;
+        final summarized = _summarizeSessionMetadata(
+          session: session,
+          entries: entriesBySession[sessionId] ?? const [],
+          rawSets: grouped[sessionId] ?? const [],
+        );
+        loadedSetsBySessionId[sessionId] = summarized.completedSets;
+        completedExercisesBySessionId[sessionId] =
+            summarized.completedExercises;
+        completedVolumeBySessionId[sessionId] = summarized.weightedVolumeKgReps;
       }
-      loadedSetsBySessionId.addAll(grouped);
       return _StrengthMetadataLoadResult(
         loadedSetsBySessionId: loadedSetsBySessionId,
+        completedExercisesBySessionId: completedExercisesBySessionId,
+        completedVolumeBySessionId: completedVolumeBySessionId,
       );
     }
 
@@ -1027,12 +1122,21 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     }
     for (final sessionId in sessionsWithEntries) {
       if (failedSessionIds.contains(sessionId)) continue;
-      final list = grouped[sessionId] ?? <WorkoutSet>[];
-      list.sort((a, b) => a.setNumber.compareTo(b.setNumber));
-      loadedSetsBySessionId[sessionId] = list;
+      final session = sessionById[sessionId];
+      if (session == null) continue;
+      final summarized = _summarizeSessionMetadata(
+        session: session,
+        entries: entriesBySession[sessionId] ?? const [],
+        rawSets: grouped[sessionId] ?? const [],
+      );
+      loadedSetsBySessionId[sessionId] = summarized.completedSets;
+      completedExercisesBySessionId[sessionId] = summarized.completedExercises;
+      completedVolumeBySessionId[sessionId] = summarized.weightedVolumeKgReps;
     }
     return _StrengthMetadataLoadResult(
       loadedSetsBySessionId: loadedSetsBySessionId,
+      completedExercisesBySessionId: completedExercisesBySessionId,
+      completedVolumeBySessionId: completedVolumeBySessionId,
       failedSessionIds: failedSessionIds,
     );
   }
@@ -1203,9 +1307,7 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     final text = value.trim();
     if (text.isEmpty) return null;
     final minutes = int.tryParse(text);
-    if (minutes == null ||
-        minutes < 1 ||
-        minutes > _maxManualDurationMinutes) {
+    if (minutes == null || minutes < 1 || minutes > _maxManualDurationMinutes) {
       return null;
     }
     return minutes * 60;
@@ -1900,8 +2002,7 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                 alignment: Alignment.centerLeft,
                 child: OutlinedButton.icon(
                   key: const Key('manual_add_set'),
-                  onPressed:
-                      _saving || _sets.length >= maxManualWorkoutSetCount
+                  onPressed: _saving || _sets.length >= maxManualWorkoutSetCount
                       ? null
                       : _addSet,
                   icon: const Icon(Icons.add),
@@ -2619,8 +2720,7 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                       key: const Key('template_actual_duration_minutes'),
                       controller: _templateDurationMinutes,
                       enabled: controlsEnabled,
-                      helper:
-                          'Optional user-entered duration for this completed template workout. Leave blank if unknown.',
+                      helper: 'Optional user-entered duration for this completed template workout. Leave blank if unknown.',
                       onChanged: (_) {
                         if (_templateFormError != null) {
                           setState(() => _templateFormError = null);
@@ -3012,9 +3112,8 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
                       final set = entry.sets[setIndex];
                       final isBodyweight =
                           entry.loadType == WorkoutLoadType.bodyweight;
-                      final textScale = MediaQuery.textScalerOf(
-                        context,
-                      ).scale(1);
+                      final textScale = MediaQuery.textScalerOf(context)
+                          .scale(1);
                       final stackFields =
                           constraints.maxWidth < 340 || textScale >= 1.5;
                       final stackLabel =
@@ -3301,13 +3400,13 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     if (!mounted) return;
     switch (result) {
       case WorkoutSuccess<void>():
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Exercise log deleted.')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Exercise log deleted.')));
         await Future.wait([_refreshSummaries(), _loadRecent()]);
       case WorkoutFailure<void>(:final kind):
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_deleteFailureMessage(kind))),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(_deleteFailureMessage(kind))));
     }
   }
 
@@ -3354,9 +3453,7 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     if (!mounted || result == null) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(
-          result.deleted ? 'Workout deleted.' : 'Workout updated.',
-        ),
+        content: Text(result.deleted ? 'Workout deleted.' : 'Workout updated.'),
       ),
     );
     await Future.wait([_refreshSummaries(), _loadRecent()]);
@@ -3627,6 +3724,11 @@ class _ActivitySummary extends StatelessWidget {
     final strengthCount = strengthCountSection is HomeDashboardAvailable<int>
         ? strengthCountSection.value
         : null;
+    final strengthExercisesSection = summary?.completedStrengthExercises;
+    final strengthExercisesCount =
+        strengthExercisesSection is HomeDashboardAvailable<int>
+        ? strengthExercisesSection.value
+        : null;
     final latestNameSection = summary?.recentStrengthWorkoutName;
     final latestName = latestNameSection is HomeDashboardAvailable<String?>
         ? latestNameSection.value
@@ -3673,15 +3775,19 @@ class _ActivitySummary extends StatelessWidget {
         daily != null &&
         dailyError == null &&
         (strengthCountSection is! HomeDashboardAvailable<int> ||
+            strengthExercisesSection is! HomeDashboardAvailable<int> ||
             cardioSection is! HomeDashboardAvailable<CardioAnalytics>);
 
     final noActivities =
         !loadingDaily &&
         dailyError == null &&
         strengthCount == 0 &&
+        strengthExercisesCount == 0 &&
         cardioCount == 0 &&
         strengthCountSection is HomeDashboardAvailable<int> &&
         !strengthCountSection.partial &&
+        strengthExercisesSection is HomeDashboardAvailable<int> &&
+        !strengthExercisesSection.partial &&
         cardioSection is HomeDashboardAvailable<CardioAnalytics> &&
         !cardioSection.partial;
 
@@ -3871,6 +3977,7 @@ class _ActivitySummary extends StatelessWidget {
             LayoutBuilder(
               builder: (context, constraints) {
                 final strengthCard = _ActivityCountCard(
+                  key: const Key('today_strength_workouts_card'),
                   label: 'Strength workouts',
                   value: strengthCount?.toString() ?? 'Unavailable',
                   supportingText: strengthCount == null
@@ -3884,7 +3991,21 @@ class _ActivitySummary extends StatelessWidget {
                   iconColor: strengthColor,
                   iconBackground: strengthContainer,
                 );
+                final exercisesCard = _ActivityCountCard(
+                  key: const Key('today_completed_exercises_card'),
+                  label: 'Completed exercises',
+                  value: strengthExercisesCount?.toString() ?? 'Unavailable',
+                  supportingText: strengthExercisesCount == null
+                      ? 'Exercise records unavailable.'
+                      : strengthExercisesCount == 0
+                      ? 'None completed today.'
+                      : 'Strength exercises today.',
+                  icon: Icons.check_circle_outline,
+                  iconColor: strengthColor,
+                  iconBackground: strengthContainer,
+                );
                 final cardioCard = _ActivityCountCard(
+                  key: const Key('today_cardio_activities_card'),
                   label: 'Cardio activities',
                   value: cardioCount?.toString() ?? 'Unavailable',
                   supportingText: cardioCount == null
@@ -3896,24 +4017,45 @@ class _ActivitySummary extends StatelessWidget {
                   iconColor: cardioColor,
                   iconBackground: cardioContainer,
                 );
-                final sideBySide =
-                    constraints.maxWidth >= 460 && textScale < 1.5;
-                if (sideBySide) {
+                if (constraints.maxWidth >= 600 && textScale < 1.5) {
                   return IntrinsicHeight(
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Expanded(child: strengthCard),
                         const SizedBox(width: AppSpacing.sm),
+                        Expanded(child: exercisesCard),
+                        const SizedBox(width: AppSpacing.sm),
                         Expanded(child: cardioCard),
                       ],
                     ),
+                  );
+                }
+                if (constraints.maxWidth >= 460 && textScale < 1.5) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(child: strengthCard),
+                            const SizedBox(width: AppSpacing.sm),
+                            Expanded(child: exercisesCard),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      cardioCard,
+                    ],
                   );
                 }
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     strengthCard,
+                    const SizedBox(height: AppSpacing.sm),
+                    exercisesCard,
                     const SizedBox(height: AppSpacing.sm),
                     cardioCard,
                   ],
@@ -4097,6 +4239,7 @@ class _ActivityCountCard extends StatelessWidget {
     required this.icon,
     required this.iconColor,
     required this.iconBackground,
+    super.key,
   });
 
   final String label;
@@ -4310,10 +4453,7 @@ class _InlineErrorNotice extends StatelessWidget {
               icon: const ExcludeSemantics(
                 child: Icon(Icons.refresh, size: AppIconSizes.small),
               ),
-              label: Text(
-                'Retry',
-                semanticsLabel: retrySemanticsLabel,
-              ),
+              label: Text('Retry', semanticsLabel: retrySemanticsLabel),
             ),
           ],
         ),
@@ -4644,7 +4784,8 @@ class _WeeklyBars extends StatelessWidget {
                       );
 
                       final Widget topLabel;
-                      if (sourceUnavailable || (hasCounts && !hasRecorded && !hasEstimated)) {
+                      if (sourceUnavailable ||
+                          (hasCounts && !hasRecorded && !hasEstimated)) {
                         topLabel = Text(
                           '—',
                           maxLines: 1,
@@ -4757,19 +4898,17 @@ class _WeeklyBars extends StatelessWidget {
                                                       color: colors.primary,
                                                       width: 1,
                                                     ),
-                                                    borderRadius:
-                                                        BorderRadius.vertical(
-                                                          top:
-                                                              const Radius.circular(
-                                                                AppSpacing.xs,
-                                                              ),
-                                                          bottom:
-                                                              recordedHeight > 0
-                                                              ? Radius.zero
-                                                              : const Radius.circular(
-                                                                  AppSpacing.xs,
-                                                                ),
-                                                        ),
+                                                    borderRadius: BorderRadius.vertical(
+                                                      top:
+                                                          const Radius.circular(
+                                                            AppSpacing.xs,
+                                                          ),
+                                                      bottom: recordedHeight > 0
+                                                          ? Radius.zero
+                                                          : const Radius.circular(
+                                                              AppSpacing.xs,
+                                                            ),
+                                                    ),
                                                   ),
                                                 ),
                                               if (recordedHeight > 0)
@@ -4777,20 +4916,17 @@ class _WeeklyBars extends StatelessWidget {
                                                   height: recordedHeight,
                                                   decoration: BoxDecoration(
                                                     color: colors.primary,
-                                                    borderRadius:
-                                                        BorderRadius.vertical(
-                                                          top:
-                                                              estimatedHeight >
-                                                                  0
-                                                              ? Radius.zero
-                                                              : const Radius.circular(
-                                                                  AppSpacing.xs,
-                                                                ),
-                                                          bottom:
-                                                              const Radius.circular(
-                                                                AppSpacing.xs,
-                                                              ),
-                                                        ),
+                                                    borderRadius: BorderRadius.vertical(
+                                                      top: estimatedHeight > 0
+                                                          ? Radius.zero
+                                                          : const Radius.circular(
+                                                              AppSpacing.xs,
+                                                            ),
+                                                      bottom:
+                                                          const Radius.circular(
+                                                            AppSpacing.xs,
+                                                          ),
+                                                    ),
                                                   ),
                                                 ),
                                             ],
@@ -5160,7 +5296,8 @@ class _TemplateLogEntry {
         (loadBasis == null ||
             (loadBasis != WorkoutLoadBasis.total &&
                 loadBasis != WorkoutLoadBasis.perHand))) {
-      loadError = isLegacyUnspecified || loadBasis == WorkoutLoadBasis.legacyUnspecified
+      loadError =
+          isLegacyUnspecified || loadBasis == WorkoutLoadBasis.legacyUnspecified
           ? 'Choose Total or Per hand before saving.'
           : 'Select Total or Per hand load basis.';
       return;
@@ -5251,7 +5388,8 @@ String? _templateLoadValueValidator(
   required WorkoutLoadUnit loadUnit,
   required WorkoutLoadBasis? loadBasis,
 }) {
-  final effectiveBasis = loadType == WorkoutLoadType.mass &&
+  final effectiveBasis =
+      loadType == WorkoutLoadType.mass &&
           (loadBasis == null || loadBasis == WorkoutLoadBasis.legacyUnspecified)
       ? WorkoutLoadBasis.total
       : loadBasis;
@@ -5318,8 +5456,7 @@ String _deleteFailureMessage(WorkoutFailureKind kind) => switch (kind) {
     'This exercise log is not available to the active account.',
   WorkoutFailureKind.notFound =>
     'This exercise log was already removed or could not be found.',
-  WorkoutFailureKind.referenceConflict =>
-    'This exercise log could not be deleted because another record still references it.',
+  WorkoutFailureKind.referenceConflict => 'This exercise log could not be deleted because another record still references it.',
   WorkoutFailureKind.invalidData => 'This exercise log could not be deleted.',
   WorkoutFailureKind.conflict =>
     'This exercise log changed elsewhere. Refresh and try again.',
@@ -5543,11 +5680,15 @@ final class _RecentStrengthWorkoutLog extends _RecentWorkoutLogItem {
   const _RecentStrengthWorkoutLog({
     required this.session,
     required this.sets,
+    this.completedExercises,
+    this.weightedVolumeKgReps,
     this.metadataFailed = false,
   });
 
   final WorkoutSession session;
   final List<WorkoutSet>? sets;
+  final int? completedExercises;
+  final double? weightedVolumeKgReps;
   final bool metadataFailed;
 
   @override
@@ -5579,10 +5720,14 @@ class _StrengthLoadResult {
 class _StrengthMetadataLoadResult {
   const _StrengthMetadataLoadResult({
     this.loadedSetsBySessionId = const {},
+    this.completedExercisesBySessionId = const {},
+    this.completedVolumeBySessionId = const {},
     this.failedSessionIds = const {},
   });
 
   final Map<String, List<WorkoutSet>> loadedSetsBySessionId;
+  final Map<String, int> completedExercisesBySessionId;
+  final Map<String, double> completedVolumeBySessionId;
   final Set<String> failedSessionIds;
 }
 
@@ -5633,6 +5778,8 @@ class _RecentWorkoutLogCard extends StatelessWidget {
       case _RecentStrengthWorkoutLog(
         :final session,
         :final sets,
+        :final completedExercises,
+        :final weightedVolumeKgReps,
         :final metadataFailed,
       ):
         title = session.name;
@@ -5642,20 +5789,30 @@ class _RecentWorkoutLogCard extends StatelessWidget {
         iconBackground = strengthContainer;
         facts = [
           if (metadataFailed)
-            (
-              icon: Icons.info_outline,
-              label: 'Set details unavailable',
-            )
-          else if (sets != null && sets.isNotEmpty) ...[
-            (
-              icon: Icons.repeat,
-              label: '${sets.length} ${sets.length == 1 ? 'set' : 'sets'}',
-            ),
-            (icon: Icons.replay_outlined, label: _strengthRepsLabel(sets)),
-            (
-              icon: Icons.fitness_center_outlined,
-              label: _strengthWeightLabel(sets),
-            ),
+            (icon: Icons.info_outline, label: 'Set details unavailable')
+          else ...[
+            if (completedExercises != null)
+              (
+                icon: Icons.check_circle_outline,
+                label:
+                    '$completedExercises ${completedExercises == 1 ? 'exercise' : 'exercises'}',
+              ),
+            if (sets != null && sets.isNotEmpty) ...[
+              (
+                icon: Icons.repeat,
+                label: '${sets.length} ${sets.length == 1 ? 'set' : 'sets'}',
+              ),
+              (icon: Icons.replay_outlined, label: _strengthRepsLabel(sets)),
+              (
+                icon: Icons.fitness_center_outlined,
+                label: _strengthWeightLabel(sets),
+              ),
+              if (weightedVolumeKgReps != null && weightedVolumeKgReps > 0)
+                (
+                  icon: Icons.bar_chart_outlined,
+                  label: '${_formatDecimal(weightedVolumeKgReps)} kg volume',
+                ),
+            ],
           ],
           (
             icon: Icons.schedule_outlined,
@@ -5784,10 +5941,7 @@ class _RecentWorkoutLogCard extends StatelessWidget {
                           else
                             Row(
                               mainAxisSize: MainAxisSize.min,
-                              children: [
-                                ?deleteButton,
-                                ?chevron,
-                              ],
+                              children: [?deleteButton, ?chevron],
                             ),
                         ],
                       ],
