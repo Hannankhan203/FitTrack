@@ -1,0 +1,718 @@
+import 'dart:async';
+
+import 'package:fittrack/app/fit_track_app.dart';
+import 'package:fittrack/core/motion/fit_track_motion.dart';
+import 'package:fittrack/core/theme/app_theme.dart';
+import 'package:fittrack/features/auth/domain/auth_session.dart';
+import 'package:fittrack/features/steps/data/automatic_step_sync_coordinator.dart';
+import 'package:fittrack/features/steps/data/local_step_checkpoint_store.dart';
+import 'package:fittrack/features/steps/data/local_step_tracking_preferences_store.dart';
+import 'package:fittrack/features/steps/domain/daily_step_checkpoint.dart';
+import 'package:fittrack/features/steps/domain/step_notification_service.dart';
+import 'package:fittrack/features/steps/domain/step_sensor_source.dart';
+import 'package:fittrack/features/steps/domain/step_tracking_models.dart';
+import 'package:fittrack/features/steps/presentation/automatic_step_tracker_controller.dart';
+import 'package:fittrack/features/steps/presentation/automatic_step_tracker_scope.dart';
+import 'package:fittrack/features/steps/presentation/daily_steps_page.dart';
+import 'package:fittrack/features/steps/presentation/step_notification_coordinator.dart';
+import 'package:fittrack/features/steps/presentation/step_notification_coordinator_scope.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../../fakes/fake_appearance_preference_repository.dart';
+import '../../../fakes/fake_auth_repository.dart';
+import '../../../fakes/fake_notification_preferences_repository.dart';
+import '../support/fake_daily_steps_repository.dart';
+import '../support/pump_until_complete.dart';
+
+const _ownerA = fakeStepsOwner;
+const _ownerB = '123e4567-e89b-42d3-a456-426614174088';
+
+class _MemCheckpointKv implements StepCheckpointKeyValueStore {
+  final Map<String, String> values = <String, String>{};
+
+  @override
+  Future<String?> readString(String key) async => values[key];
+
+  @override
+  Future<bool> writeString(String key, String value) async {
+    values[key] = value;
+    return true;
+  }
+
+  @override
+  Future<bool> remove(String key) async {
+    values.remove(key);
+    return true;
+  }
+}
+
+class _MemPrefsKv implements StepTrackingPreferenceKeyValueStore {
+  final Map<String, Object> values = <String, Object>{};
+
+  @override
+  Future<Object?> read(String key) async => values[key];
+
+  @override
+  Future<bool> writeBool(String key, bool value) async {
+    values[key] = value;
+    return true;
+  }
+
+  @override
+  Future<bool> remove(String key) async {
+    values.remove(key);
+    return true;
+  }
+}
+
+class _FakeSensorSource implements StepSensorSource {
+  final StreamController<StepSensorReading> _stream =
+      StreamController<StepSensorReading>.broadcast();
+
+  StepSensorCapabilities capabilities = const StepSensorCapabilities(
+    isSupported: true,
+    hasStepCounter: true,
+    hasStepDetector: false,
+    preferredSensor: StepSensorKind.stepCounter,
+  );
+  StepPermissionState permission = StepPermissionState.granted;
+  int openSettingsCalls = 0;
+
+  @override
+  Future<StepSensorCapabilities> getCapabilities() async => capabilities;
+
+  @override
+  Future<StepPermissionState> checkPermission() async => permission;
+
+  @override
+  Future<StepPermissionState> requestPermission() async => permission;
+
+  @override
+  Future<bool> openAppSettings() async {
+    openSettingsCalls++;
+    return true;
+  }
+
+  @override
+  Future<StepSensorStartResult> startListening() async => StepSensorStartResult(
+    started: capabilities.isSupported && permission.isAllowed,
+    status: !capabilities.isSupported
+        ? StepTrackingStatus.unsupported
+        : permission.isAllowed
+        ? StepTrackingStatus.listening
+        : permission == StepPermissionState.permanentlyDenied
+        ? StepTrackingStatus.permissionPermanentlyDenied
+        : StepTrackingStatus.permissionRequired,
+    activeSensor: capabilities.preferredSensor,
+    permissionState: permission,
+  );
+
+  @override
+  Future<void> stopListening() async {}
+
+  @override
+  Stream<StepSensorReading> get readings => _stream.stream;
+
+  void emit(StepSensorReading reading) => _stream.add(reading);
+
+  Future<void> close() => _stream.close();
+}
+
+class _FakeNotificationService implements StepNotificationService {
+  _FakeNotificationService({
+    StepNotificationPermissionResult? initialPermission,
+  }) : permissionResult = initialPermission ?? _granted;
+
+  static const _granted = StepNotificationPermissionResult(
+    state: StepNotificationPermissionState.granted,
+    notificationsEnabled: true,
+    runtimePermissionGranted: true,
+    canShowNotification: true,
+  );
+
+  StepNotificationPermissionResult permissionResult;
+  Future<StepNotificationPermissionResult> Function()? onRequestPermission;
+  Future<StepNotificationPermissionResult> Function()? onCheckPermission;
+
+  final List<String> events = <String>[];
+  final List<StepNotificationPayload> shownPayloads =
+      <StepNotificationPayload>[];
+  int checkCalls = 0;
+  int requestCalls = 0;
+  int cancelCalls = 0;
+
+  @override
+  Future<StepNotificationPermissionResult> checkPermission() async {
+    checkCalls++;
+    events.add('check');
+    if (onCheckPermission != null) return onCheckPermission!();
+    return permissionResult;
+  }
+
+  @override
+  Future<StepNotificationPermissionResult> requestPermission() async {
+    requestCalls++;
+    events.add('request');
+    if (onRequestPermission != null) return onRequestPermission!();
+    return permissionResult;
+  }
+
+  @override
+  Future<StepNotificationUpdateResult> showOrUpdate(
+    StepNotificationPayload payload,
+  ) async {
+    events.add('show:${payload.body}');
+    shownPayloads.add(payload);
+    if (!permissionResult.canShowNotification) {
+      return StepNotificationUpdateResult(
+        shown: false,
+        deduplicated: false,
+        notificationsEnabled: permissionResult.notificationsEnabled,
+        permissionState: permissionResult.state,
+      );
+    }
+    return StepNotificationUpdateResult(
+      shown: true,
+      deduplicated: false,
+      notificationsEnabled: true,
+      permissionState: permissionResult.state,
+    );
+  }
+
+  @override
+  Future<bool> cancel() async {
+    cancelCalls++;
+    events.add('cancel');
+    return true;
+  }
+}
+
+StepSensorReading _reading(int rawValue, int offsetSeconds) {
+  final now = DateTime.now();
+  final base = DateTime(now.year, now.month, now.day, 12, 0);
+  return StepSensorReading(
+    sensorKind: StepSensorKind.stepCounter,
+    rawValue: rawValue.toDouble(),
+    timestamp: base.add(Duration(seconds: offsetSeconds)),
+    elapsedRealtimeMs: 1000 + offsetSeconds * 1000,
+  );
+}
+
+void main() {
+  group('FitTrackApp — step notification ownership, lifecycle, and isolation', () {
+    testWidgets('creates one coordinator tied to app tracker, responds to steps, pause, resume, disable, sign-out, switch, and dispose', (tester) async {
+      final authRepo = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+        initialUserId: _ownerA,
+      );
+      final stepsRepo = FakeDailyStepsRepository();
+      final sensor = _FakeSensorSource();
+      final prefsKv = _MemPrefsKv();
+      final checkpointKv = _MemCheckpointKv();
+      final notificationService = _FakeNotificationService();
+      final appearanceRepo = FakeAppearancePreferenceRepository();
+      final notificationPrefsRepo = FakeNotificationPreferencesRepository();
+
+      addTearDown(authRepo.changes.close);
+      addTearDown(sensor.close);
+
+      try {
+        await tester.pumpWidget(
+          FitTrackApp(
+            authRepository: authRepo,
+            dailyStepsRepository: stepsRepo,
+            stepSensorSource: sensor,
+            stepCheckpointStore: LocalStepCheckpointStore(store: checkpointKv),
+            stepTrackingPreferencesStore: LocalStepTrackingPreferencesStore(
+              store: prefsKv,
+            ),
+            stepNotificationService: notificationService,
+            appearancePreferenceRepository: appearanceRepo,
+            notificationPreferencesRepository: notificationPrefsRepo,
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+
+        final context = tester.element(find.byType(MaterialApp));
+        final tracker = AutomaticStepTrackerScope.maybeOf(context);
+        final coordinator = StepNotificationCoordinatorScope.maybeOf(context);
+        expect(tracker, isNotNull);
+        expect(coordinator, isNotNull);
+
+        // Wait for initial auth synchronization.
+        await pumpUntilComplete(
+          tester,
+          coordinator!.waitForPendingUpdates(),
+          description: 'initial coordinator settle',
+        );
+
+        // Rebuilding keeps the exact same coordinator instance.
+        await tester.pump();
+        final nextContext = tester.element(find.byType(MaterialApp));
+        expect(
+          identical(
+            StepNotificationCoordinatorScope.maybeOf(nextContext),
+            coordinator,
+          ),
+          isTrue,
+        );
+        expect(
+          identical(AutomaticStepTrackerScope.maybeOf(nextContext), tracker),
+          isTrue,
+        );
+        expect(notificationService.requestCalls, 0);
+
+        // Enable tracking on the app's existing tracker controller.
+        await pumpUntilComplete(
+          tester,
+          tracker!.enable(),
+          description: 'enable automatic tracking',
+        );
+        await pumpUntilComplete(
+          tester,
+          coordinator.waitForPendingUpdates(),
+          description: 'coordinator after enable',
+        );
+
+        expect(notificationService.shownPayloads, isNotEmpty);
+        expect(
+          notificationService.shownPayloads.last.body,
+          StepNotificationPayload.fallbackBody,
+        );
+        expect(notificationService.requestCalls, 0);
+
+        // Emit steps -> notification updates through existing tracker snapshot flow.
+        sensor.emit(_reading(100, 0));
+        sensor.emit(_reading(145, 5));
+        await pumpUntilComplete(
+          tester,
+          tracker.waitForPendingReadings(),
+          description: 'sensor readings processed',
+        );
+        await pumpUntilComplete(
+          tester,
+          coordinator.waitForPendingUpdates(),
+          description: 'coordinator after readings',
+        );
+        expect(notificationService.shownPayloads.last.body, '45 steps today');
+        expect(notificationService.shownPayloads.last.stepCount, 45);
+        expect(notificationService.shownPayloads.last.title, isNot(contains(_ownerA)));
+        expect(notificationService.shownPayloads.last.body, isNot(contains(_ownerA)));
+
+        // Pause / inactive lifecycle cancels notification.
+        final cancelsBeforePause = notificationService.cancelCalls;
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        await tester.pump();
+        await pumpUntilComplete(
+          tester,
+          coordinator.waitForPendingUpdates(),
+          description: 'coordinator after inactive',
+        );
+        expect(notificationService.cancelCalls, cancelsBeforePause + 1);
+
+        // Repeated pause does not redundantly re-cancel.
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await tester.pump();
+        await pumpUntilComplete(
+          tester,
+          coordinator.waitForPendingUpdates(),
+          description: 'coordinator after paused',
+        );
+        expect(notificationService.cancelCalls, cancelsBeforePause + 1);
+
+        // Resume with permission still granted refreshes permission and restores notification.
+        final checksBeforeResume = notificationService.checkCalls;
+        final showsBeforeResume = notificationService.shownPayloads.length;
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pump();
+        await pumpUntilComplete(
+          tester,
+          coordinator.waitForPendingUpdates(),
+          description: 'coordinator after resume granted',
+        );
+        expect(notificationService.checkCalls, checksBeforeResume + 1);
+        expect(notificationService.requestCalls, 0);
+        expect(notificationService.shownPayloads.length, showsBeforeResume + 1);
+        expect(notificationService.shownPayloads.last.body, '45 steps today');
+
+        // Pause, revoke POST_NOTIFICATIONS while backgrounded, then resume -> stays hidden and never flashes.
+        final cancelsBeforeRevoke = notificationService.cancelCalls;
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await tester.pump();
+        await pumpUntilComplete(
+          tester,
+          coordinator.waitForPendingUpdates(),
+          description: 'coordinator after second pause',
+        );
+        expect(notificationService.cancelCalls, cancelsBeforeRevoke + 1);
+
+        notificationService.permissionResult =
+            const StepNotificationPermissionResult(
+              state: StepNotificationPermissionState.denied,
+              notificationsEnabled: true,
+              runtimePermissionGranted: false,
+              canShowNotification: false,
+            );
+        final showsBeforeRevokedResume =
+            notificationService.shownPayloads.length;
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pump();
+        await pumpUntilComplete(
+          tester,
+          coordinator.waitForPendingUpdates(),
+          description: 'coordinator after revoked resume',
+        );
+        expect(notificationService.shownPayloads.length, showsBeforeRevokedResume);
+        expect(tracker.snapshot.isListening, isTrue);
+        expect(notificationService.requestCalls, 0);
+
+        // Restore permission via explicit refresh so disable/account tests observe cancellation.
+        notificationService.permissionResult =
+            const StepNotificationPermissionResult(
+              state: StepNotificationPermissionState.granted,
+              notificationsEnabled: true,
+              runtimePermissionGranted: true,
+              canShowNotification: true,
+            );
+        await pumpUntilComplete(
+          tester,
+          coordinator.refreshPermission(),
+          description: 'restore notification permission',
+        );
+        await pumpUntilComplete(
+          tester,
+          coordinator.waitForPendingUpdates(),
+          description: 'coordinator restored',
+        );
+
+        // Disable automatic tracking cancels notification.
+        final cancelsBeforeDisable = notificationService.cancelCalls;
+        await tester.runAsync(() => tracker.disable());
+        await tester.pump();
+        await pumpUntilComplete(
+          tester,
+          coordinator.waitForPendingUpdates(),
+          description: 'coordinator after disable',
+        );
+        expect(notificationService.cancelCalls, cancelsBeforeDisable + 1);
+
+        // Re-enable for owner-switch & sign-out checks.
+        await pumpUntilComplete(
+          tester,
+          tracker.enable(),
+          description: 're-enable tracking for owner switch',
+        );
+        await pumpUntilComplete(
+          tester,
+          coordinator.waitForPendingUpdates(),
+          description: 'coordinator after re-enable',
+        );
+
+        // Switch account A -> B (run outside FakeAsync so broadcast cancel completes cleanly).
+        final cancelsBeforeSwitch = notificationService.cancelCalls;
+        final showsBeforeSwitch = notificationService.shownPayloads.length;
+        await tester.runAsync(
+          () => tracker.syncWithAuthSession(
+            status: AuthSessionStatus.authenticated,
+            userId: _ownerB,
+            generation: 2,
+          ),
+        );
+        await tester.pump();
+        await pumpUntilComplete(
+          tester,
+          coordinator.waitForPendingUpdates(),
+          description: 'coordinator after owner switch',
+        );
+        expect(notificationService.cancelCalls, cancelsBeforeSwitch + 1);
+        expect(notificationService.shownPayloads.length, showsBeforeSwitch);
+
+        // Enable for owner B, then sign out -> cancels notification cleanly.
+        await pumpUntilComplete(
+          tester,
+          tracker.enable(),
+          description: 'enable tracking for owner B',
+        );
+        await pumpUntilComplete(
+          tester,
+          coordinator.waitForPendingUpdates(),
+          description: 'coordinator active for owner B',
+        );
+        final cancelsBeforeSignOut = notificationService.cancelCalls;
+        await tester.runAsync(
+          () => tracker.syncWithAuthSession(
+            status: AuthSessionStatus.unauthenticated,
+            userId: null,
+            generation: 3,
+          ),
+        );
+        await tester.pump();
+        await pumpUntilComplete(
+          tester,
+          coordinator.waitForPendingUpdates(),
+          description: 'coordinator after sign out',
+        );
+        expect(notificationService.cancelCalls, cancelsBeforeSignOut + 1);
+
+        // Re-enable once more, then unmount FitTrackApp -> coordinator disposes and cleans up.
+        await tester.runAsync(
+          () => tracker.syncWithAuthSession(
+            status: AuthSessionStatus.authenticated,
+            userId: _ownerA,
+            generation: 4,
+          ),
+        );
+        await pumpUntilComplete(
+          tester,
+          tracker.enable(),
+          description: 're-enable before unmount',
+        );
+        await pumpUntilComplete(
+          tester,
+          coordinator.waitForPendingUpdates(),
+          description: 'coordinator active before unmount',
+        );
+        final cancelsBeforeDispose = notificationService.cancelCalls;
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        expect(coordinator.isDisposed, isTrue);
+        expect(notificationService.cancelCalls, cancelsBeforeDispose + 1);
+
+        // No further operations occur after disposal.
+        final checksAfterDispose = notificationService.checkCalls;
+        final showsAfterDispose = notificationService.shownPayloads.length;
+        final cancelsAfterDispose = notificationService.cancelCalls;
+        expect(
+          await coordinator.refreshPermission(),
+          const StepNotificationPermissionResult.unavailable(),
+        );
+        expect(notificationService.checkCalls, checksAfterDispose);
+        expect(notificationService.shownPayloads.length, showsAfterDispose);
+        expect(notificationService.cancelCalls, cancelsAfterDispose);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
+  });
+
+  group('DailyStepsPage — minimal explicit notification permission UX', () {
+    testWidgets('requests notification permission only on explicit tap, coalesces taps, and keeps tracking active when denied', (tester) async {
+      final stepsRepo = FakeDailyStepsRepository();
+      final sensor = _FakeSensorSource();
+      final prefsKv = _MemPrefsKv();
+      final checkpointKv = _MemCheckpointKv();
+      final requestCompleter = Completer<StepNotificationPermissionResult>();
+      final notificationService = _FakeNotificationService(
+        initialPermission: const StepNotificationPermissionResult(
+          state: StepNotificationPermissionState.denied,
+          notificationsEnabled: true,
+          runtimePermissionGranted: false,
+          canShowNotification: false,
+        ),
+      )..onRequestPermission = () => requestCompleter.future;
+
+      final tracker = AutomaticStepTrackerController(
+        sensorSource: sensor,
+        preferencesStore: LocalStepTrackingPreferencesStore(store: prefsKv),
+        syncCoordinator: AutomaticStepSyncCoordinator(
+          repository: stepsRepo,
+          checkpointStore: LocalStepCheckpointStore(store: checkpointKv),
+        ),
+      );
+      final coordinator = StepNotificationCoordinator(
+        tracker: tracker,
+        notificationService: notificationService,
+      );
+
+      addTearDown(sensor.close);
+      try {
+        await pumpUntilComplete(
+          tester,
+          tracker.syncWithAuthSession(
+            status: AuthSessionStatus.authenticated,
+            userId: _ownerA,
+            generation: 1,
+          ),
+          description: 'tracker init',
+        );
+        await pumpUntilComplete(
+          tester,
+          tracker.enable(),
+          description: 'enable tracker',
+        );
+        await pumpUntilComplete(
+          tester,
+          coordinator.waitForPendingUpdates(),
+          description: 'coordinator initial denied check',
+        );
+
+        await tester.pumpWidget(
+          FitTrackMotionScope(
+            config: const FitTrackMotionConfig(reducedMotion: true),
+            child: AutomaticStepTrackerScope(
+              controller: tracker,
+              child: StepNotificationCoordinatorScope(
+                coordinator: coordinator,
+                child: MaterialApp(
+                  theme: AppTheme.light,
+                  home: DailyStepsPage(
+                    repository: stepsRepo,
+                    trackingController: tracker,
+                    notificationCoordinator: coordinator,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Permission was NEVER requested automatically.
+        expect(notificationService.requestCalls, 0);
+        // Automatic tracking continues working normally despite denied notification permission.
+        expect(find.text('Active (foreground)'), findsOneWidget);
+        expect(
+          find.byKey(const Key('automatic_steps_notification_detail')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('automatic_steps_notification_request')),
+          findsOneWidget,
+        );
+
+        // Explicit user tap requests permission exactly once.
+        await tester.tap(
+          find.byKey(const Key('automatic_steps_notification_request')),
+        );
+        await tester.pump();
+        expect(notificationService.requestCalls, 1);
+
+        // Resolving as granted refreshes coordinator state, hides prompt, and posts notification.
+        requestCompleter.complete(
+          const StepNotificationPermissionResult(
+            state: StepNotificationPermissionState.granted,
+            notificationsEnabled: true,
+            runtimePermissionGranted: true,
+            canShowNotification: true,
+          ),
+        );
+        await pumpUntilComplete(
+          tester,
+          coordinator.waitForPendingUpdates(),
+          description: 'coordinator after granted request',
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('automatic_steps_notification_detail')),
+          findsNothing,
+        );
+        expect(notificationService.shownPayloads, isNotEmpty);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        coordinator.dispose();
+        tracker.dispose();
+      }
+    });
+
+    testWidgets('shows Android app settings guidance without request button when notifications are permanently denied', (tester) async {
+      final stepsRepo = FakeDailyStepsRepository();
+      final sensor = _FakeSensorSource();
+      final notificationService = _FakeNotificationService(
+        initialPermission: const StepNotificationPermissionResult(
+          state: StepNotificationPermissionState.permanentlyDenied,
+          notificationsEnabled: true,
+          runtimePermissionGranted: false,
+          canShowNotification: false,
+        ),
+      );
+
+      final tracker = AutomaticStepTrackerController(
+        sensorSource: sensor,
+        preferencesStore: LocalStepTrackingPreferencesStore(
+          store: _MemPrefsKv(),
+        ),
+        syncCoordinator: AutomaticStepSyncCoordinator(
+          repository: stepsRepo,
+          checkpointStore: LocalStepCheckpointStore(store: _MemCheckpointKv()),
+        ),
+      );
+      final coordinator = StepNotificationCoordinator(
+        tracker: tracker,
+        notificationService: notificationService,
+      );
+
+      addTearDown(sensor.close);
+      try {
+        await pumpUntilComplete(
+          tester,
+          tracker.syncWithAuthSession(
+            status: AuthSessionStatus.authenticated,
+            userId: _ownerA,
+            generation: 1,
+          ),
+          description: 'tracker init permanently denied',
+        );
+        await pumpUntilComplete(
+          tester,
+          tracker.enable(),
+          description: 'enable tracker permanently denied',
+        );
+        await pumpUntilComplete(
+          tester,
+          coordinator.waitForPendingUpdates(),
+          description: 'coordinator permanently denied settle',
+        );
+
+        await tester.pumpWidget(
+          FitTrackMotionScope(
+            config: const FitTrackMotionConfig(reducedMotion: true),
+            child: AutomaticStepTrackerScope(
+              controller: tracker,
+              child: StepNotificationCoordinatorScope(
+                coordinator: coordinator,
+                child: MaterialApp(
+                  theme: AppTheme.light,
+                  home: DailyStepsPage(
+                    repository: stepsRepo,
+                    trackingController: tracker,
+                    notificationCoordinator: coordinator,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Active (foreground)'), findsOneWidget);
+        expect(
+          find.byKey(const Key('automatic_steps_notification_request')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('automatic_steps_notification_open_settings')),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('Android app settings'),
+          findsOneWidget,
+        );
+
+        await tester.tap(
+          find.byKey(const Key('automatic_steps_notification_open_settings')),
+        );
+        await tester.pump();
+        expect(sensor.openSettingsCalls, 1);
+        expect(notificationService.requestCalls, 0);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        coordinator.dispose();
+        tracker.dispose();
+      }
+    });
+  });
+}

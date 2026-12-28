@@ -7,14 +7,18 @@ import '../features/cardio/presentation/cardio_repository_scope.dart';
 import '../features/steps/data/automatic_step_sync_coordinator.dart';
 import '../features/steps/data/local_step_checkpoint_store.dart';
 import '../features/steps/data/local_step_tracking_preferences_store.dart';
+import '../features/steps/data/method_channel_step_notification_service.dart';
 import '../features/steps/data/method_channel_step_sensor_source.dart';
 import '../features/steps/domain/daily_steps_repository.dart';
 import '../features/steps/domain/step_checkpoint_store.dart';
+import '../features/steps/domain/step_notification_service.dart';
 import '../features/steps/domain/step_sensor_source.dart';
 import '../features/steps/domain/step_tracking_preferences_store.dart';
 import '../features/steps/presentation/automatic_step_tracker_controller.dart';
 import '../features/steps/presentation/automatic_step_tracker_scope.dart';
 import '../features/steps/presentation/daily_steps_repository_scope.dart';
+import '../features/steps/presentation/step_notification_coordinator.dart';
+import '../features/steps/presentation/step_notification_coordinator_scope.dart';
 import '../features/nutrition/data/unavailable_food_repository.dart';
 import '../features/nutrition/domain/food_repository.dart';
 import '../features/nutrition/presentation/food_repository_scope.dart';
@@ -93,6 +97,8 @@ class FitTrackApp extends StatefulWidget {
     this.stepSensorSource,
     this.stepCheckpointStore,
     this.stepTrackingPreferencesStore,
+    this.stepNotificationService,
+    this.stepNotificationCoordinator,
     super.key,
   });
   final AuthRepository? authRepository;
@@ -125,6 +131,8 @@ class FitTrackApp extends StatefulWidget {
   final StepSensorSource? stepSensorSource;
   final StepCheckpointStore? stepCheckpointStore;
   final StepTrackingPreferencesStore? stepTrackingPreferencesStore;
+  final StepNotificationService? stepNotificationService;
+  final StepNotificationCoordinator? stepNotificationCoordinator;
   @override
   State<FitTrackApp> createState() => _FitTrackAppState();
 }
@@ -158,10 +166,14 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
       : TrackingPreferencesController(widget.trackingScheduleRepository!);
   late final AutomaticStepTrackerController? _automaticStepTrackerController =
       _createAutomaticStepTrackerController();
+  StepNotificationCoordinator? _stepNotificationCoordinator;
   bool get _ownsController => widget.sessionController == null;
   bool get _ownsStepTrackerController =>
       widget.automaticStepTrackerController == null &&
       _automaticStepTrackerController != null;
+  bool get _ownsStepNotificationCoordinator =>
+      widget.stepNotificationCoordinator == null &&
+      _stepNotificationCoordinator != null;
 
   AutomaticStepTrackerController? _createAutomaticStepTrackerController() {
     if (widget.automaticStepTrackerController != null) {
@@ -183,11 +195,27 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
     );
   }
 
+  StepNotificationCoordinator? _createStepNotificationCoordinator() {
+    if (widget.stepNotificationCoordinator != null) {
+      return widget.stepNotificationCoordinator;
+    }
+    final tracker = _automaticStepTrackerController;
+    if (tracker == null) return null;
+    final service =
+        widget.stepNotificationService ??
+        MethodChannelStepNotificationService();
+    return StepNotificationCoordinator(
+      tracker: tracker,
+      notificationService: service,
+    );
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _controller.start();
+    _stepNotificationCoordinator = _createStepNotificationCoordinator();
     _automaticStepTrackerController?.bindAuthController(_controller);
     _appearanceController.load();
     _notificationPreferencesController.load();
@@ -197,9 +225,13 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final stepTracker = _automaticStepTrackerController;
+    final notificationCoordinator = _stepNotificationCoordinator;
     if (stepTracker == null) return;
     switch (state) {
       case AppLifecycleState.resumed:
+        if (notificationCoordinator != null) {
+          unawaited(notificationCoordinator.refreshPermission());
+        }
         unawaited(stepTracker.setForeground(true));
       case AppLifecycleState.inactive:
       case AppLifecycleState.paused:
@@ -212,6 +244,9 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (_ownsStepNotificationCoordinator) {
+      _stepNotificationCoordinator?.dispose();
+    }
     if (_ownsStepTrackerController) {
       _automaticStepTrackerController?.dispose();
     }
@@ -266,8 +301,10 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
                               controller: _notificationPreferencesController,
                               child: _maybeAutomaticStepTrackerScope(
                                 controller: _automaticStepTrackerController,
-                                child: _maybeTrackingPreferencesScope(
-                                  controller: _trackingPreferencesController,
+                                child: _maybeStepNotificationCoordinatorScope(
+                                  coordinator: _stepNotificationCoordinator,
+                                  child: _maybeTrackingPreferencesScope(
+                                    controller: _trackingPreferencesController,
                                   child: AnimatedBuilder(
                                     animation: _appearanceController,
                                     builder: (context, _) => AnimatedBuilder(
@@ -286,6 +323,7 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
                                       ),
                                     ),
                                   ),
+                                ),
                                 ),
                               ),
                             ),
@@ -309,6 +347,16 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
   }) => controller == null
       ? child
       : AutomaticStepTrackerScope(controller: controller, child: child);
+
+  Widget _maybeStepNotificationCoordinatorScope({
+    required StepNotificationCoordinator? coordinator,
+    required Widget child,
+  }) => coordinator == null
+      ? child
+      : StepNotificationCoordinatorScope(
+          coordinator: coordinator,
+          child: child,
+        );
 
   Widget _maybeTrackingPreferencesScope({
     required TrackingPreferencesController? controller,

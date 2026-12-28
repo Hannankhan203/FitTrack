@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
@@ -19,6 +21,7 @@ import '../domain/daily_steps_repository.dart';
 import '../domain/daily_steps_values.dart';
 import '../domain/step_goal.dart';
 import '../domain/step_goal_progress.dart';
+import '../domain/step_notification_service.dart';
 import '../domain/step_tracking_models.dart';
 import 'automatic_step_tracker_controller.dart';
 import 'automatic_step_tracker_scope.dart';
@@ -27,17 +30,21 @@ import 'daily_steps_record_form_page.dart';
 import 'daily_steps_repository_scope.dart';
 import 'step_formatters.dart';
 import 'step_goal_form_page.dart';
+import 'step_notification_coordinator.dart';
+import 'step_notification_coordinator_scope.dart';
 
 class DailyStepsPage extends StatefulWidget {
   const DailyStepsPage({
     this.repository,
     this.trackingController,
+    this.notificationCoordinator,
     this.visible = true,
     super.key,
   });
 
   final DailyStepsRepository? repository;
   final AutomaticStepTrackerController? trackingController;
+  final StepNotificationCoordinator? notificationCoordinator;
   final bool visible;
 
   @override
@@ -47,6 +54,7 @@ class DailyStepsPage extends StatefulWidget {
 class _DailyStepsPageState extends State<DailyStepsPage> {
   DailyStepsRepository? _repository;
   AutomaticStepTrackerController? _trackingController;
+  StepNotificationCoordinator? _notificationCoordinator;
   DailyStepRecord? _record;
   StepGoal? _goal;
   bool _loading = true;
@@ -88,6 +96,14 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
       _trackingController = nextTracker;
       _trackingController?.addListener(_handleTrackingChanged);
     }
+    final nextNotificationCoordinator =
+        widget.notificationCoordinator ??
+        StepNotificationCoordinatorScope.maybeOf(context);
+    if (!identical(_notificationCoordinator, nextNotificationCoordinator)) {
+      _notificationCoordinator?.removeListener(_handleTrackingChanged);
+      _notificationCoordinator = nextNotificationCoordinator;
+      _notificationCoordinator?.addListener(_handleTrackingChanged);
+    }
     if (_request == 0) _load();
   }
 
@@ -104,10 +120,24 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
         _trackingController?.addListener(_handleTrackingChanged);
       }
     }
+    if (!identical(
+      oldWidget.notificationCoordinator,
+      widget.notificationCoordinator,
+    )) {
+      final nextNotificationCoordinator =
+          widget.notificationCoordinator ??
+          StepNotificationCoordinatorScope.maybeOf(context);
+      if (!identical(_notificationCoordinator, nextNotificationCoordinator)) {
+        _notificationCoordinator?.removeListener(_handleTrackingChanged);
+        _notificationCoordinator = nextNotificationCoordinator;
+        _notificationCoordinator?.addListener(_handleTrackingChanged);
+      }
+    }
   }
 
   @override
   void dispose() {
+    _notificationCoordinator?.removeListener(_handleTrackingChanged);
     _trackingController?.removeListener(_handleTrackingChanged);
     super.dispose();
   }
@@ -117,10 +147,7 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
     setState(() {});
   }
 
-  int? _resolveDisplayedSteps(
-    DateTime today,
-    AutomaticStepTrackingSnapshot? live,
-  ) {
+  int? _resolveDisplayedSteps(DateTime today, AutomaticStepTrackingSnapshot? live) {
     final record = _record;
     if (live == null ||
         live.ownerUserId == null ||
@@ -465,12 +492,25 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
                               const SizedBox(height: AppSpacing.md),
                               _AutomaticTrackingCard(
                                 snapshot: liveSnapshot,
+                                notificationPermission:
+                                    _notificationCoordinator?.cachedPermission,
+                                isRequestingNotificationPermission:
+                                    _notificationCoordinator
+                                        ?.isRequestingPermission ??
+                                    false,
                                 onToggle: () => liveSnapshot.isEnabled
                                     ? tracker.disable()
                                     : tracker.enable(),
                                 onRequestPermission: tracker.requestPermission,
                                 onOpenSettings: tracker.openAppSettings,
                                 onRefresh: tracker.refreshCapabilities,
+                                onRequestNotificationPermission:
+                                    _notificationCoordinator == null
+                                    ? null
+                                    : () => unawaited(
+                                        _notificationCoordinator!
+                                            .requestPermission(),
+                                      ),
                               ),
                             ],
                             const SizedBox(height: AppSpacing.lg),
@@ -899,17 +939,23 @@ class _Unavailable extends StatelessWidget {
 class _AutomaticTrackingCard extends StatelessWidget {
   const _AutomaticTrackingCard({
     required this.snapshot,
+    this.notificationPermission,
+    this.isRequestingNotificationPermission = false,
     required this.onToggle,
     required this.onRequestPermission,
     required this.onOpenSettings,
     required this.onRefresh,
+    this.onRequestNotificationPermission,
   });
 
   final AutomaticStepTrackingSnapshot snapshot;
+  final StepNotificationPermissionResult? notificationPermission;
+  final bool isRequestingNotificationPermission;
   final VoidCallback onToggle;
   final VoidCallback onRequestPermission;
   final VoidCallback onOpenSettings;
   final VoidCallback onRefresh;
+  final VoidCallback? onRequestNotificationPermission;
 
   String _statusLabel() {
     if (snapshot.isLoading || !snapshot.initialized) return 'Checking status…';
@@ -992,7 +1038,9 @@ class _AutomaticTrackingCard extends StatelessWidget {
             _statusLabel(),
             key: const Key('automatic_steps_status'),
             style: theme.textTheme.titleSmall?.copyWith(
-              color: snapshot.isListening ? colors.primary : colors.onSurface,
+              color: snapshot.isListening
+                  ? colors.primary
+                  : colors.onSurface,
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
@@ -1058,9 +1106,84 @@ class _AutomaticTrackingCard extends StatelessWidget {
                 ),
             ],
           ),
+          if (_shouldShowNotificationHint()) ...[
+            const SizedBox(height: AppSpacing.md),
+            Divider(
+              height: 1,
+              color: colors.outlineVariant.withValues(alpha: 0.6),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              _notificationPermissionDetail()!,
+              key: const Key('automatic_steps_notification_detail'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            if (_canRequestNotificationRuntimePermission()) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: AppActionButton(
+                  key: const Key('automatic_steps_notification_request'),
+                  label: 'Allow notifications',
+                  variant: AppButtonVariant.secondary,
+                  isLoading: isRequestingNotificationPermission,
+                  onPressed:
+                      isRequestingNotificationPermission ||
+                          onRequestNotificationPermission == null
+                      ? null
+                      : onRequestNotificationPermission,
+                ),
+              ),
+            ] else if (!snapshot.canOpenAppSettings) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: AppActionButton(
+                  key: const Key('automatic_steps_notification_open_settings'),
+                  label: 'Open settings',
+                  variant: AppButtonVariant.secondary,
+                  onPressed: snapshot.isBusy ? null : onOpenSettings,
+                ),
+              ),
+            ],
+          ],
         ],
       ),
     );
+  }
+
+  bool _shouldShowNotificationHint() {
+    final permission = notificationPermission;
+    if (permission == null ||
+        !snapshot.capabilities.isSupported ||
+        !snapshot.isEnabled ||
+        permission.canShowNotification) {
+      return false;
+    }
+    return permission.state == StepNotificationPermissionState.denied ||
+        permission.state == StepNotificationPermissionState.permanentlyDenied;
+  }
+
+  bool _canRequestNotificationRuntimePermission() {
+    final permission = notificationPermission;
+    return permission != null &&
+        permission.state == StepNotificationPermissionState.denied &&
+        permission.notificationsEnabled &&
+        onRequestNotificationPermission != null;
+  }
+
+  String? _notificationPermissionDetail() {
+    final permission = notificationPermission;
+    if (permission == null) return null;
+    if (permission.state == StepNotificationPermissionState.permanentlyDenied) {
+      return 'Notifications are blocked for FitTrack. Enable them in Android app settings to keep a visible status notification while automatic step tracking is active. Step tracking still works without it.';
+    }
+    if (!permission.notificationsEnabled) {
+      return 'Notifications are turned off in Android settings. Turn them on in app settings to keep a visible status notification while automatic step tracking is active. Step tracking still works without it.';
+    }
+    return 'Notification permission lets FitTrack keep a visible status notification while automatic step tracking is active. Step tracking still works without it.';
   }
 }
 

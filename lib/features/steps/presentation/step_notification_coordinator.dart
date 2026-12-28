@@ -16,7 +16,7 @@ import 'step_formatters.dart';
 /// automatically, never fabricates a zero step count, never includes account
 /// identifiers or personal data in notification content, and enforces strict
 /// owner isolation across sign-out and account transitions.
-class StepNotificationCoordinator {
+class StepNotificationCoordinator extends ChangeNotifier {
   StepNotificationCoordinator({
     required AutomaticStepTrackerController tracker,
     required StepNotificationService notificationService,
@@ -31,17 +31,22 @@ class StepNotificationCoordinator {
 
   Future<void> _operationQueue = Future<void>.value();
   Future<StepNotificationPermissionResult>? _inFlightPermissionRefresh;
+  Future<StepNotificationPermissionResult>? _inFlightPermissionRequest;
 
   int _operationGeneration = 0;
   String? _lastOwnerUserId;
   _RenderedNotificationKey? _activeRenderedKey;
   StepNotificationPermissionResult? _cachedPermission;
+  bool _isRequestingPermission = false;
   bool _mayHaveDisplayedNotification = false;
   bool _pendingOwnerCancel = false;
   bool _disposed = false;
 
   /// Whether [dispose] has been called on this coordinator.
   bool get isDisposed => _disposed;
+
+  /// Whether an explicit user-triggered permission request is currently active.
+  bool get isRequestingPermission => _isRequestingPermission;
 
   /// Most recently observed OS notification permission result, if any.
   StepNotificationPermissionResult? get cachedPermission => _cachedPermission;
@@ -108,6 +113,7 @@ class StepNotificationCoordinator {
           return;
         }
         final generation = _operationGeneration;
+        final ownerAtStart = _lastOwnerUserId;
         final result = await _safeCheckPermission();
         if (_disposed) {
           completer.complete(
@@ -115,8 +121,13 @@ class StepNotificationCoordinator {
           );
           return;
         }
+        // OS notification permission is app-wide; retain it across same-owner
+        // snapshot updates (such as resume completing while checking) so no
+        // duplicate checkPermission call is needed.
+        if (ownerAtStart == _lastOwnerUserId) {
+          _setCachedPermission(result);
+        }
         if (generation == _operationGeneration) {
-          _cachedPermission = result;
           await _applySnapshotForGeneration(generation);
         }
         completer.complete(result);
@@ -124,6 +135,61 @@ class StepNotificationCoordinator {
         if (identical(_inFlightPermissionRefresh, future)) {
           _inFlightPermissionRefresh = null;
         }
+      }
+    });
+
+    return future;
+  }
+
+  /// Requests OS notification permission **only** in response to an explicit
+  /// user action, then updates cached state and reconciles the active
+  /// notification against the current tracker snapshot.
+  ///
+  /// Concurrent calls coalesce so a double tap cannot trigger overlapping
+  /// platform permission dialogs.
+  Future<StepNotificationPermissionResult> requestPermission() {
+    if (_disposed) {
+      return Future<StepNotificationPermissionResult>.value(
+        const StepNotificationPermissionResult.unavailable(),
+      );
+    }
+    final existing = _inFlightPermissionRequest;
+    if (existing != null) return existing;
+
+    final completer = Completer<StepNotificationPermissionResult>();
+    final future = completer.future;
+    _inFlightPermissionRequest = future;
+    _setRequestingPermission(true);
+
+    _enqueue(() async {
+      try {
+        if (_disposed) {
+          completer.complete(
+            const StepNotificationPermissionResult.unavailable(),
+          );
+          return;
+        }
+        final generation = _operationGeneration;
+        final ownerAtStart = _lastOwnerUserId;
+        final result = await _safeRequestPermission();
+        if (_disposed) {
+          completer.complete(
+            const StepNotificationPermissionResult.unavailable(),
+          );
+          return;
+        }
+        if (ownerAtStart == _lastOwnerUserId) {
+          _setCachedPermission(result);
+        }
+        if (generation == _operationGeneration) {
+          await _applySnapshotForGeneration(generation);
+        }
+        completer.complete(result);
+      } finally {
+        if (identical(_inFlightPermissionRequest, future)) {
+          _inFlightPermissionRequest = null;
+        }
+        _setRequestingPermission(false);
       }
     });
 
@@ -142,6 +208,7 @@ class StepNotificationCoordinator {
 
   /// Removes the tracker listener, cancels any previously displayed
   /// notification once, and prevents any subsequent operations.
+  @override
   void dispose() {
     if (_disposed) return;
     _disposed = true;
@@ -150,11 +217,13 @@ class StepNotificationCoordinator {
     _activeRenderedKey = null;
     _lastOwnerUserId = null;
     _cachedPermission = null;
+    _isRequestingPermission = false;
     _pendingOwnerCancel = false;
     if (_mayHaveDisplayedNotification) {
       _mayHaveDisplayedNotification = false;
       unawaited(_safeCancel());
     }
+    super.dispose();
   }
 
   void _handleTrackerChanged() {
@@ -233,7 +302,7 @@ class StepNotificationCoordinator {
     if (permission == null) {
       permission = await _safeCheckPermission();
       if (_disposed || generation != _operationGeneration) return;
-      _cachedPermission = permission;
+      _setCachedPermission(permission);
     }
 
     if (!permission.canShowNotification) {
@@ -262,19 +331,23 @@ class StepNotificationCoordinator {
     if (updateResult.permissionState ==
         StepNotificationPermissionState.unavailable) {
       _activeRenderedKey = null;
-      _cachedPermission = const StepNotificationPermissionResult.unavailable();
+      _setCachedPermission(
+        const StepNotificationPermissionResult.unavailable(),
+      );
       return;
     }
 
     if (!updateResult.permissionState.canDisplay ||
         !updateResult.notificationsEnabled) {
-      _cachedPermission = StepNotificationPermissionResult(
-        state: updateResult.permissionState.canDisplay
-            ? StepNotificationPermissionState.denied
-            : updateResult.permissionState,
-        notificationsEnabled: updateResult.notificationsEnabled,
-        runtimePermissionGranted: updateResult.permissionState.canDisplay,
-        canShowNotification: false,
+      _setCachedPermission(
+        StepNotificationPermissionResult(
+          state: updateResult.permissionState.canDisplay
+              ? StepNotificationPermissionState.denied
+              : updateResult.permissionState,
+          notificationsEnabled: updateResult.notificationsEnabled,
+          runtimePermissionGranted: updateResult.permissionState.canDisplay,
+          canShowNotification: false,
+        ),
       );
       await _cancelAndResetRenderState();
       return;
@@ -299,9 +372,29 @@ class StepNotificationCoordinator {
     await _safeCancel();
   }
 
+  void _setCachedPermission(StepNotificationPermissionResult next) {
+    if (_disposed || _cachedPermission == next) return;
+    _cachedPermission = next;
+    notifyListeners();
+  }
+
+  void _setRequestingPermission(bool requesting) {
+    if (_disposed || _isRequestingPermission == requesting) return;
+    _isRequestingPermission = requesting;
+    notifyListeners();
+  }
+
   Future<StepNotificationPermissionResult> _safeCheckPermission() async {
     try {
       return await _notificationService.checkPermission();
+    } catch (_) {
+      return const StepNotificationPermissionResult.unavailable();
+    }
+  }
+
+  Future<StepNotificationPermissionResult> _safeRequestPermission() async {
+    try {
+      return await _notificationService.requestPermission();
     } catch (_) {
       return const StepNotificationPermissionResult.unavailable();
     }
