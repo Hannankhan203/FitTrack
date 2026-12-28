@@ -128,6 +128,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   String? _ownerId;
   int? _boundAuthGeneration;
   int _ownerGeneration = 0;
+  int _foregroundGeneration = 0;
   bool _isForeground;
   bool _isStartingListening = false;
   bool _disposed = false;
@@ -371,6 +372,14 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     }
   }
 
+  bool _isCurrentForegroundTransition({
+    required int opGeneration,
+    required int foregroundGeneration,
+  }) =>
+      !_disposed &&
+      opGeneration == _ownerGeneration &&
+      foregroundGeneration == _foregroundGeneration;
+
   /// Updates foreground/background app lifecycle state.
   ///
   /// When leaving the foreground, stops sensor listening immediately and flushes
@@ -380,6 +389,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     if (_disposed) return;
     final wasForeground = _isForeground;
     _isForeground = foreground;
+    final transitionGeneration = foreground != wasForeground
+        ? ++_foregroundGeneration
+        : _foregroundGeneration;
 
     final owner = _ownerId;
     final opGeneration = _ownerGeneration;
@@ -391,7 +403,12 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     if (!foreground) {
       final wasEnabled = _snapshot.isEnabled;
       await _stopSensorAndSubscription();
-      if (_disposed || opGeneration != _ownerGeneration) return;
+      if (!_isCurrentForegroundTransition(
+        opGeneration: opGeneration,
+        foregroundGeneration: transitionGeneration,
+      )) {
+        return;
+      }
       _updateSnapshot(
         _copySnapshot(
           isForeground: false,
@@ -405,7 +422,11 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         ),
       );
       if (wasEnabled) {
-        await _flushAndApplyReanchor(owner: owner, opGeneration: opGeneration);
+        await _flushAndApplyReanchor(
+          owner: owner,
+          opGeneration: opGeneration,
+          expectedForegroundGeneration: transitionGeneration,
+        );
       }
       return;
     }
@@ -413,7 +434,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     // Moving into (or confirming) foreground.
     _updateSnapshot(_copySnapshot(isForeground: true));
     if (!wasForeground || (_snapshot.isEnabled && !_snapshot.isListening)) {
-      await refreshCapabilities();
+      await refreshCapabilities(
+        expectedForegroundGeneration: transitionGeneration,
+      );
     }
   }
 
@@ -626,23 +649,39 @@ class AutomaticStepTrackerController extends ChangeNotifier {
 
   /// Re-checks date rollover, sensor capabilities, and actual OS permission,
   /// resuming foreground tracking automatically if eligible.
-  Future<void> refreshCapabilities() async {
+  Future<void> refreshCapabilities({int? expectedForegroundGeneration}) async {
     final owner = _ownerId;
     if (_disposed || owner == null) return;
     final opGeneration = _ownerGeneration;
+    final fgGeneration = expectedForegroundGeneration ?? _foregroundGeneration;
 
     await _checkDateRollover(owner: owner, opGeneration: opGeneration);
-    if (_disposed || opGeneration != _ownerGeneration) return;
+    if (!_isCurrentForegroundTransition(
+      opGeneration: opGeneration,
+      foregroundGeneration: fgGeneration,
+    )) {
+      return;
+    }
 
     final today = _todayCarrier;
     final rolloverBlocked = _syncCoordinator.hasUnsynchronizedPriorDay(today);
 
     final capabilities = await _safeGetCapabilities();
-    if (_disposed || opGeneration != _ownerGeneration) return;
+    if (!_isCurrentForegroundTransition(
+      opGeneration: opGeneration,
+      foregroundGeneration: fgGeneration,
+    )) {
+      return;
+    }
     final permission = capabilities.isSupported
         ? await _safeCheckPermission()
         : StepPermissionState.unknown;
-    if (_disposed || opGeneration != _ownerGeneration) return;
+    if (!_isCurrentForegroundTransition(
+      opGeneration: opGeneration,
+      foregroundGeneration: fgGeneration,
+    )) {
+      return;
+    }
 
     final stillEligible =
         !rolloverBlocked &&
@@ -653,7 +692,12 @@ class AutomaticStepTrackerController extends ChangeNotifier {
 
     if (!stillEligible && _snapshot.isListening) {
       await _stopSensorAndSubscription();
-      if (_disposed || opGeneration != _ownerGeneration) return;
+      if (!_isCurrentForegroundTransition(
+        opGeneration: opGeneration,
+        foregroundGeneration: fgGeneration,
+      )) {
+        return;
+      }
     }
 
     final status = _deriveStatus(
@@ -675,7 +719,10 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     );
 
     if (stillEligible && !_snapshot.isListening) {
-      await _startListeningIfEligible(expectedGeneration: opGeneration);
+      await _startListeningIfEligible(
+        expectedGeneration: opGeneration,
+        expectedForegroundGeneration: fgGeneration,
+      );
     }
   }
 
@@ -843,9 +890,12 @@ class AutomaticStepTrackerController extends ChangeNotifier {
 
   Future<void> _startListeningIfEligible({
     required int expectedGeneration,
+    int? expectedForegroundGeneration,
   }) async {
     if (_disposed ||
         expectedGeneration != _ownerGeneration ||
+        (expectedForegroundGeneration != null &&
+            expectedForegroundGeneration != _foregroundGeneration) ||
         _ownerId == null ||
         !_snapshot.isEnabled ||
         !_isForeground ||
@@ -860,8 +910,18 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     _isStartingListening = true;
     try {
       final startResult = await _sensorSource.startListening();
-      if (_disposed || expectedGeneration != _ownerGeneration) {
-        await _safeStopListening();
+      final ownerOrDisposedAfterStart =
+          _disposed || expectedGeneration != _ownerGeneration;
+      final foregroundInvalidAfterStart =
+          !_isForeground ||
+          (expectedForegroundGeneration != null &&
+              expectedForegroundGeneration != _foregroundGeneration);
+      if (ownerOrDisposedAfterStart || foregroundInvalidAfterStart) {
+        if (ownerOrDisposedAfterStart ||
+            !_isForeground ||
+            !_snapshot.isListening) {
+          await _safeStopListening();
+        }
         return;
       }
 
@@ -886,8 +946,18 @@ class AutomaticStepTrackerController extends ChangeNotifier {
 
       // Guarantee at most one active stream subscription.
       await _cancelSensorSubscription();
-      if (_disposed || expectedGeneration != _ownerGeneration) {
-        await _safeStopListening();
+      final ownerOrDisposedAfterCancel =
+          _disposed || expectedGeneration != _ownerGeneration;
+      final foregroundInvalidAfterCancel =
+          !_isForeground ||
+          (expectedForegroundGeneration != null &&
+              expectedForegroundGeneration != _foregroundGeneration);
+      if (ownerOrDisposedAfterCancel || foregroundInvalidAfterCancel) {
+        if (ownerOrDisposedAfterCancel ||
+            !_isForeground ||
+            !_snapshot.isListening) {
+          await _safeStopListening();
+        }
         return;
       }
 
@@ -912,7 +982,12 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         ),
       );
     } on Object {
-      if (_disposed || expectedGeneration != _ownerGeneration) return;
+      if (_disposed ||
+          expectedGeneration != _ownerGeneration ||
+          (expectedForegroundGeneration != null &&
+              expectedForegroundGeneration != _foregroundGeneration)) {
+        return;
+      }
       _updateSnapshot(
         _copySnapshot(
           isListening: false,
@@ -1234,11 +1309,16 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   Future<void> _flushAndApplyReanchor({
     required String owner,
     required int opGeneration,
+    int? expectedForegroundGeneration,
   }) async {
     final result = await _syncCoordinator.flush(ownerUserId: owner);
     if (_disposed || opGeneration != _ownerGeneration) return;
     if (result.requiresAccumulatorReanchor && result.checkpoint != null) {
       _accumulator.restoreState(result.checkpoint!.toAccumulatorState());
+    }
+    if (expectedForegroundGeneration != null &&
+        expectedForegroundGeneration != _foregroundGeneration) {
+      return;
     }
     final activeCheckpoint =
         result.checkpoint ?? _syncCoordinator.currentCheckpoint;

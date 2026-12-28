@@ -18,10 +18,9 @@ import 'step_formatters.dart';
 /// owner isolation across sign-out and account transitions.
 class StepNotificationCoordinator extends ChangeNotifier {
   StepNotificationCoordinator({
-    required AutomaticStepTrackerController tracker,
-    required StepNotificationService notificationService,
-  }) : _tracker = tracker,
-       _notificationService = notificationService {
+    required this._tracker,
+    required this._notificationService,
+  }) {
     _tracker.addListener(_handleTrackerChanged);
     _handleTrackerChanged();
   }
@@ -206,8 +205,9 @@ class StepNotificationCoordinator extends ChangeNotifier {
     }
   }
 
-  /// Removes the tracker listener, cancels any previously displayed
-  /// notification once, and prevents any subsequent operations.
+  /// Removes the tracker listener, queues cancellation of any previously
+  /// displayed notification behind in-flight operations, and prevents any
+  /// subsequent operations.
   @override
   void dispose() {
     if (_disposed) return;
@@ -221,7 +221,9 @@ class StepNotificationCoordinator extends ChangeNotifier {
     _pendingOwnerCancel = false;
     if (_mayHaveDisplayedNotification) {
       _mayHaveDisplayedNotification = false;
-      unawaited(_safeCancel());
+      _enqueue(() async {
+        await _safeCancel();
+      });
     }
     super.dispose();
   }

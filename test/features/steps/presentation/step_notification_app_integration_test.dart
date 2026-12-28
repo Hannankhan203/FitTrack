@@ -4,10 +4,10 @@ import 'package:fittrack/app/fit_track_app.dart';
 import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
+import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/steps/data/automatic_step_sync_coordinator.dart';
 import 'package:fittrack/features/steps/data/local_step_checkpoint_store.dart';
 import 'package:fittrack/features/steps/data/local_step_tracking_preferences_store.dart';
-import 'package:fittrack/features/steps/domain/daily_step_checkpoint.dart';
 import 'package:fittrack/features/steps/domain/step_notification_service.dart';
 import 'package:fittrack/features/steps/domain/step_sensor_source.dart';
 import 'package:fittrack/features/steps/domain/step_tracking_models.dart';
@@ -199,9 +199,287 @@ StepSensorReading _reading(int rawValue, int offsetSeconds) {
   );
 }
 
+class _StubAppTracker extends ChangeNotifier
+    implements AutomaticStepTrackerController {
+  _StubAppTracker(this._snapshot);
+
+  AutomaticStepTrackingSnapshot _snapshot;
+  final List<bool> foregroundCalls = <bool>[];
+  int bindCalls = 0;
+
+  @override
+  AutomaticStepTrackingSnapshot get snapshot => _snapshot;
+
+  @override
+  void bindAuthController(AuthSessionController? authController) {
+    bindCalls++;
+  }
+
+  @override
+  Future<void> setForeground(bool foreground) async {
+    foregroundCalls.add(foreground);
+    _snapshot = AutomaticStepTrackingSnapshot(
+      ownerUserId: _snapshot.ownerUserId,
+      activeDate: _snapshot.activeDate,
+      initialized: _snapshot.initialized,
+      isEnabled: _snapshot.isEnabled,
+      isListening: _snapshot.isEnabled && foreground,
+      isForeground: foreground,
+      capabilities: _snapshot.capabilities,
+      permissionState: _snapshot.permissionState,
+      status: _snapshot.isEnabled && foreground
+          ? StepTrackingStatus.listening
+          : StepTrackingStatus.idle,
+      activeSensor: _snapshot.activeSensor,
+      todaySteps: _snapshot.todaySteps,
+    );
+    notifyListeners();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Future<void> _sendLifecycleAndWaitForTracker(
+  WidgetTester tester,
+  AutomaticStepTrackerController tracker,
+  AppLifecycleState state,
+  bool Function(AutomaticStepTrackingSnapshot snapshot) predicate, {
+  required String description,
+  int maxPumps = 64,
+}) async {
+  tester.binding.handleAppLifecycleStateChanged(state);
+  for (var i = 0; i < maxPumps && !predicate(tracker.snapshot); i++) {
+    await tester.pump();
+  }
+  expect(
+    predicate(tracker.snapshot),
+    isTrue,
+    reason: 'Timed out waiting for $description.',
+  );
+}
+
 void main() {
   group('FitTrackApp — step notification ownership, lifecycle, and isolation', () {
-    testWidgets('creates one coordinator tied to app tracker, responds to steps, pause, resume, disable, sign-out, switch, and dispose', (tester) async {
+    test('tracks real controller lifecycle, permission revocation, disable, owner isolation, sign-out, and disposal cancellation in one zone', () async {
+      final stepsRepo = FakeDailyStepsRepository();
+      final sensor = _FakeSensorSource();
+      final prefsKv = _MemPrefsKv();
+      final checkpointKv = _MemCheckpointKv();
+      final notificationService = _FakeNotificationService();
+      final tracker = AutomaticStepTrackerController(
+        sensorSource: sensor,
+        preferencesStore: LocalStepTrackingPreferencesStore(store: prefsKv),
+        syncCoordinator: AutomaticStepSyncCoordinator(
+          repository: stepsRepo,
+          checkpointStore: LocalStepCheckpointStore(store: checkpointKv),
+        ),
+      );
+      final coordinator = StepNotificationCoordinator(
+        tracker: tracker,
+        notificationService: notificationService,
+      );
+
+      try {
+        // 1. Initial controller/coordinator setup.
+        await tracker.syncWithAuthSession(
+          status: AuthSessionStatus.authenticated,
+          userId: _ownerA,
+          generation: 1,
+        );
+        await coordinator.waitForPendingUpdates();
+        expect(notificationService.shownPayloads, isEmpty);
+        expect(notificationService.requestCalls, 0);
+
+        // 2. Enable tracking.
+        await tracker.enable();
+        await coordinator.waitForPendingUpdates();
+        expect(notificationService.shownPayloads, isNotEmpty);
+        expect(
+          notificationService.shownPayloads.last.body,
+          StepNotificationPayload.fallbackBody,
+        );
+        expect(notificationService.requestCalls, 0);
+
+        // 3. Emit sensor readings and verify notification count/body (no PII).
+        sensor.emit(_reading(100, 0));
+        sensor.emit(_reading(145, 5));
+        await tracker.waitForPendingReadings();
+        await coordinator.waitForPendingUpdates();
+        expect(notificationService.shownPayloads.last.body, '45 steps today');
+        expect(notificationService.shownPayloads.last.stepCount, 45);
+        expect(
+          notificationService.shownPayloads.last.title,
+          isNot(contains(_ownerA)),
+        );
+        expect(
+          notificationService.shownPayloads.last.body,
+          isNot(contains(_ownerA)),
+        );
+
+        // 4. Transition to inactive and verify cancellation.
+        final cancelsBeforePause = notificationService.cancelCalls;
+        await tracker.setForeground(false);
+        await coordinator.waitForPendingUpdates();
+        expect(tracker.snapshot.isForeground, isFalse);
+        expect(tracker.snapshot.isListening, isFalse);
+        expect(notificationService.cancelCalls, cancelsBeforePause + 1);
+
+        // 5. Transition to paused and verify cancellation is deduplicated.
+        await tracker.setForeground(false);
+        await coordinator.waitForPendingUpdates();
+        expect(notificationService.cancelCalls, cancelsBeforePause + 1);
+
+        // 6. Resume and verify notification restoration.
+        final checksBeforeResume = notificationService.checkCalls;
+        final showsBeforeResume = notificationService.shownPayloads.length;
+        final resumeRefresh = coordinator.refreshPermission();
+        await tracker.setForeground(true);
+        await resumeRefresh;
+        await coordinator.waitForPendingUpdates();
+        expect(tracker.snapshot.isForeground, isTrue);
+        expect(tracker.snapshot.isListening, isTrue);
+        expect(notificationService.checkCalls, checksBeforeResume + 1);
+        expect(notificationService.requestCalls, 0);
+        expect(notificationService.shownPayloads.length, showsBeforeResume + 1);
+        expect(notificationService.shownPayloads.last.body, '45 steps today');
+
+        // 7. Pause, revoke permission, and verify notifications stay suppressed while tracking remains active.
+        final cancelsBeforeRevoke = notificationService.cancelCalls;
+        await tracker.setForeground(false);
+        await coordinator.waitForPendingUpdates();
+        expect(notificationService.cancelCalls, cancelsBeforeRevoke + 1);
+
+        notificationService.permissionResult =
+            const StepNotificationPermissionResult(
+              state: StepNotificationPermissionState.denied,
+              notificationsEnabled: true,
+              runtimePermissionGranted: false,
+              canShowNotification: false,
+            );
+        final showsBeforeRevokedResume =
+            notificationService.shownPayloads.length;
+        final revokedResumeRefresh = coordinator.refreshPermission();
+        await tracker.setForeground(true);
+        await revokedResumeRefresh;
+        await coordinator.waitForPendingUpdates();
+        expect(
+          notificationService.shownPayloads.length,
+          showsBeforeRevokedResume,
+        );
+        expect(tracker.snapshot.isListening, isTrue);
+        expect(notificationService.requestCalls, 0);
+
+        // 8. Explicitly restore permission and verify notification posting resumes.
+        notificationService.permissionResult =
+            const StepNotificationPermissionResult(
+              state: StepNotificationPermissionState.granted,
+              notificationsEnabled: true,
+              runtimePermissionGranted: true,
+              canShowNotification: true,
+            );
+        final showsBeforeRestore = notificationService.shownPayloads.length;
+        await coordinator.refreshPermission();
+        await coordinator.waitForPendingUpdates();
+        expect(
+          notificationService.shownPayloads.length,
+          showsBeforeRestore + 1,
+        );
+        expect(notificationService.shownPayloads.last.body, '45 steps today');
+
+        // 9. Disable tracking and verify cancellation.
+        final cancelsBeforeDisable = notificationService.cancelCalls;
+        await tracker.disable();
+        await coordinator.waitForPendingUpdates();
+        expect(notificationService.cancelCalls, cancelsBeforeDisable + 1);
+
+        // 10. Re-enable tracking and verify notification restoration.
+        final showsBeforeReenable = notificationService.shownPayloads.length;
+        await tracker.enable();
+        await coordinator.waitForPendingUpdates();
+        expect(
+          notificationService.shownPayloads.length,
+          showsBeforeReenable + 1,
+        );
+        expect(notificationService.shownPayloads.last.body, '45 steps today');
+
+        // 11. Switch owner A -> B and verify owner isolation.
+        final cancelsBeforeSwitch = notificationService.cancelCalls;
+        final showsBeforeSwitch = notificationService.shownPayloads.length;
+        await tracker.syncWithAuthSession(
+          status: AuthSessionStatus.authenticated,
+          userId: _ownerB,
+          generation: 2,
+        );
+        await coordinator.waitForPendingUpdates();
+        expect(notificationService.cancelCalls, cancelsBeforeSwitch + 1);
+        expect(notificationService.shownPayloads.length, showsBeforeSwitch);
+
+        // 12. Enable owner B (no owner A count leaks), then sign out B -> null and verify cancellation.
+        await tracker.enable();
+        await coordinator.waitForPendingUpdates();
+        expect(
+          notificationService.shownPayloads.last.body,
+          StepNotificationPayload.fallbackBody,
+        );
+        expect(notificationService.shownPayloads.last.stepCount, isNull);
+        final cancelsBeforeSignOut = notificationService.cancelCalls;
+        await tracker.syncWithAuthSession(
+          status: AuthSessionStatus.unauthenticated,
+          userId: null,
+          generation: 3,
+        );
+        await coordinator.waitForPendingUpdates();
+        expect(notificationService.cancelCalls, cancelsBeforeSignOut + 1);
+
+        // 13. Re-attach owner A (persisted enabled preference restores tracking and notification).
+        final showsBeforeReattach = notificationService.shownPayloads.length;
+        await tracker.syncWithAuthSession(
+          status: AuthSessionStatus.authenticated,
+          userId: _ownerA,
+          generation: 4,
+        );
+        await coordinator.waitForPendingUpdates();
+        expect(tracker.snapshot.isListening, isTrue);
+        expect(
+          notificationService.shownPayloads.length,
+          showsBeforeReattach + 1,
+        );
+        expect(notificationService.shownPayloads.last.body, '45 steps today');
+
+        // 14. Dispose coordinator and verify final queued cancellation completes.
+        final cancelsBeforeDispose = notificationService.cancelCalls;
+        coordinator.dispose();
+        await coordinator.waitForPendingUpdates();
+        expect(coordinator.isDisposed, isTrue);
+        expect(notificationService.cancelCalls, cancelsBeforeDispose + 1);
+
+        // 15. Post-disposal emissions and operations do not recreate notifications.
+        final checksAfterDispose = notificationService.checkCalls;
+        final showsAfterDispose = notificationService.shownPayloads.length;
+        final cancelsAfterDispose = notificationService.cancelCalls;
+        sensor.emit(_reading(300, 10));
+        await tracker.waitForPendingReadings();
+        expect(
+          await coordinator.refreshPermission(),
+          const StepNotificationPermissionResult.unavailable(),
+        );
+        expect(
+          await coordinator.requestPermission(),
+          const StepNotificationPermissionResult.unavailable(),
+        );
+        await coordinator.waitForPendingUpdates();
+        expect(notificationService.checkCalls, checksAfterDispose);
+        expect(notificationService.shownPayloads.length, showsAfterDispose);
+        expect(notificationService.cancelCalls, cancelsAfterDispose);
+      } finally {
+        coordinator.dispose();
+        tracker.dispose();
+        await sensor.close();
+      }
+    });
+
+    testWidgets('creates one coordinator tied to app-owned tracker, forwards lifecycle events, and removes observer on unmount', (tester) async {
       final authRepo = FakeAuthRepository(
         initialStatus: AuthSessionStatus.authenticated,
         initialUserId: _ownerA,
@@ -241,14 +519,13 @@ void main() {
         expect(tracker, isNotNull);
         expect(coordinator, isNotNull);
 
-        // Wait for initial auth synchronization.
         await pumpUntilComplete(
           tester,
           coordinator!.waitForPendingUpdates(),
           description: 'initial coordinator settle',
         );
 
-        // Rebuilding keeps the exact same coordinator instance.
+        // Rebuilding exposes the exact same app-owned tracker and coordinator instances.
         await tester.pump();
         final nextContext = tester.element(find.byType(MaterialApp));
         expect(
@@ -262,236 +539,171 @@ void main() {
           identical(AutomaticStepTrackerScope.maybeOf(nextContext), tracker),
           isTrue,
         );
+        expect(tracker!.snapshot.isListening, isFalse);
         expect(notificationService.requestCalls, 0);
 
-        // Enable tracking on the app's existing tracker controller.
-        await pumpUntilComplete(
+        // Tracking stays disabled (no active broadcast subscription), while lifecycle events forward cleanly.
+        await _sendLifecycleAndWaitForTracker(
           tester,
-          tracker!.enable(),
-          description: 'enable automatic tracking',
+          tracker,
+          AppLifecycleState.inactive,
+          (snapshot) => !snapshot.isForeground && !snapshot.isListening,
+          description: 'app-owned tracker inactive state',
         );
-        await pumpUntilComplete(
+        await _sendLifecycleAndWaitForTracker(
           tester,
-          coordinator.waitForPendingUpdates(),
-          description: 'coordinator after enable',
+          tracker,
+          AppLifecycleState.paused,
+          (snapshot) => !snapshot.isForeground && !snapshot.isListening,
+          description: 'app-owned tracker paused state',
         );
-
-        expect(notificationService.shownPayloads, isNotEmpty);
-        expect(
-          notificationService.shownPayloads.last.body,
-          StepNotificationPayload.fallbackBody,
-        );
-        expect(notificationService.requestCalls, 0);
-
-        // Emit steps -> notification updates through existing tracker snapshot flow.
-        sensor.emit(_reading(100, 0));
-        sensor.emit(_reading(145, 5));
-        await pumpUntilComplete(
-          tester,
-          tracker.waitForPendingReadings(),
-          description: 'sensor readings processed',
-        );
-        await pumpUntilComplete(
-          tester,
-          coordinator.waitForPendingUpdates(),
-          description: 'coordinator after readings',
-        );
-        expect(notificationService.shownPayloads.last.body, '45 steps today');
-        expect(notificationService.shownPayloads.last.stepCount, 45);
-        expect(notificationService.shownPayloads.last.title, isNot(contains(_ownerA)));
-        expect(notificationService.shownPayloads.last.body, isNot(contains(_ownerA)));
-
-        // Pause / inactive lifecycle cancels notification.
-        final cancelsBeforePause = notificationService.cancelCalls;
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        // Allow the repeated paused transition's asynchronous shutdown to settle
+        // in FakeAsync before issuing resume.
         await tester.pump();
-        await pumpUntilComplete(
-          tester,
-          coordinator.waitForPendingUpdates(),
-          description: 'coordinator after inactive',
-        );
-        expect(notificationService.cancelCalls, cancelsBeforePause + 1);
-
-        // Repeated pause does not redundantly re-cancel.
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
         await tester.pump();
-        await pumpUntilComplete(
-          tester,
-          coordinator.waitForPendingUpdates(),
-          description: 'coordinator after paused',
-        );
-        expect(notificationService.cancelCalls, cancelsBeforePause + 1);
+        expect(tracker.snapshot.isForeground, isFalse);
+        expect(tracker.snapshot.isListening, isFalse);
 
-        // Resume with permission still granted refreshes permission and restores notification.
         final checksBeforeResume = notificationService.checkCalls;
-        final showsBeforeResume = notificationService.shownPayloads.length;
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-        await tester.pump();
+        await _sendLifecycleAndWaitForTracker(
+          tester,
+          tracker,
+          AppLifecycleState.resumed,
+          (snapshot) => snapshot.isForeground && !snapshot.isListening,
+          description: 'app-owned tracker resumed state',
+        );
         await pumpUntilComplete(
           tester,
           coordinator.waitForPendingUpdates(),
-          description: 'coordinator after resume granted',
+          description: 'coordinator after app-owned resume',
         );
+        expect(tracker.snapshot.isForeground, isTrue);
+        expect(tracker.snapshot.isListening, isFalse);
         expect(notificationService.checkCalls, checksBeforeResume + 1);
         expect(notificationService.requestCalls, 0);
-        expect(notificationService.shownPayloads.length, showsBeforeResume + 1);
-        expect(notificationService.shownPayloads.last.body, '45 steps today');
 
-        // Pause, revoke POST_NOTIFICATIONS while backgrounded, then resume -> stays hidden and never flashes.
-        final cancelsBeforeRevoke = notificationService.cancelCalls;
+        // Unmounting disposes the coordinator and removes the lifecycle observer.
+        final checksBeforeUnmount = notificationService.checkCalls;
+        await tester.pumpWidget(const SizedBox.shrink());
+        await pumpUntilComplete(
+          tester,
+          coordinator.waitForPendingUpdates(),
+          description: 'coordinator settle after unmount',
+        );
+        expect(coordinator.isDisposed, isTrue);
+
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
         await tester.pump();
-        await pumpUntilComplete(
-          tester,
-          coordinator.waitForPendingUpdates(),
-          description: 'coordinator after second pause',
-        );
-        expect(notificationService.cancelCalls, cancelsBeforeRevoke + 1);
-
-        notificationService.permissionResult =
-            const StepNotificationPermissionResult(
-              state: StepNotificationPermissionState.denied,
-              notificationsEnabled: true,
-              runtimePermissionGranted: false,
-              canShowNotification: false,
-            );
-        final showsBeforeRevokedResume =
-            notificationService.shownPayloads.length;
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-        await tester.pump();
-        await pumpUntilComplete(
-          tester,
-          coordinator.waitForPendingUpdates(),
-          description: 'coordinator after revoked resume',
-        );
-        expect(notificationService.shownPayloads.length, showsBeforeRevokedResume);
-        expect(tracker.snapshot.isListening, isTrue);
-        expect(notificationService.requestCalls, 0);
-
-        // Restore permission via explicit refresh so disable/account tests observe cancellation.
-        notificationService.permissionResult =
-            const StepNotificationPermissionResult(
-              state: StepNotificationPermissionState.granted,
-              notificationsEnabled: true,
-              runtimePermissionGranted: true,
-              canShowNotification: true,
-            );
-        await pumpUntilComplete(
-          tester,
-          coordinator.refreshPermission(),
-          description: 'restore notification permission',
-        );
-        await pumpUntilComplete(
-          tester,
-          coordinator.waitForPendingUpdates(),
-          description: 'coordinator restored',
-        );
-
-        // Disable automatic tracking cancels notification.
-        final cancelsBeforeDisable = notificationService.cancelCalls;
-        await tester.runAsync(() => tracker.disable());
-        await tester.pump();
-        await pumpUntilComplete(
-          tester,
-          coordinator.waitForPendingUpdates(),
-          description: 'coordinator after disable',
-        );
-        expect(notificationService.cancelCalls, cancelsBeforeDisable + 1);
-
-        // Re-enable for owner-switch & sign-out checks.
-        await pumpUntilComplete(
-          tester,
-          tracker.enable(),
-          description: 're-enable tracking for owner switch',
-        );
-        await pumpUntilComplete(
-          tester,
-          coordinator.waitForPendingUpdates(),
-          description: 'coordinator after re-enable',
-        );
-
-        // Switch account A -> B (run outside FakeAsync so broadcast cancel completes cleanly).
-        final cancelsBeforeSwitch = notificationService.cancelCalls;
-        final showsBeforeSwitch = notificationService.shownPayloads.length;
-        await tester.runAsync(
-          () => tracker.syncWithAuthSession(
-            status: AuthSessionStatus.authenticated,
-            userId: _ownerB,
-            generation: 2,
-          ),
-        );
-        await tester.pump();
-        await pumpUntilComplete(
-          tester,
-          coordinator.waitForPendingUpdates(),
-          description: 'coordinator after owner switch',
-        );
-        expect(notificationService.cancelCalls, cancelsBeforeSwitch + 1);
-        expect(notificationService.shownPayloads.length, showsBeforeSwitch);
-
-        // Enable for owner B, then sign out -> cancels notification cleanly.
-        await pumpUntilComplete(
-          tester,
-          tracker.enable(),
-          description: 'enable tracking for owner B',
-        );
-        await pumpUntilComplete(
-          tester,
-          coordinator.waitForPendingUpdates(),
-          description: 'coordinator active for owner B',
-        );
-        final cancelsBeforeSignOut = notificationService.cancelCalls;
-        await tester.runAsync(
-          () => tracker.syncWithAuthSession(
-            status: AuthSessionStatus.unauthenticated,
-            userId: null,
-            generation: 3,
-          ),
-        );
-        await tester.pump();
-        await pumpUntilComplete(
-          tester,
-          coordinator.waitForPendingUpdates(),
-          description: 'coordinator after sign out',
-        );
-        expect(notificationService.cancelCalls, cancelsBeforeSignOut + 1);
-
-        // Re-enable once more, then unmount FitTrackApp -> coordinator disposes and cleans up.
-        await tester.runAsync(
-          () => tracker.syncWithAuthSession(
-            status: AuthSessionStatus.authenticated,
-            userId: _ownerA,
-            generation: 4,
-          ),
-        );
-        await pumpUntilComplete(
-          tester,
-          tracker.enable(),
-          description: 're-enable before unmount',
-        );
-        await pumpUntilComplete(
-          tester,
-          coordinator.waitForPendingUpdates(),
-          description: 'coordinator active before unmount',
-        );
-        final cancelsBeforeDispose = notificationService.cancelCalls;
-
-        await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pump();
-        expect(coordinator.isDisposed, isTrue);
-        expect(notificationService.cancelCalls, cancelsBeforeDispose + 1);
-
-        // No further operations occur after disposal.
-        final checksAfterDispose = notificationService.checkCalls;
-        final showsAfterDispose = notificationService.shownPayloads.length;
-        final cancelsAfterDispose = notificationService.cancelCalls;
+        expect(tracker.snapshot.isForeground, isTrue);
+        expect(notificationService.checkCalls, checksBeforeUnmount);
         expect(
           await coordinator.refreshPermission(),
           const StepNotificationPermissionResult.unavailable(),
         );
-        expect(notificationService.checkCalls, checksAfterDispose);
-        expect(notificationService.shownPayloads.length, showsAfterDispose);
-        expect(notificationService.cancelCalls, cancelsAfterDispose);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
+
+    testWidgets('unmounting FitTrackApp completes final queued notification cancellation without active broadcast streams', (tester) async {
+      final authRepo = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+        initialUserId: _ownerA,
+      );
+      final notificationService = _FakeNotificationService();
+      final stubTracker = _StubAppTracker(
+        AutomaticStepTrackingSnapshot(
+          ownerUserId: _ownerA,
+          activeDate: DateTime.utc(2026, 12, 28),
+          initialized: true,
+          isEnabled: true,
+          isListening: true,
+          isForeground: true,
+          permissionState: StepPermissionState.granted,
+          status: StepTrackingStatus.listening,
+          todaySteps: 45,
+        ),
+      );
+      final appearanceRepo = FakeAppearancePreferenceRepository();
+      final notificationPrefsRepo = FakeNotificationPreferencesRepository();
+
+      addTearDown(authRepo.changes.close);
+      addTearDown(stubTracker.dispose);
+
+      try {
+        await tester.pumpWidget(
+          FitTrackApp(
+            authRepository: authRepo,
+            automaticStepTrackerController: stubTracker,
+            stepNotificationService: notificationService,
+            appearancePreferenceRepository: appearanceRepo,
+            notificationPreferencesRepository: notificationPrefsRepo,
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+
+        final context = tester.element(find.byType(MaterialApp));
+        final coordinator = StepNotificationCoordinatorScope.maybeOf(context);
+        expect(coordinator, isNotNull);
+        expect(stubTracker.bindCalls, 1);
+
+        await pumpUntilComplete(
+          tester,
+          coordinator!.waitForPendingUpdates(),
+          description: 'initial active notification post',
+        );
+        expect(notificationService.shownPayloads, hasLength(1));
+        expect(notificationService.shownPayloads.last.body, '45 steps today');
+        expect(notificationService.cancelCalls, 0);
+
+        // Lifecycle callbacks forward to tracker and update notification cleanly.
+        await _sendLifecycleAndWaitForTracker(
+          tester,
+          stubTracker,
+          AppLifecycleState.inactive,
+          (snapshot) => !snapshot.isForeground && !snapshot.isListening,
+          description: 'stub tracker inactive state',
+        );
+        await pumpUntilComplete(
+          tester,
+          coordinator.waitForPendingUpdates(),
+          description: 'coordinator cancel after inactive',
+        );
+        expect(stubTracker.foregroundCalls, const <bool>[false]);
+        expect(notificationService.cancelCalls, 1);
+
+        await _sendLifecycleAndWaitForTracker(
+          tester,
+          stubTracker,
+          AppLifecycleState.resumed,
+          (snapshot) => snapshot.isForeground && snapshot.isListening,
+          description: 'stub tracker resumed state',
+        );
+        await pumpUntilComplete(
+          tester,
+          coordinator.waitForPendingUpdates(),
+          description: 'coordinator restore after resume',
+        );
+        expect(stubTracker.foregroundCalls, const <bool>[false, true]);
+        expect(notificationService.shownPayloads, hasLength(2));
+        expect(notificationService.shownPayloads.last.body, '45 steps today');
+
+        // Unmounting FitTrackApp disposes its owned coordinator and finishes final cancellation.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await pumpUntilComplete(
+          tester,
+          coordinator.waitForPendingUpdates(),
+          description: 'final queued notification cancellation on unmount',
+        );
+        expect(coordinator.isDisposed, isTrue);
+        expect(notificationService.cancelCalls, 2);
+
+        // Lifecycle observer has been removed.
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await tester.pump();
+        expect(stubTracker.foregroundCalls, const <bool>[false, true]);
+        expect(notificationService.cancelCalls, 2);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
       }
@@ -584,21 +796,24 @@ void main() {
         );
 
         // Explicit user tap requests permission exactly once.
-        await tester.tap(
-          find.byKey(const Key('automatic_steps_notification_request')),
+        final requestButton = find.byKey(
+          const Key('automatic_steps_notification_request'),
         );
+        await tester.ensureVisible(requestButton);
+        await tester.pumpAndSettle();
+        await tester.tap(requestButton);
         await tester.pump();
         expect(notificationService.requestCalls, 1);
 
         // Resolving as granted refreshes coordinator state, hides prompt, and posts notification.
-        requestCompleter.complete(
-          const StepNotificationPermissionResult(
-            state: StepNotificationPermissionState.granted,
-            notificationsEnabled: true,
-            runtimePermissionGranted: true,
-            canShowNotification: true,
-          ),
+        const granted = StepNotificationPermissionResult(
+          state: StepNotificationPermissionState.granted,
+          notificationsEnabled: true,
+          runtimePermissionGranted: true,
+          canShowNotification: true,
         );
+        notificationService.permissionResult = granted;
+        requestCompleter.complete(granted);
         await pumpUntilComplete(
           tester,
           coordinator.waitForPendingUpdates(),
@@ -702,9 +917,12 @@ void main() {
           findsOneWidget,
         );
 
-        await tester.tap(
-          find.byKey(const Key('automatic_steps_notification_open_settings')),
+        final openSettingsButton = find.byKey(
+          const Key('automatic_steps_notification_open_settings'),
         );
+        await tester.ensureVisible(openSettingsButton);
+        await tester.pumpAndSettle();
+        await tester.tap(openSettingsButton);
         await tester.pump();
         expect(sensor.openSettingsCalls, 1);
         expect(notificationService.requestCalls, 0);

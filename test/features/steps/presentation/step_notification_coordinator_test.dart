@@ -12,13 +12,34 @@ class _FakeTracker extends ChangeNotifier
   _FakeTracker(this._snapshot);
 
   AutomaticStepTrackingSnapshot _snapshot;
+  final List<VoidCallback> _listeners = <VoidCallback>[];
+
+  int get listenerCount => _listeners.length;
 
   @override
   AutomaticStepTrackingSnapshot get snapshot => _snapshot;
 
+  @override
+  void addListener(VoidCallback listener) {
+    _listeners.add(listener);
+    super.addListener(listener);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    _listeners.remove(listener);
+    super.removeListener(listener);
+  }
+
   void emit(AutomaticStepTrackingSnapshot next) {
     _snapshot = next;
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _listeners.clear();
+    super.dispose();
   }
 
   @override
@@ -290,11 +311,20 @@ void main() {
       expect(service.requestCalls, 0);
 
       tracker.emit(_activeSnapshot(ownerUserId: ownerA, todaySteps: 150));
+      await coordinator.waitForPendingUpdates();
       tracker.emit(_activeSnapshot(ownerUserId: ownerA, todaySteps: 200));
       await coordinator.waitForPendingUpdates();
 
       expect(service.checkCalls, 1);
       expect(service.shownPayloads, hasLength(3));
+      expect(
+        service.shownPayloads.map((payload) => payload.body).toList(),
+        const <String>[
+          '100 steps today',
+          '150 steps today',
+          '200 steps today',
+        ],
+      );
       expect(service.requestCalls, 0);
     });
 
@@ -625,13 +655,13 @@ void main() {
       addTearDown(tracker.dispose);
 
       await coordinator.waitForPendingUpdates();
-      expect(tracker.hasListeners, isTrue);
+      expect(tracker.listenerCount, 1);
       expect(service.shownPayloads, hasLength(1));
 
       coordinator.dispose();
       await coordinator.waitForPendingUpdates();
       expect(coordinator.isDisposed, isTrue);
-      expect(tracker.hasListeners, isFalse);
+      expect(tracker.listenerCount, 0);
 
       final checksAfterDispose = service.checkCalls;
       final showsAfterDispose = service.shownPayloads.length;
@@ -646,5 +676,125 @@ void main() {
       expect(service.shownPayloads.length, showsAfterDispose);
       expect(service.cancelCalls, cancelsAfterDispose);
     });
+
+    test(
+      'dispose during in-flight showOrUpdate cancels only after it settles and never duplicates',
+      () async {
+        final showCompleter = Completer<StepNotificationUpdateResult>();
+        final service = _FakeNotificationService();
+        service.onShowOrUpdate = (_) async {
+          final result = await showCompleter.future;
+          service.events.add('show-done');
+          return result;
+        };
+        final tracker = _FakeTracker(
+          _activeSnapshot(ownerUserId: ownerA, todaySteps: 100),
+        );
+        final coordinator = StepNotificationCoordinator(
+          tracker: tracker,
+          notificationService: service,
+        );
+        addTearDown(tracker.dispose);
+
+        await Future<void>.delayed(Duration.zero);
+        expect(service.events, const <String>['check', 'show:100 steps today']);
+        expect(tracker.listenerCount, 1);
+
+        // Dispose synchronously while showOrUpdate is still in flight.
+        coordinator.dispose();
+        expect(coordinator.isDisposed, isTrue);
+        expect(tracker.listenerCount, 0);
+        expect(service.cancelCalls, 0);
+
+        // Post-disposal events and API calls must not schedule any new work.
+        tracker.emit(_activeSnapshot(ownerUserId: ownerA, todaySteps: 250));
+        final refreshed = await coordinator.refreshPermission();
+        final requested = await coordinator.requestPermission();
+        expect(refreshed, const StepNotificationPermissionResult.unavailable());
+        expect(requested, const StepNotificationPermissionResult.unavailable());
+
+        // Cancellation remains queued until the in-flight showOrUpdate settles.
+        await Future<void>.delayed(Duration.zero);
+        expect(service.cancelCalls, 0);
+
+        showCompleter.complete(
+          const StepNotificationUpdateResult(
+            shown: true,
+            deduplicated: false,
+            notificationsEnabled: true,
+            permissionState: StepNotificationPermissionState.granted,
+          ),
+        );
+        await coordinator.waitForPendingUpdates();
+
+        expect(service.events, const <String>[
+          'check',
+          'show:100 steps today',
+          'show-done',
+          'cancel',
+        ]);
+        expect(service.shownPayloads, hasLength(1));
+        expect(service.checkCalls, 1);
+        expect(service.requestCalls, 0);
+        expect(service.cancelCalls, 1);
+
+        // Repeated disposal does not issue a duplicate cancellation.
+        coordinator.dispose();
+        await coordinator.waitForPendingUpdates();
+        expect(service.cancelCalls, 1);
+      },
+    );
+
+    test(
+      'dispose suppresses queued snapshot updates behind in-flight showOrUpdate and swallows cancel errors',
+      () async {
+        final showCompleter = Completer<StepNotificationUpdateResult>();
+        final service = _FakeNotificationService()..throwOnCancel = true;
+        service.onShowOrUpdate = (_) => showCompleter.future;
+        final tracker = _FakeTracker(
+          _activeSnapshot(ownerUserId: ownerA, todaySteps: 100),
+        );
+        final coordinator = StepNotificationCoordinator(
+          tracker: tracker,
+          notificationService: service,
+        );
+        addTearDown(tracker.dispose);
+
+        await Future<void>.delayed(Duration.zero);
+        expect(service.events, const <String>['check', 'show:100 steps today']);
+
+        // Queue another update behind the in-flight showOrUpdate, then dispose.
+        tracker.emit(_activeSnapshot(ownerUserId: ownerA, todaySteps: 200));
+        coordinator.dispose();
+        expect(coordinator.isDisposed, isTrue);
+        expect(tracker.listenerCount, 0);
+        expect(service.cancelCalls, 0);
+
+        showCompleter.complete(
+          const StepNotificationUpdateResult(
+            shown: true,
+            deduplicated: false,
+            notificationsEnabled: true,
+            permissionState: StepNotificationPermissionState.granted,
+          ),
+        );
+        await expectLater(coordinator.waitForPendingUpdates(), completes);
+
+        expect(service.events, const <String>[
+          'check',
+          'show:100 steps today',
+          'cancel',
+        ]);
+        expect(service.shownPayloads, hasLength(1));
+        expect(service.cancelCalls, 1);
+
+        // Repeated disposal and tracker emissions remain no-ops.
+        coordinator.dispose();
+        tracker.emit(_activeSnapshot(ownerUserId: ownerA, todaySteps: 300));
+        await coordinator.waitForPendingUpdates();
+        expect(service.shownPayloads, hasLength(1));
+        expect(service.cancelCalls, 1);
+      },
+    );
   });
 }

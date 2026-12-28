@@ -17,9 +17,8 @@ import '../domain/step_notification_service.dart';
 class MethodChannelStepNotificationService implements StepNotificationService {
   MethodChannelStepNotificationService({
     MethodChannel? methodChannel,
-    bool? isAndroidOverride,
-  }) : _methodChannel = methodChannel ?? const MethodChannel(methodChannelName),
-       _isAndroidOverride = isAndroidOverride;
+    this._isAndroidOverride,
+  }) : _methodChannel = methodChannel ?? const MethodChannel(methodChannelName);
 
   static const String methodChannelName =
       'com.example.fittrack/step_notification';
