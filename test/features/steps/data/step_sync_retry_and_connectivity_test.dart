@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:fittrack/features/steps/data/automatic_step_sync_coordinator.dart';
 import 'package:fittrack/features/steps/data/local_step_checkpoint_store.dart';
 import 'package:fittrack/features/steps/data/local_step_sync_queue_store.dart';
-import 'package:fittrack/features/steps/domain/daily_step_accumulator.dart';
 import 'package:fittrack/features/steps/domain/daily_step_record.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_repository.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_values.dart';
@@ -124,7 +123,7 @@ class _FakeStepsRepo implements DailyStepsRepository {
       calendarDate: normalizedDate,
       stepCount: steps,
       source: source,
-      recordedAt: ts,
+      createdAt: ts,
       updatedAt: ts,
     );
     records[_key(owner, normalizedDate)] = record;
@@ -191,7 +190,7 @@ class _FakeStepsRepo implements DailyStepsRepository {
         calendarDate: draft.calendarDate,
         stepCount: draft.stepCount,
         source: draft.source,
-        recordedAt: existing?.recordedAt ?? now,
+        createdAt: existing?.createdAt ?? now,
         updatedAt: now,
       );
       records[key] = saved;

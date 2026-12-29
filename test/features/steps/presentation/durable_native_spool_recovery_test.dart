@@ -399,8 +399,8 @@ final class _RecoveryHarness {
     );
     stepsRepo = FakeDailyStepsRepository(now: currentNow);
     if (offline) {
-      stepsRepo.recordReadFailure = DailyStepsFailureKind.network;
-      stepsRepo.saveRecordFailure = DailyStepsFailureKind.network;
+      stepsRepo.recordReadFailure = DailyStepsFailureKind.unavailable;
+      stepsRepo.saveRecordFailure = DailyStepsFailureKind.unavailable;
     }
     checkpointStore = LocalStepCheckpointStore(store: checkpointKv);
     queueStore = LocalStepSyncQueueStore(store: queueKv);

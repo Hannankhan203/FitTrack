@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show AppLifecycleState;
 
 import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
@@ -299,9 +298,8 @@ class _HardeningStepsRepository implements DailyStepsRepository {
     final now = clock().toUtc();
     return DailyStepsSuccess<StepGoal>(
       StepGoal(
-        id: '123e4567-e89b-42d3-a456-426614174999',
-        ownerUserId: activeOwner,
-        dailyStepTarget: draft.dailyStepTarget,
+        userId: activeOwner,
+        dailyTarget: draft.dailyTarget,
         createdAt: now,
         updatedAt: now,
       ),
@@ -542,12 +540,86 @@ class _VerifiedSpoolFakeSensorSource
   Future<void> close() => _stream.close();
 }
 
+class _HookedQueueStore implements StepSyncQueueStore {
+  _HookedQueueStore(this._delegate);
+
+  final StepSyncQueueStore _delegate;
+  StepSyncQueueStoreFailureKind? forcedEnqueueFailure;
+  StepSyncQueueStoreFailureKind? forcedUpdateFailure;
+  Future<void> Function(String ownerUserId, DateTime calendarDate)?
+  onBeforeUpdateBatch;
+
+  @override
+  int get maxPendingBatches => _delegate.maxPendingBatches;
+
+  @override
+  Future<StepSyncQueueStoreResult<List<PendingStepSyncBatch>>> load({
+    required String ownerUserId,
+  }) => _delegate.load(ownerUserId: ownerUserId);
+
+  @override
+  Future<StepSyncQueueStoreResult<List<PendingStepSyncBatch>>> saveAll({
+    required String ownerUserId,
+    required List<PendingStepSyncBatch> batches,
+  }) => _delegate.saveAll(ownerUserId: ownerUserId, batches: batches);
+
+  @override
+  Future<StepSyncQueueStoreResult<PendingStepSyncBatch>> enqueueOrCoalesce({
+    required PendingStepSyncBatch batch,
+  }) async {
+    final failure = forcedEnqueueFailure;
+    if (failure != null) {
+      return StepSyncQueueStoreFailure<PendingStepSyncBatch>(failure);
+    }
+    return _delegate.enqueueOrCoalesce(batch: batch);
+  }
+
+  @override
+  Future<StepSyncQueueStoreResult<PendingStepSyncBatch?>> updateBatch({
+    required String ownerUserId,
+    required DateTime calendarDate,
+    required PendingStepSyncBatch? Function(PendingStepSyncBatch existing)
+    transform,
+  }) async {
+    final hook = onBeforeUpdateBatch;
+    if (hook != null) {
+      await hook(ownerUserId, calendarDate);
+    }
+    final failure = forcedUpdateFailure;
+    if (failure != null) {
+      return StepSyncQueueStoreFailure<PendingStepSyncBatch?>(failure);
+    }
+    return _delegate.updateBatch(
+      ownerUserId: ownerUserId,
+      calendarDate: calendarDate,
+      transform: transform,
+    );
+  }
+
+  @override
+  Future<StepSyncQueueStoreResult<bool>> removeBatch({
+    required String ownerUserId,
+    required DateTime calendarDate,
+    String? expectedBatchId,
+  }) => _delegate.removeBatch(
+    ownerUserId: ownerUserId,
+    calendarDate: calendarDate,
+    expectedBatchId: expectedBatchId,
+  );
+
+  @override
+  Future<StepSyncQueueStoreResult<void>> clear({required String ownerUserId}) =>
+      _delegate.clear(ownerUserId: ownerUserId);
+}
+
 class _HardeningHarness {
   _HardeningHarness({
     DateTime? initialTime,
     int maxPendingBatches = LocalStepSyncQueueStore.defaultMaxPendingBatches,
     bool includeConnectivity = true,
     int stepThreshold = 10,
+    StepSyncQueueStore? Function(LocalStepSyncQueueStore delegate)?
+    wrapQueueStore,
   }) : now = initialTime ?? DateTime(2026, 12, 29, 12, 0),
        checkpointKv = _MemCheckpointKv(),
        queueKv = _MemQueueKv(),
@@ -561,11 +633,14 @@ class _HardeningHarness {
       store: queueKv,
       maxPendingBatches: maxPendingBatches,
     );
+    effectiveQueueStore = wrapQueueStore == null
+        ? queueStore
+        : (wrapQueueStore(queueStore) ?? queueStore);
     prefsStore = LocalStepTrackingPreferencesStore(store: prefsKv);
     coordinator = AutomaticStepSyncCoordinator(
       repository: repo,
       checkpointStore: checkpointStore,
-      syncQueueStore: queueStore,
+      syncQueueStore: effectiveQueueStore,
       policy: AutomaticStepSyncPolicy(
         stepThreshold: stepThreshold,
         debounceInterval: const Duration(seconds: 30),
@@ -597,6 +672,7 @@ class _HardeningHarness {
   late final _HardeningStepsRepository repo;
   late final LocalStepCheckpointStore checkpointStore;
   late final LocalStepSyncQueueStore queueStore;
+  late final StepSyncQueueStore effectiveQueueStore;
   late final LocalStepTrackingPreferencesStore prefsStore;
   late final AutomaticStepSyncCoordinator coordinator;
   late final AutomaticStepTrackerController controller;
@@ -612,13 +688,16 @@ Widget _wrapStepsPage({
   required AutomaticStepTrackerController controller,
   required DailyStepsRepository repository,
 }) {
-  return MaterialApp(
-    theme: AppTheme.light(motionSpec: FitTrackMotionSpec.reduced),
-    home: AutomaticStepTrackerScope(
-      controller: controller,
-      child: DailyStepsPage(
-        repository: repository,
-        trackingController: controller,
+  return FitTrackMotionScope(
+    config: const FitTrackMotionConfig(reducedMotion: true),
+    child: MaterialApp(
+      theme: AppTheme.light,
+      home: AutomaticStepTrackerScope(
+        controller: controller,
+        child: DailyStepsPage(
+          repository: repository,
+          trackingController: controller,
+        ),
       ),
     ),
   );
@@ -1001,8 +1080,8 @@ void main() {
               sensorKind: StepSensorKind.stepCounter,
               lastCounterValue: 10250,
               lastElapsedRealtimeMs: 50000,
-              lastEventTimestamp: DateTime.utc(2026, 12, 29, 11, 55),
-              updatedAt: DateTime.utc(2026, 12, 29, 11, 55),
+              lastEventTimestamp: DateTime(2026, 12, 29, 11, 55),
+              updatedAt: DateTime(2026, 12, 29, 11, 55),
               pendingSync: true,
               lastAppliedSpoolSequence: 9,
             ),
@@ -1523,6 +1602,268 @@ void main() {
         } finally {
           await tester.pumpWidget(const SizedBox.shrink());
           await h.dispose();
+        }
+      },
+    );
+  });
+
+  group('Point 8 Prompt 6 regression tests', () {
+    test(
+      'surfaces storageIssue and records pendingQueueCorruption diagnostic on invalidData queue failure',
+      () async {
+        late final _HookedQueueStore hookedQueue;
+        final h = _HardeningHarness(
+          stepThreshold: 100,
+          wrapQueueStore: (delegate) {
+            hookedQueue = _HookedQueueStore(delegate);
+            return hookedQueue;
+          },
+        );
+        try {
+          await h.prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true);
+          await h.controller.syncWithAuthSession(
+            status: AuthSessionStatus.authenticated,
+            userId: _ownerA,
+            generation: 1,
+          );
+
+          hookedQueue.forcedEnqueueFailure =
+              StepSyncQueueStoreFailureKind.invalidData;
+
+          h.sensor.emitLive(
+            StepSensorReading(
+              sensorKind: StepSensorKind.stepCounter,
+              rawValue: 2000,
+              timestamp: h.now,
+              elapsedRealtimeMs: 1000,
+            ),
+          );
+          h.sensor.emitLive(
+            StepSensorReading(
+              sensorKind: StepSensorKind.stepCounter,
+              rawValue: 2050,
+              timestamp: h.now.add(const Duration(seconds: 5)),
+              elapsedRealtimeMs: 6000,
+            ),
+          );
+          await h.controller.waitForPendingReadings();
+
+          expect(h.controller.snapshot.hasSyncStorageIssue, isTrue);
+          expect(
+            h.controller.snapshot.syncStatus,
+            StepSyncDisplayStatus.actionRequired,
+          );
+          expect(
+            h.controller.snapshot.syncActionRequiredReason,
+            StepSyncActionReason.storageIssue,
+          );
+          expect(
+            h.controller.syncDiagnostics.any(
+              (entry) =>
+                  entry.category ==
+                      StepSyncDiagnosticCategory.pendingQueueCorruption &&
+                  entry.code == 'queue_record_enqueue_invalidData',
+            ),
+            isTrue,
+          );
+        } finally {
+          await h.dispose();
+        }
+      },
+    );
+
+    test(
+      'schedules debounce retry when steps grow in flight during remote device conflict adoption',
+      () async {
+        late final _HookedQueueStore hookedQueue;
+        final h = _HardeningHarness(
+          stepThreshold: 200,
+          wrapQueueStore: (delegate) {
+            hookedQueue = _HookedQueueStore(delegate);
+            return hookedQueue;
+          },
+        );
+        try {
+          final today = stepsCalendarDate(h.now);
+          h.repo.records[formatStepsDate(today)] = DailyStepRecord(
+            id: '123e4567-e89b-42d3-a456-000000000200',
+            ownerUserId: _ownerA,
+            calendarDate: today,
+            stepCount: 200,
+            source: StepRecordingSource.device,
+            createdAt: h.now,
+            updatedAt: h.now,
+          );
+
+          await h.coordinator.attachOwner(_ownerA);
+          await h.coordinator.recordAutomaticUpdate(
+            ownerUserId: _ownerA,
+            accumulatorState: DailyStepAccumulatorState(
+              calendarDate: today,
+              accumulatedSteps: 100,
+              sensorKind: StepSensorKind.stepCounter,
+            ),
+            allowRemoteSync: false,
+          );
+
+          hookedQueue.onBeforeUpdateBatch = (ownerUserId, calendarDate) async {
+            hookedQueue.onBeforeUpdateBatch = null;
+            await h.coordinator.recordAutomaticUpdate(
+              ownerUserId: ownerUserId,
+              accumulatorState: DailyStepAccumulatorState(
+                calendarDate: calendarDate,
+                accumulatedSteps: 250,
+                sensorKind: StepSensorKind.stepCounter,
+              ),
+              allowRemoteSync: false,
+            );
+          };
+
+          final result = await h.coordinator.flush(ownerUserId: _ownerA);
+          expect(result.outcome, StepSyncOutcome.reconciledRemoteDevice);
+          expect(result.checkpoint?.lastSyncedSteps, 200);
+          expect(result.checkpoint?.pendingSync, isTrue);
+          expect(h.coordinator.pendingBatches.single.targetStepCount, 250);
+
+          final activeTimers = h.timers.where((timer) => timer.isActive);
+          expect(activeTimers, hasLength(1));
+
+          h.now = h.now.add(const Duration(seconds: 30));
+          activeTimers.single.fire();
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+
+          expect(h.coordinator.pendingBatches, isEmpty);
+          expect(h.repo.records[formatStepsDate(today)]?.stepCount, 250);
+        } finally {
+          await h.dispose();
+        }
+      },
+    );
+
+    test(
+      'schedules debounce retry when steps grow in flight during remote deletion reconciliation',
+      () async {
+        late final _HookedQueueStore hookedQueue;
+        final h = _HardeningHarness(
+          stepThreshold: 200,
+          wrapQueueStore: (delegate) {
+            hookedQueue = _HookedQueueStore(delegate);
+            return hookedQueue;
+          },
+        );
+        try {
+          final today = stepsCalendarDate(h.now);
+          await h.coordinator.attachOwner(_ownerA);
+          final initial = await h.coordinator.recordAutomaticUpdate(
+            ownerUserId: _ownerA,
+            accumulatorState: DailyStepAccumulatorState(
+              calendarDate: today,
+              accumulatedSteps: 100,
+              sensorKind: StepSensorKind.stepCounter,
+            ),
+            forceFlush: true,
+          );
+          expect(initial.outcome, StepSyncOutcome.synced);
+
+          // Remote record is deleted externally before next local flush.
+          h.repo.records.clear();
+
+          await h.coordinator.recordAutomaticUpdate(
+            ownerUserId: _ownerA,
+            accumulatorState: DailyStepAccumulatorState(
+              calendarDate: today,
+              accumulatedSteps: 120,
+              sensorKind: StepSensorKind.stepCounter,
+            ),
+            allowRemoteSync: false,
+          );
+
+          hookedQueue.onBeforeUpdateBatch = (ownerUserId, calendarDate) async {
+            hookedQueue.onBeforeUpdateBatch = null;
+            await h.coordinator.recordAutomaticUpdate(
+              ownerUserId: ownerUserId,
+              accumulatorState: DailyStepAccumulatorState(
+                calendarDate: calendarDate,
+                accumulatedSteps: 130,
+                sensorKind: StepSensorKind.stepCounter,
+              ),
+              allowRemoteSync: false,
+            );
+          };
+
+          final result = await h.coordinator.flush(ownerUserId: _ownerA);
+          expect(result.outcome, StepSyncOutcome.reconciledRemoteDeletion);
+          expect(result.checkpoint?.lastSyncedSteps, isNull);
+          expect(result.checkpoint?.pendingSync, isTrue);
+          expect(h.coordinator.pendingBatches.single.targetStepCount, 130);
+          expect(h.coordinator.pendingBatches.single.lastSyncedRecordId, isNull);
+
+          final activeTimers = h.timers.where((timer) => timer.isActive);
+          expect(activeTimers, hasLength(1));
+
+          h.now = h.now.add(const Duration(seconds: 30));
+          activeTimers.single.fire();
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+
+          expect(h.coordinator.pendingBatches, isEmpty);
+          expect(h.repo.records[formatStepsDate(today)]?.stepCount, 130);
+        } finally {
+          await h.dispose();
+        }
+      },
+    );
+
+    test(
+      'legacy single-checkpoint mode records authoritativeRecordConflict diagnostic on healthIntegration conflict',
+      () async {
+        var now = DateTime(2026, 12, 29, 12, 0);
+        final today = stepsCalendarDate(now);
+        final repo = _HardeningStepsRepository(clock: () => now);
+        repo.records[formatStepsDate(today)] = DailyStepRecord(
+          id: '123e4567-e89b-42d3-a456-000000000500',
+          ownerUserId: _ownerA,
+          calendarDate: today,
+          stepCount: 500,
+          source: StepRecordingSource.healthIntegration,
+          createdAt: now,
+          updatedAt: now,
+        );
+        final coordinator = AutomaticStepSyncCoordinator(
+          repository: repo,
+          checkpointStore: LocalStepCheckpointStore(store: _MemCheckpointKv()),
+          syncQueueStore: null,
+          policy: const AutomaticStepSyncPolicy(stepThreshold: 10),
+          clock: () => now,
+        );
+        try {
+          await coordinator.attachOwner(_ownerA);
+          final result = await coordinator.recordAutomaticUpdate(
+            ownerUserId: _ownerA,
+            accumulatorState: DailyStepAccumulatorState(
+              calendarDate: today,
+              accumulatedSteps: 100,
+              sensorKind: StepSensorKind.stepCounter,
+            ),
+            forceFlush: true,
+          );
+
+          expect(result.outcome, StepSyncOutcome.failed);
+          expect(result.failureKind, DailyStepsFailureKind.conflict);
+          expect(
+            repo.records[formatStepsDate(today)]?.source,
+            StepRecordingSource.healthIntegration,
+          );
+          expect(
+            coordinator.diagnostics.any(
+              (entry) =>
+                  entry.category ==
+                      StepSyncDiagnosticCategory.authoritativeRecordConflict &&
+                  entry.code == 'remote_health_integration_conflict',
+            ),
+            isTrue,
+          );
+        } finally {
+          coordinator.dispose();
         }
       },
     );

@@ -52,8 +52,8 @@ final class StepSyncResult {
     this.checkpoint,
     this.syncedRecord,
     this.failureKind,
-    bool? reanchorActiveCheckpoint,
-  }) : _reanchorActiveCheckpoint = reanchorActiveCheckpoint;
+    this._reanchorActiveCheckpoint,
+  });
 
   final StepSyncOutcome outcome;
   final DailyStepCheckpoint? checkpoint;
@@ -118,14 +118,13 @@ class AutomaticStepSyncCoordinator {
   AutomaticStepSyncCoordinator({
     required this._repository,
     required this._checkpointStore,
-    StepSyncQueueStore? syncQueueStore,
+    this._syncQueueStore,
     this.policy = const AutomaticStepSyncPolicy(),
     this.retryPolicy = const StepSyncRetryPolicy(),
     DateTime Function()? clock,
     Timer Function(Duration, void Function())? timerFactory,
     this._onSyncResult,
-  }) : _syncQueueStore = syncQueueStore,
-       _clock = clock ?? DateTime.now,
+  }) : _clock = clock ?? DateTime.now,
        _timerFactory = timerFactory ?? Timer.new {
     if (policy.stepThreshold < 1) {
       throw ArgumentError.value(
@@ -1633,6 +1632,11 @@ class AutomaticStepSyncCoordinator {
     // 2. External health integration records are not blindly overwritten by
     // automatic device sync; keep local pending and report conflict honestly.
     if (remote.source == StepRecordingSource.healthIntegration) {
+      _recordDiagnostic(
+        category: StepSyncDiagnosticCategory.authoritativeRecordConflict,
+        code: 'remote_health_integration_conflict',
+        calendarDate: snapshot.calendarDate,
+      );
       return StepSyncResult(
         outcome: StepSyncOutcome.failed,
         checkpoint: _currentCheckpoint,
@@ -2510,7 +2514,7 @@ class AutomaticStepSyncCoordinator {
 
       switch (response) {
         case DailyStepsSuccess<DailyStepRecord>(:final value):
-          return _completeSuccessfulBatchSync(
+          return await _completeSuccessfulBatchSync(
             ownerUserId: ownerUserId,
             generation: generation,
             dateKey: dateKey,
@@ -2521,7 +2525,7 @@ class AutomaticStepSyncCoordinator {
         case DailyStepsFailure<DailyStepRecord>(:final kind):
           if (kind == DailyStepsFailureKind.notFound &&
               sentBatch.lastSyncedRecordId != null) {
-            return _reconcileBatchRemoteDeletion(
+            return await _reconcileBatchRemoteDeletion(
               ownerUserId: ownerUserId,
               generation: generation,
               dateKey: dateKey,
@@ -2530,7 +2534,7 @@ class AutomaticStepSyncCoordinator {
             );
           }
           if (kind == DailyStepsFailureKind.conflict) {
-            return _recoverBatchFromConflict(
+            return await _recoverBatchFromConflict(
               ownerUserId: ownerUserId,
               generation: generation,
               dateKey: dateKey,
@@ -3180,6 +3184,14 @@ class AutomaticStepSyncCoordinator {
             syncedRecord: remote,
           );
         }
+        if (!_followUpRequested) {
+          _dirtySince ??= now;
+          _scheduleDebounceIfNeeded(
+            ownerUserId: ownerUserId,
+            generation: generation,
+            now: now,
+          );
+        }
         return StepSyncResult(
           outcome: StepSyncOutcome.reconciledRemoteDevice,
           checkpoint: updated,
@@ -3225,6 +3237,15 @@ class AutomaticStepSyncCoordinator {
         checkpoint: reanchored,
         syncedRecord: remote,
         reanchorActiveCheckpoint: true,
+      );
+    }
+
+    if (remaining != null && !_followUpRequested) {
+      _dirtySince ??= now;
+      _scheduleDebounceIfNeeded(
+        ownerUserId: ownerUserId,
+        generation: generation,
+        now: now,
       );
     }
 
@@ -3311,6 +3332,14 @@ class AutomaticStepSyncCoordinator {
         if (persisted != _PersistStatus.saved) {
           return _nonSavedResultForDate(persisted, dateKey: dateKey);
         }
+        if (!_followUpRequested) {
+          _dirtySince ??= now;
+          _scheduleDebounceIfNeeded(
+            ownerUserId: ownerUserId,
+            generation: generation,
+            now: now,
+          );
+        }
         return StepSyncResult(
           outcome: StepSyncOutcome.reconciledRemoteDeletion,
           checkpoint: updated,
@@ -3350,6 +3379,15 @@ class AutomaticStepSyncCoordinator {
         outcome: StepSyncOutcome.reconciledRemoteDeletion,
         checkpoint: resetCheckpoint,
         reanchorActiveCheckpoint: true,
+      );
+    }
+
+    if (grewInFlight && !_followUpRequested) {
+      _dirtySince ??= now;
+      _scheduleDebounceIfNeeded(
+        ownerUserId: ownerUserId,
+        generation: generation,
+        now: now,
       );
     }
 
@@ -3525,7 +3563,7 @@ class AutomaticStepSyncCoordinator {
         StepSyncDiagnosticCategory.pendingQueueCapacityExhausted,
       StepSyncQueueStoreFailureKind.storageUnavailable ||
       StepSyncQueueStoreFailureKind.invalidOwner ||
-      StepSyncQueueStoreFailureKind.invalidBatch =>
+      StepSyncQueueStoreFailureKind.invalidData =>
         StepSyncDiagnosticCategory.pendingQueueCorruption,
     };
     _recordDiagnostic(

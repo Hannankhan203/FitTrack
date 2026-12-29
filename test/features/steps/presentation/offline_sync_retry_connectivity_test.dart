@@ -11,12 +11,9 @@ import 'package:fittrack/features/steps/domain/daily_step_checkpoint.dart';
 import 'package:fittrack/features/steps/domain/daily_step_record.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_repository.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_values.dart';
-import 'package:fittrack/features/steps/domain/pending_step_sync_batch.dart';
-import 'package:fittrack/features/steps/domain/step_checkpoint_store.dart';
 import 'package:fittrack/features/steps/domain/step_connectivity_source.dart';
 import 'package:fittrack/features/steps/domain/step_goal.dart';
 import 'package:fittrack/features/steps/domain/step_sensor_source.dart';
-import 'package:fittrack/features/steps/domain/step_sync_queue_store.dart';
 import 'package:fittrack/features/steps/domain/step_tracking_models.dart';
 import 'package:fittrack/features/steps/presentation/automatic_step_tracker_controller.dart';
 import 'package:flutter/services.dart';
@@ -200,7 +197,7 @@ class _FakeStepsRepository implements DailyStepsRepository {
         calendarDate: draft.calendarDate,
         stepCount: draft.stepCount,
         source: draft.source,
-        recordedAt: existing?.recordedAt ?? now,
+        createdAt: existing?.createdAt ?? now,
         updatedAt: now,
       );
       records[key] = saved;
@@ -339,6 +336,10 @@ class _FakeSensorSource implements StepSensorSource {
       activeOwnerUserId: ownerUserId.toLowerCase(),
       sensorOwnership: StepSensorOwnership.backgroundService,
       activeSensor: StepSensorKind.stepCounter,
+      hasBufferedReadings: false,
+      bufferedReadingCount: 0,
+      lastBufferedSequence: 0,
+      lastAcknowledgedSequence: 0,
       servicePhase: BackgroundServiceStartPhase.ready,
       isReady: true,
     );

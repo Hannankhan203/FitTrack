@@ -325,7 +325,10 @@ class _StubAppTracker extends ChangeNotifier
   }
 
   @override
-  Future<void> setForeground(bool foreground) async {
+  Future<void> setForeground(
+    bool foreground, {
+    bool forceResumeRecovery = false,
+  }) async {
     foregroundCalls.add(foreground);
     _snapshot = AutomaticStepTrackingSnapshot(
       ownerUserId: _snapshot.ownerUserId,

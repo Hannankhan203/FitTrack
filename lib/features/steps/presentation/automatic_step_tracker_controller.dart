@@ -165,16 +165,15 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     required this._sensorSource,
     required this._preferencesStore,
     required this._syncCoordinator,
-    StepConnectivitySource? connectivitySource,
+    this._connectivitySource,
     DailyStepAccumulator? accumulator,
     DateTime Function()? clock,
     bool initialForeground = true,
     this._backgroundStartPollInterval = const Duration(milliseconds: 50),
     this._backgroundStartReadinessTimeout = const Duration(milliseconds: 2000),
-  }) : _connectivitySource = connectivitySource,
-       _accumulator = accumulator ?? DailyStepAccumulator(),
+  }) : _accumulator = accumulator ?? DailyStepAccumulator(),
        _clock = clock ?? DateTime.now,
-        _isForeground = initialForeground {
+       _isForeground = initialForeground {
     _snapshot = AutomaticStepTrackingSnapshot(isForeground: initialForeground);
     _syncCoordinator.setStateObserver(_handleCoordinatorStateChanged);
   }
@@ -867,7 +866,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       case AppLifecycleState.resumed:
         _isInactiveTransient = false;
         _isDetached = false;
-        await setForeground(true);
+        await setForeground(true, forceResumeRecovery: true);
       case AppLifecycleState.inactive:
         // Opening the notification shade or transient system UI must not stop
         // the sensor or background service.
@@ -978,7 +977,10 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   /// without stopping tracking. Otherwise stops foreground listening cleanly.
   /// On resume, recovers buffered readings safely, rechecks owner, date
   /// rollover, capabilities, and OS permission before resuming.
-  Future<void> setForeground(bool foreground) async {
+  Future<void> setForeground(
+    bool foreground, {
+    bool forceResumeRecovery = false,
+  }) async {
     if (_disposed) return;
     final wasForeground = _isForeground;
     _isForeground = foreground;
@@ -1074,11 +1076,12 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     // Moving into (or confirming) foreground.
     _updateSnapshot(_copySnapshot(isForeground: true));
     if (!wasForeground ||
+        forceResumeRecovery ||
         (_snapshot.isEnabled &&
             (!_snapshot.isListening || !_backgroundServiceActive))) {
       await refreshCapabilities(
         expectedForegroundGeneration: transitionGeneration,
-        isAppResume: !wasForeground,
+        isAppResume: !wasForeground || forceResumeRecovery,
       );
     } else if (_snapshot.initialized) {
       if (!_isDetached) {
@@ -1505,7 +1508,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         isListening: effectiveListening,
         isBackgroundTrackingActive: retainBackgroundService,
         status: status,
-        errorMessage: rolloverBlocked ? _snapshot.errorMessage : null,
+        errorMessage: rolloverBlocked
+            ? _snapshot.errorMessage
+            : _preservedSpoolFailureErrorMessage(),
       ),
     );
 
@@ -2059,7 +2064,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
               startResult.permissionState == StepPermissionState.unknown
               ? _snapshot.permissionState
               : startResult.permissionState,
-          errorMessage: null,
+          errorMessage: _preservedSpoolFailureErrorMessage(),
         ),
       );
     } on Object {
@@ -2203,6 +2208,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       _accumulator.reset();
     }
 
+    final previousAccumulatorState = _accumulator.state;
     final accumulation = _accumulator.processReading(reading);
     final nextState = accumulation.state;
 
@@ -2217,6 +2223,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       accumulatorState: nextState,
     );
     if (_disposed || expectedGeneration != _ownerGeneration) return;
+    if (syncResult.outcome == StepSyncOutcome.localSaveFailed) {
+      _accumulator.restoreState(previousAccumulatorState);
+    }
 
     if (syncResult.outcome == StepSyncOutcome.pendingPriorDaySync) {
       final preserved =
@@ -2285,7 +2294,14 @@ class AutomaticStepTrackerController extends ChangeNotifier {
 
     final activeCheckpoint =
         syncResult.checkpoint ?? _syncCoordinator.currentCheckpoint;
-    if (activeCheckpoint == null) return;
+    if (activeCheckpoint == null) {
+      if (syncResult.outcome == StepSyncOutcome.localSaveFailed) {
+        _updateSnapshot(
+          _copySnapshot(errorMessage: 'Could not save step progress locally.'),
+        );
+      }
+      return;
+    }
 
     _updateSnapshot(
       _snapshotFromCheckpoint(
@@ -2608,7 +2624,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           permissionState: _snapshot.permissionState,
           status: _snapshot.status,
           activeSensor: _snapshot.activeSensor,
-          errorMessage: null,
+          errorMessage: _preservedSpoolFailureErrorMessage(),
         ),
       );
       if (_snapshot.isEnabled &&
@@ -3105,7 +3121,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         ),
         errorMessage: _snapshot.isRolloverBlocked
             ? _snapshot.errorMessage
-            : null,
+            : _preservedSpoolFailureErrorMessage(),
       ),
     );
   }
@@ -3346,7 +3362,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           nativeState.lastSpoolFailureStatus == null) {
         if (_nativeSpoolFailureStatus != null) {
           _nativeSpoolFailureStatus = null;
-          _refreshSnapshotFromCurrentState(owner: owner);
+          _refreshSnapshotFromCurrentState(owner: owner, clearSpoolError: true);
         }
         return;
       }
@@ -3405,7 +3421,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       } else if (drainResult.status == BufferedReadingsDrainStatus.ok &&
           _nativeSpoolFailureStatus != null) {
         _nativeSpoolFailureStatus = null;
-        _refreshSnapshotFromCurrentState(owner: owner);
+        _refreshSnapshotFromCurrentState(owner: owner, clearSpoolError: true);
       }
       return;
     }
@@ -3418,7 +3434,11 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         status: 'corrupt_storage',
         code: 'spool_batch_validation_failed',
       );
-      _refreshSnapshotFromCurrentState(owner: owner);
+      _updateSnapshot(
+        _copySnapshot(
+          errorMessage: _spoolFailureUserMessage('corrupt_storage'),
+        ),
+      );
       return;
     }
 
@@ -3506,7 +3526,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           nativeState.lastSpoolFailureStatus == null &&
           _nativeSpoolFailureStatus != null) {
         _nativeSpoolFailureStatus = null;
-        _refreshSnapshotFromCurrentState(owner: owner);
+        _refreshSnapshotFromCurrentState(owner: owner, clearSpoolError: true);
       }
     } on Object {
       // Checkpoint, durable sync queue, and idempotency guards protect replay
@@ -3723,6 +3743,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     ({int sequence, String? lastReadingId})? maxSafeWatermark;
     DailyStepCheckpoint? latestCheckpoint = _syncCoordinator.currentCheckpoint;
     var blockedByPriorDay = false;
+    var abortedOnLocalSaveFailure = false;
 
     for (final entry in readings) {
       if (_disposed ||
@@ -3822,6 +3843,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         _accumulator.reset();
       }
 
+      final previousAccumulatorState = _accumulator.state;
       final accumulation = _accumulator.processReading(reading);
       if (accumulation.outcome ==
           StepAccumulationOutcome.ignoredInvalidReading) {
@@ -3863,6 +3885,8 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       }
 
       if (syncResult.outcome == StepSyncOutcome.localSaveFailed) {
+        _accumulator.restoreState(previousAccumulatorState);
+        abortedOnLocalSaveFailure = true;
         // Never acknowledge when durable queue or checkpoint persistence failed.
         if (!isDetachingOwner) {
           _updateSnapshot(
@@ -3963,12 +3987,14 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           permissionState: _snapshot.permissionState,
           status: _snapshot.status,
           activeSensor: _snapshot.activeSensor,
-          errorMessage: _snapshot.errorMessage,
+          errorMessage: abortedOnLocalSaveFailure
+              ? 'Could not save step progress locally.'
+              : _snapshot.errorMessage,
         ),
       );
     }
 
-    return maxSafeWatermark;
+    return abortedOnLocalSaveFailure ? null : maxSafeWatermark;
   }
 
   bool _isBufferedReadingStructurallyValid(StepSensorReading reading) {
@@ -4569,17 +4595,25 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     );
   }
 
+  String? _preservedSpoolFailureErrorMessage() {
+    final spoolFailure = _nativeSpoolFailureStatus;
+    if (spoolFailure == null) return null;
+    return _snapshot.errorMessage ?? _spoolFailureUserMessage(spoolFailure);
+  }
+
   void _refreshSnapshotFromCurrentState({
     required String owner,
     DailyStepCheckpoint? checkpointOverride,
+    bool clearSpoolError = false,
   }) {
     if (_disposed || _ownerId != owner || !_snapshot.initialized) return;
     final today = _todayCarrier;
     final activeCheckpoint =
         checkpointOverride ?? _syncCoordinator.currentCheckpoint;
-    final clearRolloverError =
-        _snapshot.isRolloverBlocked &&
-        !_isPriorDayPendingFor(today, activeCheckpoint);
+    final priorDayPending = _isPriorDayPendingFor(today, activeCheckpoint);
+    final clearRolloverError = _snapshot.isRolloverBlocked && !priorDayPending;
+    final clearError =
+        clearRolloverError || (clearSpoolError && !priorDayPending);
     final next = _snapshotFromCheckpoint(
       ownerUserId: owner,
       activeDate:
@@ -4598,7 +4632,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       permissionState: _snapshot.permissionState,
       status: _snapshot.status,
       activeSensor: _snapshot.activeSensor,
-      errorMessage: clearRolloverError ? null : _snapshot.errorMessage,
+      errorMessage: clearError ? null : _snapshot.errorMessage,
     );
     if (!_snapshotsEquivalent(_snapshot, next)) {
       _updateSnapshot(next);
