@@ -38,12 +38,13 @@ data class ServiceDispatchResult(
  * cache ever exist per process.
  *
  * Important boundaries:
- * - Returns [Service.START_NOT_STICKY] and rejects null-intent restarts (no
- *   persisted native owner store / Point 7 reboot restoration).
+ * - Returns [Service.START_NOT_STICKY] and rejects null-intent restarts.
+ *   Post-reboot restoration is initiated explicitly by [StepTrackingBootReceiver]
+ *   after checking [StepBootRestoreStore].
  * - Explicit stopping is coordinated through [StepTrackingRuntime.stopBackgroundTracking]
  *   using the registered [runtimeStopper] callback and `Context.stopService()`,
  *   so stopping never requires an illegal background `startService()` call.
- * - Does not claim survival across Android Force Stop or reboots.
+ * - Does not claim survival across Android Force Stop or unapproved OEM kills.
  */
 class StepTrackingForegroundService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -129,16 +130,22 @@ class StepTrackingForegroundService : Service() {
     }
 
     private fun handleStartCommand(intent: Intent, startId: Int) {
-        val ownerUserId = StepTrackingRuntime.normalizeOwnerId(
+        val isBootRestore = intent.getBooleanExtra(EXTRA_RESTORED_FROM_BOOT, false)
+        val rawOwner = StepTrackingRuntime.normalizeOwnerId(
             intent.getStringExtra(EXTRA_OWNER_USER_ID),
         )
+        val ownerUserId = if (isBootRestore) {
+            StepBootRestoreStore.normalizeOwnerUuid(rawOwner)
+        } else {
+            rawOwner
+        }
         if (ownerUserId == null) {
             Log.w(TAG, "Rejected start request: missing or blank ownerUserId.")
             if (!isForegroundActive) {
                 runtime.markServiceStartFailed(
                     ownerUserId = null,
                     failureStatus = "invalid_owner",
-                    failureMessage = "Missing or blank ownerUserId.",
+                    failureMessage = "Missing or invalid ownerUserId.",
                     instanceToken = instanceToken,
                 )
                 stopSelfSafely(startId)
@@ -154,6 +161,80 @@ class StepTrackingForegroundService : Service() {
             return
         }
 
+        // Never allow a boot-restored intent to replace an active session owned by another user.
+        if (isBootRestore) {
+            val activeSnapshot = runtime.snapshot()
+            if (activeSnapshot.activeOwnerUserId != null &&
+                activeSnapshot.activeOwnerUserId != ownerUserId
+            ) {
+                Log.w(TAG, "Rejected boot-restore start: another owner session is active.")
+                runtime.recordBootRestoreOutcome(
+                    status = BootRestoreStatus.ERROR,
+                    pendingRestore = false,
+                    message = "Another owner session is already active.",
+                    expectedOwnerUserId = ownerUserId,
+                )
+                if (!isForegroundActive) {
+                    stopSelfSafely(startId)
+                }
+                return
+            }
+            val bootRecord = runtime.getBootRestoreRecord()
+            if (!bootRecord.isSchemaSupported ||
+                bootRecord.authorizedOwnerUserId != ownerUserId
+            ) {
+                Log.w(TAG, "Rejected boot-restore start: owner is not authorized for restoration.")
+                runtime.markServiceStartFailed(
+                    ownerUserId = ownerUserId,
+                    failureStatus = "invalid_owner",
+                    failureMessage = "Owner is not authorized for boot restoration.",
+                    instanceToken = instanceToken,
+                )
+                if (!isForegroundActive) {
+                    stopSelfSafely(startId)
+                }
+                return
+            }
+            if (!bootRecord.trackingEnabled) {
+                Log.w(TAG, "Rejected boot-restore start: tracking disabled in boot store.")
+                runtime.markServiceStartFailed(
+                    ownerUserId = ownerUserId,
+                    failureStatus = "tracking_disabled",
+                    failureMessage = "Automatic step tracking is disabled.",
+                    instanceToken = instanceToken,
+                )
+                runtime.recordBootRestoreOutcome(
+                    status = BootRestoreStatus.SKIPPED_DISABLED,
+                    pendingRestore = false,
+                    message = "Automatic step tracking is disabled.",
+                    expectedOwnerUserId = ownerUserId,
+                )
+                if (!isForegroundActive) {
+                    stopSelfSafely(startId)
+                }
+                return
+            }
+            if (bootRecord.hasPendingPriorDayBlock) {
+                Log.w(TAG, "Rejected boot-restore start: prior-day synchronization pending.")
+                runtime.markServiceStartFailed(
+                    ownerUserId = ownerUserId,
+                    failureStatus = "rollover_blocked",
+                    failureMessage = "Prior-day step checkpoint synchronization is pending.",
+                    instanceToken = instanceToken,
+                )
+                runtime.recordBootRestoreOutcome(
+                    status = BootRestoreStatus.SKIPPED_ROLLOVER_BLOCKED,
+                    pendingRestore = false,
+                    message = "Prior-day step checkpoint synchronization is pending.",
+                    expectedOwnerUserId = ownerUserId,
+                )
+                if (!isForegroundActive) {
+                    stopSelfSafely(startId)
+                }
+                return
+            }
+        }
+
         val trackingEnabled = intent.getBooleanExtra(EXTRA_TRACKING_ENABLED, false)
         if (!trackingEnabled) {
             Log.w(TAG, "Rejected start request: tracking is not enabled.")
@@ -162,6 +243,12 @@ class StepTrackingForegroundService : Service() {
                 failureStatus = "tracking_disabled",
                 failureMessage = "Background tracking is disabled.",
                 instanceToken = instanceToken,
+            )
+            recordBootFailureIfNeeded(
+                isBootRestore = isBootRestore,
+                ownerUserId = ownerUserId,
+                failureStatus = "tracking_disabled",
+                message = "Background tracking is disabled.",
             )
             if (isForegroundActive && runtime.isOwnerActive(ownerUserId)) {
                 runtime.stopBackgroundTracking(
@@ -184,6 +271,12 @@ class StepTrackingForegroundService : Service() {
                 failureMessage = "Device has no supported step sensor.",
                 instanceToken = instanceToken,
             )
+            recordBootFailureIfNeeded(
+                isBootRestore = isBootRestore,
+                ownerUserId = ownerUserId,
+                failureStatus = "unsupported",
+                message = "Device has no supported step sensor.",
+            )
             if (runtime.isOwnerActive(ownerUserId)) {
                 runtime.stopBackgroundTracking(
                     ownerUserId = ownerUserId,
@@ -205,6 +298,12 @@ class StepTrackingForegroundService : Service() {
                 failureMessage = "ACTIVITY_RECOGNITION permission is required.",
                 instanceToken = instanceToken,
             )
+            recordBootFailureIfNeeded(
+                isBootRestore = isBootRestore,
+                ownerUserId = ownerUserId,
+                failureStatus = "permission_denied",
+                message = "ACTIVITY_RECOGNITION permission is required.",
+            )
             if (runtime.isOwnerActive(ownerUserId)) {
                 runtime.stopBackgroundTracking(
                     ownerUserId = ownerUserId,
@@ -218,10 +317,14 @@ class StepTrackingForegroundService : Service() {
             return
         }
 
-        val requestedContent = StepTrackingRuntime.sanitizeNotificationContent(
-            title = intent.getStringExtra(EXTRA_NOTIFICATION_TITLE),
-            body = intent.getStringExtra(EXTRA_NOTIFICATION_BODY),
-        )
+        val requestedContent = if (isBootRestore) {
+            null
+        } else {
+            StepTrackingRuntime.sanitizeNotificationContent(
+                title = intent.getStringExtra(EXTRA_NOTIFICATION_TITLE),
+                body = intent.getStringExtra(EXTRA_NOTIFICATION_BODY),
+            )
+        }
 
         // Duplicate start for the already-active owner: keep foreground service
         // running, ensure shared sensor ownership, verify readiness, and restore
@@ -238,6 +341,7 @@ class StepTrackingForegroundService : Service() {
                     failureStatus = "registration_failed",
                     message = "Unable to maintain sensor ownership (${sensorResult.status.id}).",
                     error = IllegalStateException(sensorResult.status.id),
+                    isBootRestore = isBootRestore,
                 )
                 return
             }
@@ -248,6 +352,7 @@ class StepTrackingForegroundService : Service() {
                     failureStatus = "registration_failed",
                     message = "Unable to confirm active background service readiness.",
                     error = IllegalStateException("readiness_rejected"),
+                    isBootRestore = isBootRestore,
                 )
                 return
             }
@@ -263,6 +368,14 @@ class StepTrackingForegroundService : Service() {
             if (content != null) {
                 updateSharedNotificationSafely(content, restoreIfDismissed = true)
             }
+            if (isBootRestore) {
+                runtime.recordBootRestoreOutcome(
+                    status = BootRestoreStatus.ALREADY_RUNNING,
+                    pendingRestore = false,
+                    message = "Background tracking service is already ready.",
+                    expectedOwnerUserId = ownerUserId,
+                )
+            }
             return
         }
 
@@ -274,10 +387,17 @@ class StepTrackingForegroundService : Service() {
             return
         }
 
+        val initialContent = if (isBootRestore) {
+            // Never display yesterday's step count or fabricate zero after a reboot.
+            StepTrackingRuntime.defaultNotificationContent()
+        } else {
+            requestedContent
+        }
+
         val activated = runtime.activateBackgroundSession(
             ownerUserId = ownerUserId,
             trackingEnabled = true,
-            initialNotification = requestedContent,
+            initialNotification = initialContent,
         )
         if (!activated) {
             Log.w(TAG, "Rejected start request: unable to activate runtime session.")
@@ -287,16 +407,26 @@ class StepTrackingForegroundService : Service() {
                 failureMessage = "Unable to activate background tracking session.",
                 instanceToken = instanceToken,
             )
+            recordBootFailureIfNeeded(
+                isBootRestore = isBootRestore,
+                ownerUserId = ownerUserId,
+                failureStatus = "registration_failed",
+                message = "Unable to activate background tracking session.",
+            )
             if (!isForegroundActive) {
                 stopSelfSafely(startId)
             }
             return
         }
 
-        val content = runtime.resolveNotificationContent(
-            overrideTitle = requestedContent?.title,
-            overrideBody = requestedContent?.body,
-        )
+        val content = if (isBootRestore) {
+            StepTrackingRuntime.defaultNotificationContent()
+        } else {
+            runtime.resolveNotificationContent(
+                overrideTitle = requestedContent?.title,
+                overrideBody = requestedContent?.body,
+            )
+        }
         runtime.updateConfirmedNotification(
             ownerUserId = ownerUserId,
             title = content.title,
@@ -326,6 +456,7 @@ class StepTrackingForegroundService : Service() {
                     failureStatus = "registration_failed",
                     message = "Failed to acquire shared sensor engine (${sensorResult.status.id}).",
                     error = IllegalStateException(sensorResult.status.id),
+                    isBootRestore = isBootRestore,
                 )
                 return
             }
@@ -337,6 +468,17 @@ class StepTrackingForegroundService : Service() {
                     failureStatus = "registration_failed",
                     message = "Service could not confirm ready state for owner.",
                     error = IllegalStateException("readiness_rejected"),
+                    isBootRestore = isBootRestore,
+                )
+                return
+            }
+
+            if (isBootRestore) {
+                runtime.recordBootRestoreOutcome(
+                    status = BootRestoreStatus.STARTED,
+                    pendingRestore = false,
+                    message = "Background tracking service restored after boot.",
+                    expectedOwnerUserId = ownerUserId,
                 )
             }
         } catch (error: SecurityException) {
@@ -346,6 +488,7 @@ class StepTrackingForegroundService : Service() {
                 failureStatus = "security_exception",
                 message = "SecurityException starting foreground service.",
                 error = error,
+                isBootRestore = isBootRestore,
             )
         } catch (error: IllegalStateException) {
             val isNotAllowed = isForegroundServiceStartNotAllowed(error)
@@ -360,6 +503,7 @@ class StepTrackingForegroundService : Service() {
                 failureStatus = if (isNotAllowed) "start_not_allowed" else "error",
                 message = label,
                 error = error,
+                isBootRestore = isBootRestore,
             )
         } catch (error: RuntimeException) {
             handleStartFailure(
@@ -368,6 +512,7 @@ class StepTrackingForegroundService : Service() {
                 failureStatus = "error",
                 message = "Unexpected failure starting foreground service.",
                 error = error,
+                isBootRestore = isBootRestore,
             )
         }
     }
@@ -461,6 +606,7 @@ class StepTrackingForegroundService : Service() {
         failureStatus: String,
         message: String,
         error: Throwable,
+        isBootRestore: Boolean = false,
     ) {
         Log.e(TAG, message, error)
         runtime.markServiceStartFailed(
@@ -468,6 +614,12 @@ class StepTrackingForegroundService : Service() {
             failureStatus = failureStatus,
             failureMessage = message,
             instanceToken = instanceToken,
+        )
+        recordBootFailureIfNeeded(
+            isBootRestore = isBootRestore,
+            ownerUserId = ownerUserId,
+            failureStatus = failureStatus,
+            message = message,
         )
         runtime.stopBackgroundTracking(
             ownerUserId = ownerUserId,
@@ -477,6 +629,38 @@ class StepTrackingForegroundService : Service() {
             !runtime.isServiceRunning()
         stopForegroundAndRelease(removeNotification = shouldRemove)
         stopSelfSafely(startId)
+    }
+
+    private fun recordBootFailureIfNeeded(
+        isBootRestore: Boolean,
+        ownerUserId: String,
+        failureStatus: String,
+        message: String,
+    ) {
+        if (!isBootRestore) {
+            return
+        }
+        val (bootStatus, pendingRetry) = when (failureStatus) {
+            "start_not_allowed" -> BootRestoreStatus.START_NOT_ALLOWED to true
+            "permission_denied" -> BootRestoreStatus.PERMISSION_DENIED to false
+            "unsupported" -> BootRestoreStatus.SENSOR_UNAVAILABLE to false
+            "tracking_disabled" -> BootRestoreStatus.SKIPPED_DISABLED to false
+            "rollover_blocked" -> BootRestoreStatus.SKIPPED_ROLLOVER_BLOCKED to false
+            "security_exception" -> {
+                if (!runtime.isPermissionAllowed()) {
+                    BootRestoreStatus.PERMISSION_DENIED to false
+                } else {
+                    BootRestoreStatus.ERROR to true
+                }
+            }
+            else -> BootRestoreStatus.ERROR to true
+        }
+        runtime.recordBootRestoreOutcome(
+            status = bootStatus,
+            pendingRestore = pendingRetry,
+            message = message,
+            expectedOwnerUserId = ownerUserId,
+        )
     }
 
     private fun stopForegroundAndRelease(removeNotification: Boolean) {
@@ -543,6 +727,7 @@ class StepTrackingForegroundService : Service() {
         const val EXTRA_FORCE_STOP = "extra_force_stop"
         const val EXTRA_NOTIFICATION_TITLE = "extra_notification_title"
         const val EXTRA_NOTIFICATION_BODY = "extra_notification_body"
+        const val EXTRA_RESTORED_FROM_BOOT = "extra_restored_from_boot"
 
         fun createStartIntent(
             context: Context,
@@ -550,6 +735,7 @@ class StepTrackingForegroundService : Service() {
             trackingEnabled: Boolean,
             title: String? = null,
             body: String? = null,
+            restoredFromBoot: Boolean = false,
         ): Intent = Intent(context.applicationContext, StepTrackingForegroundService::class.java).apply {
             action = ACTION_START
             putExtra(EXTRA_OWNER_USER_ID, ownerUserId)
@@ -559,6 +745,9 @@ class StepTrackingForegroundService : Service() {
             }
             if (!body.isNullOrBlank()) {
                 putExtra(EXTRA_NOTIFICATION_BODY, body)
+            }
+            if (restoredFromBoot) {
+                putExtra(EXTRA_RESTORED_FROM_BOOT, true)
             }
         }
 

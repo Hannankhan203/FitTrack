@@ -458,6 +458,35 @@ class StepTrackingRuntime private constructor(
         }
     }
 
+    /**
+     * Releases a provisional `DISPATCHED` boot-restore reservation if dispatch
+     * or startup fails before a service instance becomes active.
+     *
+     * Never touches an already-running session, a `STARTING` instance owned by
+     * a live service, or a reservation belonging to a different owner.
+     */
+    fun releaseBootRestoreReservation(
+        ownerUserId: String?,
+        failureStatus: String,
+        failureMessage: String? = null,
+    ): Boolean {
+        val normalized = StepBootRestoreStore.normalizeOwnerUuid(ownerUserId) ?: return false
+        return synchronized(lock) {
+            if (serviceOwnerUserId != normalized ||
+                serviceStartPhase != BackgroundServiceStartPhase.DISPATCHED ||
+                activeOwnerUserId != null ||
+                isServiceRunning
+            ) {
+                return@synchronized false
+            }
+            serviceStartPhase = BackgroundServiceStartPhase.FAILED
+            lastStartFailureStatus = failureStatus
+            lastStartFailureMessage = failureMessage
+            restoredFromBoot = false
+            true
+        }
+    }
+
     fun registerServiceInstance(instanceToken: Any, stopper: () -> Unit) {
         synchronized(lock) {
             activeServiceInstanceToken = instanceToken
@@ -597,6 +626,7 @@ class StepTrackingRuntime private constructor(
             }
             if (instanceToken == null || currentToken === instanceToken || currentToken == null) {
                 isServiceRunning = false
+                restoredFromBoot = false
             }
             if (normalized != null && (activeOwnerUserId == null || activeOwnerUserId == normalized)) {
                 serviceOwnerUserId = normalized
