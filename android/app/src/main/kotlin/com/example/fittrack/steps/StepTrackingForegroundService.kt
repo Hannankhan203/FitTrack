@@ -135,6 +135,8 @@ class StepTrackingForegroundService : Service() {
 
     private fun handleStartCommand(intent: Intent, startId: Int) {
         val isBootRestore = intent.getBooleanExtra(EXTRA_RESTORED_FROM_BOOT, false)
+        val rawStartGeneration = intent.getLongExtra(EXTRA_START_GENERATION, 0L)
+        val startGeneration = rawStartGeneration.takeIf { it > 0L }
         val rawOwner = StepTrackingRuntime.normalizeOwnerId(
             intent.getStringExtra(EXTRA_OWNER_USER_ID),
         )
@@ -151,14 +153,15 @@ class StepTrackingForegroundService : Service() {
                     failureStatus = "invalid_owner",
                     failureMessage = "Missing or invalid ownerUserId.",
                     instanceToken = instanceToken,
+                    startGeneration = startGeneration,
                 )
                 stopSelfSafely(startId)
             }
             return
         }
 
-        if (runtime.shouldIgnoreStaleStart(ownerUserId)) {
-            Log.d(TAG, "Ignoring superseded start request for an older owner.")
+        if (runtime.shouldIgnoreStaleStart(ownerUserId, startGeneration = startGeneration)) {
+            Log.d(TAG, "Ignoring superseded or cancelled start request.")
             if (!isForegroundActive) {
                 stopSelfSafely(startId)
             }
@@ -193,6 +196,7 @@ class StepTrackingForegroundService : Service() {
                     failureStatus = "invalid_owner",
                     failureMessage = "Owner is not authorized for boot restoration.",
                     instanceToken = instanceToken,
+                    startGeneration = startGeneration,
                 )
                 if (!isForegroundActive) {
                     stopSelfSafely(startId)
@@ -206,6 +210,7 @@ class StepTrackingForegroundService : Service() {
                     failureStatus = "tracking_disabled",
                     failureMessage = "Automatic step tracking is disabled.",
                     instanceToken = instanceToken,
+                    startGeneration = startGeneration,
                 )
                 runtime.recordBootRestoreOutcome(
                     status = BootRestoreStatus.SKIPPED_DISABLED,
@@ -225,6 +230,7 @@ class StepTrackingForegroundService : Service() {
                     failureStatus = "rollover_blocked",
                     failureMessage = "Prior-day step checkpoint synchronization is pending.",
                     instanceToken = instanceToken,
+                    startGeneration = startGeneration,
                 )
                 runtime.recordBootRestoreOutcome(
                     status = BootRestoreStatus.SKIPPED_ROLLOVER_BLOCKED,
@@ -247,6 +253,7 @@ class StepTrackingForegroundService : Service() {
                 failureStatus = "tracking_disabled",
                 failureMessage = "Background tracking is disabled.",
                 instanceToken = instanceToken,
+                startGeneration = startGeneration,
             )
             recordBootFailureIfNeeded(
                 isBootRestore = isBootRestore,
@@ -274,6 +281,7 @@ class StepTrackingForegroundService : Service() {
                 failureStatus = "unsupported",
                 failureMessage = "Device has no supported step sensor.",
                 instanceToken = instanceToken,
+                startGeneration = startGeneration,
             )
             recordBootFailureIfNeeded(
                 isBootRestore = isBootRestore,
@@ -294,31 +302,60 @@ class StepTrackingForegroundService : Service() {
             return
         }
 
-        if (!runtime.isPermissionAllowed()) {
-            Log.w(TAG, "Rejected start request: ACTIVITY_RECOGNITION is not granted.")
-            runtime.markServiceStartFailed(
-                ownerUserId = ownerUserId,
-                failureStatus = "permission_denied",
-                failureMessage = "ACTIVITY_RECOGNITION permission is required.",
-                instanceToken = instanceToken,
-            )
-            recordBootFailureIfNeeded(
-                isBootRestore = isBootRestore,
-                ownerUserId = ownerUserId,
-                failureStatus = "permission_denied",
-                message = "ACTIVITY_RECOGNITION permission is required.",
-            )
-            if (runtime.isOwnerActive(ownerUserId)) {
-                runtime.stopBackgroundTracking(
+        when (runtime.checkPermissionAllowedResult()) {
+            StepPermissionManager.PermissionCheckOutcome.ALLOWED -> Unit
+            StepPermissionManager.PermissionCheckOutcome.DENIED -> {
+                Log.w(TAG, "Rejected start request: ACTIVITY_RECOGNITION is not granted.")
+                runtime.markServiceStartFailed(
                     ownerUserId = ownerUserId,
-                    preserveFailureState = true,
+                    failureStatus = "permission_denied",
+                    failureMessage = "ACTIVITY_RECOGNITION permission is required.",
+                    instanceToken = instanceToken,
+                    startGeneration = startGeneration,
                 )
+                runtime.revokeBootRestoreOnPermissionDenied(
+                    ownerUserId = ownerUserId,
+                    message = "ACTIVITY_RECOGNITION permission is required.",
+                )
+                if (runtime.isOwnerActive(ownerUserId)) {
+                    runtime.stopBackgroundTracking(
+                        ownerUserId = ownerUserId,
+                        preserveFailureState = true,
+                    )
+                }
+                if (isForegroundActive && runtime.isServiceInstanceActive(instanceToken)) {
+                    stopForegroundAndRelease(removeNotification = true)
+                }
+                stopSelfSafely(startId)
+                return
             }
-            if (isForegroundActive && runtime.isServiceInstanceActive(instanceToken)) {
-                stopForegroundAndRelease(removeNotification = true)
+            StepPermissionManager.PermissionCheckOutcome.ERROR -> {
+                Log.w(TAG, "Rejected start request: temporary permission check error.")
+                runtime.markServiceStartFailed(
+                    ownerUserId = ownerUserId,
+                    failureStatus = "error",
+                    failureMessage = "Temporary permission check failure.",
+                    instanceToken = instanceToken,
+                    startGeneration = startGeneration,
+                )
+                recordBootFailureIfNeeded(
+                    isBootRestore = isBootRestore,
+                    ownerUserId = ownerUserId,
+                    failureStatus = "error",
+                    message = "Temporary permission check failure.",
+                )
+                if (runtime.isOwnerActive(ownerUserId)) {
+                    runtime.stopBackgroundTracking(
+                        ownerUserId = ownerUserId,
+                        preserveFailureState = true,
+                    )
+                }
+                if (isForegroundActive && runtime.isServiceInstanceActive(instanceToken)) {
+                    stopForegroundAndRelease(removeNotification = true)
+                }
+                stopSelfSafely(startId)
+                return
             }
-            stopSelfSafely(startId)
-            return
         }
 
         val requestedContent = if (isBootRestore) {
@@ -383,8 +420,13 @@ class StepTrackingForegroundService : Service() {
             return
         }
 
-        if (!runtime.markServiceStarting(instanceToken, ownerUserId)) {
-            Log.d(TAG, "Ignoring start request: service instance or owner was superseded.")
+        if (!runtime.markServiceStarting(
+                instanceToken = instanceToken,
+                ownerUserId = ownerUserId,
+                startGeneration = startGeneration,
+            )
+        ) {
+            Log.d(TAG, "Ignoring start request: service instance, disable, or owner superseded it.")
             if (!isForegroundActive) {
                 stopSelfSafely(startId)
             }
@@ -402,6 +444,8 @@ class StepTrackingForegroundService : Service() {
             ownerUserId = ownerUserId,
             trackingEnabled = true,
             initialNotification = initialContent,
+            instanceToken = instanceToken,
+            startGeneration = startGeneration,
         )
         if (!activated) {
             Log.w(TAG, "Rejected start request: unable to activate runtime session.")
@@ -410,6 +454,7 @@ class StepTrackingForegroundService : Service() {
                 failureStatus = "registration_failed",
                 failureMessage = "Unable to activate background tracking session.",
                 instanceToken = instanceToken,
+                startGeneration = startGeneration,
             )
             recordBootFailureIfNeeded(
                 isBootRestore = isBootRestore,
@@ -461,6 +506,7 @@ class StepTrackingForegroundService : Service() {
                     message = "Failed to acquire shared sensor engine (${sensorResult.status.id}).",
                     error = IllegalStateException(sensorResult.status.id),
                     isBootRestore = isBootRestore,
+                    startGeneration = startGeneration,
                 )
                 return
             }
@@ -473,6 +519,7 @@ class StepTrackingForegroundService : Service() {
                     message = "Service could not confirm ready state for owner.",
                     error = IllegalStateException("readiness_rejected"),
                     isBootRestore = isBootRestore,
+                    startGeneration = startGeneration,
                 )
                 return
             }
@@ -493,6 +540,7 @@ class StepTrackingForegroundService : Service() {
                 message = "SecurityException starting foreground service.",
                 error = error,
                 isBootRestore = isBootRestore,
+                startGeneration = startGeneration,
             )
         } catch (error: IllegalStateException) {
             val isNotAllowed = isForegroundServiceStartNotAllowed(error)
@@ -508,6 +556,7 @@ class StepTrackingForegroundService : Service() {
                 message = label,
                 error = error,
                 isBootRestore = isBootRestore,
+                startGeneration = startGeneration,
             )
         } catch (error: RuntimeException) {
             handleStartFailure(
@@ -517,6 +566,7 @@ class StepTrackingForegroundService : Service() {
                 message = "Unexpected failure starting foreground service.",
                 error = error,
                 isBootRestore = isBootRestore,
+                startGeneration = startGeneration,
             )
         }
     }
@@ -611,6 +661,7 @@ class StepTrackingForegroundService : Service() {
         message: String,
         error: Throwable,
         isBootRestore: Boolean = false,
+        startGeneration: Long? = null,
     ) {
         Log.e(TAG, message, error)
         runtime.markServiceStartFailed(
@@ -618,6 +669,7 @@ class StepTrackingForegroundService : Service() {
             failureStatus = failureStatus,
             failureMessage = message,
             instanceToken = instanceToken,
+            startGeneration = startGeneration,
         )
         recordBootFailureIfNeeded(
             isBootRestore = isBootRestore,
@@ -651,7 +703,9 @@ class StepTrackingForegroundService : Service() {
             "tracking_disabled" -> BootRestoreStatus.SKIPPED_DISABLED to false
             "rollover_blocked" -> BootRestoreStatus.SKIPPED_ROLLOVER_BLOCKED to false
             "security_exception" -> {
-                if (!runtime.isPermissionAllowed()) {
+                if (runtime.checkPermissionAllowedResult() ==
+                    StepPermissionManager.PermissionCheckOutcome.DENIED
+                ) {
                     BootRestoreStatus.PERMISSION_DENIED to false
                 } else {
                     BootRestoreStatus.ERROR to true
@@ -659,12 +713,19 @@ class StepTrackingForegroundService : Service() {
             }
             else -> BootRestoreStatus.ERROR to true
         }
-        runtime.recordBootRestoreOutcome(
-            status = bootStatus,
-            pendingRestore = pendingRetry,
-            message = message,
-            expectedOwnerUserId = ownerUserId,
-        )
+        if (bootStatus == BootRestoreStatus.PERMISSION_DENIED) {
+            runtime.revokeBootRestoreOnPermissionDenied(
+                ownerUserId = ownerUserId,
+                message = message,
+            )
+        } else {
+            runtime.recordBootRestoreOutcome(
+                status = bootStatus,
+                pendingRestore = pendingRetry,
+                message = message,
+                expectedOwnerUserId = ownerUserId,
+            )
+        }
     }
 
     private fun stopForegroundAndRelease(removeNotification: Boolean) {
@@ -732,6 +793,7 @@ class StepTrackingForegroundService : Service() {
         const val EXTRA_NOTIFICATION_TITLE = "extra_notification_title"
         const val EXTRA_NOTIFICATION_BODY = "extra_notification_body"
         const val EXTRA_RESTORED_FROM_BOOT = "extra_restored_from_boot"
+        const val EXTRA_START_GENERATION = "extra_start_generation"
 
         fun createStartIntent(
             context: Context,
@@ -740,6 +802,7 @@ class StepTrackingForegroundService : Service() {
             title: String? = null,
             body: String? = null,
             restoredFromBoot: Boolean = false,
+            startGeneration: Long = 0L,
         ): Intent = Intent(context.applicationContext, StepTrackingForegroundService::class.java).apply {
             action = ACTION_START
             putExtra(EXTRA_OWNER_USER_ID, ownerUserId)
@@ -752,6 +815,9 @@ class StepTrackingForegroundService : Service() {
             }
             if (restoredFromBoot) {
                 putExtra(EXTRA_RESTORED_FROM_BOOT, true)
+            }
+            if (startGeneration > 0L) {
+                putExtra(EXTRA_START_GENERATION, startGeneration)
             }
         }
 

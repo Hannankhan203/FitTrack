@@ -148,15 +148,27 @@ class _FakeBgStepSensorSource implements StepSensorSource {
   Future<BootRestoreSyncResult> Function(String ownerUserId)?
   onClearBootRestore;
 
+  Future<StepSensorCapabilities> Function()? onGetCapabilities;
+  Future<StepPermissionState> Function()? onCheckPermission;
+  Future<StepSensorStartResult> Function()? onStartListening;
+
   bool failAck = false;
   bool throwOnAck = false;
   BufferedReadingsDrainResult? nextDrainResult;
 
   @override
-  Future<StepSensorCapabilities> getCapabilities() async => capabilities;
+  Future<StepSensorCapabilities> getCapabilities() async {
+    final handler = onGetCapabilities;
+    if (handler != null) return handler();
+    return capabilities;
+  }
 
   @override
-  Future<StepPermissionState> checkPermission() async => permission;
+  Future<StepPermissionState> checkPermission() async {
+    final handler = onCheckPermission;
+    if (handler != null) return handler();
+    return permission;
+  }
 
   @override
   Future<StepPermissionState> requestPermission() async => permission;
@@ -168,6 +180,8 @@ class _FakeBgStepSensorSource implements StepSensorSource {
   Future<StepSensorStartResult> startListening() async {
     startListeningCalls++;
     events.add('startListening');
+    final handler = onStartListening;
+    if (handler != null) return handler();
     if (!capabilities.isSupported) {
       return const StepSensorStartResult.unsupported();
     }
@@ -1799,6 +1813,281 @@ void main() {
       await f.controller.disable();
       expect(f.controller.snapshot.isEnabled, isFalse);
       expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
+    });
+
+    test('disable during in-flight startBackgroundTracking cannot reactivate tracking and stops stale start', () async {
+      final f = _Fixture();
+      final startEntered = Completer<void>();
+      final startGate = Completer<BackgroundTrackingStartResult>();
+      f.sensor.onStartBackground = (_, _, _, _) async {
+        if (!startEntered.isCompleted) startEntered.complete();
+        return startGate.future;
+      };
+
+      final signInFuture = f.signIn(owner: _ownerA, generation: 1);
+      await startEntered.future;
+
+      await f.controller.disable();
+      expect(f.controller.snapshot.isEnabled, isFalse);
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
+      expect(f.sensor.clearBootRestoreTargets, contains(_ownerA));
+      final stopsAfterDisable = f.sensor.stopBackgroundCalls;
+
+      // Late resolution of the superseded start call must not reactivate
+      // tracking and must issue an owner-scoped cleanup stop.
+      startGate.complete(
+        const BackgroundTrackingStartResult(
+          started: true,
+          status: BackgroundTrackingStartStatus.started,
+          sensorOwnership: StepSensorOwnership.backgroundService,
+          activeSensor: StepSensorKind.stepCounter,
+          permissionState: StepPermissionState.granted,
+          servicePhase: BackgroundServiceStartPhase.ready,
+          isReady: true,
+        ),
+      );
+      await signInFuture;
+      await Future<void>.delayed(Duration.zero);
+
+      expect(f.controller.snapshot.isEnabled, isFalse);
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
+      expect(f.sensor.stopBackgroundCalls, greaterThan(stopsAfterDisable));
+      expect(f.sensor.stopBackgroundOwners.last, _ownerA);
+    });
+
+    test('disable then explicit re-enable while stale start is in flight keeps newer session active', () async {
+      final f = _Fixture();
+      final firstStartEntered = Completer<void>();
+      final firstStartGate = Completer<BackgroundTrackingStartResult>();
+      var startAttempt = 0;
+      f.sensor.onStartBackground = (owner, _, _, _) async {
+        startAttempt++;
+        if (startAttempt == 1) {
+          if (!firstStartEntered.isCompleted) firstStartEntered.complete();
+          return firstStartGate.future;
+        }
+        f.sensor.backgroundState = _readyState(owner: owner);
+        return const BackgroundTrackingStartResult(
+          started: true,
+          status: BackgroundTrackingStartStatus.started,
+          sensorOwnership: StepSensorOwnership.backgroundService,
+          activeSensor: StepSensorKind.stepCounter,
+          permissionState: StepPermissionState.granted,
+          servicePhase: BackgroundServiceStartPhase.ready,
+          isReady: true,
+        );
+      };
+
+      final initialSignIn = f.signIn(owner: _ownerA, generation: 1);
+      await firstStartEntered.future;
+
+      await f.controller.disable();
+      await f.controller.enable();
+
+      expect(f.controller.snapshot.isEnabled, isTrue);
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isTrue);
+      final stopsAfterReEnable = f.sensor.stopBackgroundCalls;
+
+      // Completing the stale first start must NOT stop the newly enabled session.
+      firstStartGate.complete(
+        const BackgroundTrackingStartResult(
+          started: true,
+          status: BackgroundTrackingStartStatus.started,
+          sensorOwnership: StepSensorOwnership.backgroundService,
+          activeSensor: StepSensorKind.stepCounter,
+          permissionState: StepPermissionState.granted,
+          servicePhase: BackgroundServiceStartPhase.ready,
+          isReady: true,
+        ),
+      );
+      await initialSignIn;
+      await Future<void>.delayed(Duration.zero);
+
+      expect(f.controller.snapshot.isEnabled, isTrue);
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isTrue);
+      expect(f.sensor.stopBackgroundCalls, stopsAfterReEnable);
+      expect(f.sensor.backgroundState.activeOwnerUserId, _ownerA);
+    });
+
+    test('permission revocation during boot-restored startListening stops background and clears boot-restore eligibility', () async {
+      final f = _Fixture();
+      f.sensor.backgroundState = _readyState(
+        owner: _ownerA,
+        restoredFromBoot: true,
+      );
+      f.sensor.onStartListening = () async => const StepSensorStartResult(
+        started: false,
+        status: StepTrackingStatus.permissionRequired,
+        activeSensor: StepSensorKind.none,
+        permissionState: StepPermissionState.denied,
+      );
+
+      await f.signIn(owner: _ownerA, generation: 1);
+
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
+      expect(f.controller.snapshot.isListening, isFalse);
+      expect(
+        f.controller.snapshot.status,
+        StepTrackingStatus.permissionRequired,
+      );
+      expect(f.sensor.stopBackgroundOwners, contains(_ownerA));
+      expect(f.sensor.clearBootRestoreTargets, contains(_ownerA));
+      expect(
+        f.sensor.syncBootRestoreHistory.any((entry) => entry.trackingEnabled),
+        isFalse,
+      );
+    });
+
+    test('permission revocation during Case C pending-restore retry clears boot-restore eligibility', () async {
+      final f = _Fixture();
+      f.sensor.backgroundState = const BackgroundTrackingState(
+        isServiceRunning: false,
+        isTrackingEnabled: true,
+        isListening: false,
+        activeOwnerUserId: _ownerA,
+        sensorOwnership: StepSensorOwnership.stopped,
+        activeSensor: StepSensorKind.none,
+        hasBufferedReadings: false,
+        bufferedReadingCount: 0,
+        lastBufferedSequence: 0,
+        lastAcknowledgedSequence: 0,
+        bootRestorePending: true,
+        lastBootRestoreStatus: BootRestoreStatus.startNotAllowed,
+      );
+      f.sensor.onStartBackground = (_, _, _, _) async =>
+          const BackgroundTrackingStartResult(
+            started: false,
+            status: BackgroundTrackingStartStatus.permissionDenied,
+            sensorOwnership: StepSensorOwnership.stopped,
+            activeSensor: StepSensorKind.none,
+            permissionState: StepPermissionState.denied,
+          );
+
+      await f.signIn(owner: _ownerA, generation: 1);
+
+      expect(f.sensor.startBackgroundCalls, 1);
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
+      expect(
+        f.controller.snapshot.status,
+        StepTrackingStatus.permissionRequired,
+      );
+      expect(f.sensor.stopBackgroundOwners, contains(_ownerA));
+      expect(f.sensor.clearBootRestoreTargets, contains(_ownerA));
+    });
+
+    test('transient native channel errors during cold-start reconciliation do not clear valid boot-restore eligibility', () async {
+      // 1) getBackgroundTrackingState throws transiently.
+      final fStateErr = _Fixture();
+      fStateErr.sensor.onGetBackgroundState = () async =>
+          throw StateError('transient state channel error');
+      await fStateErr.signIn(owner: _ownerA, generation: 1);
+      expect(fStateErr.sensor.clearBootRestoreCalls, 0);
+
+      // 2) checkPermission returns unknown transiently (not denied).
+      final fUnknownPerm = _Fixture();
+      fUnknownPerm.sensor.onCheckPermission = () async =>
+          StepPermissionState.unknown;
+      await fUnknownPerm.signIn(owner: _ownerA, generation: 1);
+      expect(fUnknownPerm.sensor.clearBootRestoreCalls, 0);
+
+      // 3) getCapabilities throws transiently.
+      final fCapErr = _Fixture();
+      fCapErr.sensor.onGetCapabilities = () async =>
+          throw StateError('transient capabilities channel error');
+      await fCapErr.signIn(owner: _ownerA, generation: 1);
+      expect(fCapErr.sensor.clearBootRestoreCalls, 0);
+    });
+
+    test('sign-out during cold-start reconciliation discards stale native response and blocks drain/ack', () async {
+      final f = _Fixture();
+      final stateEntered = Completer<void>();
+      final stateGate = Completer<BackgroundTrackingState>();
+      var calls = 0;
+      f.sensor.onGetBackgroundState = () async {
+        calls++;
+        if (calls == 1) {
+          if (!stateEntered.isCompleted) stateEntered.complete();
+          return stateGate.future;
+        }
+        return const BackgroundTrackingState.inactive();
+      };
+
+      final signInFuture = f.signIn(owner: _ownerA, generation: 1);
+      await stateEntered.future;
+
+      await f.controller.syncWithAuthSession(
+        status: AuthSessionStatus.unauthenticated,
+        userId: null,
+        generation: 2,
+      );
+
+      stateGate.complete(
+        _readyState(
+          owner: _ownerA,
+          restoredFromBoot: true,
+          hasBuffered: true,
+          bufferedCount: 2,
+          lastBufferedSeq: 2,
+        ),
+      );
+      await signInFuture;
+
+      expect(f.controller.snapshot.ownerUserId, isNull);
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
+      expect(f.sensor.drainCalls, 0);
+      expect(f.sensor.ackCalls, 0);
+      expect(f.sensor.clearBootRestoreTargets, contains(_ownerA));
+    });
+
+    test('stale Owner A startBackgroundTracking resolving after Owner B sign-in cannot stop or mutate Owner B session', () async {
+      final f = _Fixture(initialEnabled: false);
+      await f.prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true);
+      await f.prefsStore.setEnabled(ownerUserId: _ownerB, enabled: true);
+
+      final ownerAStartEntered = Completer<void>();
+      final ownerAStartGate = Completer<BackgroundTrackingStartResult>();
+      f.sensor.onStartBackground = (owner, _, _, _) async {
+        if (owner == _ownerA) {
+          if (!ownerAStartEntered.isCompleted) ownerAStartEntered.complete();
+          return ownerAStartGate.future;
+        }
+        f.sensor.backgroundState = _readyState(owner: owner);
+        return const BackgroundTrackingStartResult(
+          started: true,
+          status: BackgroundTrackingStartStatus.started,
+          sensorOwnership: StepSensorOwnership.backgroundService,
+          activeSensor: StepSensorKind.stepCounter,
+          permissionState: StepPermissionState.granted,
+          servicePhase: BackgroundServiceStartPhase.ready,
+          isReady: true,
+        );
+      };
+
+      final signInA = f.signIn(owner: _ownerA, generation: 1);
+      await ownerAStartEntered.future;
+
+      await f.signIn(owner: _ownerB, generation: 2);
+      expect(f.controller.snapshot.ownerUserId, _ownerB);
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isTrue);
+
+      ownerAStartGate.complete(
+        const BackgroundTrackingStartResult(
+          started: true,
+          status: BackgroundTrackingStartStatus.started,
+          sensorOwnership: StepSensorOwnership.backgroundService,
+          activeSensor: StepSensorKind.stepCounter,
+          permissionState: StepPermissionState.granted,
+          servicePhase: BackgroundServiceStartPhase.ready,
+          isReady: true,
+        ),
+      );
+      await signInA;
+      await Future<void>.delayed(Duration.zero);
+
+      expect(f.controller.snapshot.ownerUserId, _ownerB);
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isTrue);
+      expect(f.sensor.stopBackgroundOwners, isNot(contains(_ownerB)));
+      expect(f.sensor.backgroundState.activeOwnerUserId, _ownerB);
     });
   });
 }

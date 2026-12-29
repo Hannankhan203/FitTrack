@@ -50,12 +50,29 @@ class StepPermissionManager(
         return STATUS_DENIED
     }
 
-    fun isPermissionAllowed(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            return true
-        }
-        return isGranted()
+    enum class PermissionCheckOutcome {
+        ALLOWED,
+        DENIED,
+        ERROR,
     }
+
+    fun checkPermissionAllowedResult(): PermissionCheckOutcome {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return PermissionCheckOutcome.ALLOWED
+        }
+        return try {
+            if (isGranted()) {
+                PermissionCheckOutcome.ALLOWED
+            } else {
+                PermissionCheckOutcome.DENIED
+            }
+        } catch (_: RuntimeException) {
+            PermissionCheckOutcome.ERROR
+        }
+    }
+
+    fun isPermissionAllowed(): Boolean =
+        checkPermissionAllowedResult() == PermissionCheckOutcome.ALLOWED
 
     fun requestPermission(
         activity: Activity?,

@@ -395,7 +395,7 @@ class MethodChannelStepSensorSource implements StepSensorSource {
           'ownerUserId': normalizedOwner,
           'trackingEnabled': trackingEnabled,
           'hasPendingPriorDayBlock': hasPendingPriorDayBlock,
-          if (validatedDate != null) 'lastKnownStepDate': validatedDate,
+          'lastKnownStepDate': ?validatedDate,
         },
       );
       return BootRestoreSyncResult.fromSyncChannelMap(raw);

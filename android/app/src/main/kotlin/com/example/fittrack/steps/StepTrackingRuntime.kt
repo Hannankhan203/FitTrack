@@ -116,6 +116,7 @@ enum class BootRestorePrepareStatus(val id: String) {
     SKIPPED_DISABLED("skipped_disabled"),
     SKIPPED_ROLLOVER_BLOCKED("skipped_rollover_blocked"),
     PERMISSION_DENIED("permission_denied"),
+    PERMISSION_CHECK_ERROR("permission_check_error"),
     SENSOR_UNAVAILABLE("sensor_unavailable"),
 }
 
@@ -123,6 +124,7 @@ data class BootRestorePrepareResult(
     val status: BootRestorePrepareStatus,
     val ownerUserId: String? = null,
     val lastKnownStepDate: String? = null,
+    val dispatchGeneration: Long = 0L,
 ) {
     val canDispatch: Boolean
         get() = status == BootRestorePrepareStatus.PREPARED
@@ -272,6 +274,8 @@ class StepTrackingRuntime private constructor(
     private var liveReadingSink: ((NativeStepReading) -> Unit)? = null
     private var activeServiceInstanceToken: Any? = null
     private var activeServiceStopper: (() -> Unit)? = null
+    private var startDispatchGeneration: Long = 0L
+    private var activeServiceInstanceGeneration: Long = 0L
 
     private val readingBuffer: ArrayDeque<BufferedStepReading> = ArrayDeque()
     private var nextSequence: Long = 1L
@@ -326,6 +330,9 @@ class StepTrackingRuntime private constructor(
         activeServiceInstanceToken === instanceToken
     }
 
+    fun checkPermissionAllowedResult(): StepPermissionManager.PermissionCheckOutcome =
+        permissionManager.checkPermissionAllowedResult()
+
     fun isPermissionAllowed(): Boolean = permissionManager.isPermissionAllowed()
 
     fun hasSupportedStepSensor(): Boolean = sensorEngine.getCapabilities().isSupported
@@ -360,6 +367,18 @@ class StepTrackingRuntime private constructor(
      */
     fun clearBootRestoreForOwner(ownerUserId: String?): BootRestoreWriteResult =
         bootRestoreStore.clearForOwner(ownerUserId)
+
+    /**
+     * Revokes persisted boot-restoration eligibility for [ownerUserId] on
+     * confirmed OS permission revocation while recording [BootRestoreStatus.PERMISSION_DENIED].
+     */
+    fun revokeBootRestoreOnPermissionDenied(
+        ownerUserId: String?,
+        message: String? = null,
+    ): BootRestoreWriteResult = bootRestoreStore.revokeEligibilityOnPermissionDenied(
+        ownerUserId = ownerUserId,
+        message = message,
+    )
 
     /**
      * Records a bounded boot-restoration attempt outcome without clearing
@@ -421,12 +440,22 @@ class StepTrackingRuntime private constructor(
                 lastKnownStepDate = record.lastKnownStepDate,
             )
         }
-        if (!isPermissionAllowed()) {
-            return BootRestorePrepareResult(
-                status = BootRestorePrepareStatus.PERMISSION_DENIED,
-                ownerUserId = targetOwner,
-                lastKnownStepDate = record.lastKnownStepDate,
-            )
+        when (checkPermissionAllowedResult()) {
+            StepPermissionManager.PermissionCheckOutcome.ALLOWED -> Unit
+            StepPermissionManager.PermissionCheckOutcome.DENIED -> {
+                return BootRestorePrepareResult(
+                    status = BootRestorePrepareStatus.PERMISSION_DENIED,
+                    ownerUserId = targetOwner,
+                    lastKnownStepDate = record.lastKnownStepDate,
+                )
+            }
+            StepPermissionManager.PermissionCheckOutcome.ERROR -> {
+                return BootRestorePrepareResult(
+                    status = BootRestorePrepareStatus.PERMISSION_CHECK_ERROR,
+                    ownerUserId = targetOwner,
+                    lastKnownStepDate = record.lastKnownStepDate,
+                )
+            }
         }
 
         return synchronized(lock) {
@@ -452,6 +481,7 @@ class StepTrackingRuntime private constructor(
                     lastKnownStepDate = record.lastKnownStepDate,
                 )
             }
+            val dispatchGeneration = ++startDispatchGeneration
             serviceOwnerUserId = targetOwner
             serviceStartPhase = BackgroundServiceStartPhase.DISPATCHED
             lastStartFailureStatus = null
@@ -461,6 +491,7 @@ class StepTrackingRuntime private constructor(
                 status = BootRestorePrepareStatus.PREPARED,
                 ownerUserId = targetOwner,
                 lastKnownStepDate = record.lastKnownStepDate,
+                dispatchGeneration = dispatchGeneration,
             )
         }
     }
@@ -486,6 +517,7 @@ class StepTrackingRuntime private constructor(
             ) {
                 return@synchronized false
             }
+            startDispatchGeneration++
             serviceStartPhase = BackgroundServiceStartPhase.FAILED
             lastStartFailureStatus = failureStatus
             lastStartFailureMessage = failureMessage
@@ -498,6 +530,7 @@ class StepTrackingRuntime private constructor(
         synchronized(lock) {
             activeServiceInstanceToken = instanceToken
             activeServiceStopper = stopper
+            activeServiceInstanceGeneration = startDispatchGeneration
         }
     }
 
@@ -517,37 +550,55 @@ class StepTrackingRuntime private constructor(
 
     /**
      * Records that `startForegroundService()` has been dispatched for [ownerUserId]
-     * without prematurely marking the service as ready.
+     * without prematurely marking the service as ready, returning the monotonic
+     * dispatch generation token for this start request.
      *
      * Does not downgrade an already-`READY` or `STARTING` session for the same owner.
      */
-    fun markStartDispatched(ownerUserId: String?) {
-        val normalized = normalizeOwnerId(ownerUserId) ?: return
-        synchronized(lock) {
+    fun markStartDispatched(ownerUserId: String?): Long {
+        val normalized = normalizeOwnerId(ownerUserId) ?: return 0L
+        return synchronized(lock) {
             val sameOwner = serviceOwnerUserId == normalized &&
                 (activeOwnerUserId == null || activeOwnerUserId == normalized)
             if (sameOwner &&
                 (serviceStartPhase == BackgroundServiceStartPhase.STARTING ||
                     isServiceReadyLocked())
             ) {
-                return
+                return@synchronized startDispatchGeneration
             }
+            val nextGeneration = ++startDispatchGeneration
             serviceOwnerUserId = normalized
             serviceStartPhase = BackgroundServiceStartPhase.DISPATCHED
             lastStartFailureStatus = null
             lastStartFailureMessage = null
             restoredFromBoot = false
+            nextGeneration
         }
     }
 
     /**
-     * Returns true when a newer dispatch for a different owner has superseded
-     * an older queued `ACTION_START` intent for [ownerUserId].
+     * Returns true when an older queued `ACTION_START` intent for [ownerUserId]
+     * has been superseded by an explicit disable/stop or by a newer dispatch.
      */
-    fun shouldIgnoreStaleStart(ownerUserId: String?): Boolean {
+    fun shouldIgnoreStaleStart(
+        ownerUserId: String?,
+        startGeneration: Long? = null,
+    ): Boolean {
         val normalized = normalizeOwnerId(ownerUserId) ?: return true
         return synchronized(lock) {
-            serviceStartPhase == BackgroundServiceStartPhase.DISPATCHED &&
+            if (startGeneration != null && startGeneration > 0L) {
+                if (startGeneration != startDispatchGeneration) {
+                    return@synchronized true
+                }
+                if (serviceOwnerUserId != normalized) {
+                    return@synchronized true
+                }
+                return@synchronized serviceStartPhase == BackgroundServiceStartPhase.STOPPED ||
+                    serviceStartPhase == BackgroundServiceStartPhase.IDLE ||
+                    serviceStartPhase == BackgroundServiceStartPhase.FAILED
+            }
+            (serviceStartPhase == BackgroundServiceStartPhase.DISPATCHED ||
+                serviceStartPhase == BackgroundServiceStartPhase.STARTING) &&
                 serviceOwnerUserId != null &&
                 serviceOwnerUserId != normalized
         }
@@ -555,9 +606,14 @@ class StepTrackingRuntime private constructor(
 
     /**
      * Marks [instanceToken] as actively promoting to foreground for [ownerUserId].
-     * Returns false if a newer service instance or owner dispatch superseded it.
+     * Returns false if a newer service instance, explicit stop/disable, or owner
+     * dispatch superseded it.
      */
-    fun markServiceStarting(instanceToken: Any, ownerUserId: String?): Boolean {
+    fun markServiceStarting(
+        instanceToken: Any,
+        ownerUserId: String?,
+        startGeneration: Long? = null,
+    ): Boolean {
         val normalized = normalizeOwnerId(ownerUserId) ?: return false
         return synchronized(lock) {
             val currentToken = activeServiceInstanceToken
@@ -567,7 +623,16 @@ class StepTrackingRuntime private constructor(
             if (activeOwnerUserId != null && activeOwnerUserId != normalized) {
                 return@synchronized false
             }
-            if ((serviceStartPhase == BackgroundServiceStartPhase.DISPATCHED ||
+            if (startGeneration != null && startGeneration > 0L) {
+                if (startGeneration != startDispatchGeneration ||
+                    serviceOwnerUserId != normalized ||
+                    serviceStartPhase == BackgroundServiceStartPhase.STOPPED ||
+                    serviceStartPhase == BackgroundServiceStartPhase.IDLE ||
+                    serviceStartPhase == BackgroundServiceStartPhase.FAILED
+                ) {
+                    return@synchronized false
+                }
+            } else if ((serviceStartPhase == BackgroundServiceStartPhase.DISPATCHED ||
                     serviceStartPhase == BackgroundServiceStartPhase.STARTING) &&
                 serviceOwnerUserId != null &&
                 serviceOwnerUserId != normalized
@@ -575,6 +640,7 @@ class StepTrackingRuntime private constructor(
                 return@synchronized false
             }
             activeServiceInstanceToken = instanceToken
+            activeServiceInstanceGeneration = startDispatchGeneration
             serviceOwnerUserId = normalized
             serviceStartPhase = BackgroundServiceStartPhase.STARTING
             lastStartFailureStatus = null
@@ -613,19 +679,26 @@ class StepTrackingRuntime private constructor(
      * Records an authoritative startup failure so Dart stops polling immediately
      * instead of waiting for a timeout.
      *
-     * Guarded so a stale service instance or superseded owner can never overwrite
-     * a newer session's status.
+     * Guarded so a stale service instance, cancelled dispatch, or superseded
+     * owner can never overwrite a newer session's status.
      */
     fun markServiceStartFailed(
         ownerUserId: String?,
         failureStatus: String,
         failureMessage: String? = null,
         instanceToken: Any? = null,
+        startGeneration: Long? = null,
     ) {
         val normalized = normalizeOwnerId(ownerUserId)
         synchronized(lock) {
             val currentToken = activeServiceInstanceToken
             if (instanceToken != null && currentToken != null && currentToken !== instanceToken) {
+                return
+            }
+            if (startGeneration != null &&
+                startGeneration > 0L &&
+                startGeneration != startDispatchGeneration
+            ) {
                 return
             }
             if (normalized == null &&
@@ -662,24 +735,56 @@ class StepTrackingRuntime private constructor(
      * Ignores stale destroyed instances so an old service teardown can never
      * wipe a newer instance's running state, owner, or sensor listener.
      * If the destroyed instance was active:
+     * - when `DISPATCHED` matches this instance's dispatch generation (OS
+     *   interrupted between `onCreate()` and `onStartCommand()`), releases the
+     *   reservation to `FAILED("interrupted")` and marks boot restoration
+     *   pending for recovery on the next eligible boot or foreground launch;
+     * - when `DISPATCHED` belongs to a newer dispatch generation, preserves
+     *   that newer reservation untouched;
      * - preserves [BackgroundServiceStartPhase.FAILED] so Dart can observe the
-     *   failure cause; otherwise moves to [BackgroundServiceStartPhase.STOPPED].
+     *   failure cause; otherwise moves to [BackgroundServiceStartPhase.STOPPED];
      * - demotes sensor ownership to [SensorOwnership.FOREGROUND_ACTIVITY] if a
      *   live foreground sink is attached, or stops the orphaned sensor engine.
      */
     fun handleServiceDestroyed(instanceToken: Any) {
+        val interruptedBootOwner: String?
         synchronized(lock) {
             if (activeServiceInstanceToken !== instanceToken) {
                 return
             }
+            val previousPhase = serviceStartPhase
+            val wasRestoredFromBoot = restoredFromBoot
+            val previousServiceOwner = serviceOwnerUserId
+            val matchesCurrentDispatch = activeServiceInstanceGeneration == startDispatchGeneration
+
             activeServiceInstanceToken = null
             activeServiceStopper = null
+            activeServiceInstanceGeneration = 0L
             isServiceRunning = false
-            restoredFromBoot = false
-            if (serviceStartPhase != BackgroundServiceStartPhase.FAILED &&
-                serviceStartPhase != BackgroundServiceStartPhase.DISPATCHED
-            ) {
-                serviceStartPhase = BackgroundServiceStartPhase.STOPPED
+
+            if (previousPhase == BackgroundServiceStartPhase.DISPATCHED) {
+                if (matchesCurrentDispatch) {
+                    serviceStartPhase = BackgroundServiceStartPhase.FAILED
+                    lastStartFailureStatus = "interrupted"
+                    lastStartFailureMessage =
+                        "Foreground service was interrupted before startup completed."
+                    restoredFromBoot = false
+                    interruptedBootOwner = if (wasRestoredFromBoot) previousServiceOwner else null
+                } else {
+                    // Preserve newer DISPATCHED reservation and its restoredFromBoot flag.
+                    interruptedBootOwner = null
+                }
+            } else {
+                restoredFromBoot = false
+                if (previousPhase != BackgroundServiceStartPhase.FAILED) {
+                    serviceStartPhase = BackgroundServiceStartPhase.STOPPED
+                }
+                interruptedBootOwner =
+                    if (wasRestoredFromBoot && previousPhase == BackgroundServiceStartPhase.STARTING) {
+                        previousServiceOwner
+                    } else {
+                        null
+                    }
             }
             if (sensorOwnership == SensorOwnership.BACKGROUND_SERVICE) {
                 if (liveReadingSink != null && sensorEngine.isListening()) {
@@ -689,6 +794,14 @@ class StepTrackingRuntime private constructor(
                     sensorOwnership = SensorOwnership.STOPPED
                 }
             }
+        }
+        if (interruptedBootOwner != null) {
+            bootRestoreStore.recordRestoreOutcome(
+                status = BootRestoreStatus.ERROR,
+                pendingRestore = true,
+                message = "Foreground service startup was interrupted before completion.",
+                expectedOwnerUserId = interruptedBootOwner,
+            )
         }
     }
 
@@ -774,22 +887,32 @@ class StepTrackingRuntime private constructor(
      * if Android `ACTIVITY_RECOGNITION` permission was revoked.
      */
     fun stopIfPermissionRevoked(): Boolean {
-        if (permissionManager.isPermissionAllowed()) {
-            return false
+        when (permissionManager.checkPermissionAllowedResult()) {
+            StepPermissionManager.PermissionCheckOutcome.ALLOWED -> return false
+            StepPermissionManager.PermissionCheckOutcome.ERROR -> {
+                // Temporary permission-check errors must not erase valid boot eligibility.
+                return false
+            }
+            StepPermissionManager.PermissionCheckOutcome.DENIED -> Unit
         }
         val shouldStopBackground: Boolean
         val stopper: (() -> Unit)?
         synchronized(lock) {
+            val hasInFlight = serviceStartPhase == BackgroundServiceStartPhase.DISPATCHED ||
+                serviceStartPhase == BackgroundServiceStartPhase.STARTING
             shouldStopBackground =
                 sensorOwnership == SensorOwnership.BACKGROUND_SERVICE ||
                     isServiceRunning ||
-                    hasActiveOwnerSession()
+                    hasActiveOwnerSession() ||
+                    hasInFlight
             if (shouldStopBackground) {
+                startDispatchGeneration++
                 resetOwnerDataLocked()
                 sensorEngine.stop()
                 sensorOwnership = SensorOwnership.STOPPED
                 isServiceRunning = false
                 restoredFromBoot = false
+                serviceOwnerUserId = null
                 serviceStartPhase = BackgroundServiceStartPhase.FAILED
                 lastStartFailureStatus = "permission_denied"
                 lastStartFailureMessage = "ACTIVITY_RECOGNITION permission was revoked."
@@ -802,8 +925,11 @@ class StepTrackingRuntime private constructor(
         }
         val bootOwner = bootRestoreStore.read().authorizedOwnerUserId
         if (bootOwner != null) {
-            // Revoked OS permission must not leave an eligible boot-restore record.
-            bootRestoreStore.clearForOwner(bootOwner)
+            // Confirmed OS permission revocation must not leave an eligible boot-restore record.
+            bootRestoreStore.revokeEligibilityOnPermissionDenied(
+                ownerUserId = bootOwner,
+                message = "ACTIVITY_RECOGNITION permission was revoked.",
+            )
         }
         if (shouldStopBackground) {
             cancelNotificationSafely()
@@ -823,12 +949,28 @@ class StepTrackingRuntime private constructor(
         ownerUserId: String?,
         trackingEnabled: Boolean,
         initialNotification: StepNotificationContent? = null,
+        instanceToken: Any? = null,
+        startGeneration: Long? = null,
     ): Boolean {
         val normalizedOwner = normalizeOwnerId(ownerUserId) ?: return false
         if (!trackingEnabled) {
             return false
         }
         synchronized(lock) {
+            if (instanceToken != null) {
+                if (activeServiceInstanceToken !== instanceToken ||
+                    serviceStartPhase != BackgroundServiceStartPhase.STARTING ||
+                    serviceOwnerUserId != normalizedOwner
+                ) {
+                    return false
+                }
+                if (startGeneration != null &&
+                    startGeneration > 0L &&
+                    startGeneration != startDispatchGeneration
+                ) {
+                    return false
+                }
+            }
             if (activeOwnerUserId != null && activeOwnerUserId != normalizedOwner) {
                 resetOwnerDataLocked()
             }
@@ -1093,24 +1235,43 @@ class StepTrackingRuntime private constructor(
                 sensorOwnership == SensorOwnership.BACKGROUND_SERVICE
 
             if (!hasActive) {
-                resetOwnerDataLocked()
-                if (!preserveFailureState &&
-                    (serviceOwnerUserId == null || forceGlobal || serviceOwnerUserId == requestedOwner)
+                val hasInFlightReservation = serviceOwnerUserId != null &&
+                    (serviceStartPhase == BackgroundServiceStartPhase.DISPATCHED ||
+                        serviceStartPhase == BackgroundServiceStartPhase.STARTING)
+                if (hasInFlightReservation && !forceGlobal && requestedOwner == null) {
+                    status = StopOwnerResult.INVALID_OWNER
+                    ownershipAfter = sensorOwnership
+                    stopper = null
+                    shouldStopService = false
+                } else if (hasInFlightReservation &&
+                    !forceGlobal &&
+                    serviceOwnerUserId != requestedOwner
                 ) {
-                    serviceOwnerUserId = null
-                    serviceStartPhase = BackgroundServiceStartPhase.STOPPED
-                    lastStartFailureStatus = null
-                    lastStartFailureMessage = null
-                    restoredFromBoot = false
+                    status = StopOwnerResult.OWNER_MISMATCH
+                    ownershipAfter = sensorOwnership
+                    stopper = null
+                    shouldStopService = false
+                } else {
+                    resetOwnerDataLocked()
+                    if (!preserveFailureState &&
+                        (serviceOwnerUserId == null || forceGlobal || serviceOwnerUserId == requestedOwner)
+                    ) {
+                        startDispatchGeneration++
+                        serviceOwnerUserId = null
+                        serviceStartPhase = BackgroundServiceStartPhase.STOPPED
+                        lastStartFailureStatus = null
+                        lastStartFailureMessage = null
+                        restoredFromBoot = false
+                    }
+                    if (sensorOwnership == SensorOwnership.BACKGROUND_SERVICE) {
+                        sensorEngine.stop()
+                        sensorOwnership = SensorOwnership.STOPPED
+                    }
+                    status = StopOwnerResult.NOT_ACTIVE
+                    ownershipAfter = sensorOwnership
+                    stopper = if (hasInFlightReservation) activeServiceStopper else null
+                    shouldStopService = hasInFlightReservation && stopper != null
                 }
-                if (sensorOwnership == SensorOwnership.BACKGROUND_SERVICE) {
-                    sensorEngine.stop()
-                    sensorOwnership = SensorOwnership.STOPPED
-                }
-                status = StopOwnerResult.NOT_ACTIVE
-                ownershipAfter = sensorOwnership
-                stopper = null
-                shouldStopService = false
             } else if (!forceGlobal && requestedOwner == null) {
                 status = StopOwnerResult.INVALID_OWNER
                 ownershipAfter = sensorOwnership
@@ -1127,6 +1288,7 @@ class StepTrackingRuntime private constructor(
                 sensorOwnership = SensorOwnership.STOPPED
                 isServiceRunning = false
                 if (!preserveFailureState) {
+                    startDispatchGeneration++
                     serviceOwnerUserId = null
                     serviceStartPhase = BackgroundServiceStartPhase.STOPPED
                     lastStartFailureStatus = null

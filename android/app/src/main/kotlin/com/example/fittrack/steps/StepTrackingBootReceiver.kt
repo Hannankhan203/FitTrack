@@ -91,14 +91,24 @@ class StepTrackingBootReceiver : BroadcastReceiver() {
                 return
             }
 
-            if (!runtime.isPermissionAllowed()) {
-                runtime.recordBootRestoreOutcome(
-                    status = BootRestoreStatus.PERMISSION_DENIED,
-                    pendingRestore = false,
-                    message = "ACTIVITY_RECOGNITION permission is not granted.",
-                    expectedOwnerUserId = ownerUserId,
-                )
-                return
+            when (runtime.checkPermissionAllowedResult()) {
+                StepPermissionManager.PermissionCheckOutcome.ALLOWED -> Unit
+                StepPermissionManager.PermissionCheckOutcome.DENIED -> {
+                    runtime.revokeBootRestoreOnPermissionDenied(
+                        ownerUserId = ownerUserId,
+                        message = "ACTIVITY_RECOGNITION permission is not granted.",
+                    )
+                    return
+                }
+                StepPermissionManager.PermissionCheckOutcome.ERROR -> {
+                    runtime.recordBootRestoreOutcome(
+                        status = BootRestoreStatus.ERROR,
+                        pendingRestore = true,
+                        message = "Temporary permission check failure after boot.",
+                        expectedOwnerUserId = ownerUserId,
+                    )
+                    return
+                }
             }
 
             if (currentSnapshot.isReady && currentSnapshot.activeOwnerUserId == ownerUserId) {
@@ -131,6 +141,7 @@ class StepTrackingBootReceiver : BroadcastReceiver() {
                 title = StepNotificationManager.DEFAULT_TITLE,
                 body = StepNotificationManager.FALLBACK_BODY,
                 restoredFromBoot = true,
+                startGeneration = prepareResult.dispatchGeneration,
             )
             val dispatchResult = StepTrackingForegroundService.dispatch(
                 context = appContext,
@@ -145,12 +156,19 @@ class StepTrackingBootReceiver : BroadcastReceiver() {
                     failureStatus = failureKey,
                     failureMessage = diagnostic,
                 )
-                runtime.recordBootRestoreOutcome(
-                    status = bootStatus,
-                    pendingRestore = pendingRetry,
-                    message = diagnostic,
-                    expectedOwnerUserId = ownerUserId,
-                )
+                if (bootStatus == BootRestoreStatus.PERMISSION_DENIED) {
+                    runtime.revokeBootRestoreOnPermissionDenied(
+                        ownerUserId = ownerUserId,
+                        message = diagnostic,
+                    )
+                } else {
+                    runtime.recordBootRestoreOutcome(
+                        status = bootStatus,
+                        pendingRestore = pendingRetry,
+                        message = diagnostic,
+                        expectedOwnerUserId = ownerUserId,
+                    )
+                }
             }
             // On DISPATCHED, StepTrackingForegroundService records STARTED with
             // pendingRestore = false ONLY after foreground promotion and sensor
@@ -213,10 +231,16 @@ class StepTrackingBootReceiver : BroadcastReceiver() {
                 )
             }
             BootRestorePrepareStatus.PERMISSION_DENIED -> {
-                runtime.recordBootRestoreOutcome(
-                    status = BootRestoreStatus.PERMISSION_DENIED,
-                    pendingRestore = false,
+                runtime.revokeBootRestoreOnPermissionDenied(
+                    ownerUserId = ownerUserId,
                     message = "ACTIVITY_RECOGNITION permission is not granted.",
+                )
+            }
+            BootRestorePrepareStatus.PERMISSION_CHECK_ERROR -> {
+                runtime.recordBootRestoreOutcome(
+                    status = BootRestoreStatus.ERROR,
+                    pendingRestore = true,
+                    message = "Temporary permission check failure after boot.",
                     expectedOwnerUserId = ownerUserId,
                 )
             }
@@ -253,7 +277,9 @@ class StepTrackingBootReceiver : BroadcastReceiver() {
             defaultMessage = "Android blocked foreground service start after boot.",
         )
         ServiceDispatchStatus.SECURITY_EXCEPTION -> {
-            if (!runtime.isPermissionAllowed()) {
+            if (runtime.checkPermissionAllowedResult() ==
+                StepPermissionManager.PermissionCheckOutcome.DENIED
+            ) {
                 DispatchFailureMapping(
                     bootStatus = BootRestoreStatus.PERMISSION_DENIED,
                     pendingRetry = false,

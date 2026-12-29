@@ -434,12 +434,17 @@ class StepBootRestoreStore(
     ): Boolean = try {
         val editor = prefs.edit()
             .putInt(KEY_SCHEMA_VERSION, SCHEMA_VERSION)
-            .putString(KEY_AUTHORIZED_OWNER_USER_ID, record.authorizedOwnerUserId)
             .putBoolean(KEY_TRACKING_ENABLED, record.trackingEnabled)
             .putBoolean(KEY_HAS_PENDING_PRIOR_DAY_BLOCK, record.hasPendingPriorDayBlock)
             .putLong(KEY_LAST_AUTHORIZED_AT_MS, record.lastAuthorizedAtMs.coerceAtLeast(0L))
             .putBoolean(KEY_PENDING_RESTORE, record.pendingRestore)
             .putLong(KEY_LAST_RESTORE_AT_MS, record.lastRestoreAtMs.coerceAtLeast(0L))
+
+        if (record.authorizedOwnerUserId != null) {
+            editor.putString(KEY_AUTHORIZED_OWNER_USER_ID, record.authorizedOwnerUserId)
+        } else {
+            editor.remove(KEY_AUTHORIZED_OWNER_USER_ID)
+        }
 
         if (record.lastKnownStepDate != null) {
             editor.putString(KEY_LAST_KNOWN_STEP_DATE, record.lastKnownStepDate)

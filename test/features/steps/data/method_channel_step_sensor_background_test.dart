@@ -628,5 +628,85 @@ void main() {
         isNull,
       );
     });
+
+    test('BootRestoreSyncResult safely rejects malformed sync and clear channel payloads', () {
+      for (final raw in <Object?>[null, 'invalid', 42, <Object?>[]]) {
+        final syncResult = BootRestoreSyncResult.fromSyncChannelMap(raw);
+        expect(syncResult.succeeded, isFalse);
+        expect(syncResult.status, BootRestoreSyncStatus.error);
+        expect(syncResult.eligible, isFalse);
+
+        final clearResult = BootRestoreSyncResult.fromClearChannelMap(raw);
+        expect(clearResult.succeeded, isFalse);
+        expect(clearResult.status, BootRestoreSyncStatus.error);
+        expect(clearResult.eligible, isFalse);
+      }
+
+      // Inconsistent synced:true paired with a failure status must fail closed.
+      final mismatchSync = BootRestoreSyncResult.fromSyncChannelMap(
+        const <String, Object?>{
+          'synced': true,
+          'status': 'owner_mismatch',
+          'eligible': true,
+        },
+      );
+      expect(mismatchSync.succeeded, isFalse);
+      expect(mismatchSync.status, BootRestoreSyncStatus.ownerMismatch);
+      expect(mismatchSync.eligible, isFalse);
+
+      // Unknown status maps to error and never marks succeeded or eligible.
+      final unknownSync = BootRestoreSyncResult.fromSyncChannelMap(
+        const <String, Object?>{
+          'synced': true,
+          'status': 'future_unknown_status',
+          'eligible': true,
+        },
+      );
+      expect(unknownSync.succeeded, isFalse);
+      expect(unknownSync.status, BootRestoreSyncStatus.error);
+      expect(unknownSync.eligible, isFalse);
+
+      // Cleared sync status succeeds but never reports eligible:true.
+      final clearedSync = BootRestoreSyncResult.fromSyncChannelMap(
+        const <String, Object?>{
+          'synced': true,
+          'status': 'cleared',
+          'eligible': true,
+        },
+      );
+      expect(clearedSync.succeeded, isTrue);
+      expect(clearedSync.status, BootRestoreSyncStatus.cleared);
+      expect(clearedSync.eligible, isFalse);
+
+      // Inconsistent clear responses fail closed.
+      final mismatchClear = BootRestoreSyncResult.fromClearChannelMap(
+        const <String, Object?>{
+          'cleared': true,
+          'status': 'owner_mismatch',
+        },
+      );
+      expect(mismatchClear.succeeded, isFalse);
+      expect(mismatchClear.status, BootRestoreSyncStatus.ownerMismatch);
+      expect(mismatchClear.eligible, isFalse);
+
+      final falseClear = BootRestoreSyncResult.fromClearChannelMap(
+        const <String, Object?>{
+          'cleared': false,
+          'status': 'cleared',
+        },
+      );
+      expect(falseClear.succeeded, isFalse);
+      expect(falseClear.status, BootRestoreSyncStatus.cleared);
+
+      final notActiveClear = BootRestoreSyncResult.fromClearChannelMap(
+        const <String, Object?>{
+          'cleared': true,
+          'status': 'not_active',
+        },
+      );
+      expect(notActiveClear.succeeded, isTrue);
+      expect(notActiveClear.status, BootRestoreSyncStatus.notActive);
+      expect(notActiveClear.eligible, isFalse);
+    });
   });
 }

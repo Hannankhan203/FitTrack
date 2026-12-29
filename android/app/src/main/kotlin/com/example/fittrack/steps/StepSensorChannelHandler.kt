@@ -303,14 +303,15 @@ class StepSensorChannelHandler(
             return
         }
 
+        val startGeneration = runtime.markStartDispatched(ownerUserId)
         val intent = StepTrackingForegroundService.createStartIntent(
             context = activity.applicationContext,
             ownerUserId = ownerUserId,
             trackingEnabled = true,
             title = title,
             body = body,
+            startGeneration = startGeneration,
         )
-        runtime.markStartDispatched(ownerUserId)
         val dispatchResult = StepTrackingForegroundService.dispatch(
             context = activity.applicationContext,
             intent = intent,
@@ -330,6 +331,7 @@ class StepSensorChannelHandler(
                     ownerUserId = ownerUserId,
                     failureStatus = "start_not_allowed",
                     failureMessage = dispatchResult.message,
+                    startGeneration = startGeneration,
                 )
                 result.success(
                     buildStartBackgroundMap(
@@ -345,6 +347,7 @@ class StepSensorChannelHandler(
                     ownerUserId = ownerUserId,
                     failureStatus = "security_exception",
                     failureMessage = dispatchResult.message,
+                    startGeneration = startGeneration,
                 )
                 result.success(
                     buildStartBackgroundMap(
@@ -360,6 +363,7 @@ class StepSensorChannelHandler(
                     ownerUserId = ownerUserId,
                     failureStatus = "invalid_owner",
                     failureMessage = dispatchResult.message,
+                    startGeneration = startGeneration,
                 )
                 result.success(
                     buildStartBackgroundMap(
@@ -375,6 +379,7 @@ class StepSensorChannelHandler(
                     ownerUserId = ownerUserId,
                     failureStatus = "error",
                     failureMessage = dispatchResult.message,
+                    startGeneration = startGeneration,
                 )
                 result.success(
                     buildStartBackgroundMap(
