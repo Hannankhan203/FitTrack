@@ -131,10 +131,17 @@ class StepNotificationChannelHandler(
                 title = title,
                 body = body,
             )
+            val accepted = updateResult.posted || updateResult.scheduled
+            if ((accepted || updateResult.deduplicated) && updateResult.notificationsEnabled) {
+                runtime.syncConfirmedNotificationFromChannel(
+                    title = title,
+                    body = body,
+                )
+            }
             val refreshedStatus = permissionManager.checkPermission(activity).status
             result.success(
                 mapOf(
-                    "shown" to updateResult.posted,
+                    "shown" to accepted,
                     "deduplicated" to updateResult.deduplicated,
                     "notificationsEnabled" to updateResult.notificationsEnabled,
                     "permissionStatus" to refreshedStatus,

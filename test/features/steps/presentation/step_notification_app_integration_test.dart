@@ -598,6 +598,71 @@ void main() {
       }
     });
 
+    test('updates notification promptly for live steps while AppLifecycleState.inactive (notification shade open)', () async {
+      final stepsRepo = FakeDailyStepsRepository();
+      final sensor = _FakeSensorSource();
+      final prefsKv = _MemPrefsKv();
+      final checkpointKv = _MemCheckpointKv();
+      final notificationService = _FakeNotificationService();
+      final tracker = AutomaticStepTrackerController(
+        sensorSource: sensor,
+        preferencesStore: LocalStepTrackingPreferencesStore(store: prefsKv),
+        syncCoordinator: AutomaticStepSyncCoordinator(
+          repository: stepsRepo,
+          checkpointStore: LocalStepCheckpointStore(store: checkpointKv),
+        ),
+      );
+      final coordinator = StepNotificationCoordinator(
+        tracker: tracker,
+        notificationService: notificationService,
+      );
+
+      try {
+        await tracker.syncWithAuthSession(
+          status: AuthSessionStatus.authenticated,
+          userId: _ownerA,
+          generation: 1,
+        );
+        await tracker.enable();
+        sensor.emit(_reading(100, 0));
+        sensor.emit(_reading(110, 5));
+        await tracker.waitForPendingReadings();
+        await coordinator.waitForPendingUpdates();
+        expect(notificationService.shownPayloads.last.body, '10 steps today');
+
+        // User opens notification shade -> Flutter enters AppLifecycleState.inactive.
+        await tracker.handleAppLifecycleState(AppLifecycleState.inactive);
+        final cancelsBeforeWalk = notificationService.cancelCalls;
+
+        // Live steps continue arriving while shade stays open.
+        sensor.emit(_reading(125, 10));
+        await tracker.waitForPendingReadings();
+        await coordinator.waitForPendingUpdates();
+        sensor.emit(_reading(138, 15));
+        await tracker.waitForPendingReadings();
+        await coordinator.waitForPendingUpdates();
+
+        expect(tracker.snapshot.isForeground, isTrue);
+        expect(tracker.snapshot.isListening, isTrue);
+        expect(tracker.snapshot.todaySteps, 38);
+        expect(notificationService.cancelCalls, cancelsBeforeWalk);
+        expect(
+          notificationService.shownPayloads.map((p) => p.body).toList(),
+          containsAllInOrder(<String>['25 steps today', '38 steps today']),
+        );
+
+        // Closing the shade transitions back to resumed cleanly without losing the live count.
+        await tracker.handleAppLifecycleState(AppLifecycleState.resumed);
+        await coordinator.waitForPendingUpdates();
+        expect(tracker.snapshot.todaySteps, 38);
+        expect(notificationService.shownPayloads.last.body, '38 steps today');
+      } finally {
+        coordinator.dispose();
+        tracker.dispose();
+        await sensor.close();
+      }
+    });
+
     testWidgets('creates one coordinator tied to app-owned tracker, forwards lifecycle events, and removes observer on unmount', (tester) async {
       final authRepo = FakeAuthRepository(
         initialStatus: AuthSessionStatus.authenticated,

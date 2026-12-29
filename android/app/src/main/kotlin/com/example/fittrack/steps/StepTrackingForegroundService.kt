@@ -397,18 +397,12 @@ class StepTrackingForegroundService : Service() {
                 )
                 return
             }
-            val content = if (requestedContent != null) {
-                runtime.updateConfirmedNotification(
-                    ownerUserId = ownerUserId,
-                    title = requestedContent.title,
-                    body = requestedContent.body,
-                )
-            } else {
-                runtime.resolveNotificationContent()
-            }
-            if (content != null) {
-                updateSharedNotificationSafely(content, restoreIfDismissed = true)
-            }
+            val content = runtime.resolvePromotionNotificationContent(
+                ownerUserId = ownerUserId,
+                requestedContent = requestedContent,
+                isBootRestore = isBootRestore,
+            )
+            updateSharedNotificationSafely(content, restoreIfDismissed = true)
             if (isBootRestore) {
                 runtime.recordBootRestoreOutcome(
                     status = BootRestoreStatus.ALREADY_RUNNING,
@@ -468,18 +462,10 @@ class StepTrackingForegroundService : Service() {
             return
         }
 
-        val content = if (isBootRestore) {
-            StepTrackingRuntime.defaultNotificationContent()
-        } else {
-            runtime.resolveNotificationContent(
-                overrideTitle = requestedContent?.title,
-                overrideBody = requestedContent?.body,
-            )
-        }
-        runtime.updateConfirmedNotification(
+        val content = runtime.resolvePromotionNotificationContent(
             ownerUserId = ownerUserId,
-            title = content.title,
-            body = content.body,
+            requestedContent = requestedContent,
+            isBootRestore = isBootRestore,
         )
 
         try {

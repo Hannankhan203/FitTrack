@@ -147,6 +147,12 @@ class _FakeBgStepSensorSource implements StepSensorSource {
   onSyncBootRestore;
   Future<BootRestoreSyncResult> Function(String ownerUserId)?
   onClearBootRestore;
+  Future<BackgroundNotificationUpdateResult> Function({
+    required String ownerUserId,
+    required String title,
+    required String body,
+  })?
+  onUpdateBackgroundNotification;
 
   Future<StepSensorCapabilities> Function()? onGetCapabilities;
   Future<StepPermissionState> Function()? onCheckPermission;
@@ -337,6 +343,10 @@ class _FakeBgStepSensorSource implements StepSensorSource {
     updateNotificationCalls++;
     notificationUpdates.add((ownerUserId, title, body));
     events.add('notif:$ownerUserId:$body');
+    final handler = onUpdateBackgroundNotification;
+    if (handler != null) {
+      return handler(ownerUserId: ownerUserId, title: title, body: body);
+    }
     if (!backgroundState.isAuthoritativelyReadyForOwner(ownerUserId)) {
       return const BackgroundNotificationUpdateResult.notActive();
     }
@@ -2088,6 +2098,216 @@ void main() {
       expect(f.controller.snapshot.isBackgroundTrackingActive, isTrue);
       expect(f.sensor.stopBackgroundOwners, isNot(contains(_ownerB)));
       expect(f.sensor.backgroundState.activeOwnerUserId, _ownerB);
+    });
+  });
+
+  group('Background notification live update serialization', () {
+    test('serializes background notification calls, coalesces rapid emissions to latest step count, and avoids out-of-order completion bugs', () async {
+      final f = _Fixture();
+      f.sensor.backgroundState = _readyState(owner: _ownerA);
+      f.sensor.onStartBackground = (_, _, _, _) async =>
+          const BackgroundTrackingStartResult(
+            started: true,
+            status: BackgroundTrackingStartStatus.alreadyRunning,
+            sensorOwnership: StepSensorOwnership.backgroundService,
+            activeSensor: StepSensorKind.stepCounter,
+            permissionState: StepPermissionState.granted,
+            servicePhase: BackgroundServiceStartPhase.ready,
+            isReady: true,
+          );
+
+      final t0 = f.currentNow;
+      await f.signIn(owner: _ownerA);
+      f.sensor.emitLive(_counterReading(1000, t0, 1000));
+      await f.controller.waitForPendingReadings();
+      await f.controller.waitForPendingBackgroundNotifications();
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isTrue);
+
+      final firstEntered = Completer<void>();
+      final firstGate = Completer<BackgroundNotificationUpdateResult>();
+      var inFlightCalls = 0;
+      var maxConcurrentCalls = 0;
+      var callIndex = 0;
+
+      f.sensor.onUpdateBackgroundNotification = ({
+        required ownerUserId,
+        required title,
+        required body,
+      }) async {
+        callIndex++;
+        inFlightCalls++;
+        if (inFlightCalls > maxConcurrentCalls) {
+          maxConcurrentCalls = inFlightCalls;
+        }
+        try {
+          if (callIndex == 1) {
+            if (!firstEntered.isCompleted) firstEntered.complete();
+            return await firstGate.future;
+          }
+          return const BackgroundNotificationUpdateResult(
+            updated: true,
+            deduplicated: false,
+            notificationsEnabled: true,
+            status: BackgroundNotificationUpdateStatus.ok,
+          );
+        } finally {
+          inFlightCalls--;
+        }
+      };
+
+      f.sensor.notificationUpdates.clear();
+      // First step delta starts the single-flight dispatch.
+      f.sensor.emitLive(
+        _counterReading(1010, t0.add(const Duration(seconds: 2)), 3000),
+      );
+      await f.controller.waitForPendingReadings();
+      await firstEntered.future;
+
+      // Rapid updates while the first channel call is in flight coalesce in place.
+      f.sensor.emitLive(
+        _counterReading(1015, t0.add(const Duration(seconds: 3)), 4000),
+      );
+      f.sensor.emitLive(
+        _counterReading(1025, t0.add(const Duration(seconds: 4)), 5000),
+      );
+      f.sensor.emitLive(
+        _counterReading(1040, t0.add(const Duration(seconds: 5)), 6000),
+      );
+      await f.controller.waitForPendingReadings();
+
+      expect(maxConcurrentCalls, 1);
+      expect(
+        f.sensor.notificationUpdates.map((entry) => entry.$3).toList(),
+        <String>['10 steps today'],
+      );
+
+      firstGate.complete(
+        const BackgroundNotificationUpdateResult(
+          updated: true,
+          deduplicated: false,
+          notificationsEnabled: true,
+          status: BackgroundNotificationUpdateStatus.ok,
+        ),
+      );
+      await f.controller.waitForPendingBackgroundNotifications();
+
+      expect(maxConcurrentCalls, 1);
+      expect(
+        f.sensor.notificationUpdates.map((entry) => entry.$3).toList(),
+        <String>['10 steps today', '40 steps today'],
+      );
+    });
+
+    test('clears deduplication state on transient notActive or error so subsequent retry or update is never suppressed', () async {
+      final f = _Fixture();
+      f.sensor.backgroundState = _readyState(owner: _ownerA);
+      f.sensor.onStartBackground = (_, _, _, _) async =>
+          const BackgroundTrackingStartResult(
+            started: true,
+            status: BackgroundTrackingStartStatus.alreadyRunning,
+            sensorOwnership: StepSensorOwnership.backgroundService,
+            activeSensor: StepSensorKind.stepCounter,
+            permissionState: StepPermissionState.granted,
+            servicePhase: BackgroundServiceStartPhase.ready,
+            isReady: true,
+          );
+
+      final t0 = f.currentNow;
+      await f.signIn(owner: _ownerA);
+      f.sensor.emitLive(_counterReading(200, t0, 1000));
+      await f.controller.waitForPendingReadings();
+      await f.controller.waitForPendingBackgroundNotifications();
+
+      var failNextUpdate = true;
+      f.sensor.onUpdateBackgroundNotification = ({
+        required ownerUserId,
+        required title,
+        required body,
+      }) async {
+        if (failNextUpdate) {
+          return const BackgroundNotificationUpdateResult.notActive();
+        }
+        return const BackgroundNotificationUpdateResult(
+          updated: true,
+          deduplicated: false,
+          notificationsEnabled: true,
+          status: BackgroundNotificationUpdateStatus.ok,
+        );
+      };
+
+      f.sensor.notificationUpdates.clear();
+
+      // Emit steps -> triggers failed notActive result, which must NOT lock dedup to "12 steps today".
+      f.sensor.emitLive(
+        _counterReading(212, t0.add(const Duration(seconds: 2)), 3000),
+      );
+      await f.controller.waitForPendingReadings();
+      await f.controller.waitForPendingBackgroundNotifications();
+      expect(
+        f.sensor.notificationUpdates.map((entry) => entry.$3).toList(),
+        <String>['12 steps today'],
+      );
+
+      // Even with the same step count (12), next sync retries because failure cleared dedup.
+      failNextUpdate = false;
+      await f.controller.handleAppLifecycleState(AppLifecycleState.resumed);
+      await f.controller.waitForPendingBackgroundNotifications();
+      expect(
+        f.sensor.notificationUpdates.map((entry) => entry.$3).toList(),
+        <String>['12 steps today', '12 steps today'],
+      );
+
+      // Subsequent step increment also dispatches normally.
+      f.sensor.emitLive(
+        _counterReading(218, t0.add(const Duration(seconds: 4)), 5000),
+      );
+      await f.controller.waitForPendingReadings();
+      await f.controller.waitForPendingBackgroundNotifications();
+      expect(
+        f.sensor.notificationUpdates.last.$3,
+        '18 steps today',
+      );
+    });
+
+    test('steps arriving during readiness polling trigger a background notification refresh with the latest count', () async {
+      final f = _Fixture();
+      final t0 = f.currentNow;
+      final pollEntered = Completer<void>();
+      final pollGate = Completer<void>();
+
+      f.sensor.onGetBackgroundState = () async {
+        if (f.sensor.startBackgroundCalls == 0) {
+          return _dispatchedState(_ownerA);
+        }
+        if (!pollEntered.isCompleted) {
+          pollEntered.complete();
+          await pollGate.future;
+        }
+        f.sensor.backgroundState = _readyState(owner: _ownerA);
+        return f.sensor.backgroundState;
+      };
+
+      final signInFuture = f.signIn(owner: _ownerA);
+      await pollEntered.future;
+
+      // Accumulate steps while readiness polling is waiting (after startBackgroundTracking
+      // already captured the stale fallback payload and after live stream subscription).
+      f.sensor.emitLive(_counterReading(500, t0, 1000));
+      f.sensor.emitLive(
+        _counterReading(533, t0.add(const Duration(seconds: 3)), 4000),
+      );
+      await f.controller.waitForPendingReadings();
+
+      pollGate.complete();
+      await signInFuture;
+      await f.controller.waitForPendingBackgroundNotifications();
+
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isTrue);
+      expect(f.controller.snapshot.todaySteps, 33);
+      expect(
+        f.sensor.notificationUpdates.map((entry) => entry.$3),
+        contains('33 steps today'),
+      );
     });
   });
 }

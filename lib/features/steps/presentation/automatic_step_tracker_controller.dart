@@ -234,7 +234,22 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   String? _lastPersistedBufferedOwner;
   int _lastPersistedBufferedSequence = 0;
   final Set<String> _appliedBufferedReadingIds = <String>{};
-  _BackgroundNotificationSyncKey? _lastSentBackgroundNotification;
+  _BackgroundNotificationSyncKey? _lastConfirmedBackgroundNotification;
+  _BackgroundNotificationSyncKey? _pendingBackgroundNotification;
+  _BackgroundNotificationSyncKey? _inFlightBackgroundNotification;
+  Future<void>? _backgroundNotificationFlushFuture;
+  int _backgroundNotificationSyncGeneration = 0;
+
+  @visibleForTesting
+  Future<void> waitForPendingBackgroundNotifications() async {
+    Future<void>? current;
+    while (!identical(current, _backgroundNotificationFlushFuture)) {
+      current = _backgroundNotificationFlushFuture;
+      if (current != null) {
+        await current;
+      }
+    }
+  }
   bool? _isNetworkAvailable;
   String? _nativeSpoolFailureStatus;
   final StepSyncDiagnosticsBuffer _spoolDiagnostics =
@@ -602,12 +617,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
               activeSensor: effectiveNativeState.activeSensor,
               payload: _buildBackgroundNotificationPayload(_snapshot),
               nativeIsListening: effectiveNativeState.isListening,
+              forceNotificationRefresh: true,
             );
             if (_disposed || opGeneration != _ownerGeneration) return;
-            // Boot-restored service starts with FALLBACK_BODY until Dart validates
-            // today's count, so force a single immediate notification refresh.
-            _lastSentBackgroundNotification = null;
-            _syncBackgroundNotificationIfActive(_snapshot);
           }
         }
         if (!_isDisabling &&
@@ -3076,6 +3088,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     required StepSensorKind activeSensor,
     required StepNotificationPayload payload,
     required bool nativeIsListening,
+    bool forceNotificationRefresh = false,
   }) async {
     if (_disposed ||
         expectedGeneration != _ownerGeneration ||
@@ -3088,14 +3101,22 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     _backgroundServiceActive = true;
     _bootRestoreRetryOwner = null;
     _bootRestoreRetryAuthGeneration = null;
-    _lastSentBackgroundNotification = _BackgroundNotificationSyncKey(
-      ownerUserId: owner,
-      activeDateKey: _snapshot.activeDate != null
-          ? formatStepsDate(_snapshot.activeDate!)
-          : '',
-      title: payload.title,
-      body: payload.body,
-    );
+    final latestPayload = _buildBackgroundNotificationPayload(_snapshot);
+    final matchesDispatched =
+        latestPayload.title == payload.title &&
+        latestPayload.body == payload.body;
+    _lastConfirmedBackgroundNotification =
+        !forceNotificationRefresh &&
+            matchesDispatched &&
+            _snapshot.activeDate != null
+        ? _BackgroundNotificationSyncKey(
+            ownerUserId: owner,
+            activeDateKey: formatStepsDate(_snapshot.activeDate!),
+            title: payload.title,
+            body: payload.body,
+          )
+        : null;
+    _backgroundNotificationSyncGeneration++;
     if (_isDetached) {
       await _cancelSensorSubscription();
       if (_disposed ||
@@ -4077,7 +4098,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     _lastPersistedBufferedOwner = null;
     _lastPersistedBufferedSequence = 0;
     _appliedBufferedReadingIds.clear();
-    _lastSentBackgroundNotification = null;
+    _invalidateBackgroundNotificationSync();
   }
 
   Future<BackgroundTrackingState> _safeGetBackgroundTrackingState() async {
@@ -4268,6 +4289,12 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     );
   }
 
+  void _invalidateBackgroundNotificationSync() {
+    _lastConfirmedBackgroundNotification = null;
+    _pendingBackgroundNotification = null;
+    _backgroundNotificationSyncGeneration++;
+  }
+
   void _syncBackgroundNotificationIfActive(
     AutomaticStepTrackingSnapshot snapshot,
   ) {
@@ -4283,7 +4310,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         (snapshot.status == StepTrackingStatus.listening ||
             snapshot.status == StepTrackingStatus.idle);
     if (!eligible) {
-      _lastSentBackgroundNotification = null;
+      _invalidateBackgroundNotificationSync();
       return;
     }
 
@@ -4294,24 +4321,78 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       title: payload.title,
       body: payload.body,
     );
-    if (_lastSentBackgroundNotification == key) return;
-    _lastSentBackgroundNotification = key;
-    final opGeneration = _ownerGeneration;
-    unawaited(() async {
-      try {
-        await _sensorSource.updateBackgroundNotification(
-          ownerUserId: owner,
-          title: payload.title,
-          body: payload.body,
-        );
-      } on Object {
-        if (!_disposed &&
-            opGeneration == _ownerGeneration &&
-            _lastSentBackgroundNotification == key) {
-          _lastSentBackgroundNotification = null;
+    final hasFlushInFlight = _backgroundNotificationFlushFuture != null;
+    if (!hasFlushInFlight && _lastConfirmedBackgroundNotification == key) {
+      return;
+    }
+    if (_pendingBackgroundNotification == key) {
+      return;
+    }
+    if (_pendingBackgroundNotification == null &&
+        _inFlightBackgroundNotification == key) {
+      return;
+    }
+
+    _pendingBackgroundNotification = key;
+    _backgroundNotificationFlushFuture ??=
+        _runBackgroundNotificationFlushLoop();
+  }
+
+  Future<void> _runBackgroundNotificationFlushLoop() async {
+    try {
+      while (!_disposed) {
+        final next = _pendingBackgroundNotification;
+        if (next == null) break;
+        _pendingBackgroundNotification = null;
+
+        if (_lastConfirmedBackgroundNotification == next) {
+          continue;
+        }
+
+        final opGeneration = _ownerGeneration;
+        final syncGeneration = _backgroundNotificationSyncGeneration;
+        _inFlightBackgroundNotification = next;
+
+        BackgroundNotificationUpdateResult? result;
+        try {
+          result = await _sensorSource.updateBackgroundNotification(
+            ownerUserId: next.ownerUserId,
+            title: next.title,
+            body: next.body,
+          );
+        } on Object {
+          result = null;
+        } finally {
+          if (identical(_inFlightBackgroundNotification, next)) {
+            _inFlightBackgroundNotification = null;
+          }
+        }
+
+        if (_disposed ||
+            opGeneration != _ownerGeneration ||
+            syncGeneration != _backgroundNotificationSyncGeneration) {
+          continue;
+        }
+
+        final succeeded =
+            result != null &&
+            result.status == BackgroundNotificationUpdateStatus.ok &&
+            (result.updated || result.deduplicated);
+
+        if (succeeded) {
+          _lastConfirmedBackgroundNotification = next;
+        } else {
+          _lastConfirmedBackgroundNotification = null;
         }
       }
-    }());
+    } finally {
+      _inFlightBackgroundNotification = null;
+      _backgroundNotificationFlushFuture = null;
+      if (!_disposed && _pendingBackgroundNotification != null) {
+        _backgroundNotificationFlushFuture =
+            _runBackgroundNotificationFlushLoop();
+      }
+    }
   }
 
   AutomaticStepTrackingSnapshot _snapshotFromCheckpoint({

@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.SystemClock
 import com.example.fittrack.MainActivity
 import com.example.fittrack.R
 import java.text.NumberFormat
@@ -21,6 +22,7 @@ data class StepNotificationUpdateResult(
     val posted: Boolean,
     val deduplicated: Boolean,
     val notificationsEnabled: Boolean,
+    val scheduled: Boolean = false,
 )
 
 /**
@@ -45,6 +47,445 @@ data class StepNotificationRenderState(
 )
 
 /**
+ * Snapshot of the most recently posted or queued notification content alongside
+ * its monotonic render sequence.
+ */
+data class StepNotificationVersionedContent(
+    val content: StepNotificationContent?,
+    val renderSequence: Long,
+)
+
+/**
+ * Pure-Kotlin leading + trailing notification update coalescer.
+ *
+ * Locking contract: [lock] protects only internal coalescing/render state.
+ * Permission/eligibility checks and [onPosted]/[onCancelled] callbacks are
+ * invoked outside [lock] to prevent lock-order inversions with runtime locks.
+ */
+internal class StepNotificationUpdateCoordinator(
+    private val coalesceWindowMs: Long = StepNotificationManager.UPDATE_COALESCE_WINDOW_MS,
+    private val elapsedRealtimeMs: () -> Long,
+    private val scheduler: StepNotificationRestoreScheduler,
+    private val areNotificationsEnabled: () -> Boolean,
+    private val isNotificationAllowed: () -> Boolean,
+    private val isTrackingEligible: () -> Boolean = { true },
+    private val isNotificationCurrentlyPosted: () -> Boolean,
+    private val postNotification: (title: String, body: String) -> Unit,
+    private val cancelOsNotification: () -> Boolean,
+    onPosted: (() -> Unit)? = null,
+    onCancelled: (() -> Unit)? = null,
+) {
+    private val lock = Any()
+    private var lastRendered: StepNotificationContent? = null
+    private var cancelEpoch: Long = 0L
+    private var dismissalEpoch: Long = 0L
+    private var coalesceGeneration: Long = 0L
+    private var renderSequence: Long = 0L
+    private var lastPostElapsedMs: Long? = null
+    private var pendingUpdate: PendingUpdate? = null
+    private var pendingHandle: Any? = null
+
+    @Volatile
+    private var onPostedListener: (() -> Unit)? = onPosted
+
+    @Volatile
+    private var onCancelledListener: (() -> Unit)? = onCancelled
+
+    @Volatile
+    private var eligibilityChecker: (() -> Boolean) = isTrackingEligible
+
+    fun setLifecycleListeners(
+        onPosted: (() -> Unit)?,
+        onCancelled: (() -> Unit)?,
+    ) {
+        onPostedListener = onPosted
+        onCancelledListener = onCancelled
+    }
+
+    fun setEligibilityChecker(checker: (() -> Boolean)?) {
+        eligibilityChecker = checker ?: isTrackingEligible
+    }
+
+    fun currentRenderState(): StepNotificationRenderState = synchronized(lock) {
+        StepNotificationRenderState(
+            hasActiveNotification = lastRendered != null,
+            cancelEpoch = cancelEpoch,
+        )
+    }
+
+    fun currentRenderedContent(): StepNotificationContent? = synchronized(lock) {
+        lastRendered
+    }
+
+    fun currentRenderSequence(): Long = synchronized(lock) {
+        renderSequence
+    }
+
+    fun currentLatestContentWithSequence(): StepNotificationVersionedContent = synchronized(lock) {
+        StepNotificationVersionedContent(
+            content = pendingUpdate?.content ?: lastRendered,
+            renderSequence = renderSequence,
+        )
+    }
+
+    fun showOrUpdate(
+        title: String,
+        body: String,
+        restoreIfDismissed: Boolean = false,
+    ): StepNotificationUpdateResult {
+        val osNotificationsEnabled = areNotificationsEnabled()
+        if (!osNotificationsEnabled || !isNotificationAllowed()) {
+            val handleToCancel: Any?
+            synchronized(lock) {
+                lastRendered = null
+                lastPostElapsedMs = null
+                pendingUpdate = null
+                coalesceGeneration++
+                handleToCancel = pendingHandle
+                pendingHandle = null
+            }
+            if (handleToCancel != null) {
+                scheduler.cancel(handleToCancel)
+            }
+            return StepNotificationUpdateResult(
+                posted = false,
+                deduplicated = false,
+                notificationsEnabled = osNotificationsEnabled,
+                scheduled = false,
+            )
+        }
+
+        if (!eligibilityChecker()) {
+            val handleToCancel: Any?
+            synchronized(lock) {
+                pendingUpdate = null
+                coalesceGeneration++
+                handleToCancel = pendingHandle
+                pendingHandle = null
+            }
+            if (handleToCancel != null) {
+                scheduler.cancel(handleToCancel)
+            }
+            return StepNotificationUpdateResult(
+                posted = false,
+                deduplicated = false,
+                notificationsEnabled = osNotificationsEnabled,
+                scheduled = false,
+            )
+        }
+
+        val nextContent = StepNotificationContent(title = title, body = body)
+        var didPost = false
+        var handleToCancel: Any? = null
+
+        val result = synchronized(lock) {
+            val currentPending = pendingUpdate
+            if (currentPending != null) {
+                if (lastRendered == nextContent && !restoreIfDismissed) {
+                    // Content reverted back to what is already displayed; cancel pending update.
+                    pendingUpdate = null
+                    coalesceGeneration++
+                    handleToCancel = pendingHandle
+                    pendingHandle = null
+                    return@synchronized StepNotificationUpdateResult(
+                        posted = false,
+                        deduplicated = true,
+                        notificationsEnabled = true,
+                        scheduled = false,
+                    )
+                }
+                if (currentPending.content == nextContent &&
+                    (!restoreIfDismissed || currentPending.restoreIfDismissed)
+                ) {
+                    return@synchronized StepNotificationUpdateResult(
+                        posted = false,
+                        deduplicated = true,
+                        notificationsEnabled = true,
+                        scheduled = false,
+                    )
+                }
+            } else if (lastRendered == nextContent) {
+                val missing = restoreIfDismissed && !isNotificationCurrentlyPosted()
+                if (!missing) {
+                    return@synchronized StepNotificationUpdateResult(
+                        posted = false,
+                        deduplicated = true,
+                        notificationsEnabled = true,
+                        scheduled = false,
+                    )
+                }
+            }
+
+            val nowMs = elapsedRealtimeMs()
+            val lastPost = lastPostElapsedMs
+            val elapsedSinceLastPost = if (lastPost == null) {
+                Long.MAX_VALUE
+            } else {
+                (nowMs - lastPost).coerceAtLeast(0L)
+            }
+
+            if (lastPost == null || elapsedSinceLastPost >= coalesceWindowMs) {
+                pendingUpdate = null
+                coalesceGeneration++
+                handleToCancel = pendingHandle
+                pendingHandle = null
+
+                postNotification(title, body)
+                lastRendered = nextContent
+                lastPostElapsedMs = nowMs
+                renderSequence++
+                didPost = true
+                StepNotificationUpdateResult(
+                    posted = true,
+                    deduplicated = false,
+                    notificationsEnabled = true,
+                    scheduled = false,
+                )
+            } else {
+                val remainingDelayMs = (coalesceWindowMs - elapsedSinceLastPost).coerceAtLeast(1L)
+                val combinedRestore = (currentPending?.restoreIfDismissed == true) || restoreIfDismissed
+                val targetGeneration = if (pendingHandle != null) {
+                    coalesceGeneration
+                } else {
+                    ++coalesceGeneration
+                }
+                pendingUpdate = PendingUpdate(
+                    content = nextContent,
+                    restoreIfDismissed = combinedRestore,
+                    expectedCancelEpoch = cancelEpoch,
+                    expectedDismissalEpoch = dismissalEpoch,
+                    coalesceGeneration = targetGeneration,
+                )
+                renderSequence++
+                if (pendingHandle == null) {
+                    pendingHandle = scheduler.schedule(remainingDelayMs) {
+                        flushPendingUpdate(targetGeneration)
+                    }
+                }
+                StepNotificationUpdateResult(
+                    posted = false,
+                    deduplicated = false,
+                    notificationsEnabled = true,
+                    scheduled = true,
+                )
+            }
+        }
+
+        if (handleToCancel != null) {
+            scheduler.cancel(handleToCancel)
+        }
+        if (didPost) {
+            onPostedListener?.invoke()
+        }
+        return result
+    }
+
+    /**
+     * Immediately reposts the notification following a verified Point 1 dismissal
+     * without entering the ordinary update coalescing window.
+     */
+    fun repostAfterDismissal(
+        title: String,
+        body: String,
+        expectedCancelEpoch: Long,
+    ): Boolean {
+        if (!isNotificationAllowed()) {
+            val handleToCancel: Any?
+            synchronized(lock) {
+                lastRendered = null
+                lastPostElapsedMs = null
+                pendingUpdate = null
+                coalesceGeneration++
+                handleToCancel = pendingHandle
+                pendingHandle = null
+            }
+            if (handleToCancel != null) {
+                scheduler.cancel(handleToCancel)
+            }
+            return false
+        }
+
+        var handleToCancel: Any? = null
+        val posted = try {
+            synchronized(lock) {
+                if (cancelEpoch != expectedCancelEpoch || lastRendered == null) {
+                    return@synchronized false
+                }
+                pendingUpdate = null
+                coalesceGeneration++
+                handleToCancel = pendingHandle
+                pendingHandle = null
+                postNotification(title, body)
+                lastRendered = StepNotificationContent(title = title, body = body)
+                lastPostElapsedMs = elapsedRealtimeMs()
+                renderSequence++
+                true
+            }
+        } catch (_: SecurityException) {
+            false
+        } catch (_: RuntimeException) {
+            false
+        }
+        if (handleToCancel != null) {
+            scheduler.cancel(handleToCancel)
+        }
+        return posted
+    }
+
+    /**
+     * Cancels the ongoing notification, invalidates any deferred coalesced
+     * updates, and notifies restoration listeners outside [lock].
+     */
+    fun cancel(): Boolean {
+        var handleToCancel: Any?
+        val cancelled = synchronized(lock) {
+            lastRendered = null
+            lastPostElapsedMs = null
+            cancelEpoch++
+            coalesceGeneration++
+            pendingUpdate = null
+            handleToCancel = pendingHandle
+            pendingHandle = null
+            cancelOsNotification()
+        }
+        if (handleToCancel != null) {
+            scheduler.cancel(handleToCancel)
+        }
+        onCancelledListener?.invoke()
+        return cancelled
+    }
+
+    /**
+     * Marks foreground-service promotion as rendered and clears any obsolete
+     * pending trailing update.
+     */
+    fun markRendered(title: String, body: String) {
+        val handleToCancel: Any?
+        synchronized(lock) {
+            lastRendered = StepNotificationContent(title = title, body = body)
+            lastPostElapsedMs = elapsedRealtimeMs()
+            renderSequence++
+            pendingUpdate = null
+            coalesceGeneration++
+            handleToCancel = pendingHandle
+            pendingHandle = null
+        }
+        if (handleToCancel != null) {
+            scheduler.cancel(handleToCancel)
+        }
+        onPostedListener?.invoke()
+    }
+
+    /**
+     * Invalidates any pre-dismissal deferred coalesced update so it cannot
+     * resurrect a notification that the user manually dismissed.
+     */
+    fun onNotificationDismissed() {
+        val handleToCancel: Any?
+        synchronized(lock) {
+            dismissalEpoch++
+            coalesceGeneration++
+            pendingUpdate = null
+            handleToCancel = pendingHandle
+            pendingHandle = null
+        }
+        if (handleToCancel != null) {
+            scheduler.cancel(handleToCancel)
+        }
+    }
+
+    /**
+     * Clears any queued trailing update without altering [lastRendered] or [cancelEpoch].
+     */
+    fun clearPendingUpdates() {
+        val handleToCancel: Any?
+        synchronized(lock) {
+            coalesceGeneration++
+            pendingUpdate = null
+            handleToCancel = pendingHandle
+            pendingHandle = null
+        }
+        if (handleToCancel != null) {
+            scheduler.cancel(handleToCancel)
+        }
+    }
+
+    private fun flushPendingUpdate(expectedGeneration: Long) {
+        val shouldCheck = synchronized(lock) {
+            expectedGeneration == coalesceGeneration && pendingUpdate != null
+        }
+        if (!shouldCheck) {
+            return
+        }
+
+        if (!isNotificationAllowed()) {
+            synchronized(lock) {
+                if (coalesceGeneration == expectedGeneration) {
+                    lastRendered = null
+                    lastPostElapsedMs = null
+                    pendingUpdate = null
+                    pendingHandle = null
+                }
+            }
+            return
+        }
+
+        if (!eligibilityChecker()) {
+            synchronized(lock) {
+                if (coalesceGeneration == expectedGeneration) {
+                    pendingUpdate = null
+                    pendingHandle = null
+                }
+            }
+            return
+        }
+
+        var didPost = false
+        synchronized(lock) {
+            if (coalesceGeneration != expectedGeneration) {
+                return@synchronized
+            }
+            val update = pendingUpdate ?: return@synchronized
+            pendingUpdate = null
+            pendingHandle = null
+            if (cancelEpoch != update.expectedCancelEpoch ||
+                dismissalEpoch != update.expectedDismissalEpoch
+            ) {
+                return@synchronized
+            }
+            if (lastRendered == update.content) {
+                val missing = update.restoreIfDismissed && !isNotificationCurrentlyPosted()
+                if (!missing) {
+                    return@synchronized
+                }
+            }
+            try {
+                postNotification(update.content.title, update.content.body)
+                lastRendered = update.content
+                lastPostElapsedMs = elapsedRealtimeMs()
+                renderSequence++
+                didPost = true
+            } catch (_: SecurityException) {
+                // Permission was revoked concurrently; fail closed without crashing.
+            } catch (_: RuntimeException) {
+                // Ignore transient NotificationManager failures safely.
+            }
+        }
+        if (didPost) {
+            onPostedListener?.invoke()
+        }
+    }
+
+    private data class PendingUpdate(
+        val content: StepNotificationContent,
+        val restoreIfDismissed: Boolean,
+        val expectedCancelEpoch: Long,
+        val expectedDismissalEpoch: Long,
+        val coalesceGeneration: Long,
+    )
+}
+
+/**
  * Reusable Android-native manager for FitTrack's ongoing step-count notification.
  *
  * Designed without Flutter dependencies so Point 6's foreground service can reuse
@@ -58,22 +499,36 @@ class StepNotificationManager(
     private val notificationManager: NotificationManager? =
         appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
 
-    private val lock = Any()
-    private var lastRendered: RenderedContent? = null
-    private var cancelEpoch: Long = 0L
-
-    @Volatile
-    private var onNotificationPostedListener: (() -> Unit)? = null
-
-    @Volatile
-    private var onNotificationCancelledListener: (() -> Unit)? = null
+    private val updateCoordinator = StepNotificationUpdateCoordinator(
+        coalesceWindowMs = UPDATE_COALESCE_WINDOW_MS,
+        elapsedRealtimeMs = { SystemClock.elapsedRealtime() },
+        scheduler = MainLooperNotificationRestoreScheduler(),
+        areNotificationsEnabled = ::areNotificationsEnabled,
+        isNotificationAllowed = ::isNotificationPermissionAllowed,
+        isNotificationCurrentlyPosted = ::isNotificationCurrentlyPosted,
+        postNotification = { title, body ->
+            val manager = notificationManager
+                ?: throw IllegalStateException("NotificationManager is unavailable.")
+            ensureChannel()
+            val notification = buildNotification(title = title, body = body)
+            manager.notify(NOTIFICATION_ID, notification)
+        },
+        cancelOsNotification = {
+            val manager = notificationManager ?: return@StepNotificationUpdateCoordinator false
+            manager.cancel(NOTIFICATION_ID)
+            true
+        },
+    )
 
     fun setLifecycleListeners(
         onPosted: (() -> Unit)?,
         onCancelled: (() -> Unit)?,
     ) {
-        onNotificationPostedListener = onPosted
-        onNotificationCancelledListener = onCancelled
+        updateCoordinator.setLifecycleListeners(onPosted = onPosted, onCancelled = onCancelled)
+    }
+
+    fun setUpdateEligibilityChecker(checker: (() -> Boolean)?) {
+        updateCoordinator.setEligibilityChecker(checker)
     }
 
     /**
@@ -138,21 +593,14 @@ class StepNotificationManager(
         return true
     }
 
-    fun currentRenderState(): StepNotificationRenderState = synchronized(lock) {
-        StepNotificationRenderState(
-            hasActiveNotification = lastRendered != null,
-            cancelEpoch = cancelEpoch,
-        )
-    }
+    fun currentRenderState(): StepNotificationRenderState = updateCoordinator.currentRenderState()
 
-    fun currentRenderedContent(): StepNotificationContent? = synchronized(lock) {
-        lastRendered?.let { rendered ->
-            StepNotificationContent(
-                title = rendered.title,
-                body = rendered.body,
-            )
-        }
-    }
+    fun currentRenderedContent(): StepNotificationContent? = updateCoordinator.currentRenderedContent()
+
+    fun currentRenderSequence(): Long = updateCoordinator.currentRenderSequence()
+
+    fun currentLatestContentWithSequence(): StepNotificationVersionedContent =
+        updateCoordinator.currentLatestContentWithSequence()
 
     /**
      * Builds the ongoing step-tracking notification without posting it.
@@ -193,109 +641,43 @@ class StepNotificationManager(
     }
 
     /**
-     * Displays or updates the single ongoing step-tracking notification.
+     * Displays or updates the single ongoing step-tracking notification using
+     * leading + 500 ms trailing coalescing.
      *
-     * Skips calling [NotificationManager.notify] when [title] and [body] match
-     * the last successfully posted content. Clears cached content if notifications
-     * are disabled so re-enabling later triggers a fresh post.
+     * The first eligible update posts immediately; rapid updates within
+     * [UPDATE_COALESCE_WINDOW_MS] coalesce so only the newest content posts at the
+     * trailing edge without triggering Android's rate limiter.
      */
     fun showOrUpdate(
         title: String = DEFAULT_TITLE,
         body: String = FALLBACK_BODY,
         restoreIfDismissed: Boolean = false,
-    ): StepNotificationUpdateResult {
-        var didPost = false
-        val result = synchronized(lock) {
-            val manager = notificationManager
-            if (manager == null || !areNotificationsEnabled()) {
-                lastRendered = null
-                return@synchronized StepNotificationUpdateResult(
-                    posted = false,
-                    deduplicated = false,
-                    notificationsEnabled = false,
-                )
-            }
-
-            ensureChannel()
-            val nextContent = RenderedContent(title = title, body = body)
-            if (lastRendered == nextContent) {
-                val missing = restoreIfDismissed && !isNotificationCurrentlyPostedLocked(manager)
-                if (!missing) {
-                    return@synchronized StepNotificationUpdateResult(
-                        posted = false,
-                        deduplicated = true,
-                        notificationsEnabled = true,
-                    )
-                }
-            }
-
-            val notification = buildNotification(title = title, body = body)
-            manager.notify(NOTIFICATION_ID, notification)
-            lastRendered = nextContent
-            didPost = true
-            StepNotificationUpdateResult(
-                posted = true,
-                deduplicated = false,
-                notificationsEnabled = true,
-            )
-        }
-        if (didPost) {
-            onNotificationPostedListener?.invoke()
-        }
-        return result
-    }
+    ): StepNotificationUpdateResult = updateCoordinator.showOrUpdate(
+        title = title,
+        body = body,
+        restoreIfDismissed = restoreIfDismissed,
+    )
 
     /**
      * Explicitly reposts the notification following a verified manual dismissal,
-     * bypassing [lastRendered] deduplication and without relying on
-     * `activeNotifications` inspection.
-     *
-     * Aborts safely if [cancel] ran since dismissal ([cancelEpoch] mismatch or
-     * cleared [lastRendered]), or if notification permissions were revoked.
+     * bypassing [StepNotificationUpdateCoordinator] coalescing delays and
+     * unchanged-content deduplication.
      */
     fun repostAfterDismissal(
         title: String = DEFAULT_TITLE,
         body: String = FALLBACK_BODY,
         expectedCancelEpoch: Long,
-    ): Boolean {
-        return try {
-            synchronized(lock) {
-                if (cancelEpoch != expectedCancelEpoch || lastRendered == null) {
-                    return@synchronized false
-                }
-                val manager = notificationManager
-                if (manager == null || !isNotificationPermissionAllowed()) {
-                    lastRendered = null
-                    return@synchronized false
-                }
-                ensureChannel()
-                val notification = buildNotification(title = title, body = body)
-                manager.notify(NOTIFICATION_ID, notification)
-                lastRendered = RenderedContent(title = title, body = body)
-                true
-            }
-        } catch (_: SecurityException) {
-            false
-        } catch (_: RuntimeException) {
-            false
-        }
-    }
+    ): Boolean = updateCoordinator.repostAfterDismissal(
+        title = title,
+        body = body,
+        expectedCancelEpoch = expectedCancelEpoch,
+    )
 
     /**
-     * Cancels the ongoing step-tracking notification, clears deduplication state,
-     * and notifies restoration listeners outside [lock].
+     * Cancels the ongoing step-tracking notification, clears coalescing and
+     * deduplication state, and notifies restoration listeners.
      */
-    fun cancel(): Boolean {
-        val cancelled = synchronized(lock) {
-            lastRendered = null
-            cancelEpoch++
-            val manager = notificationManager ?: return@synchronized false
-            manager.cancel(NOTIFICATION_ID)
-            true
-        }
-        onNotificationCancelledListener?.invoke()
-        return cancelled
-    }
+    fun cancel(): Boolean = updateCoordinator.cancel()
 
     /**
      * Synchronizes the deduplication cache after content is posted directly via
@@ -307,13 +689,19 @@ class StepNotificationManager(
         title: String,
         body: String,
     ) {
-        synchronized(lock) {
-            lastRendered = RenderedContent(title = title, body = body)
-        }
-        onNotificationPostedListener?.invoke()
+        updateCoordinator.markRendered(title = title, body = body)
     }
 
-    private fun isNotificationCurrentlyPostedLocked(manager: NotificationManager): Boolean {
+    fun onNotificationDismissed() {
+        updateCoordinator.onNotificationDismissed()
+    }
+
+    fun clearPendingUpdates() {
+        updateCoordinator.clearPendingUpdates()
+    }
+
+    private fun isNotificationCurrentlyPosted(): Boolean {
+        val manager = notificationManager ?: return true
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
             return true
         }
@@ -382,14 +770,10 @@ class StepNotificationManager(
         )
     }
 
-    private data class RenderedContent(
-        val title: String,
-        val body: String,
-    )
-
     companion object {
         const val CHANNEL_ID = "fittrack_step_tracking"
         const val NOTIFICATION_ID = 41001
+        const val UPDATE_COALESCE_WINDOW_MS = 500L
 
         const val DEFAULT_TITLE = "FitTrack step tracking active"
         const val FALLBACK_BODY = "Listening for steps today"

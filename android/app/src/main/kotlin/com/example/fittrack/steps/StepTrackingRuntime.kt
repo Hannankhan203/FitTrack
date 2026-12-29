@@ -275,6 +275,173 @@ data class BackgroundNotificationUpdateResult(
 }
 
 /**
+ * Pure-Kotlin state tracker for confirmed notification content, session epoch
+ * isolation, and foreground-service startup-promotion freshness resolution.
+ *
+ * Callers in [StepTrackingRuntime] invoke all methods under [StepTrackingRuntime.lock].
+ */
+internal class StepConfirmedNotificationTracker {
+    var lastConfirmedContent: StepNotificationContent? = null
+        private set
+    var sessionEpoch: Long = 0L
+        private set
+    var dispatchRenderSequence: Long = 0L
+        private set
+
+    fun bumpSessionEpoch(): Long {
+        sessionEpoch++
+        return sessionEpoch
+    }
+
+    fun onDispatchStarted(
+        renderSequence: Long,
+        clearContent: Boolean,
+    ) {
+        dispatchRenderSequence = renderSequence
+        if (clearContent) {
+            lastConfirmedContent = null
+        }
+    }
+
+    fun resetOnOwnerClear() {
+        sessionEpoch++
+        lastConfirmedContent = null
+    }
+
+    fun seedOnActivation(initialNotification: StepNotificationContent?) {
+        val sanitized = initialNotification?.let {
+            StepTrackingRuntime.sanitizeNotificationContent(
+                title = it.title,
+                body = it.body,
+            )
+        } ?: return
+        val existing = lastConfirmedContent
+        val defaultContent = StepTrackingRuntime.defaultNotificationContent()
+        if (existing == null || (existing == defaultContent && sanitized != defaultContent)) {
+            lastConfirmedContent = sanitized
+        }
+    }
+
+    fun updateDirect(
+        activeOwnerUserId: String?,
+        requestedOwnerUserId: String?,
+        title: String?,
+        body: String?,
+    ): StepNotificationContent? {
+        val sanitized = StepTrackingRuntime.sanitizeNotificationContent(
+            title = title,
+            body = body,
+        ) ?: return null
+        val requestedOwner = StepTrackingRuntime.normalizeOwnerId(requestedOwnerUserId)
+        if (requestedOwner != null && activeOwnerUserId != requestedOwner) {
+            return null
+        }
+        lastConfirmedContent = sanitized
+        return sanitized
+    }
+
+    fun syncFromChannel(
+        activeOwnerUserId: String?,
+        isTrackingEnabled: Boolean,
+        servicePhase: BackgroundServiceStartPhase,
+        serviceOwnerUserId: String?,
+        restoredFromBoot: Boolean,
+        title: String?,
+        body: String?,
+    ): StepNotificationContent? {
+        val sanitized = StepTrackingRuntime.sanitizeNotificationContent(
+            title = title,
+            body = body,
+        ) ?: return null
+        if (activeOwnerUserId != null && isTrackingEnabled) {
+            lastConfirmedContent = sanitized
+            return sanitized
+        }
+        if ((servicePhase == BackgroundServiceStartPhase.DISPATCHED ||
+                servicePhase == BackgroundServiceStartPhase.STARTING) &&
+            serviceOwnerUserId != null &&
+            !restoredFromBoot
+        ) {
+            lastConfirmedContent = sanitized
+            return sanitized
+        }
+        return null
+    }
+
+    fun recordBackgroundUpdateOutcome(
+        capturedSessionEpoch: Long,
+        expectedOwnerUserId: String,
+        activeOwnerUserId: String?,
+        isTrackingEnabled: Boolean,
+        content: StepNotificationContent,
+        accepted: Boolean,
+        deduplicated: Boolean,
+        notificationsEnabled: Boolean,
+    ): Boolean {
+        if ((!accepted && !deduplicated) || !notificationsEnabled) {
+            return false
+        }
+        if (sessionEpoch != capturedSessionEpoch ||
+            activeOwnerUserId != expectedOwnerUserId ||
+            !isTrackingEnabled
+        ) {
+            return false
+        }
+        lastConfirmedContent = content
+        return true
+    }
+
+    fun resolveForPromotion(
+        requestedOwnerUserId: String?,
+        activeOwnerUserId: String?,
+        requestedContent: StepNotificationContent?,
+        latestFromManager: StepNotificationVersionedContent,
+        isNotificationChannelAttached: Boolean,
+        isBootRestore: Boolean,
+    ): StepNotificationContent {
+        val defaultContent = StepTrackingRuntime.defaultNotificationContent()
+        if (isBootRestore) {
+            updateDirect(
+                activeOwnerUserId = activeOwnerUserId,
+                requestedOwnerUserId = requestedOwnerUserId,
+                title = defaultContent.title,
+                body = defaultContent.body,
+            )
+            return defaultContent
+        }
+        val normalizedOwner = StepTrackingRuntime.normalizeOwnerId(requestedOwnerUserId)
+        if (normalizedOwner != null &&
+            activeOwnerUserId != null &&
+            activeOwnerUserId != normalizedOwner
+        ) {
+            return defaultContent
+        }
+        val confirmed = lastConfirmedContent
+        val managerContent = latestFromManager.content
+        val hasNewerManagerPostSinceDispatch =
+            managerContent != null &&
+                latestFromManager.renderSequence > dispatchRenderSequence &&
+                isNotificationChannelAttached
+
+        val resolved = when {
+            hasNewerManagerPostSinceDispatch &&
+                confirmed != null &&
+                confirmed != defaultContent &&
+                managerContent == defaultContent -> confirmed
+            hasNewerManagerPostSinceDispatch -> managerContent!!
+            confirmed != null &&
+                !(confirmed == defaultContent &&
+                    requestedContent != null &&
+                    requestedContent != defaultContent) -> confirmed
+            requestedContent != null -> requestedContent
+            else -> defaultContent
+        }
+        lastConfirmedContent = resolved
+        return resolved
+    }
+}
+
+/**
  * Process-wide native runtime holder for FitTrack step tracking.
  *
  * Owns exactly one [HardwareStepSensorEngine], one [StepNotificationManager],
@@ -319,7 +486,7 @@ class StepTrackingRuntime private constructor(
     private var lastStartFailureStatus: String? = null
     private var lastStartFailureMessage: String? = null
     private var restoredFromBoot: Boolean = false
-    private var lastConfirmedNotification: StepNotificationContent? = null
+    private val confirmedNotificationTracker = StepConfirmedNotificationTracker()
 
     private var liveReadingSink: ((NativeStepReading) -> Unit)? = null
     private var activeServiceInstanceToken: Any? = null
@@ -330,7 +497,6 @@ class StepTrackingRuntime private constructor(
     private var lastSpoolFailureStatus: String? = null
     private var lastSpoolFailureMessage: String? = null
     private var isNotificationChannelAttached: Boolean = false
-    private var notificationSessionEpoch: Long = 0L
 
     internal val notificationRestoreCoordinator: StepNotificationRestoreCoordinator =
         StepNotificationRestoreCoordinator(
@@ -350,6 +516,7 @@ class StepTrackingRuntime private constructor(
             onPosted = { notificationRestoreCoordinator.invalidatePendingRestore() },
             onCancelled = { notificationRestoreCoordinator.invalidatePendingRestore() },
         )
+        notificationManager.setUpdateEligibilityChecker(::isNotificationUpdateEligible)
     }
 
     fun setNotificationChannelAttached(attached: Boolean) {
@@ -359,11 +526,19 @@ class StepTrackingRuntime private constructor(
         }
         if (shouldInvalidate) {
             notificationRestoreCoordinator.invalidatePendingRestore()
+            notificationManager.clearPendingUpdates()
         }
     }
 
-    fun handleNotificationDismissed(): Boolean =
-        notificationRestoreCoordinator.onNotificationDismissed()
+    fun handleNotificationDismissed(): Boolean {
+        val scheduled = notificationRestoreCoordinator.onNotificationDismissed()
+        if (scheduled) {
+            notificationManager.onNotificationDismissed()
+        } else {
+            notificationManager.clearPendingUpdates()
+        }
+        return scheduled
+    }
 
     fun snapshot(): StepTrackingRuntimeSnapshot {
         // Read persisted boot metadata before acquiring [lock] to avoid lock-ordering inversion.
@@ -384,7 +559,7 @@ class StepTrackingRuntime private constructor(
                 isTrackingEnabled = isTrackingEnabled,
                 activeOwnerUserId = activeOwner,
                 sensorOwnership = sensorOwnership,
-                lastConfirmedNotification = lastConfirmedNotification,
+                lastConfirmedNotification = confirmedNotificationTracker.lastConfirmedContent,
                 bufferedReadingCount = if (spoolMeta != null && spoolMeta.isHealthy) {
                     spoolMeta.entryCount
                 } else {
@@ -664,6 +839,7 @@ class StepTrackingRuntime private constructor(
      */
     fun markStartDispatched(ownerUserId: String?): Long {
         val normalized = normalizeOwnerId(ownerUserId) ?: return 0L
+        val currentRenderSeq = notificationManager.currentRenderSequence()
         return synchronized(lock) {
             val sameOwner = serviceOwnerUserId == normalized &&
                 (activeOwnerUserId == null || activeOwnerUserId == normalized)
@@ -673,7 +849,12 @@ class StepTrackingRuntime private constructor(
             ) {
                 return@synchronized startDispatchGeneration
             }
+            val ownerSwitched = serviceOwnerUserId != null && serviceOwnerUserId != normalized
             val nextGeneration = ++startDispatchGeneration
+            confirmedNotificationTracker.onDispatchStarted(
+                renderSequence = currentRenderSeq,
+                clearContent = ownerSwitched,
+            )
             serviceOwnerUserId = normalized
             serviceStartPhase = BackgroundServiceStartPhase.DISPATCHED
             lastStartFailureStatus = null
@@ -826,7 +1007,7 @@ class StepTrackingRuntime private constructor(
             }
             if (instanceToken == null || currentToken === instanceToken || currentToken == null) {
                 if (isServiceRunning || activeOwnerUserId != null) {
-                    notificationSessionEpoch++
+                    confirmedNotificationTracker.bumpSessionEpoch()
                     shouldInvalidateRestore = true
                 }
                 isServiceRunning = false
@@ -841,6 +1022,7 @@ class StepTrackingRuntime private constructor(
         }
         if (shouldInvalidateRestore) {
             notificationRestoreCoordinator.invalidatePendingRestore()
+            notificationManager.clearPendingUpdates()
         }
     }
 
@@ -878,7 +1060,7 @@ class StepTrackingRuntime private constructor(
             activeServiceStopper = null
             activeServiceInstanceGeneration = 0L
             isServiceRunning = false
-            notificationSessionEpoch++
+            confirmedNotificationTracker.bumpSessionEpoch()
             shouldInvalidateRestore = wasServiceActive && !isNotificationChannelAttached
 
             if (previousPhase == BackgroundServiceStartPhase.DISPATCHED) {
@@ -916,6 +1098,7 @@ class StepTrackingRuntime private constructor(
         }
         if (shouldInvalidateRestore) {
             notificationRestoreCoordinator.invalidatePendingRestore()
+            notificationManager.clearPendingUpdates()
         }
         if (interruptedBootOwner != null) {
             bootRestoreStore.recordRestoreOutcome(
@@ -1040,7 +1223,7 @@ class StepTrackingRuntime private constructor(
                 lastStartFailureMessage = "ACTIVITY_RECOGNITION permission was revoked."
                 stopper = activeServiceStopper
             } else {
-                notificationSessionEpoch++
+                confirmedNotificationTracker.bumpSessionEpoch()
                 sensorEngine.stop()
                 sensorOwnership = SensorOwnership.STOPPED
                 stopper = null
@@ -1059,6 +1242,7 @@ class StepTrackingRuntime private constructor(
             invokeServiceStopperSafely(stopper)
         }
         notificationRestoreCoordinator.invalidatePendingRestore()
+        notificationManager.clearPendingUpdates()
         return true
     }
 
@@ -1100,22 +1284,16 @@ class StepTrackingRuntime private constructor(
                 ownerSwitched = true
                 resetOwnerDataLocked()
             } else if (activeOwnerUserId == null) {
-                notificationSessionEpoch++
+                confirmedNotificationTracker.bumpSessionEpoch()
             }
             activeOwnerUserId = normalizedOwner
             isTrackingEnabled = true
-            if (initialNotification != null) {
-                sanitizeNotificationContent(
-                    title = initialNotification.title,
-                    body = initialNotification.body,
-                )?.let { sanitized ->
-                    lastConfirmedNotification = sanitized
-                }
-            }
+            confirmedNotificationTracker.seedOnActivation(initialNotification)
             true
         }
         if (ownerSwitched) {
             notificationRestoreCoordinator.invalidatePendingRestore()
+            notificationManager.clearPendingUpdates()
         }
         return activated
     }
@@ -1187,15 +1365,62 @@ class StepTrackingRuntime private constructor(
         ownerUserId: String?,
         title: String?,
         body: String?,
-    ): StepNotificationContent? {
-        val sanitized = sanitizeNotificationContent(title = title, body = body) ?: return null
-        val requestedOwner = normalizeOwnerId(ownerUserId)
+    ): StepNotificationContent? = synchronized(lock) {
+        confirmedNotificationTracker.updateDirect(
+            activeOwnerUserId = activeOwnerUserId,
+            requestedOwnerUserId = ownerUserId,
+            title = title,
+            body = body,
+        )
+    }
+
+    /**
+     * Synchronizes [StepConfirmedNotificationTracker.lastConfirmedContent] after
+     * [StepNotificationChannelHandler] successfully posts or queues an update
+     * for an active or starting session.
+     *
+     * Preserves owner/session isolation and ignores boot-restored sessions until
+     * validated by Dart.
+     */
+    fun syncConfirmedNotificationFromChannel(
+        title: String?,
+        body: String?,
+    ): StepNotificationContent? = synchronized(lock) {
+        confirmedNotificationTracker.syncFromChannel(
+            activeOwnerUserId = activeOwnerUserId,
+            isTrackingEnabled = isTrackingEnabled,
+            servicePhase = serviceStartPhase,
+            serviceOwnerUserId = serviceOwnerUserId,
+            restoredFromBoot = restoredFromBoot,
+            title = title,
+            body = body,
+        )
+    }
+
+    /**
+     * Resolves the freshest notification content for [StepTrackingForegroundService]
+     * promotion so stale intent extras captured before startup polling cannot
+     * overwrite a newer confirmed or rendered count backwards.
+     */
+    fun resolvePromotionNotificationContent(
+        ownerUserId: String?,
+        requestedContent: StepNotificationContent?,
+        isBootRestore: Boolean,
+    ): StepNotificationContent {
+        val latestFromManager = if (isBootRestore) {
+            StepNotificationVersionedContent(content = null, renderSequence = 0L)
+        } else {
+            notificationManager.currentLatestContentWithSequence()
+        }
         return synchronized(lock) {
-            if (requestedOwner != null && activeOwnerUserId != requestedOwner) {
-                return@synchronized null
-            }
-            lastConfirmedNotification = sanitized
-            sanitized
+            confirmedNotificationTracker.resolveForPromotion(
+                requestedOwnerUserId = ownerUserId,
+                activeOwnerUserId = activeOwnerUserId,
+                requestedContent = requestedContent,
+                latestFromManager = latestFromManager,
+                isNotificationChannelAttached = isNotificationChannelAttached,
+                isBootRestore = isBootRestore,
+            )
         }
     }
 
@@ -1231,6 +1456,7 @@ class StepTrackingRuntime private constructor(
 
         val ownerValid: Boolean
         val active: Boolean
+        val capturedSessionEpoch: Long
         synchronized(lock) {
             active = isServiceRunning &&
                 isTrackingEnabled &&
@@ -1238,9 +1464,7 @@ class StepTrackingRuntime private constructor(
                 (serviceStartPhase == BackgroundServiceStartPhase.READY ||
                     serviceStartPhase == BackgroundServiceStartPhase.STARTING)
             ownerValid = activeOwnerUserId == normalizedOwner
-            if (active && ownerValid) {
-                lastConfirmedNotification = sanitized
-            }
+            capturedSessionEpoch = confirmedNotificationTracker.sessionEpoch
         }
         if (!active) {
             return BackgroundNotificationUpdateResult(
@@ -1265,9 +1489,22 @@ class StepTrackingRuntime private constructor(
                 body = sanitized.body,
                 restoreIfDismissed = restoreIfDismissed,
             )
+            val accepted = result.posted || result.scheduled
+            synchronized(lock) {
+                confirmedNotificationTracker.recordBackgroundUpdateOutcome(
+                    capturedSessionEpoch = capturedSessionEpoch,
+                    expectedOwnerUserId = normalizedOwner,
+                    activeOwnerUserId = activeOwnerUserId,
+                    isTrackingEnabled = isTrackingEnabled,
+                    content = sanitized,
+                    accepted = accepted,
+                    deduplicated = result.deduplicated,
+                    notificationsEnabled = result.notificationsEnabled,
+                )
+            }
             BackgroundNotificationUpdateResult(
                 status = BackgroundNotificationUpdateStatus.OK,
-                updated = result.posted,
+                updated = accepted,
                 deduplicated = result.deduplicated,
                 notificationsEnabled = result.notificationsEnabled,
             )
@@ -1302,7 +1539,7 @@ class StepTrackingRuntime private constructor(
             return it
         }
         return synchronized(lock) {
-            lastConfirmedNotification ?: defaultNotificationContent()
+            confirmedNotificationTracker.lastConfirmedContent ?: defaultNotificationContent()
         }
     }
 
@@ -1344,6 +1581,7 @@ class StepTrackingRuntime private constructor(
         }
         if (result == StopOwnerResult.STOPPED || result == StopOwnerResult.NOT_ACTIVE) {
             notificationRestoreCoordinator.invalidatePendingRestore()
+            notificationManager.clearPendingUpdates()
         }
         return result
     }
@@ -1445,6 +1683,7 @@ class StepTrackingRuntime private constructor(
         }
         if (status == StopOwnerResult.STOPPED || status == StopOwnerResult.NOT_ACTIVE) {
             notificationRestoreCoordinator.invalidatePendingRestore()
+            notificationManager.clearPendingUpdates()
         }
 
         return BackgroundStopResult(
@@ -1681,7 +1920,7 @@ class StepTrackingRuntime private constructor(
                 isBackgroundSessionActive = bgActive,
                 isForegroundSessionActive = fgActive,
                 activeOwnerUserId = if (bgActive) activeOwnerUserId else null,
-                sessionEpoch = notificationSessionEpoch,
+                sessionEpoch = confirmedNotificationTracker.sessionEpoch,
                 cancelEpoch = renderState.cancelEpoch,
                 activityPermissionGranted = activityPermissionGranted,
                 notificationPermissionAllowed = notificationPermissionAllowed,
@@ -1689,11 +1928,16 @@ class StepTrackingRuntime private constructor(
         }
     }
 
+    private fun isNotificationUpdateEligible(): Boolean = synchronized(lock) {
+        isBackgroundSessionEligibleLocked() || isNotificationChannelAttached
+    }
+
     private fun resolveNotificationContentForRestore(): StepNotificationContent? {
+        val renderedFallback = notificationManager.currentRenderedContent()
         val (bgActive, confirmed, fgAttached) = synchronized(lock) {
             Triple(
                 isBackgroundSessionEligibleLocked(),
-                lastConfirmedNotification,
+                confirmedNotificationTracker.lastConfirmedContent,
                 isNotificationChannelAttached,
             )
         }
@@ -1701,7 +1945,7 @@ class StepTrackingRuntime private constructor(
             return confirmed ?: defaultNotificationContent()
         }
         if (fgAttached) {
-            return notificationManager.currentRenderedContent()
+            return renderedFallback
         }
         return null
     }
@@ -1714,10 +1958,9 @@ class StepTrackingRuntime private constructor(
      * switching accounts never discards unacknowledged offline readings.
      */
     private fun resetOwnerDataLocked() {
-        notificationSessionEpoch++
+        confirmedNotificationTracker.resetOnOwnerClear()
         activeOwnerUserId = null
         isTrackingEnabled = false
-        lastConfirmedNotification = null
         lastSpoolFailureStatus = null
         lastSpoolFailureMessage = null
     }
