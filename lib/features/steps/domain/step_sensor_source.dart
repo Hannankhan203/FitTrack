@@ -64,3 +64,16 @@ abstract interface class StepSensorSource {
     required String ownerUserId,
   });
 }
+
+/// Optional extension for [StepSensorSource] implementations that verify
+/// the last applied reading identity when advancing the durable native spool
+/// acknowledgement watermark.
+abstract interface class VerifiedSpoolAckStepSensorSource
+    implements StepSensorSource {
+  Future<BufferedReadingsAckResult> acknowledgeBufferedReadingsVerified({
+    required String ownerUserId,
+    required int upToSequence,
+    String? expectedLastReadingId,
+  });
+}
+

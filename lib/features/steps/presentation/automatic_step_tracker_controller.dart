@@ -9,11 +9,13 @@ import '../data/automatic_step_sync_coordinator.dart';
 import '../domain/daily_step_accumulator.dart';
 import '../domain/daily_step_checkpoint.dart';
 import '../domain/daily_step_record.dart';
+import '../domain/daily_steps_repository.dart';
 import '../domain/daily_steps_values.dart';
 import '../domain/step_checkpoint_store.dart';
 import '../domain/step_connectivity_source.dart';
 import '../domain/step_notification_service.dart';
 import '../domain/step_sensor_source.dart';
+import '../domain/step_sync_diagnostics.dart';
 import '../domain/step_sync_retry_policy.dart';
 import '../domain/step_tracking_models.dart';
 import '../domain/step_tracking_preferences_store.dart';
@@ -39,6 +41,13 @@ final class AutomaticStepTrackingSnapshot {
     this.todaySteps,
     this.isManualBaseline = false,
     this.hasPendingSync = false,
+    this.isSyncing = false,
+    this.pendingSyncBatchCount = 0,
+    this.syncStatus = StepSyncDisplayStatus.synced,
+    this.isNetworkAvailable,
+    this.hasSyncStorageIssue = false,
+    this.hasAuthoritativeSyncConflict = false,
+    this.syncActionRequiredReason,
     this.syncBlockedState,
     this.nextSyncRetryAt,
     this.pendingPriorDayDate,
@@ -75,6 +84,33 @@ final class AutomaticStepTrackingSnapshot {
   final bool isManualBaseline;
   final bool hasPendingSync;
 
+  /// Whether the sync coordinator currently has an active upload or queue
+  /// synchronization pass in flight.
+  final bool isSyncing;
+
+  /// Number of durable pending-sync batches currently awaiting synchronization.
+  final int pendingSyncBatchCount;
+
+  /// User-facing synchronization state derived truthfully from durable local
+  /// queue/checkpoint state, connectivity, retry schedule, and health signals.
+  final StepSyncDisplayStatus syncStatus;
+
+  /// Last known usable network availability (`true` online, `false` offline,
+  /// or `null` when connectivity state is unavailable/not monitored).
+  final bool? isNetworkAvailable;
+
+  /// Whether durable pending-sync queue storage or native spool storage
+  /// reported corruption, capacity exhaustion, or unavailability.
+  final bool hasSyncStorageIssue;
+
+  /// Whether at least one durable pending batch is preserved due to an
+  /// authoritative remote conflict (such as a `health_integration` record).
+  final bool hasAuthoritativeSyncConflict;
+
+  /// Concise non-technical reason when [syncStatus] is
+  /// [StepSyncDisplayStatus.actionRequired], or `null` otherwise.
+  final StepSyncActionReason? syncActionRequiredReason;
+
   /// Earliest non-transient blocked synchronization state for [ownerUserId],
   /// or `null` when no queued batch is blocked.
   final StepSyncBlockedState? syncBlockedState;
@@ -96,6 +132,9 @@ final class AutomaticStepTrackingSnapshot {
   final String? errorMessage;
 
   bool get hasBlockedSync => syncBlockedState != null;
+
+  bool get hasSyncActionRequired =>
+      syncStatus == StepSyncDisplayStatus.actionRequired;
 
   bool get isRolloverBlocked => pendingPriorDayDate != null;
 
@@ -135,8 +174,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   }) : _connectivitySource = connectivitySource,
        _accumulator = accumulator ?? DailyStepAccumulator(),
        _clock = clock ?? DateTime.now,
-       _isForeground = initialForeground {
+        _isForeground = initialForeground {
     _snapshot = AutomaticStepTrackingSnapshot(isForeground: initialForeground);
+    _syncCoordinator.setStateObserver(_handleCoordinatorStateChanged);
   }
 
   final StepSensorSource _sensorSource;
@@ -152,10 +192,31 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   StreamSubscription<StepSensorReading>? _sensorSubscription;
   StreamSubscription<StepConnectivityRestoredEvent>? _connectivitySubscription;
   Future<void>? _inFlightConnectivityDrain;
+  bool _pendingConnectivityFollowUp = false;
   Future<void> _eventQueue = Future<void>.value();
 
   late AutomaticStepTrackingSnapshot _snapshot;
   AutomaticStepTrackingSnapshot get snapshot => _snapshot;
+
+  /// Bounded, redacted chronological diagnostics for the currently attached
+  /// owner combining coordinator sync/queue/checkpoint events and native spool
+  /// failures. Cleared on sign-out, owner switch, and disposal.
+  List<StepSyncDiagnosticEntry> get syncDiagnostics {
+    if (_disposed || _ownerId == null) {
+      return const <StepSyncDiagnosticEntry>[];
+    }
+    final combined = <StepSyncDiagnosticEntry>[
+      ..._syncCoordinator.diagnostics,
+      ..._spoolDiagnostics.entries,
+    ]..sort((a, b) => a.occurredAt.compareTo(b.occurredAt));
+    const maxEntries = StepSyncDiagnosticsBuffer.defaultMaxEntries;
+    if (combined.length <= maxEntries) {
+      return List<StepSyncDiagnosticEntry>.unmodifiable(combined);
+    }
+    return List<StepSyncDiagnosticEntry>.unmodifiable(
+      combined.sublist(combined.length - maxEntries),
+    );
+  }
 
   String? _ownerId;
   int? _boundAuthGeneration;
@@ -175,6 +236,10 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   int _lastPersistedBufferedSequence = 0;
   final Set<String> _appliedBufferedReadingIds = <String>{};
   _BackgroundNotificationSyncKey? _lastSentBackgroundNotification;
+  bool? _isNetworkAvailable;
+  String? _nativeSpoolFailureStatus;
+  final StepSyncDiagnosticsBuffer _spoolDiagnostics =
+      StepSyncDiagnosticsBuffer();
   bool _disposed = false;
   bool _syncingAuth = false;
   String? _initializingOwnerId;
@@ -279,6 +344,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       }
     }
     _resetBackgroundSessionState();
+    _resetOwnerSyncObservability();
     if (previousOwner != null) {
       await _clearBackgroundOwnerSafely(
         ownerUserId: previousOwner,
@@ -454,6 +520,11 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         enabled: enabled,
         listening: false,
       );
+
+      if (_connectivitySource != null) {
+        _isNetworkAvailable = await _safeIsUsableNetworkAvailable();
+        if (_disposed || opGeneration != _ownerGeneration) return;
+      }
 
       _updateSnapshot(
         _snapshotFromCheckpoint(
@@ -736,6 +807,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     _ownerId = null;
     _boundAuthGeneration = null;
     _resetBackgroundSessionState();
+    _resetOwnerSyncObservability();
 
     if (previousOwner != null) {
       await _clearBackgroundOwnerSafely(
@@ -1332,6 +1404,16 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         owner: owner,
         opGeneration: opGeneration,
       );
+    }
+    if (_connectivitySource != null) {
+      final available = await _safeIsUsableNetworkAvailable();
+      if (!_isCurrentForegroundTransition(
+        opGeneration: opGeneration,
+        foregroundGeneration: fgGeneration,
+      )) {
+        return;
+      }
+      _isNetworkAvailable = available;
     }
 
     await _checkDateRollover(owner: owner, opGeneration: opGeneration);
@@ -2620,7 +2702,14 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         !_snapshot.initialized) {
       return;
     }
+    if (_isNetworkAvailable != true) {
+      _isNetworkAvailable = true;
+      _refreshSnapshotFromCurrentState(owner: owner);
+    }
     if (_inFlightConnectivityDrain != null) {
+      // Coalesce concurrent connectivity-restored signals into at most one
+      // safe follow-up pass after the active serialized drain completes.
+      _pendingConnectivityFollowUp = true;
       return;
     }
     final drainFuture = _runConnectivityRestoredDrain(
@@ -2641,27 +2730,41 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     required String owner,
     required int opGeneration,
   }) async {
-    if (_disposed ||
-        opGeneration != _ownerGeneration ||
-        _ownerId != owner ||
-        !_snapshot.initialized) {
-      return;
-    }
-    final hasPendingWork =
-        _syncCoordinator.hasPendingQueuedBatches ||
-        (_syncCoordinator.currentCheckpoint?.pendingSync ?? false);
-    if (!hasPendingWork) {
-      return;
-    }
-    try {
-      await _flushAndApplyReanchor(
-        owner: owner,
-        opGeneration: opGeneration,
-        trigger: _SyncDrainTrigger.connectivityRestored,
-      );
-    } on Object {
-      // Connectivity-triggered sync is best-effort; pending batches remain
-      // durably preserved in the queue.
+    var ranFollowUp = false;
+    while (true) {
+      _pendingConnectivityFollowUp = false;
+      if (_disposed ||
+          opGeneration != _ownerGeneration ||
+          _ownerId != owner ||
+          !_snapshot.initialized) {
+        return;
+      }
+      final hasPendingWork =
+          _syncCoordinator.hasPendingQueuedBatches ||
+          (_syncCoordinator.currentCheckpoint?.pendingSync ?? false);
+      if (!hasPendingWork) {
+        return;
+      }
+      try {
+        await _flushAndApplyReanchor(
+          owner: owner,
+          opGeneration: opGeneration,
+          trigger: _SyncDrainTrigger.connectivityRestored,
+        );
+      } on Object {
+        // Connectivity-triggered sync is best-effort; pending batches remain
+        // durably preserved in the queue.
+      }
+      if (ranFollowUp ||
+          !_pendingConnectivityFollowUp ||
+          _disposed ||
+          opGeneration != _ownerGeneration ||
+          _ownerId != owner ||
+          !_snapshot.initialized) {
+        _pendingConnectivityFollowUp = false;
+        return;
+      }
+      ranFollowUp = true;
     }
   }
 
@@ -3241,6 +3344,10 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       }
       if (!nativeState.hasBufferedReadings &&
           nativeState.lastSpoolFailureStatus == null) {
+        if (_nativeSpoolFailureStatus != null) {
+          _nativeSpoolFailureStatus = null;
+          _refreshSnapshotFromCurrentState(owner: owner);
+        }
         return;
       }
     }
@@ -3255,6 +3362,10 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     }
 
     if (drainResult.status == BufferedReadingsDrainStatus.corruptStorage) {
+      _recordNativeSpoolFailure(
+        status: 'corrupt_storage',
+        code: 'spool_drain_corrupt_storage',
+      );
       _updateSnapshot(
         _copySnapshot(
           errorMessage:
@@ -3264,6 +3375,10 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       return;
     }
     if (drainResult.status == BufferedReadingsDrainStatus.storageUnavailable) {
+      _recordNativeSpoolFailure(
+        status: 'storage_unavailable',
+        code: 'spool_drain_storage_unavailable',
+      );
       _updateSnapshot(
         _copySnapshot(
           errorMessage:
@@ -3276,15 +3391,21 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         drainResult.ownerUserId?.toLowerCase() != owner ||
         drainResult.readings.isEmpty) {
       if (nativeState.activeOwnerUserId == owner &&
-          nativeState.lastSpoolFailureStatus != null &&
-          _snapshot.errorMessage == null) {
+          nativeState.lastSpoolFailureStatus != null) {
+        _recordNativeSpoolFailure(
+          status: nativeState.lastSpoolFailureStatus!,
+          code: 'spool_native_${nativeState.lastSpoolFailureStatus!}',
+        );
         _updateSnapshot(
           _copySnapshot(
-            errorMessage: _spoolFailureUserMessage(
-              nativeState.lastSpoolFailureStatus!,
-            ),
+            errorMessage: _snapshot.errorMessage ??
+                _spoolFailureUserMessage(nativeState.lastSpoolFailureStatus!),
           ),
         );
+      } else if (drainResult.status == BufferedReadingsDrainStatus.ok &&
+          _nativeSpoolFailureStatus != null) {
+        _nativeSpoolFailureStatus = null;
+        _refreshSnapshotFromCurrentState(owner: owner);
       }
       return;
     }
@@ -3293,6 +3414,11 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     // malformed, duplicate-ID, or owner-mismatched entry can never be skipped
     // under a later sequence watermark.
     if (!_isBufferedBatchValid(owner: owner, readings: drainResult.readings)) {
+      _recordNativeSpoolFailure(
+        status: 'corrupt_storage',
+        code: 'spool_batch_validation_failed',
+      );
+      _refreshSnapshotFromCurrentState(owner: owner);
       return;
     }
 
@@ -3301,7 +3427,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       _lastPersistedBufferedSequence = 0;
     }
 
-    int? watermarkToAck;
+    ({int sequence, String? lastReadingId})? watermarkToAck;
     // Serialize replay through _eventQueue so buffered recovery and live
     // EventChannel readings never interleave out of order.
     final replayFuture = _eventQueue.then((_) async {
@@ -3327,9 +3453,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     });
     await _eventQueue;
 
-    final ackSequence = watermarkToAck;
-    if (ackSequence == null ||
-        ackSequence <= 0 ||
+    final ackWatermark = watermarkToAck;
+    if (ackWatermark == null ||
+        ackWatermark.sequence <= 0 ||
         _disposed ||
         opGeneration != _ownerGeneration ||
         _ownerId != owner) {
@@ -3337,14 +3463,19 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     }
 
     try {
-      final ackResult = await _sensorSource.acknowledgeBufferedReadings(
+      final ackResult = await _acknowledgeBufferedReadingsVerified(
         ownerUserId: owner,
-        upToSequence: ackSequence,
+        upToSequence: ackWatermark.sequence,
+        expectedLastReadingId: ackWatermark.lastReadingId,
       );
       if (_disposed || opGeneration != _ownerGeneration || _ownerId != owner) {
         return;
       }
       if (ackResult.status == BufferedReadingsAckStatus.corruptStorage) {
+        _recordNativeSpoolFailure(
+          status: 'corrupt_storage',
+          code: 'spool_ack_corrupt_storage',
+        );
         _updateSnapshot(
           _copySnapshot(
             errorMessage:
@@ -3353,12 +3484,29 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         );
       } else if (ackResult.status ==
           BufferedReadingsAckStatus.storageUnavailable) {
+        _recordNativeSpoolFailure(
+          status: 'storage_unavailable',
+          code: 'spool_ack_storage_unavailable',
+        );
         _updateSnapshot(
           _copySnapshot(
             errorMessage:
                 'Device storage was temporarily unavailable while confirming recovered step readings.',
           ),
         );
+      } else if (ackResult.status ==
+              BufferedReadingsAckStatus.invalidSequence ||
+          ackResult.status == BufferedReadingsAckStatus.staleSequence) {
+        _spoolDiagnostics.record(
+          category: StepSyncDiagnosticCategory.nativeSpoolPersistenceFailure,
+          occurredAt: _clock(),
+          code: 'spool_ack_${ackResult.status.name}',
+        );
+      } else if (ackResult.status == BufferedReadingsAckStatus.ok &&
+          nativeState.lastSpoolFailureStatus == null &&
+          _nativeSpoolFailureStatus != null) {
+        _nativeSpoolFailureStatus = null;
+        _refreshSnapshotFromCurrentState(owner: owner);
       }
     } on Object {
       // Checkpoint, durable sync queue, and idempotency guards protect replay
@@ -3403,7 +3551,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       return;
     }
 
-    int? watermarkToAck;
+    ({int sequence, String? lastReadingId})? watermarkToAck;
     final replayFuture = _eventQueue.then((_) async {
       watermarkToAck = await _applyValidatedBufferedReadings(
         owner: owner,
@@ -3429,9 +3577,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     });
     await _eventQueue;
 
-    final ackSequence = watermarkToAck;
-    if (ackSequence == null ||
-        ackSequence <= 0 ||
+    final ackWatermark = watermarkToAck;
+    if (ackWatermark == null ||
+        ackWatermark.sequence <= 0 ||
         _disposed ||
         opGeneration != _ownerGeneration ||
         _syncCoordinator.attachedOwnerId != owner) {
@@ -3439,9 +3587,10 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     }
 
     try {
-      await _sensorSource.acknowledgeBufferedReadings(
+      await _acknowledgeBufferedReadingsVerified(
         ownerUserId: owner,
-        upToSequence: ackSequence,
+        upToSequence: ackWatermark.sequence,
+        expectedLastReadingId: ackWatermark.lastReadingId,
       );
     } on Object {
       // Unacknowledged entries remain safely preserved on disk and are
@@ -3563,14 +3712,15 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       'Device storage was temporarily unavailable while saving offline step readings.',
   };
 
-  Future<int?> _applyValidatedBufferedReadings({
+  Future<({int sequence, String? lastReadingId})?>
+  _applyValidatedBufferedReadings({
     required String owner,
     required int opGeneration,
     required List<BufferedStepReading> readings,
     bool allowRemoteSync = true,
     bool isDetachingOwner = false,
   }) async {
-    int? maxSafeWatermark;
+    ({int sequence, String? lastReadingId})? maxSafeWatermark;
     DailyStepCheckpoint? latestCheckpoint = _syncCoordinator.currentCheckpoint;
     var blockedByPriorDay = false;
 
@@ -3587,7 +3737,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
               entry.sequence <= _lastPersistedBufferedSequence) ||
           (readingId != null &&
               _appliedBufferedReadingIds.contains(readingId))) {
-        maxSafeWatermark = entry.sequence;
+        maxSafeWatermark = (sequence: entry.sequence, lastReadingId: readingId);
         continue;
       }
 
@@ -3605,7 +3755,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         if (readingId != null) {
           _appliedBufferedReadingIds.add(readingId);
         }
-        maxSafeWatermark = entry.sequence;
+        maxSafeWatermark = (sequence: entry.sequence, lastReadingId: readingId);
         continue;
       }
 
@@ -3686,7 +3836,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         if (readingId != null) {
           _appliedBufferedReadingIds.add(readingId);
         }
-        maxSafeWatermark = entry.sequence;
+        maxSafeWatermark = (sequence: entry.sequence, lastReadingId: readingId);
         continue;
       }
 
@@ -3788,7 +3938,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       if (readingId != null) {
         _appliedBufferedReadingIds.add(readingId);
       }
-      maxSafeWatermark = entry.sequence;
+      maxSafeWatermark = (sequence: entry.sequence, lastReadingId: readingId);
     }
 
     if (!isDetachingOwner &&
@@ -4175,6 +4325,30 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       visibleSteps = null;
     }
 
+    final hasPendingSync =
+        pendingPriorDay != null ||
+        (matchingCheckpoint?.pendingSync ?? false) ||
+        _syncCoordinator.hasPendingQueuedBatches;
+    final isSyncing = _syncCoordinator.isSyncing;
+    final pendingBatchCount = _syncCoordinator.pendingBatches.length;
+    final blockedState = _syncCoordinator.blockedState;
+    final nextRetryAt = _syncCoordinator.nextScheduledRetryAt;
+    final hasStorageIssue =
+        _syncCoordinator.hasQueueStorageIssue ||
+        _nativeSpoolFailureStatus != null;
+    final hasAuthoritativeConflict = _syncCoordinator.hasAuthoritativeConflict;
+    final presentation = _deriveSyncPresentation(
+      hasOwner: true,
+      isSyncing: isSyncing,
+      hasPendingSync: hasPendingSync,
+      blockedState: blockedState,
+      hasStorageIssue: hasStorageIssue,
+      hasAuthoritativeConflict: hasAuthoritativeConflict,
+      isRolloverBlocked: pendingPriorDay != null,
+      nextSyncRetryAt: nextRetryAt,
+      isNetworkAvailable: _isNetworkAvailable,
+    );
+
     return AutomaticStepTrackingSnapshot(
       ownerUserId: ownerUserId,
       activeDate: activeDate,
@@ -4192,12 +4366,16 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       activeSensor: activeSensor,
       todaySteps: visibleSteps,
       isManualBaseline: matchingCheckpoint?.isManualBaseline ?? false,
-      hasPendingSync:
-          pendingPriorDay != null ||
-          (matchingCheckpoint?.pendingSync ?? false) ||
-          _syncCoordinator.hasPendingQueuedBatches,
-      syncBlockedState: _syncCoordinator.blockedState,
-      nextSyncRetryAt: _syncCoordinator.nextScheduledRetryAt,
+      hasPendingSync: hasPendingSync,
+      isSyncing: isSyncing,
+      pendingSyncBatchCount: pendingBatchCount,
+      syncStatus: presentation.status,
+      isNetworkAvailable: _isNetworkAvailable,
+      hasSyncStorageIssue: hasStorageIssue,
+      hasAuthoritativeSyncConflict: hasAuthoritativeConflict,
+      syncActionRequiredReason: presentation.actionReason,
+      syncBlockedState: blockedState,
+      nextSyncRetryAt: nextRetryAt,
       pendingPriorDayDate: pendingPriorDay?.calendarDate,
       pendingPriorDaySteps: pendingPriorDay?.accumulatedSteps,
       checkpointUpdatedAt: matchingCheckpoint?.updatedAt,
@@ -4220,45 +4398,318 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     StepSensorKind? activeSensor,
     bool clearTodaySteps = false,
     Object? errorMessage = _sentinel,
-  }) => AutomaticStepTrackingSnapshot(
-    ownerUserId: _snapshot.ownerUserId,
-    activeDate: activeDate ?? _snapshot.activeDate,
-    initialized: _snapshot.initialized,
-    isLoading: _snapshot.isLoading,
-    isBusy: isBusy ?? _snapshot.isBusy,
-    isEnabled: isEnabled ?? _snapshot.isEnabled,
-    isListening: isListening ?? _snapshot.isListening,
-    isForeground: isForeground ?? _snapshot.isForeground,
-    isBackgroundTrackingActive:
-        isBackgroundTrackingActive ?? _snapshot.isBackgroundTrackingActive,
-    capabilities: capabilities ?? _snapshot.capabilities,
-    permissionState: permissionState ?? _snapshot.permissionState,
-    status: status ?? _snapshot.status,
-    activeSensor: activeSensor ?? _snapshot.activeSensor,
-    todaySteps: clearTodaySteps ? null : _snapshot.todaySteps,
-    isManualBaseline: clearTodaySteps ? false : _snapshot.isManualBaseline,
-    hasPendingSync: clearTodaySteps
-        ? _syncCoordinator.hasPendingQueuedBatches
-        : _snapshot.hasPendingSync,
-    syncBlockedState: _ownerId == null ? null : _syncCoordinator.blockedState,
-    nextSyncRetryAt: _ownerId == null
+  }) {
+    final hasOwner = _ownerId != null;
+    final pendingPriorDayDate = clearTodaySteps
         ? null
-        : _syncCoordinator.nextScheduledRetryAt,
-    pendingPriorDayDate: clearTodaySteps
-        ? null
-        : _snapshot.pendingPriorDayDate,
-    pendingPriorDaySteps: clearTodaySteps
-        ? null
-        : _snapshot.pendingPriorDaySteps,
-    checkpointUpdatedAt: clearTodaySteps ? null : _snapshot.checkpointUpdatedAt,
-    lastSyncedUpdatedAt: clearTodaySteps ? null : _snapshot.lastSyncedUpdatedAt,
-    manualBaselineUpdatedAt: clearTodaySteps
-        ? null
-        : _snapshot.manualBaselineUpdatedAt,
-    errorMessage: identical(errorMessage, _sentinel)
-        ? _snapshot.errorMessage
-        : errorMessage as String?,
-  );
+        : _snapshot.pendingPriorDayDate;
+    final hasPendingSync = !hasOwner
+        ? false
+        : (clearTodaySteps
+              ? _syncCoordinator.hasPendingQueuedBatches
+              : (_snapshot.hasPendingSync ||
+                    _syncCoordinator.hasPendingQueuedBatches));
+    final isSyncing = hasOwner && _syncCoordinator.isSyncing;
+    final pendingBatchCount = hasOwner
+        ? _syncCoordinator.pendingBatches.length
+        : 0;
+    final blockedState = hasOwner ? _syncCoordinator.blockedState : null;
+    final nextRetryAt = hasOwner ? _syncCoordinator.nextScheduledRetryAt : null;
+    final hasStorageIssue =
+        hasOwner &&
+        (_syncCoordinator.hasQueueStorageIssue ||
+            _nativeSpoolFailureStatus != null);
+    final hasAuthoritativeConflict =
+        hasOwner && _syncCoordinator.hasAuthoritativeConflict;
+    final presentation = _deriveSyncPresentation(
+      hasOwner: hasOwner,
+      isSyncing: isSyncing,
+      hasPendingSync: hasPendingSync,
+      blockedState: blockedState,
+      hasStorageIssue: hasStorageIssue,
+      hasAuthoritativeConflict: hasAuthoritativeConflict,
+      isRolloverBlocked: pendingPriorDayDate != null,
+      nextSyncRetryAt: nextRetryAt,
+      isNetworkAvailable: hasOwner ? _isNetworkAvailable : null,
+    );
+
+    return AutomaticStepTrackingSnapshot(
+      ownerUserId: _snapshot.ownerUserId,
+      activeDate: activeDate ?? _snapshot.activeDate,
+      initialized: _snapshot.initialized,
+      isLoading: _snapshot.isLoading,
+      isBusy: isBusy ?? _snapshot.isBusy,
+      isEnabled: isEnabled ?? _snapshot.isEnabled,
+      isListening: isListening ?? _snapshot.isListening,
+      isForeground: isForeground ?? _snapshot.isForeground,
+      isBackgroundTrackingActive:
+          isBackgroundTrackingActive ?? _snapshot.isBackgroundTrackingActive,
+      capabilities: capabilities ?? _snapshot.capabilities,
+      permissionState: permissionState ?? _snapshot.permissionState,
+      status: status ?? _snapshot.status,
+      activeSensor: activeSensor ?? _snapshot.activeSensor,
+      todaySteps: clearTodaySteps ? null : _snapshot.todaySteps,
+      isManualBaseline: clearTodaySteps ? false : _snapshot.isManualBaseline,
+      hasPendingSync: hasPendingSync,
+      isSyncing: isSyncing,
+      pendingSyncBatchCount: pendingBatchCount,
+      syncStatus: presentation.status,
+      isNetworkAvailable: hasOwner ? _isNetworkAvailable : null,
+      hasSyncStorageIssue: hasStorageIssue,
+      hasAuthoritativeSyncConflict: hasAuthoritativeConflict,
+      syncActionRequiredReason: presentation.actionReason,
+      syncBlockedState: blockedState,
+      nextSyncRetryAt: nextRetryAt,
+      pendingPriorDayDate: pendingPriorDayDate,
+      pendingPriorDaySteps: clearTodaySteps
+          ? null
+          : _snapshot.pendingPriorDaySteps,
+      checkpointUpdatedAt: clearTodaySteps
+          ? null
+          : _snapshot.checkpointUpdatedAt,
+      lastSyncedUpdatedAt: clearTodaySteps
+          ? null
+          : _snapshot.lastSyncedUpdatedAt,
+      manualBaselineUpdatedAt: clearTodaySteps
+          ? null
+          : _snapshot.manualBaselineUpdatedAt,
+      errorMessage: identical(errorMessage, _sentinel)
+          ? _snapshot.errorMessage
+          : errorMessage as String?,
+    );
+  }
+
+  ({StepSyncDisplayStatus status, StepSyncActionReason? actionReason})
+  _deriveSyncPresentation({
+    required bool hasOwner,
+    required bool isSyncing,
+    required bool hasPendingSync,
+    required StepSyncBlockedState? blockedState,
+    required bool hasStorageIssue,
+    required bool hasAuthoritativeConflict,
+    required bool isRolloverBlocked,
+    required DateTime? nextSyncRetryAt,
+    required bool? isNetworkAvailable,
+  }) {
+    if (!hasOwner) {
+      return (status: StepSyncDisplayStatus.synced, actionReason: null);
+    }
+    if (isSyncing) {
+      return (status: StepSyncDisplayStatus.syncing, actionReason: null);
+    }
+    if (hasStorageIssue) {
+      return (
+        status: StepSyncDisplayStatus.actionRequired,
+        actionReason: StepSyncActionReason.storageIssue,
+      );
+    }
+    if (blockedState != null) {
+      final reason = switch (blockedState.failureClass) {
+        StepSyncFailureClass.authentication =>
+          StepSyncActionReason.authentication,
+        StepSyncFailureClass.permissionOrOwnership =>
+          StepSyncActionReason.permissionOrOwnership,
+        StepSyncFailureClass.authoritativeConflict =>
+          StepSyncActionReason.authoritativeConflict,
+        StepSyncFailureClass.permanentInvalidData ||
+        StepSyncFailureClass.transient => StepSyncActionReason.invalidData,
+      };
+      return (
+        status: StepSyncDisplayStatus.actionRequired,
+        actionReason: reason,
+      );
+    }
+    if (hasAuthoritativeConflict) {
+      return (
+        status: StepSyncDisplayStatus.actionRequired,
+        actionReason: StepSyncActionReason.authoritativeConflict,
+      );
+    }
+    if (isRolloverBlocked) {
+      return (
+        status: StepSyncDisplayStatus.actionRequired,
+        actionReason: StepSyncActionReason.rolloverBlocked,
+      );
+    }
+    if (!hasPendingSync) {
+      return (status: StepSyncDisplayStatus.synced, actionReason: null);
+    }
+    if (isNetworkAvailable == false) {
+      return (status: StepSyncDisplayStatus.offline, actionReason: null);
+    }
+    if (nextSyncRetryAt != null) {
+      return (status: StepSyncDisplayStatus.retryScheduled, actionReason: null);
+    }
+    return (status: StepSyncDisplayStatus.pending, actionReason: null);
+  }
+
+  void _handleCoordinatorStateChanged(StepSyncResult? result) {
+    final owner = _ownerId;
+    if (_disposed || owner == null) return;
+    if (result != null &&
+        result.requiresAccumulatorReanchor &&
+        result.checkpoint != null) {
+      _accumulator.restoreState(result.checkpoint!.toAccumulatorState());
+    }
+    if (result != null &&
+        result.outcome == StepSyncOutcome.failed &&
+        (result.failureKind == DailyStepsFailureKind.unavailable ||
+            result.failureKind == DailyStepsFailureKind.unexpected)) {
+      unawaited(
+        _refreshNetworkAvailability(
+          owner: owner,
+          opGeneration: _ownerGeneration,
+        ),
+      );
+    }
+    if (!_snapshot.initialized) return;
+    _refreshSnapshotFromCurrentState(
+      owner: owner,
+      checkpointOverride: result?.checkpoint,
+    );
+  }
+
+  void _refreshSnapshotFromCurrentState({
+    required String owner,
+    DailyStepCheckpoint? checkpointOverride,
+  }) {
+    if (_disposed || _ownerId != owner || !_snapshot.initialized) return;
+    final today = _todayCarrier;
+    final activeCheckpoint =
+        checkpointOverride ?? _syncCoordinator.currentCheckpoint;
+    final clearRolloverError =
+        _snapshot.isRolloverBlocked &&
+        !_isPriorDayPendingFor(today, activeCheckpoint);
+    final next = _snapshotFromCheckpoint(
+      ownerUserId: owner,
+      activeDate:
+          activeCheckpoint != null && activeCheckpoint.calendarDate == today
+          ? activeCheckpoint.calendarDate
+          : (_snapshot.activeDate ?? today),
+      checkpoint: activeCheckpoint,
+      initialized: _snapshot.initialized,
+      isLoading: _snapshot.isLoading,
+      isBusy: _snapshot.isBusy,
+      isEnabled: _snapshot.isEnabled,
+      isListening: _snapshot.isListening,
+      isForeground: _isForeground,
+      isBackgroundTrackingActive: _snapshot.isBackgroundTrackingActive,
+      capabilities: _snapshot.capabilities,
+      permissionState: _snapshot.permissionState,
+      status: _snapshot.status,
+      activeSensor: _snapshot.activeSensor,
+      errorMessage: clearRolloverError ? null : _snapshot.errorMessage,
+    );
+    if (!_snapshotsEquivalent(_snapshot, next)) {
+      _updateSnapshot(next);
+    }
+  }
+
+  Future<void> _refreshNetworkAvailability({
+    required String owner,
+    required int opGeneration,
+  }) async {
+    if (_connectivitySource == null ||
+        _disposed ||
+        opGeneration != _ownerGeneration ||
+        _ownerId != owner) {
+      return;
+    }
+    final available = await _safeIsUsableNetworkAvailable();
+    if (_disposed || opGeneration != _ownerGeneration || _ownerId != owner) {
+      return;
+    }
+    if (_isNetworkAvailable == available) return;
+    _isNetworkAvailable = available;
+    _refreshSnapshotFromCurrentState(owner: owner);
+  }
+
+  Future<bool?> _safeIsUsableNetworkAvailable() async {
+    final source = _connectivitySource;
+    if (source == null) return null;
+    try {
+      return await source.isUsableNetworkAvailable();
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<BufferedReadingsAckResult> _acknowledgeBufferedReadingsVerified({
+    required String ownerUserId,
+    required int upToSequence,
+    String? expectedLastReadingId,
+  }) {
+    final source = _sensorSource;
+    if (source is VerifiedSpoolAckStepSensorSource) {
+      return source.acknowledgeBufferedReadingsVerified(
+        ownerUserId: ownerUserId,
+        upToSequence: upToSequence,
+        expectedLastReadingId: expectedLastReadingId,
+      );
+    }
+    return source.acknowledgeBufferedReadings(
+      ownerUserId: ownerUserId,
+      upToSequence: upToSequence,
+    );
+  }
+
+  void _recordNativeSpoolFailure({
+    required String status,
+    required String code,
+  }) {
+    _nativeSpoolFailureStatus = status;
+    _spoolDiagnostics.record(
+      category: StepSyncDiagnosticCategory.nativeSpoolPersistenceFailure,
+      occurredAt: _clock(),
+      code: code,
+    );
+  }
+
+  void _resetOwnerSyncObservability() {
+    _pendingConnectivityFollowUp = false;
+    _isNetworkAvailable = null;
+    _nativeSpoolFailureStatus = null;
+    _spoolDiagnostics.clear();
+  }
+
+  bool _snapshotsEquivalent(
+    AutomaticStepTrackingSnapshot a,
+    AutomaticStepTrackingSnapshot b,
+  ) =>
+      a.ownerUserId == b.ownerUserId &&
+      a.activeDate == b.activeDate &&
+      a.initialized == b.initialized &&
+      a.isLoading == b.isLoading &&
+      a.isBusy == b.isBusy &&
+      a.isEnabled == b.isEnabled &&
+      a.isListening == b.isListening &&
+      a.isForeground == b.isForeground &&
+      a.isBackgroundTrackingActive == b.isBackgroundTrackingActive &&
+      a.capabilities.isSupported == b.capabilities.isSupported &&
+      a.capabilities.hasStepCounter == b.capabilities.hasStepCounter &&
+      a.capabilities.hasStepDetector == b.capabilities.hasStepDetector &&
+      a.capabilities.preferredSensor == b.capabilities.preferredSensor &&
+      a.permissionState == b.permissionState &&
+      a.status == b.status &&
+      a.activeSensor == b.activeSensor &&
+      a.todaySteps == b.todaySteps &&
+      a.isManualBaseline == b.isManualBaseline &&
+      a.hasPendingSync == b.hasPendingSync &&
+      a.isSyncing == b.isSyncing &&
+      a.pendingSyncBatchCount == b.pendingSyncBatchCount &&
+      a.syncStatus == b.syncStatus &&
+      a.isNetworkAvailable == b.isNetworkAvailable &&
+      a.hasSyncStorageIssue == b.hasSyncStorageIssue &&
+      a.hasAuthoritativeSyncConflict == b.hasAuthoritativeSyncConflict &&
+      a.syncActionRequiredReason == b.syncActionRequiredReason &&
+      a.syncBlockedState == b.syncBlockedState &&
+      a.nextSyncRetryAt == b.nextSyncRetryAt &&
+      a.pendingPriorDayDate == b.pendingPriorDayDate &&
+      a.pendingPriorDaySteps == b.pendingPriorDaySteps &&
+      a.checkpointUpdatedAt == b.checkpointUpdatedAt &&
+      a.lastSyncedUpdatedAt == b.lastSyncedUpdatedAt &&
+      a.manualBaselineUpdatedAt == b.manualBaselineUpdatedAt &&
+      a.errorMessage == b.errorMessage;
 
   void _updateSnapshot(AutomaticStepTrackingSnapshot next) {
     if (_disposed) return;
@@ -4274,9 +4725,11 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     final owner = _ownerId;
     _ownerId = null;
     _ownerGeneration++;
+    _syncCoordinator.setStateObserver(null);
     _authController?.removeListener(_handleAuthChanged);
     _authController = null;
     _resetBackgroundSessionState();
+    _resetOwnerSyncObservability();
     unawaited(_cancelConnectivitySubscription());
     unawaited(_stopSensorAndSubscription());
     if (owner != null) {

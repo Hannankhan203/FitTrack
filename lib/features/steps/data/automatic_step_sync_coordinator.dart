@@ -6,6 +6,7 @@ import '../domain/daily_steps_repository.dart';
 import '../domain/daily_steps_values.dart';
 import '../domain/pending_step_sync_batch.dart';
 import '../domain/step_checkpoint_store.dart';
+import '../domain/step_sync_diagnostics.dart';
 import '../domain/step_sync_queue_store.dart';
 import '../domain/step_sync_retry_policy.dart';
 import '../domain/step_tracking_models.dart';
@@ -51,23 +52,30 @@ final class StepSyncResult {
     this.checkpoint,
     this.syncedRecord,
     this.failureKind,
-  });
+    bool? reanchorActiveCheckpoint,
+  }) : _reanchorActiveCheckpoint = reanchorActiveCheckpoint;
 
   final StepSyncOutcome outcome;
   final DailyStepCheckpoint? checkpoint;
   final DailyStepRecord? syncedRecord;
   final DailyStepsFailureKind? failureKind;
+  final bool? _reanchorActiveCheckpoint;
 
   bool get didSyncRemotely => outcome == StepSyncOutcome.synced;
 
-  /// True when the local automatic baseline changed due to an authoritative
-  /// manual edit, manual deletion, remote deletion, or remote device state and
-  /// the caller's live [DailyStepAccumulator] should re-anchor from [checkpoint].
+  /// True when the active day's local automatic baseline changed due to an
+  /// authoritative manual edit, manual deletion, remote deletion, or remote
+  /// device state and the caller's live [DailyStepAccumulator] should
+  /// re-anchor from [checkpoint].
+  ///
+  /// Returns `false` for historical queued batch reconciliations that left
+  /// today's active checkpoint untouched.
   bool get requiresAccumulatorReanchor =>
-      outcome == StepSyncOutcome.reconciledManualAuthoritative ||
-      outcome == StepSyncOutcome.reconciledManualDeletion ||
-      outcome == StepSyncOutcome.reconciledRemoteDevice ||
-      outcome == StepSyncOutcome.reconciledRemoteDeletion;
+      _reanchorActiveCheckpoint ??
+      (outcome == StepSyncOutcome.reconciledManualAuthoritative ||
+          outcome == StepSyncOutcome.reconciledManualDeletion ||
+          outcome == StepSyncOutcome.reconciledRemoteDevice ||
+          outcome == StepSyncOutcome.reconciledRemoteDeletion);
 }
 
 /// Explicit user-driven manual step mutation passed into
@@ -177,11 +185,17 @@ class AutomaticStepSyncCoordinator {
   bool _authSessionConfirmedForRetry = false;
   bool _permissionReconciledForRetry = false;
   Future<StepSyncResult>? _inFlightSync;
+  bool _isSyncing = false;
   bool _followUpRequested = false;
+  bool _followUpIgnoreRetrySchedule = false;
+  StepSyncQueueStoreFailureKind? _queueHealthFailure;
+  final StepSyncDiagnosticsBuffer _diagnostics = StepSyncDiagnosticsBuffer();
+  void Function(StepSyncResult? result)? _stateObserver;
 
   String? get attachedOwnerId => _attachedOwnerId;
   DailyStepCheckpoint? get currentCheckpoint => _currentCheckpoint;
   bool get hasSyncInFlight => _inFlightSync != null;
+  bool get isSyncing => _isSyncing;
   bool get hasDurableQueue => _syncQueueStore != null;
   List<PendingStepSyncBatch> get pendingBatches => _pendingBatches;
   int get pendingBatchCount => _pendingBatches.length;
@@ -190,6 +204,23 @@ class AutomaticStepSyncCoordinator {
   String? get inFlightBatchId => _inFlightBatchId;
   bool get hasScheduledRetry => _retryTimer != null;
   DateTime? get nextScheduledRetryAt => _scheduledRetryAt;
+  StepSyncQueueStoreFailureKind? get queueHealthFailure => _queueHealthFailure;
+  bool get hasQueueStorageIssue => _queueHealthFailure != null;
+  List<StepSyncDiagnosticEntry> get diagnostics => _diagnostics.entries;
+
+  /// Registers or clears a lightweight state observer invoked when upload
+  /// activity starts/finishes, retry scheduling updates, or queue storage
+  /// health changes.
+  void setStateObserver(void Function(StepSyncResult? result)? observer) {
+    _stateObserver = observer;
+  }
+
+  /// True when one or more queued batches are held in an authoritative
+  /// conflict state (such as a remote `health_integration` record) and remain
+  /// unsynchronized without automatic retry spinning.
+  bool get hasAuthoritativeConflict => _pendingBatches.any(
+    (batch) => batch.lastFailureKind == DailyStepsFailureKind.conflict,
+  );
 
   /// True when queued synchronization is paused after an authentication
   /// failure (`unauthenticated`) and is waiting for authenticated session
@@ -306,6 +337,10 @@ class AutomaticStepSyncCoordinator {
     _authSessionConfirmedForRetry = true;
     _permissionReconciledForRetry = false;
     _followUpRequested = false;
+    _followUpIgnoreRetrySchedule = false;
+    _isSyncing = false;
+    _queueHealthFailure = null;
+    _diagnostics.clear();
 
     final loaded = await _checkpointStore.load(ownerUserId: validatedOwner);
     if (_attachmentGeneration != generation ||
@@ -313,13 +348,17 @@ class AutomaticStepSyncCoordinator {
       return const StepCheckpointStoreSuccess(null);
     }
 
-    if (loaded case StepCheckpointStoreSuccess<DailyStepCheckpoint?>(
-      :final value,
-    )) {
-      _currentCheckpoint = value;
-      if (value != null && value.pendingSync) {
-        _dirtySince = value.updatedAt;
-      }
+    switch (loaded) {
+      case StepCheckpointStoreSuccess<DailyStepCheckpoint?>(:final value):
+        _currentCheckpoint = value;
+        if (value != null && value.pendingSync) {
+          _dirtySince = value.updatedAt;
+        }
+      case StepCheckpointStoreFailure<DailyStepCheckpoint?>(:final kind):
+        _recordDiagnostic(
+          category: StepSyncDiagnosticCategory.localCheckpointPersistenceFailure,
+          code: 'checkpoint_load_${kind.name}',
+        );
     }
 
     final queueStore = _syncQueueStore;
@@ -329,10 +368,17 @@ class AutomaticStepSyncCoordinator {
           !_isAttachedOwner(validatedOwner)) {
         return const StepCheckpointStoreSuccess(null);
       }
-      if (loadedQueue case StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>(
-        :final value,
-      )) {
-        _pendingBatches = value;
+      switch (loadedQueue) {
+        case StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>(
+          :final value,
+        ):
+          _queueHealthFailure = null;
+          _pendingBatches = value;
+        case StepSyncQueueStoreFailure<List<PendingStepSyncBatch>>(:final kind):
+          // Never silently convert corrupt or unreadable durable queue storage
+          // into an empty synced state; preserve the storage health failure.
+          _pendingBatches = const <PendingStepSyncBatch>[];
+          _recordQueueStoreFailure(kind, operation: 'load');
       }
       _recalculateRetrySchedule(
         ownerUserId: validatedOwner,
@@ -367,6 +413,10 @@ class AutomaticStepSyncCoordinator {
     _authSessionConfirmedForRetry = false;
     _permissionReconciledForRetry = false;
     _followUpRequested = false;
+    _followUpIgnoreRetrySchedule = false;
+    _isSyncing = false;
+    _queueHealthFailure = null;
+    _diagnostics.clear();
   }
 
   /// Durably moves an unsynchronized prior-day active checkpoint into the
@@ -432,7 +482,15 @@ class AutomaticStepSyncCoordinator {
         failureKind: DailyStepsFailureKind.ownershipMismatch,
       );
     }
-    if (enqueued case StepSyncQueueStoreFailure<PendingStepSyncBatch>()) {
+    if (enqueued case StepSyncQueueStoreFailure<PendingStepSyncBatch>(
+      :final kind,
+    )) {
+      _recordQueueStoreFailure(
+        kind,
+        operation: 'rollover_enqueue',
+        calendarDate: existing.calendarDate,
+      );
+      _notifyStateObserver(null);
       return StepSyncResult(
         outcome: StepSyncOutcome.pendingPriorDaySync,
         checkpoint: existing,
@@ -440,6 +498,7 @@ class AutomaticStepSyncCoordinator {
       );
     }
 
+    _queueHealthFailure = null;
     final persistedBatch =
         (enqueued as StepSyncQueueStoreSuccess<PendingStepSyncBatch>).value;
     _upsertInMemoryBatch(persistedBatch);
@@ -453,7 +512,12 @@ class AutomaticStepSyncCoordinator {
         failureKind: DailyStepsFailureKind.ownershipMismatch,
       );
     }
-    if (cleared is StepCheckpointStoreFailure<void>) {
+    if (cleared case StepCheckpointStoreFailure<void>(:final kind)) {
+      _recordDiagnostic(
+        category: StepSyncDiagnosticCategory.localCheckpointPersistenceFailure,
+        code: 'checkpoint_clear_${kind.name}',
+        calendarDate: existing.calendarDate,
+      );
       return StepSyncResult(
         outcome: StepSyncOutcome.pendingPriorDaySync,
         checkpoint: existing,
@@ -530,13 +594,22 @@ class AutomaticStepSyncCoordinator {
           failureKind: DailyStepsFailureKind.ownershipMismatch,
         );
       }
-      if (enqueuedPrior is StepSyncQueueStoreFailure<PendingStepSyncBatch>) {
+      if (enqueuedPrior case StepSyncQueueStoreFailure<PendingStepSyncBatch>(
+        :final kind,
+      )) {
+        _recordQueueStoreFailure(
+          kind,
+          operation: 'record_rollover_enqueue',
+          calendarDate: existing.calendarDate,
+        );
+        _notifyStateObserver(null);
         return StepSyncResult(
           outcome: StepSyncOutcome.pendingPriorDaySync,
           checkpoint: existing,
           failureKind: DailyStepsFailureKind.unavailable,
         );
       }
+      _queueHealthFailure = null;
       _upsertInMemoryBatch(
         (enqueuedPrior as StepSyncQueueStoreSuccess<PendingStepSyncBatch>)
             .value,
@@ -612,13 +685,22 @@ class AutomaticStepSyncCoordinator {
           failureKind: DailyStepsFailureKind.ownershipMismatch,
         );
       }
-      if (enqueuedCurrent is StepSyncQueueStoreFailure<PendingStepSyncBatch>) {
+      if (enqueuedCurrent case StepSyncQueueStoreFailure<PendingStepSyncBatch>(
+        :final kind,
+      )) {
+        _recordQueueStoreFailure(
+          kind,
+          operation: 'record_enqueue',
+          calendarDate: nextCheckpoint.calendarDate,
+        );
+        _notifyStateObserver(null);
         return StepSyncResult(
           outcome: StepSyncOutcome.localSaveFailed,
           checkpoint: _currentCheckpoint,
           failureKind: DailyStepsFailureKind.unavailable,
         );
       }
+      _queueHealthFailure = null;
       _upsertInMemoryBatch(
         (enqueuedCurrent as StepSyncQueueStoreSuccess<PendingStepSyncBatch>)
             .value,
@@ -632,7 +714,12 @@ class AutomaticStepSyncCoordinator {
         failureKind: DailyStepsFailureKind.ownershipMismatch,
       );
     }
-    if (saveResult is StepCheckpointStoreFailure<void>) {
+    if (saveResult case StepCheckpointStoreFailure<void>(:final kind)) {
+      _recordDiagnostic(
+        category: StepSyncDiagnosticCategory.localCheckpointPersistenceFailure,
+        code: 'checkpoint_save_${kind.name}',
+        calendarDate: nextCheckpoint.calendarDate,
+      );
       return StepSyncResult(
         outcome: StepSyncOutcome.localSaveFailed,
         checkpoint: _currentCheckpoint,
@@ -938,13 +1025,20 @@ class AutomaticStepSyncCoordinator {
           failureKind: DailyStepsFailureKind.ownershipMismatch,
         );
       }
-      if (removed is StepSyncQueueStoreFailure<bool>) {
+      if (removed case StepSyncQueueStoreFailure<bool>(:final kind)) {
+        _recordQueueStoreFailure(
+          kind,
+          operation: 'manual_remove',
+          calendarDate: mutationDate,
+        );
+        _notifyStateObserver(null);
         return StepSyncResult(
           outcome: StepSyncOutcome.localSaveFailed,
           checkpoint: _currentCheckpoint,
           failureKind: DailyStepsFailureKind.unavailable,
         );
       }
+      _queueHealthFailure = null;
       _removeInMemoryBatch(mutationDate);
     }
 
@@ -966,6 +1060,7 @@ class AutomaticStepSyncCoordinator {
           StepManualSavedMutation(:final record) => record,
           StepManualDeletedMutation() => null,
         },
+        reanchorActiveCheckpoint: false,
       );
     }
 
@@ -1038,7 +1133,12 @@ class AutomaticStepSyncCoordinator {
         failureKind: DailyStepsFailureKind.ownershipMismatch,
       );
     }
-    if (saved is StepCheckpointStoreFailure<void>) {
+    if (saved case StepCheckpointStoreFailure<void>(:final kind)) {
+      _recordDiagnostic(
+        category: StepSyncDiagnosticCategory.localCheckpointPersistenceFailure,
+        code: 'checkpoint_manual_save_${kind.name}',
+        calendarDate: reanchored.calendarDate,
+      );
       return StepSyncResult(
         outcome: StepSyncOutcome.localSaveFailed,
         checkpoint: _currentCheckpoint,
@@ -1052,6 +1152,7 @@ class AutomaticStepSyncCoordinator {
       outcome: outcome,
       checkpoint: reanchored,
       syncedRecord: authoritativeRecord,
+      reanchorActiveCheckpoint: true,
     );
   }
 
@@ -1127,76 +1228,116 @@ class AutomaticStepSyncCoordinator {
     _authSessionConfirmedForRetry = false;
     _permissionReconciledForRetry = false;
     _followUpRequested = false;
+    _followUpIgnoreRetrySchedule = false;
+    _isSyncing = false;
+    _queueHealthFailure = null;
+    _diagnostics.clear();
+    _stateObserver = null;
   }
 
   Future<StepSyncResult> _enqueueSync({
     required String ownerUserId,
     required int generation,
     bool respectRetrySchedule = true,
+  }) {
+    final active = _inFlightSync;
+    if (active != null) {
+      // Coalesce concurrent triggers (connectivity restoration, app resume,
+      // retry timer, or new readings) into at most one safe follow-up pass
+      // executed inside the active serialized runner after the current pass
+      // finishes. Never bypass persisted retry eligibility unless an explicit
+      // `respectRetrySchedule: false` caller requested it.
+      _followUpRequested = true;
+      if (!respectRetrySchedule) {
+        _followUpIgnoreRetrySchedule = true;
+      }
+      return active.then((result) {
+        if (_attachmentGeneration != generation ||
+            !_isAttachedOwner(ownerUserId)) {
+          return const StepSyncResult(
+            outcome: StepSyncOutcome.rejectedOwnerMismatch,
+            failureKind: DailyStepsFailureKind.ownershipMismatch,
+          );
+        }
+        return result;
+      });
+    }
+
+    final future = _runSerializedSyncLoop(
+      ownerUserId: ownerUserId,
+      generation: generation,
+      initialRespectRetrySchedule: respectRetrySchedule,
+    );
+    _inFlightSync = future;
+    return future.whenComplete(() {
+      if (identical(_inFlightSync, future)) {
+        _inFlightSync = null;
+      }
+    });
+  }
+
+  Future<StepSyncResult> _runSerializedSyncLoop({
+    required String ownerUserId,
+    required int generation,
+    required bool initialRespectRetrySchedule,
   }) async {
     final usesDurableQueue = _syncQueueStore != null;
-
-    if (_inFlightSync != null) {
-      _followUpRequested = true;
-      late StepSyncResult awaitedResult;
-      while (_inFlightSync != null) {
-        awaitedResult = await _inFlightSync!;
-      }
-      if (_attachmentGeneration != generation ||
-          !_isAttachedOwner(ownerUserId)) {
-        return const StepSyncResult(
-          outcome: StepSyncOutcome.rejectedOwnerMismatch,
-          failureKind: DailyStepsFailureKind.ownershipMismatch,
-        );
-      }
-      final latest = _currentCheckpoint;
-      final hasPendingWork = usesDurableQueue
-          ? (_pendingBatches.isNotEmpty || (latest != null && latest.pendingSync))
-          : (latest != null && latest.pendingSync);
-      if (!hasPendingWork) {
-        return awaitedResult;
-      }
-      if (awaitedResult.outcome != StepSyncOutcome.synced) {
-        return awaitedResult;
-      }
-    }
-
+    var respectRetrySchedule = initialRespectRetrySchedule;
+    var ranFollowUp = false;
     late StepSyncResult lastResult;
-    while (true) {
-      _followUpRequested = false;
-      final future = usesDurableQueue
-          ? _executeQueueSyncPass(
-              ownerUserId: ownerUserId,
-              generation: generation,
-              respectRetrySchedule: respectRetrySchedule,
-            )
-          : _executeSingleSync(
-              ownerUserId: ownerUserId,
-              generation: generation,
-            );
-      _inFlightSync = future;
-      try {
-        lastResult = await future;
-      } finally {
-        if (identical(_inFlightSync, future)) {
-          _inFlightSync = null;
-        }
-      }
 
-      final latest = _currentCheckpoint;
-      final hasPendingWork = usesDurableQueue
-          ? (_pendingBatches.isNotEmpty || (latest != null && latest.pendingSync))
-          : (latest != null && latest.pendingSync);
-      final shouldRunFollowUp =
-          _followUpRequested &&
-          _attachmentGeneration == generation &&
-          _isAttachedOwner(ownerUserId) &&
-          hasPendingWork &&
-          lastResult.outcome == StepSyncOutcome.synced;
-      if (!shouldRunFollowUp) {
-        break;
-      }
+    final shouldNotifySyncing = _hasEligibleWorkForPass(
+      usesDurableQueue: usesDurableQueue,
+      respectRetrySchedule: respectRetrySchedule,
+    );
+    if (shouldNotifySyncing && !_isSyncing) {
+      _isSyncing = true;
+      _notifyStateObserver(null);
     }
+
+    try {
+      while (true) {
+        _followUpRequested = false;
+        _followUpIgnoreRetrySchedule = false;
+
+        lastResult = usesDurableQueue
+            ? await _executeQueueSyncPass(
+                ownerUserId: ownerUserId,
+                generation: generation,
+                respectRetrySchedule: respectRetrySchedule,
+              )
+            : await _executeSingleSync(
+                ownerUserId: ownerUserId,
+                generation: generation,
+              );
+
+        if (ranFollowUp ||
+            !_followUpRequested ||
+            _attachmentGeneration != generation ||
+            !_isAttachedOwner(ownerUserId)) {
+          break;
+        }
+
+        final nextRespectRetrySchedule = !_followUpIgnoreRetrySchedule;
+        final canRunFollowUp = _hasEligibleWorkForPass(
+          usesDurableQueue: usesDurableQueue,
+          respectRetrySchedule: nextRespectRetrySchedule,
+        );
+        if (!canRunFollowUp) {
+          _followUpRequested = false;
+          _followUpIgnoreRetrySchedule = false;
+          break;
+        }
+
+        ranFollowUp = true;
+        respectRetrySchedule = nextRespectRetrySchedule;
+      }
+    } finally {
+      _isSyncing = false;
+      _followUpRequested = false;
+      _followUpIgnoreRetrySchedule = false;
+    }
+
     if (usesDurableQueue &&
         _attachmentGeneration == generation &&
         _isAttachedOwner(ownerUserId)) {
@@ -1205,7 +1346,52 @@ class AutomaticStepSyncCoordinator {
         generation: generation,
       );
     }
+    if (_attachmentGeneration == generation && _isAttachedOwner(ownerUserId)) {
+      _notifyStateObserver(lastResult);
+    }
     return lastResult;
+  }
+
+  bool _hasEligibleWorkForPass({
+    required bool usesDurableQueue,
+    required bool respectRetrySchedule,
+  }) {
+    final checkpoint = _currentCheckpoint;
+    if (!usesDurableQueue) {
+      return checkpoint != null && checkpoint.pendingSync;
+    }
+    if (!_authSessionConfirmedForRetry) {
+      return false;
+    }
+    if (checkpoint != null &&
+        checkpoint.pendingSync &&
+        _findQueuedBatch(checkpoint.calendarDate) == null) {
+      return true;
+    }
+    final now = _clock();
+    for (final batch in _pendingBatches) {
+      final failureKind = batch.lastFailureKind;
+      if (failureKind != null) {
+        final failureClass = StepSyncRetryPolicy.classifyFailure(failureKind);
+        switch (failureClass) {
+          case StepSyncFailureClass.authentication:
+            if (!_authSessionConfirmedForRetry) return false;
+          case StepSyncFailureClass.permissionOrOwnership:
+            if (!_permissionReconciledForRetry) return false;
+          case StepSyncFailureClass.permanentInvalidData:
+          case StepSyncFailureClass.authoritativeConflict:
+            continue;
+          case StepSyncFailureClass.transient:
+            break;
+        }
+      }
+      if (respectRetrySchedule &&
+          retryPolicy.isDeferredByBackoff(batch, now: now)) {
+        return false;
+      }
+      return true;
+    }
+    return false;
   }
 
   Future<StepSyncResult> _executeSingleSync({
@@ -1310,6 +1496,23 @@ class AutomaticStepSyncCoordinator {
             snapshot: snapshot,
           );
         }
+        final failureClass = StepSyncRetryPolicy.classifyFailure(kind);
+        final diagnosticCategory = switch (failureClass) {
+          StepSyncFailureClass.authentication =>
+            StepSyncDiagnosticCategory.authenticationPause,
+          StepSyncFailureClass.permissionOrOwnership =>
+            StepSyncDiagnosticCategory.permissionOrOwnershipBlock,
+          StepSyncFailureClass.authoritativeConflict =>
+            StepSyncDiagnosticCategory.authoritativeRecordConflict,
+          StepSyncFailureClass.transient ||
+          StepSyncFailureClass.permanentInvalidData =>
+            StepSyncDiagnosticCategory.remoteSyncFailure,
+        };
+        _recordDiagnostic(
+          category: diagnosticCategory,
+          code: 'remote_${kind.name}',
+          calendarDate: snapshot.calendarDate,
+        );
         return StepSyncResult(
           outcome: StepSyncOutcome.failed,
           checkpoint: _currentCheckpoint,
@@ -1619,6 +1822,7 @@ class AutomaticStepSyncCoordinator {
       pendingSync: false,
       isManualBaseline: true,
       manualBaselineUpdatedAt: remote.updatedAt,
+      lastAppliedSpoolSequence: _currentCheckpoint?.lastAppliedSpoolSequence,
     );
 
     final persisted = await _persistIfStillValid(
@@ -1632,10 +1836,16 @@ class AutomaticStepSyncCoordinator {
     }
 
     _dirtySince = null;
+    _recordDiagnostic(
+      category: StepSyncDiagnosticCategory.authoritativeRecordConflict,
+      code: 'reconciled_manual_authoritative',
+      calendarDate: remote.calendarDate,
+    );
     return StepSyncResult(
       outcome: StepSyncOutcome.reconciledManualAuthoritative,
       checkpoint: reanchored,
       syncedRecord: remote,
+      reanchorActiveCheckpoint: true,
     );
   }
 
@@ -1660,6 +1870,7 @@ class AutomaticStepSyncCoordinator {
       pendingSync: false,
       isManualBaseline: false,
       manualBaselineUpdatedAt: null,
+      lastAppliedSpoolSequence: _currentCheckpoint?.lastAppliedSpoolSequence,
     );
 
     final persisted = await _persistIfStillValid(
@@ -1677,6 +1888,7 @@ class AutomaticStepSyncCoordinator {
       outcome: StepSyncOutcome.reconciledRemoteDevice,
       checkpoint: reanchored,
       syncedRecord: remote,
+      reanchorActiveCheckpoint: true,
     );
   }
 
@@ -1702,6 +1914,7 @@ class AutomaticStepSyncCoordinator {
       pendingSync: false,
       isManualBaseline: true,
       manualBaselineUpdatedAt: now,
+      lastAppliedSpoolSequence: _currentCheckpoint?.lastAppliedSpoolSequence,
     );
 
     final persisted = await _persistIfStillValid(
@@ -1718,6 +1931,7 @@ class AutomaticStepSyncCoordinator {
     return StepSyncResult(
       outcome: StepSyncOutcome.reconciledRemoteDeletion,
       checkpoint: resetCheckpoint,
+      reanchorActiveCheckpoint: true,
     );
   }
 
@@ -1734,7 +1948,12 @@ class AutomaticStepSyncCoordinator {
       return _PersistStatus.supersededByManual;
     }
     final saved = await _checkpointStore.save(checkpoint);
-    if (saved is StepCheckpointStoreFailure<void>) {
+    if (saved case StepCheckpointStoreFailure<void>(:final kind)) {
+      _recordDiagnostic(
+        category: StepSyncDiagnosticCategory.localCheckpointPersistenceFailure,
+        code: 'checkpoint_save_${kind.name}',
+        calendarDate: checkpoint.calendarDate,
+      );
       return _PersistStatus.storageFailed;
     }
     if (_attachmentGeneration != generation || !_isAttachedOwner(ownerUserId)) {
@@ -1909,6 +2128,11 @@ class AutomaticStepSyncCoordinator {
     final remaining = targetRetryAt.difference(nowUtc);
     final delay = remaining.isNegative ? Duration.zero : remaining;
     _scheduledRetryAt = targetRetryAt;
+    _recordDiagnostic(
+      category: StepSyncDiagnosticCategory.scheduledRetry,
+      code: 'retry_timer_armed',
+      nextRetryAt: targetRetryAt,
+    );
     _retryTimer = _timerFactory(delay, () {
       _retryTimer = null;
       _scheduledRetryAt = null;
@@ -1985,13 +2209,22 @@ class AutomaticStepSyncCoordinator {
         failureKind: DailyStepsFailureKind.ownershipMismatch,
       );
     }
-    if (enqueued is StepSyncQueueStoreFailure<PendingStepSyncBatch>) {
+    if (enqueued case StepSyncQueueStoreFailure<PendingStepSyncBatch>(
+      :final kind,
+    )) {
+      _recordQueueStoreFailure(
+        kind,
+        operation: 'ensure_enqueue',
+        calendarDate: checkpoint.calendarDate,
+      );
+      _notifyStateObserver(null);
       return StepSyncResult(
         outcome: StepSyncOutcome.localSaveFailed,
         checkpoint: _currentCheckpoint,
         failureKind: DailyStepsFailureKind.unavailable,
       );
     }
+    _queueHealthFailure = null;
     _upsertInMemoryBatch(
       (enqueued as StepSyncQueueStoreSuccess<PendingStepSyncBatch>).value,
     );
@@ -2685,7 +2918,15 @@ class AutomaticStepSyncCoordinator {
     if ((_dateMutationVersions[dateKey] ?? 0) != startDateMutationVersion) {
       return _supersededManualResultForDate(dateKey);
     }
-    if (queueUpdate is StepSyncQueueStoreFailure<PendingStepSyncBatch?>) {
+    if (queueUpdate case StepSyncQueueStoreFailure<PendingStepSyncBatch?>(
+      :final kind,
+    )) {
+      _recordQueueStoreFailure(
+        kind,
+        operation: 'complete_sync_update',
+        calendarDate: sentBatch.calendarDate,
+      );
+      _notifyStateObserver(null);
       return StepSyncResult(
         outcome: StepSyncOutcome.localSaveFailed,
         checkpoint: _currentCheckpoint,
@@ -2694,6 +2935,7 @@ class AutomaticStepSyncCoordinator {
       );
     }
 
+    _queueHealthFailure = null;
     final remainingBatch =
         (queueUpdate as StepSyncQueueStoreSuccess<PendingStepSyncBatch?>).value;
     if (remainingBatch == null) {
@@ -2784,7 +3026,13 @@ class AutomaticStepSyncCoordinator {
     if ((_dateMutationVersions[dateKey] ?? 0) != startDateMutationVersion) {
       return _supersededManualResultForDate(dateKey);
     }
-    if (removed is StepSyncQueueStoreFailure<bool>) {
+    if (removed case StepSyncQueueStoreFailure<bool>(:final kind)) {
+      _recordQueueStoreFailure(
+        kind,
+        operation: 'manual_conflict_remove',
+        calendarDate: remote.calendarDate,
+      );
+      _notifyStateObserver(null);
       return StepSyncResult(
         outcome: StepSyncOutcome.localSaveFailed,
         checkpoint: _currentCheckpoint,
@@ -2792,7 +3040,13 @@ class AutomaticStepSyncCoordinator {
         failureKind: DailyStepsFailureKind.unavailable,
       );
     }
+    _queueHealthFailure = null;
     _removeInMemoryBatch(remote.calendarDate);
+    _recordDiagnostic(
+      category: StepSyncDiagnosticCategory.authoritativeRecordConflict,
+      code: 'reconciled_manual_authoritative',
+      calendarDate: remote.calendarDate,
+    );
 
     final active = _currentCheckpoint;
     if (active != null && active.calendarDate == remote.calendarDate) {
@@ -2811,6 +3065,7 @@ class AutomaticStepSyncCoordinator {
         pendingSync: false,
         isManualBaseline: true,
         manualBaselineUpdatedAt: remote.updatedAt,
+        lastAppliedSpoolSequence: active.lastAppliedSpoolSequence,
       );
 
       final persisted = await _persistCheckpointForDateIfStillValid(
@@ -2833,6 +3088,7 @@ class AutomaticStepSyncCoordinator {
         outcome: StepSyncOutcome.reconciledManualAuthoritative,
         checkpoint: reanchored,
         syncedRecord: remote,
+        reanchorActiveCheckpoint: true,
       );
     }
 
@@ -2840,6 +3096,7 @@ class AutomaticStepSyncCoordinator {
       outcome: StepSyncOutcome.reconciledManualAuthoritative,
       checkpoint: _currentCheckpoint,
       syncedRecord: remote,
+      reanchorActiveCheckpoint: false,
     );
   }
 
@@ -2872,7 +3129,15 @@ class AutomaticStepSyncCoordinator {
     if ((_dateMutationVersions[dateKey] ?? 0) != startDateMutationVersion) {
       return _supersededManualResultForDate(dateKey);
     }
-    if (queueUpdate is StepSyncQueueStoreFailure<PendingStepSyncBatch?>) {
+    if (queueUpdate case StepSyncQueueStoreFailure<PendingStepSyncBatch?>(
+      :final kind,
+    )) {
+      _recordQueueStoreFailure(
+        kind,
+        operation: 'remote_device_update',
+        calendarDate: remote.calendarDate,
+      );
+      _notifyStateObserver(null);
       return StepSyncResult(
         outcome: StepSyncOutcome.localSaveFailed,
         checkpoint: _currentCheckpoint,
@@ -2881,6 +3146,7 @@ class AutomaticStepSyncCoordinator {
       );
     }
 
+    _queueHealthFailure = null;
     final remaining =
         (queueUpdate as StepSyncQueueStoreSuccess<PendingStepSyncBatch?>).value;
     if (remaining == null) {
@@ -2918,6 +3184,7 @@ class AutomaticStepSyncCoordinator {
           outcome: StepSyncOutcome.reconciledRemoteDevice,
           checkpoint: updated,
           syncedRecord: remote,
+          reanchorActiveCheckpoint: false,
         );
       }
 
@@ -2936,6 +3203,7 @@ class AutomaticStepSyncCoordinator {
         pendingSync: false,
         isManualBaseline: false,
         manualBaselineUpdatedAt: null,
+        lastAppliedSpoolSequence: active.lastAppliedSpoolSequence,
       );
       final persisted = await _persistCheckpointForDateIfStillValid(
         ownerUserId: ownerUserId,
@@ -2956,6 +3224,7 @@ class AutomaticStepSyncCoordinator {
         outcome: StepSyncOutcome.reconciledRemoteDevice,
         checkpoint: reanchored,
         syncedRecord: remote,
+        reanchorActiveCheckpoint: true,
       );
     }
 
@@ -2963,6 +3232,7 @@ class AutomaticStepSyncCoordinator {
       outcome: StepSyncOutcome.reconciledRemoteDevice,
       checkpoint: _currentCheckpoint,
       syncedRecord: remote,
+      reanchorActiveCheckpoint: false,
     );
   }
 
@@ -2995,7 +3265,15 @@ class AutomaticStepSyncCoordinator {
     if ((_dateMutationVersions[dateKey] ?? 0) != startDateMutationVersion) {
       return _supersededManualResultForDate(dateKey);
     }
-    if (queueUpdate is StepSyncQueueStoreFailure<PendingStepSyncBatch?>) {
+    if (queueUpdate case StepSyncQueueStoreFailure<PendingStepSyncBatch?>(
+      :final kind,
+    )) {
+      _recordQueueStoreFailure(
+        kind,
+        operation: 'remote_delete_update',
+        calendarDate: sentBatch.calendarDate,
+      );
+      _notifyStateObserver(null);
       return StepSyncResult(
         outcome: StepSyncOutcome.localSaveFailed,
         checkpoint: _currentCheckpoint,
@@ -3003,6 +3281,7 @@ class AutomaticStepSyncCoordinator {
       );
     }
 
+    _queueHealthFailure = null;
     final remaining =
         (queueUpdate as StepSyncQueueStoreSuccess<PendingStepSyncBatch?>).value;
     if (remaining == null) {
@@ -3035,6 +3314,7 @@ class AutomaticStepSyncCoordinator {
         return StepSyncResult(
           outcome: StepSyncOutcome.reconciledRemoteDeletion,
           checkpoint: updated,
+          reanchorActiveCheckpoint: false,
         );
       }
 
@@ -3053,6 +3333,7 @@ class AutomaticStepSyncCoordinator {
         pendingSync: false,
         isManualBaseline: true,
         manualBaselineUpdatedAt: now,
+        lastAppliedSpoolSequence: active.lastAppliedSpoolSequence,
       );
       final persisted = await _persistCheckpointForDateIfStillValid(
         ownerUserId: ownerUserId,
@@ -3068,12 +3349,14 @@ class AutomaticStepSyncCoordinator {
       return StepSyncResult(
         outcome: StepSyncOutcome.reconciledRemoteDeletion,
         checkpoint: resetCheckpoint,
+        reanchorActiveCheckpoint: true,
       );
     }
 
     return StepSyncResult(
       outcome: StepSyncOutcome.reconciledRemoteDeletion,
       checkpoint: _currentCheckpoint,
+      reanchorActiveCheckpoint: false,
     );
   }
 
@@ -3101,6 +3384,8 @@ class AutomaticStepSyncCoordinator {
     }
 
     final attemptedAt = _clock().toUtc();
+    DateTime? computedNextRetryAt;
+    int? computedAttemptCount;
     final updated = await queueStore.updateBatch(
       ownerUserId: ownerUserId,
       calendarDate: calendarDate,
@@ -3113,6 +3398,8 @@ class AutomaticStepSyncCoordinator {
           nextAttemptCount: nextAttemptCount,
           attemptedAt: attemptedAt,
         );
+        computedAttemptCount = nextAttemptCount;
+        computedNextRetryAt = nextRetryAt;
         return existing.recordAttemptFailure(
           failureKind: failureKind,
           attemptedAt: attemptedAt,
@@ -3126,13 +3413,38 @@ class AutomaticStepSyncCoordinator {
     if ((_dateMutationVersions[dateKey] ?? 0) != startDateMutationVersion) {
       return;
     }
-    if (updated case StepSyncQueueStoreSuccess<PendingStepSyncBatch?>(
-      :final value,
-    )) {
-      if (value != null) {
-        _upsertInMemoryBatch(value);
-      }
+    switch (updated) {
+      case StepSyncQueueStoreSuccess<PendingStepSyncBatch?>(:final value):
+        _queueHealthFailure = null;
+        if (value != null) {
+          _upsertInMemoryBatch(value);
+        }
+      case StepSyncQueueStoreFailure<PendingStepSyncBatch?>(:final kind):
+        _recordQueueStoreFailure(
+          kind,
+          operation: 'record_failure',
+          calendarDate: calendarDate,
+        );
     }
+
+    final diagnosticCategory = switch (failureClass) {
+      StepSyncFailureClass.authentication =>
+        StepSyncDiagnosticCategory.authenticationPause,
+      StepSyncFailureClass.permissionOrOwnership =>
+        StepSyncDiagnosticCategory.permissionOrOwnershipBlock,
+      StepSyncFailureClass.authoritativeConflict =>
+        StepSyncDiagnosticCategory.authoritativeRecordConflict,
+      StepSyncFailureClass.transient ||
+      StepSyncFailureClass.permanentInvalidData =>
+        StepSyncDiagnosticCategory.remoteSyncFailure,
+    };
+    _recordDiagnostic(
+      category: diagnosticCategory,
+      code: 'remote_${failureKind.name}',
+      calendarDate: calendarDate,
+      attemptCount: computedAttemptCount,
+      nextRetryAt: computedNextRetryAt,
+    );
   }
 
   Future<_PersistStatus> _persistCheckpointForDateIfStillValid({
@@ -3149,7 +3461,12 @@ class AutomaticStepSyncCoordinator {
       return _PersistStatus.supersededByManual;
     }
     final saved = await _checkpointStore.save(checkpoint);
-    if (saved is StepCheckpointStoreFailure<void>) {
+    if (saved case StepCheckpointStoreFailure<void>(:final kind)) {
+      _recordDiagnostic(
+        category: StepSyncDiagnosticCategory.localCheckpointPersistenceFailure,
+        code: 'checkpoint_save_${kind.name}',
+        calendarDate: checkpoint.calendarDate,
+      );
       return _PersistStatus.storageFailed;
     }
     if (_attachmentGeneration != generation || !_isAttachedOwner(ownerUserId)) {
@@ -3182,13 +3499,68 @@ class AutomaticStepSyncCoordinator {
     ),
   };
 
-  StepSyncResult _supersededManualResultForDate(String dateKey) =>
-      StepSyncResult(
-        outcome: (_dateLastMutationWasDeletion[dateKey] ?? false)
-            ? StepSyncOutcome.reconciledManualDeletion
-            : StepSyncOutcome.reconciledManualAuthoritative,
-        checkpoint: _currentCheckpoint,
-      );
+  StepSyncResult _supersededManualResultForDate(String dateKey) {
+    final active = _currentCheckpoint;
+    final affectsActive =
+        active != null && formatStepsDate(active.calendarDate) == dateKey;
+    return StepSyncResult(
+      outcome: (_dateLastMutationWasDeletion[dateKey] ?? false)
+          ? StepSyncOutcome.reconciledManualDeletion
+          : StepSyncOutcome.reconciledManualAuthoritative,
+      checkpoint: active,
+      reanchorActiveCheckpoint: affectsActive,
+    );
+  }
+
+  void _recordQueueStoreFailure(
+    StepSyncQueueStoreFailureKind kind, {
+    required String operation,
+    DateTime? calendarDate,
+  }) {
+    _queueHealthFailure = kind;
+    final category = switch (kind) {
+      StepSyncQueueStoreFailureKind.corruptStorage =>
+        StepSyncDiagnosticCategory.pendingQueueCorruption,
+      StepSyncQueueStoreFailureKind.capacityExceeded =>
+        StepSyncDiagnosticCategory.pendingQueueCapacityExhausted,
+      StepSyncQueueStoreFailureKind.storageUnavailable ||
+      StepSyncQueueStoreFailureKind.invalidOwner ||
+      StepSyncQueueStoreFailureKind.invalidBatch =>
+        StepSyncDiagnosticCategory.pendingQueueCorruption,
+    };
+    _recordDiagnostic(
+      category: category,
+      code: 'queue_${operation}_${kind.name}',
+      calendarDate: calendarDate,
+    );
+  }
+
+  void _recordDiagnostic({
+    required StepSyncDiagnosticCategory category,
+    required String code,
+    DateTime? calendarDate,
+    int? attemptCount,
+    DateTime? nextRetryAt,
+  }) {
+    _diagnostics.record(
+      category: category,
+      occurredAt: _clock(),
+      code: code,
+      calendarDate: calendarDate,
+      attemptCount: attemptCount,
+      nextRetryAt: nextRetryAt,
+    );
+  }
+
+  void _notifyStateObserver(StepSyncResult? result) {
+    final observer = _stateObserver;
+    if (observer == null) return;
+    try {
+      observer(result);
+    } on Object {
+      // Observer errors must never interrupt durable sync state transitions.
+    }
+  }
 
   bool _shouldHaltQueuePassOnFailure(DailyStepsFailureKind? kind) =>
       switch (kind) {

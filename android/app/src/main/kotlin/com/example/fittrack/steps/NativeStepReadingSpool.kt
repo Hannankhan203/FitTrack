@@ -478,9 +478,28 @@ class NativeStepReadingSpool(
                 compactUnsealedCounterEntries(mutableEntries)
                 resultEntry = mutableEntries.last()
             } else {
-                // TYPE_STEP_DETECTOR: aggregate consecutive unsealed events in
-                // the same (calendarDate, bootEpoch) without ever mutating a
-                // sealed/delivered entry.
+                // TYPE_STEP_DETECTOR: ignore exact duplicate HAL deliveries
+                // (identical positive sensorEventTimestampNs + elapsedRealtimeMs
+                // + wall-clock timestamp) before aggregating consecutive
+                // unsealed events in the same (calendarDate, bootEpoch).
+                val previousDetector = mutableEntries.lastOrNull {
+                    it.sensorType == SENSOR_TYPE_DETECTOR
+                }
+                if (previousDetector != null &&
+                    previousDetector.calendarDate == calendarDate &&
+                    previousDetector.sensorEventTimestampNs > 0L &&
+                    previousDetector.sensorEventTimestampNs == reading.sensorEventTimestampNs &&
+                    previousDetector.elapsedRealtimeMs == reading.elapsedRealtimeMs &&
+                    previousDetector.timestampMs == reading.timestampMs
+                ) {
+                    return@synchronized SpoolAppendResult(
+                        status = SpoolOperationStatus.OK,
+                        entry = previousDetector,
+                        entryCount = current.entries.size,
+                        lastSequence = current.lastSequence,
+                        lastAcknowledgedSequence = current.lastAcknowledgedSequence,
+                    )
+                }
                 val last = mutableEntries.lastOrNull()
                 val canAggregateIntoLast = last != null &&
                     !last.sealed &&

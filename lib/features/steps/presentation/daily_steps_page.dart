@@ -36,6 +36,7 @@ import '../domain/step_goal.dart';
 import '../domain/step_goal_progress.dart';
 import '../domain/step_metrics_estimator.dart';
 import '../domain/step_notification_service.dart';
+import '../domain/step_sync_diagnostics.dart';
 import '../domain/step_tracking_models.dart';
 import 'automatic_step_tracker_controller.dart';
 import 'automatic_step_tracker_scope.dart';
@@ -1530,14 +1531,76 @@ class _AutomaticTrackingCard extends StatelessWidget {
     return '$sensorName ready. Tracking resumes when FitTrack is active.';
   }
 
+  bool _shouldShowSyncStatus() =>
+      snapshot.initialized &&
+      !snapshot.isLoading &&
+      (snapshot.isEnabled ||
+          snapshot.hasPendingSync ||
+          snapshot.syncStatus != StepSyncDisplayStatus.synced);
+
+  String _syncStatusLabel() => switch (snapshot.syncStatus) {
+    StepSyncDisplayStatus.synced => 'Synced',
+    StepSyncDisplayStatus.pending =>
+      snapshot.pendingSyncBatchCount > 1
+          ? 'Saved on device · ${snapshot.pendingSyncBatchCount} days pending sync'
+          : 'Saved on device · Pending sync',
+    StepSyncDisplayStatus.syncing => 'Syncing steps…',
+    StepSyncDisplayStatus.offline =>
+      snapshot.pendingSyncBatchCount > 1
+          ? 'Saved on device · Offline (${snapshot.pendingSyncBatchCount} days pending)'
+          : 'Saved on device · Offline',
+    StepSyncDisplayStatus.retryScheduled => 'Saved on device · Retry scheduled',
+    StepSyncDisplayStatus.actionRequired => switch (snapshot
+        .syncActionRequiredReason) {
+      StepSyncActionReason.authentication =>
+        'Action required · Sign in again to sync steps',
+      StepSyncActionReason.permissionOrOwnership =>
+        'Action required · Account check needed to sync',
+      StepSyncActionReason.authoritativeConflict =>
+        'Action required · Sync conflict kept safely on device',
+      StepSyncActionReason.storageIssue =>
+        'Action required · Local step storage needs attention',
+      StepSyncActionReason.invalidData =>
+        'Action required · Some saved steps need review',
+      StepSyncActionReason.rolloverBlocked =>
+        'Action required · Sync previous steps to continue',
+      null => 'Action required · Step sync needs attention',
+    },
+  };
+
+  IconData _syncStatusIcon() => switch (snapshot.syncStatus) {
+    StepSyncDisplayStatus.synced => Icons.cloud_done_outlined,
+    StepSyncDisplayStatus.pending => Icons.cloud_queue_outlined,
+    StepSyncDisplayStatus.syncing => Icons.sync_rounded,
+    StepSyncDisplayStatus.offline => Icons.cloud_off_outlined,
+    StepSyncDisplayStatus.retryScheduled => Icons.schedule_rounded,
+    StepSyncDisplayStatus.actionRequired => Icons.info_outline_rounded,
+  };
+
+  Color _syncStatusColor(
+    ColorScheme colors,
+    AppSemanticColors? semantic,
+  ) => switch (snapshot.syncStatus) {
+    StepSyncDisplayStatus.synced =>
+      semantic?.success ?? colors.onSurfaceVariant,
+    StepSyncDisplayStatus.syncing => colors.primary,
+    StepSyncDisplayStatus.pending ||
+    StepSyncDisplayStatus.offline ||
+    StepSyncDisplayStatus.retryScheduled => colors.onSurfaceVariant,
+    StepSyncDisplayStatus.actionRequired => semantic?.warning ?? colors.error,
+  };
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final semantic = theme.extension<AppSemanticColors>();
     final showDeviceTotal =
         snapshot.isEnabled &&
         snapshot.todaySteps != null &&
         (!snapshot.isManualBaseline || snapshot.lastSyncedUpdatedAt == null);
+    final showSyncStatus = _shouldShowSyncStatus();
+    final syncColor = _syncStatusColor(colors, semantic);
     final canRetry =
         snapshot.isRolloverBlocked ||
         snapshot.status == StepTrackingStatus.error ||
@@ -1580,6 +1643,41 @@ class _AutomaticTrackingCard extends StatelessWidget {
               color: colors.onSurfaceVariant,
             ),
           ),
+          if (showSyncStatus) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              key: const Key('automatic_steps_sync_status_row'),
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                ExcludeSemantics(
+                  child: Icon(
+                    _syncStatusIcon(),
+                    size: 16,
+                    color: syncColor,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: Text(
+                    _syncStatusLabel(),
+                    key: const Key('automatic_steps_sync_status'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color:
+                          snapshot.syncStatus ==
+                              StepSyncDisplayStatus.actionRequired
+                          ? syncColor
+                          : colors.onSurfaceVariant,
+                      fontWeight:
+                          snapshot.syncStatus ==
+                              StepSyncDisplayStatus.actionRequired
+                          ? FontWeight.w600
+                          : FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
           if (showDeviceTotal) ...[
             const SizedBox(height: AppSpacing.sm),
             Text(

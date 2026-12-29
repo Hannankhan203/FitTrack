@@ -858,4 +858,69 @@ class NativeStepReadingSpoolTest {
                 dir.listFiles()?.none { it.name.startsWith("${targetA.name}.tmp.") } == true,
             )
         }
+
+    @Test
+    fun duplicateStepDetectorCallbacksDoNotDoubleCountBeforeOrAfterSealing() =
+        withTempSpoolDir { dir ->
+            val fileOps = ControllableFileOps()
+            val spool = NativeStepReadingSpool(dir, fileOps = fileOps, timeZoneProvider = { UTC })
+
+            val firstStep = detectorReading(
+                timestampMs = DAY_1_08_00_MS,
+                elapsedRealtimeMs = 10_000L,
+                sensorEventTimestampNs = 10_000_123_456L,
+            )
+            val firstAppend = spool.append(OWNER_A, firstStep)
+            assertTrue(firstAppend.succeeded)
+            assertEquals(1, firstAppend.entryCount)
+            assertEquals(1L, firstAppend.lastSequence)
+            val writesAfterFirst = fileOps.writeCount
+
+            // Exact duplicate hardware callback must not increment eventCount or rewrite disk.
+            val duplicateAppend = spool.append(OWNER_A, firstStep)
+            assertTrue(duplicateAppend.succeeded)
+            assertEquals(1, duplicateAppend.entryCount)
+            assertEquals(1L, duplicateAppend.lastSequence)
+            assertEquals(writesAfterFirst, fileOps.writeCount)
+
+            // Distinct subsequent detector step aggregates cleanly to eventCount == 2.
+            val secondStep = detectorReading(
+                timestampMs = DAY_1_08_00_MS + 1_000L,
+                elapsedRealtimeMs = 11_000L,
+                sensorEventTimestampNs = 11_000_654_321L,
+            )
+            val secondAppend = spool.append(OWNER_A, secondStep)
+            assertTrue(secondAppend.succeeded)
+            assertEquals(1, secondAppend.entryCount)
+            assertEquals(2L, secondAppend.lastSequence)
+
+            val sealedDrain = spool.drain(OWNER_A)
+            assertTrue(sealedDrain.succeeded)
+            assertEquals(1, sealedDrain.entries.size)
+            assertEquals(2, sealedDrain.entries.single().eventCount)
+            assertTrue(sealedDrain.entries.single().sealed)
+            val writesAfterSeal = fileOps.writeCount
+
+            // Exact duplicate of the sealed tail callback must also be deduplicated.
+            val duplicateAfterSeal = spool.append(OWNER_A, secondStep)
+            assertTrue(duplicateAfterSeal.succeeded)
+            assertEquals(1, duplicateAfterSeal.entryCount)
+            assertEquals(2L, duplicateAfterSeal.lastSequence)
+            assertEquals(writesAfterSeal, fileOps.writeCount)
+
+            // A brand-new detector step after sealing allocates a new entry with eventCount == 1.
+            val thirdStep = detectorReading(
+                timestampMs = DAY_1_08_00_MS + 2_000L,
+                elapsedRealtimeMs = 12_000L,
+                sensorEventTimestampNs = 12_000_999_000L,
+            )
+            val thirdAppend = spool.append(OWNER_A, thirdStep)
+            assertTrue(thirdAppend.succeeded)
+            assertEquals(2, thirdAppend.entryCount)
+            assertEquals(3L, thirdAppend.lastSequence)
+
+            val finalDrain = spool.drain(OWNER_A)
+            assertTrue(finalDrain.succeeded)
+            assertEquals(listOf(2, 1), finalDrain.entries.map { it.eventCount })
+        }
 }

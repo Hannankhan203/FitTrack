@@ -12,7 +12,8 @@ import '../domain/step_tracking_models.dart';
 /// On non-Android platforms (Web, iOS, desktop) or when the native plugin is
 /// absent ([MissingPluginException]), all methods degrade gracefully without
 /// crashing so manual step tracking remains unaffected.
-class MethodChannelStepSensorSource implements StepSensorSource {
+class MethodChannelStepSensorSource
+    implements VerifiedSpoolAckStepSensorSource {
   MethodChannelStepSensorSource({
     MethodChannel? methodChannel,
     EventChannel? eventChannel,
@@ -275,6 +276,16 @@ class MethodChannelStepSensorSource implements StepSensorSource {
   Future<BufferedReadingsAckResult> acknowledgeBufferedReadings({
     required String ownerUserId,
     required int upToSequence,
+  }) => acknowledgeBufferedReadingsVerified(
+    ownerUserId: ownerUserId,
+    upToSequence: upToSequence,
+  );
+
+  @override
+  Future<BufferedReadingsAckResult> acknowledgeBufferedReadingsVerified({
+    required String ownerUserId,
+    required int upToSequence,
+    String? expectedLastReadingId,
   }) async {
     final normalizedOwner = ownerUserId.trim();
     if (normalizedOwner.isEmpty) {
@@ -295,12 +306,15 @@ class MethodChannelStepSensorSource implements StepSensorSource {
         lastAcknowledgedSequence: 0,
       );
     }
+    final cleanReadingId = expectedLastReadingId?.trim();
     try {
       final raw = await _methodChannel.invokeMethod<Object?>(
         methodAcknowledgeBufferedReadings,
         <String, Object?>{
           'ownerUserId': normalizedOwner,
           'upToSequence': upToSequence,
+          if (cleanReadingId != null && cleanReadingId.isNotEmpty)
+            'expectedLastReadingId': cleanReadingId,
         },
       );
       return BufferedReadingsAckResult.fromChannelMap(raw);
