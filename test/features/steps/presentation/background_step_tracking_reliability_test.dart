@@ -17,7 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_daily_steps_repository.dart';
 
-const _ownerA = '123e4567-e89b-42d3-a456-426614174011';
+const _ownerA = fakeStepsOwner;
 const _ownerB = '123e4567-e89b-42d3-a456-426614174022';
 
 class _MemCheckpointKv implements StepCheckpointKeyValueStore {
@@ -694,6 +694,9 @@ void main() {
       final enteredPoll = Completer<void>();
       final readyGate = Completer<void>();
       f.sensor.onGetBackgroundState = () async {
+        if (f.sensor.startBackgroundCalls == 0) {
+          return f.sensor.backgroundState;
+        }
         if (!readyGate.isCompleted) {
           if (!enteredPoll.isCompleted) enteredPoll.complete();
           return _dispatchedState(_ownerA);

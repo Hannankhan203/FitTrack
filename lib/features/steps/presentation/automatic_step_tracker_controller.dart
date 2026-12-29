@@ -116,9 +116,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     DateTime Function()? clock,
     bool initialForeground = true,
     this._backgroundStartPollInterval = const Duration(milliseconds: 50),
-    this._backgroundStartReadinessTimeout = const Duration(
-      milliseconds: 2000,
-    ),
+    this._backgroundStartReadinessTimeout = const Duration(milliseconds: 2000),
   }) : _accumulator = accumulator ?? DailyStepAccumulator(),
        _clock = clock ?? DateTime.now,
        _isForeground = initialForeground {
@@ -223,13 +221,17 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     _initializingOwnerId = normalizedOwner;
     final opGeneration = ++_ownerGeneration;
 
-    // Immediately stop the previous owner's sensor stream and wipe visible state
-    // so zero checkpoint or step data can leak across accounts.
+    // Immediately stop any active or previous owner's sensor stream and wipe
+    // visible state so zero checkpoint or step data can leak across accounts.
     _resetBackgroundSessionState();
-    await _stopSensorAndSubscription();
-    if (_disposed || opGeneration != _ownerGeneration) {
-      _finishAuthSyncIfCurrent(opGeneration);
-      return;
+    if (previousOwner != null ||
+        _sensorSubscription != null ||
+        _snapshot.isListening) {
+      await _stopSensorAndSubscription();
+      if (_disposed || opGeneration != _ownerGeneration) {
+        _finishAuthSyncIfCurrent(opGeneration);
+        return;
+      }
     }
     if (previousOwner != null) {
       await _clearBackgroundOwnerSafely(

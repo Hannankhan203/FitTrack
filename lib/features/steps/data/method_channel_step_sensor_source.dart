@@ -365,7 +365,6 @@ class MethodChannelStepSensorSource implements StepSensorSource {
     String? ownerUserId,
     bool forceStop = false,
   }) async {
-    if (!_isAndroid) return const BackgroundTrackingStopResult.notActive();
     final normalizedOwner = ownerUserId?.trim();
     if (!forceStop && (normalizedOwner == null || normalizedOwner.isEmpty)) {
       return const BackgroundTrackingStopResult(
@@ -374,6 +373,7 @@ class MethodChannelStepSensorSource implements StepSensorSource {
         sensorOwnership: StepSensorOwnership.stopped,
       );
     }
+    if (!_isAndroid) return const BackgroundTrackingStopResult.notActive();
     try {
       final raw = await _methodChannel.invokeMethod<Object?>(
         method,

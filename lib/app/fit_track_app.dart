@@ -297,25 +297,26 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
                                   coordinator: _stepNotificationCoordinator,
                                   child: _maybeTrackingPreferencesScope(
                                     controller: _trackingPreferencesController,
-                                  child: AnimatedBuilder(
-                                    animation: _appearanceController,
-                                    builder: (context, _) => AnimatedBuilder(
-                                      animation: _controller,
-                                      builder: (context, _) => MaterialApp(
-                                        key: ValueKey(_controller.generation),
-                                        title: AppConfig.appName,
-                                        debugShowCheckedModeBanner: false,
-                                        theme: AppTheme.light,
-                                        darkTheme: AppTheme.dark,
-                                        themeMode:
-                                            _appearanceController.themeMode,
-                                        home: _appearanceController.initialized
-                                            ? const _AuthGate()
-                                            : const _AppearanceLoadingPage(),
+                                    child: AnimatedBuilder(
+                                      animation: _appearanceController,
+                                      builder: (context, _) => AnimatedBuilder(
+                                        animation: _controller,
+                                        builder: (context, _) => MaterialApp(
+                                          key: ValueKey(_controller.generation),
+                                          title: AppConfig.appName,
+                                          debugShowCheckedModeBanner: false,
+                                          theme: AppTheme.light,
+                                          darkTheme: AppTheme.dark,
+                                          themeMode:
+                                              _appearanceController.themeMode,
+                                          home:
+                                              _appearanceController.initialized
+                                              ? const _AuthGate()
+                                              : const _AppearanceLoadingPage(),
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
                                 ),
                               ),
                             ),

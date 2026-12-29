@@ -86,19 +86,18 @@ class _FakeSensorSource implements StepSensorSource {
   Future<bool> openAppSettings() async => true;
 
   @override
-  Future<StepSensorStartResult> startListening() async =>
-      StepSensorStartResult(
-        started: capabilities.isSupported && permission.isAllowed,
-        status: !capabilities.isSupported
-            ? StepTrackingStatus.unsupported
-            : permission.isAllowed
-            ? StepTrackingStatus.listening
-            : permission == StepPermissionState.permanentlyDenied
-            ? StepTrackingStatus.permissionPermanentlyDenied
-            : StepTrackingStatus.permissionRequired,
-        activeSensor: capabilities.preferredSensor,
-        permissionState: permission,
-      );
+  Future<StepSensorStartResult> startListening() async => StepSensorStartResult(
+    started: capabilities.isSupported && permission.isAllowed,
+    status: !capabilities.isSupported
+        ? StepTrackingStatus.unsupported
+        : permission.isAllowed
+        ? StepTrackingStatus.listening
+        : permission == StepPermissionState.permanentlyDenied
+        ? StepTrackingStatus.permissionPermanentlyDenied
+        : StepTrackingStatus.permissionRequired,
+    activeSensor: capabilities.preferredSensor,
+    permissionState: permission,
+  );
 
   @override
   Future<void> stopListening() async {}
@@ -165,10 +164,7 @@ Widget _wrap({
   config: const FitTrackMotionConfig(reducedMotion: true),
   child: AutomaticStepTrackerScope(
     controller: controller,
-    child: MaterialApp(
-      theme: AppTheme.light,
-      home: child,
-    ),
+    child: MaterialApp(theme: AppTheme.light, home: child),
   ),
 );
 
@@ -209,9 +205,81 @@ final class _UiTestFixture {
 }
 
 void main() {
-  testWidgets('DailyStepsPage displays automatic tracking card states and updates live without reload', (tester) async {
-    final f = _UiTestFixture();
-    try {
+  testWidgets(
+    'DailyStepsPage displays automatic tracking card states and updates live without reload',
+    (tester) async {
+      final f = _UiTestFixture();
+      try {
+        await pumpUntilComplete(
+          tester,
+          f.tracker.syncWithAuthSession(
+            status: AuthSessionStatus.authenticated,
+            userId: _owner,
+            generation: 1,
+          ),
+          description: 'tracker auth initialization',
+        );
+
+        await tester.pumpWidget(
+          _wrap(
+            controller: f.tracker,
+            child: DailyStepsPage(
+              repository: f.stepsRepo,
+              trackingController: f.tracker,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('automatic_steps_card')), findsOneWidget);
+        expect(find.text('Off'), findsOneWidget);
+        expect(find.text('Enable automatic tracking'), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('automatic_steps_toggle')));
+        await tester.pumpAndSettle();
+        expect(find.text('Active (foreground)'), findsOneWidget);
+
+        final initialReads = f.stepsRepo.getForDateCalls;
+        final t0 = DateTime(f.today.year, f.today.month, f.today.day, 12, 0);
+        f.sensor.emit(
+          StepSensorReading(
+            sensorKind: StepSensorKind.stepCounter,
+            rawValue: 1000,
+            timestamp: t0,
+            elapsedRealtimeMs: 1000,
+          ),
+        );
+        f.sensor.emit(
+          StepSensorReading(
+            sensorKind: StepSensorKind.stepCounter,
+            rawValue: 1015,
+            timestamp: t0.add(const Duration(seconds: 10)),
+            elapsedRealtimeMs: 11000,
+          ),
+        );
+        await pumpUntilComplete(
+          tester,
+          f.tracker.waitForPendingReadings(),
+          description: 'DailyStepsPage readings 1000->1015',
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('daily_steps_count')), findsOneWidget);
+        expect(find.text('15'), findsOneWidget);
+        expect(find.text('Automatic device tracking'), findsOneWidget);
+        expect(f.stepsRepo.getForDateCalls, initialReads);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        f.tracker.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'unsupported sensor and permanentlyDenied states preserve manual tracking',
+    (tester) async {
+      final f = _UiTestFixture();
+      f.sensor.capabilities = const StepSensorCapabilities.unsupported();
       await pumpUntilComplete(
         tester,
         f.tracker.syncWithAuthSession(
@@ -219,7 +287,7 @@ void main() {
           userId: _owner,
           generation: 1,
         ),
-        description: 'tracker auth initialization',
+        description: 'unsupported sensor auth initialization',
       );
 
       await tester.pumpWidget(
@@ -233,282 +301,104 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('automatic_steps_card')), findsOneWidget);
-      expect(find.text('Off'), findsOneWidget);
-      expect(find.text('Enable automatic tracking'), findsOneWidget);
+      expect(find.text('Sensor unavailable'), findsOneWidget);
+      expect(find.byKey(const Key('record_daily_steps')), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('automatic_steps_toggle')));
-      await tester.pumpAndSettle();
-      expect(find.text('Active (foreground)'), findsOneWidget);
-
-      final initialReads = f.stepsRepo.getForDateCalls;
-      final t0 = DateTime(f.today.year, f.today.month, f.today.day, 12, 0);
-      f.sensor.emit(
-        StepSensorReading(
-          sensorKind: StepSensorKind.stepCounter,
-          rawValue: 1000,
-          timestamp: t0,
-          elapsedRealtimeMs: 1000,
-        ),
+      f.sensor.capabilities = const StepSensorCapabilities(
+        isSupported: true,
+        hasStepCounter: true,
+        hasStepDetector: false,
+        preferredSensor: StepSensorKind.stepCounter,
       );
-      f.sensor.emit(
-        StepSensorReading(
-          sensorKind: StepSensorKind.stepCounter,
-          rawValue: 1015,
-          timestamp: t0.add(const Duration(seconds: 10)),
-          elapsedRealtimeMs: 11000,
+      f.sensor.permission = StepPermissionState.permanentlyDenied;
+      await pumpUntilComplete(
+        tester,
+        f.tracker.refreshCapabilities(),
+        description: 'refresh capabilities for permanentlyDenied',
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Permission denied'), findsOneWidget);
+      expect(
+        find.byKey(const Key('automatic_steps_open_settings')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'manual save notifies controller only on success and delete resets baseline',
+    (tester) async {
+      final f = _UiTestFixture();
+      await pumpUntilComplete(
+        tester,
+        f.tracker.syncWithAuthSession(
+          status: AuthSessionStatus.authenticated,
+          userId: _owner,
+          generation: 1,
         ),
+        description: 'manual save auth initialization',
       );
       await pumpUntilComplete(
         tester,
-        f.tracker.waitForPendingReadings(),
-        description: 'DailyStepsPage readings 1000->1015',
+        f.tracker.enable(),
+        description: 'manual save tracker enable',
       );
-      await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('daily_steps_count')), findsOneWidget);
-      expect(find.text('15'), findsOneWidget);
-      expect(find.text('Automatic device tracking'), findsOneWidget);
-      expect(f.stepsRepo.getForDateCalls, initialReads);
-    } finally {
-      await tester.pumpWidget(const SizedBox.shrink());
-      f.tracker.dispose();
-    }
-  });
-
-  testWidgets('unsupported sensor and permanentlyDenied states preserve manual tracking', (tester) async {
-    final f = _UiTestFixture();
-    f.sensor.capabilities = const StepSensorCapabilities.unsupported();
-    await pumpUntilComplete(
-      tester,
-      f.tracker.syncWithAuthSession(
-        status: AuthSessionStatus.authenticated,
-        userId: _owner,
-        generation: 1,
-      ),
-      description: 'unsupported sensor auth initialization',
-    );
-
-    await tester.pumpWidget(
-      _wrap(
-        controller: f.tracker,
-        child: DailyStepsPage(
-          repository: f.stepsRepo,
-          trackingController: f.tracker,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Sensor unavailable'), findsOneWidget);
-    expect(find.byKey(const Key('record_daily_steps')), findsOneWidget);
-
-    f.sensor.capabilities = const StepSensorCapabilities(
-      isSupported: true,
-      hasStepCounter: true,
-      hasStepDetector: false,
-      preferredSensor: StepSensorKind.stepCounter,
-    );
-    f.sensor.permission = StepPermissionState.permanentlyDenied;
-    await pumpUntilComplete(
-      tester,
-      f.tracker.refreshCapabilities(),
-      description: 'refresh capabilities for permanentlyDenied',
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Permission denied'), findsOneWidget);
-    expect(find.byKey(const Key('automatic_steps_open_settings')), findsOneWidget);
-  });
-
-  testWidgets('manual save notifies controller only on success and delete resets baseline', (tester) async {
-    final f = _UiTestFixture();
-    await pumpUntilComplete(
-      tester,
-      f.tracker.syncWithAuthSession(
-        status: AuthSessionStatus.authenticated,
-        userId: _owner,
-        generation: 1,
-      ),
-      description: 'manual save auth initialization',
-    );
-    await pumpUntilComplete(
-      tester,
-      f.tracker.enable(),
-      description: 'manual save tracker enable',
-    );
-
-    // Failed save must NOT mutate tracking snapshot.
-    f.stepsRepo.saveRecordFailure = DailyStepsFailureKind.unavailable;
-    await tester.pumpWidget(
-      _wrap(
-        controller: f.tracker,
-        child: DailyStepsRecordFormPage(
-          repository: f.stepsRepo,
-          initialDate: f.today,
-          trackingController: f.tracker,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    await tester.enterText(find.byKey(const Key('step_count_field')), '2500');
-    await tester.tap(find.byKey(const Key('save_step_record')));
-    await tester.pumpAndSettle();
-    expect(f.tracker.snapshot.todaySteps, isNull);
-
-    // Succeeding save re-anchors controller immediately.
-    f.stepsRepo.saveRecordFailure = null;
-    await tester.tap(find.byKey(const Key('save_step_record')));
-    await tester.pumpAndSettle();
-    expect(f.tracker.snapshot.todaySteps, 2500);
-    expect(f.tracker.snapshot.isManualBaseline, isTrue);
-
-    // Delete from details page resets today's automatic baseline.
-    final savedRecord = f.stepsRepo.records.values.single;
-    await tester.pumpWidget(
-      _wrap(
-        controller: f.tracker,
-        child: StepRecordDetailsPage(
-          repository: f.stepsRepo,
-          record: savedRecord,
-          trackingController: f.tracker,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Delete record'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
-    await tester.pumpAndSettle();
-
-    expect(f.tracker.snapshot.todaySteps, isNull);
-    expect(f.stepsRepo.records, isEmpty);
-  });
-
-  testWidgets('HomePage overlays live device steps without reloading dashboard and enforces owner isolation', (tester) async {
-    final f = _UiTestFixture();
-    final homeRepo = HomeDashboardRepository(
-      currentUserId: () => _owner,
-      steps: f.stepsRepo,
-    );
-    addTearDown(homeRepo.dispose);
-
-    await pumpUntilComplete(
-      tester,
-      f.tracker.syncWithAuthSession(
-        status: AuthSessionStatus.authenticated,
-        userId: _owner,
-        generation: 1,
-      ),
-      description: 'HomePage auth initialization',
-    );
-    await pumpUntilComplete(
-      tester,
-      f.tracker.enable(),
-      description: 'HomePage tracker enable',
-    );
-
-    await tester.pumpWidget(
-      _wrap(
-        controller: f.tracker,
-        child: Scaffold(
-          body: HomePage(
-            dashboardRepository: homeRepo,
+      // Failed save must NOT mutate tracking snapshot.
+      f.stepsRepo.saveRecordFailure = DailyStepsFailureKind.unavailable;
+      await tester.pumpWidget(
+        _wrap(
+          controller: f.tracker,
+          child: DailyStepsRecordFormPage(
+            repository: f.stepsRepo,
+            initialDate: f.today,
             trackingController: f.tracker,
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final initialLoads = f.stepsRepo.getForDateCalls;
-    final t0 = DateTime(f.today.year, f.today.month, f.today.day, 12, 0);
-    f.sensor.emit(
-      StepSensorReading(
-        sensorKind: StepSensorKind.stepCounter,
-        rawValue: 4000,
-        timestamp: t0,
-        elapsedRealtimeMs: 5000,
-      ),
-    );
-    f.sensor.emit(
-      StepSensorReading(
-        sensorKind: StepSensorKind.stepCounter,
-        rawValue: 4018,
-        timestamp: t0.add(const Duration(seconds: 5)),
-        elapsedRealtimeMs: 10000,
-      ),
-    );
-    await pumpUntilComplete(
-      tester,
-      f.tracker.waitForPendingReadings(),
-      description: 'HomePage readings 4000->4018',
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('18 steps'), findsOneWidget);
-    expect(f.stepsRepo.getForDateCalls, initialLoads);
-
-    // Switching tracker to a different owner must NOT leak Owner B steps into
-    // Owner A's Home dashboard. Invoke inside runAsync() so active broadcast
-    // stream cancellation completes outside FakeAsync's pump loop.
-    await tester.runAsync(
-      () => f.tracker.syncWithAuthSession(
-        status: AuthSessionStatus.authenticated,
-        userId: _otherOwner,
-        generation: 2,
-      ),
-    );
-    await tester.pumpAndSettle();
-    await pumpUntilComplete(
-      tester,
-      f.tracker.enable(),
-      description: 'HomePage enable other owner',
-    );
-    f.sensor.emit(
-      StepSensorReading(
-        sensorKind: StepSensorKind.stepCounter,
-        rawValue: 9000,
-        timestamp: t0.add(const Duration(seconds: 20)),
-        elapsedRealtimeMs: 25000,
-      ),
-    );
-    f.sensor.emit(
-      StepSensorReading(
-        sensorKind: StepSensorKind.stepCounter,
-        rawValue: 9999,
-        timestamp: t0.add(const Duration(seconds: 25)),
-        elapsedRealtimeMs: 30000,
-      ),
-    );
-    await pumpUntilComplete(
-      tester,
-      f.tracker.waitForPendingReadings(),
-      description: 'HomePage other owner readings 9000->9999',
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('999 steps'), findsNothing);
-  });
-
-  testWidgets('HomePage does not let stale automatic snapshot overwrite newer manual record', (tester) async {
-    final f = _UiTestFixture();
-    try {
-      final baseTime = DateTime.utc(f.today.year, f.today.month, f.today.day, 12, 0);
-      final manualRecord = DailyStepRecord(
-        id: '123e4567-e89b-42d3-a456-426614174050',
-        ownerUserId: _owner,
-        calendarDate: f.today,
-        stepCount: 3200,
-        source: StepRecordingSource.manual,
-        createdAt: baseTime,
-        updatedAt: baseTime.add(const Duration(minutes: 10)),
       );
-      f.stepsRepo.records['${f.today.year.toString().padLeft(4, '0')}-${f.today.month.toString().padLeft(2, '0')}-${f.today.day.toString().padLeft(2, '0')}'] =
-          manualRecord;
+      await tester.pumpAndSettle();
 
+      await tester.enterText(find.byKey(const Key('step_count_field')), '2500');
+      await tester.tap(find.byKey(const Key('save_step_record')));
+      await tester.pumpAndSettle();
+      expect(f.tracker.snapshot.todaySteps, isNull);
+
+      // Succeeding save re-anchors controller immediately.
+      f.stepsRepo.saveRecordFailure = null;
+      await tester.tap(find.byKey(const Key('save_step_record')));
+      await tester.pumpAndSettle();
+      expect(f.tracker.snapshot.todaySteps, 2500);
+      expect(f.tracker.snapshot.isManualBaseline, isTrue);
+
+      // Delete from details page resets today's automatic baseline.
+      final savedRecord = f.stepsRepo.records.values.single;
+      await tester.pumpWidget(
+        _wrap(
+          controller: f.tracker,
+          child: StepRecordDetailsPage(
+            repository: f.stepsRepo,
+            record: savedRecord,
+            trackingController: f.tracker,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Delete record'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+      await tester.pumpAndSettle();
+
+      expect(f.tracker.snapshot.todaySteps, isNull);
+      expect(f.stepsRepo.records, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'HomePage overlays live device steps without reloading dashboard and enforces owner isolation',
+    (tester) async {
+      final f = _UiTestFixture();
       final homeRepo = HomeDashboardRepository(
         currentUserId: () => _owner,
         steps: f.stepsRepo,
@@ -522,35 +412,13 @@ void main() {
           userId: _owner,
           generation: 1,
         ),
-        description: 'stale manual test auth initialization',
+        description: 'HomePage auth initialization',
       );
       await pumpUntilComplete(
         tester,
         f.tracker.enable(),
-        description: 'stale manual test tracker enable',
+        description: 'HomePage tracker enable',
       );
-      f.sensor.emit(
-        StepSensorReading(
-          sensorKind: StepSensorKind.stepCounter,
-          rawValue: 5000,
-          timestamp: DateTime(f.today.year, f.today.month, f.today.day, 12, 0),
-          elapsedRealtimeMs: 1000,
-        ),
-      );
-      f.sensor.emit(
-        StepSensorReading(
-          sensorKind: StepSensorKind.stepCounter,
-          rawValue: 5020,
-          timestamp: DateTime(f.today.year, f.today.month, f.today.day, 12, 0, 5),
-          elapsedRealtimeMs: 6000,
-        ),
-      );
-      await pumpUntilComplete(
-        tester,
-        f.tracker.waitForPendingReadings(),
-        description: 'stale manual test readings 5000->5020',
-      );
-      await tester.pumpAndSettle();
 
       await tester.pumpWidget(
         _wrap(
@@ -565,109 +433,283 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Newer manual record remains displayed verbatim.
-      expect(find.text('3,200 steps'), findsOneWidget);
-      expect(find.text('20 steps'), findsNothing);
-    } finally {
-      await tester.pumpWidget(const SizedBox.shrink());
-      f.tracker.dispose();
-    }
-  });
-
-  testWidgets('DailyStepsPage shows Sync pending and Retry sync when prior-day rollover is blocked', (tester) async {
-    final f = _UiTestFixture();
-    final yesterday = DateTime(f.today.year, f.today.month, f.today.day - 1);
-    final checkpointStore = LocalStepCheckpointStore(store: _MemCheckpointKv());
-    final prefsStore = LocalStepTrackingPreferencesStore(store: _MemPrefsKv());
-    await pumpUntilComplete(
-      tester,
-      prefsStore.setEnabled(ownerUserId: _owner, enabled: true),
-      description: 'prior-day rollover prefs write',
-    );
-    await pumpUntilComplete(
-      tester,
-      checkpointStore.save(
-        DailyStepCheckpoint(
-          ownerUserId: _owner,
-          calendarDate: yesterday,
-          accumulatedSteps: 17,
+      final initialLoads = f.stepsRepo.getForDateCalls;
+      final t0 = DateTime(f.today.year, f.today.month, f.today.day, 12, 0);
+      f.sensor.emit(
+        StepSensorReading(
           sensorKind: StepSensorKind.stepCounter,
-          lastCounterValue: 3017,
-          lastElapsedRealtimeMs: 10000,
-          lastEventTimestamp: DateTime.utc(
-            yesterday.year,
-            yesterday.month,
-            yesterday.day,
-            23,
-            55,
-          ),
-          updatedAt: DateTime.utc(
-            yesterday.year,
-            yesterday.month,
-            yesterday.day,
-            23,
-            55,
-          ),
-          pendingSync: true,
+          rawValue: 4000,
+          timestamp: t0,
+          elapsedRealtimeMs: 5000,
         ),
-      ),
-      description: 'prior-day rollover checkpoint seed',
-    );
-    f.stepsRepo.saveRecordFailure = DailyStepsFailureKind.unavailable;
-
-    final localSync = AutomaticStepSyncCoordinator(
-      repository: f.stepsRepo,
-      checkpointStore: checkpointStore,
-      policy: const AutomaticStepSyncPolicy(
-        stepThreshold: 25,
-        debounceInterval: Duration(seconds: 30),
-      ),
-      clock: () => DateTime(f.today.year, f.today.month, f.today.day, 12, 0),
-    );
-    final localTracker = AutomaticStepTrackerController(
-      sensorSource: f.sensor,
-      preferencesStore: prefsStore,
-      syncCoordinator: localSync,
-      clock: () => DateTime(f.today.year, f.today.month, f.today.day, 12, 0),
-    );
-    addTearDown(localTracker.dispose);
-
-    await pumpUntilComplete(
-      tester,
-      localTracker.syncWithAuthSession(
-        status: AuthSessionStatus.authenticated,
-        userId: _owner,
-        generation: 1,
-      ),
-      description: 'prior-day rollover auth initialization',
-    );
-
-    await tester.pumpWidget(
-      _wrap(
-        controller: localTracker,
-        child: DailyStepsPage(
-          repository: f.stepsRepo,
-          trackingController: localTracker,
+      );
+      f.sensor.emit(
+        StepSensorReading(
+          sensorKind: StepSensorKind.stepCounter,
+          rawValue: 4018,
+          timestamp: t0.add(const Duration(seconds: 5)),
+          elapsedRealtimeMs: 10000,
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await pumpUntilComplete(
+        tester,
+        f.tracker.waitForPendingReadings(),
+        description: 'HomePage readings 4000->4018',
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Sync pending'), findsOneWidget);
-    expect(find.text('Retry sync'), findsOneWidget);
-    expect(find.textContaining('17 unsynchronized steps'), findsOneWidget);
-    expect(find.text('17'), findsNothing);
+      expect(find.text('18 steps'), findsOneWidget);
+      expect(f.stepsRepo.getForDateCalls, initialLoads);
 
-    // Retry once sync succeeds clears warning and resumes listening.
-    f.stepsRepo.saveRecordFailure = null;
-    final retryButton = find.byKey(const Key('automatic_steps_refresh'));
-    await tester.ensureVisible(retryButton);
-    await tester.pumpAndSettle();
-    await tester.tap(retryButton);
-    await tester.pumpAndSettle();
+      // Switching tracker to a different owner must NOT leak Owner B steps into
+      // Owner A's Home dashboard. Invoke inside runAsync() so active broadcast
+      // stream cancellation completes outside FakeAsync's pump loop.
+      await tester.runAsync(
+        () => f.tracker.syncWithAuthSession(
+          status: AuthSessionStatus.authenticated,
+          userId: _otherOwner,
+          generation: 2,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await pumpUntilComplete(
+        tester,
+        f.tracker.enable(),
+        description: 'HomePage enable other owner',
+      );
+      f.sensor.emit(
+        StepSensorReading(
+          sensorKind: StepSensorKind.stepCounter,
+          rawValue: 9000,
+          timestamp: t0.add(const Duration(seconds: 20)),
+          elapsedRealtimeMs: 25000,
+        ),
+      );
+      f.sensor.emit(
+        StepSensorReading(
+          sensorKind: StepSensorKind.stepCounter,
+          rawValue: 9999,
+          timestamp: t0.add(const Duration(seconds: 25)),
+          elapsedRealtimeMs: 30000,
+        ),
+      );
+      await pumpUntilComplete(
+        tester,
+        f.tracker.waitForPendingReadings(),
+        description: 'HomePage other owner readings 9000->9999',
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Active (foreground)'), findsOneWidget);
-    expect(find.text('Retry sync'), findsNothing);
-    expect(localTracker.snapshot.isRolloverBlocked, isFalse);
-  });
+      expect(find.text('999 steps'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'HomePage does not let stale automatic snapshot overwrite newer manual record',
+    (tester) async {
+      final f = _UiTestFixture();
+      try {
+        final baseTime = DateTime.utc(
+          f.today.year,
+          f.today.month,
+          f.today.day,
+          12,
+          0,
+        );
+        final manualRecord = DailyStepRecord(
+          id: '123e4567-e89b-42d3-a456-426614174050',
+          ownerUserId: _owner,
+          calendarDate: f.today,
+          stepCount: 3200,
+          source: StepRecordingSource.manual,
+          createdAt: baseTime,
+          updatedAt: baseTime.add(const Duration(minutes: 10)),
+        );
+        f
+                .stepsRepo
+                .records['${f.today.year.toString().padLeft(4, '0')}-${f.today.month.toString().padLeft(2, '0')}-${f.today.day.toString().padLeft(2, '0')}'] =
+            manualRecord;
+
+        final homeRepo = HomeDashboardRepository(
+          currentUserId: () => _owner,
+          steps: f.stepsRepo,
+        );
+        addTearDown(homeRepo.dispose);
+
+        await pumpUntilComplete(
+          tester,
+          f.tracker.syncWithAuthSession(
+            status: AuthSessionStatus.authenticated,
+            userId: _owner,
+            generation: 1,
+          ),
+          description: 'stale manual test auth initialization',
+        );
+        await pumpUntilComplete(
+          tester,
+          f.tracker.enable(),
+          description: 'stale manual test tracker enable',
+        );
+        f.sensor.emit(
+          StepSensorReading(
+            sensorKind: StepSensorKind.stepCounter,
+            rawValue: 5000,
+            timestamp: DateTime(
+              f.today.year,
+              f.today.month,
+              f.today.day,
+              12,
+              0,
+            ),
+            elapsedRealtimeMs: 1000,
+          ),
+        );
+        f.sensor.emit(
+          StepSensorReading(
+            sensorKind: StepSensorKind.stepCounter,
+            rawValue: 5020,
+            timestamp: DateTime(
+              f.today.year,
+              f.today.month,
+              f.today.day,
+              12,
+              0,
+              5,
+            ),
+            elapsedRealtimeMs: 6000,
+          ),
+        );
+        await pumpUntilComplete(
+          tester,
+          f.tracker.waitForPendingReadings(),
+          description: 'stale manual test readings 5000->5020',
+        );
+        await tester.pumpAndSettle();
+
+        await tester.pumpWidget(
+          _wrap(
+            controller: f.tracker,
+            child: Scaffold(
+              body: HomePage(
+                dashboardRepository: homeRepo,
+                trackingController: f.tracker,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Newer manual record remains displayed verbatim.
+        expect(find.text('3,200 steps'), findsOneWidget);
+        expect(find.text('20 steps'), findsNothing);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        f.tracker.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'DailyStepsPage shows Sync pending and Retry sync when prior-day rollover is blocked',
+    (tester) async {
+      final f = _UiTestFixture();
+      final yesterday = DateTime(f.today.year, f.today.month, f.today.day - 1);
+      final checkpointStore = LocalStepCheckpointStore(
+        store: _MemCheckpointKv(),
+      );
+      final prefsStore = LocalStepTrackingPreferencesStore(
+        store: _MemPrefsKv(),
+      );
+      await pumpUntilComplete(
+        tester,
+        prefsStore.setEnabled(ownerUserId: _owner, enabled: true),
+        description: 'prior-day rollover prefs write',
+      );
+      await pumpUntilComplete(
+        tester,
+        checkpointStore.save(
+          DailyStepCheckpoint(
+            ownerUserId: _owner,
+            calendarDate: yesterday,
+            accumulatedSteps: 17,
+            sensorKind: StepSensorKind.stepCounter,
+            lastCounterValue: 3017,
+            lastElapsedRealtimeMs: 10000,
+            lastEventTimestamp: DateTime.utc(
+              yesterday.year,
+              yesterday.month,
+              yesterday.day,
+              23,
+              55,
+            ),
+            updatedAt: DateTime.utc(
+              yesterday.year,
+              yesterday.month,
+              yesterday.day,
+              23,
+              55,
+            ),
+            pendingSync: true,
+          ),
+        ),
+        description: 'prior-day rollover checkpoint seed',
+      );
+      f.stepsRepo.saveRecordFailure = DailyStepsFailureKind.unavailable;
+
+      final localSync = AutomaticStepSyncCoordinator(
+        repository: f.stepsRepo,
+        checkpointStore: checkpointStore,
+        policy: const AutomaticStepSyncPolicy(
+          stepThreshold: 25,
+          debounceInterval: Duration(seconds: 30),
+        ),
+        clock: () => DateTime(f.today.year, f.today.month, f.today.day, 12, 0),
+      );
+      final localTracker = AutomaticStepTrackerController(
+        sensorSource: f.sensor,
+        preferencesStore: prefsStore,
+        syncCoordinator: localSync,
+        clock: () => DateTime(f.today.year, f.today.month, f.today.day, 12, 0),
+      );
+      addTearDown(localTracker.dispose);
+
+      await pumpUntilComplete(
+        tester,
+        localTracker.syncWithAuthSession(
+          status: AuthSessionStatus.authenticated,
+          userId: _owner,
+          generation: 1,
+        ),
+        description: 'prior-day rollover auth initialization',
+      );
+
+      await tester.pumpWidget(
+        _wrap(
+          controller: localTracker,
+          child: DailyStepsPage(
+            repository: f.stepsRepo,
+            trackingController: localTracker,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Sync pending'), findsOneWidget);
+      expect(find.text('Retry sync'), findsOneWidget);
+      expect(find.textContaining('17 unsynchronized steps'), findsOneWidget);
+      expect(find.text('17'), findsNothing);
+
+      // Retry once sync succeeds clears warning and resumes listening.
+      f.stepsRepo.saveRecordFailure = null;
+      final retryButton = find.byKey(const Key('automatic_steps_refresh'));
+      await tester.ensureVisible(retryButton);
+      await tester.pumpAndSettle();
+      await tester.tap(retryButton);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Active (foreground)'), findsOneWidget);
+      expect(find.text('Retry sync'), findsNothing);
+      expect(localTracker.snapshot.isRolloverBlocked, isFalse);
+    },
+  );
 }
