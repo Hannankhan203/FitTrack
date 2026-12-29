@@ -1,11 +1,13 @@
 package com.example.fittrack.steps
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import com.example.fittrack.MainActivity
 import com.example.fittrack.R
@@ -19,6 +21,27 @@ data class StepNotificationUpdateResult(
     val posted: Boolean,
     val deduplicated: Boolean,
     val notificationsEnabled: Boolean,
+)
+
+/**
+ * Explicit specification of the dismissal broadcast [PendingIntent] attached via
+ * `Notification.Builder.setDeleteIntent(...)`.
+ */
+data class StepNotificationDeleteIntentSpec(
+    val packageName: String,
+    val receiverClassName: String,
+    val action: String,
+    val requestCode: Int,
+    val flags: Int,
+)
+
+/**
+ * Thread-safe snapshot of whether a notification is currently expected to be
+ * displayed alongside the monotonic cancellation epoch.
+ */
+data class StepNotificationRenderState(
+    val hasActiveNotification: Boolean,
+    val cancelEpoch: Long,
 )
 
 /**
@@ -37,6 +60,21 @@ class StepNotificationManager(
 
     private val lock = Any()
     private var lastRendered: RenderedContent? = null
+    private var cancelEpoch: Long = 0L
+
+    @Volatile
+    private var onNotificationPostedListener: (() -> Unit)? = null
+
+    @Volatile
+    private var onNotificationCancelledListener: (() -> Unit)? = null
+
+    fun setLifecycleListeners(
+        onPosted: (() -> Unit)?,
+        onCancelled: (() -> Unit)?,
+    ) {
+        onNotificationPostedListener = onPosted
+        onNotificationCancelledListener = onCancelled
+    }
 
     /**
      * Ensures the low-importance notification channel exists on Android API 26+.
@@ -79,10 +117,48 @@ class StepNotificationManager(
     }
 
     /**
+     * Returns whether both app-level notifications and API 33+ runtime
+     * `POST_NOTIFICATIONS` permission currently allow delivery.
+     */
+    fun isNotificationPermissionAllowed(): Boolean {
+        if (!areNotificationsEnabled()) {
+            return false
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = try {
+                appContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                    PackageManager.PERMISSION_GRANTED
+            } catch (_: RuntimeException) {
+                false
+            }
+            if (!granted) {
+                return false
+            }
+        }
+        return true
+    }
+
+    fun currentRenderState(): StepNotificationRenderState = synchronized(lock) {
+        StepNotificationRenderState(
+            hasActiveNotification = lastRendered != null,
+            cancelEpoch = cancelEpoch,
+        )
+    }
+
+    fun currentRenderedContent(): StepNotificationContent? = synchronized(lock) {
+        lastRendered?.let { rendered ->
+            StepNotificationContent(
+                title = rendered.title,
+                body = rendered.body,
+            )
+        }
+    }
+
+    /**
      * Builds the ongoing step-tracking notification without posting it.
      *
      * Reusable by future foreground-service components (Point 6) so notification
-     * identity, privacy visibility, and tap behavior stay consistent.
+     * identity, privacy visibility, tap behavior, and dismissal tracking stay consistent.
      */
     fun buildNotification(
         title: String = DEFAULT_TITLE,
@@ -112,6 +188,7 @@ class StepNotificationManager(
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setPublicVersion(buildPublicVersion())
             .setContentIntent(createContentIntent())
+            .setDeleteIntent(createDeleteIntent())
             .build()
     }
 
@@ -127,11 +204,12 @@ class StepNotificationManager(
         body: String = FALLBACK_BODY,
         restoreIfDismissed: Boolean = false,
     ): StepNotificationUpdateResult {
-        synchronized(lock) {
+        var didPost = false
+        val result = synchronized(lock) {
             val manager = notificationManager
             if (manager == null || !areNotificationsEnabled()) {
                 lastRendered = null
-                return StepNotificationUpdateResult(
+                return@synchronized StepNotificationUpdateResult(
                     posted = false,
                     deduplicated = false,
                     notificationsEnabled = false,
@@ -143,7 +221,7 @@ class StepNotificationManager(
             if (lastRendered == nextContent) {
                 val missing = restoreIfDismissed && !isNotificationCurrentlyPostedLocked(manager)
                 if (!missing) {
-                    return StepNotificationUpdateResult(
+                    return@synchronized StepNotificationUpdateResult(
                         posted = false,
                         deduplicated = true,
                         notificationsEnabled = true,
@@ -154,30 +232,76 @@ class StepNotificationManager(
             val notification = buildNotification(title = title, body = body)
             manager.notify(NOTIFICATION_ID, notification)
             lastRendered = nextContent
-            return StepNotificationUpdateResult(
+            didPost = true
+            StepNotificationUpdateResult(
                 posted = true,
                 deduplicated = false,
                 notificationsEnabled = true,
             )
         }
+        if (didPost) {
+            onNotificationPostedListener?.invoke()
+        }
+        return result
     }
 
     /**
-     * Cancels the ongoing step-tracking notification and clears deduplication state.
+     * Explicitly reposts the notification following a verified manual dismissal,
+     * bypassing [lastRendered] deduplication and without relying on
+     * `activeNotifications` inspection.
+     *
+     * Aborts safely if [cancel] ran since dismissal ([cancelEpoch] mismatch or
+     * cleared [lastRendered]), or if notification permissions were revoked.
+     */
+    fun repostAfterDismissal(
+        title: String = DEFAULT_TITLE,
+        body: String = FALLBACK_BODY,
+        expectedCancelEpoch: Long,
+    ): Boolean {
+        return try {
+            synchronized(lock) {
+                if (cancelEpoch != expectedCancelEpoch || lastRendered == null) {
+                    return@synchronized false
+                }
+                val manager = notificationManager
+                if (manager == null || !isNotificationPermissionAllowed()) {
+                    lastRendered = null
+                    return@synchronized false
+                }
+                ensureChannel()
+                val notification = buildNotification(title = title, body = body)
+                manager.notify(NOTIFICATION_ID, notification)
+                lastRendered = RenderedContent(title = title, body = body)
+                true
+            }
+        } catch (_: SecurityException) {
+            false
+        } catch (_: RuntimeException) {
+            false
+        }
+    }
+
+    /**
+     * Cancels the ongoing step-tracking notification, clears deduplication state,
+     * and notifies restoration listeners outside [lock].
      */
     fun cancel(): Boolean {
-        synchronized(lock) {
+        val cancelled = synchronized(lock) {
             lastRendered = null
-            val manager = notificationManager ?: return false
+            cancelEpoch++
+            val manager = notificationManager ?: return@synchronized false
             manager.cancel(NOTIFICATION_ID)
-            return true
+            true
         }
+        onNotificationCancelledListener?.invoke()
+        return cancelled
     }
 
     /**
      * Synchronizes the deduplication cache after content is posted directly via
      * `Service.startForeground(...)` so subsequent [showOrUpdate] calls detect
-     * identical content without a redundant update.
+     * identical content without a redundant update and any obsolete pending
+     * dismissal restoration is invalidated.
      */
     fun markRendered(
         title: String,
@@ -186,6 +310,7 @@ class StepNotificationManager(
         synchronized(lock) {
             lastRendered = RenderedContent(title = title, body = body)
         }
+        onNotificationPostedListener?.invoke()
     }
 
     private fun isNotificationCurrentlyPostedLocked(manager: NotificationManager): Boolean {
@@ -231,16 +356,29 @@ class StepNotificationManager(
             addCategory(Intent.CATEGORY_LAUNCHER)
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
-        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        } else {
-            PendingIntent.FLAG_UPDATE_CURRENT
-        }
+        val flags = pendingIntentFlags(Build.VERSION.SDK_INT)
         return PendingIntent.getActivity(
             appContext,
             CONTENT_INTENT_REQUEST_CODE,
             intent,
             flags,
+        )
+    }
+
+    private fun createDeleteIntent(): PendingIntent {
+        val spec = buildDeleteIntentSpec(
+            packageName = appContext.packageName,
+            sdkInt = Build.VERSION.SDK_INT,
+        )
+        val intent = Intent(appContext, StepNotificationDismissReceiver::class.java).apply {
+            action = spec.action
+            `package` = spec.packageName
+        }
+        return PendingIntent.getBroadcast(
+            appContext,
+            spec.requestCode,
+            intent,
+            spec.flags,
         )
     }
 
@@ -260,7 +398,26 @@ class StepNotificationManager(
         private const val CHANNEL_NAME = "Step tracking"
         private const val CHANNEL_DESCRIPTION =
             "Displays your daily step count while automatic step tracking is active."
-        private const val CONTENT_INTENT_REQUEST_CODE = 41002
+        const val CONTENT_INTENT_REQUEST_CODE = 41002
+        const val DELETE_INTENT_REQUEST_CODE = 41003
+
+        fun pendingIntentFlags(sdkInt: Int): Int =
+            if (sdkInt >= Build.VERSION_CODES.M) {
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            } else {
+                PendingIntent.FLAG_UPDATE_CURRENT
+            }
+
+        fun buildDeleteIntentSpec(
+            packageName: String,
+            sdkInt: Int,
+        ): StepNotificationDeleteIntentSpec = StepNotificationDeleteIntentSpec(
+            packageName = packageName,
+            receiverClassName = StepNotificationDismissReceiver::class.java.name,
+            action = StepNotificationDismissReceiver.ACTION_NOTIFICATION_DISMISSED,
+            requestCode = DELETE_INTENT_REQUEST_CODE,
+            flags = pendingIntentFlags(sdkInt),
+        )
 
         /**
          * Formats the notification body for [stepCount].

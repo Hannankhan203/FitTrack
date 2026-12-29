@@ -254,6 +254,79 @@ class StepBootRestoreStore(
     }
 
     /**
+     * Revokes persisted boot-restoration eligibility for [ownerUserId] on
+     * confirmed OS permission revocation while preserving the sanitized
+     * [BootRestoreStatus.PERMISSION_DENIED] diagnostic outcome.
+     *
+     * Enforces owner isolation so revocation for [ownerUserId] never overwrites
+     * a different owner's persisted record.
+     */
+    fun revokeEligibilityOnPermissionDenied(
+        ownerUserId: String?,
+        message: String? = null,
+        revokedAtMs: Long = clockMs(),
+    ): BootRestoreWriteResult {
+        val normalizedOwner = normalizeOwnerUuid(ownerUserId)
+            ?: return BootRestoreWriteResult(
+                status = BootRestoreStoreStatus.INVALID_OWNER,
+                record = read(),
+            )
+        val sanitizedMessage = sanitizeDiagnosticMessage(message)
+
+        return synchronized(lock) {
+            val prefs = getPreferencesOrNull()
+                ?: return@synchronized BootRestoreWriteResult(
+                    status = BootRestoreStoreStatus.STORAGE_UNAVAILABLE,
+                    record = unavailableSchemaRecord(),
+                )
+            val current = readFromPreferences(prefs)
+            if (!current.isSchemaSupported) {
+                return@synchronized BootRestoreWriteResult(
+                    status = BootRestoreStoreStatus.UNSUPPORTED_SCHEMA,
+                    record = current,
+                )
+            }
+            if (current.authorizedOwnerUserId == null) {
+                return@synchronized BootRestoreWriteResult(
+                    status = BootRestoreStoreStatus.NOT_ACTIVE,
+                    record = current,
+                )
+            }
+            if (current.authorizedOwnerUserId != normalizedOwner) {
+                return@synchronized BootRestoreWriteResult(
+                    status = BootRestoreStoreStatus.OWNER_MISMATCH,
+                    record = current,
+                )
+            }
+
+            val updated = StepBootRestoreRecord(
+                schemaVersion = SCHEMA_VERSION,
+                authorizedOwnerUserId = null,
+                trackingEnabled = false,
+                hasPendingPriorDayBlock = false,
+                lastKnownStepDate = null,
+                lastAuthorizedAtMs = 0L,
+                pendingRestore = false,
+                lastRestoreStatus = BootRestoreStatus.PERMISSION_DENIED.id,
+                lastRestoreMessage = sanitizedMessage,
+                lastRestoreAtMs = revokedAtMs.coerceAtLeast(0L),
+                isSchemaSupported = true,
+            )
+            val committed = commitRecord(prefs, updated)
+            if (!committed) {
+                return@synchronized BootRestoreWriteResult(
+                    status = BootRestoreStoreStatus.WRITE_FAILED,
+                    record = current,
+                )
+            }
+            BootRestoreWriteResult(
+                status = BootRestoreStoreStatus.OK,
+                record = updated,
+            )
+        }
+    }
+
+    /**
      * Global reset reserved ONLY for an explicitly justified native reset path
      * (never for ordinary Activity teardown, service destruction, or sign-out).
      */

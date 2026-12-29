@@ -29,6 +29,8 @@ class StepNotificationChannelHandler(
         StepTrackingRuntime.getInstance(activity.applicationContext).notificationManager,
     private val permissionManager: StepNotificationPermissionManager =
         StepNotificationPermissionManager(activity, notificationManager),
+    private val runtime: StepTrackingRuntime =
+        StepTrackingRuntime.getInstance(activity.applicationContext),
 ) : MethodChannel.MethodCallHandler {
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -40,6 +42,7 @@ class StepNotificationChannelHandler(
     fun attach(messenger: BinaryMessenger) {
         detach()
         isAttached = true
+        runtime.setNotificationChannelAttached(true)
         methodChannel = MethodChannel(messenger, METHOD_CHANNEL_NAME).also {
             it.setMethodCallHandler(this)
         }
@@ -47,6 +50,7 @@ class StepNotificationChannelHandler(
 
     fun detach() {
         isAttached = false
+        runtime.setNotificationChannelAttached(false)
         permissionManager.cancelPendingRequest()
         methodChannel?.setMethodCallHandler(null)
         methodChannel = null

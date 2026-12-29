@@ -329,6 +329,41 @@ class StepTrackingRuntime private constructor(
 
     private var lastSpoolFailureStatus: String? = null
     private var lastSpoolFailureMessage: String? = null
+    private var isNotificationChannelAttached: Boolean = false
+    private var notificationSessionEpoch: Long = 0L
+
+    internal val notificationRestoreCoordinator: StepNotificationRestoreCoordinator =
+        StepNotificationRestoreCoordinator(
+            eligibilityProvider = ::currentNotificationRestoreEligibility,
+            contentResolver = ::resolveNotificationContentForRestore,
+            notificationReposter = { content, expectedCancelEpoch ->
+                notificationManager.repostAfterDismissal(
+                    title = content.title,
+                    body = content.body,
+                    expectedCancelEpoch = expectedCancelEpoch,
+                )
+            },
+        )
+
+    init {
+        notificationManager.setLifecycleListeners(
+            onPosted = { notificationRestoreCoordinator.invalidatePendingRestore() },
+            onCancelled = { notificationRestoreCoordinator.invalidatePendingRestore() },
+        )
+    }
+
+    fun setNotificationChannelAttached(attached: Boolean) {
+        val shouldInvalidate = synchronized(lock) {
+            isNotificationChannelAttached = attached
+            !attached && !isBackgroundSessionEligibleLocked()
+        }
+        if (shouldInvalidate) {
+            notificationRestoreCoordinator.invalidatePendingRestore()
+        }
+    }
+
+    fun handleNotificationDismissed(): Boolean =
+        notificationRestoreCoordinator.onNotificationDismissed()
 
     fun snapshot(): StepTrackingRuntimeSnapshot {
         // Read persisted boot metadata before acquiring [lock] to avoid lock-ordering inversion.
@@ -762,6 +797,7 @@ class StepTrackingRuntime private constructor(
         startGeneration: Long? = null,
     ) {
         val normalized = normalizeOwnerId(ownerUserId)
+        var shouldInvalidateRestore = false
         synchronized(lock) {
             val currentToken = activeServiceInstanceToken
             if (instanceToken != null && currentToken != null && currentToken !== instanceToken) {
@@ -789,6 +825,10 @@ class StepTrackingRuntime private constructor(
                 return
             }
             if (instanceToken == null || currentToken === instanceToken || currentToken == null) {
+                if (isServiceRunning || activeOwnerUserId != null) {
+                    notificationSessionEpoch++
+                    shouldInvalidateRestore = true
+                }
                 isServiceRunning = false
                 restoredFromBoot = false
             }
@@ -798,6 +838,9 @@ class StepTrackingRuntime private constructor(
             serviceStartPhase = BackgroundServiceStartPhase.FAILED
             lastStartFailureStatus = failureStatus
             lastStartFailureMessage = failureMessage
+        }
+        if (shouldInvalidateRestore) {
+            notificationRestoreCoordinator.invalidatePendingRestore()
         }
     }
 
@@ -820,10 +863,12 @@ class StepTrackingRuntime private constructor(
      */
     fun handleServiceDestroyed(instanceToken: Any) {
         val interruptedBootOwner: String?
+        val shouldInvalidateRestore: Boolean
         synchronized(lock) {
             if (activeServiceInstanceToken !== instanceToken) {
                 return
             }
+            val wasServiceActive = isServiceRunning || activeOwnerUserId != null
             val previousPhase = serviceStartPhase
             val wasRestoredFromBoot = restoredFromBoot
             val previousServiceOwner = serviceOwnerUserId
@@ -833,6 +878,8 @@ class StepTrackingRuntime private constructor(
             activeServiceStopper = null
             activeServiceInstanceGeneration = 0L
             isServiceRunning = false
+            notificationSessionEpoch++
+            shouldInvalidateRestore = wasServiceActive && !isNotificationChannelAttached
 
             if (previousPhase == BackgroundServiceStartPhase.DISPATCHED) {
                 if (matchesCurrentDispatch) {
@@ -866,6 +913,9 @@ class StepTrackingRuntime private constructor(
                     sensorOwnership = SensorOwnership.STOPPED
                 }
             }
+        }
+        if (shouldInvalidateRestore) {
+            notificationRestoreCoordinator.invalidatePendingRestore()
         }
         if (interruptedBootOwner != null) {
             bootRestoreStore.recordRestoreOutcome(
@@ -990,6 +1040,7 @@ class StepTrackingRuntime private constructor(
                 lastStartFailureMessage = "ACTIVITY_RECOGNITION permission was revoked."
                 stopper = activeServiceStopper
             } else {
+                notificationSessionEpoch++
                 sensorEngine.stop()
                 sensorOwnership = SensorOwnership.STOPPED
                 stopper = null
@@ -1007,6 +1058,7 @@ class StepTrackingRuntime private constructor(
             cancelNotificationSafely()
             invokeServiceStopperSafely(stopper)
         }
+        notificationRestoreCoordinator.invalidatePendingRestore()
         return true
     }
 
@@ -1028,23 +1080,27 @@ class StepTrackingRuntime private constructor(
         if (!trackingEnabled) {
             return false
         }
-        synchronized(lock) {
+        var ownerSwitched = false
+        val activated = synchronized(lock) {
             if (instanceToken != null) {
                 if (activeServiceInstanceToken !== instanceToken ||
                     serviceStartPhase != BackgroundServiceStartPhase.STARTING ||
                     serviceOwnerUserId != normalizedOwner
                 ) {
-                    return false
+                    return@synchronized false
                 }
                 if (startGeneration != null &&
                     startGeneration > 0L &&
                     startGeneration != startDispatchGeneration
                 ) {
-                    return false
+                    return@synchronized false
                 }
             }
             if (activeOwnerUserId != null && activeOwnerUserId != normalizedOwner) {
+                ownerSwitched = true
                 resetOwnerDataLocked()
+            } else if (activeOwnerUserId == null) {
+                notificationSessionEpoch++
             }
             activeOwnerUserId = normalizedOwner
             isTrackingEnabled = true
@@ -1056,8 +1112,12 @@ class StepTrackingRuntime private constructor(
                     lastConfirmedNotification = sanitized
                 }
             }
-            return true
+            true
         }
+        if (ownerSwitched) {
+            notificationRestoreCoordinator.invalidatePendingRestore()
+        }
+        return activated
     }
 
     /**
@@ -1256,8 +1316,8 @@ class StepTrackingRuntime private constructor(
         forceGlobal: Boolean = false,
     ): StopOwnerResult {
         val requestedOwner = normalizeOwnerId(ownerUserId)
-        if (!forceGlobal && requestedOwner == null) {
-            return synchronized(lock) {
+        val result = if (!forceGlobal && requestedOwner == null) {
+            synchronized(lock) {
                 if (activeOwnerUserId == null && !isTrackingEnabled && !isServiceRunning) {
                     resetOwnerDataLocked()
                     StopOwnerResult.NOT_ACTIVE
@@ -1265,22 +1325,27 @@ class StepTrackingRuntime private constructor(
                     StopOwnerResult.INVALID_OWNER
                 }
             }
-        }
-        return synchronized(lock) {
-            val currentOwner = activeOwnerUserId
-            if (currentOwner == null && !isTrackingEnabled && !isServiceRunning) {
+        } else {
+            synchronized(lock) {
+                val currentOwner = activeOwnerUserId
+                if (currentOwner == null && !isTrackingEnabled && !isServiceRunning) {
+                    resetOwnerDataLocked()
+                    return@synchronized StopOwnerResult.NOT_ACTIVE
+                }
+
+                val authorized = forceGlobal || currentOwner == requestedOwner
+                if (!authorized) {
+                    return@synchronized StopOwnerResult.OWNER_MISMATCH
+                }
+
                 resetOwnerDataLocked()
-                return@synchronized StopOwnerResult.NOT_ACTIVE
+                StopOwnerResult.STOPPED
             }
-
-            val authorized = forceGlobal || currentOwner == requestedOwner
-            if (!authorized) {
-                return@synchronized StopOwnerResult.OWNER_MISMATCH
-            }
-
-            resetOwnerDataLocked()
-            StopOwnerResult.STOPPED
         }
+        if (result == StopOwnerResult.STOPPED || result == StopOwnerResult.NOT_ACTIVE) {
+            notificationRestoreCoordinator.invalidatePendingRestore()
+        }
+        return result
     }
 
     /**
@@ -1377,6 +1442,9 @@ class StepTrackingRuntime private constructor(
         if (shouldStopService) {
             cancelNotificationSafely()
             invokeServiceStopperSafely(stopper)
+        }
+        if (status == StopOwnerResult.STOPPED || status == StopOwnerResult.NOT_ACTIVE) {
+            notificationRestoreCoordinator.invalidatePendingRestore()
         }
 
         return BackgroundStopResult(
@@ -1591,6 +1659,53 @@ class StepTrackingRuntime private constructor(
             sensorOwnership == SensorOwnership.BACKGROUND_SERVICE &&
             sensorEngine.isListening()
 
+    private fun isBackgroundSessionEligibleLocked(): Boolean =
+        isServiceRunning &&
+            isTrackingEnabled &&
+            activeOwnerUserId != null &&
+            (serviceStartPhase == BackgroundServiceStartPhase.READY ||
+                serviceStartPhase == BackgroundServiceStartPhase.STARTING)
+
+    private fun currentNotificationRestoreEligibility(): StepNotificationRestoreEligibility {
+        val activityPermissionGranted =
+            checkPermissionAllowedResult() == StepPermissionManager.PermissionCheckOutcome.ALLOWED
+        val notificationPermissionAllowed = notificationManager.isNotificationPermissionAllowed()
+        val renderState = notificationManager.currentRenderState()
+
+        return synchronized(lock) {
+            val bgActive = isBackgroundSessionEligibleLocked()
+            val fgActive = !bgActive &&
+                isNotificationChannelAttached &&
+                renderState.hasActiveNotification
+            StepNotificationRestoreEligibility(
+                isBackgroundSessionActive = bgActive,
+                isForegroundSessionActive = fgActive,
+                activeOwnerUserId = if (bgActive) activeOwnerUserId else null,
+                sessionEpoch = notificationSessionEpoch,
+                cancelEpoch = renderState.cancelEpoch,
+                activityPermissionGranted = activityPermissionGranted,
+                notificationPermissionAllowed = notificationPermissionAllowed,
+            )
+        }
+    }
+
+    private fun resolveNotificationContentForRestore(): StepNotificationContent? {
+        val (bgActive, confirmed, fgAttached) = synchronized(lock) {
+            Triple(
+                isBackgroundSessionEligibleLocked(),
+                lastConfirmedNotification,
+                isNotificationChannelAttached,
+            )
+        }
+        if (bgActive) {
+            return confirmed ?: defaultNotificationContent()
+        }
+        if (fgAttached) {
+            return notificationManager.currentRenderedContent()
+        }
+        return null
+    }
+
     /**
      * Clears in-memory background session ownership ONLY.
      *
@@ -1599,6 +1714,7 @@ class StepTrackingRuntime private constructor(
      * switching accounts never discards unacknowledged offline readings.
      */
     private fun resetOwnerDataLocked() {
+        notificationSessionEpoch++
         activeOwnerUserId = null
         isTrackingEnabled = false
         lastConfirmedNotification = null
