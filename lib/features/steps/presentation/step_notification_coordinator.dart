@@ -217,6 +217,8 @@ class StepNotificationCoordinator extends ChangeNotifier {
   @override
   void dispose() {
     if (_disposed) return;
+    final keepForBackgroundService =
+        _tracker.snapshot.isBackgroundTrackingActive;
     _disposed = true;
     _operationGeneration++;
     _tracker.removeListener(_handleTrackerChanged);
@@ -225,11 +227,13 @@ class StepNotificationCoordinator extends ChangeNotifier {
     _cachedPermission = null;
     _isRequestingPermission = false;
     _pendingOwnerCancel = false;
-    if (_mayHaveDisplayedNotification) {
+    if (_mayHaveDisplayedNotification && !keepForBackgroundService) {
       _mayHaveDisplayedNotification = false;
       _enqueue(() async {
         await _safeCancel();
       });
+    } else {
+      _mayHaveDisplayedNotification = false;
     }
     super.dispose();
   }

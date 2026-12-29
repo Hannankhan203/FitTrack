@@ -227,18 +227,10 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
     final stepTracker = _automaticStepTrackerController;
     final notificationCoordinator = _stepNotificationCoordinator;
     if (stepTracker == null) return;
-    switch (state) {
-      case AppLifecycleState.resumed:
-        if (notificationCoordinator != null) {
-          unawaited(notificationCoordinator.refreshPermission());
-        }
-        unawaited(stepTracker.setForeground(true));
-      case AppLifecycleState.inactive:
-      case AppLifecycleState.paused:
-      case AppLifecycleState.hidden:
-      case AppLifecycleState.detached:
-        unawaited(stepTracker.setForeground(false));
+    if (state == AppLifecycleState.resumed && notificationCoordinator != null) {
+      unawaited(notificationCoordinator.refreshPermission());
     }
+    unawaited(stepTracker.handleAppLifecycleState(state));
   }
 
   @override
