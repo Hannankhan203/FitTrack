@@ -426,6 +426,7 @@ class StepSensorChannelHandler(
         val args = call.arguments as? Map<*, *>
         val ownerUserId = args?.get(ARG_OWNER_USER_ID) as? String
         val rawSequence = args?.get(ARG_UP_TO_SEQUENCE)
+        val expectedLastReadingId = args?.get(ARG_EXPECTED_LAST_READING_ID) as? String
         val upToSequence = when (rawSequence) {
             is Int -> rawSequence.toLong()
             is Long -> rawSequence
@@ -444,6 +445,7 @@ class StepSensorChannelHandler(
         val ackResult = runtime.acknowledgeBufferedReadingsWithStatus(
             ownerUserId = ownerUserId,
             upToSequence = upToSequence,
+            expectedLastReadingId = expectedLastReadingId,
         )
         result.success(ackResult.toChannelMap())
     }
@@ -583,6 +585,7 @@ class StepSensorChannelHandler(
         const val ARG_TITLE = "title"
         const val ARG_BODY = "body"
         const val ARG_UP_TO_SEQUENCE = "upToSequence"
+        const val ARG_EXPECTED_LAST_READING_ID = "expectedLastReadingId"
         const val ARG_HAS_PENDING_PRIOR_DAY_BLOCK = "hasPendingPriorDayBlock"
         const val ARG_LAST_KNOWN_STEP_DATE = "lastKnownStepDate"
     }

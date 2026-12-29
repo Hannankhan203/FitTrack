@@ -23,6 +23,7 @@ final class DailyStepCheckpoint {
     required this.pendingSync,
     this.isManualBaseline = false,
     DateTime? manualBaselineUpdatedAt,
+    this.lastAppliedSpoolSequence,
   }) : ownerUserId = stepsUuid(ownerUserId, 'owner_user_id'),
        calendarDate = stepsCalendarDate(calendarDate),
        lastEventTimestamp = lastEventTimestamp?.toUtc(),
@@ -50,6 +51,9 @@ final class DailyStepCheckpoint {
         lastSyncedSteps == null) {
       throw const DailyStepsValidationException('last_synced_steps');
     }
+    if (lastAppliedSpoolSequence != null && lastAppliedSpoolSequence! < 1) {
+      throw const DailyStepsValidationException('last_applied_spool_sequence');
+    }
   }
 
   /// Persisted JSON schema version for forward-safe deserialization.
@@ -72,6 +76,11 @@ final class DailyStepCheckpoint {
   final bool isManualBaseline;
   final DateTime? manualBaselineUpdatedAt;
 
+  /// Highest native durable spool sequence durably applied into this owner's
+  /// local checkpoint/queue state, preventing duplicate counting of incremental
+  /// `step_detector` buckets if the process dies before native acknowledgement.
+  final int? lastAppliedSpoolSequence;
+
   /// Creates a checkpoint from an active [DailyStepAccumulatorState] and
   /// optional synchronization metadata.
   factory DailyStepCheckpoint.fromAccumulatorState({
@@ -83,6 +92,7 @@ final class DailyStepCheckpoint {
     DateTime? lastSyncedUpdatedAt,
     required bool pendingSync,
     DateTime? manualBaselineUpdatedAt,
+    int? lastAppliedSpoolSequence,
   }) => DailyStepCheckpoint(
     ownerUserId: ownerUserId,
     calendarDate: accumulatorState.calendarDate,
@@ -98,6 +108,7 @@ final class DailyStepCheckpoint {
     pendingSync: pendingSync,
     isManualBaseline: accumulatorState.isManualBaseline,
     manualBaselineUpdatedAt: manualBaselineUpdatedAt,
+    lastAppliedSpoolSequence: lastAppliedSpoolSequence,
   );
 
   /// Converts this checkpoint back into a pure-Dart [DailyStepAccumulatorState]
@@ -133,6 +144,8 @@ final class DailyStepCheckpoint {
     bool? isManualBaseline,
     DateTime? manualBaselineUpdatedAt,
     bool clearManualBaselineUpdatedAt = false,
+    int? lastAppliedSpoolSequence,
+    bool clearLastAppliedSpoolSequence = false,
   }) {
     return DailyStepCheckpoint(
       ownerUserId: ownerUserId,
@@ -163,6 +176,9 @@ final class DailyStepCheckpoint {
       manualBaselineUpdatedAt: clearManualBaselineUpdatedAt
           ? null
           : (manualBaselineUpdatedAt ?? this.manualBaselineUpdatedAt),
+      lastAppliedSpoolSequence: clearLastAppliedSpoolSequence
+          ? null
+          : (lastAppliedSpoolSequence ?? this.lastAppliedSpoolSequence),
     );
   }
 
@@ -182,6 +198,8 @@ final class DailyStepCheckpoint {
     'pending_sync': pendingSync,
     'is_manual_baseline': isManualBaseline,
     'manual_baseline_updated_at': manualBaselineUpdatedAt?.toIso8601String(),
+    if (lastAppliedSpoolSequence != null)
+      'last_applied_spool_sequence': lastAppliedSpoolSequence,
   };
 
   /// Strictly deserializes a checkpoint map, throwing
@@ -221,6 +239,10 @@ final class DailyStepCheckpoint {
       manualBaselineUpdatedAt: _optionalTimestamp(
         json,
         'manual_baseline_updated_at',
+      ),
+      lastAppliedSpoolSequence: _optionalInt(
+        json,
+        'last_applied_spool_sequence',
       ),
     );
   }
@@ -295,7 +317,8 @@ final class DailyStepCheckpoint {
           other.lastSyncedUpdatedAt == lastSyncedUpdatedAt &&
           other.pendingSync == pendingSync &&
           other.isManualBaseline == isManualBaseline &&
-          other.manualBaselineUpdatedAt == manualBaselineUpdatedAt;
+          other.manualBaselineUpdatedAt == manualBaselineUpdatedAt &&
+          other.lastAppliedSpoolSequence == lastAppliedSpoolSequence;
 
   @override
   int get hashCode => Object.hash(
@@ -313,5 +336,6 @@ final class DailyStepCheckpoint {
     pendingSync,
     isManualBaseline,
     manualBaselineUpdatedAt,
+    lastAppliedSpoolSequence,
   );
 }

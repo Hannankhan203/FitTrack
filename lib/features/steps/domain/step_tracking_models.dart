@@ -202,6 +202,8 @@ final class StepSensorReading {
     required this.elapsedRealtimeMs,
     this.receivedAt,
     this.sensorEventTimestampNs,
+    this.eventCount = 1,
+    this.isCounterReset = false,
   });
 
   final StepSensorKind sensorKind;
@@ -210,6 +212,16 @@ final class StepSensorReading {
   final int elapsedRealtimeMs;
   final DateTime? receivedAt;
   final int? sensorEventTimestampNs;
+
+  /// Number of discrete steps represented by this reading.
+  ///
+  /// Always `1` for `step_counter` and live `step_detector` events; may be
+  /// greater than `1` for compacted durable native `step_detector` buckets.
+  final int eventCount;
+
+  /// Optional native hint indicating that a counter reset or boot-epoch change
+  /// occurred at this counter reading.
+  final bool isCounterReset;
 
   /// Decodes a platform-channel event payload into a [StepSensorReading],
   /// returning `null` if required fields are missing or structurally malformed.
@@ -249,6 +261,24 @@ final class StepSensorReading {
       if (sensorEventTimestampNs == null) return null;
     }
 
+    var eventCount = 1;
+    if (payload.containsKey('eventCount') && payload['eventCount'] != null) {
+      final parsedCount = _asPositiveInt(payload['eventCount']);
+      if (parsedCount == null || parsedCount > maxStepCount) return null;
+      if (sensorKind == StepSensorKind.stepCounter && parsedCount != 1) {
+        return null;
+      }
+      eventCount = parsedCount;
+    }
+
+    var isCounterReset = false;
+    if (payload.containsKey('isCounterReset') &&
+        payload['isCounterReset'] != null) {
+      final rawReset = payload['isCounterReset'];
+      if (rawReset is! bool) return null;
+      isCounterReset = rawReset;
+    }
+
     return StepSensorReading(
       sensorKind: sensorKind,
       rawValue: raw,
@@ -256,6 +286,8 @@ final class StepSensorReading {
       elapsedRealtimeMs: elapsedMs,
       receivedAt: receivedAt,
       sensorEventTimestampNs: sensorEventTimestampNs,
+      eventCount: eventCount,
+      isCounterReset: isCounterReset,
     );
   }
 
@@ -279,7 +311,9 @@ final class StepSensorReading {
           other.timestamp == timestamp &&
           other.elapsedRealtimeMs == elapsedRealtimeMs &&
           other.receivedAt == receivedAt &&
-          other.sensorEventTimestampNs == sensorEventTimestampNs;
+          other.sensorEventTimestampNs == sensorEventTimestampNs &&
+          other.eventCount == eventCount &&
+          other.isCounterReset == isCounterReset;
 
   @override
   int get hashCode => Object.hash(
@@ -289,6 +323,8 @@ final class StepSensorReading {
     elapsedRealtimeMs,
     receivedAt,
     sensorEventTimestampNs,
+    eventCount,
+    isCounterReset,
   );
 }
 
@@ -531,6 +567,8 @@ enum BufferedReadingsDrainStatus {
   ok('ok'),
   invalidOwner('invalid_owner'),
   ownerMismatch('owner_mismatch'),
+  corruptStorage('corrupt_storage'),
+  storageUnavailable('storage_unavailable'),
   error('error');
 
   const BufferedReadingsDrainStatus(this.id);
@@ -552,6 +590,8 @@ enum BufferedReadingsAckStatus {
   ownerMismatch('owner_mismatch'),
   invalidSequence('invalid_sequence'),
   staleSequence('stale_sequence'),
+  corruptStorage('corrupt_storage'),
+  storageUnavailable('storage_unavailable'),
   error('error');
 
   const BufferedReadingsAckStatus(this.id);
@@ -825,6 +865,8 @@ final class BackgroundTrackingState {
     this.bootRestorePending = false,
     this.lastBootRestoreStatus,
     this.lastBootRestoreMessage,
+    this.lastSpoolFailureStatus,
+    this.lastSpoolFailureMessage,
   });
 
   const BackgroundTrackingState.inactive()
@@ -845,7 +887,9 @@ final class BackgroundTrackingState {
       restoredFromBoot = false,
       bootRestorePending = false,
       lastBootRestoreStatus = null,
-      lastBootRestoreMessage = null;
+      lastBootRestoreMessage = null,
+      lastSpoolFailureStatus = null,
+      lastSpoolFailureMessage = null;
 
   final bool isServiceRunning;
   final bool isTrackingEnabled;
@@ -865,6 +909,8 @@ final class BackgroundTrackingState {
   final bool bootRestorePending;
   final BootRestoreStatus? lastBootRestoreStatus;
   final String? lastBootRestoreMessage;
+  final String? lastSpoolFailureStatus;
+  final String? lastSpoolFailureMessage;
 
   bool isAuthoritativelyReadyForOwner(String ownerUserId) =>
       isReady &&
@@ -988,6 +1034,28 @@ final class BackgroundTrackingState {
       return null;
     }
 
+    final rawSpoolFailureStatus = payload['lastSpoolFailureStatus'];
+    final String? lastSpoolFailureStatus;
+    if (!payload.containsKey('lastSpoolFailureStatus') ||
+        rawSpoolFailureStatus == null) {
+      lastSpoolFailureStatus = null;
+    } else if (rawSpoolFailureStatus is String) {
+      lastSpoolFailureStatus = _optionalNonBlankString(rawSpoolFailureStatus);
+    } else {
+      return null;
+    }
+
+    final rawSpoolFailureMessage = payload['lastSpoolFailureMessage'];
+    final String? lastSpoolFailureMessage;
+    if (!payload.containsKey('lastSpoolFailureMessage') ||
+        rawSpoolFailureMessage == null) {
+      lastSpoolFailureMessage = null;
+    } else if (rawSpoolFailureMessage is String) {
+      lastSpoolFailureMessage = _boundedDiagnosticString(rawSpoolFailureMessage);
+    } else {
+      return null;
+    }
+
     return BackgroundTrackingState(
       isServiceRunning: payload['isServiceRunning']! as bool,
       isTrackingEnabled: payload['isTrackingEnabled']! as bool,
@@ -1008,21 +1076,27 @@ final class BackgroundTrackingState {
       bootRestorePending: bootRestorePending,
       lastBootRestoreStatus: lastBootRestoreStatus,
       lastBootRestoreMessage: lastBootRestoreMessage,
+      lastSpoolFailureStatus: lastSpoolFailureStatus,
+      lastSpoolFailureMessage: lastSpoolFailureMessage,
     );
   }
 }
 
-/// Sequenced, owner-scoped sensor reading buffered natively while detached.
+/// Sequenced, owner-scoped sensor reading persisted natively while detached.
 final class BufferedStepReading {
   const BufferedStepReading({
     required this.sequence,
     required this.ownerUserId,
     required this.reading,
+    this.readingId,
+    this.bootEpochMs,
   });
 
   final int sequence;
   final String ownerUserId;
   final StepSensorReading reading;
+  final String? readingId;
+  final int? bootEpochMs;
 
   static BufferedStepReading? tryFromChannelMap(Object? payload) {
     if (payload is! Map<Object?, Object?>) return null;
@@ -1032,10 +1106,26 @@ final class BufferedStepReading {
     if (sequence == null || ownerUserId == null || reading == null) {
       return null;
     }
+
+    String? readingId;
+    if (payload.containsKey('readingId') && payload['readingId'] != null) {
+      readingId = _optionalNonBlankString(payload['readingId']);
+      if (readingId == null) return null;
+    }
+
+    int? bootEpochMs;
+    if (payload.containsKey('bootEpochMs') && payload['bootEpochMs'] != null) {
+      final rawEpoch = payload['bootEpochMs'];
+      if (rawEpoch is! int) return null;
+      bootEpochMs = rawEpoch;
+    }
+
     return BufferedStepReading(
       sequence: sequence,
       ownerUserId: ownerUserId,
       reading: reading,
+      readingId: readingId,
+      bootEpochMs: bootEpochMs,
     );
   }
 }
@@ -1048,11 +1138,13 @@ final class BufferedReadingsDrainResult {
     required this.readings,
     required this.lastBufferedSequence,
     required this.lastAcknowledgedSequence,
+    this.message,
   });
 
   const BufferedReadingsDrainResult.empty({
     this.status = BufferedReadingsDrainStatus.ok,
     this.ownerUserId,
+    this.message,
   }) : readings = const <BufferedStepReading>[],
        lastBufferedSequence = 0,
        lastAcknowledgedSequence = 0;
@@ -1062,12 +1154,13 @@ final class BufferedReadingsDrainResult {
   final List<BufferedStepReading> readings;
   final int lastBufferedSequence;
   final int lastAcknowledgedSequence;
+  final String? message;
 
   static BufferedReadingsDrainResult fromChannelMap({
     required String expectedOwnerUserId,
     required Object? payload,
   }) {
-    final normalizedExpected = expectedOwnerUserId.trim();
+    final normalizedExpected = expectedOwnerUserId.trim().toLowerCase();
     if (normalizedExpected.isEmpty) {
       return const BufferedReadingsDrainResult.empty(
         status: BufferedReadingsDrainStatus.invalidOwner,
@@ -1080,11 +1173,18 @@ final class BufferedReadingsDrainResult {
       );
     }
     final status = BufferedReadingsDrainStatus.fromId(payload['status']);
-    final returnedOwner = _optionalNonBlankString(payload['ownerUserId']);
+    final returnedOwner = _optionalNonBlankString(
+      payload['ownerUserId'],
+    )?.toLowerCase();
+    final rawMessage = payload['message'];
+    final message = rawMessage is String
+        ? _boundedDiagnosticString(rawMessage)
+        : null;
     if (status != BufferedReadingsDrainStatus.ok) {
       return BufferedReadingsDrainResult.empty(
         status: status,
         ownerUserId: returnedOwner ?? normalizedExpected,
+        message: message,
       );
     }
     if (returnedOwner == null || returnedOwner != normalizedExpected) {
@@ -1105,6 +1205,7 @@ final class BufferedReadingsDrainResult {
     }
 
     final parsed = <BufferedStepReading>[];
+    final seenReadingIds = <String>{};
     var previousSequence = 0;
     for (final item in rawList) {
       final entry = BufferedStepReading.tryFromChannelMap(item);
@@ -1114,13 +1215,20 @@ final class BufferedReadingsDrainResult {
           ownerUserId: normalizedExpected,
         );
       }
-      if (entry.ownerUserId != normalizedExpected) {
+      if (entry.ownerUserId.toLowerCase() != normalizedExpected) {
         return BufferedReadingsDrainResult.empty(
           status: BufferedReadingsDrainStatus.ownerMismatch,
           ownerUserId: entry.ownerUserId,
         );
       }
       if (entry.sequence <= previousSequence) {
+        return BufferedReadingsDrainResult.empty(
+          status: BufferedReadingsDrainStatus.error,
+          ownerUserId: normalizedExpected,
+        );
+      }
+      final readingId = entry.readingId;
+      if (readingId != null && !seenReadingIds.add(readingId)) {
         return BufferedReadingsDrainResult.empty(
           status: BufferedReadingsDrainStatus.error,
           ownerUserId: normalizedExpected,
@@ -1136,6 +1244,7 @@ final class BufferedReadingsDrainResult {
       readings: List<BufferedStepReading>.unmodifiable(parsed),
       lastBufferedSequence: lastBuffered,
       lastAcknowledgedSequence: lastAcked,
+      message: message,
     );
   }
 }
@@ -1147,10 +1256,12 @@ final class BufferedReadingsAckResult {
     required this.status,
     required this.acknowledgedCount,
     required this.lastAcknowledgedSequence,
+    this.message,
   });
 
   const BufferedReadingsAckResult.error({
     this.status = BufferedReadingsAckStatus.error,
+    this.message,
   }) : acknowledged = false,
        acknowledgedCount = 0,
        lastAcknowledgedSequence = 0;
@@ -1159,6 +1270,7 @@ final class BufferedReadingsAckResult {
   final BufferedReadingsAckStatus status;
   final int acknowledgedCount;
   final int lastAcknowledgedSequence;
+  final String? message;
 
   static BufferedReadingsAckResult fromChannelMap(Object? payload) {
     if (payload is! Map<Object?, Object?>) {
@@ -1167,8 +1279,12 @@ final class BufferedReadingsAckResult {
     final status = BufferedReadingsAckStatus.fromId(payload['status']);
     final acknowledgedCount = _asNonNegativeInt(payload['acknowledgedCount']);
     final lastAcked = _asNonNegativeInt(payload['lastAcknowledgedSequence']);
+    final rawMessage = payload['message'];
+    final message = rawMessage is String
+        ? _boundedDiagnosticString(rawMessage)
+        : null;
     if (acknowledgedCount == null || lastAcked == null) {
-      return const BufferedReadingsAckResult.error();
+      return BufferedReadingsAckResult.error(status: status, message: message);
     }
     return BufferedReadingsAckResult(
       acknowledged:
@@ -1177,6 +1293,7 @@ final class BufferedReadingsAckResult {
       status: status,
       acknowledgedCount: acknowledgedCount,
       lastAcknowledgedSequence: lastAcked,
+      message: message,
     );
   }
 }

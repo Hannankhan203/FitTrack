@@ -709,4 +709,177 @@ void main() {
       expect(notActiveClear.eligible, isFalse);
     });
   });
+
+  group('Point 8 Prompt 3 — durable native spool contract & parsing', () {
+    test('parses readingId, bootEpochMs, eventCount, and isCounterReset cleanly', () {
+      final result = BufferedReadingsDrainResult.fromChannelMap(
+        expectedOwnerUserId: _ownerA.toUpperCase(),
+        payload: <String, Object?>{
+          'status': 'ok',
+          'ownerUserId': _ownerA,
+          'lastBufferedSequence': 2,
+          'lastAcknowledgedSequence': 0,
+          'readings': <Object>[
+            <String, Object>{
+              'readingId': '$_ownerA:1',
+              'sequence': 1,
+              'ownerUserId': _ownerA,
+              'sensorType': 'step_counter',
+              'rawValue': 120.0,
+              'eventCount': 1,
+              'bootEpochMs': 1735387190000,
+              'isCounterReset': true,
+              'timestampMs': 1735387200000,
+              'receivedAtMs': 1735387200050,
+              'elapsedRealtimeMs': 10000,
+              'sensorEventTimestampNs': 10000000000,
+            },
+            <String, Object>{
+              'readingId': '$_ownerA:2',
+              'sequence': 2,
+              'ownerUserId': _ownerA,
+              'sensorType': 'step_detector',
+              'rawValue': 1.0,
+              'eventCount': 14,
+              'bootEpochMs': 1735387190000,
+              'isCounterReset': false,
+              'timestampMs': 1735387260000,
+              'receivedAtMs': 1735387260050,
+              'elapsedRealtimeMs': 70000,
+              'sensorEventTimestampNs': 70000000000,
+            },
+          ],
+        },
+      );
+
+      expect(result.status, BufferedReadingsDrainStatus.ok);
+      expect(result.ownerUserId, _ownerA);
+      expect(result.readings, hasLength(2));
+      expect(result.readings[0].readingId, '$_ownerA:1');
+      expect(result.readings[0].bootEpochMs, 1735387190000);
+      expect(result.readings[0].reading.eventCount, 1);
+      expect(result.readings[0].reading.isCounterReset, isTrue);
+      expect(result.readings[1].readingId, '$_ownerA:2');
+      expect(result.readings[1].reading.sensorKind, StepSensorKind.stepDetector);
+      expect(result.readings[1].reading.rawValue, 1.0);
+      expect(result.readings[1].reading.eventCount, 14);
+    });
+
+    test('rejects invalid eventCount on step_counter and duplicate readingId in drain batch', () {
+      final invalidCounterCount = StepSensorReading.tryFromChannelMap(
+        const <String, Object>{
+          'sensorType': 'step_counter',
+          'rawValue': 500.0,
+          'eventCount': 3,
+          'timestampMs': 1735387200000,
+          'elapsedRealtimeMs': 10000,
+        },
+      );
+      expect(invalidCounterCount, isNull);
+
+      final zeroDetectorCount = StepSensorReading.tryFromChannelMap(
+        const <String, Object>{
+          'sensorType': 'step_detector',
+          'rawValue': 1.0,
+          'eventCount': 0,
+          'timestampMs': 1735387200000,
+          'elapsedRealtimeMs': 10000,
+        },
+      );
+      expect(zeroDetectorCount, isNull);
+
+      final duplicateIds = BufferedReadingsDrainResult.fromChannelMap(
+        expectedOwnerUserId: _ownerA,
+        payload: <String, Object?>{
+          'status': 'ok',
+          'ownerUserId': _ownerA,
+          'lastBufferedSequence': 2,
+          'lastAcknowledgedSequence': 0,
+          'readings': <Object>[
+            <String, Object>{
+              'readingId': 'same-id',
+              'sequence': 1,
+              'ownerUserId': _ownerA,
+              'sensorType': 'step_detector',
+              'rawValue': 1.0,
+              'eventCount': 2,
+              'timestampMs': 1735387200000,
+              'elapsedRealtimeMs': 10000,
+            },
+            <String, Object>{
+              'readingId': 'same-id',
+              'sequence': 2,
+              'ownerUserId': _ownerA,
+              'sensorType': 'step_detector',
+              'rawValue': 1.0,
+              'eventCount': 3,
+              'timestampMs': 1735387205000,
+              'elapsedRealtimeMs': 15000,
+            },
+          ],
+        },
+      );
+      expect(duplicateIds.status, BufferedReadingsDrainStatus.error);
+      expect(duplicateIds.readings, isEmpty);
+    });
+
+    test('maps corrupt_storage and storage_unavailable statuses on drain, ack, and state', () {
+      final corruptDrain = BufferedReadingsDrainResult.fromChannelMap(
+        expectedOwnerUserId: _ownerA,
+        payload: <String, Object?>{
+          'status': 'corrupt_storage',
+          'ownerUserId': _ownerA,
+          'lastBufferedSequence': 0,
+          'lastAcknowledgedSequence': 0,
+          'readings': const <Object>[],
+          'message': 'Corrupt spool for $_ownerA',
+        },
+      );
+      expect(corruptDrain.status, BufferedReadingsDrainStatus.corruptStorage);
+      expect(corruptDrain.message, contains('[redacted]'));
+      expect(corruptDrain.message, isNot(contains(_ownerA)));
+
+      final unavailableAck = BufferedReadingsAckResult.fromChannelMap(
+        const <String, Object?>{
+          'acknowledged': false,
+          'status': 'storage_unavailable',
+          'acknowledgedCount': 0,
+          'lastAcknowledgedSequence': 2,
+          'message': 'Disk full during atomic write',
+        },
+      );
+      expect(unavailableAck.acknowledged, isFalse);
+      expect(
+        unavailableAck.status,
+        BufferedReadingsAckStatus.storageUnavailable,
+      );
+      expect(unavailableAck.message, 'Disk full during atomic write');
+
+      final stateWithFailure = BackgroundTrackingState.tryFromChannelMap(
+        <String, Object?>{
+          'isServiceRunning': true,
+          'isTrackingEnabled': true,
+          'isListening': true,
+          'isReady': true,
+          'servicePhase': 'ready',
+          'activeOwnerUserId': _ownerA,
+          'sensorOwnership': 'background_service',
+          'activeSensorType': 'step_counter',
+          'hasBufferedReadings': false,
+          'bufferedReadingCount': 0,
+          'lastBufferedSequence': 0,
+          'lastAcknowledgedSequence': 0,
+          'lastSpoolFailureStatus': 'storage_exhausted',
+          'lastSpoolFailureMessage': 'Spool full for $_ownerA',
+        },
+      );
+      expect(stateWithFailure, isNotNull);
+      expect(stateWithFailure!.lastSpoolFailureStatus, 'storage_exhausted');
+      expect(stateWithFailure.lastSpoolFailureMessage, contains('[redacted]'));
+      expect(
+        stateWithFailure.lastSpoolFailureMessage,
+        isNot(contains(_ownerA)),
+      );
+    });
+  });
 }

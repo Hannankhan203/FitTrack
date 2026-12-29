@@ -2,6 +2,8 @@ package com.example.fittrack.steps
 
 import android.content.Context
 import android.content.Intent
+import java.io.File
+import java.util.Locale
 
 /**
  * Explicit ownership state for the single shared [HardwareStepSensorEngine].
@@ -22,27 +24,59 @@ data class StepNotificationContent(
 )
 
 /**
- * Owner-scoped sensor reading queued while Dart's [EventSink] is detached.
+ * Owner-scoped durable sensor reading persisted while Dart's [EventSink] is
+ * detached or offline.
  *
- * Carries a monotonic [sequence] assigned by [StepTrackingRuntime] so the
- * Dart/native bridge can drain and acknowledge readings without duplication or
- * cross-account leakage.
+ * Carries a durable monotonic [sequence] and stable [readingId] assigned by
+ * [NativeStepReadingSpool] so the Dart/native bridge can drain and acknowledge
+ * readings without duplication or cross-account leakage across process death
+ * and reboots.
  */
 data class BufferedStepReading(
     val sequence: Long,
     val ownerUserId: String,
     val reading: NativeStepReading,
+    val readingId: String = "$ownerUserId:$sequence",
+    val eventCount: Int = 1,
+    val calendarDate: String? = null,
+    val bootEpochMs: Long? = null,
+    val isCounterReset: Boolean = false,
 ) {
-    fun toChannelMap(): Map<String, Any> = mapOf(
-        "sequence" to sequence,
-        "ownerUserId" to ownerUserId,
-        "sensorType" to reading.sensorType,
-        "rawValue" to reading.rawValue,
-        "timestampMs" to reading.timestampMs,
-        "receivedAtMs" to reading.receivedAtMs,
-        "elapsedRealtimeMs" to reading.elapsedRealtimeMs,
-        "sensorEventTimestampNs" to reading.sensorEventTimestampNs,
-    )
+    fun toChannelMap(): Map<String, Any?> {
+        val map = LinkedHashMap<String, Any?>(13)
+        map["sequence"] = sequence
+        map["readingId"] = readingId
+        map["ownerUserId"] = ownerUserId
+        map["sensorType"] = reading.sensorType
+        map["rawValue"] = reading.rawValue
+        map["eventCount"] = eventCount
+        map["isCounterReset"] = isCounterReset
+        map["timestampMs"] = reading.timestampMs
+        map["receivedAtMs"] = reading.receivedAtMs
+        map["elapsedRealtimeMs"] = reading.elapsedRealtimeMs
+        map["sensorEventTimestampNs"] = reading.sensorEventTimestampNs
+        if (calendarDate != null) {
+            map["calendarDate"] = calendarDate
+        }
+        if (bootEpochMs != null) {
+            map["bootEpochMs"] = bootEpochMs
+        }
+        return map
+    }
+
+    companion object {
+        fun fromSpoolEntry(entry: SpoolStepReadingEntry): BufferedStepReading =
+            BufferedStepReading(
+                sequence = entry.sequence,
+                ownerUserId = entry.ownerUserId,
+                reading = entry.toNativeStepReading(),
+                readingId = entry.readingId,
+                eventCount = entry.eventCount,
+                calendarDate = entry.calendarDate,
+                bootEpochMs = entry.bootEpochMs,
+                isCounterReset = entry.isCounterReset,
+            )
+    }
 }
 
 /**
@@ -79,6 +113,8 @@ data class StepTrackingRuntimeSnapshot(
     val bootRestorePending: Boolean = false,
     val lastBootRestoreStatus: String? = null,
     val lastBootRestoreMessage: String? = null,
+    val lastSpoolFailureStatus: String? = null,
+    val lastSpoolFailureMessage: String? = null,
 ) {
     fun toChannelMap(): Map<String, Any?> = mapOf(
         "isServiceRunning" to isServiceRunning,
@@ -99,6 +135,8 @@ data class StepTrackingRuntimeSnapshot(
         "bootRestorePending" to bootRestorePending,
         "lastBootRestoreStatus" to lastBootRestoreStatus,
         "lastBootRestoreMessage" to lastBootRestoreMessage,
+        "lastSpoolFailureStatus" to lastSpoolFailureStatus,
+        "lastSpoolFailureMessage" to lastSpoolFailureMessage,
     )
 }
 
@@ -160,6 +198,8 @@ enum class DrainReadingsStatus(val id: String) {
     OK("ok"),
     INVALID_OWNER("invalid_owner"),
     OWNER_MISMATCH("owner_mismatch"),
+    CORRUPT_STORAGE("corrupt_storage"),
+    STORAGE_UNAVAILABLE("storage_unavailable"),
 }
 
 data class DrainReadingsResult(
@@ -168,6 +208,7 @@ data class DrainReadingsResult(
     val readings: List<BufferedStepReading>,
     val lastBufferedSequence: Long,
     val lastAcknowledgedSequence: Long,
+    val message: String? = null,
 ) {
     fun toChannelMap(): Map<String, Any?> = mapOf(
         "status" to status.id,
@@ -175,6 +216,7 @@ data class DrainReadingsResult(
         "readings" to readings.map { it.toChannelMap() },
         "lastBufferedSequence" to lastBufferedSequence,
         "lastAcknowledgedSequence" to lastAcknowledgedSequence,
+        "message" to message,
     )
 }
 
@@ -184,21 +226,25 @@ enum class AckReadingsStatus(val id: String) {
     OWNER_MISMATCH("owner_mismatch"),
     INVALID_SEQUENCE("invalid_sequence"),
     STALE_SEQUENCE("stale_sequence"),
+    CORRUPT_STORAGE("corrupt_storage"),
+    STORAGE_UNAVAILABLE("storage_unavailable"),
 }
 
 data class AckReadingsResult(
     val status: AckReadingsStatus,
     val acknowledgedCount: Int,
     val lastAcknowledgedSequence: Long,
+    val message: String? = null,
 ) {
     val acknowledged: Boolean
         get() = status == AckReadingsStatus.OK
 
-    fun toChannelMap(): Map<String, Any> = mapOf(
+    fun toChannelMap(): Map<String, Any?> = mapOf(
         "acknowledged" to acknowledged,
         "status" to status.id,
         "acknowledgedCount" to acknowledgedCount,
         "lastAcknowledgedSequence" to lastAcknowledgedSequence,
+        "message" to message,
     )
 }
 
@@ -240,14 +286,15 @@ data class BackgroundNotificationUpdateResult(
  * one destination:
  * - delivered live to [liveReadingSink] when a foreground Dart `EventSink` is
  *   attached, OR
- * - appended to the bounded owner-scoped in-process handoff buffer when
- *   detached and [sensorOwnership] is [SensorOwnership.BACKGROUND_SERVICE].
+ * - durably persisted to the owner-scoped [readingSpool]
+ *   ([NativeStepReadingSpool]) when detached and [sensorOwnership] is
+ *   [SensorOwnership.BACKGROUND_SERVICE].
  *
  * Intentionally does NOT:
  * - compute daily step totals natively,
  * - maintain a second step accumulator or Supabase writer,
  * - persist a conflicting copy of Flutter SharedPreferences owner state,
- * - act as an offline multi-day synchronization queue (Point 8).
+ * - perform background cloud synchronization or WorkManager jobs.
  */
 class StepTrackingRuntime private constructor(
     context: Context,
@@ -258,6 +305,9 @@ class StepTrackingRuntime private constructor(
     val notificationManager: StepNotificationManager = StepNotificationManager(appContext)
     val permissionManager: StepPermissionManager = StepPermissionManager(appContext)
     val bootRestoreStore: StepBootRestoreStore = StepBootRestoreStore(appContext)
+    val readingSpool: NativeStepReadingSpool = NativeStepReadingSpool(
+        spoolDirectory = File(appContext.filesDir, NativeStepReadingSpool.DEFAULT_SPOOL_DIR_NAME),
+    )
 
     private val lock = Any()
     private var isServiceRunning: Boolean = false
@@ -277,24 +327,44 @@ class StepTrackingRuntime private constructor(
     private var startDispatchGeneration: Long = 0L
     private var activeServiceInstanceGeneration: Long = 0L
 
-    private val readingBuffer: ArrayDeque<BufferedStepReading> = ArrayDeque()
-    private var nextSequence: Long = 1L
-    private var lastBufferedSequence: Long = 0L
-    private var lastAcknowledgedSequence: Long = 0L
+    private var lastSpoolFailureStatus: String? = null
+    private var lastSpoolFailureMessage: String? = null
 
     fun snapshot(): StepTrackingRuntimeSnapshot {
-        // Read persisted metadata before acquiring [lock] to avoid lock-ordering inversion.
+        // Read persisted boot metadata before acquiring [lock] to avoid lock-ordering inversion.
         val bootRecord = bootRestoreStore.read()
         return synchronized(lock) {
+            val activeOwner = activeOwnerUserId
+            val spoolMeta = activeOwner?.let { readingSpool.inspect(it) }
+            val effectiveSpoolFailureStatus = when {
+                spoolMeta != null && !spoolMeta.isHealthy -> spoolMeta.status.id
+                else -> lastSpoolFailureStatus
+            }
+            val effectiveSpoolFailureMessage = when {
+                spoolMeta != null && !spoolMeta.isHealthy -> spoolMeta.message
+                else -> lastSpoolFailureMessage
+            }
             StepTrackingRuntimeSnapshot(
                 isServiceRunning = isServiceRunning,
                 isTrackingEnabled = isTrackingEnabled,
-                activeOwnerUserId = activeOwnerUserId,
+                activeOwnerUserId = activeOwner,
                 sensorOwnership = sensorOwnership,
                 lastConfirmedNotification = lastConfirmedNotification,
-                bufferedReadingCount = readingBuffer.size,
-                lastBufferedSequence = lastBufferedSequence,
-                lastAcknowledgedSequence = lastAcknowledgedSequence,
+                bufferedReadingCount = if (spoolMeta != null && spoolMeta.isHealthy) {
+                    spoolMeta.entryCount
+                } else {
+                    0
+                },
+                lastBufferedSequence = if (spoolMeta != null && spoolMeta.isHealthy) {
+                    spoolMeta.lastSequence
+                } else {
+                    0L
+                },
+                lastAcknowledgedSequence = if (spoolMeta != null && spoolMeta.isHealthy) {
+                    spoolMeta.lastAcknowledgedSequence
+                } else {
+                    0L
+                },
                 sensorListening = sensorEngine.isListening(),
                 activeSensorType = sensorEngine.currentSensorType(),
                 servicePhase = serviceStartPhase,
@@ -305,6 +375,8 @@ class StepTrackingRuntime private constructor(
                 bootRestorePending = bootRecord.pendingRestore,
                 lastBootRestoreStatus = bootRecord.lastRestoreStatus,
                 lastBootRestoreMessage = bootRecord.lastRestoreMessage,
+                lastSpoolFailureStatus = effectiveSpoolFailureStatus,
+                lastSpoolFailureMessage = effectiveSpoolFailureMessage,
             )
         }
     }
@@ -1314,41 +1386,62 @@ class StepTrackingRuntime private constructor(
     }
 
     /**
-     * Returns buffered readings for [ownerUserId] in sequence order without
-     * acknowledging or removing them.
+     * Returns durable spooled readings for [ownerUserId] in strictly increasing
+     * sequence order without acknowledging or removing them.
+     *
+     * Operates strictly on [ownerUserId]'s isolated durable spool file, so
+     * pending readings remain recoverable across process death, crashes,
+     * reboots, service stops, and account switches without ever exposing
+     * another owner's readings.
      */
     fun drainBufferedReadings(ownerUserId: String?): DrainReadingsResult {
-        val normalizedOwner = normalizeOwnerId(ownerUserId)
+        val normalizedOwner = NativeStepReadingSpool.normalizeOwnerUuid(ownerUserId)
             ?: return DrainReadingsResult(
                 status = DrainReadingsStatus.INVALID_OWNER,
                 ownerUserId = null,
                 readings = emptyList(),
                 lastBufferedSequence = 0L,
                 lastAcknowledgedSequence = 0L,
+                message = "Owner user ID must be a valid UUID.",
             )
-        return synchronized(lock) {
-            if (activeOwnerUserId != normalizedOwner) {
-                return@synchronized DrainReadingsResult(
-                    status = DrainReadingsStatus.OWNER_MISMATCH,
-                    ownerUserId = normalizedOwner,
-                    readings = emptyList(),
-                    lastBufferedSequence = 0L,
-                    lastAcknowledgedSequence = 0L,
-                )
-            }
-            DrainReadingsResult(
-                status = DrainReadingsStatus.OK,
-                ownerUserId = normalizedOwner,
-                readings = readingBuffer.toList(),
-                lastBufferedSequence = lastBufferedSequence,
-                lastAcknowledgedSequence = lastAcknowledgedSequence,
-            )
+        val spoolResult = readingSpool.drain(normalizedOwner)
+        val mappedStatus = when (spoolResult.status) {
+            SpoolOperationStatus.OK -> DrainReadingsStatus.OK
+            SpoolOperationStatus.INVALID_OWNER -> DrainReadingsStatus.INVALID_OWNER
+            SpoolOperationStatus.CORRUPT_STORAGE,
+            SpoolOperationStatus.UNSUPPORTED_SCHEMA,
+            -> DrainReadingsStatus.CORRUPT_STORAGE
+            SpoolOperationStatus.STORAGE_UNAVAILABLE,
+            SpoolOperationStatus.STORAGE_EXHAUSTED,
+            SpoolOperationStatus.INVALID_READING,
+            SpoolOperationStatus.INVALID_SEQUENCE,
+            SpoolOperationStatus.STALE_SEQUENCE,
+            -> DrainReadingsStatus.STORAGE_UNAVAILABLE
         }
+        synchronized(lock) {
+            if (activeOwnerUserId == normalizedOwner) {
+                if (spoolResult.succeeded) {
+                    lastSpoolFailureStatus = null
+                    lastSpoolFailureMessage = null
+                } else {
+                    lastSpoolFailureStatus = spoolResult.status.id
+                    lastSpoolFailureMessage = spoolResult.message
+                }
+            }
+        }
+        return DrainReadingsResult(
+            status = mappedStatus,
+            ownerUserId = normalizedOwner,
+            readings = spoolResult.entries.map { BufferedStepReading.fromSpoolEntry(it) },
+            lastBufferedSequence = spoolResult.lastSequence,
+            lastAcknowledgedSequence = spoolResult.lastAcknowledgedSequence,
+            message = spoolResult.message,
+        )
     }
 
     /**
-     * Appends a raw reading to the bounded, owner-scoped native buffer when
-     * background service ownership is active.
+     * Appends a raw reading to the durable owner-scoped spool when background
+     * service ownership is active.
      *
      * Used as a main-thread fallback if a foreground `EventSink` detaches
      * while an in-flight reading is being posted to the main looper.
@@ -1367,7 +1460,7 @@ class StepTrackingRuntime private constructor(
     }
 
     /**
-     * Appends a raw reading to the bounded, owner-scoped native buffer for
+     * Appends a raw reading to the durable owner-scoped native spool for
      * [ownerUserId] only when it matches the active owner.
      */
     fun bufferReading(
@@ -1384,75 +1477,66 @@ class StepTrackingRuntime private constructor(
     }
 
     /**
-     * Returns an immutable copy of buffered readings for [ownerUserId] without
-     * removing them. Returns an empty list on owner mismatch.
+     * Returns an immutable copy of spooled readings for [ownerUserId] without
+     * removing them.
      */
     fun peekBufferedReadings(ownerUserId: String?): List<BufferedStepReading> =
         drainBufferedReadings(ownerUserId).readings
 
     /**
-     * Removes buffered readings with `sequence <= upToSequence` for the active
-     * owner. Rejects invalid, future, or strictly stale sequence numbers.
+     * Atomically removes durably spooled readings with `sequence <= upToSequence`
+     * for [ownerUserId]. Rejects invalid, future, strictly stale, mismatched,
+     * or corrupt acknowledgements without touching any other owner's spool.
      */
     fun acknowledgeBufferedReadingsWithStatus(
         ownerUserId: String?,
         upToSequence: Long,
+        expectedLastReadingId: String? = null,
     ): AckReadingsResult {
-        val normalizedOwner = normalizeOwnerId(ownerUserId)
+        val normalizedOwner = NativeStepReadingSpool.normalizeOwnerUuid(ownerUserId)
             ?: return AckReadingsResult(
                 status = AckReadingsStatus.INVALID_OWNER,
                 acknowledgedCount = 0,
                 lastAcknowledgedSequence = 0L,
+                message = "Owner user ID must be a valid UUID.",
             )
-        if (upToSequence <= 0L) {
-            return synchronized(lock) {
-                AckReadingsResult(
-                    status = AckReadingsStatus.INVALID_SEQUENCE,
-                    acknowledgedCount = 0,
-                    lastAcknowledgedSequence = if (activeOwnerUserId == normalizedOwner) {
-                        lastAcknowledgedSequence
-                    } else {
-                        0L
-                    },
-                )
+        val spoolResult = readingSpool.acknowledge(
+            ownerUserId = normalizedOwner,
+            upToSequence = upToSequence,
+            expectedLastReadingId = expectedLastReadingId,
+        )
+        val mappedStatus = when (spoolResult.status) {
+            SpoolOperationStatus.OK -> AckReadingsStatus.OK
+            SpoolOperationStatus.INVALID_OWNER -> AckReadingsStatus.INVALID_OWNER
+            SpoolOperationStatus.INVALID_SEQUENCE -> AckReadingsStatus.INVALID_SEQUENCE
+            SpoolOperationStatus.STALE_SEQUENCE -> AckReadingsStatus.STALE_SEQUENCE
+            SpoolOperationStatus.CORRUPT_STORAGE,
+            SpoolOperationStatus.UNSUPPORTED_SCHEMA,
+            -> AckReadingsStatus.CORRUPT_STORAGE
+            SpoolOperationStatus.STORAGE_UNAVAILABLE,
+            SpoolOperationStatus.STORAGE_EXHAUSTED,
+            SpoolOperationStatus.INVALID_READING,
+            -> AckReadingsStatus.STORAGE_UNAVAILABLE
+        }
+        synchronized(lock) {
+            if (activeOwnerUserId == normalizedOwner) {
+                if (spoolResult.succeeded) {
+                    lastSpoolFailureStatus = null
+                    lastSpoolFailureMessage = null
+                } else if (mappedStatus == AckReadingsStatus.CORRUPT_STORAGE ||
+                    mappedStatus == AckReadingsStatus.STORAGE_UNAVAILABLE
+                ) {
+                    lastSpoolFailureStatus = spoolResult.status.id
+                    lastSpoolFailureMessage = spoolResult.message
+                }
             }
         }
-        return synchronized(lock) {
-            if (activeOwnerUserId != normalizedOwner) {
-                return@synchronized AckReadingsResult(
-                    status = AckReadingsStatus.OWNER_MISMATCH,
-                    acknowledgedCount = 0,
-                    lastAcknowledgedSequence = 0L,
-                )
-            }
-            if (upToSequence > lastBufferedSequence) {
-                return@synchronized AckReadingsResult(
-                    status = AckReadingsStatus.INVALID_SEQUENCE,
-                    acknowledgedCount = 0,
-                    lastAcknowledgedSequence = lastAcknowledgedSequence,
-                )
-            }
-            if (upToSequence < lastAcknowledgedSequence) {
-                return@synchronized AckReadingsResult(
-                    status = AckReadingsStatus.STALE_SEQUENCE,
-                    acknowledgedCount = 0,
-                    lastAcknowledgedSequence = lastAcknowledgedSequence,
-                )
-            }
-            var removed = 0
-            while (readingBuffer.isNotEmpty() && readingBuffer.first().sequence <= upToSequence) {
-                readingBuffer.removeFirst()
-                removed++
-            }
-            if (upToSequence > lastAcknowledgedSequence) {
-                lastAcknowledgedSequence = upToSequence
-            }
-            AckReadingsResult(
-                status = AckReadingsStatus.OK,
-                acknowledgedCount = removed,
-                lastAcknowledgedSequence = lastAcknowledgedSequence,
-            )
-        }
+        return AckReadingsResult(
+            status = mappedStatus,
+            acknowledgedCount = spoolResult.acknowledgedCount,
+            lastAcknowledgedSequence = spoolResult.lastAcknowledgedSequence,
+            message = spoolResult.message,
+        )
     }
 
     fun acknowledgeBufferedReadings(
@@ -1462,7 +1546,7 @@ class StepTrackingRuntime private constructor(
 
     /**
      * Atomically routes every sensor event to either the attached live
-     * foreground sink OR the bounded background buffer — never both.
+     * foreground sink OR the durable owner-scoped native spool — never both.
      */
     private fun handleEngineReading(reading: NativeStepReading) {
         val sink: ((NativeStepReading) -> Unit)?
@@ -1487,47 +1571,16 @@ class StepTrackingRuntime private constructor(
     private fun appendBufferedReadingLocked(
         ownerUserId: String,
         reading: NativeStepReading,
-    ): BufferedStepReading {
-        if (readingBuffer.size >= MAX_BUFFERED_READINGS) {
-            evictOneLocked()
+    ): BufferedStepReading? {
+        val result = readingSpool.append(ownerUserId, reading)
+        if (!result.succeeded || result.entry == null) {
+            lastSpoolFailureStatus = result.status.id
+            lastSpoolFailureMessage = result.message
+            return null
         }
-        val entry = BufferedStepReading(
-            sequence = nextSequence++,
-            ownerUserId = ownerUserId,
-            reading = reading,
-        )
-        readingBuffer.addLast(entry)
-        lastBufferedSequence = entry.sequence
-        return entry
-    }
-
-    /**
-     * Drops one entry when the buffer hits [MAX_BUFFERED_READINGS].
-     *
-     * Prefers dropping an intermediate cumulative counter reading so boundary
-     * readings stay intact; falls back to removing the oldest entry.
-     */
-    private fun evictOneLocked() {
-        if (readingBuffer.isEmpty()) {
-            return
-        }
-        if (readingBuffer.size >= 3) {
-            val iterator = readingBuffer.iterator()
-            var index = 0
-            val lastIndex = readingBuffer.size - 1
-            while (iterator.hasNext()) {
-                val item = iterator.next()
-                val isIntermediate = index in 1 until lastIndex
-                if (isIntermediate &&
-                    item.reading.sensorType == HardwareStepSensorEngine.SENSOR_TYPE_COUNTER
-                ) {
-                    iterator.remove()
-                    return
-                }
-                index++
-            }
-        }
-        readingBuffer.removeFirst()
+        lastSpoolFailureStatus = null
+        lastSpoolFailureMessage = null
+        return BufferedStepReading.fromSpoolEntry(result.entry)
     }
 
     private fun isServiceReadyLocked(): Boolean =
@@ -1538,14 +1591,19 @@ class StepTrackingRuntime private constructor(
             sensorOwnership == SensorOwnership.BACKGROUND_SERVICE &&
             sensorEngine.isListening()
 
+    /**
+     * Clears in-memory background session ownership ONLY.
+     *
+     * Intentionally preserves every owner's durable on-disk [readingSpool] so
+     * stopping the foreground service, revoking permission, signing out, or
+     * switching accounts never discards unacknowledged offline readings.
+     */
     private fun resetOwnerDataLocked() {
         activeOwnerUserId = null
         isTrackingEnabled = false
         lastConfirmedNotification = null
-        readingBuffer.clear()
-        nextSequence = 1L
-        lastBufferedSequence = 0L
-        lastAcknowledgedSequence = 0L
+        lastSpoolFailureStatus = null
+        lastSpoolFailureMessage = null
     }
 
     private fun cancelNotificationSafely() {
@@ -1575,7 +1633,7 @@ class StepTrackingRuntime private constructor(
     }
 
     companion object {
-        const val MAX_BUFFERED_READINGS = 1024
+        const val MAX_BUFFERED_READINGS = NativeStepReadingSpool.DEFAULT_MAX_ENTRIES
 
         @Volatile
         private var instance: StepTrackingRuntime? = null
@@ -1598,7 +1656,7 @@ class StepTrackingRuntime private constructor(
         }
 
         fun normalizeOwnerId(rawOwnerId: String?): String? =
-            rawOwnerId?.trim()?.takeIf { it.isNotEmpty() }
+            rawOwnerId?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
 
         fun sanitizeNotificationContent(
             title: String?,

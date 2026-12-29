@@ -331,12 +331,14 @@ class DailyStepAccumulator {
     required DateTime readingTimestampUtc,
   }) {
     final current = _state;
+    final stepCount = reading.eventCount;
 
-    // 1. First reading ever: detector fires per live step -> 1 step.
+    // 1. First reading ever: detector fires per live step (1) or compacted
+    // durable native bucket (eventCount >= 1).
     if (current == null) {
       final nextState = DailyStepAccumulatorState(
         calendarDate: readingDate,
-        accumulatedSteps: 1,
+        accumulatedSteps: stepCount,
         sensorKind: StepSensorKind.stepDetector,
         lastElapsedRealtimeMs: reading.elapsedRealtimeMs,
         lastEventTimestamp: readingTimestampUtc,
@@ -345,12 +347,12 @@ class DailyStepAccumulator {
       return StepAccumulationResult(
         state: nextState,
         outcome: StepAccumulationOutcome.incremented,
-        addedSteps: 1,
+        addedSteps: stepCount,
       );
     }
 
-    // 2. Midnight rollover: finalize previous day and count this live step on
-    // the new calendar date.
+    // 2. Midnight rollover: finalize previous day and count this detector
+    // reading on the new calendar date.
     if (readingDate.isAfter(current.calendarDate)) {
       final finalized = DailyStepFinalizedDay(
         calendarDate: current.calendarDate,
@@ -358,7 +360,7 @@ class DailyStepAccumulator {
       );
       final nextState = DailyStepAccumulatorState(
         calendarDate: readingDate,
-        accumulatedSteps: 1,
+        accumulatedSteps: stepCount,
         sensorKind: StepSensorKind.stepDetector,
         lastElapsedRealtimeMs: reading.elapsedRealtimeMs,
         lastEventTimestamp: readingTimestampUtc,
@@ -367,12 +369,12 @@ class DailyStepAccumulator {
       return StepAccumulationResult(
         state: nextState,
         outcome: StepAccumulationOutcome.rolledOverToNewDay,
-        addedSteps: 1,
+        addedSteps: stepCount,
         finalizedPreviousDay: finalized,
       );
     }
 
-    if (current.accumulatedSteps >= maxStepCount) {
+    if (current.accumulatedSteps > maxStepCount - stepCount) {
       return StepAccumulationResult(
         state: current,
         outcome: StepAccumulationOutcome.ignoredInvalidReading,
@@ -387,7 +389,7 @@ class DailyStepAccumulator {
     );
 
     final nextState = current.copyWith(
-      accumulatedSteps: current.accumulatedSteps + 1,
+      accumulatedSteps: current.accumulatedSteps + stepCount,
       sensorKind: StepSensorKind.stepDetector,
       clearLastCounterValue: true,
       lastElapsedRealtimeMs: reading.elapsedRealtimeMs,
@@ -397,7 +399,7 @@ class DailyStepAccumulator {
     return StepAccumulationResult(
       state: nextState,
       outcome: StepAccumulationOutcome.incremented,
-      addedSteps: 1,
+      addedSteps: stepCount,
     );
   }
 
@@ -413,6 +415,9 @@ class DailyStepAccumulator {
     }
     if (reading.rawValue > maxStepCount) {
       return 'overflow';
+    }
+    if (reading.eventCount < 1 || reading.eventCount > maxStepCount) {
+      return 'invalid_event_count';
     }
     if (reading.elapsedRealtimeMs < 0) {
       return 'invalid_elapsed_time';
@@ -431,6 +436,9 @@ class DailyStepAccumulator {
       }
     }
     if (reading.sensorKind == StepSensorKind.stepCounter) {
+      if (reading.eventCount != 1) {
+        return 'invalid_event_count';
+      }
       if ((reading.rawValue - reading.rawValue.roundToDouble()).abs() > 1e-6) {
         return 'non_integer_counter';
       }

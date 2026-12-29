@@ -154,6 +154,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   Future<void>? _inFlightRecovery;
   String? _lastPersistedBufferedOwner;
   int _lastPersistedBufferedSequence = 0;
+  final Set<String> _appliedBufferedReadingIds = <String>{};
   _BackgroundNotificationSyncKey? _lastSentBackgroundNotification;
   bool _disposed = false;
   bool _syncingAuth = false;
@@ -220,13 +221,16 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     }
 
     final previousOwner = _ownerId;
+    final shouldFlushPreviousSpool =
+        previousOwner != null &&
+        previousOwner != normalizedOwner &&
+        _canFlushOwnerSpoolBeforeDetach(previousOwner);
     _syncingAuth = true;
     _initializingOwnerId = normalizedOwner;
     final opGeneration = ++_ownerGeneration;
 
-    // Immediately stop any active or previous owner's sensor stream and wipe
-    // visible state so zero checkpoint or step data can leak across accounts.
-    _resetBackgroundSessionState();
+    // Immediately stop any active or previous owner's sensor stream first so no
+    // live reading races while flushing previousOwner's durable native spool.
     if (previousOwner != null ||
         _sensorSubscription != null ||
         _snapshot.isListening) {
@@ -236,6 +240,17 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         return;
       }
     }
+    if (shouldFlushPreviousSpool) {
+      await _flushPreviousOwnerSpoolBeforeDetach(
+        owner: previousOwner,
+        opGeneration: opGeneration,
+      );
+      if (_disposed || opGeneration != _ownerGeneration) {
+        _finishAuthSyncIfCurrent(opGeneration);
+        return;
+      }
+    }
+    _resetBackgroundSessionState();
     if (previousOwner != null) {
       await _clearBackgroundOwnerSafely(
         ownerUserId: previousOwner,
@@ -339,13 +354,44 @@ class AutomaticStepTrackerController extends ChangeNotifier {
               'Local step tracking progress could not be restored. Manual tracking still works.';
       }
 
+      // 3. Query device capabilities and actual OS permission status before
+      //    finalizing prior-day rollover when a durable queue is enabled, so
+      //    pending native spool readings from the checkpoint's date combine
+      //    with the restored checkpoint before rolling into the durable queue.
+      final capResult = await _safeGetCapabilitiesWithStatus();
+      if (_disposed || opGeneration != _ownerGeneration) return;
+      final capabilities = capResult.capabilities;
+      final permission = capabilities.isSupported
+          ? await _safeCheckPermission()
+          : StepPermissionState.unknown;
+      if (_disposed || opGeneration != _ownerGeneration) return;
+
       // Handle calendar-date rollover if persisted checkpoint is from a prior day.
       final nowDate = _todayCarrier;
       var rolloverBlocked = false;
       var attemptedQueueFlush = false;
+      var deferredPriorDayRollover = false;
+      final canRecoverPriorDaySpoolFirst =
+          _syncCoordinator.hasDurableQueue &&
+          enabled &&
+          capabilities.isSupported &&
+          permission.isAllowed;
+
+      if (restoredCheckpoint?.lastAppliedSpoolSequence
+          case final persistedSpoolSeq?) {
+        _lastPersistedBufferedOwner = normalizedOwner;
+        _lastPersistedBufferedSequence = persistedSpoolSeq;
+      }
+
       if (restoredCheckpoint != null &&
           restoredCheckpoint.calendarDate.isBefore(nowDate)) {
-        if (restoredCheckpoint.pendingSync) {
+        if (canRecoverPriorDaySpoolFirst) {
+          // Keep the prior-day checkpoint active in the accumulator while
+          // recovering any remaining native spool readings for that day (and
+          // intermediate offline days), then finalize rollover afterward.
+          deferredPriorDayRollover = true;
+          _accumulator.restoreState(restoredCheckpoint.toAccumulatorState());
+        } else if (restoredCheckpoint.pendingSync) {
           attemptedQueueFlush = _syncCoordinator.hasDurableQueue;
           final resolved = await _resolvePriorDayRollover(
             owner: normalizedOwner,
@@ -373,15 +419,6 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       } else {
         _accumulator.reset();
       }
-
-      // 3. Query device capabilities and actual OS permission status.
-      final capResult = await _safeGetCapabilitiesWithStatus();
-      if (_disposed || opGeneration != _ownerGeneration) return;
-      final capabilities = capResult.capabilities;
-      final permission = capabilities.isSupported
-          ? await _safeCheckPermission()
-          : StepPermissionState.unknown;
-      if (_disposed || opGeneration != _ownerGeneration) return;
 
       final status = _deriveStatus(
         capabilities: capabilities,
@@ -427,16 +464,25 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           sameOwnerBootRestored) {
         // Case A: Same verified owner and boot-restored service is already
         // running — adopt in place without dispatching a duplicate start,
-        // recover buffered readings after rollover check, and push fresh text.
+        // recover durable native spool readings, finalize any remaining
+        // prior-day rollover into the durable queue, and push fresh text.
         await _recoverBufferedReadings(
           owner: normalizedOwner,
           opGeneration: opGeneration,
           prefetchedState: effectiveNativeState,
         );
         if (_disposed || opGeneration != _ownerGeneration) return;
-        final blockedAfterRecovery = _syncCoordinator.hasUnsynchronizedPriorDay(
-          _todayCarrier,
-        );
+        if (deferredPriorDayRollover) {
+          attemptedQueueFlush = true;
+          rolloverBlocked = await _finalizeDeferredPriorDayRollover(
+            owner: normalizedOwner,
+            opGeneration: opGeneration,
+          );
+          if (_disposed || opGeneration != _ownerGeneration) return;
+        }
+        final blockedAfterRecovery =
+            rolloverBlocked ||
+            _syncCoordinator.hasUnsynchronizedPriorDay(_todayCarrier);
         if (!blockedAfterRecovery && !_isDisabling && _snapshot.isEnabled) {
           if (_isForeground) {
             await _startListeningIfEligible(expectedGeneration: opGeneration);
@@ -485,14 +531,25 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           prefetchedState: effectiveNativeState,
         );
         if (_disposed || opGeneration != _ownerGeneration) return;
-        await _startListeningIfEligible(expectedGeneration: opGeneration);
-        if (_disposed || opGeneration != _ownerGeneration) return;
+        if (deferredPriorDayRollover) {
+          attemptedQueueFlush = true;
+          rolloverBlocked = await _finalizeDeferredPriorDayRollover(
+            owner: normalizedOwner,
+            opGeneration: opGeneration,
+          );
+          if (_disposed || opGeneration != _ownerGeneration) return;
+        }
+        if (!rolloverBlocked) {
+          await _startListeningIfEligible(expectedGeneration: opGeneration);
+          if (_disposed || opGeneration != _ownerGeneration) return;
+        }
 
         final alreadyRetriedPending =
             pendingBootRestoreForOwner &&
             _bootRestoreRetryOwner == normalizedOwner &&
             _bootRestoreRetryAuthGeneration == generation;
-        if (!alreadyRetriedPending &&
+        if (!rolloverBlocked &&
+            !alreadyRetriedPending &&
             !_isDisabling &&
             _snapshot.isEnabled &&
             _snapshot.permissionState.isAllowed &&
@@ -575,6 +632,21 @@ class AutomaticStepTrackerController extends ChangeNotifier {
             expectedOwnerId: normalizedOwner,
           );
         }
+      } else if (deferredPriorDayRollover) {
+        // Enabled & eligible but currently backgrounded (not Case A): recover
+        // any durable spool entries and finalize prior-day rollover cleanly.
+        await _recoverBufferedReadings(
+          owner: normalizedOwner,
+          opGeneration: opGeneration,
+          prefetchedState: effectiveNativeState,
+        );
+        if (_disposed || opGeneration != _ownerGeneration) return;
+        attemptedQueueFlush = true;
+        rolloverBlocked = await _finalizeDeferredPriorDayRollover(
+          owner: normalizedOwner,
+          opGeneration: opGeneration,
+        );
+        if (_disposed || opGeneration != _ownerGeneration) return;
       }
 
       if (!rolloverBlocked &&
@@ -606,18 +678,29 @@ class AutomaticStepTrackerController extends ChangeNotifier {
 
   Future<void> _detachCurrentOwner({required bool clearForSignedOut}) async {
     final previousOwner = _ownerId;
+    final shouldFlushPreviousSpool =
+        previousOwner != null && _canFlushOwnerSpoolBeforeDetach(previousOwner);
     final opGeneration = ++_ownerGeneration;
     _syncingAuth = false;
     _initializingOwnerId = null;
     _recheckAuthAfterCurrent = false;
     _bootRestoreRetryOwner = null;
     _bootRestoreRetryAuthGeneration = null;
+
+    await _stopSensorAndSubscription();
+    if (_disposed || opGeneration != _ownerGeneration) return;
+    if (shouldFlushPreviousSpool) {
+      await _flushPreviousOwnerSpoolBeforeDetach(
+        owner: previousOwner,
+        opGeneration: opGeneration,
+      );
+      if (_disposed || opGeneration != _ownerGeneration) return;
+    }
+
     _ownerId = null;
     _boundAuthGeneration = null;
     _resetBackgroundSessionState();
 
-    await _stopSensorAndSubscription();
-    if (_disposed || opGeneration != _ownerGeneration) return;
     if (previousOwner != null) {
       await _clearBackgroundOwnerSafely(
         ownerUserId: previousOwner,
@@ -2093,6 +2176,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     required String owner,
     required DateTime targetDate,
     required int opGeneration,
+    bool allowRemoteFlush = true,
   }) async {
     final current = _syncCoordinator.currentCheckpoint;
     if (!_isPriorDayPendingFor(targetDate, current)) return true;
@@ -2112,13 +2196,19 @@ class AutomaticStepTrackerController extends ChangeNotifier {
             _syncCoordinator.currentCheckpoint,
           );
       if (queuedSafely) {
-        await _syncCoordinator.flush(ownerUserId: owner);
-        if (_disposed || opGeneration != _ownerGeneration) return false;
+        if (allowRemoteFlush) {
+          await _syncCoordinator.flush(ownerUserId: owner);
+          if (_disposed || opGeneration != _ownerGeneration) return false;
+        }
         return !_isPriorDayPendingFor(
           targetDate,
           _syncCoordinator.currentCheckpoint,
         );
       }
+    }
+
+    if (!allowRemoteFlush) {
+      return false;
     }
 
     return _attemptPriorDayFlush(
@@ -2902,20 +2992,26 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         _backgroundServiceActive = false;
         _updateSnapshot(_copySnapshot(isBackgroundTrackingActive: false));
       }
-      return;
-    }
-
-    final confirmedReady = _isNativeBackgroundActiveForOwner(nativeState, owner);
-    _backgroundServiceActive = confirmedReady;
-    if (!confirmedReady && _snapshot.isBackgroundTrackingActive) {
-      _updateSnapshot(_copySnapshot(isBackgroundTrackingActive: false));
-    }
-    if (nativeState.lastBufferedSequence < _lastPersistedBufferedSequence &&
-        _lastPersistedBufferedOwner == owner) {
-      _lastPersistedBufferedSequence = 0;
-    }
-    if (!nativeState.hasBufferedReadings) {
-      return;
+      // Do NOT return early: an owner's durable native spool survives process
+      // death, crashes, reboots, service stops, and account switches even when
+      // no foreground service is currently active for that owner.
+    } else {
+      final confirmedReady = _isNativeBackgroundActiveForOwner(
+        nativeState,
+        owner,
+      );
+      _backgroundServiceActive = confirmedReady;
+      if (!confirmedReady && _snapshot.isBackgroundTrackingActive) {
+        _updateSnapshot(_copySnapshot(isBackgroundTrackingActive: false));
+      }
+      if (nativeState.lastBufferedSequence < _lastPersistedBufferedSequence &&
+          _lastPersistedBufferedOwner == owner) {
+        _lastPersistedBufferedSequence = 0;
+      }
+      if (!nativeState.hasBufferedReadings &&
+          nativeState.lastSpoolFailureStatus == null) {
+        return;
+      }
     }
 
     final drainResult = await _safeDrainBufferedReadings(ownerUserId: owner);
@@ -2927,23 +3023,46 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       return;
     }
 
+    if (drainResult.status == BufferedReadingsDrainStatus.corruptStorage) {
+      _updateSnapshot(
+        _copySnapshot(
+          errorMessage:
+              'Saved offline step readings could not be read safely and were preserved for protection. Manual entry remains available.',
+        ),
+      );
+      return;
+    }
+    if (drainResult.status == BufferedReadingsDrainStatus.storageUnavailable) {
+      _updateSnapshot(
+        _copySnapshot(
+          errorMessage:
+              'Device storage was temporarily unavailable while recovering offline step readings.',
+        ),
+      );
+      return;
+    }
     if (drainResult.status != BufferedReadingsDrainStatus.ok ||
-        drainResult.ownerUserId != owner ||
+        drainResult.ownerUserId?.toLowerCase() != owner ||
         drainResult.readings.isEmpty) {
+      if (nativeState.activeOwnerUserId == owner &&
+          nativeState.lastSpoolFailureStatus != null &&
+          _snapshot.errorMessage == null) {
+        _updateSnapshot(
+          _copySnapshot(
+            errorMessage: _spoolFailureUserMessage(
+              nativeState.lastSpoolFailureStatus!,
+            ),
+          ),
+        );
+      }
       return;
     }
 
     // Validate the full batch before applying or acknowledging anything so a
-    // malformed or owner-mismatched entry can never be skipped under a later
-    // sequence watermark.
-    var previousSequence = 0;
-    for (final entry in drainResult.readings) {
-      if (entry.ownerUserId != owner ||
-          entry.sequence <= previousSequence ||
-          !_isBufferedReadingStructurallyValid(entry.reading)) {
-        return;
-      }
-      previousSequence = entry.sequence;
+    // malformed, duplicate-ID, or owner-mismatched entry can never be skipped
+    // under a later sequence watermark.
+    if (!_isBufferedBatchValid(owner: owner, readings: drainResult.readings)) {
+      return;
     }
 
     if (drainResult.lastBufferedSequence < _lastPersistedBufferedSequence &&
@@ -2987,20 +3106,238 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     }
 
     try {
+      final ackResult = await _sensorSource.acknowledgeBufferedReadings(
+        ownerUserId: owner,
+        upToSequence: ackSequence,
+      );
+      if (_disposed || opGeneration != _ownerGeneration || _ownerId != owner) {
+        return;
+      }
+      if (ackResult.status == BufferedReadingsAckStatus.corruptStorage) {
+        _updateSnapshot(
+          _copySnapshot(
+            errorMessage:
+                'Saved offline step readings could not be updated safely and were preserved for protection.',
+          ),
+        );
+      } else if (ackResult.status ==
+          BufferedReadingsAckStatus.storageUnavailable) {
+        _updateSnapshot(
+          _copySnapshot(
+            errorMessage:
+                'Device storage was temporarily unavailable while confirming recovered step readings.',
+          ),
+        );
+      }
+    } on Object {
+      // Checkpoint, durable sync queue, and idempotency guards protect replay
+      // if acknowledgement fails transiently.
+    }
+  }
+
+  bool _canFlushOwnerSpoolBeforeDetach(String owner) =>
+      _snapshot.initialized &&
+      _snapshot.isEnabled &&
+      _snapshot.permissionState.isAllowed &&
+      _inFlightRecovery == null &&
+      _syncCoordinator.attachedOwnerId == owner;
+
+  /// Best-effort local recovery of [owner]'s durable native spool immediately
+  /// before detaching [owner] on sign-out or account switch.
+  ///
+  /// Persists locally into checkpoint and durable pending-sync queue without
+  /// issuing remote network writes. If draining or local persistence fails,
+  /// readings remain unacknowledged inside [owner]'s durable on-disk spool.
+  Future<void> _flushPreviousOwnerSpoolBeforeDetach({
+    required String owner,
+    required int opGeneration,
+  }) async {
+    if (_disposed ||
+        opGeneration != _ownerGeneration ||
+        _syncCoordinator.attachedOwnerId != owner) {
+      return;
+    }
+    final drainResult = await _safeDrainBufferedReadings(ownerUserId: owner);
+    if (_disposed ||
+        opGeneration != _ownerGeneration ||
+        _syncCoordinator.attachedOwnerId != owner) {
+      return;
+    }
+    if (drainResult.status != BufferedReadingsDrainStatus.ok ||
+        drainResult.ownerUserId?.toLowerCase() != owner ||
+        drainResult.readings.isEmpty) {
+      return;
+    }
+    if (!_isBufferedBatchValid(owner: owner, readings: drainResult.readings)) {
+      return;
+    }
+
+    int? watermarkToAck;
+    final replayFuture = _eventQueue.then((_) async {
+      watermarkToAck = await _applyValidatedBufferedReadings(
+        owner: owner,
+        opGeneration: opGeneration,
+        readings: drainResult.readings,
+        allowRemoteSync: false,
+        isDetachingOwner: true,
+      );
+    });
+    _eventQueue = replayFuture.catchError((Object error, StackTrace stackTrace) {
+      if (kDebugMode) {
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stackTrace,
+            library: 'fittrack.steps',
+            context: ErrorDescription(
+              'while persisting owner native spool before sign-out or account switch',
+            ),
+          ),
+        );
+      }
+    });
+    await _eventQueue;
+
+    final ackSequence = watermarkToAck;
+    if (ackSequence == null ||
+        ackSequence <= 0 ||
+        _disposed ||
+        opGeneration != _ownerGeneration ||
+        _syncCoordinator.attachedOwnerId != owner) {
+      return;
+    }
+
+    try {
       await _sensorSource.acknowledgeBufferedReadings(
         ownerUserId: owner,
         upToSequence: ackSequence,
       );
     } on Object {
-      // Checkpoint and _lastPersistedBufferedSequence already protect replay
-      // if acknowledgement fails transiently.
+      // Unacknowledged entries remain safely preserved on disk and are
+      // idempotently deduplicated if redelivered when this owner signs back in.
     }
   }
+
+  /// Finalizes a deferred prior-day checkpoint after durable native spool
+  /// recovery completes on startup.
+  ///
+  /// Returns `true` if rollover remains blocked, `false` if today's tracking
+  /// can proceed cleanly.
+  Future<bool> _finalizeDeferredPriorDayRollover({
+    required String owner,
+    required int opGeneration,
+  }) async {
+    final nowDate = _todayCarrier;
+    final current = _syncCoordinator.currentCheckpoint;
+    if (current == null || !current.calendarDate.isBefore(nowDate)) {
+      return false;
+    }
+
+    if (current.pendingSync) {
+      final resolved = await _resolvePriorDayRollover(
+        owner: owner,
+        targetDate: nowDate,
+        opGeneration: opGeneration,
+      );
+      if (_disposed || opGeneration != _ownerGeneration || _ownerId != owner) {
+        return true;
+      }
+      if (!resolved) {
+        final preserved = _syncCoordinator.currentCheckpoint ?? current;
+        _accumulator.restoreState(preserved.toAccumulatorState());
+        _updateSnapshot(
+          _snapshotFromCheckpoint(
+            ownerUserId: owner,
+            activeDate: nowDate,
+            checkpoint: preserved,
+            initialized: true,
+            isLoading: false,
+            isBusy: _snapshot.isBusy,
+            isEnabled: _snapshot.isEnabled,
+            isListening: false,
+            isForeground: _isForeground,
+            isBackgroundTrackingActive: false,
+            capabilities: _snapshot.capabilities,
+            permissionState: _snapshot.permissionState,
+            status: _deriveStatus(
+              capabilities: _snapshot.capabilities,
+              permission: _snapshot.permissionState,
+              enabled: _snapshot.isEnabled,
+              listening: false,
+            ),
+            activeSensor: _snapshot.activeSensor,
+            errorMessage: _pendingRolloverMessage(preserved),
+          ),
+        );
+        return true;
+      }
+    }
+
+    _accumulator.reset();
+    final afterRolloverCheckpoint = _syncCoordinator.currentCheckpoint;
+    final todayCheckpoint =
+        afterRolloverCheckpoint != null &&
+            afterRolloverCheckpoint.calendarDate == nowDate
+        ? afterRolloverCheckpoint
+        : null;
+    _updateSnapshot(
+      _snapshotFromCheckpoint(
+        ownerUserId: owner,
+        activeDate: nowDate,
+        checkpoint: todayCheckpoint,
+        initialized: true,
+        isLoading: false,
+        isBusy: _snapshot.isBusy,
+        isEnabled: _snapshot.isEnabled,
+        isListening: _snapshot.isListening,
+        isForeground: _isForeground,
+        isBackgroundTrackingActive: _backgroundServiceActive,
+        capabilities: _snapshot.capabilities,
+        permissionState: _snapshot.permissionState,
+        status: _snapshot.status,
+        activeSensor: _snapshot.activeSensor,
+        errorMessage: _snapshot.errorMessage,
+      ),
+    );
+    return false;
+  }
+
+  bool _isBufferedBatchValid({
+    required String owner,
+    required List<BufferedStepReading> readings,
+  }) {
+    var previousSequence = 0;
+    final seenReadingIds = <String>{};
+    for (final entry in readings) {
+      if (entry.ownerUserId.toLowerCase() != owner ||
+          entry.sequence <= previousSequence ||
+          !_isBufferedReadingStructurallyValid(entry.reading)) {
+        return false;
+      }
+      final readingId = entry.readingId;
+      if (readingId != null && !seenReadingIds.add(readingId)) {
+        return false;
+      }
+      previousSequence = entry.sequence;
+    }
+    return true;
+  }
+
+  String _spoolFailureUserMessage(String failureStatus) => switch (failureStatus) {
+    'corrupt_storage' || 'unsupported_schema' =>
+      'Saved offline step readings could not be read safely and were preserved for protection. Manual entry remains available.',
+    'storage_exhausted' =>
+      'Device storage for offline step readings is full. Open FitTrack regularly to save pending activity.',
+    _ =>
+      'Device storage was temporarily unavailable while saving offline step readings.',
+  };
 
   Future<int?> _applyValidatedBufferedReadings({
     required String owner,
     required int opGeneration,
     required List<BufferedStepReading> readings,
+    bool allowRemoteSync = true,
+    bool isDetachingOwner = false,
   }) async {
     int? maxSafeWatermark;
     DailyStepCheckpoint? latestCheckpoint = _syncCoordinator.currentCheckpoint;
@@ -3009,13 +3346,16 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     for (final entry in readings) {
       if (_disposed ||
           opGeneration != _ownerGeneration ||
-          _ownerId != owner ||
-          !_snapshot.isEnabled) {
+          _syncCoordinator.attachedOwnerId != owner ||
+          (!isDetachingOwner && (_ownerId != owner || !_snapshot.isEnabled))) {
         return null;
       }
 
-      if (_lastPersistedBufferedOwner == owner &&
-          entry.sequence <= _lastPersistedBufferedSequence) {
+      final readingId = entry.readingId;
+      if ((_lastPersistedBufferedOwner == owner &&
+              entry.sequence <= _lastPersistedBufferedSequence) ||
+          (readingId != null &&
+              _appliedBufferedReadingIds.contains(readingId))) {
         maxSafeWatermark = entry.sequence;
         continue;
       }
@@ -3031,6 +3371,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       )) {
         _lastPersistedBufferedOwner = owner;
         _lastPersistedBufferedSequence = entry.sequence;
+        if (readingId != null) {
+          _appliedBufferedReadingIds.add(readingId);
+        }
         maxSafeWatermark = entry.sequence;
         continue;
       }
@@ -3040,8 +3383,12 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           owner: owner,
           targetDate: readingDate,
           opGeneration: opGeneration,
+          allowRemoteFlush: allowRemoteSync,
         );
-        if (_disposed || opGeneration != _ownerGeneration || _ownerId != owner) {
+        if (_disposed ||
+            opGeneration != _ownerGeneration ||
+            _syncCoordinator.attachedOwnerId != owner ||
+            (!isDetachingOwner && _ownerId != owner)) {
           return null;
         }
         if (!resolved) {
@@ -3049,6 +3396,111 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           final preserved =
               _syncCoordinator.currentCheckpoint ?? currentCheckpoint!;
           _accumulator.restoreState(preserved.toAccumulatorState());
+          if (!isDetachingOwner) {
+            _resetBackgroundSessionState();
+            await _stopSensorAndSubscription();
+            if (!_isOwnerCleanupCurrent(
+              opGeneration: opGeneration,
+              owner: owner,
+            )) {
+              return null;
+            }
+            await _stopBackgroundTrackingSafely(
+              ownerUserId: owner,
+              expectedGeneration: opGeneration,
+              expectedOwnerId: owner,
+            );
+            if (_disposed || opGeneration != _ownerGeneration) return null;
+            _updateSnapshot(
+              _snapshotFromCheckpoint(
+                ownerUserId: owner,
+                activeDate: readingDate,
+                checkpoint: preserved,
+                initialized: true,
+                isLoading: false,
+                isBusy: _snapshot.isBusy,
+                isEnabled: _snapshot.isEnabled,
+                isListening: false,
+                isForeground: _isForeground,
+                isBackgroundTrackingActive: false,
+                capabilities: _snapshot.capabilities,
+                permissionState: _snapshot.permissionState,
+                status: _deriveStatus(
+                  capabilities: _snapshot.capabilities,
+                  permission: _snapshot.permissionState,
+                  enabled: _snapshot.isEnabled,
+                  listening: false,
+                ),
+                activeSensor: _snapshot.activeSensor,
+                errorMessage: _pendingRolloverMessage(preserved),
+              ),
+            );
+          }
+          break;
+        }
+        _accumulator.reset();
+      }
+
+      final accumulation = _accumulator.processReading(reading);
+      if (accumulation.outcome ==
+          StepAccumulationOutcome.ignoredInvalidReading) {
+        // Stop before advancing watermark so unexpected invalid entries remain
+        // visible rather than being silently acknowledged away.
+        break;
+      }
+      if (accumulation.outcome ==
+          StepAccumulationOutcome.ignoredBackwardsClock) {
+        _lastPersistedBufferedOwner = owner;
+        _lastPersistedBufferedSequence = entry.sequence;
+        if (readingId != null) {
+          _appliedBufferedReadingIds.add(readingId);
+        }
+        maxSafeWatermark = entry.sequence;
+        continue;
+      }
+
+      final nextState = accumulation.state;
+      if (nextState == null) {
+        break;
+      }
+
+      final syncResult = await _syncCoordinator.recordAutomaticUpdate(
+        ownerUserId: owner,
+        accumulatorState: nextState,
+        allowRemoteSync: allowRemoteSync,
+        appliedSpoolSequence: entry.sequence,
+      );
+      if (_disposed ||
+          opGeneration != _ownerGeneration ||
+          _syncCoordinator.attachedOwnerId != owner ||
+          (!isDetachingOwner && _ownerId != owner)) {
+        return null;
+      }
+
+      if (syncResult.outcome == StepSyncOutcome.rejectedOwnerMismatch) {
+        return null;
+      }
+
+      if (syncResult.outcome == StepSyncOutcome.localSaveFailed) {
+        // Never acknowledge when durable queue or checkpoint persistence failed.
+        if (!isDetachingOwner) {
+          _updateSnapshot(
+            _copySnapshot(
+              errorMessage: 'Could not save step progress locally.',
+            ),
+          );
+        }
+        break;
+      }
+
+      if (syncResult.outcome == StepSyncOutcome.pendingPriorDaySync) {
+        blockedByPriorDay = true;
+        final preserved =
+            syncResult.checkpoint ?? _syncCoordinator.currentCheckpoint;
+        if (preserved != null) {
+          _accumulator.restoreState(preserved.toAccumulatorState());
+        }
+        if (!isDetachingOwner) {
           _resetBackgroundSessionState();
           await _stopSensorAndSubscription();
           if (!_isOwnerCleanupCurrent(
@@ -3084,99 +3536,12 @@ class AutomaticStepTrackerController extends ChangeNotifier {
                 listening: false,
               ),
               activeSensor: _snapshot.activeSensor,
-              errorMessage: _pendingRolloverMessage(preserved),
+              errorMessage: preserved != null
+                  ? _pendingRolloverMessage(preserved)
+                  : 'Automatic tracking is paused until previous steps finish syncing.',
             ),
           );
-          break;
         }
-        _accumulator.reset();
-      }
-
-      final accumulation = _accumulator.processReading(reading);
-      if (accumulation.outcome ==
-          StepAccumulationOutcome.ignoredInvalidReading) {
-        // Stop before advancing watermark so unexpected invalid entries remain
-        // visible rather than being silently acknowledged away.
-        break;
-      }
-      if (accumulation.outcome ==
-          StepAccumulationOutcome.ignoredBackwardsClock) {
-        _lastPersistedBufferedOwner = owner;
-        _lastPersistedBufferedSequence = entry.sequence;
-        maxSafeWatermark = entry.sequence;
-        continue;
-      }
-
-      final nextState = accumulation.state;
-      if (nextState == null) {
-        break;
-      }
-
-      final syncResult = await _syncCoordinator.recordAutomaticUpdate(
-        ownerUserId: owner,
-        accumulatorState: nextState,
-      );
-      if (_disposed || opGeneration != _ownerGeneration || _ownerId != owner) {
-        return null;
-      }
-
-      if (syncResult.outcome == StepSyncOutcome.localSaveFailed) {
-        // Never acknowledge when checkpoint persistence failed.
-        _updateSnapshot(
-          _copySnapshot(
-            errorMessage: 'Could not save step progress locally.',
-          ),
-        );
-        break;
-      }
-
-      if (syncResult.outcome == StepSyncOutcome.pendingPriorDaySync) {
-        blockedByPriorDay = true;
-        final preserved =
-            syncResult.checkpoint ?? _syncCoordinator.currentCheckpoint;
-        if (preserved != null) {
-          _accumulator.restoreState(preserved.toAccumulatorState());
-        }
-        _resetBackgroundSessionState();
-        await _stopSensorAndSubscription();
-        if (!_isOwnerCleanupCurrent(
-          opGeneration: opGeneration,
-          owner: owner,
-        )) {
-          return null;
-        }
-        await _stopBackgroundTrackingSafely(
-          ownerUserId: owner,
-          expectedGeneration: opGeneration,
-          expectedOwnerId: owner,
-        );
-        if (_disposed || opGeneration != _ownerGeneration) return null;
-        _updateSnapshot(
-          _snapshotFromCheckpoint(
-            ownerUserId: owner,
-            activeDate: readingDate,
-            checkpoint: preserved,
-            initialized: true,
-            isLoading: false,
-            isBusy: _snapshot.isBusy,
-            isEnabled: _snapshot.isEnabled,
-            isListening: false,
-            isForeground: _isForeground,
-            isBackgroundTrackingActive: false,
-            capabilities: _snapshot.capabilities,
-            permissionState: _snapshot.permissionState,
-            status: _deriveStatus(
-              capabilities: _snapshot.capabilities,
-              permission: _snapshot.permissionState,
-              enabled: _snapshot.isEnabled,
-              listening: false,
-            ),
-            activeSensor: _snapshot.activeSensor,
-            errorMessage: preserved != null
-                ? _pendingRolloverMessage(preserved)
-                : 'Automatic tracking is paused until previous steps finish syncing.',
-          ),
-        );
         break;
       }
 
@@ -3189,10 +3554,14 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           syncResult.checkpoint ?? _syncCoordinator.currentCheckpoint;
       _lastPersistedBufferedOwner = owner;
       _lastPersistedBufferedSequence = entry.sequence;
+      if (readingId != null) {
+        _appliedBufferedReadingIds.add(readingId);
+      }
       maxSafeWatermark = entry.sequence;
     }
 
-    if (!blockedByPriorDay &&
+    if (!isDetachingOwner &&
+        !blockedByPriorDay &&
         latestCheckpoint != null &&
         !_disposed &&
         opGeneration == _ownerGeneration &&
@@ -3225,6 +3594,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     if (reading.sensorKind == StepSensorKind.none) return false;
     if (!reading.rawValue.isFinite || reading.rawValue < 0) return false;
     if (reading.rawValue > maxStepCount) return false;
+    if (reading.eventCount < 1 || reading.eventCount > maxStepCount) {
+      return false;
+    }
     if (reading.elapsedRealtimeMs < 0) return false;
     final localTimestamp = reading.timestamp.toLocal();
     if (localTimestamp.year < 1970 || localTimestamp.year > 9999) {
@@ -3238,6 +3610,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       }
     }
     if (reading.sensorKind == StepSensorKind.stepCounter) {
+      if (reading.eventCount != 1) return false;
       if ((reading.rawValue - reading.rawValue.roundToDouble()).abs() > 1e-6) {
         return false;
       }
@@ -3296,6 +3669,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     _inFlightBackgroundStart = null;
     _lastPersistedBufferedOwner = null;
     _lastPersistedBufferedSequence = 0;
+    _appliedBufferedReadingIds.clear();
     _lastSentBackgroundNotification = null;
   }
 

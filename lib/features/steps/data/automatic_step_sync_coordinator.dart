@@ -378,10 +378,16 @@ class AutomaticStepSyncCoordinator {
 
   /// Records a new automatic accumulator snapshot locally and triggers or
   /// schedules remote synchronization according to [policy].
+  ///
+  /// When [allowRemoteSync] is `false`, persists durable queue and checkpoint
+  /// state locally without scheduling timers or invoking remote repository
+  /// writes (used during sign-out/account-switch spool handoff).
   Future<StepSyncResult> recordAutomaticUpdate({
     required String ownerUserId,
     required DailyStepAccumulatorState accumulatorState,
     bool forceFlush = false,
+    bool allowRemoteSync = true,
+    int? appliedSpoolSequence,
   }) async {
     if (!_isAttachedOwner(ownerUserId)) {
       return const StepSyncResult(
@@ -468,6 +474,13 @@ class AutomaticStepSyncCoordinator {
         ? accumulatorState.accumulatedSteps > 0
         : accumulatorState.accumulatedSteps != lastSyncedSteps;
 
+    final existingSpoolSeq = existing?.lastAppliedSpoolSequence;
+    final nextAppliedSpoolSequence = appliedSpoolSequence == null
+        ? existingSpoolSeq
+        : (existingSpoolSeq == null || appliedSpoolSequence > existingSpoolSeq
+              ? appliedSpoolSequence
+              : existingSpoolSeq);
+
     final nextCheckpoint = DailyStepCheckpoint.fromAccumulatorState(
       ownerUserId: _attachedOwnerId!,
       accumulatorState: accumulatorState,
@@ -477,6 +490,7 @@ class AutomaticStepSyncCoordinator {
       lastSyncedUpdatedAt: lastSyncedUpdatedAt,
       pendingSync: hasMeaningfulRemoteDelta,
       manualBaselineUpdatedAt: manualBaselineUpdatedAt,
+      lastAppliedSpoolSequence: nextAppliedSpoolSequence,
     );
 
     if (queueStore != null && nextCheckpoint.pendingSync) {
@@ -548,6 +562,15 @@ class AutomaticStepSyncCoordinator {
       }
       return StepSyncResult(
         outcome: StepSyncOutcome.skippedUnchanged,
+        checkpoint: nextCheckpoint,
+      );
+    }
+
+    if (!allowRemoteSync) {
+      _cancelDebounceTimer();
+      _dirtySince ??= now;
+      return StepSyncResult(
+        outcome: StepSyncOutcome.deferredLocalOnly,
         checkpoint: nextCheckpoint,
       );
     }
@@ -721,6 +744,8 @@ class AutomaticStepSyncCoordinator {
     final StepSyncOutcome outcome;
     DailyStepRecord? authoritativeRecord;
 
+    final preservedSpoolSeq = activeCheckpoint?.lastAppliedSpoolSequence;
+
     switch (mutation) {
       case StepManualSavedMutation(:final record):
         reanchored = DailyStepCheckpoint(
@@ -738,6 +763,7 @@ class AutomaticStepSyncCoordinator {
           pendingSync: false,
           isManualBaseline: true,
           manualBaselineUpdatedAt: record.updatedAt,
+          lastAppliedSpoolSequence: preservedSpoolSeq,
         );
         outcome = StepSyncOutcome.reconciledManualAuthoritative;
         authoritativeRecord = record;
@@ -757,6 +783,7 @@ class AutomaticStepSyncCoordinator {
           pendingSync: false,
           isManualBaseline: true,
           manualBaselineUpdatedAt: now,
+          lastAppliedSpoolSequence: preservedSpoolSeq,
         );
         outcome = StepSyncOutcome.reconciledManualDeletion;
         authoritativeRecord = null;
