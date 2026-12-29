@@ -20,7 +20,9 @@ import 'package:fittrack/shared/widgets/fit_track_logo_mark.dart';
 import 'package:fittrack/core/config/supabase_environment_loader.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
+import 'package:fittrack/features/home/presentation/home_page.dart';
 import 'package:fittrack/features/nutrition/presentation/nutrition_page.dart';
+import 'package:fittrack/features/profile/presentation/profile_repository_scope.dart';
 import 'package:fittrack/features/progress/presentation/progress_page.dart';
 import 'package:fittrack/features/workouts/presentation/workouts_page.dart';
 import 'package:fittrack/main.dart' as fittrack_entry;
@@ -420,6 +422,120 @@ void main() {
     await _pumpSettleSafe(tester);
     expect(profiles.profile.loadCalls, callsAfterResume);
   });
+
+  testWidgets(
+    'active Home destination refreshes once on genuine resume and ignores duplicate resumed',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final profiles = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      await tester.pumpWidget(
+        FitTrackApp(
+          authRepository: auth,
+          profileRepositories: profiles.bundle,
+          sessionController: AuthSessionController(auth),
+          appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
+        ),
+      );
+      await _pumpSettleSafe(tester);
+      final profileBeforeResume = profiles.profile.loadCalls;
+      final fitnessBeforeResume = profiles.fitness.loadCalls;
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await _pumpSettleSafe(tester);
+
+      expect(profiles.profile.loadCalls, profileBeforeResume + 1);
+      expect(profiles.fitness.loadCalls, fitnessBeforeResume + 1);
+
+      // A repeated resumed event without backgrounding must not trigger reads.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await _pumpSettleSafe(tester);
+      expect(profiles.profile.loadCalls, profileBeforeResume + 1);
+      expect(profiles.fitness.loadCalls, fitnessBeforeResume + 1);
+    },
+  );
+
+  testWidgets(
+    'hidden Home destination does not refresh profile metrics on resume',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+      );
+      final profiles = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      await tester.pumpWidget(
+        FitTrackApp(
+          authRepository: auth,
+          profileRepositories: profiles.bundle,
+          sessionController: AuthSessionController(auth),
+          appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
+        ),
+      );
+      await _pumpSettleSafe(tester);
+      await tester.tap(find.text('Workouts').last);
+      await _pumpSettleSafe(tester);
+
+      final profileBeforeResume = profiles.profile.loadCalls;
+      final fitnessBeforeResume = profiles.fitness.loadCalls;
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await _pumpSettleSafe(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await _pumpSettleSafe(tester);
+
+      expect(profiles.profile.loadCalls, profileBeforeResume);
+      expect(profiles.fitness.loadCalls, fitnessBeforeResume);
+    },
+  );
+
+  testWidgets(
+    'standalone HomePage refreshes profile metrics once after genuine background resume',
+    (tester) async {
+      final profiles = FakeProfileRepositories(
+        existingProfile: existingPersonalProfile(),
+        existingFitnessProfile: existingFitnessProfile(),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: ProfileRepositoryScope(
+            repositories: profiles.bundle,
+            child: const Scaffold(body: HomePage(visible: true)),
+          ),
+        ),
+      );
+      await _pumpSettleSafe(tester);
+      expect(profiles.profile.loadCalls, 1);
+      expect(profiles.fitness.loadCalls, 1);
+
+      // Spurious resumed without a prior background transition is ignored.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await _pumpSettleSafe(tester);
+      expect(profiles.profile.loadCalls, 1);
+      expect(profiles.fitness.loadCalls, 1);
+
+      // Genuine pause -> resume refreshes exactly once.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await _pumpSettleSafe(tester);
+      expect(profiles.profile.loadCalls, 2);
+      expect(profiles.fitness.loadCalls, 2);
+    },
+  );
 
   testWidgets('wide shell uses a labeled rail for the same five destinations', (
     tester,

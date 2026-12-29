@@ -28,6 +28,7 @@ import '../../steps/domain/daily_steps_analytics.dart';
 import '../../steps/domain/daily_steps_repository.dart';
 import '../../steps/domain/daily_steps_values.dart';
 import '../../steps/domain/step_goal.dart';
+import '../../steps/domain/step_metrics_estimator.dart';
 import '../../steps/presentation/daily_steps_history_page.dart';
 import '../../steps/presentation/step_goal_form_page.dart';
 import '../../steps/presentation/daily_steps_repository_scope.dart';
@@ -40,6 +41,7 @@ import '../../hydration/presentation/hydration_goal_form_page.dart';
 import '../../hydration/presentation/hydration_repository_scope.dart';
 import '../../profile/domain/fitness_profile.dart';
 import '../../profile/domain/fitness_targets.dart';
+import '../../profile/domain/personal_profile.dart';
 import '../../profile/domain/profile_data_repositories.dart';
 import '../../profile/domain/profile_data_result.dart';
 import '../../profile/domain/profile_values.dart';
@@ -48,6 +50,7 @@ import '../../weight/domain/weight_history_analytics.dart';
 import '../../weight/domain/weight_goal.dart';
 import '../../weight/domain/weight_repository.dart';
 import '../../weight/domain/weight_record.dart';
+import '../../weight/domain/weight_values.dart';
 import '../../weight/presentation/weight_goal_form_page.dart';
 import '../../weight/presentation/weight_history_page.dart';
 import '../../weight/presentation/weight_progress_summary_card.dart';
@@ -216,6 +219,13 @@ class _ProgressPageState extends State<ProgressPage>
   String? _weightError;
   String? _weightOwner;
   int _weightRequest = 0;
+  MeasurementSystem _stepMetricsUnit = MeasurementSystem.metric;
+  double? _stepMetricsHeightCm;
+  double? _stepMetricsFitnessWeightKg;
+  double? _stepMetricsLatestWeightKg;
+  bool _stepMetricsWeightBlocked = false;
+  String? _stepMetricsOwner;
+  int _stepMetricsRequest = 0;
   FoodRepository? _foodRepository;
   MealRepository? _mealRepository;
   NutritionGoalsRepository? _nutritionGoalsRepository;
@@ -359,6 +369,7 @@ class _ProgressPageState extends State<ProgressPage>
     _stepsRequest++;
     _hydrationRequest++;
     _weightRequest++;
+    _stepMetricsRequest++;
     _nutritionRequest++;
     _weeklyRequest++;
     setState(() {
@@ -405,6 +416,12 @@ class _ProgressPageState extends State<ProgressPage>
       _weightGoalUnavailable = unavailableAfterReset;
       _latestWeightUnavailable = false;
       _weightOwner = null;
+      _stepMetricsUnit = MeasurementSystem.metric;
+      _stepMetricsHeightCm = null;
+      _stepMetricsFitnessWeightKg = null;
+      _stepMetricsLatestWeightKg = null;
+      _stepMetricsWeightBlocked = false;
+      _stepMetricsOwner = null;
       _nutritionAnalytics = null;
       _nutritionGoals = null;
       _nutritionError = null;
@@ -632,6 +649,11 @@ class _ProgressPageState extends State<ProgressPage>
       _loadSteps(snapshotNow: snapshotNow);
       _loadHydration(snapshotNow: snapshotNow);
       _loadWeight(snapshotNow: snapshotNow);
+      unawaited(
+        _loadStepMetricsProfile(
+          loadFitnessProfile: _weightRepositories == null,
+        ),
+      );
       _loadNutrition(snapshotNow: snapshotNow);
       _loadWeeklyProgress();
       return;
@@ -722,8 +744,20 @@ class _ProgressPageState extends State<ProgressPage>
       _latestWeightUnavailable = false;
       _weightError = null;
       _weightOwner = null;
+      _stepMetricsRequest++;
+      _stepMetricsUnit = MeasurementSystem.metric;
+      _stepMetricsHeightCm = null;
+      _stepMetricsFitnessWeightKg = null;
+      _stepMetricsLatestWeightKg = null;
+      _stepMetricsWeightBlocked = false;
+      _stepMetricsOwner = null;
       if (reloadChanged) {
         _loadWeight(snapshotNow: _snapshotNow);
+        unawaited(
+          _loadStepMetricsProfile(
+            loadFitnessProfile: _weightRepositories == null,
+          ),
+        );
       }
     }
     if (nutritionChanged) {
@@ -830,6 +864,7 @@ class _ProgressPageState extends State<ProgressPage>
     _stepsRequest++;
     _hydrationRequest++;
     _weightRequest++;
+    _stepMetricsRequest++;
     _nutritionRequest++;
     _weeklyRequest++;
     if (_ownsWeeklyRepository) _weeklyRepository?.dispose();
@@ -1159,6 +1194,7 @@ class _ProgressPageState extends State<ProgressPage>
       _loadSteps(snapshotNow: snapshotNow),
       _loadHydration(snapshotNow: snapshotNow),
       _loadWeight(snapshotNow: snapshotNow),
+      _loadStepMetricsProfile(loadFitnessProfile: _weightRepositories == null),
       _loadNutrition(snapshotNow: snapshotNow),
       _loadWeeklyProgress(),
     ]);
@@ -1936,6 +1972,8 @@ class _ProgressPageState extends State<ProgressPage>
         _latestWeightMeasuredOn = null;
         _weightGoalUnavailable = false;
         _latestWeightUnavailable = false;
+        _stepMetricsLatestWeightKg = null;
+        _stepMetricsWeightBlocked = false;
         _weightLoading = false;
       });
       return;
@@ -1954,6 +1992,8 @@ class _ProgressPageState extends State<ProgressPage>
         _latestWeightMeasuredOn = null;
         _weightGoalUnavailable = true;
         _latestWeightUnavailable = false;
+        _stepMetricsLatestWeightKg = null;
+        _stepMetricsWeightBlocked = false;
         _weightLoading = false;
         _weightError = null;
         _weightOwner = null;
@@ -1977,6 +2017,8 @@ class _ProgressPageState extends State<ProgressPage>
         _weightError = null;
         _weightGoalUnavailable = false;
         _latestWeightUnavailable = false;
+        _stepMetricsLatestWeightKg = null;
+        _stepMetricsWeightBlocked = false;
       }
       _weightOwner = owner;
       _weightLoading = true;
@@ -2006,6 +2048,8 @@ class _ProgressPageState extends State<ProgressPage>
         _weightLoading = false;
         _weightGoalUnavailable = true;
         _latestWeightUnavailable = false;
+        _stepMetricsLatestWeightKg = null;
+        _stepMetricsWeightBlocked = true;
         _weightError = 'Your account changed while weight data was loading.';
         _weightOwner = null;
       });
@@ -2035,6 +2079,8 @@ class _ProgressPageState extends State<ProgressPage>
         _weightLoading = false;
         _weightGoalUnavailable = true;
         _latestWeightUnavailable = false;
+        _stepMetricsLatestWeightKg = null;
+        _stepMetricsWeightBlocked = true;
         _weightError = 'Your account changed while weight data was loading.';
         _weightOwner = null;
       });
@@ -2068,6 +2114,8 @@ class _ProgressPageState extends State<ProgressPage>
         _weightLoading = false;
         _weightGoalUnavailable = false;
         _latestWeightUnavailable = false;
+        _stepMetricsLatestWeightKg = null;
+        _stepMetricsWeightBlocked = true;
         _weightError = 'Weight data is unavailable for this account.';
         _weightOwner = null;
       });
@@ -2108,6 +2156,8 @@ class _ProgressPageState extends State<ProgressPage>
           _weightLoading = false;
           _weightGoalUnavailable = true;
           _latestWeightUnavailable = false;
+          _stepMetricsLatestWeightKg = null;
+          _stepMetricsWeightBlocked = true;
           _weightError = 'Your account changed while weight data was loading.';
           _weightOwner = null;
         });
@@ -2145,6 +2195,8 @@ class _ProgressPageState extends State<ProgressPage>
         _weightLoading = false;
         _weightGoalUnavailable = true;
         _latestWeightUnavailable = false;
+        _stepMetricsLatestWeightKg = null;
+        _stepMetricsWeightBlocked = true;
         _weightError = 'Your account changed while weight data was loading.';
         _weightOwner = null;
       });
@@ -2162,6 +2214,18 @@ class _ProgressPageState extends State<ProgressPage>
       historyUnavailable: goalHistoryUnavailable,
       now: snapshotNow,
     );
+    final weightSecurityFailure =
+        (history is WeightFailure<WeightHistoryAnalytics> &&
+            (history.kind == WeightFailureKind.unauthenticated ||
+                history.kind == WeightFailureKind.ownershipMismatch)) ||
+        (latestResult is WeightFailure<WeightRecord?> &&
+            (latestResult.kind == WeightFailureKind.unauthenticated ||
+                latestResult.kind == WeightFailureKind.ownershipMismatch));
+    final currentStepOwner = _resolveStepMetricsOwner();
+    final stepWeightOwnerMatches =
+        owner != null &&
+        _ownerMatches(_stepMetricsOwner ?? owner, owner) &&
+        (currentStepOwner == null || _ownerMatches(currentStepOwner, owner));
     setState(() {
       _weightAnalytics = analytics;
       _weightUnit = weightUnit;
@@ -2170,6 +2234,21 @@ class _ProgressPageState extends State<ProgressPage>
           analytics?.recordsChronological.lastOrNull?.measuredOn ??
           latestRecord?.measuredOn;
       _latestWeightUnavailable = latestResult is WeightFailure<WeightRecord?>;
+      if (stepWeightOwnerMatches) {
+        _stepMetricsLatestWeightKg = weightSecurityFailure
+            ? null
+            : _validatedStepMetricWeightKg(
+                analytics?.latestWeightKg ?? latestRecord?.weightKg,
+              );
+        _stepMetricsFitnessWeightKg = weightSecurityFailure
+            ? null
+            : _validatedStepMetricWeightKg(profileWeightKg);
+        _stepMetricsWeightBlocked = weightSecurityFailure;
+      } else {
+        _stepMetricsLatestWeightKg = null;
+        _stepMetricsFitnessWeightKg = null;
+        _stepMetricsWeightBlocked = true;
+      }
       _weightGoal = goal is WeightSuccess<WeightGoal?> ? goal.value : null;
       _weightGoalUnavailable = goal is WeightFailure<WeightGoal?>;
       _weightGoalTracking = tracking;
@@ -2226,6 +2305,191 @@ class _ProgressPageState extends State<ProgressPage>
       }
     }
     return (profileWeightKg, fitnessTargetsWeightKg, weightUnit);
+  }
+
+  double? _validatedStepMetricWeightKg(double? value) {
+    if (value == null) return null;
+    try {
+      return validateWeightKg(value, 'weight_kg');
+    } on WeightValidationException {
+      return null;
+    }
+  }
+
+  String? _resolveStepMetricsOwner() {
+    final sessionController = _sessionController;
+    if (sessionController != null) {
+      return sessionController.status == AuthSessionStatus.authenticated
+          ? sessionController.userId
+          : null;
+    }
+    return _weeklyRepository?.currentUserId() ??
+        _weightRepositories?.currentUserId ??
+        _profileRepositories?.profile.currentUserId ??
+        _profileRepositories?.fitnessProfile.currentUserId ??
+        _mealRepository?.currentUserId ??
+        _photoRepositories?.currentUserId;
+  }
+
+  Future<void> _loadStepMetricsProfile({
+    bool loadFitnessProfile = true,
+  }) async {
+    final request = ++_stepMetricsRequest;
+    final profileRepo = _profileRepositories?.profile;
+    final fitnessRepo = loadFitnessProfile
+        ? _profileRepositories?.fitnessProfile
+        : null;
+    final owner = _resolveStepMetricsOwner();
+    if (_isSessionSignedOut || owner == null) {
+      if (mounted &&
+          (_stepMetricsUnit != MeasurementSystem.metric ||
+              _stepMetricsHeightCm != null ||
+              _stepMetricsFitnessWeightKg != null ||
+              _stepMetricsLatestWeightKg != null ||
+              _stepMetricsWeightBlocked ||
+              _stepMetricsOwner != null)) {
+        setState(() {
+          _stepMetricsUnit = MeasurementSystem.metric;
+          _stepMetricsHeightCm = null;
+          _stepMetricsFitnessWeightKg = null;
+          _stepMetricsLatestWeightKg = null;
+          _stepMetricsWeightBlocked = false;
+          _stepMetricsOwner = null;
+        });
+      }
+      return;
+    }
+    final ownerChanged =
+        _stepMetricsOwner != null && !_ownerMatches(_stepMetricsOwner, owner);
+    if (ownerChanged && mounted) {
+      setState(() {
+        _stepMetricsUnit = MeasurementSystem.metric;
+        _stepMetricsHeightCm = null;
+        _stepMetricsFitnessWeightKg = null;
+        _stepMetricsLatestWeightKg = null;
+        _stepMetricsWeightBlocked = false;
+        _stepMetricsOwner = owner;
+      });
+    } else {
+      _stepMetricsOwner ??= owner;
+    }
+    if (profileRepo == null && fitnessRepo == null) {
+      if (mounted &&
+          (_stepMetricsUnit != MeasurementSystem.metric ||
+              _stepMetricsHeightCm != null ||
+              (loadFitnessProfile && _stepMetricsFitnessWeightKg != null))) {
+        setState(() {
+          _stepMetricsUnit = MeasurementSystem.metric;
+          _stepMetricsHeightCm = null;
+          if (loadFitnessProfile) {
+            _stepMetricsFitnessWeightKg = null;
+          }
+        });
+      }
+      return;
+    }
+
+    Future<PersonalProfile?> readPersonalProfile() async {
+      final repo = profileRepo;
+      if (repo == null) return null;
+      final repoOwner = repo.currentUserId;
+      if (repoOwner == null || !_ownerMatches(repoOwner, owner)) return null;
+      try {
+        final result = await repo.loadCurrentProfile();
+        if (!_ownerMatches(repo.currentUserId, repoOwner) ||
+            !_ownerMatches(_resolveStepMetricsOwner(), owner)) {
+          return null;
+        }
+        if (result case ProfileDataSuccess<PersonalProfile?>(:final value)) {
+          return value != null && _ownerMatches(value.userId, owner)
+              ? value
+              : null;
+        }
+      } on Object {
+        return null;
+      }
+      return null;
+    }
+
+    Future<FitnessProfile?> readFitnessProfile() async {
+      final repo = fitnessRepo;
+      if (repo == null) return null;
+      final repoOwner = repo.currentUserId;
+      if (repoOwner == null || !_ownerMatches(repoOwner, owner)) return null;
+      try {
+        final result = await repo.loadCurrentFitnessProfile();
+        if (!_ownerMatches(repo.currentUserId, repoOwner) ||
+            !_ownerMatches(_resolveStepMetricsOwner(), owner)) {
+          return null;
+        }
+        if (result case ProfileDataSuccess<FitnessProfile?>(:final value)) {
+          return value != null && _ownerMatches(value.userId, owner)
+              ? value
+              : null;
+        }
+      } on Object {
+        return null;
+      }
+      return null;
+    }
+
+    final results = await Future.wait<Object?>([
+      readPersonalProfile(),
+      if (loadFitnessProfile) readFitnessProfile(),
+    ]);
+    if (!mounted || request != _stepMetricsRequest) return;
+    if (!_ownerMatches(_resolveStepMetricsOwner(), owner)) {
+      setState(() {
+        _stepMetricsUnit = MeasurementSystem.metric;
+        _stepMetricsHeightCm = null;
+        _stepMetricsFitnessWeightKg = null;
+        _stepMetricsLatestWeightKg = null;
+        _stepMetricsWeightBlocked = false;
+        _stepMetricsOwner = null;
+      });
+      return;
+    }
+    final personalProfile = results[0] as PersonalProfile?;
+    final fitnessProfile = loadFitnessProfile
+        ? results[1] as FitnessProfile?
+        : null;
+    final nextUnit =
+        personalProfile?.preferredMeasurementUnit ?? MeasurementSystem.metric;
+    final nextHeightCm = personalProfile?.heightCm;
+    final nextFitnessWeightKg = loadFitnessProfile
+        ? _validatedStepMetricWeightKg(fitnessProfile?.currentWeightKg)
+        : _stepMetricsFitnessWeightKg;
+    if (_stepMetricsUnit != nextUnit ||
+        _stepMetricsHeightCm != nextHeightCm ||
+        _stepMetricsFitnessWeightKg != nextFitnessWeightKg ||
+        !_ownerMatches(_stepMetricsOwner, owner)) {
+      setState(() {
+        _stepMetricsOwner = owner;
+        _stepMetricsUnit = nextUnit;
+        _stepMetricsHeightCm = nextHeightCm;
+        _stepMetricsFitnessWeightKg = nextFitnessWeightKg;
+      });
+    }
+  }
+
+  StepMetricsEstimate? _resolveProgressStepEstimate(
+    DailyStepsAnalytics? summary,
+  ) {
+    if (summary == null || _isSessionSignedOut) return null;
+    final currentOwner = _resolveStepMetricsOwner();
+    final ownerMatches =
+        _stepMetricsOwner == null ||
+        _ownerMatches(_stepMetricsOwner, currentOwner);
+    final resolvedHeightCm = ownerMatches ? _stepMetricsHeightCm : null;
+    final resolvedWeightKg = !ownerMatches || _stepMetricsWeightBlocked
+        ? null
+        : (_stepMetricsLatestWeightKg ?? _stepMetricsFitnessWeightKg);
+    final steps = summary.recordedDays > 0 ? summary.totalSteps : null;
+    return StepMetricsEstimator.estimate(
+      steps: steps,
+      heightCm: resolvedHeightCm,
+      weightKg: resolvedWeightKg,
+    );
   }
 
   Future<WeightResult<WeightGoal?>> _readWeightGoal(
@@ -3984,6 +4248,17 @@ class _ProgressPageState extends State<ProgressPage>
                               partial: _stepsPartial,
                               goal: _stepsGoal,
                               goalUnavailable: _stepsGoalUnavailable,
+                              stepEstimate: _resolveProgressStepEstimate(
+                                _stepsSummary,
+                              ),
+                              measurementUnit:
+                                  _stepMetricsOwner == null ||
+                                      _ownerMatches(
+                                        _stepMetricsOwner,
+                                        _resolveStepMetricsOwner(),
+                                      )
+                                  ? _stepMetricsUnit
+                                  : MeasurementSystem.metric,
                               now: _snapshotNow,
                               visible: widget.visible,
                               onRetry: _loadSteps,
@@ -4516,6 +4791,8 @@ class _DailyStepProgressSection extends StatelessWidget {
     required this.partial,
     required this.goal,
     required this.goalUnavailable,
+    this.stepEstimate,
+    this.measurementUnit = MeasurementSystem.metric,
     required this.now,
     required this.visible,
     required this.onRetry,
@@ -4530,6 +4807,8 @@ class _DailyStepProgressSection extends StatelessWidget {
   final bool partial;
   final StepGoal? goal;
   final bool goalUnavailable;
+  final StepMetricsEstimate? stepEstimate;
+  final MeasurementSystem measurementUnit;
   final DateTime now;
   final bool visible;
   final VoidCallback onRetry;
@@ -4687,6 +4966,14 @@ class _DailyStepProgressSection extends StatelessWidget {
               );
             },
           ),
+          if (value.recordedDays > 0 && stepEstimate != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            _ProgressWalkingMetricsSection(
+              key: const Key('progress_steps_estimates'),
+              estimate: stepEstimate!,
+              measurementUnit: measurementUnit,
+            ),
+          ],
           if (value.recordedDays == 0) ...[
             const SizedBox(height: AppSpacing.sm),
             _StepStatusPanel(
@@ -4836,7 +5123,10 @@ class _DailyStepProgressSection extends StatelessWidget {
                 const SizedBox(height: AppSpacing.md),
                 const _DailyStepsLoadingPlaceholder(),
               ] else if (animateBodyOnly)
-                FitTrackEntranceItem(offsetY: 10.0, child: buildResolvedBody())
+                FitTrackEntranceItem(
+                  offsetY: 10.0,
+                  child: buildResolvedBody(),
+                )
               else
                 buildResolvedBody(),
             ],
@@ -4845,8 +5135,210 @@ class _DailyStepProgressSection extends StatelessWidget {
         if (animateBodyOnly) {
           return card;
         }
-        return FitTrackEntranceItem(offsetY: 10.0, child: card);
+        return FitTrackEntranceItem(
+          offsetY: 10.0,
+          child: card,
+        );
       },
+    );
+  }
+}
+
+class _ProgressWalkingMetricsSection extends StatelessWidget {
+  const _ProgressWalkingMetricsSection({
+    required this.estimate,
+    required this.measurementUnit,
+    super.key,
+  });
+
+  final StepMetricsEstimate estimate;
+  final MeasurementSystem measurementUnit;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final distance = estimate.distance;
+    final calories = estimate.activeCalories;
+    final distanceValueText = formatWalkingDistanceResult(
+      distance,
+      unit: measurementUnit,
+      unavailableLabel: unavailableStepMetricLabel,
+    );
+    final caloriesUnavailableOverride = switch (calories) {
+      StepActiveCaloriesUnavailable(
+        reason: StepMetricUnavailableReason.missingSteps,
+      ) =>
+        unavailableStepMetricLabel,
+      _ => null,
+    };
+    final caloriesValueText = formatActiveCaloriesResult(
+      calories,
+      unavailableLabel: caloriesUnavailableOverride,
+    );
+    final usedAverageStride =
+        distance is StepDistanceAvailable && distance.usedAverageStrideFallback;
+    final strideNote = usedAverageStride
+        ? formatStrideEstimateNote(distance)
+        : null;
+    final isCaloriesPrompt = switch (calories) {
+      StepActiveCaloriesUnavailable(
+        reason:
+            StepMetricUnavailableReason.missingWeight ||
+            StepMetricUnavailableReason.invalidWeight,
+      ) =>
+        true,
+      _ => false,
+    };
+
+    final distanceSemantics = switch (distance) {
+      StepDistanceAvailable(:final usedAverageStrideFallback) =>
+        usedAverageStrideFallback
+            ? 'Estimated total walking distance: $distanceValueText, estimated using average stride'
+            : 'Estimated total walking distance: $distanceValueText',
+      StepDistanceUnavailable() =>
+        'Estimated total walking distance unavailable',
+    };
+    final caloriesSemantics = switch (calories) {
+      StepActiveCaloriesAvailable() =>
+        'Estimated total active walking calories: $caloriesValueText',
+      StepActiveCaloriesUnavailable(
+        reason:
+            StepMetricUnavailableReason.missingWeight ||
+            StepMetricUnavailableReason.invalidWeight,
+      ) =>
+        'Estimated total active walking calories unavailable. Add weight to estimate.',
+      StepActiveCaloriesUnavailable() =>
+        'Estimated total active walking calories unavailable',
+    };
+
+    final distanceTile = Semantics(
+      container: true,
+      label: distanceSemantics,
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Est. total distance',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs / 2),
+          Text(
+            distanceValueText,
+            key: const Key('progress_steps_estimated_distance'),
+            style:
+                (distance is StepDistanceAvailable
+                        ? AppTypography.metricCompact(theme.brightness)
+                        : theme.textTheme.titleSmall)
+                    ?.copyWith(
+                      color: distance is StepDistanceAvailable
+                          ? colors.onSurface
+                          : colors.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+          ),
+        ],
+      ),
+    );
+
+    final caloriesTile = Semantics(
+      container: true,
+      label: caloriesSemantics,
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Est. active calories',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs / 2),
+          Text(
+            caloriesValueText,
+            key: const Key('progress_steps_estimated_calories'),
+            style:
+                (calories is StepActiveCaloriesAvailable
+                        ? AppTypography.metricCompact(theme.brightness)
+                        : (isCaloriesPrompt
+                              ? theme.textTheme.bodyMedium
+                              : theme.textTheme.titleSmall))
+                    ?.copyWith(
+                      color: calories is StepActiveCaloriesAvailable
+                          ? colors.onSurface
+                          : colors.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+          ),
+        ],
+      ),
+    );
+
+    return Container(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: colors.outlineVariant.withValues(alpha: 0.6),
+          ),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final textScale =
+                  (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(
+                    1.0,
+                    3.0,
+                  );
+              final stackVertically =
+                  constraints.maxWidth < 300 || textScale >= 1.35;
+              if (stackVertically) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    distanceTile,
+                    const SizedBox(height: AppSpacing.sm),
+                    caloriesTile,
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: distanceTile),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(child: caloriesTile),
+                ],
+              );
+            },
+          ),
+          if (strideNote != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              strideNote,
+              key: const Key('progress_steps_stride_note'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.xs / 2),
+          Text(
+            'Estimates use your current profile measurements.',
+            key: const Key('progress_steps_estimate_note'),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -5350,8 +5842,7 @@ class _WorkoutProgressSection extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.sm),
           ],
-          if (value == null ||
-              (value.completedWorkouts == 0 && !value.isPartial))
+          if (value == null || (value.completedWorkouts == 0 && !value.isPartial))
             const _AnalyticsEmpty()
           else if (value.completedWorkouts == 0 && value.isPartial)
             _StepStatusPanel(
@@ -5366,7 +5857,11 @@ class _WorkoutProgressSection extends StatelessWidget {
               ),
             )
           else if (value.completedWorkouts > 0)
-            WorkoutFrequencyChartCard(summary: value, range: range, now: now),
+            WorkoutFrequencyChartCard(
+              summary: value,
+              range: range,
+              now: now,
+            ),
         ],
       );
     }
@@ -5397,7 +5892,10 @@ class _WorkoutProgressSection extends StatelessWidget {
                 ),
               )
             else if (animateBodyOnly)
-              FitTrackEntranceItem(offsetY: 10.0, child: buildResolvedBody())
+              FitTrackEntranceItem(
+                offsetY: 10.0,
+                child: buildResolvedBody(),
+              )
             else
               buildResolvedBody(),
           ],
@@ -5405,7 +5903,10 @@ class _WorkoutProgressSection extends StatelessWidget {
         if (animateBodyOnly) {
           return content;
         }
-        return FitTrackEntranceItem(offsetY: 10.0, child: content);
+        return FitTrackEntranceItem(
+          offsetY: 10.0,
+          child: content,
+        );
       },
     );
   }
@@ -5560,7 +6061,10 @@ class _CardioProgressSection extends StatelessWidget {
                 ),
               )
             else if (animateBodyOnly)
-              FitTrackEntranceItem(offsetY: 10.0, child: buildResolvedBody())
+              FitTrackEntranceItem(
+                offsetY: 10.0,
+                child: buildResolvedBody(),
+              )
             else
               buildResolvedBody(),
           ],
@@ -5568,7 +6072,10 @@ class _CardioProgressSection extends StatelessWidget {
         if (animateBodyOnly) {
           return content;
         }
-        return FitTrackEntranceItem(offsetY: 10.0, child: content);
+        return FitTrackEntranceItem(
+          offsetY: 10.0,
+          child: content,
+        );
       },
     );
   }
@@ -6343,7 +6850,10 @@ class _HydrationProgressSection extends StatelessWidget {
                 const SizedBox(height: AppSpacing.md),
                 const _DailyStepsLoadingPlaceholder(),
               ] else if (animateBodyOnly)
-                FitTrackEntranceItem(offsetY: 10.0, child: buildResolvedBody())
+                FitTrackEntranceItem(
+                  offsetY: 10.0,
+                  child: buildResolvedBody(),
+                )
               else
                 buildResolvedBody(),
             ],
@@ -6352,7 +6862,10 @@ class _HydrationProgressSection extends StatelessWidget {
         if (animateBodyOnly) {
           return card;
         }
-        return FitTrackEntranceItem(offsetY: 10.0, child: card);
+        return FitTrackEntranceItem(
+          offsetY: 10.0,
+          child: card,
+        );
       },
     );
   }

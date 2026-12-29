@@ -41,9 +41,10 @@ void main() {
     await _pumpSettleSafe(tester);
     expect(find.byType(ProfileOnboardingPage), findsNothing);
     expect(find.byType(NavigationBar), findsOneWidget);
-    // The completion gate, Profile tab, and Home preferred weight-unit lookup
-    // each resolve current data (Home reads only the fitness profile).
-    expect(profiles.profile.loadCalls, 2);
+    // The completion gate, Profile tab, and Home each resolve current personal
+    // and fitness profiles (Home reads both for preferred units and walking
+    // distance/calorie estimation).
+    expect(profiles.profile.loadCalls, 3);
     expect(profiles.fitness.loadCalls, 3);
   });
 

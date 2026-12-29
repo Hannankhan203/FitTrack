@@ -16,11 +16,25 @@ import '../../../shared/widgets/fit_track_animated_progress.dart';
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 
 import '../../../shared/widgets/section_header.dart';
+import '../../auth/domain/auth_session.dart';
+import '../../auth/domain/auth_session_controller.dart';
+import '../../auth/presentation/auth_repository_scope.dart';
+import '../../profile/domain/fitness_profile.dart';
+import '../../profile/domain/personal_profile.dart';
+import '../../profile/domain/profile_data_repositories.dart';
+import '../../profile/domain/profile_data_result.dart';
+import '../../profile/domain/profile_values.dart';
+import '../../profile/presentation/profile_repository_scope.dart';
+import '../../weight/domain/weight_record.dart';
+import '../../weight/domain/weight_repository.dart';
+import '../../weight/domain/weight_values.dart';
+import '../../weight/presentation/weight_repository_scope.dart';
 import '../domain/daily_step_record.dart';
 import '../domain/daily_steps_repository.dart';
 import '../domain/daily_steps_values.dart';
 import '../domain/step_goal.dart';
 import '../domain/step_goal_progress.dart';
+import '../domain/step_metrics_estimator.dart';
 import '../domain/step_notification_service.dart';
 import '../domain/step_tracking_models.dart';
 import 'automatic_step_tracker_controller.dart';
@@ -51,15 +65,25 @@ class DailyStepsPage extends StatefulWidget {
   State<DailyStepsPage> createState() => _DailyStepsPageState();
 }
 
-class _DailyStepsPageState extends State<DailyStepsPage> {
+class _DailyStepsPageState extends State<DailyStepsPage>
+    with WidgetsBindingObserver {
   DailyStepsRepository? _repository;
+  ProfileDataRepositories? _profileRepositories;
+  WeightRepositories? _weightRepositories;
+  AuthSessionController? _sessionController;
   AutomaticStepTrackerController? _trackingController;
   StepNotificationCoordinator? _notificationCoordinator;
   DailyStepRecord? _record;
   StepGoal? _goal;
+  double? _heightCm;
+  double? _resolvedWeightKg;
+  MeasurementSystem _measurementUnit = MeasurementSystem.metric;
+  String? _knownOwner;
+  DateTime? _loadedDate;
   bool _loading = true;
   String? _error;
   int _request = 0;
+  int _metricsRequest = 0;
 
   DateTime? _renderedDate;
   double? _renderedSteps;
@@ -74,6 +98,36 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
     return DateTime(now.year, now.month, now.day);
   }
 
+  static bool _sameOwner(String? left, String? right) {
+    if (left == null && right == null) return true;
+    if (left == null || right == null) return false;
+    return left.toLowerCase() == right.toLowerCase();
+  }
+
+  String? _resolveOwner() {
+    final session = _sessionController;
+    if (session != null) {
+      return session.status == AuthSessionStatus.authenticated
+          ? session.userId
+          : null;
+    }
+    return _profileRepositories?.profile.currentUserId ??
+        _profileRepositories?.fitnessProfile.currentUserId ??
+        _weightRepositories?.currentUserId;
+  }
+
+  void _clearAccountState() {
+    _request++;
+    _metricsRequest++;
+    _record = null;
+    _goal = null;
+    _heightCm = null;
+    _resolvedWeightKg = null;
+    _measurementUnit = MeasurementSystem.metric;
+    _error = null;
+    _clearMotionBaselines();
+  }
+
   void _clearMotionBaselines() {
     _renderedDate = null;
     _renderedSteps = null;
@@ -85,10 +139,38 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _repository ??=
+    final nextRepository =
         widget.repository ?? DailyStepsRepositoryScope.maybeOf(context);
+    final nextProfileRepositories = ProfileRepositoryScope.maybeOf(context);
+    final nextWeightRepositories = WeightRepositoryScope.maybeOf(context);
+    final nextSessionController = AuthRepositoryScope.maybeControllerOf(
+      context,
+    );
+
+    final repositoryChanged =
+        _request > 0 && !identical(_repository, nextRepository);
+    final metricsScopeChanged =
+        !identical(_profileRepositories, nextProfileRepositories) ||
+        !identical(_weightRepositories, nextWeightRepositories);
+
+    _repository = nextRepository;
+    _profileRepositories = nextProfileRepositories;
+    _weightRepositories = nextWeightRepositories;
+
+    if (!identical(_sessionController, nextSessionController)) {
+      _sessionController?.removeListener(_handleAuthChanged);
+      _sessionController = nextSessionController;
+      _sessionController?.addListener(_handleAuthChanged);
+    }
+
     final nextTracker =
         widget.trackingController ?? AutomaticStepTrackerScope.maybeOf(context);
     if (!identical(_trackingController, nextTracker)) {
@@ -104,12 +186,37 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
       _notificationCoordinator = nextNotificationCoordinator;
       _notificationCoordinator?.addListener(_handleTrackingChanged);
     }
-    if (_request == 0) _load();
+
+    final nextOwner = _resolveOwner();
+    final ownerChanged = _request > 0 && !_sameOwner(_knownOwner, nextOwner);
+    _knownOwner = nextOwner;
+
+    if (_request == 0 || repositoryChanged || ownerChanged) {
+      if (repositoryChanged || ownerChanged) {
+        _clearAccountState();
+      }
+      _load();
+    } else if (metricsScopeChanged) {
+      _metricsRequest++;
+      _heightCm = null;
+      _resolvedWeightKg = null;
+      _measurementUnit = MeasurementSystem.metric;
+      unawaited(_loadMetrics());
+    }
   }
 
   @override
   void didUpdateWidget(covariant DailyStepsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.repository, widget.repository)) {
+      final nextRepository =
+          widget.repository ?? DailyStepsRepositoryScope.maybeOf(context);
+      if (!identical(_repository, nextRepository)) {
+        _repository = nextRepository;
+        _clearAccountState();
+        unawaited(_load());
+      }
+    }
     if (!identical(oldWidget.trackingController, widget.trackingController)) {
       final nextTracker =
           widget.trackingController ??
@@ -136,10 +243,49 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !mounted) return;
+    final nextOwner = _resolveOwner();
+    if (!_sameOwner(_knownOwner, nextOwner)) {
+      _knownOwner = nextOwner;
+      _clearAccountState();
+      unawaited(_load());
+      return;
+    }
+    if (_loadedDate != null && _today != _loadedDate) {
+      _clearMotionBaselines();
+      unawaited(_load());
+      return;
+    }
+    unawaited(_loadMetrics());
+  }
+
+  @override
   void dispose() {
+    _request++;
+    _metricsRequest++;
+    WidgetsBinding.instance.removeObserver(this);
+    _sessionController?.removeListener(_handleAuthChanged);
     _notificationCoordinator?.removeListener(_handleTrackingChanged);
     _trackingController?.removeListener(_handleTrackingChanged);
     super.dispose();
+  }
+
+  void _handleAuthChanged() {
+    if (!mounted) return;
+    final nextOwner = _resolveOwner();
+    if (_sameOwner(_knownOwner, nextOwner)) return;
+    setState(() {
+      _knownOwner = nextOwner;
+      _clearAccountState();
+      _loading = nextOwner != null && _repository != null;
+      if (nextOwner == null && _sessionController != null) {
+        _error = _failureMessage(DailyStepsFailureKind.unauthenticated);
+      }
+    });
+    if (nextOwner != null) {
+      unawaited(_load());
+    }
   }
 
   void _handleTrackingChanged() {
@@ -151,6 +297,7 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
     final record = _record;
     if (live == null ||
         live.ownerUserId == null ||
+        (_knownOwner != null && !_sameOwner(live.ownerUserId, _knownOwner)) ||
         live.activeDate != stepsCalendarDate(today) ||
         live.todaySteps == null) {
       return record?.stepCount;
@@ -188,6 +335,7 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
     if (record == null) {
       if (live != null &&
           live.ownerUserId != null &&
+          (_knownOwner == null || _sameOwner(live.ownerUserId, _knownOwner)) &&
           live.activeDate == stepsCalendarDate(today) &&
           live.isEnabled &&
           live.todaySteps != null &&
@@ -201,6 +349,7 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
       final incrementedAfterManual =
           live != null &&
           live.ownerUserId != null &&
+          (_knownOwner == null || _sameOwner(live.ownerUserId, _knownOwner)) &&
           live.activeDate == stepsCalendarDate(today) &&
           live.manualBaselineUpdatedAt != null &&
           live.manualBaselineUpdatedAt!.isAtSameMomentAs(record.updatedAt) &&
@@ -217,8 +366,164 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
     };
   }
 
+  double? _validatedWeightKg(double? value) {
+    if (value == null) return null;
+    try {
+      return validateWeightKg(value, 'weight_kg');
+    } on WeightValidationException {
+      return null;
+    }
+  }
+
+  Future<void> _loadMetrics() async {
+    final request = ++_metricsRequest;
+    final owner = _resolveOwner();
+    final profileRepos = _profileRepositories;
+    final weightRepos = _weightRepositories;
+    if (owner == null || (profileRepos == null && weightRepos == null)) {
+      if (!mounted || request != _metricsRequest) return;
+      if (_heightCm != null ||
+          _resolvedWeightKg != null ||
+          _measurementUnit != MeasurementSystem.metric) {
+        setState(() {
+          _heightCm = null;
+          _resolvedWeightKg = null;
+          _measurementUnit = MeasurementSystem.metric;
+        });
+      }
+      return;
+    }
+
+    final profileRepo = profileRepos?.profile;
+    final fitnessRepo = profileRepos?.fitnessProfile;
+    final weightRecordRepo = weightRepos?.records;
+
+    final canReadProfile =
+        profileRepo != null &&
+        (profileRepo.currentUserId == null ||
+            _sameOwner(profileRepo.currentUserId, owner));
+    final canReadFitness =
+        fitnessRepo != null &&
+        (fitnessRepo.currentUserId == null ||
+            _sameOwner(fitnessRepo.currentUserId, owner));
+    final canReadWeight =
+        weightRecordRepo != null &&
+        (weightRepos?.currentUserId == null ||
+            _sameOwner(weightRepos?.currentUserId, owner));
+
+    Future<PersonalProfile?> readPersonalProfile() async {
+      final repo = profileRepo;
+      if (repo == null || !canReadProfile) return null;
+      try {
+        final result = await repo.loadCurrentProfile();
+        if (request != _metricsRequest ||
+            !_sameOwner(_resolveOwner(), owner) ||
+            (repo.currentUserId != null &&
+                !_sameOwner(repo.currentUserId, owner))) {
+          return null;
+        }
+        if (result case ProfileDataSuccess<PersonalProfile?>(:final value)) {
+          return value != null && _sameOwner(value.userId, owner)
+              ? value
+              : null;
+        }
+      } on Object {
+        return null;
+      }
+      return null;
+    }
+
+    Future<FitnessProfile?> readFitnessProfile() async {
+      final repo = fitnessRepo;
+      if (repo == null || !canReadFitness) return null;
+      try {
+        final result = await repo.loadCurrentFitnessProfile();
+        if (request != _metricsRequest ||
+            !_sameOwner(_resolveOwner(), owner) ||
+            (repo.currentUserId != null &&
+                !_sameOwner(repo.currentUserId, owner))) {
+          return null;
+        }
+        if (result case ProfileDataSuccess<FitnessProfile?>(:final value)) {
+          return value != null && _sameOwner(value.userId, owner)
+              ? value
+              : null;
+        }
+      } on Object {
+        return null;
+      }
+      return null;
+    }
+
+    Future<(WeightRecord?, bool)> readLatestWeight() async {
+      final repo = weightRecordRepo;
+      if (repo == null || !canReadWeight) return (null, false);
+      try {
+        final result = await repo.getLatest();
+        if (request != _metricsRequest || !_sameOwner(_resolveOwner(), owner)) {
+          return (null, false);
+        }
+        if (weightRepos?.currentUserId != null &&
+            !_sameOwner(weightRepos?.currentUserId, owner)) {
+          return (null, true);
+        }
+        if (result case WeightSuccess<WeightRecord?>(:final value)) {
+          if (value != null && !_sameOwner(value.ownerUserId, owner)) {
+            return (null, true);
+          }
+          return (value, false);
+        }
+        if (result case WeightFailure<WeightRecord?>(:final kind)) {
+          final blocked =
+              kind == WeightFailureKind.unauthenticated ||
+              kind == WeightFailureKind.ownershipMismatch;
+          return (null, blocked);
+        }
+      } on Object {
+        return (null, false);
+      }
+      return (null, false);
+    }
+
+    final results = await Future.wait<Object?>([
+      readPersonalProfile(),
+      readFitnessProfile(),
+      readLatestWeight(),
+    ]);
+
+    if (!mounted || request != _metricsRequest) return;
+    if (!_sameOwner(_resolveOwner(), owner) ||
+        !_sameOwner(_knownOwner, owner)) {
+      return;
+    }
+
+    final personalProfile = results[0] as PersonalProfile?;
+    final fitnessProfile = results[1] as FitnessProfile?;
+    final (latestWeight, weightBlocked) = results[2] as (WeightRecord?, bool);
+
+    final nextHeightCm = personalProfile?.heightCm;
+    final nextUnit =
+        personalProfile?.preferredMeasurementUnit ?? MeasurementSystem.metric;
+    final nextWeightKg = weightBlocked
+        ? null
+        : (_validatedWeightKg(latestWeight?.weightKg) ??
+              _validatedWeightKg(fitnessProfile?.currentWeightKg));
+
+    setState(() {
+      _heightCm = nextHeightCm;
+      _measurementUnit = nextUnit;
+      _resolvedWeightKg = nextWeightKg;
+    });
+  }
+
   Future<void> _load() async {
+    final owner = _resolveOwner();
+    if (!_sameOwner(_knownOwner, owner)) {
+      _clearAccountState();
+    }
     final request = ++_request;
+    _knownOwner = owner;
+    final today = _today;
     final repository = _repository;
     if (repository == null) {
       _clearMotionBaselines();
@@ -227,6 +532,24 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
         _error = null;
         _record = null;
         _goal = null;
+        _heightCm = null;
+        _resolvedWeightKg = null;
+        _measurementUnit = MeasurementSystem.metric;
+        _loadedDate = today;
+      });
+      return;
+    }
+    if (_sessionController != null && owner == null) {
+      _clearMotionBaselines();
+      setState(() {
+        _loading = false;
+        _error = _failureMessage(DailyStepsFailureKind.unauthenticated);
+        _record = null;
+        _goal = null;
+        _heightCm = null;
+        _resolvedWeightKg = null;
+        _measurementUnit = MeasurementSystem.metric;
+        _loadedDate = today;
       });
       return;
     }
@@ -234,14 +557,17 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
       _loading = true;
       _error = null;
     });
+    final metricsFuture = _loadMetrics();
     final List<Object> results;
     try {
       results = await Future.wait<Object>([
-        repository.getForDate(_today),
+        repository.getForDate(today),
         repository.getGoal(),
       ]);
     } on Object {
+      await metricsFuture;
       if (!mounted || request != _request) return;
+      if (!_sameOwner(_resolveOwner(), owner)) return;
       _clearMotionBaselines();
       setState(() {
         _loading = false;
@@ -249,7 +575,9 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
       });
       return;
     }
+    await metricsFuture;
     if (!mounted || request != _request) return;
+    if (!_sameOwner(_resolveOwner(), owner)) return;
     final recordResult = results[0] as DailyStepsResult<DailyStepRecord?>;
     final goalResult = results[1] as DailyStepsResult<StepGoal?>;
     if (recordResult case DailyStepsFailure<DailyStepRecord?>(:final kind)) {
@@ -271,6 +599,7 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
     setState(() {
       _record = (recordResult as DailyStepsSuccess<DailyStepRecord?>).value;
       _goal = (goalResult as DailyStepsSuccess<StepGoal?>).value;
+      _loadedDate = today;
       _loading = false;
       _error = null;
     });
@@ -339,14 +668,33 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
     final tracker = _trackingController;
     final liveSnapshot = tracker?.snapshot;
     final today = _today;
-    final displayedSteps = _resolveDisplayedSteps(today, liveSnapshot);
-    final displayedSourceLabel = _resolveDisplayedSourceLabel(
-      today,
-      liveSnapshot,
+    final currentOwner = _resolveOwner();
+    final ownerMatches = _sameOwner(_knownOwner, currentOwner);
+    final showSignedOut = !ownerMatches &&
+        _sessionController != null &&
+        currentOwner == null;
+    final showLoading = _loading || (!ownerMatches && !showSignedOut);
+    final effectiveError = showSignedOut
+        ? _failureMessage(DailyStepsFailureKind.unauthenticated)
+        : _error;
+    final displayedSteps = ownerMatches
+        ? _resolveDisplayedSteps(today, liveSnapshot)
+        : null;
+    final displayedSourceLabel = ownerMatches
+        ? _resolveDisplayedSourceLabel(today, liveSnapshot)
+        : null;
+    final metricsEstimate = StepMetricsEstimator.estimate(
+      steps: displayedSteps,
+      heightCm: ownerMatches ? _heightCm : null,
+      weightKg: ownerMatches ? _resolvedWeightKg : null,
     );
+    final effectiveMeasurementUnit = ownerMatches
+        ? _measurementUnit
+        : MeasurementSystem.metric;
+    final effectiveGoal = ownerMatches ? _goal : null;
     final progress = StepGoalProgress.calculate(
       recordedSteps: displayedSteps,
-      goal: _goal?.dailyTarget,
+      goal: effectiveGoal?.dailyTarget,
     );
     return Scaffold(
       appBar: AppBar(
@@ -389,7 +737,7 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
                             ),
                           ),
                           const SizedBox(height: AppSpacing.md),
-                          if (_loading)
+                          if (showLoading)
                             const Padding(
                               padding: EdgeInsets.symmetric(
                                 vertical: AppSpacing.xl,
@@ -402,8 +750,8 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
                                 ),
                               ),
                             )
-                          else if (_error != null)
-                            _ErrorCard(message: _error!, onRetry: _load)
+                          else if (effectiveError != null)
+                            _ErrorCard(message: effectiveError, onRetry: _load)
                           else ...[
                             Builder(
                               builder: (context) {
@@ -470,7 +818,9 @@ class _DailyStepsPageState extends State<DailyStepsPage> {
                                   date: today,
                                   displayedSteps: displayedSteps,
                                   sourceLabel: displayedSourceLabel,
-                                  goal: _goal,
+                                  metricsEstimate: metricsEstimate,
+                                  measurementUnit: effectiveMeasurementUnit,
+                                  goal: effectiveGoal,
                                   progress: progress,
                                   visible: widget.visible,
                                   initialSteps: initialSteps,
@@ -560,6 +910,8 @@ class _SummaryCard extends StatelessWidget {
     required this.date,
     required this.displayedSteps,
     this.sourceLabel,
+    required this.metricsEstimate,
+    required this.measurementUnit,
     required this.goal,
     required this.progress,
     required this.visible,
@@ -577,6 +929,8 @@ class _SummaryCard extends StatelessWidget {
   final DateTime date;
   final int? displayedSteps;
   final String? sourceLabel;
+  final StepMetricsEstimate metricsEstimate;
+  final MeasurementSystem measurementUnit;
   final StepGoal? goal;
   final StepGoalProgress progress;
   final bool visible;
@@ -685,6 +1039,12 @@ class _SummaryCard extends StatelessWidget {
               ),
             ),
           ],
+          const SizedBox(height: AppSpacing.md),
+          _WalkingMetricsSection(
+            key: const Key('daily_steps_estimates'),
+            estimate: metricsEstimate,
+            measurementUnit: measurementUnit,
+          ),
           const SizedBox(height: AppSpacing.md),
           Divider(
             height: 1,
@@ -809,6 +1169,175 @@ class _SummaryCard extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+class _WalkingMetricsSection extends StatelessWidget {
+  const _WalkingMetricsSection({
+    required this.estimate,
+    required this.measurementUnit,
+    super.key,
+  });
+
+  final StepMetricsEstimate estimate;
+  final MeasurementSystem measurementUnit;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final distance = estimate.distance;
+    final calories = estimate.activeCalories;
+    final distanceValueText = formatWalkingDistanceResult(
+      distance,
+      unit: measurementUnit,
+      unavailableLabel: unavailableStepMetricLabel,
+    );
+    final caloriesUnavailableOverride = switch (calories) {
+      StepActiveCaloriesUnavailable(
+        reason: StepMetricUnavailableReason.missingSteps,
+      ) =>
+        unavailableStepMetricLabel,
+      _ => null,
+    };
+    final caloriesValueText = formatActiveCaloriesResult(
+      calories,
+      unavailableLabel: caloriesUnavailableOverride,
+    );
+    final strideNote = formatStrideEstimateNote(distance);
+    final isCaloriesPrompt = switch (calories) {
+      StepActiveCaloriesUnavailable(
+        reason:
+            StepMetricUnavailableReason.missingWeight ||
+            StepMetricUnavailableReason.invalidWeight,
+      ) =>
+        true,
+      _ => false,
+    };
+
+    final distanceSemantics = switch (distance) {
+      StepDistanceAvailable(:final usedAverageStrideFallback) =>
+        usedAverageStrideFallback
+            ? 'Estimated walking distance: $distanceValueText, estimated using average stride'
+            : 'Estimated walking distance: $distanceValueText',
+      StepDistanceUnavailable() => 'Estimated walking distance unavailable',
+    };
+    final caloriesSemantics = switch (calories) {
+      StepActiveCaloriesAvailable() =>
+        'Estimated active walking calories: $caloriesValueText',
+      StepActiveCaloriesUnavailable(
+        reason:
+            StepMetricUnavailableReason.missingWeight ||
+            StepMetricUnavailableReason.invalidWeight,
+      ) =>
+        'Estimated active walking calories unavailable. Add weight to estimate.',
+      StepActiveCaloriesUnavailable() =>
+        'Estimated active walking calories unavailable',
+    };
+
+    final distanceTile = Semantics(
+      container: true,
+      label: distanceSemantics,
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Est. distance',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            distanceValueText,
+            key: const Key('daily_steps_estimated_distance'),
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: distance is StepDistanceAvailable
+                  ? colors.onSurface
+                  : colors.onSurfaceVariant,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final caloriesTile = Semantics(
+      container: true,
+      label: caloriesSemantics,
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Est. active calories',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            caloriesValueText,
+            key: const Key('daily_steps_estimated_calories'),
+            style:
+                (isCaloriesPrompt
+                        ? theme.textTheme.bodyMedium
+                        : theme.textTheme.titleMedium)
+                    ?.copyWith(
+                      color: calories is StepActiveCaloriesAvailable
+                          ? colors.onSurface
+                          : colors.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+          ),
+        ],
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final textScale = (MediaQuery.textScalerOf(context).scale(14) / 14)
+                .clamp(1.0, 3.0);
+            final stackVertically =
+                constraints.maxWidth < 300 || textScale >= 1.35;
+            if (stackVertically) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  distanceTile,
+                  const SizedBox(height: AppSpacing.sm),
+                  caloriesTile,
+                ],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: distanceTile),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(child: caloriesTile),
+              ],
+            );
+          },
+        ),
+        if (strideNote != null) ...[
+          const SizedBox(height: AppSpacing.xs),
+          ExcludeSemantics(
+            child: Text(
+              strideNote,
+              key: const Key('daily_steps_estimate_note'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

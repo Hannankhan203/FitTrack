@@ -19,15 +19,18 @@ import '../../auth/presentation/auth_repository_scope.dart';
 import '../../hydration/presentation/hydration_page.dart';
 import '../../hydration/presentation/hydration_repository_scope.dart';
 import '../../profile/domain/fitness_profile.dart';
+import '../../profile/domain/personal_profile.dart';
 import '../../profile/domain/profile_data_repositories.dart';
 import '../../profile/domain/profile_data_result.dart';
 import '../../profile/domain/profile_values.dart';
 import '../../profile/presentation/profile_repository_scope.dart';
 import '../../steps/domain/daily_step_record.dart';
+import '../../steps/domain/step_metrics_estimator.dart';
 import '../../steps/presentation/automatic_step_tracker_controller.dart';
 import '../../steps/presentation/automatic_step_tracker_scope.dart';
 import '../../steps/presentation/daily_steps_page.dart';
 import '../../steps/presentation/daily_steps_repository_scope.dart';
+import '../../weight/domain/weight_values.dart';
 import '../../weight/presentation/weight_management_page.dart';
 import '../../weight/presentation/weight_repository_scope.dart';
 import '../domain/home_dashboard.dart';
@@ -64,7 +67,7 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final ScrollController _scrollController = ScrollController();
   Timer? _dateBoundaryTimer;
   HomeDashboardRepository? _repository;
@@ -75,18 +78,29 @@ class _HomePageState extends State<HomePage> {
   HomeDashboardDailySummary? _summary;
   String? _displayName;
   WeightUnit _weightUnit = WeightUnit.kg;
+  MeasurementSystem _measurementUnit = MeasurementSystem.metric;
+  double? _heightCm;
+  double? _fitnessProfileWeightKg;
   String? _loadError;
   String? _knownOwner;
   bool _loading = true;
   bool _repositoryInitialized = false;
   bool _profileRepositoriesInitialized = false;
   bool _navigating = false;
+  bool _wasBackgrounded = false;
+  bool _pendingResumeRefresh = false;
   int _loadRevision = 0;
   int _profileRevision = 0;
-  int _weightUnitRevision = 0;
+  int _profileMetricsRevision = 0;
   DateTime? _lastDailyRequestDate;
   DateTime? _automaticBoundaryRefreshAt;
   DateTime? _automaticBoundaryRefreshDate;
+
+  static bool _sameOwner(String? left, String? right) {
+    if (left == null && right == null) return true;
+    if (left == null || right == null) return false;
+    return left.toLowerCase() == right.toLowerCase();
+  }
 
   DateTime _now() => (widget.clock ?? DateTime.now)();
   DateTime _calendarDay(DateTime value) =>
@@ -95,7 +109,50 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _scheduleDateBoundaryRefresh();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _wasBackgrounded = true;
+      return;
+    }
+    if (state != AppLifecycleState.resumed || !mounted) return;
+    final returningFromBackground = _wasBackgrounded;
+    _wasBackgrounded = false;
+    final owner = _repository?.currentUserId();
+    if (!_sameOwner(owner, _knownOwner)) {
+      _checkAccountIdentity();
+      return;
+    }
+    if (!widget.visible || !returningFromBackground) return;
+    if (_pendingResumeRefresh) return;
+    _pendingResumeRefresh = true;
+    final resumeRefreshVersion = widget.refreshVersion;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pendingResumeRefresh = false;
+      if (!mounted || !widget.visible) return;
+      // When AppShell handles resume for the active destination it increments
+      // refreshVersion in the same cycle, triggering _loadDashboard() (which
+      // already refreshes profile metrics). Skip the duplicate read.
+      if (widget.refreshVersion != resumeRefreshVersion) return;
+      final currentOwner = _repository?.currentUserId();
+      if (!_sameOwner(currentOwner, _knownOwner)) {
+        _checkAccountIdentity();
+        return;
+      }
+      final currentDay = _calendarDay(_now());
+      if (_lastDailyRequestDate != null &&
+          _lastDailyRequestDate != currentDay) {
+        unawaited(_refreshOverview());
+        return;
+      }
+      unawaited(_loadProfileMetrics());
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   void _scheduleDateBoundaryRefresh() {
@@ -143,9 +200,14 @@ class _HomePageState extends State<HomePage> {
       _repositoryInitialized = true;
       _ownerSubscription?.cancel();
       _loadRevision++;
+      _profileMetricsRevision++;
       _repository = repository;
       _knownOwner = repository?.currentUserId();
       _summary = null;
+      _weightUnit = WeightUnit.kg;
+      _measurementUnit = MeasurementSystem.metric;
+      _heightCm = null;
+      _fitnessProfileWeightKg = null;
       _loadError = null;
       _loading = true;
       _ownerSubscription = repository?.authenticatedUserChanges?.listen(
@@ -157,7 +219,9 @@ class _HomePageState extends State<HomePage> {
 
     final controller = AuthRepositoryScope.maybeControllerOf(context);
     if (!identical(controller, _sessionController)) {
+      _sessionController?.removeListener(_handleAuthSessionChanged);
       _sessionController = controller;
+      _sessionController?.addListener(_handleAuthSessionChanged);
       _loadDisplayName();
     }
 
@@ -170,7 +234,7 @@ class _HomePageState extends State<HomePage> {
     }
 
     if (profileRepositoriesChanged && !triggeredDashboardLoad) {
-      unawaited(_loadPreferredWeightUnit());
+      unawaited(_loadProfileMetrics());
     }
   }
 
@@ -192,7 +256,12 @@ class _HomePageState extends State<HomePage> {
         _ownerSubscription = repository?.authenticatedUserChanges?.listen(
           (_) => _checkAccountIdentity(),
         );
+        _profileMetricsRevision++;
         _summary = null;
+        _weightUnit = WeightUnit.kg;
+        _measurementUnit = MeasurementSystem.metric;
+        _heightCm = null;
+        _fitnessProfileWeightKg = null;
       }
       final boundaryRefreshJustRan =
           !repositoryChanged &&
@@ -230,7 +299,7 @@ class _HomePageState extends State<HomePage> {
     if (live == null ||
         knownOwner == null ||
         live.ownerUserId == null ||
-        live.ownerUserId != knownOwner.toLowerCase() ||
+        !_sameOwner(live.ownerUserId, knownOwner) ||
         live.activeDate != base.date ||
         live.todaySteps == null) {
       return base;
@@ -251,9 +320,7 @@ class _HomePageState extends State<HomePage> {
     } else if (baseRecord.source == StepRecordingSource.manual) {
       shouldOverlay =
           live.manualBaselineUpdatedAt != null &&
-          live.manualBaselineUpdatedAt!.isAtSameMomentAs(
-            baseRecord.updatedAt,
-          ) &&
+          live.manualBaselineUpdatedAt!.isAtSameMomentAs(baseRecord.updatedAt) &&
           live.todaySteps! != baseRecord.stepCount;
     } else if (baseRecord.source == StepRecordingSource.device) {
       shouldOverlay =
@@ -310,70 +377,199 @@ class _HomePageState extends State<HomePage> {
   void dispose() {
     _loadRevision++;
     _profileRevision++;
-    _weightUnitRevision++;
+    _profileMetricsRevision++;
+    WidgetsBinding.instance.removeObserver(this);
     _dateBoundaryTimer?.cancel();
+    _sessionController?.removeListener(_handleAuthSessionChanged);
     _trackingController?.removeListener(_handleTrackingChanged);
     _scrollController.dispose();
     unawaited(_ownerSubscription?.cancel());
     super.dispose();
   }
 
+  void _handleAuthSessionChanged() {
+    if (!mounted) return;
+    _checkAccountIdentity();
+    final controller = _sessionController;
+    if (controller != null &&
+        controller.status != AuthSessionStatus.authenticated) {
+      final unauthenticated =
+          controller.status == AuthSessionStatus.unauthenticated;
+      _profileRevision++;
+      _profileMetricsRevision++;
+      if (unauthenticated) {
+        _loadRevision++;
+      }
+      setState(() {
+        if (unauthenticated) {
+          _summary = null;
+          _knownOwner = null;
+          _loading = false;
+        }
+        _displayName = null;
+        _weightUnit = WeightUnit.kg;
+        _measurementUnit = MeasurementSystem.metric;
+        _heightCm = null;
+        _fitnessProfileWeightKg = null;
+      });
+    }
+  }
+
   void _checkAccountIdentity() {
     final owner = _repository?.currentUserId();
-    if (owner == _knownOwner) return;
+    if (_sameOwner(owner, _knownOwner)) return;
     _knownOwner = owner;
     _loadRevision++;
     _profileRevision++;
-    _weightUnitRevision++;
+    _profileMetricsRevision++;
     setState(() {
       _summary = null;
       _displayName = null;
       _weightUnit = WeightUnit.kg;
+      _measurementUnit = MeasurementSystem.metric;
+      _heightCm = null;
+      _fitnessProfileWeightKg = null;
       _loadError = null;
       _loading = true;
     });
     _loadDisplayName();
-    unawaited(_loadPreferredWeightUnit());
+    unawaited(_loadProfileMetrics());
     unawaited(_loadDashboard());
   }
 
-  Future<void> _loadPreferredWeightUnit() async {
-    final revision = ++_weightUnitRevision;
-    final fitnessRepository = _profileRepositories?.fitnessProfile;
-    if (fitnessRepository == null) {
-      if (mounted && _weightUnit != WeightUnit.kg) {
-        setState(() => _weightUnit = WeightUnit.kg);
-      }
-      return;
-    }
-    final owner = fitnessRepository.currentUserId;
-    final dashboardOwner = _repository?.currentUserId();
-    if (owner == null || (dashboardOwner != null && dashboardOwner != owner)) {
-      if (mounted && _weightUnit != WeightUnit.kg) {
-        setState(() => _weightUnit = WeightUnit.kg);
-      }
-      return;
-    }
-    var nextUnit = WeightUnit.kg;
+  double? _validatedWeightKg(double? value) {
+    if (value == null) return null;
     try {
-      final result = await fitnessRepository.loadCurrentFitnessProfile();
-      if (!mounted || revision != _weightUnitRevision) return;
-      final currentDashboardOwner = _repository?.currentUserId();
-      if (fitnessRepository.currentUserId == owner &&
-          (currentDashboardOwner == null || currentDashboardOwner == owner) &&
-          result is ProfileDataSuccess<FitnessProfile?>) {
-        final profile = result.value;
-        if (profile != null && profile.userId == owner) {
-          nextUnit = profile.preferredWeightUnit;
-        }
-      }
-    } on Object {
-      if (!mounted || revision != _weightUnitRevision) return;
-      nextUnit = WeightUnit.kg;
+      return validateWeightKg(value, 'weight_kg');
+    } on WeightValidationException {
+      return null;
     }
-    if (!mounted || revision != _weightUnitRevision) return;
-    if (_weightUnit != nextUnit) {
-      setState(() => _weightUnit = nextUnit);
+  }
+
+  Future<void> _loadProfileMetrics() async {
+    final revision = ++_profileMetricsRevision;
+    final profileRepository = _profileRepositories?.profile;
+    final fitnessRepository = _profileRepositories?.fitnessProfile;
+    if (profileRepository == null && fitnessRepository == null) {
+      if (mounted &&
+          (_weightUnit != WeightUnit.kg ||
+              _measurementUnit != MeasurementSystem.metric ||
+              _heightCm != null ||
+              _fitnessProfileWeightKg != null)) {
+        setState(() {
+          _weightUnit = WeightUnit.kg;
+          _measurementUnit = MeasurementSystem.metric;
+          _heightCm = null;
+          _fitnessProfileWeightKg = null;
+        });
+      }
+      return;
+    }
+
+    final dashboardOwner = _repository?.currentUserId();
+    final owner = _repository != null
+        ? dashboardOwner
+        : (profileRepository?.currentUserId ??
+              fitnessRepository?.currentUserId);
+    if (owner == null) {
+      if (mounted &&
+          (_weightUnit != WeightUnit.kg ||
+              _measurementUnit != MeasurementSystem.metric ||
+              _heightCm != null ||
+              _fitnessProfileWeightKg != null)) {
+        setState(() {
+          _weightUnit = WeightUnit.kg;
+          _measurementUnit = MeasurementSystem.metric;
+          _heightCm = null;
+          _fitnessProfileWeightKg = null;
+        });
+      }
+      return;
+    }
+
+    Future<PersonalProfile?> readPersonalProfile() async {
+      final repo = profileRepository;
+      if (repo == null) return null;
+      final repoOwner = repo.currentUserId;
+      if (repoOwner == null || !_sameOwner(repoOwner, owner)) return null;
+      try {
+        final result = await repo.loadCurrentProfile();
+        final currentDashboardOwner = _repository?.currentUserId();
+        if (revision != _profileMetricsRevision ||
+            !_sameOwner(repo.currentUserId, repoOwner) ||
+            (_repository != null &&
+                !_sameOwner(currentDashboardOwner, owner)) ||
+            !_sameOwner(_knownOwner, owner)) {
+          return null;
+        }
+        if (result case ProfileDataSuccess<PersonalProfile?>(:final value)) {
+          return value != null && _sameOwner(value.userId, owner)
+              ? value
+              : null;
+        }
+      } on Object {
+        return null;
+      }
+      return null;
+    }
+
+    Future<FitnessProfile?> readFitnessProfile() async {
+      final repo = fitnessRepository;
+      if (repo == null) return null;
+      final repoOwner = repo.currentUserId;
+      if (repoOwner == null || !_sameOwner(repoOwner, owner)) return null;
+      try {
+        final result = await repo.loadCurrentFitnessProfile();
+        final currentDashboardOwner = _repository?.currentUserId();
+        if (revision != _profileMetricsRevision ||
+            !_sameOwner(repo.currentUserId, repoOwner) ||
+            (_repository != null &&
+                !_sameOwner(currentDashboardOwner, owner)) ||
+            !_sameOwner(_knownOwner, owner)) {
+          return null;
+        }
+        if (result case ProfileDataSuccess<FitnessProfile?>(:final value)) {
+          return value != null && _sameOwner(value.userId, owner)
+              ? value
+              : null;
+        }
+      } on Object {
+        return null;
+      }
+      return null;
+    }
+
+    final results = await Future.wait<Object?>([
+      readPersonalProfile(),
+      readFitnessProfile(),
+    ]);
+    if (!mounted || revision != _profileMetricsRevision) return;
+    final currentDashboardOwner = _repository?.currentUserId();
+    if ((_repository != null && !_sameOwner(currentDashboardOwner, owner)) ||
+        !_sameOwner(_knownOwner, owner)) {
+      return;
+    }
+
+    final personalProfile = results[0] as PersonalProfile?;
+    final fitnessProfile = results[1] as FitnessProfile?;
+    final nextWeightUnit = fitnessProfile?.preferredWeightUnit ?? WeightUnit.kg;
+    final nextMeasurementUnit =
+        personalProfile?.preferredMeasurementUnit ?? MeasurementSystem.metric;
+    final nextHeightCm = personalProfile?.heightCm;
+    final nextFitnessWeightKg = _validatedWeightKg(
+      fitnessProfile?.currentWeightKg,
+    );
+
+    if (_weightUnit != nextWeightUnit ||
+        _measurementUnit != nextMeasurementUnit ||
+        _heightCm != nextHeightCm ||
+        _fitnessProfileWeightKg != nextFitnessWeightKg) {
+      setState(() {
+        _weightUnit = nextWeightUnit;
+        _measurementUnit = nextMeasurementUnit;
+        _heightCm = nextHeightCm;
+        _fitnessProfileWeightKg = nextFitnessWeightKg;
+      });
     }
   }
 
@@ -409,14 +605,19 @@ class _HomePageState extends State<HomePage> {
     setState(() {
       _loading = true;
       _loadError = null;
-      if (owner != _knownOwner) {
+      if (!_sameOwner(owner, _knownOwner)) {
         _knownOwner = owner;
+        _profileRevision++;
+        _profileMetricsRevision++;
         _summary = null;
         _displayName = null;
         _weightUnit = WeightUnit.kg;
+        _measurementUnit = MeasurementSystem.metric;
+        _heightCm = null;
+        _fitnessProfileWeightKg = null;
       }
     });
-    unawaited(_loadPreferredWeightUnit());
+    unawaited(_loadProfileMetrics());
     if (repository == null) {
       if (!mounted || revision != _loadRevision) return;
       setState(() {
@@ -438,7 +639,7 @@ class _HomePageState extends State<HomePage> {
       return;
     }
     if (!mounted || revision != _loadRevision) return;
-    if (repository.currentUserId() != owner) {
+    if (!_sameOwner(repository.currentUserId(), owner)) {
       _checkAccountIdentity();
       return;
     }
@@ -455,7 +656,7 @@ class _HomePageState extends State<HomePage> {
           _loadError = 'Today’s dashboard could not be loaded. Try again.';
         });
       case HomeDashboardSuperseded():
-        if (repository.currentUserId() != _knownOwner) {
+        if (!_sameOwner(repository.currentUserId(), _knownOwner)) {
           _checkAccountIdentity();
         }
     }
@@ -545,7 +746,14 @@ class _HomePageState extends State<HomePage> {
     final isDark = theme.brightness == Brightness.dark;
     final brand = context.brandColors;
     final date = _now();
-    final summary = _summary;
+    final currentOwner = _repository?.currentUserId();
+    final signedOut =
+        _sessionController != null &&
+        _sessionController!.status == AuthSessionStatus.unauthenticated;
+    final ownerMatches = !signedOut && _sameOwner(_knownOwner, currentOwner);
+    final summary = ownerMatches ? _summary : null;
+    final effectiveDisplayName = ownerMatches ? _displayName : null;
+    final effectiveLoading = !signedOut && (_loading || !ownerMatches);
     final backgroundGradientColors = isDark
         ? [
             AppColors.midnightNavy.withValues(alpha: 0.78),
@@ -617,9 +825,9 @@ class _HomePageState extends State<HomePage> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                _displayName == null
+                                effectiveDisplayName == null
                                     ? 'Welcome back'
-                                    : 'Welcome, $_displayName',
+                                    : 'Welcome, $effectiveDisplayName',
                                 key: const Key('home_welcome_heading'),
                                 style: theme.textTheme.headlineSmall?.copyWith(
                                   fontWeight: FontWeight.w700,
@@ -709,7 +917,7 @@ class _HomePageState extends State<HomePage> {
                         },
                       ),
                     ),
-                    if (_loading && summary != null) ...[
+                    if (effectiveLoading && summary != null) ...[
                       const SizedBox(height: AppSpacing.sm),
                       const LinearProgressIndicator(
                         key: Key('home_dashboard_refreshing'),
@@ -717,7 +925,7 @@ class _HomePageState extends State<HomePage> {
                       ),
                     ],
                     const SizedBox(height: AppSpacing.md),
-                    if (_loading && summary == null)
+                    if (effectiveLoading && summary == null)
                       const HomeDashboardLoadingContent(
                         key: Key('home_dashboard_loading_content'),
                       )
@@ -741,14 +949,24 @@ class _HomePageState extends State<HomePage> {
                             () => _showUnavailableFeature('Progress'),
                       )
                     else
-                      HomeDashboardContent(
-                        summary: _applyLiveSteps(summary),
-                        weightUnit: _weightUnit,
-                        onOpenWorkouts: _openWorkouts,
-                        onOpenNutrition: _openNutrition,
-                        onOpenHydration: _openHydration,
-                        onOpenSteps: _openSteps,
-                        onOpenWeight: _openWeight,
+                      Builder(
+                        builder: (context) {
+                          final effectiveSummary = _applyLiveSteps(summary);
+                          final stepEstimate = _resolveStepEstimate(
+                            effectiveSummary,
+                          );
+                          return HomeDashboardContent(
+                            summary: effectiveSummary,
+                            weightUnit: _weightUnit,
+                            measurementUnit: _measurementUnit,
+                            stepEstimate: stepEstimate,
+                            onOpenWorkouts: _openWorkouts,
+                            onOpenNutrition: _openNutrition,
+                            onOpenHydration: _openHydration,
+                            onOpenSteps: _openSteps,
+                            onOpenWeight: _openWeight,
+                          );
+                        },
                       ),
                     if (_loadError != null && summary != null) ...[
                       const SizedBox(height: AppSpacing.sm),
@@ -765,6 +983,41 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       ),
+    );
+  }
+
+  StepMetricsEstimate? _resolveStepEstimate(HomeDashboardDailySummary summary) {
+    if (_repository != null &&
+        !_sameOwner(_knownOwner, _repository!.currentUserId())) {
+      return null;
+    }
+    final stepsSection = summary.steps;
+    if (stepsSection is! HomeDashboardAvailable<HomeDashboardStepsSummary>) {
+      return null;
+    }
+    final displayedSteps = stepsSection.value.record?.stepCount;
+    final resolvedWeightKg = switch (summary.weight) {
+      HomeDashboardAvailable<HomeDashboardWeightSummary>(:final value) =>
+        _validatedWeightKg(
+              value.latest != null &&
+                      _sameOwner(value.latest!.ownerUserId, _knownOwner)
+                  ? value.latest!.weightKg
+                  : null,
+            ) ??
+            _fitnessProfileWeightKg,
+      HomeDashboardUnavailable<HomeDashboardWeightSummary>(
+        reason:
+            HomeDashboardUnavailableReason.unauthenticated ||
+            HomeDashboardUnavailableReason.ownershipMismatch,
+      ) =>
+        null,
+      HomeDashboardUnavailable<HomeDashboardWeightSummary>() =>
+        _fitnessProfileWeightKg,
+    };
+    return StepMetricsEstimator.estimate(
+      steps: displayedSteps,
+      heightCm: _heightCm,
+      weightKg: resolvedWeightKg,
     );
   }
 

@@ -26,6 +26,8 @@ import '../../progress/domain/goal_completion_analytics.dart';
 import '../../steps/domain/daily_step_record.dart';
 import '../../steps/domain/step_goal.dart';
 import '../../steps/domain/step_goal_progress.dart';
+import '../../steps/domain/step_metrics_estimator.dart';
+import '../../steps/presentation/step_formatters.dart';
 import '../../weight/presentation/weight_formatters.dart';
 import '../domain/home_dashboard.dart';
 import 'home_motion_widgets.dart';
@@ -53,6 +55,8 @@ class HomeDashboardContent extends StatelessWidget {
     required this.onOpenSteps,
     required this.onOpenWeight,
     this.weightUnit = WeightUnit.kg,
+    this.measurementUnit = MeasurementSystem.metric,
+    this.stepEstimate,
     super.key,
   });
 
@@ -63,6 +67,8 @@ class HomeDashboardContent extends StatelessWidget {
   final VoidCallback onOpenSteps;
   final VoidCallback onOpenWeight;
   final WeightUnit weightUnit;
+  final MeasurementSystem measurementUnit;
+  final StepMetricsEstimate? stepEstimate;
 
   @override
   Widget build(BuildContext context) {
@@ -147,14 +153,29 @@ class HomeDashboardContent extends StatelessWidget {
                             begin: 0.16,
                             end: 0.68,
                             offsetY: 8.0,
-                            child: _OverviewMetric(
-                              actionKey: const Key('home_overview_steps'),
-                              width: secondaryWidth,
-                              icon: Icons.directions_walk_outlined,
-                              label: 'Steps',
-                              value: _stepsOverview(summary.steps),
-                              destinationHint: 'Opens Daily Steps',
-                              onTap: onOpenSteps,
+                            child: Builder(
+                              builder: (context) {
+                                final stepsEstimateDisplay =
+                                    _stepsOverviewEstimate(
+                                      stepEstimate,
+                                      unit: measurementUnit,
+                                    );
+                                return _OverviewMetric(
+                                  actionKey: const Key('home_overview_steps'),
+                                  width: secondaryWidth,
+                                  icon: Icons.directions_walk_outlined,
+                                  label: 'Steps',
+                                  value: _stepsOverview(summary.steps),
+                                  detail: stepsEstimateDisplay?.text,
+                                  detailKey: const Key(
+                                    'home_overview_steps_estimate',
+                                  ),
+                                  detailSemanticsValue:
+                                      stepsEstimateDisplay?.semanticsValue,
+                                  destinationHint: 'Opens Daily Steps',
+                                  onTap: onOpenSteps,
+                                );
+                              },
                             ),
                           ),
                           HomeEntranceItem(
@@ -1478,6 +1499,7 @@ class _OverviewMetric extends StatelessWidget {
     required this.value,
     this.detail,
     this.detailKey,
+    this.detailSemanticsValue,
     this.actionKey,
     this.destinationHint,
     this.onTap,
@@ -1490,6 +1512,7 @@ class _OverviewMetric extends StatelessWidget {
   final String value;
   final String? detail;
   final Key? detailKey;
+  final String? detailSemanticsValue;
   final Key? actionKey;
   final String? destinationHint;
   final VoidCallback? onTap;
@@ -1687,6 +1710,19 @@ class _OverviewMetric extends StatelessWidget {
                 style: AppTypography.metricCompact(theme.brightness)
                     .copyWith(color: foreground),
               ),
+              if (detail != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  detail!,
+                  key: detailKey,
+                  softWrap: true,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: foreground.withValues(alpha: 0.78),
+                    height: 1.25,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -1709,7 +1745,7 @@ class _OverviewMetric extends StatelessWidget {
       container: true,
       button: onTap != null,
       label: '$label: $value',
-      value: detail,
+      value: detailSemanticsValue ?? detail,
       hint: onTap != null ? destinationHint : null,
       onTap: onTap,
       child: ExcludeSemantics(
@@ -1910,6 +1946,33 @@ String _stepsOverview(HomeDashboardSection<HomeDashboardStepsSummary> section) {
   return steps.record == null
       ? 'Not recorded'
       : '${_groupInteger(steps.record!.stepCount)} steps';
+}
+
+({String text, String semanticsValue})? _stepsOverviewEstimate(
+  StepMetricsEstimate? estimate, {
+  required MeasurementSystem unit,
+}) {
+  if (estimate == null) return null;
+  final distance = estimate.distance;
+  if (distance is! StepDistanceAvailable) return null;
+  final distanceText = formatWalkingDistanceResult(distance, unit: unit);
+  final strideSuffix = distance.usedAverageStrideFallback
+      ? ' using average stride'
+      : '';
+  final calories = estimate.activeCalories;
+  if (calories is StepActiveCaloriesAvailable) {
+    final caloriesText = formatActiveCaloriesResult(calories);
+    return (
+      text: 'Est. $distanceText · ~$caloriesText',
+      semanticsValue:
+          'Estimated walking distance $distanceText$strideSuffix, estimated active calories $caloriesText',
+    );
+  }
+  return (
+    text: 'Est. $distanceText',
+    semanticsValue:
+        'Estimated walking distance $distanceText$strideSuffix; add weight to estimate active calories',
+  );
 }
 
 String _weightOverview(
