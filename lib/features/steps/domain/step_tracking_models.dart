@@ -451,6 +451,31 @@ enum StepSensorOwnership {
       tryFromId(value) ?? StepSensorOwnership.stopped;
 }
 
+/// Authoritative startup/readiness phase reported by the native Android
+/// foreground tracking service.
+enum BackgroundServiceStartPhase {
+  idle('idle'),
+  dispatched('dispatched'),
+  starting('starting'),
+  ready('ready'),
+  failed('failed'),
+  stopped('stopped');
+
+  const BackgroundServiceStartPhase(this.id);
+  final String id;
+
+  static BackgroundServiceStartPhase? tryFromId(Object? value) {
+    if (value is! String) return null;
+    for (final phase in values) {
+      if (phase.id == value) return phase;
+    }
+    return null;
+  }
+
+  static BackgroundServiceStartPhase fromId(Object? value) =>
+      tryFromId(value) ?? BackgroundServiceStartPhase.idle;
+}
+
 /// Status returned when requesting background tracking startup.
 enum BackgroundTrackingStartStatus {
   started('started'),
@@ -571,6 +596,8 @@ final class BackgroundTrackingStartResult {
     required this.sensorOwnership,
     required this.activeSensor,
     required this.permissionState,
+    this.servicePhase = BackgroundServiceStartPhase.idle,
+    this.isReady = false,
     this.message,
   });
 
@@ -580,6 +607,8 @@ final class BackgroundTrackingStartResult {
       sensorOwnership = StepSensorOwnership.stopped,
       activeSensor = StepSensorKind.none,
       permissionState = StepPermissionState.unknown,
+      servicePhase = BackgroundServiceStartPhase.idle,
+      isReady = false,
       message = null;
 
   final bool started;
@@ -587,6 +616,8 @@ final class BackgroundTrackingStartResult {
   final StepSensorOwnership sensorOwnership;
   final StepSensorKind activeSensor;
   final StepPermissionState permissionState;
+  final BackgroundServiceStartPhase servicePhase;
+  final bool isReady;
   final String? message;
 
   static BackgroundTrackingStartResult fromChannelMap(Object? payload) {
@@ -601,6 +632,10 @@ final class BackgroundTrackingStartResult {
     }
     final status = BackgroundTrackingStartStatus.fromId(payload['status']);
     final started = payload['started'] == true && status.isActive;
+    final phase = BackgroundServiceStartPhase.fromId(payload['servicePhase']);
+    final isReady = started &&
+        payload['isReady'] == true &&
+        phase == BackgroundServiceStartPhase.ready;
     return BackgroundTrackingStartResult(
       started: started,
       status: status,
@@ -609,6 +644,8 @@ final class BackgroundTrackingStartResult {
           StepSensorKind.tryFromId(payload['activeSensorType']) ??
           StepSensorKind.none,
       permissionState: StepPermissionState.fromId(payload['permissionStatus']),
+      servicePhase: phase,
+      isReady: isReady,
       message: _optionalNonBlankString(payload['message']),
     );
   }
@@ -669,6 +706,10 @@ final class BackgroundTrackingState {
     required this.bufferedReadingCount,
     required this.lastBufferedSequence,
     required this.lastAcknowledgedSequence,
+    this.servicePhase = BackgroundServiceStartPhase.idle,
+    this.isReady = false,
+    this.lastStartFailureStatus,
+    this.lastStartFailureMessage,
   });
 
   const BackgroundTrackingState.inactive()
@@ -681,7 +722,11 @@ final class BackgroundTrackingState {
       hasBufferedReadings = false,
       bufferedReadingCount = 0,
       lastBufferedSequence = 0,
-      lastAcknowledgedSequence = 0;
+      lastAcknowledgedSequence = 0,
+      servicePhase = BackgroundServiceStartPhase.idle,
+      isReady = false,
+      lastStartFailureStatus = null,
+      lastStartFailureMessage = null;
 
   final bool isServiceRunning;
   final bool isTrackingEnabled;
@@ -693,6 +738,19 @@ final class BackgroundTrackingState {
   final int bufferedReadingCount;
   final int lastBufferedSequence;
   final int lastAcknowledgedSequence;
+  final BackgroundServiceStartPhase servicePhase;
+  final bool isReady;
+  final String? lastStartFailureStatus;
+  final String? lastStartFailureMessage;
+
+  bool isAuthoritativelyReadyForOwner(String ownerUserId) =>
+      isReady &&
+      isServiceRunning &&
+      servicePhase == BackgroundServiceStartPhase.ready &&
+      isTrackingEnabled &&
+      activeOwnerUserId == ownerUserId &&
+      sensorOwnership == StepSensorOwnership.backgroundService &&
+      isListening;
 
   static BackgroundTrackingState? tryFromChannelMap(Object? payload) {
     if (payload is! Map<Object?, Object?>) return null;
@@ -710,6 +768,46 @@ final class BackgroundTrackingState {
         payload['isTrackingEnabled'] is! bool ||
         payload['isListening'] is! bool ||
         payload['hasBufferedReadings'] is! bool) {
+      return null;
+    }
+
+    final rawPhase = payload['servicePhase'];
+    final BackgroundServiceStartPhase servicePhase;
+    if (!payload.containsKey('servicePhase') || rawPhase == null) {
+      servicePhase = BackgroundServiceStartPhase.idle;
+    } else {
+      final parsedPhase = BackgroundServiceStartPhase.tryFromId(rawPhase);
+      if (parsedPhase == null) return null;
+      servicePhase = parsedPhase;
+    }
+
+    final rawIsReady = payload['isReady'];
+    final bool isReady;
+    if (!payload.containsKey('isReady') || rawIsReady == null) {
+      isReady = false;
+    } else if (rawIsReady is bool) {
+      isReady = rawIsReady;
+    } else {
+      return null;
+    }
+
+    final rawFailureStatus = payload['lastStartFailureStatus'];
+    final String? lastStartFailureStatus;
+    if (rawFailureStatus == null) {
+      lastStartFailureStatus = null;
+    } else if (rawFailureStatus is String) {
+      lastStartFailureStatus = _optionalNonBlankString(rawFailureStatus);
+    } else {
+      return null;
+    }
+
+    final rawFailureMessage = payload['lastStartFailureMessage'];
+    final String? lastStartFailureMessage;
+    if (rawFailureMessage == null) {
+      lastStartFailureMessage = null;
+    } else if (rawFailureMessage is String) {
+      lastStartFailureMessage = _optionalNonBlankString(rawFailureMessage);
+    } else {
       return null;
     }
 
@@ -735,6 +833,10 @@ final class BackgroundTrackingState {
       bufferedReadingCount: bufferedCount,
       lastBufferedSequence: lastBuffered,
       lastAcknowledgedSequence: lastAcked,
+      servicePhase: servicePhase,
+      isReady: isReady,
+      lastStartFailureStatus: lastStartFailureStatus,
+      lastStartFailureMessage: lastStartFailureMessage,
     );
   }
 }

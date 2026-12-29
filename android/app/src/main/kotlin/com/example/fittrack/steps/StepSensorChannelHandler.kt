@@ -273,18 +273,18 @@ class StepSensorChannelHandler(
         val title = (args[ARG_TITLE] as? String)?.trim()?.takeIf { it.isNotEmpty() }
         val body = (args[ARG_BODY] as? String)?.trim()?.takeIf { it.isNotEmpty() }
 
-        // Already running for this exact owner: keep listening without redundant
-        // startForegroundService() calls; update notification text if provided.
+        // Already confirmed ready for this exact owner: keep listening without
+        // redundant startForegroundService() calls; update/restore notification if provided.
         val currentSnapshot = runtime.snapshot()
-        if (currentSnapshot.isServiceRunning &&
-            currentSnapshot.activeOwnerUserId == ownerUserId &&
-            currentSnapshot.sensorListening
+        if (currentSnapshot.isReady &&
+            currentSnapshot.activeOwnerUserId == ownerUserId
         ) {
             if (title != null && body != null) {
                 runtime.updateBackgroundNotification(
                     ownerUserId = ownerUserId,
                     title = title,
                     body = body,
+                    restoreIfDismissed = true,
                 )
             }
             result.success(
@@ -304,6 +304,7 @@ class StepSensorChannelHandler(
             title = title,
             body = body,
         )
+        runtime.markStartDispatched(ownerUserId)
         val dispatchResult = StepTrackingForegroundService.dispatch(
             context = activity.applicationContext,
             intent = intent,
@@ -319,6 +320,11 @@ class StepSensorChannelHandler(
                 )
             }
             ServiceDispatchStatus.START_NOT_ALLOWED -> {
+                runtime.markServiceStartFailed(
+                    ownerUserId = ownerUserId,
+                    failureStatus = "start_not_allowed",
+                    failureMessage = dispatchResult.message,
+                )
                 result.success(
                     buildStartBackgroundMap(
                         started = false,
@@ -329,6 +335,11 @@ class StepSensorChannelHandler(
                 )
             }
             ServiceDispatchStatus.SECURITY_EXCEPTION -> {
+                runtime.markServiceStartFailed(
+                    ownerUserId = ownerUserId,
+                    failureStatus = "security_exception",
+                    failureMessage = dispatchResult.message,
+                )
                 result.success(
                     buildStartBackgroundMap(
                         started = false,
@@ -339,6 +350,11 @@ class StepSensorChannelHandler(
                 )
             }
             ServiceDispatchStatus.INVALID_ARGUMENT -> {
+                runtime.markServiceStartFailed(
+                    ownerUserId = ownerUserId,
+                    failureStatus = "invalid_owner",
+                    failureMessage = dispatchResult.message,
+                )
                 result.success(
                     buildStartBackgroundMap(
                         started = false,
@@ -349,6 +365,11 @@ class StepSensorChannelHandler(
                 )
             }
             ServiceDispatchStatus.FAILED -> {
+                runtime.markServiceStartFailed(
+                    ownerUserId = ownerUserId,
+                    failureStatus = "error",
+                    failureMessage = dispatchResult.message,
+                )
                 result.success(
                     buildStartBackgroundMap(
                         started = false,
@@ -451,6 +472,8 @@ class StepSensorChannelHandler(
         return mapOf(
             "started" to started,
             "status" to status,
+            "servicePhase" to snap.servicePhase.id,
+            "isReady" to snap.isReady,
             "sensorOwnership" to snap.sensorOwnership.id,
             "activeSensorType" to snap.activeSensorType,
             "permissionStatus" to permissionStatus,

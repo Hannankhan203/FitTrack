@@ -46,6 +46,18 @@ data class BufferedStepReading(
 }
 
 /**
+ * Explicit startup/readiness lifecycle phase for [StepTrackingForegroundService].
+ */
+enum class BackgroundServiceStartPhase(val id: String) {
+    IDLE("idle"),
+    DISPATCHED("dispatched"),
+    STARTING("starting"),
+    READY("ready"),
+    FAILED("failed"),
+    STOPPED("stopped"),
+}
+
+/**
  * Immutable thread-safe snapshot of [StepTrackingRuntime] state.
  */
 data class StepTrackingRuntimeSnapshot(
@@ -59,11 +71,19 @@ data class StepTrackingRuntimeSnapshot(
     val lastAcknowledgedSequence: Long,
     val sensorListening: Boolean,
     val activeSensorType: String,
+    val servicePhase: BackgroundServiceStartPhase = BackgroundServiceStartPhase.IDLE,
+    val isReady: Boolean = false,
+    val lastStartFailureStatus: String? = null,
+    val lastStartFailureMessage: String? = null,
 ) {
     fun toChannelMap(): Map<String, Any?> = mapOf(
         "isServiceRunning" to isServiceRunning,
         "isTrackingEnabled" to isTrackingEnabled,
         "isListening" to sensorListening,
+        "isReady" to isReady,
+        "servicePhase" to servicePhase.id,
+        "lastStartFailureStatus" to lastStartFailureStatus,
+        "lastStartFailureMessage" to lastStartFailureMessage,
         "activeOwnerUserId" to activeOwnerUserId,
         "sensorOwnership" to sensorOwnership.id,
         "activeSensorType" to activeSensorType,
@@ -206,10 +226,15 @@ class StepTrackingRuntime private constructor(
     private var isServiceRunning: Boolean = false
     private var isTrackingEnabled: Boolean = false
     private var activeOwnerUserId: String? = null
+    private var serviceOwnerUserId: String? = null
     private var sensorOwnership: SensorOwnership = SensorOwnership.STOPPED
+    private var serviceStartPhase: BackgroundServiceStartPhase = BackgroundServiceStartPhase.IDLE
+    private var lastStartFailureStatus: String? = null
+    private var lastStartFailureMessage: String? = null
     private var lastConfirmedNotification: StepNotificationContent? = null
 
     private var liveReadingSink: ((NativeStepReading) -> Unit)? = null
+    private var activeServiceInstanceToken: Any? = null
     private var activeServiceStopper: (() -> Unit)? = null
 
     private val readingBuffer: ArrayDeque<BufferedStepReading> = ArrayDeque()
@@ -229,10 +254,16 @@ class StepTrackingRuntime private constructor(
             lastAcknowledgedSequence = lastAcknowledgedSequence,
             sensorListening = sensorEngine.isListening(),
             activeSensorType = sensorEngine.currentSensorType(),
+            servicePhase = serviceStartPhase,
+            isReady = isServiceReadyLocked(),
+            lastStartFailureStatus = lastStartFailureStatus,
+            lastStartFailureMessage = lastStartFailureMessage,
         )
     }
 
     fun isServiceRunning(): Boolean = synchronized(lock) { isServiceRunning }
+
+    fun isServiceReady(): Boolean = synchronized(lock) { isServiceReadyLocked() }
 
     fun currentOwnership(): SensorOwnership = synchronized(lock) { sensorOwnership }
 
@@ -247,9 +278,20 @@ class StepTrackingRuntime private constructor(
         }
     }
 
+    fun isServiceInstanceActive(instanceToken: Any): Boolean = synchronized(lock) {
+        activeServiceInstanceToken === instanceToken
+    }
+
     fun isPermissionAllowed(): Boolean = permissionManager.isPermissionAllowed()
 
     fun hasSupportedStepSensor(): Boolean = sensorEngine.getCapabilities().isSupported
+
+    fun registerServiceInstance(instanceToken: Any, stopper: () -> Unit) {
+        synchronized(lock) {
+            activeServiceInstanceToken = instanceToken
+            activeServiceStopper = stopper
+        }
+    }
 
     fun registerServiceStopper(stopper: () -> Unit) {
         synchronized(lock) {
@@ -261,6 +303,168 @@ class StepTrackingRuntime private constructor(
         synchronized(lock) {
             if (activeServiceStopper === stopper) {
                 activeServiceStopper = null
+            }
+        }
+    }
+
+    /**
+     * Records that `startForegroundService()` has been dispatched for [ownerUserId]
+     * without prematurely marking the service as ready.
+     *
+     * Does not downgrade an already-`READY` or `STARTING` session for the same owner.
+     */
+    fun markStartDispatched(ownerUserId: String?) {
+        val normalized = normalizeOwnerId(ownerUserId) ?: return
+        synchronized(lock) {
+            val sameOwner = serviceOwnerUserId == normalized &&
+                (activeOwnerUserId == null || activeOwnerUserId == normalized)
+            if (sameOwner &&
+                (serviceStartPhase == BackgroundServiceStartPhase.STARTING ||
+                    isServiceReadyLocked())
+            ) {
+                return
+            }
+            serviceOwnerUserId = normalized
+            serviceStartPhase = BackgroundServiceStartPhase.DISPATCHED
+            lastStartFailureStatus = null
+            lastStartFailureMessage = null
+        }
+    }
+
+    /**
+     * Returns true when a newer dispatch for a different owner has superseded
+     * an older queued `ACTION_START` intent for [ownerUserId].
+     */
+    fun shouldIgnoreStaleStart(ownerUserId: String?): Boolean {
+        val normalized = normalizeOwnerId(ownerUserId) ?: return true
+        return synchronized(lock) {
+            serviceStartPhase == BackgroundServiceStartPhase.DISPATCHED &&
+                serviceOwnerUserId != null &&
+                serviceOwnerUserId != normalized
+        }
+    }
+
+    /**
+     * Marks [instanceToken] as actively promoting to foreground for [ownerUserId].
+     * Returns false if a newer service instance or owner dispatch superseded it.
+     */
+    fun markServiceStarting(instanceToken: Any, ownerUserId: String?): Boolean {
+        val normalized = normalizeOwnerId(ownerUserId) ?: return false
+        return synchronized(lock) {
+            val currentToken = activeServiceInstanceToken
+            if (currentToken != null && currentToken !== instanceToken) {
+                return@synchronized false
+            }
+            if (serviceStartPhase == BackgroundServiceStartPhase.DISPATCHED &&
+                serviceOwnerUserId != null &&
+                serviceOwnerUserId != normalized
+            ) {
+                return@synchronized false
+            }
+            activeServiceInstanceToken = instanceToken
+            serviceOwnerUserId = normalized
+            serviceStartPhase = BackgroundServiceStartPhase.STARTING
+            lastStartFailureStatus = null
+            lastStartFailureMessage = null
+            true
+        }
+    }
+
+    /**
+     * Transitions the service to authoritative `READY` state ONLY when
+     * [instanceToken] is current, [ownerUserId] matches the active enabled owner,
+     * ownership is [SensorOwnership.BACKGROUND_SERVICE], and the single shared
+     * sensor engine is actively listening.
+     */
+    fun markServiceReady(instanceToken: Any, ownerUserId: String?): Boolean {
+        val normalized = normalizeOwnerId(ownerUserId) ?: return false
+        return synchronized(lock) {
+            if (activeServiceInstanceToken !== instanceToken ||
+                !isTrackingEnabled ||
+                activeOwnerUserId != normalized ||
+                sensorOwnership != SensorOwnership.BACKGROUND_SERVICE ||
+                !sensorEngine.isListening()
+            ) {
+                return@synchronized false
+            }
+            isServiceRunning = true
+            serviceOwnerUserId = normalized
+            serviceStartPhase = BackgroundServiceStartPhase.READY
+            lastStartFailureStatus = null
+            lastStartFailureMessage = null
+            true
+        }
+    }
+
+    /**
+     * Records an authoritative startup failure so Dart stops polling immediately
+     * instead of waiting for a timeout.
+     *
+     * Guarded so a stale service instance or superseded owner can never overwrite
+     * a newer session's status.
+     */
+    fun markServiceStartFailed(
+        ownerUserId: String?,
+        failureStatus: String,
+        failureMessage: String? = null,
+        instanceToken: Any? = null,
+    ) {
+        val normalized = normalizeOwnerId(ownerUserId)
+        synchronized(lock) {
+            val currentToken = activeServiceInstanceToken
+            if (instanceToken != null && currentToken != null && currentToken !== instanceToken) {
+                return
+            }
+            if (normalized != null &&
+                serviceOwnerUserId != null &&
+                serviceOwnerUserId != normalized &&
+                activeOwnerUserId != normalized
+            ) {
+                return
+            }
+            if (instanceToken == null || currentToken === instanceToken || currentToken == null) {
+                isServiceRunning = false
+            }
+            if (normalized != null && (activeOwnerUserId == null || activeOwnerUserId == normalized)) {
+                serviceOwnerUserId = normalized
+            }
+            serviceStartPhase = BackgroundServiceStartPhase.FAILED
+            lastStartFailureStatus = failureStatus
+            lastStartFailureMessage = failureMessage
+        }
+    }
+
+    /**
+     * Handles `Service.onDestroy()` for [instanceToken].
+     *
+     * Ignores stale destroyed instances so an old service teardown can never
+     * wipe a newer instance's running state, owner, or sensor listener.
+     * If the destroyed instance was active:
+     * - preserves [BackgroundServiceStartPhase.FAILED] so Dart can observe the
+     *   failure cause; otherwise moves to [BackgroundServiceStartPhase.STOPPED].
+     * - demotes sensor ownership to [SensorOwnership.FOREGROUND_ACTIVITY] if a
+     *   live foreground sink is attached, or stops the orphaned sensor engine.
+     */
+    fun handleServiceDestroyed(instanceToken: Any) {
+        synchronized(lock) {
+            if (activeServiceInstanceToken !== instanceToken) {
+                return
+            }
+            activeServiceInstanceToken = null
+            activeServiceStopper = null
+            isServiceRunning = false
+            if (serviceStartPhase != BackgroundServiceStartPhase.FAILED &&
+                serviceStartPhase != BackgroundServiceStartPhase.DISPATCHED
+            ) {
+                serviceStartPhase = BackgroundServiceStartPhase.STOPPED
+            }
+            if (sensorOwnership == SensorOwnership.BACKGROUND_SERVICE) {
+                if (liveReadingSink != null && sensorEngine.isListening()) {
+                    sensorOwnership = SensorOwnership.FOREGROUND_ACTIVITY
+                } else {
+                    sensorEngine.stop()
+                    sensorOwnership = SensorOwnership.STOPPED
+                }
             }
         }
     }
@@ -362,6 +566,9 @@ class StepTrackingRuntime private constructor(
                 sensorEngine.stop()
                 sensorOwnership = SensorOwnership.STOPPED
                 isServiceRunning = false
+                serviceStartPhase = BackgroundServiceStartPhase.FAILED
+                lastStartFailureStatus = "permission_denied"
+                lastStartFailureMessage = "ACTIVITY_RECOGNITION permission was revoked."
                 stopper = activeServiceStopper
             } else {
                 sensorEngine.stop()
@@ -449,9 +656,21 @@ class StepTrackingRuntime private constructor(
         }
     }
 
-    fun markServiceRunning(running: Boolean) {
+    fun markServiceRunning(
+        running: Boolean,
+        instanceToken: Any? = null,
+    ) {
         synchronized(lock) {
+            if (instanceToken != null &&
+                activeServiceInstanceToken != null &&
+                activeServiceInstanceToken !== instanceToken
+            ) {
+                return
+            }
             isServiceRunning = running
+            if (!running && serviceStartPhase == BackgroundServiceStartPhase.READY) {
+                serviceStartPhase = BackgroundServiceStartPhase.STOPPED
+            }
         }
     }
 
@@ -488,6 +707,7 @@ class StepTrackingRuntime private constructor(
         ownerUserId: String?,
         title: String?,
         body: String?,
+        restoreIfDismissed: Boolean = false,
     ): BackgroundNotificationUpdateResult {
         val normalizedOwner = normalizeOwnerId(ownerUserId)
             ?: return BackgroundNotificationUpdateResult(
@@ -509,7 +729,11 @@ class StepTrackingRuntime private constructor(
         val ownerValid: Boolean
         val active: Boolean
         synchronized(lock) {
-            active = isServiceRunning && isTrackingEnabled && activeOwnerUserId != null
+            active = isServiceRunning &&
+                isTrackingEnabled &&
+                activeOwnerUserId != null &&
+                (serviceStartPhase == BackgroundServiceStartPhase.READY ||
+                    serviceStartPhase == BackgroundServiceStartPhase.STARTING)
             ownerValid = activeOwnerUserId == normalizedOwner
             if (active && ownerValid) {
                 lastConfirmedNotification = sanitized
@@ -536,6 +760,7 @@ class StepTrackingRuntime private constructor(
             val result = notificationManager.showOrUpdate(
                 title = sanitized.title,
                 body = sanitized.body,
+                restoreIfDismissed = restoreIfDismissed,
             )
             BackgroundNotificationUpdateResult(
                 status = BackgroundNotificationUpdateStatus.OK,
@@ -623,6 +848,7 @@ class StepTrackingRuntime private constructor(
     fun stopBackgroundTracking(
         ownerUserId: String? = null,
         forceGlobal: Boolean = false,
+        preserveFailureState: Boolean = false,
     ): BackgroundStopResult {
         val requestedOwner = normalizeOwnerId(ownerUserId)
         val status: StopOwnerResult
@@ -639,6 +865,14 @@ class StepTrackingRuntime private constructor(
 
             if (!hasActive) {
                 resetOwnerDataLocked()
+                if (!preserveFailureState &&
+                    (serviceOwnerUserId == null || forceGlobal || serviceOwnerUserId == requestedOwner)
+                ) {
+                    serviceOwnerUserId = null
+                    serviceStartPhase = BackgroundServiceStartPhase.STOPPED
+                    lastStartFailureStatus = null
+                    lastStartFailureMessage = null
+                }
                 if (sensorOwnership == SensorOwnership.BACKGROUND_SERVICE) {
                     sensorEngine.stop()
                     sensorOwnership = SensorOwnership.STOPPED
@@ -662,6 +896,12 @@ class StepTrackingRuntime private constructor(
                 sensorEngine.stop()
                 sensorOwnership = SensorOwnership.STOPPED
                 isServiceRunning = false
+                if (!preserveFailureState) {
+                    serviceOwnerUserId = null
+                    serviceStartPhase = BackgroundServiceStartPhase.STOPPED
+                    lastStartFailureStatus = null
+                    lastStartFailureMessage = null
+                }
                 status = StopOwnerResult.STOPPED
                 ownershipAfter = sensorOwnership
                 stopper = activeServiceStopper
@@ -896,6 +1136,14 @@ class StepTrackingRuntime private constructor(
         }
         readingBuffer.removeFirst()
     }
+
+    private fun isServiceReadyLocked(): Boolean =
+        isServiceRunning &&
+            serviceStartPhase == BackgroundServiceStartPhase.READY &&
+            isTrackingEnabled &&
+            activeOwnerUserId != null &&
+            sensorOwnership == SensorOwnership.BACKGROUND_SERVICE &&
+            sensorEngine.isListening()
 
     private fun resetOwnerDataLocked() {
         activeOwnerUserId = null

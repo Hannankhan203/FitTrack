@@ -125,6 +125,7 @@ class StepNotificationManager(
     fun showOrUpdate(
         title: String = DEFAULT_TITLE,
         body: String = FALLBACK_BODY,
+        restoreIfDismissed: Boolean = false,
     ): StepNotificationUpdateResult {
         synchronized(lock) {
             val manager = notificationManager
@@ -140,11 +141,14 @@ class StepNotificationManager(
             ensureChannel()
             val nextContent = RenderedContent(title = title, body = body)
             if (lastRendered == nextContent) {
-                return StepNotificationUpdateResult(
-                    posted = false,
-                    deduplicated = true,
-                    notificationsEnabled = true,
-                )
+                val missing = restoreIfDismissed && !isNotificationCurrentlyPostedLocked(manager)
+                if (!missing) {
+                    return StepNotificationUpdateResult(
+                        posted = false,
+                        deduplicated = true,
+                        notificationsEnabled = true,
+                    )
+                }
             }
 
             val notification = buildNotification(title = title, body = body)
@@ -181,6 +185,18 @@ class StepNotificationManager(
     ) {
         synchronized(lock) {
             lastRendered = RenderedContent(title = title, body = body)
+        }
+    }
+
+    private fun isNotificationCurrentlyPostedLocked(manager: NotificationManager): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            return true
+        }
+        return try {
+            manager.activeNotifications.any { it.id == NOTIFICATION_ID }
+        } catch (_: RuntimeException) {
+            // Avoid spamming notify() if an OEM build restricts activeNotifications inspection.
+            true
         }
     }
 

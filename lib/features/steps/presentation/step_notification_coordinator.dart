@@ -304,6 +304,11 @@ class StepNotificationCoordinator extends ChangeNotifier {
     final snapshot = _tracker.snapshot;
     final owner = _normalizeOwner(snapshot.ownerUserId);
     if (owner == null || !isSnapshotActive(snapshot)) {
+      if (owner != null &&
+          snapshot.isBackgroundTrackingActive &&
+          !_pendingOwnerCancel) {
+        return;
+      }
       if (_activeRenderedKey != null || _mayHaveDisplayedNotification) {
         await _cancelAndResetRenderState();
       }

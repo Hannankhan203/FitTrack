@@ -115,9 +115,15 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     DailyStepAccumulator? accumulator,
     DateTime Function()? clock,
     bool initialForeground = true,
+    Duration backgroundStartPollInterval = const Duration(milliseconds: 50),
+    Duration backgroundStartReadinessTimeout = const Duration(
+      milliseconds: 2000,
+    ),
   }) : _accumulator = accumulator ?? DailyStepAccumulator(),
        _clock = clock ?? DateTime.now,
-       _isForeground = initialForeground {
+       _isForeground = initialForeground,
+       _backgroundStartPollInterval = backgroundStartPollInterval,
+       _backgroundStartReadinessTimeout = backgroundStartReadinessTimeout {
     _snapshot = AutomaticStepTrackingSnapshot(isForeground: initialForeground);
   }
 
@@ -126,6 +132,8 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   final AutomaticStepSyncCoordinator _syncCoordinator;
   final DailyStepAccumulator _accumulator;
   final DateTime Function() _clock;
+  final Duration _backgroundStartPollInterval;
+  final Duration _backgroundStartReadinessTimeout;
 
   AuthSessionController? _authController;
   StreamSubscription<StepSensorReading>? _sensorSubscription;
@@ -140,8 +148,10 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   int _foregroundGeneration = 0;
   bool _isForeground;
   bool _isInactiveTransient = false;
+  bool _isDetached = false;
   bool _isStartingListening = false;
   bool _isStartingBackgroundService = false;
+  Future<void>? _inFlightBackgroundStart;
   bool _backgroundServiceActive = false;
   Future<void>? _inFlightRecovery;
   String? _lastPersistedBufferedOwner;
@@ -423,6 +433,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     switch (state) {
       case AppLifecycleState.resumed:
         _isInactiveTransient = false;
+        _isDetached = false;
         await setForeground(true);
       case AppLifecycleState.inactive:
         // Opening the notification shade or transient system UI must not stop
@@ -431,9 +442,11 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       case AppLifecycleState.paused:
       case AppLifecycleState.hidden:
         _isInactiveTransient = false;
+        _isDetached = false;
         await setForeground(false);
       case AppLifecycleState.detached:
         _isInactiveTransient = false;
+        _isDetached = true;
         await _handleDetachedLifecycle();
     }
   }
@@ -447,6 +460,16 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     if (owner == null) {
       _updateSnapshot(_copySnapshot(isForeground: false));
       return;
+    }
+
+    if (_isStartingBackgroundService && _inFlightBackgroundStart != null) {
+      await _inFlightBackgroundStart;
+      if (!_isCurrentForegroundTransition(
+        opGeneration: opGeneration,
+        foregroundGeneration: transitionGeneration,
+      )) {
+        return;
+      }
     }
 
     final nativeState = await _safeGetBackgroundTrackingState();
@@ -542,6 +565,15 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           _snapshot.permissionState.isAllowed &&
           !_snapshot.isRolloverBlocked;
       if (canCheckService) {
+        if (_isStartingBackgroundService && _inFlightBackgroundStart != null) {
+          await _inFlightBackgroundStart;
+          if (!_isCurrentForegroundTransition(
+            opGeneration: opGeneration,
+            foregroundGeneration: transitionGeneration,
+          )) {
+            return;
+          }
+        }
         final nativeState = await _safeGetBackgroundTrackingState();
         if (!_isCurrentForegroundTransition(
           opGeneration: opGeneration,
@@ -1412,12 +1444,34 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   }
 
   Future<void> _handleSensorStreamError(int expectedGeneration) async {
+    final owner = _ownerId;
     if (_disposed || expectedGeneration != _ownerGeneration) return;
+    if (_backgroundServiceActive && owner != null) {
+      final nativeState = await _safeGetBackgroundTrackingState();
+      if (_disposed || expectedGeneration != _ownerGeneration) return;
+      if (_isNativeBackgroundActiveForOwner(nativeState, owner)) {
+        await _cancelSensorSubscription();
+        if (_disposed || expectedGeneration != _ownerGeneration) return;
+        _updateSnapshot(
+          _copySnapshot(
+            isListening: nativeState.isListening,
+            isBackgroundTrackingActive: true,
+            status: StepTrackingStatus.error,
+            errorMessage:
+                'Live step display was interrupted while background tracking stays active. Reopen FitTrack or log steps manually.',
+          ),
+        );
+        return;
+      }
+      _backgroundServiceActive = false;
+    }
+
     await _stopSensorAndSubscription();
     if (_disposed || expectedGeneration != _ownerGeneration) return;
     _updateSnapshot(
       _copySnapshot(
         isListening: false,
+        isBackgroundTrackingActive: false,
         status: StepTrackingStatus.error,
         errorMessage:
             'Step sensor stream was interrupted. Retry or continue logging steps manually.',
@@ -1683,53 +1737,51 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         !_snapshot.isEnabled ||
         !_snapshot.capabilities.isSupported ||
         !_snapshot.permissionState.isAllowed ||
-        _isStartingBackgroundService ||
         _syncCoordinator.hasUnsynchronizedPriorDay(_todayCarrier)) {
       return;
     }
 
+    final existing = _inFlightBackgroundStart;
+    if (_isStartingBackgroundService && existing != null) {
+      await existing;
+      return;
+    }
+
+    final future = _runEnsureBackgroundServiceReady(
+      owner: owner,
+      expectedGeneration: expectedGeneration,
+    );
     _isStartingBackgroundService = true;
+    _inFlightBackgroundStart = future;
     try {
-      final payload = _buildBackgroundNotificationPayload(_snapshot);
-      final result = await _sensorSource.startBackgroundTracking(
-        ownerUserId: owner,
-        trackingEnabled: true,
-        notificationTitle: payload.title,
-        notificationBody: payload.body,
-      );
-      if (_disposed || expectedGeneration != _ownerGeneration) {
-        if (result.started) {
-          unawaited(_stopBackgroundTrackingSafely(ownerUserId: owner));
-        }
-        return;
+      await future;
+    } finally {
+      if (identical(_inFlightBackgroundStart, future)) {
+        _inFlightBackgroundStart = null;
+        _isStartingBackgroundService = false;
       }
-      if (expectedForegroundGeneration != null &&
-          expectedForegroundGeneration != _foregroundGeneration) {
-        return;
-      }
+    }
+  }
 
-      if (result.started && result.status.isActive) {
-        _backgroundServiceActive = true;
-        _lastSentBackgroundNotification = _BackgroundNotificationSyncKey(
-          ownerUserId: owner,
-          activeDateKey: _snapshot.activeDate != null
-              ? formatStepsDate(_snapshot.activeDate!)
-              : '',
-          title: payload.title,
-          body: payload.body,
-        );
-        final nextSensor = result.activeSensor == StepSensorKind.none
-            ? _snapshot.activeSensor
-            : result.activeSensor;
-        _updateSnapshot(
-          _copySnapshot(
-            isBackgroundTrackingActive: true,
-            activeSensor: nextSensor,
-          ),
-        );
-        return;
+  Future<void> _runEnsureBackgroundServiceReady({
+    required String owner,
+    required int expectedGeneration,
+  }) async {
+    final payload = _buildBackgroundNotificationPayload(_snapshot);
+    final result = await _sensorSource.startBackgroundTracking(
+      ownerUserId: owner,
+      trackingEnabled: true,
+      notificationTitle: payload.title,
+      notificationBody: payload.body,
+    );
+    if (_disposed || expectedGeneration != _ownerGeneration || _ownerId != owner) {
+      if (result.started) {
+        unawaited(_stopBackgroundTrackingSafely(ownerUserId: owner));
       }
+      return;
+    }
 
+    if (!result.started || !result.status.isActive) {
       _backgroundServiceActive = false;
       if (result.status == BackgroundTrackingStartStatus.unsupported) {
         // Non-Android platforms and unsupported test fakes stay foreground-only.
@@ -1738,49 +1790,263 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         }
         return;
       }
+      await _applyBackgroundStartFailure(
+        owner: owner,
+        expectedGeneration: expectedGeneration,
+        status: result.status,
+        permissionState: result.permissionState,
+        message: _backgroundStartErrorMessage(result.status),
+      );
+      return;
+    }
 
-      final permissionRevoked =
-          result.status == BackgroundTrackingStartStatus.permissionDenied ||
-          result.status ==
-              BackgroundTrackingStartStatus.permissionPermanentlyDenied;
-      final nextPermission = permissionRevoked
-          ? (result.permissionState == StepPermissionState.unknown
-                ? (result.status ==
-                          BackgroundTrackingStartStatus
-                              .permissionPermanentlyDenied
-                      ? StepPermissionState.permanentlyDenied
-                      : StepPermissionState.denied)
-                : result.permissionState)
-          : _snapshot.permissionState;
-      if (permissionRevoked) {
-        await _stopSensorAndSubscription();
-        await _stopBackgroundTrackingSafely(ownerUserId: owner);
-        if (_disposed || expectedGeneration != _ownerGeneration) return;
+    // Immediate authoritative confirmation (e.g. already_running with isReady == true).
+    if (result.isReady &&
+        result.sensorOwnership == StepSensorOwnership.backgroundService) {
+      await _applyBackgroundServiceConfirmedReady(
+        owner: owner,
+        expectedGeneration: expectedGeneration,
+        activeSensor: result.activeSensor,
+        payload: payload,
+        nativeIsListening: true,
+      );
+      return;
+    }
+
+    // Fresh startForegroundService() dispatch is asynchronous on Android; wait
+    // with bounded polling for authoritative native readiness instead of
+    // assuming readiness on dispatch.
+    final readiness = await _awaitBackgroundServiceReadiness(
+      owner: owner,
+      expectedGeneration: expectedGeneration,
+    );
+    if (_disposed || expectedGeneration != _ownerGeneration || _ownerId != owner) {
+      if (readiness.isReady) {
+        unawaited(_stopBackgroundTrackingSafely(ownerUserId: owner));
       }
+      return;
+    }
 
+    if (readiness.isReady && readiness.state != null) {
+      await _applyBackgroundServiceConfirmedReady(
+        owner: owner,
+        expectedGeneration: expectedGeneration,
+        activeSensor: readiness.state!.activeSensor,
+        payload: payload,
+        nativeIsListening: readiness.state!.isListening,
+      );
+      return;
+    }
+
+    if (readiness.cancelled) {
+      return;
+    }
+
+    _backgroundServiceActive = false;
+    final failureState = readiness.state;
+    final failureStatus = readiness.timedOut
+        ? BackgroundTrackingStartStatus.error
+        : BackgroundTrackingStartStatus.fromId(
+            failureState?.lastStartFailureStatus ?? 'error',
+          );
+    final errorMessage = readiness.timedOut
+        ? 'Background step tracking did not finish starting. Foreground tracking and manual entry remain available.'
+        : _backgroundStartErrorMessage(failureStatus);
+
+    if (failureStatus == BackgroundTrackingStartStatus.permissionDenied ||
+        failureStatus ==
+            BackgroundTrackingStartStatus.permissionPermanentlyDenied) {
+      await _applyBackgroundStartFailure(
+        owner: owner,
+        expectedGeneration: expectedGeneration,
+        status: failureStatus,
+        permissionState: failureStatus ==
+                BackgroundTrackingStartStatus.permissionPermanentlyDenied
+            ? StepPermissionState.permanentlyDenied
+            : StepPermissionState.denied,
+        message: errorMessage,
+      );
+      return;
+    }
+
+    // Keep foreground listening alive while attached; if the user already moved
+    // away without a ready background service, stop the foreground-only listener.
+    if (!_isForeground) {
+      await _stopSensorAndSubscription();
+      if (_disposed || expectedGeneration != _ownerGeneration) return;
       _updateSnapshot(
         _copySnapshot(
           isBackgroundTrackingActive: false,
-          isListening: permissionRevoked ? false : _snapshot.isListening,
-          permissionState: nextPermission,
-          status: permissionRevoked
-              ? _deriveStatus(
-                  capabilities: _snapshot.capabilities,
-                  permission: nextPermission,
-                  enabled: _snapshot.isEnabled,
-                  listening: false,
-                )
-              : _snapshot.status,
-          errorMessage: _backgroundStartErrorMessage(result),
+          isListening: false,
+          status: _deriveStatus(
+            capabilities: _snapshot.capabilities,
+            permission: _snapshot.permissionState,
+            enabled: _snapshot.isEnabled,
+            listening: false,
+          ),
+          errorMessage: errorMessage,
         ),
       );
-    } finally {
-      _isStartingBackgroundService = false;
+      return;
+    }
+
+    _updateSnapshot(
+      _copySnapshot(
+        isBackgroundTrackingActive: false,
+        errorMessage: errorMessage,
+      ),
+    );
+  }
+
+  Future<void> _applyBackgroundServiceConfirmedReady({
+    required String owner,
+    required int expectedGeneration,
+    required StepSensorKind activeSensor,
+    required StepNotificationPayload payload,
+    required bool nativeIsListening,
+  }) async {
+    if (_disposed || expectedGeneration != _ownerGeneration || _ownerId != owner) {
+      return;
+    }
+    _backgroundServiceActive = true;
+    _lastSentBackgroundNotification = _BackgroundNotificationSyncKey(
+      ownerUserId: owner,
+      activeDateKey: _snapshot.activeDate != null
+          ? formatStepsDate(_snapshot.activeDate!)
+          : '',
+      title: payload.title,
+      body: payload.body,
+    );
+    if (_isDetached) {
+      await _cancelSensorSubscription();
+      if (_disposed || expectedGeneration != _ownerGeneration) return;
+    }
+    final nextSensor = activeSensor == StepSensorKind.none
+        ? _snapshot.activeSensor
+        : activeSensor;
+    _updateSnapshot(
+      _copySnapshot(
+        isForeground: _isForeground,
+        isListening: nativeIsListening || _snapshot.isListening,
+        isBackgroundTrackingActive: true,
+        activeSensor: nextSensor,
+        status: _deriveStatus(
+          capabilities: _snapshot.capabilities,
+          permission: _snapshot.permissionState,
+          enabled: _snapshot.isEnabled,
+          listening: nativeIsListening || _snapshot.isListening,
+        ),
+        errorMessage: _snapshot.isRolloverBlocked
+            ? _snapshot.errorMessage
+            : null,
+      ),
+    );
+  }
+
+  Future<void> _applyBackgroundStartFailure({
+    required String owner,
+    required int expectedGeneration,
+    required BackgroundTrackingStartStatus status,
+    required StepPermissionState permissionState,
+    required String message,
+  }) async {
+    final permissionRevoked =
+        status == BackgroundTrackingStartStatus.permissionDenied ||
+        status == BackgroundTrackingStartStatus.permissionPermanentlyDenied;
+    final nextPermission = permissionRevoked
+        ? (permissionState == StepPermissionState.unknown
+              ? (status ==
+                        BackgroundTrackingStartStatus
+                            .permissionPermanentlyDenied
+                    ? StepPermissionState.permanentlyDenied
+                    : StepPermissionState.denied)
+              : permissionState)
+        : _snapshot.permissionState;
+    if (permissionRevoked) {
+      await _stopSensorAndSubscription();
+      await _stopBackgroundTrackingSafely(ownerUserId: owner);
+      if (_disposed || expectedGeneration != _ownerGeneration) return;
+    }
+
+    _updateSnapshot(
+      _copySnapshot(
+        isBackgroundTrackingActive: false,
+        isListening: permissionRevoked ? false : _snapshot.isListening,
+        permissionState: nextPermission,
+        status: permissionRevoked
+            ? _deriveStatus(
+                capabilities: _snapshot.capabilities,
+                permission: nextPermission,
+                enabled: _snapshot.isEnabled,
+                listening: false,
+              )
+            : _snapshot.status,
+        errorMessage: message,
+      ),
+    );
+  }
+
+  Future<_BackgroundReadinessWaitResult> _awaitBackgroundServiceReadiness({
+    required String owner,
+    required int expectedGeneration,
+  }) async {
+    final pollMs = _backgroundStartPollInterval.inMilliseconds;
+    final maxAttempts = _backgroundStartReadinessTimeout <= Duration.zero
+        ? 0
+        : (_backgroundStartReadinessTimeout.inMilliseconds /
+                  (pollMs > 0 ? pollMs : 1))
+              .ceil()
+              .clamp(1, 200);
+    final deadline = DateTime.now().add(_backgroundStartReadinessTimeout);
+    var attempts = 0;
+
+    while (true) {
+      if (_disposed ||
+          expectedGeneration != _ownerGeneration ||
+          _ownerId != owner ||
+          !_snapshot.isEnabled ||
+          !_snapshot.permissionState.isAllowed ||
+          _syncCoordinator.hasUnsynchronizedPriorDay(_todayCarrier)) {
+        return const _BackgroundReadinessWaitResult.cancelled();
+      }
+
+      final state = await _safeGetBackgroundTrackingState();
+      if (_disposed ||
+          expectedGeneration != _ownerGeneration ||
+          _ownerId != owner ||
+          !_snapshot.isEnabled ||
+          !_snapshot.permissionState.isAllowed) {
+        return const _BackgroundReadinessWaitResult.cancelled();
+      }
+
+      if (_isNativeBackgroundActiveForOwner(state, owner)) {
+        return _BackgroundReadinessWaitResult.ready(state);
+      }
+
+      if (state.servicePhase == BackgroundServiceStartPhase.failed) {
+        return _BackgroundReadinessWaitResult.failed(state);
+      }
+
+      if (state.servicePhase == BackgroundServiceStartPhase.stopped &&
+          attempts > 0) {
+        return _BackgroundReadinessWaitResult.failed(state);
+      }
+
+      final remaining = deadline.difference(DateTime.now());
+      if (remaining <= Duration.zero || attempts >= maxAttempts) {
+        return _BackgroundReadinessWaitResult.timedOut(state);
+      }
+
+      attempts++;
+      final delay = _backgroundStartPollInterval <= remaining
+          ? _backgroundStartPollInterval
+          : remaining;
+      await Future<void>.delayed(delay);
     }
   }
 
-  String _backgroundStartErrorMessage(BackgroundTrackingStartResult result) {
-    return switch (result.status) {
+  String _backgroundStartErrorMessage(BackgroundTrackingStartStatus status) {
+    return switch (status) {
       BackgroundTrackingStartStatus.startNotAllowed =>
         'Background step tracking could not start right now. Keep FitTrack open to continue tracking.',
       BackgroundTrackingStartStatus.securityException =>
@@ -1862,7 +2128,11 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       return;
     }
 
-    _backgroundServiceActive = nativeState.isServiceRunning;
+    final confirmedReady = _isNativeBackgroundActiveForOwner(nativeState, owner);
+    _backgroundServiceActive = confirmedReady;
+    if (!confirmedReady && _snapshot.isBackgroundTrackingActive) {
+      _updateSnapshot(_copySnapshot(isBackgroundTrackingActive: false));
+    }
     if (nativeState.lastBufferedSequence < _lastPersistedBufferedSequence &&
         _lastPersistedBufferedOwner == owner) {
       _lastPersistedBufferedSequence = 0;
@@ -2198,15 +2468,12 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   bool _isNativeBackgroundActiveForOwner(
     BackgroundTrackingState state,
     String owner,
-  ) =>
-      state.isServiceRunning &&
-      state.isTrackingEnabled &&
-      state.activeOwnerUserId == owner &&
-      state.sensorOwnership == StepSensorOwnership.backgroundService;
+  ) => state.isAuthoritativelyReadyForOwner(owner);
 
   void _resetBackgroundSessionState() {
     _backgroundServiceActive = false;
     _isStartingBackgroundService = false;
+    _inFlightBackgroundStart = null;
     _lastPersistedBufferedOwner = null;
     _lastPersistedBufferedSequence = 0;
     _lastSentBackgroundNotification = null;
@@ -2481,6 +2748,33 @@ final class _BackgroundNotificationSyncKey {
 
   @override
   int get hashCode => Object.hash(ownerUserId, activeDateKey, title, body);
+}
+
+@immutable
+final class _BackgroundReadinessWaitResult {
+  const _BackgroundReadinessWaitResult._({
+    required this.isReady,
+    required this.cancelled,
+    required this.timedOut,
+    this.state,
+  });
+
+  const _BackgroundReadinessWaitResult.ready(BackgroundTrackingState state)
+    : this._(isReady: true, cancelled: false, timedOut: false, state: state);
+
+  const _BackgroundReadinessWaitResult.failed(BackgroundTrackingState state)
+    : this._(isReady: false, cancelled: false, timedOut: false, state: state);
+
+  const _BackgroundReadinessWaitResult.timedOut(BackgroundTrackingState state)
+    : this._(isReady: false, cancelled: false, timedOut: true, state: state);
+
+  const _BackgroundReadinessWaitResult.cancelled()
+    : this._(isReady: false, cancelled: true, timedOut: false);
+
+  final bool isReady;
+  final bool cancelled;
+  final bool timedOut;
+  final BackgroundTrackingState? state;
 }
 
 const Object _sentinel = Object();
