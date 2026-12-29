@@ -236,7 +236,9 @@ class StepTrackingBootReceiver : BroadcastReceiver() {
                     expectedOwnerUserId = ownerUserId,
                 )
             }
-            BootRestorePrepareStatus.PREPARED -> Unit
+            BootRestorePrepareStatus.IN_PROGRESS,
+            BootRestorePrepareStatus.PREPARED,
+            -> Unit
         }
     }
 

@@ -108,6 +108,7 @@ data class StepTrackingRuntimeSnapshot(
  */
 enum class BootRestorePrepareStatus(val id: String) {
     PREPARED("prepared"),
+    IN_PROGRESS("in_progress"),
     ALREADY_RUNNING("already_running"),
     INVALID_OWNER("invalid_owner"),
     OWNER_MISMATCH("owner_mismatch"),
@@ -441,14 +442,20 @@ class StepTrackingRuntime private constructor(
                     lastKnownStepDate = record.lastKnownStepDate,
                 )
             }
-            val alreadyStartingSameOwner = serviceOwnerUserId == targetOwner &&
-                serviceStartPhase == BackgroundServiceStartPhase.STARTING
-            if (!alreadyStartingSameOwner) {
-                serviceOwnerUserId = targetOwner
-                serviceStartPhase = BackgroundServiceStartPhase.DISPATCHED
-                lastStartFailureStatus = null
-                lastStartFailureMessage = null
+            val alreadyInFlightSameOwner = serviceOwnerUserId == targetOwner &&
+                (serviceStartPhase == BackgroundServiceStartPhase.DISPATCHED ||
+                    serviceStartPhase == BackgroundServiceStartPhase.STARTING)
+            if (alreadyInFlightSameOwner) {
+                return@synchronized BootRestorePrepareResult(
+                    status = BootRestorePrepareStatus.IN_PROGRESS,
+                    ownerUserId = targetOwner,
+                    lastKnownStepDate = record.lastKnownStepDate,
+                )
             }
+            serviceOwnerUserId = targetOwner
+            serviceStartPhase = BackgroundServiceStartPhase.DISPATCHED
+            lastStartFailureStatus = null
+            lastStartFailureMessage = null
             restoredFromBoot = true
             BootRestorePrepareResult(
                 status = BootRestorePrepareStatus.PREPARED,
@@ -557,7 +564,11 @@ class StepTrackingRuntime private constructor(
             if (currentToken != null && currentToken !== instanceToken) {
                 return@synchronized false
             }
-            if (serviceStartPhase == BackgroundServiceStartPhase.DISPATCHED &&
+            if (activeOwnerUserId != null && activeOwnerUserId != normalized) {
+                return@synchronized false
+            }
+            if ((serviceStartPhase == BackgroundServiceStartPhase.DISPATCHED ||
+                    serviceStartPhase == BackgroundServiceStartPhase.STARTING) &&
                 serviceOwnerUserId != null &&
                 serviceOwnerUserId != normalized
             ) {
@@ -615,6 +626,14 @@ class StepTrackingRuntime private constructor(
         synchronized(lock) {
             val currentToken = activeServiceInstanceToken
             if (instanceToken != null && currentToken != null && currentToken !== instanceToken) {
+                return
+            }
+            if (normalized == null &&
+                (activeOwnerUserId != null ||
+                    (serviceOwnerUserId != null &&
+                        serviceStartPhase != BackgroundServiceStartPhase.IDLE &&
+                        serviceStartPhase != BackgroundServiceStartPhase.STOPPED))
+            ) {
                 return
             }
             if (normalized != null &&
@@ -770,6 +789,7 @@ class StepTrackingRuntime private constructor(
                 sensorEngine.stop()
                 sensorOwnership = SensorOwnership.STOPPED
                 isServiceRunning = false
+                restoredFromBoot = false
                 serviceStartPhase = BackgroundServiceStartPhase.FAILED
                 lastStartFailureStatus = "permission_denied"
                 lastStartFailureMessage = "ACTIVITY_RECOGNITION permission was revoked."
@@ -780,16 +800,12 @@ class StepTrackingRuntime private constructor(
                 stopper = null
             }
         }
+        val bootOwner = bootRestoreStore.read().authorizedOwnerUserId
+        if (bootOwner != null) {
+            // Revoked OS permission must not leave an eligible boot-restore record.
+            bootRestoreStore.clearForOwner(bootOwner)
+        }
         if (shouldStopBackground) {
-            val bootOwner = bootRestoreStore.read().authorizedOwnerUserId
-            if (bootOwner != null) {
-                bootRestoreStore.recordRestoreOutcome(
-                    status = BootRestoreStatus.PERMISSION_DENIED,
-                    pendingRestore = false,
-                    message = "ACTIVITY_RECOGNITION permission was revoked.",
-                    expectedOwnerUserId = bootOwner,
-                )
-            }
             cancelNotificationSafely()
             invokeServiceStopperSafely(stopper)
         }

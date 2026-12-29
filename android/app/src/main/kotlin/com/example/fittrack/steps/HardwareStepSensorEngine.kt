@@ -173,12 +173,16 @@ class HardwareStepSensorEngine(
 
             // Foreground-appropriate configuration: zero batching latency for live
             // UI updates without background polling loops.
-            val registered = manager.registerListener(
-                listener,
-                selectedSensor,
-                SensorManager.SENSOR_DELAY_UI,
-                0,
-            )
+            val registered = try {
+                manager.registerListener(
+                    listener,
+                    selectedSensor,
+                    SensorManager.SENSOR_DELAY_UI,
+                    0,
+                )
+            } catch (_: RuntimeException) {
+                false
+            }
             if (!registered) {
                 readingCallback = null
                 return EngineStartResult(
@@ -212,7 +216,11 @@ class HardwareStepSensorEngine(
             lastEmittedCounterValue = null
             lastEmittedEventTimestampNs = Long.MIN_VALUE
             if (listener != null) {
-                sensorManager?.unregisterListener(listener)
+                try {
+                    sensorManager?.unregisterListener(listener)
+                } catch (_: RuntimeException) {
+                    // Best-effort unregistration on broken OEM sensor HALs.
+                }
                 return true
             }
             return false

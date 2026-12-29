@@ -70,7 +70,11 @@ class StepTrackingForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         runtime = StepTrackingRuntime.getInstance(applicationContext)
-        runtime.notificationManager.ensureChannel()
+        try {
+            runtime.notificationManager.ensureChannel()
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Unable to ensure step notification channel during onCreate.", error)
+        }
         runtime.registerServiceInstance(instanceToken, runtimeStopper)
     }
 

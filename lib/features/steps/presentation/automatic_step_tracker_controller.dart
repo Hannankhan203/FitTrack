@@ -297,12 +297,14 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       if (_disposed || opGeneration != _ownerGeneration) return;
 
       final bool enabled;
+      var prefLoadFailed = false;
       String? loadError;
       switch (prefResult) {
         case StepTrackingPreferenceSuccess<bool>(:final value):
           enabled = value;
         case StepTrackingPreferenceFailure<bool>():
           enabled = false;
+          prefLoadFailed = true;
           loadError =
               'Automatic tracking preference could not be loaded. Manual tracking still works.';
       }
@@ -358,8 +360,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       }
 
       // 3. Query device capabilities and actual OS permission status.
-      final capabilities = await _safeGetCapabilities();
+      final capResult = await _safeGetCapabilitiesWithStatus();
       if (_disposed || opGeneration != _ownerGeneration) return;
+      final capabilities = capResult.capabilities;
       final permission = capabilities.isSupported
           ? await _safeCheckPermission()
           : StepPermissionState.unknown;
@@ -498,11 +501,18 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           expectedOwnerId: normalizedOwner,
         );
         if (_disposed || opGeneration != _ownerGeneration) return;
-        await _clearBootRestoreSafely(
-          ownerUserId: normalizedOwner,
-          expectedGeneration: opGeneration,
-          expectedOwnerId: normalizedOwner,
-        );
+        final definitivelyIneligible =
+            (!enabled && !prefLoadFailed) ||
+            (!capResult.failed && !capabilities.isSupported) ||
+            permission == StepPermissionState.denied ||
+            permission == StepPermissionState.permanentlyDenied;
+        if (definitivelyIneligible) {
+          await _clearBootRestoreSafely(
+            ownerUserId: normalizedOwner,
+            expectedGeneration: opGeneration,
+            expectedOwnerId: normalizedOwner,
+          );
+        }
       } else if (rolloverBlocked) {
         _resetBackgroundSessionState();
         if (!_isOwnerCleanupCurrent(
@@ -873,8 +883,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       _todayCarrier,
     );
 
-    final capabilities = await _safeGetCapabilities();
+    final capResult = await _safeGetCapabilitiesWithStatus();
     if (_disposed || opGeneration != _ownerGeneration) return;
+    final capabilities = capResult.capabilities;
 
     var permission = capabilities.isSupported
         ? await _safeCheckPermission()
@@ -924,7 +935,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         expectedGeneration: opGeneration,
       );
       if (_disposed || opGeneration != _ownerGeneration) return;
-    } else {
+    } else if ((!capResult.failed && !capabilities.isSupported) ||
+        permission == StepPermissionState.denied ||
+        permission == StepPermissionState.permanentlyDenied) {
       await _clearBootRestoreSafely(
         ownerUserId: owner,
         expectedGeneration: opGeneration,
@@ -1089,7 +1102,8 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         );
         if (_disposed || opGeneration != _ownerGeneration) return;
       }
-    } else {
+    } else if (permission == StepPermissionState.denied ||
+        permission == StepPermissionState.permanentlyDenied) {
       await _clearBootRestoreSafely(
         ownerUserId: owner,
         expectedGeneration: opGeneration,
@@ -1135,13 +1149,14 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     final today = _todayCarrier;
     final rolloverBlocked = _syncCoordinator.hasUnsynchronizedPriorDay(today);
 
-    final capabilities = await _safeGetCapabilities();
+    final capResult = await _safeGetCapabilitiesWithStatus();
     if (!_isCurrentForegroundTransition(
       opGeneration: opGeneration,
       foregroundGeneration: fgGeneration,
     )) {
       return;
     }
+    final capabilities = capResult.capabilities;
     final permission = capabilities.isSupported
         ? await _safeCheckPermission()
         : StepPermissionState.unknown;
@@ -1218,8 +1233,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
 
     if (!serviceStillEligible &&
         (!_snapshot.isEnabled ||
-            !capabilities.isSupported ||
-            !permission.isAllowed)) {
+            (!capResult.failed && !capabilities.isSupported) ||
+            permission == StepPermissionState.denied ||
+            permission == StepPermissionState.permanentlyDenied)) {
       await _clearBootRestoreSafely(
         ownerUserId: owner,
         expectedGeneration: opGeneration,
@@ -2095,13 +2111,20 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     }
   }
 
-  Future<StepSensorCapabilities> _safeGetCapabilities() async {
+  Future<({StepSensorCapabilities capabilities, bool failed})>
+  _safeGetCapabilitiesWithStatus() async {
     try {
-      return await _sensorSource.getCapabilities();
+      return (capabilities: await _sensorSource.getCapabilities(), failed: false);
     } on Object {
-      return const StepSensorCapabilities.unsupported();
+      return (
+        capabilities: const StepSensorCapabilities.unsupported(),
+        failed: true,
+      );
     }
   }
+
+  Future<StepSensorCapabilities> _safeGetCapabilities() async =>
+      (await _safeGetCapabilitiesWithStatus()).capabilities;
 
   Future<StepPermissionState> _safeCheckPermission() async {
     try {
