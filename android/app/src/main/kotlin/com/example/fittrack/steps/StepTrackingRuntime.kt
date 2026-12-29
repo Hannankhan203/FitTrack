@@ -75,6 +75,10 @@ data class StepTrackingRuntimeSnapshot(
     val isReady: Boolean = false,
     val lastStartFailureStatus: String? = null,
     val lastStartFailureMessage: String? = null,
+    val restoredFromBoot: Boolean = false,
+    val bootRestorePending: Boolean = false,
+    val lastBootRestoreStatus: String? = null,
+    val lastBootRestoreMessage: String? = null,
 ) {
     fun toChannelMap(): Map<String, Any?> = mapOf(
         "isServiceRunning" to isServiceRunning,
@@ -91,7 +95,36 @@ data class StepTrackingRuntimeSnapshot(
         "bufferedReadingCount" to bufferedReadingCount,
         "lastBufferedSequence" to lastBufferedSequence,
         "lastAcknowledgedSequence" to lastAcknowledgedSequence,
+        "restoredFromBoot" to restoredFromBoot,
+        "bootRestorePending" to bootRestorePending,
+        "lastBootRestoreStatus" to lastBootRestoreStatus,
+        "lastBootRestoreMessage" to lastBootRestoreMessage,
     )
+}
+
+/**
+ * Outcome of preparing [StepTrackingRuntime] for a provisional boot-restored
+ * session without dispatching the foreground service or registering sensors.
+ */
+enum class BootRestorePrepareStatus(val id: String) {
+    PREPARED("prepared"),
+    ALREADY_RUNNING("already_running"),
+    INVALID_OWNER("invalid_owner"),
+    OWNER_MISMATCH("owner_mismatch"),
+    SKIPPED_NO_OWNER("skipped_no_owner"),
+    SKIPPED_DISABLED("skipped_disabled"),
+    SKIPPED_ROLLOVER_BLOCKED("skipped_rollover_blocked"),
+    PERMISSION_DENIED("permission_denied"),
+    SENSOR_UNAVAILABLE("sensor_unavailable"),
+}
+
+data class BootRestorePrepareResult(
+    val status: BootRestorePrepareStatus,
+    val ownerUserId: String? = null,
+    val lastKnownStepDate: String? = null,
+) {
+    val canDispatch: Boolean
+        get() = status == BootRestorePrepareStatus.PREPARED
 }
 
 /**
@@ -221,6 +254,7 @@ class StepTrackingRuntime private constructor(
     val sensorEngine: HardwareStepSensorEngine = HardwareStepSensorEngine(appContext)
     val notificationManager: StepNotificationManager = StepNotificationManager(appContext)
     val permissionManager: StepPermissionManager = StepPermissionManager(appContext)
+    val bootRestoreStore: StepBootRestoreStore = StepBootRestoreStore(appContext)
 
     private val lock = Any()
     private var isServiceRunning: Boolean = false
@@ -231,6 +265,7 @@ class StepTrackingRuntime private constructor(
     private var serviceStartPhase: BackgroundServiceStartPhase = BackgroundServiceStartPhase.IDLE
     private var lastStartFailureStatus: String? = null
     private var lastStartFailureMessage: String? = null
+    private var restoredFromBoot: Boolean = false
     private var lastConfirmedNotification: StepNotificationContent? = null
 
     private var liveReadingSink: ((NativeStepReading) -> Unit)? = null
@@ -242,23 +277,31 @@ class StepTrackingRuntime private constructor(
     private var lastBufferedSequence: Long = 0L
     private var lastAcknowledgedSequence: Long = 0L
 
-    fun snapshot(): StepTrackingRuntimeSnapshot = synchronized(lock) {
-        StepTrackingRuntimeSnapshot(
-            isServiceRunning = isServiceRunning,
-            isTrackingEnabled = isTrackingEnabled,
-            activeOwnerUserId = activeOwnerUserId,
-            sensorOwnership = sensorOwnership,
-            lastConfirmedNotification = lastConfirmedNotification,
-            bufferedReadingCount = readingBuffer.size,
-            lastBufferedSequence = lastBufferedSequence,
-            lastAcknowledgedSequence = lastAcknowledgedSequence,
-            sensorListening = sensorEngine.isListening(),
-            activeSensorType = sensorEngine.currentSensorType(),
-            servicePhase = serviceStartPhase,
-            isReady = isServiceReadyLocked(),
-            lastStartFailureStatus = lastStartFailureStatus,
-            lastStartFailureMessage = lastStartFailureMessage,
-        )
+    fun snapshot(): StepTrackingRuntimeSnapshot {
+        // Read persisted metadata before acquiring [lock] to avoid lock-ordering inversion.
+        val bootRecord = bootRestoreStore.read()
+        return synchronized(lock) {
+            StepTrackingRuntimeSnapshot(
+                isServiceRunning = isServiceRunning,
+                isTrackingEnabled = isTrackingEnabled,
+                activeOwnerUserId = activeOwnerUserId,
+                sensorOwnership = sensorOwnership,
+                lastConfirmedNotification = lastConfirmedNotification,
+                bufferedReadingCount = readingBuffer.size,
+                lastBufferedSequence = lastBufferedSequence,
+                lastAcknowledgedSequence = lastAcknowledgedSequence,
+                sensorListening = sensorEngine.isListening(),
+                activeSensorType = sensorEngine.currentSensorType(),
+                servicePhase = serviceStartPhase,
+                isReady = isServiceReadyLocked(),
+                lastStartFailureStatus = lastStartFailureStatus,
+                lastStartFailureMessage = lastStartFailureMessage,
+                restoredFromBoot = restoredFromBoot,
+                bootRestorePending = bootRecord.pendingRestore,
+                lastBootRestoreStatus = bootRecord.lastRestoreStatus,
+                lastBootRestoreMessage = bootRecord.lastRestoreMessage,
+            )
+        }
     }
 
     fun isServiceRunning(): Boolean = synchronized(lock) { isServiceRunning }
@@ -285,6 +328,135 @@ class StepTrackingRuntime private constructor(
     fun isPermissionAllowed(): Boolean = permissionManager.isPermissionAllowed()
 
     fun hasSupportedStepSensor(): Boolean = sensorEngine.getCapabilities().isSupported
+
+    /**
+     * Returns the persisted non-secret boot-restoration metadata record.
+     *
+     * A persisted record is authorization metadata only — never proof that a
+     * service is running or that a Supabase session is currently valid.
+     */
+    fun getBootRestoreRecord(): StepBootRestoreRecord = bootRestoreStore.read()
+
+    /**
+     * Persists or updates owner-scoped boot-restoration eligibility without
+     * starting a service, registering a sensor, or marking the service READY.
+     */
+    fun authorizeBootRestore(
+        ownerUserId: String?,
+        trackingEnabled: Boolean,
+        hasPendingPriorDayBlock: Boolean,
+        lastKnownStepDate: String?,
+    ): BootRestoreWriteResult = bootRestoreStore.authorizeOrUpdate(
+        ownerUserId = ownerUserId,
+        trackingEnabled = trackingEnabled,
+        hasPendingPriorDayBlock = hasPendingPriorDayBlock,
+        lastKnownStepDate = lastKnownStepDate,
+    )
+
+    /**
+     * Clears persisted boot-restoration eligibility only if the stored owner
+     * matches [ownerUserId]. Safe against stale cross-account cleanup.
+     */
+    fun clearBootRestoreForOwner(ownerUserId: String?): BootRestoreWriteResult =
+        bootRestoreStore.clearForOwner(ownerUserId)
+
+    /**
+     * Records a bounded boot-restoration attempt outcome without clearing
+     * owner authorization on failure.
+     */
+    fun recordBootRestoreOutcome(
+        status: BootRestoreStatus,
+        pendingRestore: Boolean,
+        message: String? = null,
+        expectedOwnerUserId: String? = null,
+    ): BootRestoreWriteResult = bootRestoreStore.recordRestoreOutcome(
+        status = status,
+        pendingRestore = pendingRestore,
+        message = message,
+        expectedOwnerUserId = expectedOwnerUserId,
+    )
+
+    /**
+     * Validates persisted eligibility, sensor availability, permission state,
+     * and active runtime ownership for a provisional boot-restored session.
+     *
+     * Idempotent and strictly non-dispatching: does NOT start a service,
+     * register a hardware sensor, activate an owner session, or mark the
+     * service READY.
+     */
+    fun prepareBootRestoreSession(
+        expectedOwnerUserId: String? = null,
+    ): BootRestorePrepareResult {
+        val record = bootRestoreStore.read()
+        if (!record.isSchemaSupported || record.authorizedOwnerUserId == null) {
+            return BootRestorePrepareResult(status = BootRestorePrepareStatus.SKIPPED_NO_OWNER)
+        }
+        val targetOwner = record.authorizedOwnerUserId
+        if (expectedOwnerUserId != null) {
+            val normalizedExpected = StepBootRestoreStore.normalizeOwnerUuid(expectedOwnerUserId)
+                ?: return BootRestorePrepareResult(status = BootRestorePrepareStatus.INVALID_OWNER)
+            if (normalizedExpected != targetOwner) {
+                return BootRestorePrepareResult(status = BootRestorePrepareStatus.OWNER_MISMATCH)
+            }
+        }
+        if (!record.trackingEnabled) {
+            return BootRestorePrepareResult(
+                status = BootRestorePrepareStatus.SKIPPED_DISABLED,
+                ownerUserId = targetOwner,
+                lastKnownStepDate = record.lastKnownStepDate,
+            )
+        }
+        if (record.hasPendingPriorDayBlock) {
+            return BootRestorePrepareResult(
+                status = BootRestorePrepareStatus.SKIPPED_ROLLOVER_BLOCKED,
+                ownerUserId = targetOwner,
+                lastKnownStepDate = record.lastKnownStepDate,
+            )
+        }
+        if (!hasSupportedStepSensor()) {
+            return BootRestorePrepareResult(
+                status = BootRestorePrepareStatus.SENSOR_UNAVAILABLE,
+                ownerUserId = targetOwner,
+                lastKnownStepDate = record.lastKnownStepDate,
+            )
+        }
+        if (!isPermissionAllowed()) {
+            return BootRestorePrepareResult(
+                status = BootRestorePrepareStatus.PERMISSION_DENIED,
+                ownerUserId = targetOwner,
+                lastKnownStepDate = record.lastKnownStepDate,
+            )
+        }
+
+        return synchronized(lock) {
+            if (activeOwnerUserId != null && activeOwnerUserId != targetOwner) {
+                return@synchronized BootRestorePrepareResult(
+                    status = BootRestorePrepareStatus.OWNER_MISMATCH,
+                )
+            }
+            if (isServiceReadyLocked() && activeOwnerUserId == targetOwner) {
+                return@synchronized BootRestorePrepareResult(
+                    status = BootRestorePrepareStatus.ALREADY_RUNNING,
+                    ownerUserId = targetOwner,
+                    lastKnownStepDate = record.lastKnownStepDate,
+                )
+            }
+            val alreadyStartingSameOwner = serviceOwnerUserId == targetOwner &&
+                serviceStartPhase == BackgroundServiceStartPhase.STARTING
+            if (!alreadyStartingSameOwner) {
+                serviceOwnerUserId = targetOwner
+                serviceStartPhase = BackgroundServiceStartPhase.DISPATCHED
+                lastStartFailureStatus = null
+                lastStartFailureMessage = null
+            }
+            restoredFromBoot = true
+            BootRestorePrepareResult(
+                status = BootRestorePrepareStatus.PREPARED,
+                ownerUserId = targetOwner,
+                lastKnownStepDate = record.lastKnownStepDate,
+            )
+        }
+    }
 
     fun registerServiceInstance(instanceToken: Any, stopper: () -> Unit) {
         synchronized(lock) {
@@ -328,6 +500,7 @@ class StepTrackingRuntime private constructor(
             serviceStartPhase = BackgroundServiceStartPhase.DISPATCHED
             lastStartFailureStatus = null
             lastStartFailureMessage = null
+            restoredFromBoot = false
         }
     }
 
@@ -453,6 +626,7 @@ class StepTrackingRuntime private constructor(
             activeServiceInstanceToken = null
             activeServiceStopper = null
             isServiceRunning = false
+            restoredFromBoot = false
             if (serviceStartPhase != BackgroundServiceStartPhase.FAILED &&
                 serviceStartPhase != BackgroundServiceStartPhase.DISPATCHED
             ) {
@@ -577,6 +751,15 @@ class StepTrackingRuntime private constructor(
             }
         }
         if (shouldStopBackground) {
+            val bootOwner = bootRestoreStore.read().authorizedOwnerUserId
+            if (bootOwner != null) {
+                bootRestoreStore.recordRestoreOutcome(
+                    status = BootRestoreStatus.PERMISSION_DENIED,
+                    pendingRestore = false,
+                    message = "ACTIVITY_RECOGNITION permission was revoked.",
+                    expectedOwnerUserId = bootOwner,
+                )
+            }
             cancelNotificationSafely()
             invokeServiceStopperSafely(stopper)
         }
@@ -872,6 +1055,7 @@ class StepTrackingRuntime private constructor(
                     serviceStartPhase = BackgroundServiceStartPhase.STOPPED
                     lastStartFailureStatus = null
                     lastStartFailureMessage = null
+                    restoredFromBoot = false
                 }
                 if (sensorOwnership == SensorOwnership.BACKGROUND_SERVICE) {
                     sensorEngine.stop()
@@ -901,6 +1085,7 @@ class StepTrackingRuntime private constructor(
                     serviceStartPhase = BackgroundServiceStartPhase.STOPPED
                     lastStartFailureStatus = null
                     lastStartFailureMessage = null
+                    restoredFromBoot = false
                 }
                 status = StopOwnerResult.STOPPED
                 ownershipAfter = sensorOwnership
