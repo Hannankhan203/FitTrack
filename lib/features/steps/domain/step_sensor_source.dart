@@ -52,4 +52,15 @@ abstract interface class StepSensorSource {
     required String title,
     required String body,
   });
+
+  Future<BootRestoreSyncResult> syncBootRestoreState({
+    required String ownerUserId,
+    required bool trackingEnabled,
+    required bool hasPendingPriorDayBlock,
+    String? lastKnownStepDate,
+  });
+
+  Future<BootRestoreSyncResult> clearBootRestoreState({
+    required String ownerUserId,
+  });
 }

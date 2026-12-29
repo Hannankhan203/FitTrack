@@ -158,6 +158,8 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   bool _syncingAuth = false;
   String? _initializingOwnerId;
   bool _recheckAuthAfterCurrent = false;
+  String? _bootRestoreRetryOwner;
+  int? _bootRestoreRetryAuthGeneration;
 
   DateTime get _todayCarrier => stepsCalendarDate(_clock());
 
@@ -242,6 +244,14 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         _finishAuthSyncIfCurrent(opGeneration);
         return;
       }
+      await _clearBootRestoreSafely(
+        ownerUserId: previousOwner,
+        expectedGeneration: opGeneration,
+      );
+      if (_disposed || opGeneration != _ownerGeneration) {
+        _finishAuthSyncIfCurrent(opGeneration);
+        return;
+      }
     }
     _accumulator.reset();
     await _syncCoordinator.detachOwner(flushPending: false);
@@ -264,6 +274,22 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     );
 
     try {
+      // 0. Inspect native background state once for cold-start reconciliation.
+      //    If a stale boot-restored service belongs to another owner, stop it
+      //    and clear its boot eligibility WITHOUT draining or acknowledging it.
+      var effectiveNativeState = await _safeGetBackgroundTrackingState();
+      if (_disposed || opGeneration != _ownerGeneration) return;
+      final nativeOwner = effectiveNativeState.activeOwnerUserId;
+      if (nativeOwner != null &&
+          nativeOwner.trim().toLowerCase() != normalizedOwner) {
+        await _stopStaleBootServiceAndClearSafely(
+          staleOwnerUserId: nativeOwner,
+          expectedGeneration: opGeneration,
+        );
+        if (_disposed || opGeneration != _ownerGeneration) return;
+        effectiveNativeState = const BackgroundTrackingState.inactive();
+      }
+
       // 1. Load owner-scoped explicit opt-in preference (defaults to false).
       final prefResult = await _preferencesStore.loadEnabled(
         ownerUserId: normalizedOwner,
@@ -365,9 +391,67 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         ),
       );
 
-      // 4. Start listening ONLY when explicitly opted in, foregrounded,
-      //    supported, permitted, and not blocked on an unsynchronized prior day.
+      // 4. Reconcile active/boot-restored native tracking against the verified
+      //    authenticated session, preferences, permissions, and rollover state.
+      final sameOwnerReady = _isNativeBackgroundActiveForOwner(
+        effectiveNativeState,
+        normalizedOwner,
+      );
+      final sameOwnerBootRestored =
+          effectiveNativeState.restoredFromBoot && sameOwnerReady;
+      final pendingBootRestoreForOwner =
+          effectiveNativeState.bootRestorePending && !sameOwnerReady;
+
       if (!rolloverBlocked &&
+          enabled &&
+          capabilities.isSupported &&
+          permission.isAllowed &&
+          sameOwnerBootRestored) {
+        // Case A: Same verified owner and boot-restored service is already
+        // running — adopt in place without dispatching a duplicate start,
+        // recover buffered readings after rollover check, and push fresh text.
+        await _recoverBufferedReadings(
+          owner: normalizedOwner,
+          opGeneration: opGeneration,
+          prefetchedState: effectiveNativeState,
+        );
+        if (_disposed || opGeneration != _ownerGeneration) return;
+        final blockedAfterRecovery = _syncCoordinator.hasUnsynchronizedPriorDay(
+          _todayCarrier,
+        );
+        if (!blockedAfterRecovery) {
+          if (_isForeground) {
+            await _startListeningIfEligible(expectedGeneration: opGeneration);
+            if (_disposed || opGeneration != _ownerGeneration) return;
+          }
+          await _applyBackgroundServiceConfirmedReady(
+            owner: normalizedOwner,
+            expectedGeneration: opGeneration,
+            startGeneration: _backgroundStartGeneration,
+            activeSensor: effectiveNativeState.activeSensor,
+            payload: _buildBackgroundNotificationPayload(_snapshot),
+            nativeIsListening: effectiveNativeState.isListening,
+          );
+          if (_disposed || opGeneration != _ownerGeneration) return;
+          // Boot-restored service starts with FALLBACK_BODY until Dart validates
+          // today's count, so force a single immediate notification refresh.
+          _lastSentBackgroundNotification = null;
+          _syncBackgroundNotificationIfActive(_snapshot);
+        }
+        if (_snapshot.isEnabled &&
+            _snapshot.capabilities.isSupported &&
+            _snapshot.permissionState.isAllowed) {
+          await _syncBootRestoreStateSafely(
+            ownerUserId: normalizedOwner,
+            trackingEnabled: true,
+            hasPendingPriorDayBlock: _syncCoordinator.hasUnsynchronizedPriorDay(
+              _todayCarrier,
+            ),
+            lastKnownStepDate: _resolveLastKnownStepDate(),
+            expectedGeneration: opGeneration,
+          );
+        }
+      } else if (!rolloverBlocked &&
           enabled &&
           _isForeground &&
           capabilities.isSupported &&
@@ -375,34 +459,81 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         await _recoverBufferedReadings(
           owner: normalizedOwner,
           opGeneration: opGeneration,
+          prefetchedState: effectiveNativeState,
         );
         if (_disposed || opGeneration != _ownerGeneration) return;
         await _startListeningIfEligible(expectedGeneration: opGeneration);
         if (_disposed || opGeneration != _ownerGeneration) return;
-        await _ensureBackgroundServiceReady(expectedGeneration: opGeneration);
+
+        final alreadyRetriedPending =
+            pendingBootRestoreForOwner &&
+            _bootRestoreRetryOwner == normalizedOwner &&
+            _bootRestoreRetryAuthGeneration == generation;
+        if (!alreadyRetriedPending &&
+            !_syncCoordinator.hasUnsynchronizedPriorDay(_todayCarrier)) {
+          if (pendingBootRestoreForOwner) {
+            _bootRestoreRetryOwner = normalizedOwner;
+            _bootRestoreRetryAuthGeneration = generation;
+          }
+          await _ensureBackgroundServiceReady(expectedGeneration: opGeneration);
+          if (_disposed || opGeneration != _ownerGeneration) return;
+        }
+        if (_snapshot.isEnabled &&
+            _snapshot.capabilities.isSupported &&
+            _snapshot.permissionState.isAllowed) {
+          await _syncBootRestoreStateSafely(
+            ownerUserId: normalizedOwner,
+            trackingEnabled: true,
+            hasPendingPriorDayBlock: _syncCoordinator.hasUnsynchronizedPriorDay(
+              _todayCarrier,
+            ),
+            lastKnownStepDate: _resolveLastKnownStepDate(),
+            expectedGeneration: opGeneration,
+          );
+        }
       } else if (!enabled || !capabilities.isSupported || !permission.isAllowed) {
         await _clearBackgroundOwnerSafely(
           ownerUserId: normalizedOwner,
           expectedGeneration: opGeneration,
           expectedOwnerId: normalizedOwner,
         );
+        if (_disposed || opGeneration != _ownerGeneration) return;
+        await _clearBootRestoreSafely(
+          ownerUserId: normalizedOwner,
+          expectedGeneration: opGeneration,
+          expectedOwnerId: normalizedOwner,
+        );
       } else if (rolloverBlocked) {
         _resetBackgroundSessionState();
-        final nativeState = await _safeGetBackgroundTrackingState();
         if (!_isOwnerCleanupCurrent(
           opGeneration: opGeneration,
           owner: normalizedOwner,
         )) {
           return;
         }
+        if (enabled && capabilities.isSupported && permission.isAllowed) {
+          await _syncBootRestoreStateSafely(
+            ownerUserId: normalizedOwner,
+            trackingEnabled: true,
+            hasPendingPriorDayBlock: true,
+            lastKnownStepDate: _resolveLastKnownStepDate(),
+            expectedGeneration: opGeneration,
+          );
+          if (!_isOwnerCleanupCurrent(
+            opGeneration: opGeneration,
+            owner: normalizedOwner,
+          )) {
+            return;
+          }
+        }
         // Preserve unprocessed native buffered readings: the existing
         // stopBackgroundTracking() API clears readingBuffer unconditionally.
-        if (nativeState.activeOwnerUserId == normalizedOwner &&
-            nativeState.hasBufferedReadings) {
+        if (effectiveNativeState.activeOwnerUserId == normalizedOwner &&
+            effectiveNativeState.hasBufferedReadings) {
           return;
         }
-        if (nativeState.activeOwnerUserId == null ||
-            nativeState.activeOwnerUserId == normalizedOwner) {
+        if (effectiveNativeState.activeOwnerUserId == null ||
+            effectiveNativeState.activeOwnerUserId == normalizedOwner) {
           await _stopBackgroundTrackingSafely(
             ownerUserId: normalizedOwner,
             expectedGeneration: opGeneration,
@@ -432,6 +563,8 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     _syncingAuth = false;
     _initializingOwnerId = null;
     _recheckAuthAfterCurrent = false;
+    _bootRestoreRetryOwner = null;
+    _bootRestoreRetryAuthGeneration = null;
     _ownerId = null;
     _boundAuthGeneration = null;
     _resetBackgroundSessionState();
@@ -444,6 +577,24 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         expectedGeneration: opGeneration,
       );
       if (_disposed || opGeneration != _ownerGeneration) return;
+      await _clearBootRestoreSafely(
+        ownerUserId: previousOwner,
+        expectedGeneration: opGeneration,
+      );
+      if (_disposed || opGeneration != _ownerGeneration) return;
+    } else if (clearForSignedOut) {
+      // Cold-start signed-out Case B: stop any stale boot-restored service and
+      // clear its persisted eligibility WITHOUT draining buffered readings.
+      final nativeState = await _safeGetBackgroundTrackingState();
+      if (_disposed || opGeneration != _ownerGeneration) return;
+      final staleOwner = nativeState.activeOwnerUserId;
+      if (staleOwner != null) {
+        await _stopStaleBootServiceAndClearSafely(
+          staleOwnerUserId: staleOwner,
+          expectedGeneration: opGeneration,
+        );
+        if (_disposed || opGeneration != _ownerGeneration) return;
+      }
     }
     _accumulator.reset();
     // Never write or flush after sign-out / unauthenticated transition.
@@ -762,6 +913,26 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       ),
     );
 
+    _bootRestoreRetryOwner = null;
+    _bootRestoreRetryAuthGeneration = null;
+    if (capabilities.isSupported && permission.isAllowed) {
+      await _syncBootRestoreStateSafely(
+        ownerUserId: owner,
+        trackingEnabled: true,
+        hasPendingPriorDayBlock: rolloverBlocked,
+        lastKnownStepDate: _resolveLastKnownStepDate(),
+        expectedGeneration: opGeneration,
+      );
+      if (_disposed || opGeneration != _ownerGeneration) return;
+    } else {
+      await _clearBootRestoreSafely(
+        ownerUserId: owner,
+        expectedGeneration: opGeneration,
+        expectedOwnerId: owner,
+      );
+      if (_disposed || opGeneration != _ownerGeneration) return;
+    }
+
     if (!rolloverBlocked &&
         _isForeground &&
         capabilities.isSupported &&
@@ -789,6 +960,15 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       return;
     }
     await _stopBackgroundTrackingSafely(
+      ownerUserId: owner,
+      expectedGeneration: opGeneration,
+      expectedOwnerId: owner,
+    );
+    if (_disposed || opGeneration != _ownerGeneration) return;
+
+    _bootRestoreRetryOwner = null;
+    _bootRestoreRetryAuthGeneration = null;
+    await _clearBootRestoreSafely(
       ownerUserId: owner,
       expectedGeneration: opGeneration,
       expectedOwnerId: owner,
@@ -893,6 +1073,30 @@ class AutomaticStepTrackerController extends ChangeNotifier {
             : null,
       ),
     );
+
+    if (permission.isAllowed) {
+      _bootRestoreRetryOwner = null;
+      _bootRestoreRetryAuthGeneration = null;
+      if (_snapshot.isEnabled) {
+        await _syncBootRestoreStateSafely(
+          ownerUserId: owner,
+          trackingEnabled: true,
+          hasPendingPriorDayBlock: _syncCoordinator.hasUnsynchronizedPriorDay(
+            _todayCarrier,
+          ),
+          lastKnownStepDate: _resolveLastKnownStepDate(),
+          expectedGeneration: opGeneration,
+        );
+        if (_disposed || opGeneration != _ownerGeneration) return;
+      }
+    } else {
+      await _clearBootRestoreSafely(
+        ownerUserId: owner,
+        expectedGeneration: opGeneration,
+        expectedOwnerId: owner,
+      );
+      if (_disposed || opGeneration != _ownerGeneration) return;
+    }
 
     if (_snapshot.isEnabled && _isForeground && permission.isAllowed) {
       await _startListeningIfEligible(expectedGeneration: opGeneration);
@@ -1012,6 +1216,40 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       ),
     );
 
+    if (!serviceStillEligible &&
+        (!_snapshot.isEnabled ||
+            !capabilities.isSupported ||
+            !permission.isAllowed)) {
+      await _clearBootRestoreSafely(
+        ownerUserId: owner,
+        expectedGeneration: opGeneration,
+        expectedOwnerId: owner,
+      );
+      if (!_isCurrentForegroundTransition(
+        opGeneration: opGeneration,
+        foregroundGeneration: fgGeneration,
+      )) {
+        return;
+      }
+    } else if (rolloverBlocked &&
+        _snapshot.isEnabled &&
+        capabilities.isSupported &&
+        permission.isAllowed) {
+      await _syncBootRestoreStateSafely(
+        ownerUserId: owner,
+        trackingEnabled: true,
+        hasPendingPriorDayBlock: true,
+        lastKnownStepDate: _resolveLastKnownStepDate(),
+        expectedGeneration: opGeneration,
+      );
+      if (!_isCurrentForegroundTransition(
+        opGeneration: opGeneration,
+        foregroundGeneration: fgGeneration,
+      )) {
+        return;
+      }
+    }
+
     if (stillEligible) {
       await _recoverBufferedReadings(
         owner: owner,
@@ -1041,6 +1279,25 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         await _ensureBackgroundServiceReady(
           expectedGeneration: opGeneration,
           expectedForegroundGeneration: fgGeneration,
+        );
+      }
+      if (!_isCurrentForegroundTransition(
+        opGeneration: opGeneration,
+        foregroundGeneration: fgGeneration,
+      )) {
+        return;
+      }
+      if (_snapshot.isEnabled &&
+          _snapshot.capabilities.isSupported &&
+          _snapshot.permissionState.isAllowed) {
+        await _syncBootRestoreStateSafely(
+          ownerUserId: owner,
+          trackingEnabled: true,
+          hasPendingPriorDayBlock: _syncCoordinator.hasUnsynchronizedPriorDay(
+            _todayCarrier,
+          ),
+          lastKnownStepDate: _resolveLastKnownStepDate(),
+          expectedGeneration: opGeneration,
         );
       }
     }
@@ -1097,6 +1354,17 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           errorMessage: null,
         ),
       );
+      if (_snapshot.isEnabled &&
+          _snapshot.capabilities.isSupported &&
+          _snapshot.permissionState.isAllowed) {
+        await _syncBootRestoreStateSafely(
+          ownerUserId: owner,
+          trackingEnabled: true,
+          hasPendingPriorDayBlock: false,
+          lastKnownStepDate: formatStepsDate(today),
+          expectedGeneration: opGeneration,
+        );
+      }
       return;
     }
 
@@ -1180,6 +1448,17 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           errorMessage: null,
         ),
       );
+      if (_snapshot.isEnabled &&
+          _snapshot.capabilities.isSupported &&
+          _snapshot.permissionState.isAllowed) {
+        await _syncBootRestoreStateSafely(
+          ownerUserId: owner,
+          trackingEnabled: true,
+          hasPendingPriorDayBlock: false,
+          lastKnownStepDate: formatStepsDate(today),
+          expectedGeneration: opGeneration,
+        );
+      }
       return;
     }
 
@@ -1423,6 +1702,17 @@ class AutomaticStepTrackerController extends ChangeNotifier {
             errorMessage: _pendingRolloverMessage(preserved),
           ),
         );
+        if (_snapshot.isEnabled &&
+            _snapshot.capabilities.isSupported &&
+            _snapshot.permissionState.isAllowed) {
+          await _syncBootRestoreStateSafely(
+            ownerUserId: owner,
+            trackingEnabled: true,
+            hasPendingPriorDayBlock: true,
+            lastKnownStepDate: formatStepsDate(readingDate),
+            expectedGeneration: expectedGeneration,
+          );
+        }
         return;
       }
       // Yesterday flushed cleanly: reset before processing today's reading so
@@ -1491,6 +1781,17 @@ class AutomaticStepTrackerController extends ChangeNotifier {
               : 'Automatic tracking is paused until previous steps finish syncing.',
         ),
       );
+      if (_snapshot.isEnabled &&
+          _snapshot.capabilities.isSupported &&
+          _snapshot.permissionState.isAllowed) {
+        await _syncBootRestoreStateSafely(
+          ownerUserId: owner,
+          trackingEnabled: true,
+          hasPendingPriorDayBlock: true,
+          lastKnownStepDate: formatStepsDate(readingDate),
+          expectedGeneration: expectedGeneration,
+        );
+      }
       return;
     }
 
@@ -1648,6 +1949,17 @@ class AutomaticStepTrackerController extends ChangeNotifier {
               errorMessage: _pendingRolloverMessage(preserved),
             ),
           );
+          if (_snapshot.isEnabled &&
+              _snapshot.capabilities.isSupported &&
+              _snapshot.permissionState.isAllowed) {
+            await _syncBootRestoreStateSafely(
+              ownerUserId: owner,
+              trackingEnabled: true,
+              hasPendingPriorDayBlock: true,
+              lastKnownStepDate: formatStepsDate(today),
+              expectedGeneration: opGeneration,
+            );
+          }
           return;
         }
       }
@@ -1744,6 +2056,17 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           errorMessage: null,
         ),
       );
+      if (_snapshot.isEnabled &&
+          _snapshot.capabilities.isSupported &&
+          _snapshot.permissionState.isAllowed) {
+        await _syncBootRestoreStateSafely(
+          ownerUserId: owner,
+          trackingEnabled: true,
+          hasPendingPriorDayBlock: false,
+          lastKnownStepDate: formatStepsDate(today),
+          expectedGeneration: opGeneration,
+        );
+      }
     }
   }
 
@@ -2023,6 +2346,8 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       return;
     }
     _backgroundServiceActive = true;
+    _bootRestoreRetryOwner = null;
+    _bootRestoreRetryAuthGeneration = null;
     _lastSentBackgroundNotification = _BackgroundNotificationSyncKey(
       ownerUserId: owner,
       activeDateKey: _snapshot.activeDate != null
@@ -2091,6 +2416,16 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         return;
       }
       await _stopBackgroundTrackingSafely(
+        ownerUserId: owner,
+        expectedGeneration: expectedGeneration,
+        expectedOwnerId: owner,
+      );
+      if (_disposed ||
+          expectedGeneration != _ownerGeneration ||
+          startGeneration != _backgroundStartGeneration) {
+        return;
+      }
+      await _clearBootRestoreSafely(
         ownerUserId: owner,
         expectedGeneration: expectedGeneration,
         expectedOwnerId: owner,
@@ -2204,6 +2539,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     required String owner,
     required int opGeneration,
     int? expectedForegroundGeneration,
+    BackgroundTrackingState? prefetchedState,
   }) async {
     final existing = _inFlightRecovery;
     if (existing != null) {
@@ -2215,6 +2551,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       owner: owner,
       opGeneration: opGeneration,
       expectedForegroundGeneration: expectedForegroundGeneration,
+      prefetchedState: prefetchedState,
     );
     _inFlightRecovery = future;
     try {
@@ -2230,6 +2567,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     required String owner,
     required int opGeneration,
     int? expectedForegroundGeneration,
+    BackgroundTrackingState? prefetchedState,
   }) async {
     if (_disposed ||
         opGeneration != _ownerGeneration ||
@@ -2243,7 +2581,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       return;
     }
 
-    final nativeState = await _safeGetBackgroundTrackingState();
+    final nativeState = prefetchedState ?? await _safeGetBackgroundTrackingState();
     if (_disposed || opGeneration != _ownerGeneration || _ownerId != owner) {
       return;
     }
@@ -2751,6 +3089,78 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     } on Object {
       // Best-effort owner-scoped cleanup.
     }
+  }
+
+  String _resolveLastKnownStepDate() {
+    final activeDate = _snapshot.activeDate ?? _todayCarrier;
+    return formatStepsDate(activeDate);
+  }
+
+  Future<void> _syncBootRestoreStateSafely({
+    required String ownerUserId,
+    required bool trackingEnabled,
+    required bool hasPendingPriorDayBlock,
+    required String? lastKnownStepDate,
+    int? expectedGeneration,
+  }) async {
+    final targetOwner = ownerUserId.trim().toLowerCase();
+    if (targetOwner.isEmpty) return;
+    if (expectedGeneration != null &&
+        (_disposed ||
+            expectedGeneration != _ownerGeneration ||
+            _ownerId != targetOwner)) {
+      return;
+    }
+    try {
+      await _sensorSource.syncBootRestoreState(
+        ownerUserId: targetOwner,
+        trackingEnabled: trackingEnabled,
+        hasPendingPriorDayBlock: hasPendingPriorDayBlock,
+        lastKnownStepDate: lastKnownStepDate,
+      );
+    } on Object {
+      // Best-effort metadata sync; never disables tracking on transient failure.
+    }
+  }
+
+  Future<void> _clearBootRestoreSafely({
+    required String? ownerUserId,
+    int? expectedGeneration,
+    String? expectedOwnerId,
+  }) async {
+    final targetOwner = ownerUserId?.trim().toLowerCase();
+    if (targetOwner == null || targetOwner.isEmpty) return;
+    if (expectedGeneration != null &&
+        (_disposed || expectedGeneration != _ownerGeneration)) {
+      return;
+    }
+    if (expectedOwnerId != null && _ownerId != expectedOwnerId) {
+      return;
+    }
+    try {
+      await _sensorSource.clearBootRestoreState(ownerUserId: targetOwner);
+    } on Object {
+      // Best-effort owner-scoped cleanup.
+    }
+  }
+
+  Future<void> _stopStaleBootServiceAndClearSafely({
+    required String staleOwnerUserId,
+    required int expectedGeneration,
+  }) async {
+    final targetOwner = staleOwnerUserId.trim();
+    if (targetOwner.isEmpty) return;
+    if (_disposed || expectedGeneration != _ownerGeneration) return;
+    try {
+      await _sensorSource.stopBackgroundTracking(ownerUserId: targetOwner);
+    } on Object {
+      // Best-effort owner-scoped stop of stale restored service.
+    }
+    if (_disposed || expectedGeneration != _ownerGeneration) return;
+    await _clearBootRestoreSafely(
+      ownerUserId: targetOwner,
+      expectedGeneration: expectedGeneration,
+    );
   }
 
   StepNotificationPayload _buildBackgroundNotificationPayload(

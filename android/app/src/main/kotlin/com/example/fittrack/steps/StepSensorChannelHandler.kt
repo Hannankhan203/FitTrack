@@ -137,6 +137,12 @@ class StepSensorChannelHandler(
             METHOD_UPDATE_BACKGROUND_NOTIFICATION -> {
                 handleUpdateBackgroundNotification(call, result)
             }
+            METHOD_SYNC_BOOT_RESTORE_STATE -> {
+                handleSyncBootRestoreState(call, result)
+            }
+            METHOD_CLEAR_BOOT_RESTORE_STATE -> {
+                handleClearBootRestoreState(call, result)
+            }
             else -> result.notImplemented()
         }
     }
@@ -462,6 +468,70 @@ class StepSensorChannelHandler(
         result.success(updateResult.toChannelMap())
     }
 
+    private fun handleSyncBootRestoreState(call: MethodCall, result: MethodChannel.Result) {
+        val args = call.arguments as? Map<*, *>
+        if (args == null) {
+            result.success(
+                mapOf(
+                    "synced" to false,
+                    "status" to BootRestoreStoreStatus.INVALID_OWNER.id,
+                    "eligible" to false,
+                ),
+            )
+            return
+        }
+        val rawEnabled = args[ARG_TRACKING_ENABLED]
+        val rawBlocked = args[ARG_HAS_PENDING_PRIOR_DAY_BLOCK]
+        if (rawEnabled !is Boolean || rawBlocked !is Boolean) {
+            result.success(
+                mapOf(
+                    "synced" to false,
+                    "status" to BootRestoreStatus.ERROR.id,
+                    "eligible" to false,
+                ),
+            )
+            return
+        }
+        val rawDate = args[ARG_LAST_KNOWN_STEP_DATE]
+        if (rawDate != null && rawDate !is String) {
+            result.success(
+                mapOf(
+                    "synced" to false,
+                    "status" to BootRestoreStoreStatus.INVALID_DATE.id,
+                    "eligible" to false,
+                ),
+            )
+            return
+        }
+        val ownerUserId = args[ARG_OWNER_USER_ID] as? String
+        val writeResult = runtime.authorizeBootRestore(
+            ownerUserId = ownerUserId,
+            trackingEnabled = rawEnabled,
+            hasPendingPriorDayBlock = rawBlocked,
+            lastKnownStepDate = rawDate as String?,
+        )
+        result.success(
+            mapOf(
+                "synced" to writeResult.succeeded,
+                "status" to writeResult.status.id,
+                "eligible" to writeResult.record.isEligibleForRestore,
+            ),
+        )
+    }
+
+    private fun handleClearBootRestoreState(call: MethodCall, result: MethodChannel.Result) {
+        val args = call.arguments as? Map<*, *>
+        val ownerUserId = args?.get(ARG_OWNER_USER_ID) as? String
+        val clearResult = runtime.clearBootRestoreForOwner(ownerUserId)
+        result.success(
+            mapOf(
+                "cleared" to clearResult.succeeded,
+                "status" to clearResult.status.id,
+                "eligible" to false,
+            ),
+        )
+    }
+
     private fun buildStartBackgroundMap(
         started: Boolean,
         status: String,
@@ -499,6 +569,8 @@ class StepSensorChannelHandler(
         const val METHOD_ACKNOWLEDGE_BUFFERED_READINGS = "acknowledgeBufferedReadings"
         const val METHOD_CLEAR_BACKGROUND_OWNER_STATE = "clearBackgroundOwnerState"
         const val METHOD_UPDATE_BACKGROUND_NOTIFICATION = "updateBackgroundNotification"
+        const val METHOD_SYNC_BOOT_RESTORE_STATE = "syncBootRestoreState"
+        const val METHOD_CLEAR_BOOT_RESTORE_STATE = "clearBootRestoreState"
 
         const val ARG_OWNER_USER_ID = "ownerUserId"
         const val ARG_TRACKING_ENABLED = "trackingEnabled"
@@ -506,5 +578,7 @@ class StepSensorChannelHandler(
         const val ARG_TITLE = "title"
         const val ARG_BODY = "body"
         const val ARG_UP_TO_SEQUENCE = "upToSequence"
+        const val ARG_HAS_PENDING_PRIOR_DAY_BLOCK = "hasPendingPriorDayBlock"
+        const val ARG_LAST_KNOWN_STEP_DATE = "lastKnownStepDate"
     }
 }

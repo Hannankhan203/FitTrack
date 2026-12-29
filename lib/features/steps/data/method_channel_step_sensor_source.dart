@@ -42,6 +42,8 @@ class MethodChannelStepSensorSource implements StepSensorSource {
       'clearBackgroundOwnerState';
   static const String methodUpdateBackgroundNotification =
       'updateBackgroundNotification';
+  static const String methodSyncBootRestoreState = 'syncBootRestoreState';
+  static const String methodClearBootRestoreState = 'clearBootRestoreState';
 
   final MethodChannel _methodChannel;
   final EventChannel _eventChannel;
@@ -358,6 +360,110 @@ class MethodChannelStepSensorSource implements StepSensorSource {
         message: error.message,
       );
     }
+  }
+
+  @override
+  Future<BootRestoreSyncResult> syncBootRestoreState({
+    required String ownerUserId,
+    required bool trackingEnabled,
+    required bool hasPendingPriorDayBlock,
+    String? lastKnownStepDate,
+  }) async {
+    final normalizedOwner = _normalizeCanonicalUuid(ownerUserId);
+    if (normalizedOwner == null) {
+      return const BootRestoreSyncResult(
+        succeeded: false,
+        status: BootRestoreSyncStatus.invalidOwner,
+      );
+    }
+    final cleanDate = lastKnownStepDate?.trim();
+    final validatedDate = (cleanDate == null || cleanDate.isEmpty)
+        ? null
+        : _normalizeIsoDate(cleanDate);
+    if (cleanDate != null && cleanDate.isNotEmpty && validatedDate == null) {
+      return const BootRestoreSyncResult(
+        succeeded: false,
+        status: BootRestoreSyncStatus.invalidDate,
+      );
+    }
+    if (!_isAndroid) return const BootRestoreSyncResult.unsupported();
+
+    try {
+      final raw = await _methodChannel.invokeMethod<Object?>(
+        methodSyncBootRestoreState,
+        <String, Object?>{
+          'ownerUserId': normalizedOwner,
+          'trackingEnabled': trackingEnabled,
+          'hasPendingPriorDayBlock': hasPendingPriorDayBlock,
+          if (validatedDate != null) 'lastKnownStepDate': validatedDate,
+        },
+      );
+      return BootRestoreSyncResult.fromSyncChannelMap(raw);
+    } on MissingPluginException {
+      return const BootRestoreSyncResult.unsupported();
+    } on PlatformException {
+      return const BootRestoreSyncResult(
+        succeeded: false,
+        status: BootRestoreSyncStatus.error,
+      );
+    }
+  }
+
+  @override
+  Future<BootRestoreSyncResult> clearBootRestoreState({
+    required String ownerUserId,
+  }) async {
+    final normalizedOwner = _normalizeCanonicalUuid(ownerUserId);
+    if (normalizedOwner == null) {
+      return const BootRestoreSyncResult(
+        succeeded: false,
+        status: BootRestoreSyncStatus.invalidOwner,
+      );
+    }
+    if (!_isAndroid) return const BootRestoreSyncResult.unsupported();
+
+    try {
+      final raw = await _methodChannel.invokeMethod<Object?>(
+        methodClearBootRestoreState,
+        <String, Object?>{'ownerUserId': normalizedOwner},
+      );
+      return BootRestoreSyncResult.fromClearChannelMap(raw);
+    } on MissingPluginException {
+      return const BootRestoreSyncResult.unsupported();
+    } on PlatformException {
+      return const BootRestoreSyncResult(
+        succeeded: false,
+        status: BootRestoreSyncStatus.error,
+      );
+    }
+  }
+
+  static final RegExp _canonicalUuidRegex = RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+  );
+  static final RegExp _isoDateRegex = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$');
+
+  static String? _normalizeCanonicalUuid(String raw) {
+    final normalized = raw.trim().toLowerCase();
+    if (!_canonicalUuidRegex.hasMatch(normalized)) return null;
+    return normalized;
+  }
+
+  static String? _normalizeIsoDate(String raw) {
+    final match = _isoDateRegex.firstMatch(raw);
+    if (match == null) return null;
+    final year = int.tryParse(match.group(1)!);
+    final month = int.tryParse(match.group(2)!);
+    final day = int.tryParse(match.group(3)!);
+    if (year == null || month == null || day == null) return null;
+    if (year < 1 || month < 1 || month > 12 || day < 1) return null;
+    final maxDay = switch (month) {
+      1 || 3 || 5 || 7 || 8 || 10 || 12 => 31,
+      4 || 6 || 9 || 11 => 30,
+      2 => (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0) ? 29 : 28,
+      _ => 0,
+    };
+    return day <= maxDay ? raw : null;
   }
 
   Future<BackgroundTrackingStopResult> _invokeStopMethod(

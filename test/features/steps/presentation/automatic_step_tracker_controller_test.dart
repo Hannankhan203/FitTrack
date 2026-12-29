@@ -200,6 +200,19 @@ class _FakeStepSensorSource implements StepSensorSource {
   }) async => const BackgroundNotificationUpdateResult.notActive();
 
   @override
+  Future<BootRestoreSyncResult> syncBootRestoreState({
+    required String ownerUserId,
+    required bool trackingEnabled,
+    required bool hasPendingPriorDayBlock,
+    String? lastKnownStepDate,
+  }) async => const BootRestoreSyncResult.unsupported();
+
+  @override
+  Future<BootRestoreSyncResult> clearBootRestoreState({
+    required String ownerUserId,
+  }) async => const BootRestoreSyncResult.unsupported();
+
+  @override
   Stream<StepSensorReading> get readings => _controller.stream;
 
   void emitReading(StepSensorReading reading) => _controller.add(reading);
@@ -367,59 +380,53 @@ void main() {
     await sensorSource.close();
   });
 
-  test(
-    'does not start listening or request permission without explicit opt-in',
-    () async {
-      await controller.syncWithAuthSession(
-        status: AuthSessionStatus.authenticated,
-        userId: _ownerA,
-        generation: 1,
-      );
+  test('does not start listening or request permission without explicit opt-in', () async {
+    await controller.syncWithAuthSession(
+      status: AuthSessionStatus.authenticated,
+      userId: _ownerA,
+      generation: 1,
+    );
 
-      expect(controller.snapshot.initialized, isTrue);
-      expect(controller.snapshot.isEnabled, isFalse);
-      expect(controller.snapshot.isListening, isFalse);
-      expect(controller.snapshot.todaySteps, isNull);
-      expect(sensorSource.startListeningCalls, 0);
-      expect(sensorSource.requestPermissionCalls, 0);
-    },
-  );
+    expect(controller.snapshot.initialized, isTrue);
+    expect(controller.snapshot.isEnabled, isFalse);
+    expect(controller.snapshot.isListening, isFalse);
+    expect(controller.snapshot.todaySteps, isNull);
+    expect(sensorSource.startListeningCalls, 0);
+    expect(sensorSource.requestPermissionCalls, 0);
+  });
 
-  test(
-    'restores opted-in owner checkpoint and guards duplicate init/listening',
-    () async {
-      await prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true);
-      await checkpointStore.save(
-        DailyStepCheckpoint(
-          ownerUserId: _ownerA,
-          calendarDate: DateTime(2026, 12, 28),
-          accumulatedSteps: 420,
-          sensorKind: StepSensorKind.stepCounter,
-          lastCounterValue: 5420,
-          lastElapsedRealtimeMs: 50000,
-          lastEventTimestamp: fakeNow.toUtc(),
-          updatedAt: fakeNow.toUtc(),
-          pendingSync: false,
-        ),
-      );
+  test('restores opted-in owner checkpoint and guards duplicate init/listening', () async {
+    await prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true);
+    await checkpointStore.save(
+      DailyStepCheckpoint(
+        ownerUserId: _ownerA,
+        calendarDate: DateTime(2026, 12, 28),
+        accumulatedSteps: 420,
+        sensorKind: StepSensorKind.stepCounter,
+        lastCounterValue: 5420,
+        lastElapsedRealtimeMs: 50000,
+        lastEventTimestamp: fakeNow.toUtc(),
+        updatedAt: fakeNow.toUtc(),
+        pendingSync: false,
+      ),
+    );
 
-      await controller.syncWithAuthSession(
-        status: AuthSessionStatus.authenticated,
-        userId: _ownerA,
-        generation: 1,
-      );
-      await controller.syncWithAuthSession(
-        status: AuthSessionStatus.authenticated,
-        userId: _ownerA,
-        generation: 1,
-      );
+    await controller.syncWithAuthSession(
+      status: AuthSessionStatus.authenticated,
+      userId: _ownerA,
+      generation: 1,
+    );
+    await controller.syncWithAuthSession(
+      status: AuthSessionStatus.authenticated,
+      userId: _ownerA,
+      generation: 1,
+    );
 
-      expect(controller.snapshot.todaySteps, 420);
-      expect(controller.snapshot.isEnabled, isTrue);
-      expect(controller.snapshot.isListening, isTrue);
-      expect(sensorSource.startListeningCalls, 1);
-    },
-  );
+    expect(controller.snapshot.todaySteps, 420);
+    expect(controller.snapshot.isEnabled, isTrue);
+    expect(controller.snapshot.isListening, isTrue);
+    expect(sensorSource.startListeningCalls, 1);
+  });
 
   test('explicit enable requests permission when denied and handles permanentlyDenied/unsupported', () async {
     sensorSource.permission = StepPermissionState.denied;
@@ -551,29 +558,26 @@ void main() {
     expect(controller.snapshot.todaySteps, 60);
   });
 
-  test(
-    'sensor stream error stops listening honestly and refresh recovers',
-    () async {
-      await controller.syncWithAuthSession(
-        status: AuthSessionStatus.authenticated,
-        userId: _ownerA,
-        generation: 1,
-      );
-      await controller.enable();
-      expect(controller.snapshot.isListening, isTrue);
+  test('sensor stream error stops listening honestly and refresh recovers', () async {
+    await controller.syncWithAuthSession(
+      status: AuthSessionStatus.authenticated,
+      userId: _ownerA,
+      generation: 1,
+    );
+    await controller.enable();
+    expect(controller.snapshot.isListening, isTrue);
 
-      sensorSource.emitError(StateError('sensor dropped'));
-      await _flushMicrotasks();
-      expect(controller.snapshot.isListening, isFalse);
-      expect(controller.snapshot.status, StepTrackingStatus.error);
-      expect(controller.snapshot.errorMessage, isNotNull);
+    sensorSource.emitError(StateError('sensor dropped'));
+    await _flushMicrotasks();
+    expect(controller.snapshot.isListening, isFalse);
+    expect(controller.snapshot.status, StepTrackingStatus.error);
+    expect(controller.snapshot.errorMessage, isNotNull);
 
-      await controller.refreshCapabilities();
-      expect(controller.snapshot.isListening, isTrue);
-      expect(controller.snapshot.status, StepTrackingStatus.listening);
-      expect(controller.snapshot.errorMessage, isNull);
-    },
-  );
+    await controller.refreshCapabilities();
+    expect(controller.snapshot.isListening, isTrue);
+    expect(controller.snapshot.status, StepTrackingStatus.listening);
+    expect(controller.snapshot.errorMessage, isNull);
+  });
 
   test('lifecycle pause stops listening and flushes; resume rechecks permission granted in settings', () async {
     await controller.syncWithAuthSession(
@@ -644,10 +648,7 @@ void main() {
     );
 
     expect(stepsRepo.saveForDateCalls, 1);
-    expect(
-      stepsRepo.savedDrafts.single.calendarDate,
-      stepsCalendarDate(yesterday),
-    );
+    expect(stepsRepo.savedDrafts.single.calendarDate, stepsCalendarDate(yesterday));
     expect(stepsRepo.savedDrafts.single.stepCount, 18);
     expect(controller.snapshot.activeDate, stepsCalendarDate(fakeNow));
     expect(controller.snapshot.todaySteps, isNull);
@@ -697,34 +698,31 @@ void main() {
     expect(stepsRepo.saveForDateCalls, 0);
   });
 
-  test(
-    'rejects stale async auth init completions after account switch',
-    () async {
-      final gate = Completer<void>();
-      prefsKv.readGate = gate;
+  test('rejects stale async auth init completions after account switch', () async {
+    final gate = Completer<void>();
+    prefsKv.readGate = gate;
 
-      final initA = controller.syncWithAuthSession(
-        status: AuthSessionStatus.authenticated,
-        userId: _ownerA,
-        generation: 1,
-      );
-      await _flushMicrotasks();
+    final initA = controller.syncWithAuthSession(
+      status: AuthSessionStatus.authenticated,
+      userId: _ownerA,
+      generation: 1,
+    );
+    await _flushMicrotasks();
 
-      // Switch immediately to Owner B while Owner A preference read is pending.
-      prefsKv.readGate = null;
-      await controller.syncWithAuthSession(
-        status: AuthSessionStatus.authenticated,
-        userId: _ownerB,
-        generation: 2,
-      );
-      gate.complete();
-      await initA;
-      await _flushMicrotasks();
+    // Switch immediately to Owner B while Owner A preference read is pending.
+    prefsKv.readGate = null;
+    await controller.syncWithAuthSession(
+      status: AuthSessionStatus.authenticated,
+      userId: _ownerB,
+      generation: 2,
+    );
+    gate.complete();
+    await initA;
+    await _flushMicrotasks();
 
-      expect(controller.snapshot.ownerUserId, _ownerB);
-      expect(controller.snapshot.initialized, isTrue);
-    },
-  );
+    expect(controller.snapshot.ownerUserId, _ownerB);
+    expect(controller.snapshot.initialized, isTrue);
+  });
 
   test('manual save re-anchors baseline and manual delete resets without resurrecting steps', () async {
     await controller.syncWithAuthSession(
@@ -827,10 +825,7 @@ void main() {
     );
     expect(controller.snapshot.isRolloverBlocked, isTrue);
     expect(controller.snapshot.hasPendingSync, isTrue);
-    expect(
-      controller.snapshot.pendingPriorDayDate,
-      stepsCalendarDate(yesterday),
-    );
+    expect(controller.snapshot.pendingPriorDayDate, stepsCalendarDate(yesterday));
     expect(controller.snapshot.pendingPriorDaySteps, 18);
     expect(controller.snapshot.todaySteps, isNull);
     expect(controller.snapshot.isListening, isFalse);
@@ -838,9 +833,10 @@ void main() {
     expect(controller.snapshot.errorMessage, contains('2026-12-27'));
     expect(sensorSource.startListeningCalls, 0);
 
-    final afterFirstFail = (await checkpointStore.load(
-      ownerUserId: _ownerA,
-    ) as StepCheckpointStoreSuccess<DailyStepCheckpoint?>).value;
+    final afterFirstFail =
+        (await checkpointStore.load(ownerUserId: _ownerA)
+                as StepCheckpointStoreSuccess<DailyStepCheckpoint?>)
+            .value;
     expect(afterFirstFail, pendingYesterday);
 
     // 2. Repeated rollover attempts while still offline must NOT overwrite pending data.
@@ -853,9 +849,10 @@ void main() {
     expect(controller.snapshot.errorMessage, contains('18'));
     expect(sensorSource.startListeningCalls, 0);
 
-    final afterRepeatedAttempts = (await checkpointStore.load(
-      ownerUserId: _ownerA,
-    ) as StepCheckpointStoreSuccess<DailyStepCheckpoint?>).value;
+    final afterRepeatedAttempts =
+        (await checkpointStore.load(ownerUserId: _ownerA)
+                as StepCheckpointStoreSuccess<DailyStepCheckpoint?>)
+            .value;
     expect(afterRepeatedAttempts, pendingYesterday);
 
     // 3. Network recovers -> successful retry flushes yesterday, clears block, and resumes listening.
@@ -869,10 +866,7 @@ void main() {
     expect(controller.snapshot.isListening, isTrue);
     expect(controller.snapshot.activeDate, stepsCalendarDate(fakeNow));
     expect(controller.snapshot.todaySteps, isNull);
-    expect(
-      stepsRepo.savedDrafts.last.calendarDate,
-      stepsCalendarDate(yesterday),
-    );
+    expect(stepsRepo.savedDrafts.last.calendarDate, stepsCalendarDate(yesterday));
     expect(stepsRepo.savedDrafts.last.stepCount, 18);
 
     // 4. First counter reading on today anchors at 0 with NO spurious 0-step remote write.
@@ -959,9 +953,10 @@ void main() {
     expect(controller.snapshot.isListening, isFalse);
     expect(controller.snapshot.errorMessage, contains('14'));
 
-    final preserved = (await checkpointStore.load(
-      ownerUserId: _ownerA,
-    ) as StepCheckpointStoreSuccess<DailyStepCheckpoint?>).value;
+    final preserved =
+        (await checkpointStore.load(ownerUserId: _ownerA)
+                as StepCheckpointStoreSuccess<DailyStepCheckpoint?>)
+            .value;
     expect(preserved?.calendarDate, stepsCalendarDate(DateTime(2026, 12, 27)));
     expect(preserved?.accumulatedSteps, 14);
     expect(preserved?.pendingSync, isTrue);
@@ -971,10 +966,7 @@ void main() {
     await controller.refreshCapabilities();
     expect(controller.snapshot.isRolloverBlocked, isFalse);
     expect(controller.snapshot.isListening, isTrue);
-    expect(
-      stepsRepo.savedDrafts.last.calendarDate,
-      stepsCalendarDate(DateTime(2026, 12, 27)),
-    );
+    expect(stepsRepo.savedDrafts.last.calendarDate, stepsCalendarDate(DateTime(2026, 12, 27)));
     expect(stepsRepo.savedDrafts.last.stepCount, 14);
 
     // First reading on Dec 28 anchors without a spurious 0-step remote write.
@@ -1054,9 +1046,10 @@ void main() {
     await _flushMicrotasks();
     expect(controller.snapshot.todaySteps, 30);
 
-    final stillPreservedOwnerA = (await checkpointStore.load(
-      ownerUserId: _ownerA,
-    ) as StepCheckpointStoreSuccess<DailyStepCheckpoint?>).value;
+    final stillPreservedOwnerA =
+        (await checkpointStore.load(ownerUserId: _ownerA)
+                as StepCheckpointStoreSuccess<DailyStepCheckpoint?>)
+            .value;
     expect(stillPreservedOwnerA, pendingOwnerA);
 
     // Switch back to Owner A (now online) -> flushes Owner A's 21 steps from yesterday cleanly.
@@ -1070,10 +1063,7 @@ void main() {
     expect(controller.snapshot.isRolloverBlocked, isFalse);
     expect(controller.snapshot.hasPendingSync, isFalse);
     expect(controller.snapshot.isListening, isTrue);
-    expect(
-      stepsRepo.savedDrafts.last.calendarDate,
-      stepsCalendarDate(yesterday),
-    );
+    expect(stepsRepo.savedDrafts.last.calendarDate, stepsCalendarDate(yesterday));
     expect(stepsRepo.savedDrafts.last.stepCount, 21);
   });
 
@@ -1120,53 +1110,51 @@ void main() {
     stepsRepo.saveFailure = null;
     await controller.refreshCapabilities();
     expect(controller.snapshot.isListening, isTrue);
-    final remoteYesterday = (await stepsRepo.getForDate(
-      yesterday,
-    ) as DailyStepsSuccess<DailyStepRecord?>).value;
+    final remoteYesterday =
+        (await stepsRepo.getForDate(yesterday)
+                as DailyStepsSuccess<DailyStepRecord?>)
+            .value;
     expect(remoteYesterday?.stepCount, 4200);
     expect(remoteYesterday?.source, StepRecordingSource.manual);
   });
 
   group('lifecycle transition race protection', () {
-    test(
-      'paused transition cannot overwrite a newer resumed snapshot',
-      () async {
-        await controller.syncWithAuthSession(
-          status: AuthSessionStatus.authenticated,
-          userId: _ownerA,
-          generation: 1,
-        );
-        await controller.enable();
-        expect(controller.snapshot.isForeground, isTrue);
-        expect(controller.snapshot.isListening, isTrue);
+    test('paused transition cannot overwrite a newer resumed snapshot', () async {
+      await controller.syncWithAuthSession(
+        status: AuthSessionStatus.authenticated,
+        userId: _ownerA,
+        generation: 1,
+      );
+      await controller.enable();
+      expect(controller.snapshot.isForeground, isTrue);
+      expect(controller.snapshot.isListening, isTrue);
 
-        final stopGate = Completer<void>();
-        sensorSource.onStopListening = () => stopGate.future;
-        final snapshots = <AutomaticStepTrackingSnapshot>[];
-        controller.addListener(() => snapshots.add(controller.snapshot));
+      final stopGate = Completer<void>();
+      sensorSource.onStopListening = () => stopGate.future;
+      final snapshots = <AutomaticStepTrackingSnapshot>[];
+      controller.addListener(() => snapshots.add(controller.snapshot));
 
-        final pausedFuture = controller.setForeground(false);
-        await _flushMicrotasks();
-        expect(stopGate.isCompleted, isFalse);
+      final pausedFuture = controller.setForeground(false);
+      await _flushMicrotasks();
+      expect(stopGate.isCompleted, isFalse);
 
-        sensorSource.onStopListening = null;
-        final resumedFuture = controller.setForeground(true);
-        await resumedFuture;
-        expect(controller.snapshot.isForeground, isTrue);
-        expect(controller.snapshot.isListening, isTrue);
+      sensorSource.onStopListening = null;
+      final resumedFuture = controller.setForeground(true);
+      await resumedFuture;
+      expect(controller.snapshot.isForeground, isTrue);
+      expect(controller.snapshot.isListening, isTrue);
 
-        final countBeforeStaleStop = snapshots.length;
-        final savesBeforeStaleStop = stepsRepo.saveForDateCalls;
-        stopGate.complete();
-        await pausedFuture;
-        await _flushMicrotasks();
+      final countBeforeStaleStop = snapshots.length;
+      final savesBeforeStaleStop = stepsRepo.saveForDateCalls;
+      stopGate.complete();
+      await pausedFuture;
+      await _flushMicrotasks();
 
-        expect(controller.snapshot.isForeground, isTrue);
-        expect(controller.snapshot.isListening, isTrue);
-        expect(snapshots.length, countBeforeStaleStop);
-        expect(stepsRepo.saveForDateCalls, savesBeforeStaleStop);
-      },
-    );
+      expect(controller.snapshot.isForeground, isTrue);
+      expect(controller.snapshot.isListening, isTrue);
+      expect(snapshots.length, countBeforeStaleStop);
+      expect(stepsRepo.saveForDateCalls, savesBeforeStaleStop);
+    });
 
     test('older inactive and paused operations cannot overwrite a newer resumed state', () async {
       await controller.syncWithAuthSession(
@@ -1176,7 +1164,10 @@ void main() {
       );
       await controller.enable();
 
-      final stopGates = <Completer<void>>[Completer<void>(), Completer<void>()];
+      final stopGates = <Completer<void>>[
+        Completer<void>(),
+        Completer<void>(),
+      ];
       var stopIndex = 0;
       sensorSource.onStopListening = () {
         if (stopIndex < stopGates.length) {
@@ -1262,10 +1253,7 @@ void main() {
       startGate.complete();
       await middleTrue;
       await _flushMicrotasks();
-      expect(
-        sensorSource.stopListeningCalls,
-        greaterThan(stopsBeforeObsoleteStart),
-      );
+      expect(sensorSource.stopListeningCalls, greaterThan(stopsBeforeObsoleteStart));
       expect(controller.snapshot.isListening, isFalse);
 
       // Completing the final false publishes the latest background state.
@@ -1276,127 +1264,117 @@ void main() {
       expect(controller.snapshot.isListening, isFalse);
     });
 
-    test(
-      'latest transition completes required sensor start and stop behavior',
-      () async {
-        await controller.syncWithAuthSession(
-          status: AuthSessionStatus.authenticated,
-          userId: _ownerA,
-          generation: 1,
-        );
-        await controller.enable();
-        expect(sensorSource.startListeningCalls, 1);
+    test('latest transition completes required sensor start and stop behavior', () async {
+      await controller.syncWithAuthSession(
+        status: AuthSessionStatus.authenticated,
+        userId: _ownerA,
+        generation: 1,
+      );
+      await controller.enable();
+      expect(sensorSource.startListeningCalls, 1);
 
-        final capabilitiesGate = Completer<void>();
-        final stopGate = Completer<void>();
-        sensorSource.onStopListening = () => stopGate.future;
+      final capabilitiesGate = Completer<void>();
+      final stopGate = Completer<void>();
+      sensorSource.onStopListening = () => stopGate.future;
 
-        // Supersede false -> true while true is awaiting capabilities.
-        final firstFalse = controller.setForeground(false);
-        await _flushMicrotasks();
-        sensorSource.capabilitiesGate = capabilitiesGate;
-        final supersededTrue = controller.setForeground(true);
-        await _flushMicrotasks();
+      // Supersede false -> true while true is awaiting capabilities.
+      final firstFalse = controller.setForeground(false);
+      await _flushMicrotasks();
+      sensorSource.capabilitiesGate = capabilitiesGate;
+      final supersededTrue = controller.setForeground(true);
+      await _flushMicrotasks();
 
-        sensorSource.capabilitiesGate = null;
-        sensorSource.onStopListening = null;
-        final finalFalse = controller.setForeground(false);
-        capabilitiesGate.complete();
-        stopGate.complete();
-        await Future.wait(<Future<void>>[
-          firstFalse,
-          supersededTrue,
-          finalFalse,
-        ]);
-        await _flushMicrotasks();
+      sensorSource.capabilitiesGate = null;
+      sensorSource.onStopListening = null;
+      final finalFalse = controller.setForeground(false);
+      capabilitiesGate.complete();
+      stopGate.complete();
+      await Future.wait(<Future<void>>[firstFalse, supersededTrue, finalFalse]);
+      await _flushMicrotasks();
 
-        expect(controller.snapshot.isForeground, isFalse);
-        expect(controller.snapshot.isListening, isFalse);
-        expect(sensorSource.startListeningCalls, 1);
+      expect(controller.snapshot.isForeground, isFalse);
+      expect(controller.snapshot.isListening, isFalse);
+      expect(sensorSource.startListeningCalls, 1);
 
-        // A subsequent genuine resume completes startListening and tracks readings once.
-        await controller.setForeground(true);
-        await _flushMicrotasks();
-        expect(controller.snapshot.isForeground, isTrue);
-        expect(controller.snapshot.isListening, isTrue);
-        expect(sensorSource.startListeningCalls, 2);
+      // A subsequent genuine resume completes startListening and tracks readings once.
+      await controller.setForeground(true);
+      await _flushMicrotasks();
+      expect(controller.snapshot.isForeground, isTrue);
+      expect(controller.snapshot.isListening, isTrue);
+      expect(sensorSource.startListeningCalls, 2);
 
-        sensorSource.emitReading(
-          StepSensorReading(
-            sensorKind: StepSensorKind.stepCounter,
-            rawValue: 100,
-            timestamp: fakeNow,
-            elapsedRealtimeMs: 1000,
-          ),
-        );
-        sensorSource.emitReading(
-          StepSensorReading(
-            sensorKind: StepSensorKind.stepCounter,
-            rawValue: 120,
-            timestamp: fakeNow.add(const Duration(seconds: 5)),
-            elapsedRealtimeMs: 6000,
-          ),
-        );
-        await controller.waitForPendingReadings();
-        expect(controller.snapshot.todaySteps, 20);
-      },
-    );
+      sensorSource.emitReading(
+        StepSensorReading(
+          sensorKind: StepSensorKind.stepCounter,
+          rawValue: 100,
+          timestamp: fakeNow,
+          elapsedRealtimeMs: 1000,
+        ),
+      );
+      sensorSource.emitReading(
+        StepSensorReading(
+          sensorKind: StepSensorKind.stepCounter,
+          rawValue: 120,
+          timestamp: fakeNow.add(const Duration(seconds: 5)),
+          elapsedRealtimeMs: 6000,
+        ),
+      );
+      await controller.waitForPendingReadings();
+      expect(controller.snapshot.todaySteps, 20);
+    });
 
-    test(
-      'in-flight foreground transitions respect owner switch and disposal',
-      () async {
-        await controller.syncWithAuthSession(
-          status: AuthSessionStatus.authenticated,
-          userId: _ownerA,
-          generation: 1,
-        );
-        await controller.enable();
+    test('in-flight foreground transitions respect owner switch and disposal', () async {
+      await controller.syncWithAuthSession(
+        status: AuthSessionStatus.authenticated,
+        userId: _ownerA,
+        generation: 1,
+      );
+      await controller.enable();
 
-        final stopGate = Completer<void>();
-        sensorSource.onStopListening = () => stopGate.future;
-        final stalePause = controller.setForeground(false);
-        await _flushMicrotasks();
+      final stopGate = Completer<void>();
+      sensorSource.onStopListening = () => stopGate.future;
+      final stalePause = controller.setForeground(false);
+      await _flushMicrotasks();
 
-        // Switch owner A -> B before the stale pause finishes.
-        sensorSource.onStopListening = null;
-        stepsRepo.activeOwner = _ownerB;
-        await controller.syncWithAuthSession(
-          status: AuthSessionStatus.authenticated,
-          userId: _ownerB,
-          generation: 2,
-        );
-        await controller.setForeground(true);
-        expect(controller.snapshot.ownerUserId, _ownerB);
-        expect(controller.snapshot.isForeground, isTrue);
+      // Switch owner A -> B before the stale pause finishes.
+      sensorSource.onStopListening = null;
+      stepsRepo.activeOwner = _ownerB;
+      await controller.syncWithAuthSession(
+        status: AuthSessionStatus.authenticated,
+        userId: _ownerB,
+        generation: 2,
+      );
+      await controller.setForeground(true);
+      expect(controller.snapshot.ownerUserId, _ownerB);
+      expect(controller.snapshot.isForeground, isTrue);
 
-        final ownerBEvents = <AutomaticStepTrackingSnapshot>[];
-        void ownerBListener() => ownerBEvents.add(controller.snapshot);
-        controller.addListener(ownerBListener);
-        stopGate.complete();
-        await stalePause;
-        await _flushMicrotasks();
-        controller.removeListener(ownerBListener);
-        expect(controller.snapshot.ownerUserId, _ownerB);
-        expect(controller.snapshot.isForeground, isTrue);
-        expect(ownerBEvents, isEmpty);
+      final ownerBEvents = <AutomaticStepTrackingSnapshot>[];
+      void ownerBListener() => ownerBEvents.add(controller.snapshot);
+      controller.addListener(ownerBListener);
+      stopGate.complete();
+      await stalePause;
+      await _flushMicrotasks();
+      controller.removeListener(ownerBListener);
+      expect(controller.snapshot.ownerUserId, _ownerB);
+      expect(controller.snapshot.isForeground, isTrue);
+      expect(ownerBEvents, isEmpty);
 
-        // Dispose while a foreground transition is awaiting capabilities.
-        await controller.enable();
-        final disposeGate = Completer<void>();
-        sensorSource.capabilitiesGate = disposeGate;
-        final pendingResume = controller.setForeground(false);
-        await _flushMicrotasks();
-        final pendingCapResume = controller.setForeground(true);
-        await _flushMicrotasks();
+      // Dispose while a foreground transition is awaiting capabilities.
+      await controller.enable();
+      final disposeGate = Completer<void>();
+      sensorSource.capabilitiesGate = disposeGate;
+      final pendingResume = controller.setForeground(false);
+      await _flushMicrotasks();
+      final pendingCapResume = controller.setForeground(true);
+      await _flushMicrotasks();
 
-        controller.dispose();
-        disposeGate.complete();
-        await pendingResume;
-        await pendingCapResume;
-        await _flushMicrotasks();
-        expect(controller.snapshot.isListening, isFalse);
-      },
-    );
+      controller.dispose();
+      disposeGate.complete();
+      await pendingResume;
+      await pendingCapResume;
+      await _flushMicrotasks();
+      expect(controller.snapshot.isListening, isFalse);
+    });
 
     test('repeated inactive and paused events remain safe without duplicate subscriptions', () async {
       await controller.syncWithAuthSession(
@@ -1416,14 +1394,8 @@ void main() {
       expect(controller.snapshot.isForeground, isFalse);
       expect(controller.snapshot.isListening, isFalse);
       expect(notifications, isNotEmpty);
-      expect(
-        notifications.every((s) => !s.isForeground && !s.isListening),
-        isTrue,
-      );
-      expect(
-        sensorSource.stopListeningCalls,
-        greaterThanOrEqualTo(stopsAfterFirst),
-      );
+      expect(notifications.every((s) => !s.isForeground && !s.isListening), isTrue);
+      expect(sensorSource.stopListeningCalls, greaterThanOrEqualTo(stopsAfterFirst));
 
       await controller.setForeground(true);
       await controller.setForeground(true);

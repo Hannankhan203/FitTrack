@@ -197,6 +197,19 @@ class _FakeSensor implements StepSensorSource {
     required String body,
   }) async => const BackgroundNotificationUpdateResult.notActive();
 
+  @override
+  Future<BootRestoreSyncResult> syncBootRestoreState({
+    required String ownerUserId,
+    required bool trackingEnabled,
+    required bool hasPendingPriorDayBlock,
+    String? lastKnownStepDate,
+  }) async => const BootRestoreSyncResult.unsupported();
+
+  @override
+  Future<BootRestoreSyncResult> clearBootRestoreState({
+    required String ownerUserId,
+  }) async => const BootRestoreSyncResult.unsupported();
+
   void emit(StepSensorReading reading) => _stream.add(reading);
 
   Future<void> close() => _stream.close();
@@ -311,17 +324,16 @@ class _OwnerScopedFakeStepsRepo implements DailyStepsRepository {
     if (owner == null) {
       return const DailyStepsFailure(DailyStepsFailureKind.unauthenticated);
     }
-    final matching =
-        records.values
-            .where(
-              (r) =>
-                  r.ownerUserId == owner &&
-                  !r.calendarDate.isBefore(from) &&
-                  !r.calendarDate.isAfter(through) &&
-                  (beforeDate == null || r.calendarDate.isBefore(beforeDate)),
-            )
-            .toList()
-          ..sort((a, b) => b.calendarDate.compareTo(a.calendarDate));
+    final matching = records.values
+        .where(
+          (r) =>
+              r.ownerUserId == owner &&
+              !r.calendarDate.isBefore(from) &&
+              !r.calendarDate.isAfter(through) &&
+              (beforeDate == null || r.calendarDate.isBefore(beforeDate)),
+        )
+        .toList()
+      ..sort((a, b) => b.calendarDate.compareTo(a.calendarDate));
     return DailyStepsSuccess(matching.take(limit).toList(growable: false));
   }
 
@@ -493,11 +505,14 @@ void main() {
       expect(f.stepsRepo.saveForDateCalls, 0);
       expect(f.stepsRepo.getForDateCalls, homeInitialLoads);
       expect(find.text('12 steps'), findsOneWidget);
-      final localCheckpoint = (await pumpUntilComplete(
-        tester,
-        f.checkpointStore.load(ownerUserId: _ownerA),
-        description: 'E2E checkpoint load',
-      ) as StepCheckpointStoreSuccess<DailyStepCheckpoint?>).value;
+      final localCheckpoint =
+          (await pumpUntilComplete(
+                tester,
+                f.checkpointStore.load(ownerUserId: _ownerA),
+                description: 'E2E checkpoint load',
+              )
+              as StepCheckpointStoreSuccess<DailyStepCheckpoint?>)
+              .value;
       expect(localCheckpoint?.accumulatedSteps, 12);
       expect(localCheckpoint?.pendingSync, isTrue);
 
@@ -709,141 +724,147 @@ void main() {
     },
   );
 
-  test('auth switch isolates Owner A and Owner B state, blocks stale writes, and restores Owner A on switch-back', () async {
-    final f = _E2eTestFixture();
-    final authRepo = FakeAuthRepository(
-      initialStatus: AuthSessionStatus.authenticated,
-      initialUserId: _ownerA,
-    );
-    final auth = AuthSessionController(authRepo);
-    addTearDown(auth.dispose);
-    addTearDown(() => authRepo.changes.close());
+  test(
+    'auth switch isolates Owner A and Owner B state, blocks stale writes, and restores Owner A on switch-back',
+    () async {
+      final f = _E2eTestFixture();
+      final authRepo = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+        initialUserId: _ownerA,
+      );
+      final auth = AuthSessionController(authRepo);
+      addTearDown(auth.dispose);
+      addTearDown(() => authRepo.changes.close());
 
-    f.tracker.bindAuthController(auth);
-    await auth.start();
-    await _drain();
-    await f.tracker.enable();
+      f.tracker.bindAuthController(auth);
+      await auth.start();
+      await _drain();
+      await f.tracker.enable();
 
-    // Owner A accumulates 16 sub-threshold steps (pending local only).
-    f.sensor.emit(
-      StepSensorReading(
-        sensorKind: StepSensorKind.stepCounter,
-        rawValue: 500,
-        timestamp: f.fakeNow,
-        elapsedRealtimeMs: 1000,
-      ),
-    );
-    f.sensor.emit(
-      StepSensorReading(
-        sensorKind: StepSensorKind.stepCounter,
-        rawValue: 516,
-        timestamp: f.fakeNow.add(const Duration(seconds: 5)),
-        elapsedRealtimeMs: 6000,
-      ),
-    );
-    await _drain();
-    expect(f.tracker.snapshot.todaySteps, 16);
-    expect(f.stepsRepo.saveForDateCalls, 0);
+      // Owner A accumulates 16 sub-threshold steps (pending local only).
+      f.sensor.emit(
+        StepSensorReading(
+          sensorKind: StepSensorKind.stepCounter,
+          rawValue: 500,
+          timestamp: f.fakeNow,
+          elapsedRealtimeMs: 1000,
+        ),
+      );
+      f.sensor.emit(
+        StepSensorReading(
+          sensorKind: StepSensorKind.stepCounter,
+          rawValue: 516,
+          timestamp: f.fakeNow.add(const Duration(seconds: 5)),
+          elapsedRealtimeMs: 6000,
+        ),
+      );
+      await _drain();
+      expect(f.tracker.snapshot.todaySteps, 16);
+      expect(f.stepsRepo.saveForDateCalls, 0);
 
-    // Sign out Owner A -> stops listening, clears visible state, no post-signout write.
-    f.stepsRepo.activeOwner = null;
-    authRepo.emitSession(AuthSessionStatus.unauthenticated);
-    await _drain();
-    expect(f.tracker.snapshot.ownerUserId, isNull);
-    expect(f.tracker.snapshot.todaySteps, isNull);
-    expect(f.tracker.snapshot.isListening, isFalse);
-    expect(f.stepsRepo.saveForDateCalls, 0);
+      // Sign out Owner A -> stops listening, clears visible state, no post-signout write.
+      f.stepsRepo.activeOwner = null;
+      authRepo.emitSession(AuthSessionStatus.unauthenticated);
+      await _drain();
+      expect(f.tracker.snapshot.ownerUserId, isNull);
+      expect(f.tracker.snapshot.todaySteps, isNull);
+      expect(f.tracker.snapshot.isListening, isFalse);
+      expect(f.stepsRepo.saveForDateCalls, 0);
 
-    // Sign in Owner B -> must NOT inherit Owner A opt-in or checkpoint.
-    f.stepsRepo.activeOwner = _ownerB;
-    authRepo.emitSession(AuthSessionStatus.authenticated, userId: _ownerB);
-    await _drain();
-    expect(f.tracker.snapshot.ownerUserId, _ownerB);
-    expect(f.tracker.snapshot.isEnabled, isFalse);
-    expect(f.tracker.snapshot.todaySteps, isNull);
-    expect(f.tracker.snapshot.isListening, isFalse);
+      // Sign in Owner B -> must NOT inherit Owner A opt-in or checkpoint.
+      f.stepsRepo.activeOwner = _ownerB;
+      authRepo.emitSession(AuthSessionStatus.authenticated, userId: _ownerB);
+      await _drain();
+      expect(f.tracker.snapshot.ownerUserId, _ownerB);
+      expect(f.tracker.snapshot.isEnabled, isFalse);
+      expect(f.tracker.snapshot.todaySteps, isNull);
+      expect(f.tracker.snapshot.isListening, isFalse);
 
-    // Switch back to Owner A -> restores only Owner A's preference and checkpoint.
-    f.stepsRepo.activeOwner = _ownerA;
-    authRepo.emitSession(AuthSessionStatus.authenticated, userId: _ownerA);
-    await _drain();
-    expect(f.tracker.snapshot.ownerUserId, _ownerA);
-    expect(f.tracker.snapshot.isEnabled, isTrue);
-    expect(f.tracker.snapshot.todaySteps, 16);
-    expect(f.tracker.snapshot.isListening, isTrue);
-  });
+      // Switch back to Owner A -> restores only Owner A's preference and checkpoint.
+      f.stepsRepo.activeOwner = _ownerA;
+      authRepo.emitSession(AuthSessionStatus.authenticated, userId: _ownerA);
+      await _drain();
+      expect(f.tracker.snapshot.ownerUserId, _ownerA);
+      expect(f.tracker.snapshot.isEnabled, isTrue);
+      expect(f.tracker.snapshot.todaySteps, 16);
+      expect(f.tracker.snapshot.isListening, isTrue);
+    },
+  );
 
-  test('lifecycle pause during in-flight sync serializes writes, resume refreshes permission, and midnight rollover avoids spurious zero write', () async {
-    final f = _E2eTestFixture();
-    await f.tracker.syncWithAuthSession(
-      status: AuthSessionStatus.authenticated,
-      userId: _ownerA,
-      generation: 1,
-    );
-    await f.tracker.enable();
-    expect(f.sensor.startCalls, 1);
+  test(
+    'lifecycle pause during in-flight sync serializes writes, resume refreshes permission, and midnight rollover avoids spurious zero write',
+    () async {
+      final f = _E2eTestFixture();
+      await f.tracker.syncWithAuthSession(
+        status: AuthSessionStatus.authenticated,
+        userId: _ownerA,
+        generation: 1,
+      );
+      await f.tracker.enable();
+      expect(f.sensor.startCalls, 1);
 
-    final gate = Completer<void>();
-    final entered = Completer<void>();
-    f.stepsRepo.saveGate = gate;
-    f.stepsRepo.onSaveEntered = entered;
+      final gate = Completer<void>();
+      final entered = Completer<void>();
+      f.stepsRepo.saveGate = gate;
+      f.stepsRepo.onSaveEntered = entered;
 
-    // Trigger immediate threshold sync (30 steps).
-    f.sensor.emit(
-      StepSensorReading(
-        sensorKind: StepSensorKind.stepCounter,
-        rawValue: 1000,
-        timestamp: f.fakeNow,
-        elapsedRealtimeMs: 1000,
-      ),
-    );
-    f.sensor.emit(
-      StepSensorReading(
-        sensorKind: StepSensorKind.stepCounter,
-        rawValue: 1030,
-        timestamp: f.fakeNow.add(const Duration(seconds: 5)),
-        elapsedRealtimeMs: 6000,
-      ),
-    );
-    await entered.future;
+      // Trigger immediate threshold sync (30 steps).
+      f.sensor.emit(
+        StepSensorReading(
+          sensorKind: StepSensorKind.stepCounter,
+          rawValue: 1000,
+          timestamp: f.fakeNow,
+          elapsedRealtimeMs: 1000,
+        ),
+      );
+      f.sensor.emit(
+        StepSensorReading(
+          sensorKind: StepSensorKind.stepCounter,
+          rawValue: 1030,
+          timestamp: f.fakeNow.add(const Duration(seconds: 5)),
+          elapsedRealtimeMs: 6000,
+        ),
+      );
+      await entered.future;
 
-    // Pause while sync is still in flight; flush must await without concurrent writes.
-    final pauseFuture = f.tracker.setForeground(false);
-    await _drain();
-    expect(f.stepsRepo.maxConcurrentSaves, 1);
-    f.stepsRepo.saveGate = null;
-    gate.complete();
-    await pauseFuture;
-    expect(f.tracker.snapshot.isListening, isFalse);
+      // Pause while sync is still in flight; flush must await without concurrent writes.
+      final pauseFuture = f.tracker.setForeground(false);
+      await _drain();
+      expect(f.stepsRepo.maxConcurrentSaves, 1);
+      f.stepsRepo.saveGate = null;
+      gate.complete();
+      await pauseFuture;
+      expect(f.tracker.snapshot.isListening, isFalse);
 
-    // Resume with permission revoked then restored in Settings.
-    f.sensor.permission = StepPermissionState.permanentlyDenied;
-    await f.tracker.setForeground(true);
-    expect(f.tracker.snapshot.isListening, isFalse);
-    expect(f.tracker.snapshot.canOpenAppSettings, isTrue);
+      // Resume with permission revoked then restored in Settings.
+      f.sensor.permission = StepPermissionState.permanentlyDenied;
+      await f.tracker.setForeground(true);
+      expect(f.tracker.snapshot.isListening, isFalse);
+      expect(f.tracker.snapshot.canOpenAppSettings, isTrue);
 
-    await f.tracker.setForeground(false);
-    f.sensor.permission = StepPermissionState.granted;
-    await f.tracker.setForeground(true);
-    expect(f.tracker.snapshot.isListening, isTrue);
-    expect(f.sensor.startCalls, 2);
+      await f.tracker.setForeground(false);
+      f.sensor.permission = StepPermissionState.granted;
+      await f.tracker.setForeground(true);
+      expect(f.tracker.snapshot.isListening, isTrue);
+      expect(f.sensor.startCalls, 2);
 
-    // Advance clock across midnight and emit a new counter reading -> flushes yesterday (already synced)
-    // and starts today at 0 with NO spurious 0-step remote write.
-    final nextDay = f.fakeNow.add(const Duration(days: 1));
-    f.fakeNow = nextDay;
-    final savesBeforeRollover = f.stepsRepo.saveForDateCalls;
-    f.sensor.emit(
-      StepSensorReading(
-        sensorKind: StepSensorKind.stepCounter,
-        rawValue: 1500,
-        timestamp: nextDay,
-        elapsedRealtimeMs: 86406000,
-      ),
-    );
-    await _drain();
-    expect(f.tracker.snapshot.activeDate, stepsCalendarDate(nextDay));
-    expect(f.tracker.snapshot.todaySteps, isNull);
-    expect(f.stepsRepo.saveForDateCalls, savesBeforeRollover);
-  });
+      // Advance clock across midnight and emit a new counter reading -> flushes yesterday (already synced)
+      // and starts today at 0 with NO spurious 0-step remote write.
+      final nextDay = f.fakeNow.add(const Duration(days: 1));
+      f.fakeNow = nextDay;
+      final savesBeforeRollover = f.stepsRepo.saveForDateCalls;
+      f.sensor.emit(
+        StepSensorReading(
+          sensorKind: StepSensorKind.stepCounter,
+          rawValue: 1500,
+          timestamp: nextDay,
+          elapsedRealtimeMs: 86406000,
+        ),
+      );
+      await _drain();
+      expect(f.tracker.snapshot.activeDate, stepsCalendarDate(nextDay));
+      expect(f.tracker.snapshot.todaySteps, isNull);
+      expect(f.stepsRepo.saveForDateCalls, savesBeforeRollover);
+    },
+  );
 }

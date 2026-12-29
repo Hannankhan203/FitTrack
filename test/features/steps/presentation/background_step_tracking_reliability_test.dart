@@ -89,6 +89,8 @@ class _FakeBgStepSensorSource implements StepSensorSource {
   int drainCalls = 0;
   int ackCalls = 0;
   int updateNotificationCalls = 0;
+  int syncBootRestoreCalls = 0;
+  int clearBootRestoreCalls = 0;
 
   final List<String?> stopBackgroundOwners = <String?>[];
   final List<bool> stopBackgroundForceFlags = <bool>[];
@@ -96,6 +98,23 @@ class _FakeBgStepSensorSource implements StepSensorSource {
   final List<(String owner, int seq)> ackHistory = <(String, int)>[];
   final List<(String owner, String title, String body)> notificationUpdates =
       <(String, String, String)>[];
+  final List<
+    ({
+      String ownerUserId,
+      bool trackingEnabled,
+      bool hasPendingPriorDayBlock,
+      String? lastKnownStepDate,
+    })
+  > syncBootRestoreHistory =
+      <
+        ({
+          String ownerUserId,
+          bool trackingEnabled,
+          bool hasPendingPriorDayBlock,
+          String? lastKnownStepDate,
+        })
+      >[];
+  final List<String> clearBootRestoreTargets = <String>[];
 
   BackgroundTrackingState backgroundState =
       const BackgroundTrackingState.inactive();
@@ -119,6 +138,15 @@ class _FakeBgStepSensorSource implements StepSensorSource {
     bool forceStop,
   )?
   onStopBackground;
+  Future<BootRestoreSyncResult> Function({
+    required String ownerUserId,
+    required bool trackingEnabled,
+    required bool hasPendingPriorDayBlock,
+    String? lastKnownStepDate,
+  })?
+  onSyncBootRestore;
+  Future<BootRestoreSyncResult> Function(String ownerUserId)?
+  onClearBootRestore;
 
   bool failAck = false;
   bool throwOnAck = false;
@@ -306,6 +334,55 @@ class _FakeBgStepSensorSource implements StepSensorSource {
     );
   }
 
+  @override
+  Future<BootRestoreSyncResult> syncBootRestoreState({
+    required String ownerUserId,
+    required bool trackingEnabled,
+    required bool hasPendingPriorDayBlock,
+    String? lastKnownStepDate,
+  }) async {
+    syncBootRestoreCalls++;
+    syncBootRestoreHistory.add((
+      ownerUserId: ownerUserId,
+      trackingEnabled: trackingEnabled,
+      hasPendingPriorDayBlock: hasPendingPriorDayBlock,
+      lastKnownStepDate: lastKnownStepDate,
+    ));
+    events.add(
+      'syncBootRestore:$ownerUserId:$trackingEnabled:$hasPendingPriorDayBlock',
+    );
+    final handler = onSyncBootRestore;
+    if (handler != null) {
+      return handler(
+        ownerUserId: ownerUserId,
+        trackingEnabled: trackingEnabled,
+        hasPendingPriorDayBlock: hasPendingPriorDayBlock,
+        lastKnownStepDate: lastKnownStepDate,
+      );
+    }
+    return BootRestoreSyncResult(
+      succeeded: true,
+      status: BootRestoreSyncStatus.ok,
+      eligible: trackingEnabled && !hasPendingPriorDayBlock,
+    );
+  }
+
+  @override
+  Future<BootRestoreSyncResult> clearBootRestoreState({
+    required String ownerUserId,
+  }) async {
+    clearBootRestoreCalls++;
+    clearBootRestoreTargets.add(ownerUserId);
+    events.add('clearBootRestore:$ownerUserId');
+    final handler = onClearBootRestore;
+    if (handler != null) return handler(ownerUserId);
+    return const BootRestoreSyncResult(
+      succeeded: true,
+      status: BootRestoreSyncStatus.cleared,
+      eligible: false,
+    );
+  }
+
   void emitLive(StepSensorReading reading) => _stream.add(reading);
 
   void emitStreamError(Object error) => _stream.addError(error);
@@ -362,6 +439,10 @@ BackgroundTrackingState _readyState({
   int lastBufferedSeq = 0,
   int lastAckedSeq = 0,
   bool isListening = true,
+  bool restoredFromBoot = false,
+  bool bootRestorePending = false,
+  BootRestoreStatus? lastBootRestoreStatus,
+  String? lastBootRestoreMessage,
 }) => BackgroundTrackingState(
   isServiceRunning: true,
   isTrackingEnabled: true,
@@ -375,6 +456,10 @@ BackgroundTrackingState _readyState({
   lastAcknowledgedSequence: lastAckedSeq,
   servicePhase: BackgroundServiceStartPhase.ready,
   isReady: true,
+  restoredFromBoot: restoredFromBoot,
+  bootRestorePending: bootRestorePending,
+  lastBootRestoreStatus: lastBootRestoreStatus,
+  lastBootRestoreMessage: lastBootRestoreMessage,
 );
 
 BackgroundTrackingState _dispatchedState(String owner) =>
@@ -1347,6 +1432,373 @@ void main() {
       coordinator.dispose();
       await Future<void>.delayed(Duration.zero);
       expect(notifService.cancelCalls, cancelsBeforeError);
+    });
+  });
+
+  group('Boot-restored cold-start reconciliation', () {
+    test('Case A: adopts same-owner boot-restored service without duplicate start, drains after checkpoint save, refreshes notification, and syncs eligibility', () async {
+      final f = _Fixture();
+      final t0 = f.currentNow;
+      f.sensor.backgroundState = _readyState(
+        owner: _ownerA,
+        hasBuffered: true,
+        bufferedCount: 2,
+        lastBufferedSeq: 2,
+        restoredFromBoot: true,
+        lastBootRestoreStatus: BootRestoreStatus.started,
+      );
+      f.sensor.nextDrainResult = BufferedReadingsDrainResult(
+        status: BufferedReadingsDrainStatus.ok,
+        ownerUserId: _ownerA,
+        lastBufferedSequence: 2,
+        lastAcknowledgedSequence: 0,
+        readings: <BufferedStepReading>[
+          _buffered(1, _ownerA, _counterReading(1000, t0, 1000)),
+          _buffered(
+            2,
+            _ownerA,
+            _counterReading(1250, t0.add(const Duration(seconds: 30)), 31000),
+          ),
+        ],
+      );
+      f.events.clear();
+
+      await f.signIn(owner: _ownerA);
+
+      expect(f.sensor.startBackgroundCalls, 0);
+      expect(f.sensor.drainCalls, 1);
+      expect(f.sensor.ackCalls, 1);
+      expect(f.sensor.ackHistory, <(String, int)>[(_ownerA, 2)]);
+      final checkpointIdx = f.events.indexOf('checkpoint_write');
+      final ackIdx = f.events.indexOf('ack:$_ownerA:2');
+      expect(checkpointIdx, greaterThanOrEqualTo(0));
+      expect(ackIdx, greaterThan(checkpointIdx));
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isTrue);
+      expect(f.controller.snapshot.todaySteps, 250);
+      expect(f.sensor.updateNotificationCalls, greaterThanOrEqualTo(1));
+      expect(f.sensor.notificationUpdates.last.$3, '250 steps today');
+      expect(f.sensor.syncBootRestoreCalls, greaterThanOrEqualTo(1));
+      expect(f.sensor.syncBootRestoreHistory.last.ownerUserId, _ownerA);
+      expect(f.sensor.syncBootRestoreHistory.last.trackingEnabled, isTrue);
+      expect(
+        f.sensor.syncBootRestoreHistory.last.hasPendingPriorDayBlock,
+        isFalse,
+      );
+    });
+
+    test('Case A: pushes neutral fallback notification when adopted boot-restored service has no validated steps today', () async {
+      final f = _Fixture();
+      f.sensor.backgroundState = _readyState(
+        owner: _ownerA,
+        restoredFromBoot: true,
+        lastBootRestoreStatus: BootRestoreStatus.started,
+      );
+
+      await f.signIn(owner: _ownerA);
+
+      expect(f.sensor.startBackgroundCalls, 0);
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isTrue);
+      expect(f.controller.snapshot.todaySteps, isNull);
+      expect(f.sensor.updateNotificationCalls, greaterThanOrEqualTo(1));
+      expect(
+        f.sensor.notificationUpdates.last.$3,
+        StepNotificationPayload.fallbackBody,
+      );
+    });
+
+    test('Case A: pending prior-day rollover prevents adoption and marks boot eligibility blocked without draining', () async {
+      final f = _Fixture();
+      final today = f.currentNow;
+      final yesterday = today.subtract(const Duration(days: 1));
+      f.stepsRepo.saveRecordFailure = DailyStepsFailureKind.unavailable;
+      await f.checkpointStore.save(
+        DailyStepCheckpoint(
+          ownerUserId: _ownerA,
+          calendarDate: stepsCalendarDate(yesterday),
+          accumulatedSteps: 1200,
+          sensorKind: StepSensorKind.stepCounter,
+          lastCounterValue: 1200,
+          lastElapsedRealtimeMs: 5000,
+          lastEventTimestamp: yesterday,
+          updatedAt: yesterday,
+          pendingSync: true,
+        ),
+      );
+      f.sensor.backgroundState = _readyState(
+        owner: _ownerA,
+        hasBuffered: true,
+        bufferedCount: 1,
+        lastBufferedSeq: 1,
+        restoredFromBoot: true,
+      );
+
+      await f.signIn(owner: _ownerA);
+
+      expect(f.controller.snapshot.isRolloverBlocked, isTrue);
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
+      expect(f.sensor.startBackgroundCalls, 0);
+      expect(f.sensor.drainCalls, 0);
+      expect(f.sensor.ackCalls, 0);
+      expect(f.sensor.stopBackgroundCalls, 0);
+      expect(f.sensor.syncBootRestoreHistory.last.trackingEnabled, isTrue);
+      expect(
+        f.sensor.syncBootRestoreHistory.last.hasPendingPriorDayBlock,
+        isTrue,
+      );
+    });
+
+    test('Case B: signed-out cold start stops stale boot-restored service and clears eligibility without draining or acknowledging', () async {
+      final f = _Fixture();
+      f.sensor.backgroundState = _readyState(
+        owner: _ownerA,
+        hasBuffered: true,
+        bufferedCount: 3,
+        lastBufferedSeq: 3,
+        restoredFromBoot: true,
+      );
+
+      await f.controller.syncWithAuthSession(
+        status: AuthSessionStatus.unauthenticated,
+        userId: null,
+        generation: 1,
+      );
+
+      expect(f.sensor.stopBackgroundOwners, <String?>[_ownerA]);
+      expect(f.sensor.stopBackgroundForceFlags, <bool>[false]);
+      expect(f.sensor.clearBootRestoreTargets, <String>[_ownerA]);
+      expect(f.sensor.drainCalls, 0);
+      expect(f.sensor.ackCalls, 0);
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
+    });
+
+    test('Case B: different-owner sign-in stops stale owner A service and clears A eligibility without draining A readings', () async {
+      final f = _Fixture(initialEnabled: false);
+      await f.prefsStore.setEnabled(ownerUserId: _ownerB, enabled: false);
+      f.sensor.backgroundState = _readyState(
+        owner: _ownerA,
+        hasBuffered: true,
+        bufferedCount: 2,
+        lastBufferedSeq: 2,
+        restoredFromBoot: true,
+      );
+
+      await f.signIn(owner: _ownerB, generation: 1);
+
+      expect(f.sensor.stopBackgroundOwners, contains(_ownerA));
+      expect(f.sensor.clearBootRestoreTargets, contains(_ownerA));
+      expect(f.sensor.drainCalls, 0);
+      expect(f.sensor.ackCalls, 0);
+      expect(f.controller.snapshot.ownerUserId, _ownerB);
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
+    });
+
+    test('Case C: bootRestorePending retries start at most once per auth generation when eligible', () async {
+      final f = _Fixture();
+      f.sensor.backgroundState = const BackgroundTrackingState(
+        isServiceRunning: false,
+        isTrackingEnabled: true,
+        isListening: false,
+        activeOwnerUserId: _ownerA,
+        sensorOwnership: StepSensorOwnership.stopped,
+        activeSensor: StepSensorKind.none,
+        hasBufferedReadings: false,
+        bufferedReadingCount: 0,
+        lastBufferedSequence: 0,
+        lastAcknowledgedSequence: 0,
+        bootRestorePending: true,
+        lastBootRestoreStatus: BootRestoreStatus.startNotAllowed,
+      );
+      f.sensor.onStartBackground = (_, _, _, _) async =>
+          const BackgroundTrackingStartResult(
+            started: false,
+            status: BackgroundTrackingStartStatus.startNotAllowed,
+            sensorOwnership: StepSensorOwnership.foregroundActivity,
+            activeSensor: StepSensorKind.stepCounter,
+            permissionState: StepPermissionState.granted,
+            servicePhase: BackgroundServiceStartPhase.failed,
+            isReady: false,
+          );
+
+      await f.signIn(owner: _ownerA, generation: 1);
+      expect(f.sensor.startBackgroundCalls, 1);
+
+      await f.signIn(owner: _ownerA, generation: 1);
+      expect(f.sensor.startBackgroundCalls, 1);
+    });
+
+    test('Case C: bootRestorePending does not retry when disabled, permission denied, or rollover-blocked', () async {
+      // Disabled
+      final fDisabled = _Fixture(initialEnabled: false);
+      fDisabled.sensor.backgroundState = const BackgroundTrackingState(
+        isServiceRunning: false,
+        isTrackingEnabled: false,
+        isListening: false,
+        activeOwnerUserId: _ownerA,
+        sensorOwnership: StepSensorOwnership.stopped,
+        activeSensor: StepSensorKind.none,
+        hasBufferedReadings: false,
+        bufferedReadingCount: 0,
+        lastBufferedSequence: 0,
+        lastAcknowledgedSequence: 0,
+        bootRestorePending: true,
+      );
+      await fDisabled.signIn(owner: _ownerA, generation: 1);
+      expect(fDisabled.sensor.startBackgroundCalls, 0);
+      expect(fDisabled.sensor.clearBootRestoreTargets, contains(_ownerA));
+
+      // Permission denied
+      final fDenied = _Fixture();
+      fDenied.sensor.permission = StepPermissionState.denied;
+      fDenied.sensor.backgroundState = const BackgroundTrackingState(
+        isServiceRunning: false,
+        isTrackingEnabled: true,
+        isListening: false,
+        activeOwnerUserId: _ownerA,
+        sensorOwnership: StepSensorOwnership.stopped,
+        activeSensor: StepSensorKind.none,
+        hasBufferedReadings: false,
+        bufferedReadingCount: 0,
+        lastBufferedSequence: 0,
+        lastAcknowledgedSequence: 0,
+        bootRestorePending: true,
+      );
+      await fDenied.signIn(owner: _ownerA, generation: 1);
+      expect(fDenied.sensor.startBackgroundCalls, 0);
+      expect(fDenied.sensor.clearBootRestoreTargets, contains(_ownerA));
+
+      // Rollover blocked
+      final fBlocked = _Fixture();
+      final yesterday = fBlocked.currentNow.subtract(const Duration(days: 1));
+      fBlocked.stepsRepo.saveRecordFailure = DailyStepsFailureKind.unavailable;
+      await fBlocked.checkpointStore.save(
+        DailyStepCheckpoint(
+          ownerUserId: _ownerA,
+          calendarDate: stepsCalendarDate(yesterday),
+          accumulatedSteps: 500,
+          sensorKind: StepSensorKind.stepCounter,
+          lastCounterValue: 500,
+          lastElapsedRealtimeMs: 2000,
+          lastEventTimestamp: yesterday,
+          updatedAt: yesterday,
+          pendingSync: true,
+        ),
+      );
+      fBlocked.sensor.backgroundState = const BackgroundTrackingState(
+        isServiceRunning: false,
+        isTrackingEnabled: true,
+        isListening: false,
+        activeOwnerUserId: _ownerA,
+        sensorOwnership: StepSensorOwnership.stopped,
+        activeSensor: StepSensorKind.none,
+        hasBufferedReadings: false,
+        bufferedReadingCount: 0,
+        lastBufferedSequence: 0,
+        lastAcknowledgedSequence: 0,
+        bootRestorePending: true,
+      );
+      await fBlocked.signIn(owner: _ownerA, generation: 1);
+      expect(fBlocked.sensor.startBackgroundCalls, 0);
+      expect(
+        fBlocked.sensor.syncBootRestoreHistory.last.hasPendingPriorDayBlock,
+        isTrue,
+      );
+    });
+
+    test('disable clears boot-restore eligibility while dispose does not clear it', () async {
+      final f = _Fixture();
+      f.sensor.backgroundState = _readyState(
+        owner: _ownerA,
+        restoredFromBoot: true,
+      );
+      await f.signIn(owner: _ownerA);
+      final clearsBeforeDispose = f.sensor.clearBootRestoreCalls;
+
+      f.controller.dispose();
+      await Future<void>.delayed(Duration.zero);
+      expect(f.sensor.clearBootRestoreCalls, clearsBeforeDispose);
+
+      final f2 = _Fixture();
+      f2.sensor.backgroundState = _readyState(
+        owner: _ownerA,
+        restoredFromBoot: true,
+      );
+      await f2.signIn(owner: _ownerA);
+      await f2.controller.disable();
+      expect(f2.sensor.clearBootRestoreTargets, contains(_ownerA));
+    });
+
+    test('account switch during cold-start reconciliation ignores stale response and protects new owner', () async {
+      final f = _Fixture(initialEnabled: false);
+      await f.prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true);
+      await f.prefsStore.setEnabled(ownerUserId: _ownerB, enabled: false);
+
+      final stateEntered = Completer<void>();
+      final stateGate = Completer<BackgroundTrackingState>();
+      var calls = 0;
+      f.sensor.onGetBackgroundState = () async {
+        calls++;
+        if (calls == 1) {
+          if (!stateEntered.isCompleted) stateEntered.complete();
+          return stateGate.future;
+        }
+        return const BackgroundTrackingState.inactive();
+      };
+
+      final signInA = f.signIn(owner: _ownerA, generation: 1);
+      await stateEntered.future;
+
+      await f.signIn(owner: _ownerB, generation: 2);
+      stateGate.complete(_readyState(owner: _ownerA, restoredFromBoot: true));
+      await signInA;
+
+      expect(f.controller.snapshot.ownerUserId, _ownerB);
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
+      expect(f.sensor.drainCalls, 0);
+      expect(f.sensor.ackCalls, 0);
+    });
+
+    test('disposal during cold-start reconciliation exits without throwing', () async {
+      final f = _Fixture();
+      final entered = Completer<void>();
+      final gate = Completer<BackgroundTrackingState>();
+      f.sensor.onGetBackgroundState = () async {
+        if (!entered.isCompleted) entered.complete();
+        return gate.future;
+      };
+
+      final signInFuture = f.signIn(owner: _ownerA);
+      await entered.future;
+      f.controller.dispose();
+      gate.complete(_readyState(owner: _ownerA, restoredFromBoot: true));
+      await signInFuture;
+
+      expect(f.sensor.drainCalls, 0);
+      expect(f.sensor.clearBootRestoreCalls, 0);
+    });
+
+    test('boot-restore sync and clear channel failures do not disable active tracking', () async {
+      final f = _Fixture();
+      f.sensor.backgroundState = _readyState(
+        owner: _ownerA,
+        restoredFromBoot: true,
+      );
+      f.sensor.onSyncBootRestore =
+          ({
+            required ownerUserId,
+            required trackingEnabled,
+            required hasPendingPriorDayBlock,
+            lastKnownStepDate,
+          }) async => throw StateError('sync unavailable');
+      f.sensor.onClearBootRestore = (_) async =>
+          throw StateError('clear unavailable');
+
+      await f.signIn(owner: _ownerA);
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isTrue);
+      expect(f.controller.snapshot.isEnabled, isTrue);
+
+      await f.controller.disable();
+      expect(f.controller.snapshot.isEnabled, isFalse);
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
     });
   });
 }

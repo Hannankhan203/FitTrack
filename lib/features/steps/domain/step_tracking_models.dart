@@ -135,12 +135,8 @@ final class StepSensorCapabilities {
           other.preferredSensor == preferredSensor;
 
   @override
-  int get hashCode => Object.hash(
-    isSupported,
-    hasStepCounter,
-    hasStepDetector,
-    preferredSensor,
-  );
+  int get hashCode =>
+      Object.hash(isSupported, hasStepCounter, hasStepDetector, preferredSensor);
 }
 
 /// Structured response from starting native step sensor listening.
@@ -592,6 +588,117 @@ enum BackgroundNotificationUpdateStatus {
   }
 }
 
+/// Bounded boot-restoration outcome values matching native `BootRestoreStatus`.
+enum BootRestoreStatus {
+  none('none'),
+  started('started'),
+  alreadyRunning('already_running'),
+  skippedDisabled('skipped_disabled'),
+  skippedNoOwner('skipped_no_owner'),
+  skippedRolloverBlocked('skipped_rollover_blocked'),
+  permissionDenied('permission_denied'),
+  sensorUnavailable('sensor_unavailable'),
+  startNotAllowed('start_not_allowed'),
+  error('error');
+
+  const BootRestoreStatus(this.id);
+  final String id;
+
+  static BootRestoreStatus? tryFromId(Object? value) {
+    if (value is! String) return null;
+    final normalized = value.trim().toLowerCase();
+    for (final status in values) {
+      if (status.id == normalized) return status;
+    }
+    return null;
+  }
+}
+
+/// Status returned when synchronizing or clearing native boot-restore eligibility.
+enum BootRestoreSyncStatus {
+  ok('ok'),
+  cleared('cleared'),
+  notActive('not_active'),
+  invalidOwner('invalid_owner'),
+  ownerMismatch('owner_mismatch'),
+  trackingDisabled('tracking_disabled'),
+  invalidDate('invalid_date'),
+  unsupportedSchema('unsupported_schema'),
+  storageUnavailable('storage_unavailable'),
+  writeFailed('write_failed'),
+  unsupported('unsupported'),
+  error('error');
+
+  const BootRestoreSyncStatus(this.id);
+  final String id;
+
+  static BootRestoreSyncStatus fromId(Object? value) {
+    if (value is! String) return BootRestoreSyncStatus.error;
+    final normalized = value.trim().toLowerCase();
+    for (final status in values) {
+      if (status.id == normalized) return status;
+    }
+    return BootRestoreSyncStatus.error;
+  }
+}
+
+/// Result of synchronizing or clearing owner-scoped native boot-restore state.
+final class BootRestoreSyncResult {
+  const BootRestoreSyncResult({
+    required this.succeeded,
+    required this.status,
+    this.eligible = false,
+  });
+
+  const BootRestoreSyncResult.unsupported()
+    : succeeded = false,
+      status = BootRestoreSyncStatus.unsupported,
+      eligible = false;
+
+  final bool succeeded;
+  final BootRestoreSyncStatus status;
+  final bool eligible;
+
+  static BootRestoreSyncResult fromSyncChannelMap(Object? payload) {
+    if (payload is! Map<Object?, Object?>) {
+      return const BootRestoreSyncResult(
+        succeeded: false,
+        status: BootRestoreSyncStatus.error,
+      );
+    }
+    final status = BootRestoreSyncStatus.fromId(payload['status']);
+    final ok =
+        payload['synced'] == true &&
+        (status == BootRestoreSyncStatus.ok ||
+            status == BootRestoreSyncStatus.cleared ||
+            status == BootRestoreSyncStatus.notActive);
+    return BootRestoreSyncResult(
+      succeeded: ok,
+      status: status,
+      eligible: payload['eligible'] == true && status == BootRestoreSyncStatus.ok,
+    );
+  }
+
+  static BootRestoreSyncResult fromClearChannelMap(Object? payload) {
+    if (payload is! Map<Object?, Object?>) {
+      return const BootRestoreSyncResult(
+        succeeded: false,
+        status: BootRestoreSyncStatus.error,
+      );
+    }
+    final status = BootRestoreSyncStatus.fromId(payload['status']);
+    final ok =
+        payload['cleared'] == true &&
+        (status == BootRestoreSyncStatus.cleared ||
+            status == BootRestoreSyncStatus.notActive);
+    return BootRestoreSyncResult(
+      succeeded: ok,
+      status: status,
+      eligible: false,
+    );
+  }
+}
+
 /// Structured result of requesting native background step tracking startup.
 final class BackgroundTrackingStartResult {
   const BackgroundTrackingStartResult({
@@ -637,8 +744,7 @@ final class BackgroundTrackingStartResult {
     final status = BackgroundTrackingStartStatus.fromId(payload['status']);
     final started = payload['started'] == true && status.isActive;
     final phase = BackgroundServiceStartPhase.fromId(payload['servicePhase']);
-    final isReady =
-        started &&
+    final isReady = started &&
         payload['isReady'] == true &&
         phase == BackgroundServiceStartPhase.ready;
     return BackgroundTrackingStartResult(
@@ -715,6 +821,10 @@ final class BackgroundTrackingState {
     this.isReady = false,
     this.lastStartFailureStatus,
     this.lastStartFailureMessage,
+    this.restoredFromBoot = false,
+    this.bootRestorePending = false,
+    this.lastBootRestoreStatus,
+    this.lastBootRestoreMessage,
   });
 
   const BackgroundTrackingState.inactive()
@@ -731,7 +841,11 @@ final class BackgroundTrackingState {
       servicePhase = BackgroundServiceStartPhase.idle,
       isReady = false,
       lastStartFailureStatus = null,
-      lastStartFailureMessage = null;
+      lastStartFailureMessage = null,
+      restoredFromBoot = false,
+      bootRestorePending = false,
+      lastBootRestoreStatus = null,
+      lastBootRestoreMessage = null;
 
   final bool isServiceRunning;
   final bool isTrackingEnabled;
@@ -747,6 +861,10 @@ final class BackgroundTrackingState {
   final bool isReady;
   final String? lastStartFailureStatus;
   final String? lastStartFailureMessage;
+  final bool restoredFromBoot;
+  final bool bootRestorePending;
+  final BootRestoreStatus? lastBootRestoreStatus;
+  final String? lastBootRestoreMessage;
 
   bool isAuthoritativelyReadyForOwner(String ownerUserId) =>
       isReady &&
@@ -826,6 +944,50 @@ final class BackgroundTrackingState {
       return null;
     }
 
+    final rawRestoredFromBoot = payload['restoredFromBoot'];
+    final bool restoredFromBoot;
+    if (!payload.containsKey('restoredFromBoot') ||
+        rawRestoredFromBoot == null) {
+      restoredFromBoot = false;
+    } else if (rawRestoredFromBoot is bool) {
+      restoredFromBoot = rawRestoredFromBoot;
+    } else {
+      return null;
+    }
+
+    final rawBootRestorePending = payload['bootRestorePending'];
+    final bool bootRestorePending;
+    if (!payload.containsKey('bootRestorePending') ||
+        rawBootRestorePending == null) {
+      bootRestorePending = false;
+    } else if (rawBootRestorePending is bool) {
+      bootRestorePending = rawBootRestorePending;
+    } else {
+      return null;
+    }
+
+    final rawBootStatus = payload['lastBootRestoreStatus'];
+    final BootRestoreStatus? lastBootRestoreStatus;
+    if (!payload.containsKey('lastBootRestoreStatus') ||
+        rawBootStatus == null) {
+      lastBootRestoreStatus = null;
+    } else if (rawBootStatus is String) {
+      lastBootRestoreStatus = BootRestoreStatus.tryFromId(rawBootStatus);
+    } else {
+      return null;
+    }
+
+    final rawBootMessage = payload['lastBootRestoreMessage'];
+    final String? lastBootRestoreMessage;
+    if (!payload.containsKey('lastBootRestoreMessage') ||
+        rawBootMessage == null) {
+      lastBootRestoreMessage = null;
+    } else if (rawBootMessage is String) {
+      lastBootRestoreMessage = _boundedDiagnosticString(rawBootMessage);
+    } else {
+      return null;
+    }
+
     return BackgroundTrackingState(
       isServiceRunning: payload['isServiceRunning']! as bool,
       isTrackingEnabled: payload['isTrackingEnabled']! as bool,
@@ -842,6 +1004,10 @@ final class BackgroundTrackingState {
       isReady: isReady,
       lastStartFailureStatus: lastStartFailureStatus,
       lastStartFailureMessage: lastStartFailureMessage,
+      restoredFromBoot: restoredFromBoot,
+      bootRestorePending: bootRestorePending,
+      lastBootRestoreStatus: lastBootRestoreStatus,
+      lastBootRestoreMessage: lastBootRestoreMessage,
     );
   }
 }
@@ -931,9 +1097,7 @@ final class BufferedReadingsDrainResult {
     final rawList = payload['readings'];
     final lastBuffered = _asNonNegativeInt(payload['lastBufferedSequence']);
     final lastAcked = _asNonNegativeInt(payload['lastAcknowledgedSequence']);
-    if (rawList is! List<Object?> ||
-        lastBuffered == null ||
-        lastAcked == null) {
+    if (rawList is! List<Object?> || lastBuffered == null || lastAcked == null) {
       return BufferedReadingsDrainResult.empty(
         status: BufferedReadingsDrainStatus.error,
         ownerUserId: normalizedExpected,
@@ -1063,6 +1227,22 @@ String? _optionalNonBlankString(Object? value) {
   if (value is! String) return null;
   final trimmed = value.trim();
   return trimmed.isEmpty ? null : trimmed;
+}
+
+const int _maxBootDiagnosticMessageLength = 160;
+final RegExp _uuidSubstringRegex = RegExp(
+  r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}',
+);
+final RegExp _controlOrWhitespaceRegex = RegExp(r'[\x00-\x1F\x7F\s]+');
+
+String? _boundedDiagnosticString(String value) {
+  final trimmed = value.trim();
+  if (trimmed.isEmpty) return null;
+  final redacted = trimmed.replaceAll(_uuidSubstringRegex, '[redacted]');
+  final normalized = redacted.replaceAll(_controlOrWhitespaceRegex, ' ').trim();
+  if (normalized.isEmpty) return null;
+  if (normalized.length <= _maxBootDiagnosticMessageLength) return normalized;
+  return normalized.substring(0, _maxBootDiagnosticMessageLength).trimRight();
 }
 
 int? _asNonNegativeInt(Object? value) {
