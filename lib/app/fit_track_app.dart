@@ -8,10 +8,12 @@ import '../features/steps/data/automatic_step_sync_coordinator.dart';
 import '../features/steps/data/local_step_checkpoint_store.dart';
 import '../features/steps/data/local_step_sync_queue_store.dart';
 import '../features/steps/data/local_step_tracking_preferences_store.dart';
+import '../features/steps/data/method_channel_step_connectivity_source.dart';
 import '../features/steps/data/method_channel_step_notification_service.dart';
 import '../features/steps/data/method_channel_step_sensor_source.dart';
 import '../features/steps/domain/daily_steps_repository.dart';
 import '../features/steps/domain/step_checkpoint_store.dart';
+import '../features/steps/domain/step_connectivity_source.dart';
 import '../features/steps/domain/step_notification_service.dart';
 import '../features/steps/domain/step_sensor_source.dart';
 import '../features/steps/domain/step_sync_queue_store.dart';
@@ -97,6 +99,7 @@ class FitTrackApp extends StatefulWidget {
     this.personalDataRepository,
     this.automaticStepTrackerController,
     this.stepSensorSource,
+    this.stepConnectivitySource,
     this.stepCheckpointStore,
     this.stepSyncQueueStore,
     this.stepTrackingPreferencesStore,
@@ -132,6 +135,7 @@ class FitTrackApp extends StatefulWidget {
   final PersonalDataRepository? personalDataRepository;
   final AutomaticStepTrackerController? automaticStepTrackerController;
   final StepSensorSource? stepSensorSource;
+  final StepConnectivitySource? stepConnectivitySource;
   final StepCheckpointStore? stepCheckpointStore;
   final StepSyncQueueStore? stepSyncQueueStore;
   final StepTrackingPreferencesStore? stepTrackingPreferencesStore;
@@ -191,6 +195,9 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
         widget.stepSyncQueueStore ?? LocalStepSyncQueueStore();
     return AutomaticStepTrackerController(
       sensorSource: widget.stepSensorSource ?? MethodChannelStepSensorSource(),
+      connectivitySource:
+          widget.stepConnectivitySource ??
+          MethodChannelStepConnectivitySource(),
       preferencesStore:
           widget.stepTrackingPreferencesStore ??
           LocalStepTrackingPreferencesStore(),

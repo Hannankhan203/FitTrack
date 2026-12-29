@@ -1,5 +1,6 @@
 package com.example.fittrack
 
+import com.example.fittrack.steps.StepConnectivityChannelHandler
 import com.example.fittrack.steps.StepNotificationChannelHandler
 import com.example.fittrack.steps.StepSensorChannelHandler
 import com.example.fittrack.steps.StepTrackingRuntime
@@ -9,6 +10,7 @@ import io.flutter.embedding.engine.FlutterEngine
 class MainActivity : FlutterActivity() {
     private var stepSensorChannelHandler: StepSensorChannelHandler? = null
     private var stepNotificationChannelHandler: StepNotificationChannelHandler? = null
+    private var stepConnectivityChannelHandler: StepConnectivityChannelHandler? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -27,9 +29,15 @@ class MainActivity : FlutterActivity() {
         )
         notificationHandler.attach(flutterEngine.dartExecutor.binaryMessenger)
         stepNotificationChannelHandler = notificationHandler
+
+        val connectivityHandler = StepConnectivityChannelHandler(activity = this)
+        connectivityHandler.attach(flutterEngine.dartExecutor.binaryMessenger)
+        stepConnectivityChannelHandler = connectivityHandler
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        stepConnectivityChannelHandler?.detach()
+        stepConnectivityChannelHandler = null
         stepNotificationChannelHandler?.detach()
         stepNotificationChannelHandler = null
         stepSensorChannelHandler?.detach()

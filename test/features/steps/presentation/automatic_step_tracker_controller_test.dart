@@ -1570,7 +1570,8 @@ void main() {
       expect(queuedController.snapshot.isRolloverBlocked, isFalse);
       expect(queuedSyncCoordinator.pendingBatchCount, 2);
 
-      // Connectivity returns -> refreshCapabilities drains Day 1 then Day 2 chronologically.
+      // Connectivity returns after backoff elapses -> refreshCapabilities drains Day 1 then Day 2 chronologically.
+      fakeNow = fakeNow.add(const Duration(seconds: 10));
       stepsRepo.saveFailure = null;
       stepsRepo.savedDrafts.clear();
       await queuedController.refreshCapabilities();
@@ -1868,7 +1869,8 @@ void main() {
               .value;
       expect(persistedOwnerA.single.targetStepCount, 700);
 
-      // Re-sign in Owner A while online -> restores and syncs Owner A's queued batch.
+      // Re-sign in Owner A while online after backoff elapses -> restores and syncs Owner A's queued batch.
+      fakeNow = fakeNow.add(const Duration(seconds: 5));
       stepsRepo.activeOwner = _ownerA;
       await queuedController.syncWithAuthSession(
         status: AuthSessionStatus.authenticated,

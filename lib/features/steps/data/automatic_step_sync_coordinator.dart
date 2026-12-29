@@ -7,6 +7,7 @@ import '../domain/daily_steps_values.dart';
 import '../domain/pending_step_sync_batch.dart';
 import '../domain/step_checkpoint_store.dart';
 import '../domain/step_sync_queue_store.dart';
+import '../domain/step_sync_retry_policy.dart';
 import '../domain/step_tracking_models.dart';
 
 /// Configurable throttling and debounce policy for automatic step sync.
@@ -111,6 +112,7 @@ class AutomaticStepSyncCoordinator {
     required this._checkpointStore,
     StepSyncQueueStore? syncQueueStore,
     this.policy = const AutomaticStepSyncPolicy(),
+    this.retryPolicy = const StepSyncRetryPolicy(),
     DateTime Function()? clock,
     Timer Function(Duration, void Function())? timerFactory,
     this._onSyncResult,
@@ -131,12 +133,29 @@ class AutomaticStepSyncCoordinator {
         'Must not be negative.',
       );
     }
+    if (retryPolicy.backoffSchedule.isEmpty) {
+      throw ArgumentError.value(
+        retryPolicy.backoffSchedule,
+        'retryPolicy.backoffSchedule',
+        'Must not be empty.',
+      );
+    }
+    for (final delay in retryPolicy.backoffSchedule) {
+      if (delay.isNegative) {
+        throw ArgumentError.value(
+          delay,
+          'retryPolicy.backoffSchedule',
+          'Backoff delays must not be negative.',
+        );
+      }
+    }
   }
 
   final DailyStepsRepository _repository;
   final StepCheckpointStore _checkpointStore;
   final StepSyncQueueStore? _syncQueueStore;
   final AutomaticStepSyncPolicy policy;
+  final StepSyncRetryPolicy retryPolicy;
   final DateTime Function() _clock;
   final Timer Function(Duration, void Function()) _timerFactory;
   final void Function(StepSyncResult result)? _onSyncResult;
@@ -153,6 +172,10 @@ class AutomaticStepSyncCoordinator {
   String? _inFlightBatchId;
   DateTime? _dirtySince;
   Timer? _debounceTimer;
+  Timer? _retryTimer;
+  DateTime? _scheduledRetryAt;
+  bool _authSessionConfirmedForRetry = false;
+  bool _permissionReconciledForRetry = false;
   Future<StepSyncResult>? _inFlightSync;
   bool _followUpRequested = false;
 
@@ -165,6 +188,63 @@ class AutomaticStepSyncCoordinator {
   bool get hasPendingQueuedBatches => _pendingBatches.isNotEmpty;
   DateTime? get inFlightBatchDate => _inFlightBatchDate;
   String? get inFlightBatchId => _inFlightBatchId;
+  bool get hasScheduledRetry => _retryTimer != null;
+  DateTime? get nextScheduledRetryAt => _scheduledRetryAt;
+
+  /// True when queued synchronization is paused after an authentication
+  /// failure (`unauthenticated`) and is waiting for authenticated session
+  /// restoration rather than running a backoff timer.
+  bool get isWaitingForAuthSession =>
+      !_authSessionConfirmedForRetry &&
+      _pendingBatches.any(
+        (batch) => batch.lastFailureKind == DailyStepsFailureKind.unauthenticated,
+      );
+
+  /// True when one or more queued batches are blocked by a permission or
+  /// ownership failure and require explicit reconciliation before retrying.
+  bool get hasPermissionOrOwnershipBlock =>
+      !_permissionReconciledForRetry &&
+      _pendingBatches.any(
+        (batch) =>
+            batch.lastFailureKind == DailyStepsFailureKind.permissionDenied ||
+            batch.lastFailureKind == DailyStepsFailureKind.ownershipMismatch,
+      );
+
+  /// True when one or more queued batches are preserved in a permanent
+  /// invalid-data blocked state for diagnosis or explicit recovery.
+  bool get hasPermanentInvalidDataBlock => _pendingBatches.any(
+    (batch) => batch.lastFailureKind == DailyStepsFailureKind.invalidData,
+  );
+
+  /// Diagnosable non-transient blocked batches currently preserved in the
+  /// owner's durable queue, ordered chronologically.
+  List<StepSyncBlockedState> get blockedBatches {
+    final blocked = <StepSyncBlockedState>[];
+    for (final batch in _pendingBatches) {
+      final state = StepSyncRetryPolicy.blockedStateForBatch(batch);
+      if (state == null) continue;
+      if (state.failureClass == StepSyncFailureClass.authentication &&
+          _authSessionConfirmedForRetry) {
+        continue;
+      }
+      if (state.failureClass == StepSyncFailureClass.permissionOrOwnership &&
+          _permissionReconciledForRetry) {
+        continue;
+      }
+      blocked.add(state);
+    }
+    return List<StepSyncBlockedState>.unmodifiable(blocked);
+  }
+
+  /// Earliest diagnosable blocked synchronization state for the attached
+  /// owner, or `null` when no pending batch is blocked.
+  StepSyncBlockedState? get blockedState {
+    final all = blockedBatches;
+    return all.isEmpty ? null : all.first;
+  }
+
+  /// True when at least one pending batch is in a non-transient blocked state.
+  bool get hasBlockedBatches => blockedBatches.isNotEmpty;
 
   /// True when the durable pending-sync queue holds a batch for [date].
   bool hasPendingBatchForDate(DateTime date) {
@@ -211,6 +291,7 @@ class AutomaticStepSyncCoordinator {
     }
 
     _cancelDebounceTimer();
+    _cancelRetryTimer();
     final generation = ++_attachmentGeneration;
     _mutationVersion++;
     _lastMutationWasDeletion = false;
@@ -222,6 +303,8 @@ class AutomaticStepSyncCoordinator {
     _inFlightBatchDate = null;
     _inFlightBatchId = null;
     _dirtySince = null;
+    _authSessionConfirmedForRetry = true;
+    _permissionReconciledForRetry = false;
     _followUpRequested = false;
 
     final loaded = await _checkpointStore.load(ownerUserId: validatedOwner);
@@ -251,6 +334,10 @@ class AutomaticStepSyncCoordinator {
       )) {
         _pendingBatches = value;
       }
+      _recalculateRetrySchedule(
+        ownerUserId: validatedOwner,
+        generation: generation,
+      );
     }
 
     return loaded;
@@ -265,6 +352,7 @@ class AutomaticStepSyncCoordinator {
       await flush(ownerUserId: owner);
     }
     _cancelDebounceTimer();
+    _cancelRetryTimer();
     _attachmentGeneration++;
     _mutationVersion++;
     _lastMutationWasDeletion = false;
@@ -276,6 +364,8 @@ class AutomaticStepSyncCoordinator {
     _inFlightBatchDate = null;
     _inFlightBatchId = null;
     _dirtySince = null;
+    _authSessionConfirmedForRetry = false;
+    _permissionReconciledForRetry = false;
     _followUpRequested = false;
   }
 
@@ -373,6 +463,10 @@ class AutomaticStepSyncCoordinator {
 
     _currentCheckpoint = null;
     _dirtySince = null;
+    _recalculateRetrySchedule(
+      ownerUserId: _attachedOwnerId!,
+      generation: generation,
+    );
     return const StepSyncResult(outcome: StepSyncOutcome.deferredLocalOnly);
   }
 
@@ -555,11 +649,16 @@ class AutomaticStepSyncCoordinator {
         return _enqueueSync(
           ownerUserId: _attachedOwnerId!,
           generation: generation,
+          respectRetrySchedule: true,
         );
       }
       if (_pendingBatches.isEmpty) {
         _cancelDebounceTimer();
       }
+      _recalculateRetrySchedule(
+        ownerUserId: _attachedOwnerId!,
+        generation: generation,
+      );
       return StepSyncResult(
         outcome: StepSyncOutcome.skippedUnchanged,
         checkpoint: nextCheckpoint,
@@ -568,6 +667,7 @@ class AutomaticStepSyncCoordinator {
 
     if (!allowRemoteSync) {
       _cancelDebounceTimer();
+      _cancelRetryTimer();
       _dirtySince ??= now;
       return StepSyncResult(
         outcome: StepSyncOutcome.deferredLocalOnly,
@@ -590,6 +690,7 @@ class AutomaticStepSyncCoordinator {
       return _enqueueSync(
         ownerUserId: _attachedOwnerId!,
         generation: generation,
+        respectRetrySchedule: true,
       );
     }
 
@@ -598,15 +699,23 @@ class AutomaticStepSyncCoordinator {
       generation: generation,
       now: now,
     );
+    _recalculateRetrySchedule(
+      ownerUserId: _attachedOwnerId!,
+      generation: generation,
+    );
     return StepSyncResult(
       outcome: StepSyncOutcome.deferredLocalOnly,
       checkpoint: nextCheckpoint,
     );
   }
 
-  /// Immediately flushes any pending automatic checkpoint and durable queued
-  /// batches for [ownerUserId] in chronological order.
-  Future<StepSyncResult> flush({required String ownerUserId}) async {
+  /// Synchronizes any eligible pending automatic checkpoint and durable queued
+  /// batches for [ownerUserId] in chronological order while respecting
+  /// persisted retry backoff and non-transient blocked states.
+  Future<StepSyncResult> flush({
+    required String ownerUserId,
+    bool respectRetrySchedule = true,
+  }) async {
     if (!_isAttachedOwner(ownerUserId)) {
       return const StepSyncResult(
         outcome: StepSyncOutcome.rejectedOwnerMismatch,
@@ -635,6 +744,7 @@ class AutomaticStepSyncCoordinator {
         if (_inFlightSync != null) {
           return _inFlightSync!;
         }
+        _cancelRetryTimer();
         return StepSyncResult(
           outcome: StepSyncOutcome.skippedUnchanged,
           checkpoint: current,
@@ -643,6 +753,7 @@ class AutomaticStepSyncCoordinator {
       return _enqueueSync(
         ownerUserId: _attachedOwnerId!,
         generation: generation,
+        respectRetrySchedule: respectRetrySchedule,
       );
     }
 
@@ -656,7 +767,128 @@ class AutomaticStepSyncCoordinator {
       );
     }
 
-    return _enqueueSync(ownerUserId: _attachedOwnerId!, generation: generation);
+    return _enqueueSync(
+      ownerUserId: _attachedOwnerId!,
+      generation: generation,
+      respectRetrySchedule: respectRetrySchedule,
+    );
+  }
+
+  /// Evaluates the durable pending queue and drains only batches eligible at
+  /// the current clock time, arming or updating the single serialized retry
+  /// timer for any deferred transient backoff batch.
+  Future<StepSyncResult> drainEligiblePendingBatches({
+    required String ownerUserId,
+  }) => flush(ownerUserId: ownerUserId, respectRetrySchedule: true);
+
+  /// Re-evaluates pending queue eligibility and recalculates the retry timer
+  /// after the application returns to the foreground.
+  Future<StepSyncResult> onAppResumed({required String ownerUserId}) async {
+    if (!_isAttachedOwner(ownerUserId)) {
+      return const StepSyncResult(
+        outcome: StepSyncOutcome.rejectedOwnerMismatch,
+        failureKind: DailyStepsFailureKind.ownershipMismatch,
+      );
+    }
+    final generation = _attachmentGeneration;
+    if (_syncQueueStore != null && _pendingBatches.isEmpty) {
+      final current = _currentCheckpoint;
+      if (current == null || !current.pendingSync) {
+        _cancelRetryTimer();
+        return StepSyncResult(
+          outcome: StepSyncOutcome.skippedUnchanged,
+          checkpoint: current,
+        );
+      }
+    }
+    final result = await flush(
+      ownerUserId: ownerUserId,
+      respectRetrySchedule: true,
+    );
+    if (_attachmentGeneration == generation && _isAttachedOwner(ownerUserId)) {
+      _recalculateRetrySchedule(
+        ownerUserId: _attachedOwnerId!,
+        generation: generation,
+        forceReschedule: true,
+      );
+    }
+    return result;
+  }
+
+  /// Re-evaluates pending queue eligibility when usable network connectivity
+  /// is restored. Respects persisted `nextRetryAt` backoff and blocked states
+  /// while reusing the coordinator's single serialized queue runner.
+  Future<StepSyncResult> onConnectivityRestored({
+    required String ownerUserId,
+  }) => flush(ownerUserId: ownerUserId, respectRetrySchedule: true);
+
+  /// Marks the attached owner's authenticated session as confirmed/restored so
+  /// any batch paused after [DailyStepsFailureKind.unauthenticated] can resume
+  /// eligible synchronization.
+  Future<StepSyncResult> notifyAuthenticatedSessionRestored({
+    required String ownerUserId,
+  }) async {
+    if (!_isAttachedOwner(ownerUserId)) {
+      return const StepSyncResult(
+        outcome: StepSyncOutcome.rejectedOwnerMismatch,
+        failureKind: DailyStepsFailureKind.ownershipMismatch,
+      );
+    }
+    final generation = _attachmentGeneration;
+    _authSessionConfirmedForRetry = true;
+    while (_inFlightSync != null) {
+      await _inFlightSync!;
+      if (_attachmentGeneration != generation ||
+          !_isAttachedOwner(ownerUserId)) {
+        return const StepSyncResult(
+          outcome: StepSyncOutcome.rejectedOwnerMismatch,
+          failureKind: DailyStepsFailureKind.ownershipMismatch,
+        );
+      }
+    }
+    return flush(ownerUserId: ownerUserId, respectRetrySchedule: true);
+  }
+
+  /// Marks an explicit account or permission reconciliation event so batches
+  /// blocked by [DailyStepsFailureKind.permissionDenied] or
+  /// [DailyStepsFailureKind.ownershipMismatch] can be re-evaluated once.
+  Future<StepSyncResult> notifyPermissionOrAccountReconciled({
+    required String ownerUserId,
+  }) async {
+    if (!_isAttachedOwner(ownerUserId)) {
+      return const StepSyncResult(
+        outcome: StepSyncOutcome.rejectedOwnerMismatch,
+        failureKind: DailyStepsFailureKind.ownershipMismatch,
+      );
+    }
+    final generation = _attachmentGeneration;
+    _permissionReconciledForRetry = true;
+    while (_inFlightSync != null) {
+      await _inFlightSync!;
+      if (_attachmentGeneration != generation ||
+          !_isAttachedOwner(ownerUserId)) {
+        return const StepSyncResult(
+          outcome: StepSyncOutcome.rejectedOwnerMismatch,
+          failureKind: DailyStepsFailureKind.ownershipMismatch,
+        );
+      }
+    }
+    return flush(ownerUserId: ownerUserId, respectRetrySchedule: true);
+  }
+
+  /// Recalculates the single serialized retry timer from current durable queue
+  /// state and clock time.
+  void recalculateRetrySchedule({bool forceReschedule = false}) {
+    final owner = _attachedOwnerId;
+    if (owner == null || _syncQueueStore == null) {
+      _cancelRetryTimer();
+      return;
+    }
+    _recalculateRetrySchedule(
+      ownerUserId: owner,
+      generation: _attachmentGeneration,
+      forceReschedule: forceReschedule,
+    );
   }
 
   /// Re-anchors local checkpoint and durable queue state to an explicit manual
@@ -721,6 +953,10 @@ class AutomaticStepSyncCoordinator {
         activeCheckpoint != null &&
         mutationDate.isBefore(activeCheckpoint.calendarDate);
     if (isHistoricalMutation) {
+      _recalculateRetrySchedule(
+        ownerUserId: _attachedOwnerId!,
+        generation: generation,
+      );
       return StepSyncResult(
         outcome: isDeletion
             ? StepSyncOutcome.reconciledManualDeletion
@@ -736,6 +972,12 @@ class AutomaticStepSyncCoordinator {
     _cancelDebounceTimer();
     if (_pendingBatches.isEmpty) {
       _followUpRequested = false;
+      _cancelRetryTimer();
+    } else {
+      _recalculateRetrySchedule(
+        ownerUserId: _attachedOwnerId!,
+        generation: generation,
+      );
     }
 
     final existingSensor = activeCheckpoint?.sensorKind ?? StepSensorKind.none;
@@ -870,6 +1112,7 @@ class AutomaticStepSyncCoordinator {
   /// Releases timers and invalidates in-flight callbacks.
   void dispose() {
     _cancelDebounceTimer();
+    _cancelRetryTimer();
     _attachmentGeneration++;
     _mutationVersion++;
     _lastMutationWasDeletion = false;
@@ -881,12 +1124,15 @@ class AutomaticStepSyncCoordinator {
     _inFlightBatchDate = null;
     _inFlightBatchId = null;
     _dirtySince = null;
+    _authSessionConfirmedForRetry = false;
+    _permissionReconciledForRetry = false;
     _followUpRequested = false;
   }
 
   Future<StepSyncResult> _enqueueSync({
     required String ownerUserId,
     required int generation,
+    bool respectRetrySchedule = true,
   }) async {
     final usesDurableQueue = _syncQueueStore != null;
 
@@ -922,6 +1168,7 @@ class AutomaticStepSyncCoordinator {
           ? _executeQueueSyncPass(
               ownerUserId: ownerUserId,
               generation: generation,
+              respectRetrySchedule: respectRetrySchedule,
             )
           : _executeSingleSync(
               ownerUserId: ownerUserId,
@@ -949,6 +1196,14 @@ class AutomaticStepSyncCoordinator {
       if (!shouldRunFollowUp) {
         break;
       }
+    }
+    if (usesDurableQueue &&
+        _attachmentGeneration == generation &&
+        _isAttachedOwner(ownerUserId)) {
+      _recalculateRetrySchedule(
+        ownerUserId: ownerUserId,
+        generation: generation,
+      );
     }
     return lastResult;
   }
@@ -1555,6 +1810,7 @@ class AutomaticStepSyncCoordinator {
     final result = await _enqueueSync(
       ownerUserId: ownerUserId,
       generation: generation,
+      respectRetrySchedule: true,
     );
     if (_attachmentGeneration == generation && _isAttachedOwner(ownerUserId)) {
       _onSyncResult?.call(result);
@@ -1564,6 +1820,128 @@ class AutomaticStepSyncCoordinator {
   void _cancelDebounceTimer() {
     _debounceTimer?.cancel();
     _debounceTimer = null;
+  }
+
+  void _recalculateRetrySchedule({
+    required String ownerUserId,
+    required int generation,
+    bool forceReschedule = false,
+  }) {
+    if (_syncQueueStore == null ||
+        _attachmentGeneration != generation ||
+        !_isAttachedOwner(ownerUserId) ||
+        !_authSessionConfirmedForRetry) {
+      _cancelRetryTimer();
+      return;
+    }
+
+    final ordered = List<PendingStepSyncBatch>.of(_pendingBatches)
+      ..sort((a, b) => a.calendarDate.compareTo(b.calendarDate));
+    if (ordered.isEmpty) {
+      _cancelRetryTimer();
+      return;
+    }
+
+    final nowUtc = _clock().toUtc();
+    final hadActiveRetryTimer = _retryTimer != null;
+    DateTime? targetRetryAt;
+
+    for (final batch in ordered) {
+      final failureKind = batch.lastFailureKind;
+      if (failureKind != null) {
+        final failureClass = StepSyncRetryPolicy.classifyFailure(failureKind);
+        switch (failureClass) {
+          case StepSyncFailureClass.permanentInvalidData:
+          case StepSyncFailureClass.authoritativeConflict:
+            // Date-scoped non-auto-retryable batches never block later dates
+            // from scheduling their own transient retries.
+            continue;
+          case StepSyncFailureClass.authentication:
+            if (!_authSessionConfirmedForRetry) {
+              _cancelRetryTimer();
+              return;
+            }
+          case StepSyncFailureClass.permissionOrOwnership:
+            if (!_permissionReconciledForRetry) {
+              _cancelRetryTimer();
+              return;
+            }
+          case StepSyncFailureClass.transient:
+            break;
+        }
+      }
+
+      if (batch.nextRetryAt != null) {
+        targetRetryAt = batch.nextRetryAt!.toUtc();
+        break;
+      }
+
+      // If an earlier deferred batch was removed (for example via manual edit
+      // or deletion) while a retry timer was armed, trigger immediate drain
+      // for the newly unblocked head batch unless it is today's active
+      // checkpoint already governed by the debounce timer.
+      if (hadActiveRetryTimer) {
+        final active = _currentCheckpoint;
+        final waitingOnDebounce =
+            _debounceTimer != null &&
+            active != null &&
+            active.calendarDate == batch.calendarDate;
+        if (!waitingOnDebounce) {
+          targetRetryAt = nowUtc;
+        }
+      }
+      break;
+    }
+
+    if (targetRetryAt == null) {
+      _cancelRetryTimer();
+      return;
+    }
+
+    if (!forceReschedule &&
+        _retryTimer != null &&
+        _scheduledRetryAt != null &&
+        _scheduledRetryAt!.isAtSameMomentAs(targetRetryAt)) {
+      return;
+    }
+
+    _cancelRetryTimer();
+    final remaining = targetRetryAt.difference(nowUtc);
+    final delay = remaining.isNegative ? Duration.zero : remaining;
+    _scheduledRetryAt = targetRetryAt;
+    _retryTimer = _timerFactory(delay, () {
+      _retryTimer = null;
+      _scheduledRetryAt = null;
+      unawaited(
+        _onRetryTimerFired(ownerUserId: ownerUserId, generation: generation),
+      );
+    });
+  }
+
+  Future<void> _onRetryTimerFired({
+    required String ownerUserId,
+    required int generation,
+  }) async {
+    if (_attachmentGeneration != generation || !_isAttachedOwner(ownerUserId)) {
+      return;
+    }
+    if (_syncQueueStore == null || _pendingBatches.isEmpty) {
+      return;
+    }
+    final result = await _enqueueSync(
+      ownerUserId: ownerUserId,
+      generation: generation,
+      respectRetrySchedule: true,
+    );
+    if (_attachmentGeneration == generation && _isAttachedOwner(ownerUserId)) {
+      _onSyncResult?.call(result);
+    }
+  }
+
+  void _cancelRetryTimer() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _scheduledRetryAt = null;
   }
 
   bool _isAttachedOwner(String ownerUserId) {
@@ -1623,6 +2001,7 @@ class AutomaticStepSyncCoordinator {
   Future<StepSyncResult> _executeQueueSyncPass({
     required String ownerUserId,
     required int generation,
+    required bool respectRetrySchedule,
   }) async {
     final current = _currentCheckpoint;
     if (current != null && current.pendingSync) {
@@ -1645,6 +2024,14 @@ class AutomaticStepSyncCoordinator {
       );
     }
 
+    if (!_authSessionConfirmedForRetry) {
+      return StepSyncResult(
+        outcome: StepSyncOutcome.failed,
+        checkpoint: _currentCheckpoint,
+        failureKind: DailyStepsFailureKind.unauthenticated,
+      );
+    }
+
     StepSyncResult? lastCompletedResult;
     StepSyncResult? firstNonBlockingFailure;
 
@@ -1660,6 +2047,60 @@ class AutomaticStepSyncCoordinator {
       final latestBatch = _findQueuedBatch(snapshotBatch.calendarDate);
       if (latestBatch == null) {
         continue;
+      }
+
+      final priorFailure = latestBatch.lastFailureKind;
+      if (priorFailure != null) {
+        final failureClass = StepSyncRetryPolicy.classifyFailure(priorFailure);
+        switch (failureClass) {
+          case StepSyncFailureClass.authentication:
+            if (!_authSessionConfirmedForRetry) {
+              return StepSyncResult(
+                outcome: StepSyncOutcome.failed,
+                checkpoint: _currentCheckpoint,
+                failureKind: priorFailure,
+              );
+            }
+          case StepSyncFailureClass.permissionOrOwnership:
+            if (!_permissionReconciledForRetry) {
+              return StepSyncResult(
+                outcome: StepSyncOutcome.failed,
+                checkpoint: _currentCheckpoint,
+                failureKind: priorFailure,
+              );
+            }
+          case StepSyncFailureClass.permanentInvalidData:
+            // Preserve invalid batch safely without repeated retries or
+            // starving eligible later dates.
+            firstNonBlockingFailure ??= StepSyncResult(
+              outcome: StepSyncOutcome.failed,
+              checkpoint: _currentCheckpoint,
+              failureKind: priorFailure,
+            );
+            continue;
+          case StepSyncFailureClass.authoritativeConflict:
+            // Preserve existing Prompt 2 conflict semantics (e.g.
+            // health_integration) without spinning in automatic retries or
+            // blocking later dates.
+            firstNonBlockingFailure ??= StepSyncResult(
+              outcome: StepSyncOutcome.failed,
+              checkpoint: _currentCheckpoint,
+              failureKind: priorFailure,
+            );
+            continue;
+          case StepSyncFailureClass.transient:
+            break;
+        }
+      }
+
+      if (respectRetrySchedule &&
+          retryPolicy.isDeferredByBackoff(latestBatch, now: _clock())) {
+        return lastCompletedResult ??
+            firstNonBlockingFailure ??
+            StepSyncResult(
+              outcome: StepSyncOutcome.deferredLocalOnly,
+              checkpoint: _currentCheckpoint,
+            );
       }
 
       final result = await _syncSingleQueuedBatch(
@@ -1682,6 +2123,15 @@ class AutomaticStepSyncCoordinator {
       }
 
       lastCompletedResult = result;
+    }
+
+    if (_permissionReconciledForRetry &&
+        !_pendingBatches.any(
+          (batch) =>
+              batch.lastFailureKind == DailyStepsFailureKind.permissionDenied ||
+              batch.lastFailureKind == DailyStepsFailureKind.ownershipMismatch,
+        )) {
+      _permissionReconciledForRetry = false;
     }
 
     return firstNonBlockingFailure ??
@@ -2643,13 +3093,32 @@ class AutomaticStepSyncCoordinator {
     if ((_dateMutationVersions[dateKey] ?? 0) != startDateMutationVersion) {
       return;
     }
+    final failureClass = StepSyncRetryPolicy.classifyFailure(failureKind);
+    if (failureClass == StepSyncFailureClass.authentication) {
+      _authSessionConfirmedForRetry = false;
+    } else if (failureClass == StepSyncFailureClass.permissionOrOwnership) {
+      _permissionReconciledForRetry = false;
+    }
+
+    final attemptedAt = _clock().toUtc();
     final updated = await queueStore.updateBatch(
       ownerUserId: ownerUserId,
       calendarDate: calendarDate,
-      transform: (existing) => existing.recordAttemptFailure(
-        failureKind: failureKind,
-        attemptedAt: _clock(),
-      ),
+      transform: (existing) {
+        final nextAttemptCount = existing.attemptCount < maxStepCount
+            ? existing.attemptCount + 1
+            : maxStepCount;
+        final nextRetryAt = retryPolicy.computeNextRetryAt(
+          failureKind: failureKind,
+          nextAttemptCount: nextAttemptCount,
+          attemptedAt: attemptedAt,
+        );
+        return existing.recordAttemptFailure(
+          failureKind: failureKind,
+          attemptedAt: attemptedAt,
+          nextRetryAt: nextRetryAt,
+        );
+      },
     );
     if (_attachmentGeneration != generation || !_isAttachedOwner(ownerUserId)) {
       return;

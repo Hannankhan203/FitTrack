@@ -11,8 +11,10 @@ import '../domain/daily_step_checkpoint.dart';
 import '../domain/daily_step_record.dart';
 import '../domain/daily_steps_values.dart';
 import '../domain/step_checkpoint_store.dart';
+import '../domain/step_connectivity_source.dart';
 import '../domain/step_notification_service.dart';
 import '../domain/step_sensor_source.dart';
+import '../domain/step_sync_retry_policy.dart';
 import '../domain/step_tracking_models.dart';
 import '../domain/step_tracking_preferences_store.dart';
 import 'step_formatters.dart';
@@ -37,6 +39,8 @@ final class AutomaticStepTrackingSnapshot {
     this.todaySteps,
     this.isManualBaseline = false,
     this.hasPendingSync = false,
+    this.syncBlockedState,
+    this.nextSyncRetryAt,
     this.pendingPriorDayDate,
     this.pendingPriorDaySteps,
     this.checkpointUpdatedAt,
@@ -71,6 +75,14 @@ final class AutomaticStepTrackingSnapshot {
   final bool isManualBaseline;
   final bool hasPendingSync;
 
+  /// Earliest non-transient blocked synchronization state for [ownerUserId],
+  /// or `null` when no queued batch is blocked.
+  final StepSyncBlockedState? syncBlockedState;
+
+  /// Next scheduled automatic retry timestamp for deferred transient batches,
+  /// or `null` when no retry timer is currently armed.
+  final DateTime? nextSyncRetryAt;
+
   /// Earlier calendar date whose unsynchronized checkpoint is blocking rollover
   /// in the single-active-checkpoint store, or `null` when rollover is clear.
   final DateTime? pendingPriorDayDate;
@@ -82,6 +94,8 @@ final class AutomaticStepTrackingSnapshot {
   final DateTime? lastSyncedUpdatedAt;
   final DateTime? manualBaselineUpdatedAt;
   final String? errorMessage;
+
+  bool get hasBlockedSync => syncBlockedState != null;
 
   bool get isRolloverBlocked => pendingPriorDayDate != null;
 
@@ -112,12 +126,14 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     required this._sensorSource,
     required this._preferencesStore,
     required this._syncCoordinator,
+    StepConnectivitySource? connectivitySource,
     DailyStepAccumulator? accumulator,
     DateTime Function()? clock,
     bool initialForeground = true,
     this._backgroundStartPollInterval = const Duration(milliseconds: 50),
     this._backgroundStartReadinessTimeout = const Duration(milliseconds: 2000),
-  }) : _accumulator = accumulator ?? DailyStepAccumulator(),
+  }) : _connectivitySource = connectivitySource,
+       _accumulator = accumulator ?? DailyStepAccumulator(),
        _clock = clock ?? DateTime.now,
        _isForeground = initialForeground {
     _snapshot = AutomaticStepTrackingSnapshot(isForeground: initialForeground);
@@ -126,6 +142,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   final StepSensorSource _sensorSource;
   final StepTrackingPreferencesStore _preferencesStore;
   final AutomaticStepSyncCoordinator _syncCoordinator;
+  final StepConnectivitySource? _connectivitySource;
   final DailyStepAccumulator _accumulator;
   final DateTime Function() _clock;
   final Duration _backgroundStartPollInterval;
@@ -133,6 +150,8 @@ class AutomaticStepTrackerController extends ChangeNotifier {
 
   AuthSessionController? _authController;
   StreamSubscription<StepSensorReading>? _sensorSubscription;
+  StreamSubscription<StepConnectivityRestoredEvent>? _connectivitySubscription;
+  Future<void>? _inFlightConnectivityDrain;
   Future<void> _eventQueue = Future<void>.value();
 
   late AutomaticStepTrackingSnapshot _snapshot;
@@ -228,6 +247,15 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     _syncingAuth = true;
     _initializingOwnerId = normalizedOwner;
     final opGeneration = ++_ownerGeneration;
+
+    // Cancel any previous owner's connectivity callback immediately before
+    // tearing down sensor streams so stale network signals cannot fire across
+    // owner switches.
+    await _cancelConnectivitySubscription();
+    if (_disposed || opGeneration != _ownerGeneration) {
+      _finishAuthSyncIfCurrent(opGeneration);
+      return;
+    }
 
     // Immediately stop any active or previous owner's sensor stream first so no
     // live reading races while flushing previousOwner's durable native spool.
@@ -445,6 +473,12 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           errorMessage: loadError,
         ),
       );
+      if (!_isDetached) {
+        _ensureConnectivitySubscription(
+          owner: normalizedOwner,
+          opGeneration: opGeneration,
+        );
+      }
 
       // 4. Reconcile active/boot-restored native tracking against the verified
       //    authenticated session, preferences, permissions, and rollover state.
@@ -687,6 +721,8 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     _bootRestoreRetryOwner = null;
     _bootRestoreRetryAuthGeneration = null;
 
+    await _cancelConnectivitySubscription();
+    if (_disposed || opGeneration != _ownerGeneration) return;
     await _stopSensorAndSubscription();
     if (_disposed || opGeneration != _ownerGeneration) return;
     if (shouldFlushPreviousSpool) {
@@ -780,6 +816,8 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     if (_disposed) return;
     _isForeground = false;
     final transitionGeneration = ++_foregroundGeneration;
+    await _cancelConnectivitySubscription();
+    if (_disposed || transitionGeneration != _foregroundGeneration) return;
     final owner = _ownerId;
     final opGeneration = _ownerGeneration;
     if (owner == null) {
@@ -968,7 +1006,16 @@ class AutomaticStepTrackerController extends ChangeNotifier {
             (!_snapshot.isListening || !_backgroundServiceActive))) {
       await refreshCapabilities(
         expectedForegroundGeneration: transitionGeneration,
+        isAppResume: !wasForeground,
       );
+    } else if (_snapshot.initialized) {
+      if (!_isDetached) {
+        _ensureConnectivitySubscription(
+          owner: owner,
+          opGeneration: opGeneration,
+        );
+      }
+      _syncCoordinator.recalculateRetrySchedule();
     }
   }
 
@@ -1272,11 +1319,20 @@ class AutomaticStepTrackerController extends ChangeNotifier {
 
   /// Re-checks date rollover, sensor capabilities, and actual OS permission,
   /// resuming foreground tracking automatically if eligible.
-  Future<void> refreshCapabilities({int? expectedForegroundGeneration}) async {
+  Future<void> refreshCapabilities({
+    int? expectedForegroundGeneration,
+    bool isAppResume = false,
+  }) async {
     final owner = _ownerId;
     if (_disposed || owner == null) return;
     final opGeneration = _ownerGeneration;
     final fgGeneration = expectedForegroundGeneration ?? _foregroundGeneration;
+    if (_snapshot.initialized && !_isDetached) {
+      _ensureConnectivitySubscription(
+        owner: owner,
+        opGeneration: opGeneration,
+      );
+    }
 
     await _checkDateRollover(owner: owner, opGeneration: opGeneration);
     if (!_isCurrentForegroundTransition(
@@ -1465,17 +1521,73 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     }
 
     if (!rolloverBlocked &&
-        _syncCoordinator.hasPendingQueuedBatches &&
         _isCurrentForegroundTransition(
           opGeneration: opGeneration,
           foregroundGeneration: fgGeneration,
         )) {
-      await _flushAndApplyReanchor(
-        owner: owner,
-        opGeneration: opGeneration,
-        expectedForegroundGeneration: fgGeneration,
-      );
+      final hasPendingWork =
+          _syncCoordinator.hasPendingQueuedBatches ||
+          (_syncCoordinator.currentCheckpoint?.pendingSync ?? false);
+      if (isAppResume) {
+        if (hasPendingWork) {
+          await _flushAndApplyReanchor(
+            owner: owner,
+            opGeneration: opGeneration,
+            expectedForegroundGeneration: fgGeneration,
+            trigger: _SyncDrainTrigger.appResumed,
+          );
+        } else {
+          _syncCoordinator.recalculateRetrySchedule(forceReschedule: true);
+        }
+      } else if (_syncCoordinator.hasPendingQueuedBatches) {
+        await _flushAndApplyReanchor(
+          owner: owner,
+          opGeneration: opGeneration,
+          expectedForegroundGeneration: fgGeneration,
+        );
+      }
     }
+  }
+
+  /// Notifies the sync coordinator that the currently attached owner's
+  /// authenticated session has been confirmed or refreshed so batches paused on
+  /// authentication failure can resume eligible synchronization.
+  Future<void> notifyAuthenticatedSessionRestored() async {
+    final owner = _ownerId;
+    if (_disposed || owner == null || !_snapshot.initialized) return;
+    final opGeneration = _ownerGeneration;
+    await _flushAndApplyReanchor(
+      owner: owner,
+      opGeneration: opGeneration,
+      trigger: _SyncDrainTrigger.authSessionRestored,
+    );
+  }
+
+  /// Notifies the sync coordinator that an explicit permission or account
+  /// reconciliation occurred so batches blocked by permission or ownership
+  /// errors can be re-evaluated once.
+  Future<void> notifyPermissionOrAccountReconciled() async {
+    final owner = _ownerId;
+    if (_disposed || owner == null || !_snapshot.initialized) return;
+    final opGeneration = _ownerGeneration;
+    await _flushAndApplyReanchor(
+      owner: owner,
+      opGeneration: opGeneration,
+      trigger: _SyncDrainTrigger.permissionReconciled,
+    );
+  }
+
+  /// Awaits any connectivity-triggered queue drain currently in flight.
+  @visibleForTesting
+  Future<void> waitForPendingConnectivityDrain() async {
+    await Future<void>.microtask(() {});
+    Future<void>? pending;
+    do {
+      pending = _inFlightConnectivityDrain;
+      if (pending != null) {
+        await pending;
+      }
+    } while (pending != null && !identical(pending, _inFlightConnectivityDrain));
   }
 
   /// Called ONLY after [DailyStepsRepository] successfully saves or updates a
@@ -2346,8 +2458,26 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     required String owner,
     required int opGeneration,
     int? expectedForegroundGeneration,
+    _SyncDrainTrigger trigger = _SyncDrainTrigger.flush,
   }) async {
-    final result = await _syncCoordinator.flush(ownerUserId: owner);
+    final StepSyncResult result = switch (trigger) {
+      _SyncDrainTrigger.flush => await _syncCoordinator.flush(
+        ownerUserId: owner,
+      ),
+      _SyncDrainTrigger.appResumed => await _syncCoordinator.onAppResumed(
+        ownerUserId: owner,
+      ),
+      _SyncDrainTrigger.connectivityRestored =>
+        await _syncCoordinator.onConnectivityRestored(ownerUserId: owner),
+      _SyncDrainTrigger.authSessionRestored =>
+        await _syncCoordinator.notifyAuthenticatedSessionRestored(
+          ownerUserId: owner,
+        ),
+      _SyncDrainTrigger.permissionReconciled =>
+        await _syncCoordinator.notifyPermissionOrAccountReconciled(
+          ownerUserId: owner,
+        ),
+    };
     if (_disposed || opGeneration != _ownerGeneration) return;
     if (result.requiresAccumulatorReanchor && result.checkpoint != null) {
       _accumulator.restoreState(result.checkpoint!.toAccumulatorState());
@@ -2412,7 +2542,11 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       }
     } else if (!_snapshot.isRolloverBlocked &&
         activeCheckpoint == null &&
-        _snapshot.hasPendingSync != _syncCoordinator.hasPendingQueuedBatches) {
+        (_snapshot.hasPendingSync !=
+                _syncCoordinator.hasPendingQueuedBatches ||
+            _snapshot.syncBlockedState != _syncCoordinator.blockedState ||
+            _snapshot.nextSyncRetryAt !=
+                _syncCoordinator.nextScheduledRetryAt)) {
       _updateSnapshot(
         _snapshotFromCheckpoint(
           ownerUserId: owner,
@@ -2431,6 +2565,103 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           errorMessage: _snapshot.errorMessage,
         ),
       );
+    }
+  }
+
+  void _ensureConnectivitySubscription({
+    required String owner,
+    required int opGeneration,
+  }) {
+    final source = _connectivitySource;
+    if (source == null ||
+        _disposed ||
+        _isDetached ||
+        opGeneration != _ownerGeneration ||
+        _ownerId != owner ||
+        _connectivitySubscription != null) {
+      return;
+    }
+    try {
+      _connectivitySubscription = source.onConnectivityRestored.listen(
+        (_) => _handleConnectivityRestored(
+          owner: owner,
+          opGeneration: opGeneration,
+        ),
+        onError: (Object _, StackTrace _) {
+          // Connectivity monitoring is best-effort and must never interrupt
+          // local step tracking or persistence.
+        },
+        cancelOnError: false,
+      );
+    } on Object {
+      // Best-effort connectivity subscription; local tracking continues.
+    }
+  }
+
+  Future<void> _cancelConnectivitySubscription() async {
+    final active = _connectivitySubscription;
+    _connectivitySubscription = null;
+    if (active != null) {
+      try {
+        await active.cancel();
+      } on Object {
+        // Best-effort cancellation.
+      }
+    }
+  }
+
+  void _handleConnectivityRestored({
+    required String owner,
+    required int opGeneration,
+  }) {
+    if (_disposed ||
+        opGeneration != _ownerGeneration ||
+        _ownerId != owner ||
+        !_snapshot.initialized) {
+      return;
+    }
+    if (_inFlightConnectivityDrain != null) {
+      return;
+    }
+    final drainFuture = _runConnectivityRestoredDrain(
+      owner: owner,
+      opGeneration: opGeneration,
+    );
+    _inFlightConnectivityDrain = drainFuture;
+    unawaited(
+      drainFuture.whenComplete(() {
+        if (identical(_inFlightConnectivityDrain, drainFuture)) {
+          _inFlightConnectivityDrain = null;
+        }
+      }),
+    );
+  }
+
+  Future<void> _runConnectivityRestoredDrain({
+    required String owner,
+    required int opGeneration,
+  }) async {
+    if (_disposed ||
+        opGeneration != _ownerGeneration ||
+        _ownerId != owner ||
+        !_snapshot.initialized) {
+      return;
+    }
+    final hasPendingWork =
+        _syncCoordinator.hasPendingQueuedBatches ||
+        (_syncCoordinator.currentCheckpoint?.pendingSync ?? false);
+    if (!hasPendingWork) {
+      return;
+    }
+    try {
+      await _flushAndApplyReanchor(
+        owner: owner,
+        opGeneration: opGeneration,
+        trigger: _SyncDrainTrigger.connectivityRestored,
+      );
+    } on Object {
+      // Connectivity-triggered sync is best-effort; pending batches remain
+      // durably preserved in the queue.
     }
   }
 
@@ -3965,6 +4196,8 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           pendingPriorDay != null ||
           (matchingCheckpoint?.pendingSync ?? false) ||
           _syncCoordinator.hasPendingQueuedBatches,
+      syncBlockedState: _syncCoordinator.blockedState,
+      nextSyncRetryAt: _syncCoordinator.nextScheduledRetryAt,
       pendingPriorDayDate: pendingPriorDay?.calendarDate,
       pendingPriorDaySteps: pendingPriorDay?.accumulatedSteps,
       checkpointUpdatedAt: matchingCheckpoint?.updatedAt,
@@ -4007,6 +4240,10 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     hasPendingSync: clearTodaySteps
         ? _syncCoordinator.hasPendingQueuedBatches
         : _snapshot.hasPendingSync,
+    syncBlockedState: _ownerId == null ? null : _syncCoordinator.blockedState,
+    nextSyncRetryAt: _ownerId == null
+        ? null
+        : _syncCoordinator.nextScheduledRetryAt,
     pendingPriorDayDate: clearTodaySteps
         ? null
         : _snapshot.pendingPriorDayDate,
@@ -4040,6 +4277,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     _authController?.removeListener(_handleAuthChanged);
     _authController = null;
     _resetBackgroundSessionState();
+    unawaited(_cancelConnectivitySubscription());
     unawaited(_stopSensorAndSubscription());
     if (owner != null) {
       unawaited(_stopBackgroundTrackingSafely(ownerUserId: owner));
@@ -4047,6 +4285,14 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     _syncCoordinator.dispose();
     super.dispose();
   }
+}
+
+enum _SyncDrainTrigger {
+  flush,
+  appResumed,
+  connectivityRestored,
+  authSessionRestored,
+  permissionReconciled,
 }
 
 @immutable

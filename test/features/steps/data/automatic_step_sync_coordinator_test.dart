@@ -1124,6 +1124,7 @@ void main() {
       expect(queuedCoordinator.pendingBatchCount, 1);
 
       // Day 2 offline: rollover enqueues Day 1 first and moves active checkpoint to Day 2.
+      fakeNow = fakeNow.add(const Duration(days: 1));
       repository.nextSaveFailure = DailyStepsFailureKind.unavailable;
       final day2Result = await queuedCoordinator.recordAutomaticUpdate(
         ownerUserId: _ownerA,
@@ -1135,6 +1136,7 @@ void main() {
       expect(queuedCoordinator.pendingBatchCount, 2);
 
       // Day 3 offline: Day 1 and Day 2 stay queued while Day 3 accumulates.
+      fakeNow = fakeNow.add(const Duration(days: 1));
       repository.nextSaveFailure = DailyStepsFailureKind.unavailable;
       final day3Result = await queuedCoordinator.recordAutomaticUpdate(
         ownerUserId: _ownerA,
@@ -1148,7 +1150,8 @@ void main() {
         [formatStepsDate(day1), formatStepsDate(day2), formatStepsDate(day3)],
       );
 
-      // Connectivity returns: single flush drains Day 1 -> Day 2 -> Day 3 chronologically.
+      // Connectivity returns after backoff elapses: single flush drains Day 1 -> Day 2 -> Day 3 chronologically.
+      fakeNow = fakeNow.add(const Duration(minutes: 1));
       repository.savedDrafts.clear();
       final flushed = await queuedCoordinator.flush(ownerUserId: _ownerA);
       expect(flushed.outcome, StepSyncOutcome.synced);
@@ -1354,7 +1357,8 @@ void main() {
       );
       expect(queuedCoordinator.pendingBatches[1].attemptCount, 0);
 
-      // Second pass drains Day 2 and Day 3 cleanly.
+      // Second pass after 5s backoff elapses drains Day 2 and Day 3 cleanly.
+      fakeNow = fakeNow.add(const Duration(seconds: 5));
       repository.onSaveEntered = null;
       final secondPass = await queuedCoordinator.flush(ownerUserId: _ownerA);
       expect(secondPass.outcome, StepSyncOutcome.synced);
@@ -1503,7 +1507,8 @@ void main() {
       final ownerBFlush = await queuedCoordinator.flush(ownerUserId: _ownerB);
       expect(ownerBFlush.outcome, StepSyncOutcome.skippedUnchanged);
 
-      // Re-attach Owner A -> restores Owner A's queued batch and serializes overlapping flushes.
+      // Re-attach Owner A after backoff elapses -> restores Owner A's queued batch and serializes overlapping flushes.
+      fakeNow = fakeNow.add(const Duration(seconds: 5));
       repository.activeOwner = _ownerA;
       await queuedCoordinator.attachOwner(_ownerA);
       expect(queuedCoordinator.pendingBatchCount, 1);
