@@ -2,6 +2,7 @@ package com.example.fittrack
 
 import com.example.fittrack.steps.StepNotificationChannelHandler
 import com.example.fittrack.steps.StepSensorChannelHandler
+import com.example.fittrack.steps.StepTrackingRuntime
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 
@@ -11,11 +12,19 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        val sensorHandler = StepSensorChannelHandler(activity = this)
+        val runtime = StepTrackingRuntime.getInstance(applicationContext)
+
+        val sensorHandler = StepSensorChannelHandler(
+            activity = this,
+            runtime = runtime,
+        )
         sensorHandler.attach(flutterEngine.dartExecutor.binaryMessenger)
         stepSensorChannelHandler = sensorHandler
 
-        val notificationHandler = StepNotificationChannelHandler(activity = this)
+        val notificationHandler = StepNotificationChannelHandler(
+            activity = this,
+            notificationManager = runtime.notificationManager,
+        )
         notificationHandler.attach(flutterEngine.dartExecutor.binaryMessenger)
         stepNotificationChannelHandler = notificationHandler
     }

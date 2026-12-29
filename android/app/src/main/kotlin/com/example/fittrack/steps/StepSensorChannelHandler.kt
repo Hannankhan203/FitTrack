@@ -9,15 +9,20 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * Flutter MethodChannel and EventChannel bridge over [HardwareStepSensorEngine]
- * and [StepPermissionManager].
+ * Flutter MethodChannel and EventChannel bridge over the single process-wide
+ * [StepTrackingRuntime] shared with [StepTrackingForegroundService].
+ *
+ * Channel detachment (`detach()` / `onCancel()`) disconnects the Dart `EventSink`
+ * without stopping a background-service-owned sensor listener.
  */
 class StepSensorChannelHandler(
     private val activity: Activity,
-    private val engine: HardwareStepSensorEngine = HardwareStepSensorEngine(activity),
-    private val permissionManager: StepPermissionManager = StepPermissionManager(activity),
+    private val runtime: StepTrackingRuntime =
+        StepTrackingRuntime.getInstance(activity.applicationContext),
 ) : MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
 
+    private val engine: HardwareStepSensorEngine = runtime.sensorEngine
+    private val permissionManager: StepPermissionManager = runtime.permissionManager
     private val mainHandler = Handler(Looper.getMainLooper())
     private var methodChannel: MethodChannel? = null
     private var eventChannel: EventChannel? = null
@@ -27,6 +32,19 @@ class StepSensorChannelHandler(
 
     @Volatile
     private var isAttached: Boolean = false
+
+    private val liveReadingDispatcher: (NativeStepReading) -> Unit = { reading ->
+        mainHandler.post {
+            val sink = eventSink
+            if (sink != null && isAttached) {
+                sink.success(reading.toChannelMap())
+            } else {
+                // If EventSink detached while this reading was in flight to the
+                // main looper, fall back to the runtime buffer so no reading is lost.
+                runtime.bufferReadingIfBackgroundActive(reading)
+            }
+        }
+    }
 
     fun attach(messenger: BinaryMessenger) {
         detach()
@@ -41,9 +59,9 @@ class StepSensorChannelHandler(
 
     fun detach() {
         isAttached = false
-        engine.stop()
-        permissionManager.cancelPendingRequest()
         eventSink = null
+        runtime.handleChannelDetachedOrCancelled()
+        permissionManager.cancelPendingRequest()
         methodChannel?.setMethodCallHandler(null)
         methodChannel = null
         eventChannel?.setStreamHandler(null)
@@ -52,13 +70,11 @@ class StepSensorChannelHandler(
 
     /**
      * Re-verifies permission state when the hosting activity resumes (e.g., after
-     * returning from Android App Settings) and stops active listening if access
-     * was revoked while backgrounded.
+     * returning from Android App Settings) and stops active foreground OR
+     * background tracking if ACTIVITY_RECOGNITION was revoked.
      */
     fun onActivityResumed() {
-        if (engine.isListening() && !permissionManager.isPermissionAllowed()) {
-            engine.stop()
-        }
+        runtime.stopIfPermissionRevoked()
     }
 
     fun onRequestPermissionsResult(
@@ -97,8 +113,29 @@ class StepSensorChannelHandler(
                 handleStartListening(result)
             }
             METHOD_STOP_LISTENING -> {
-                engine.stop()
+                runtime.stopForegroundListening()
                 result.success(true)
+            }
+            METHOD_START_BACKGROUND_TRACKING -> {
+                handleStartBackgroundTracking(call, result)
+            }
+            METHOD_STOP_BACKGROUND_TRACKING -> {
+                handleStopBackgroundTracking(call, result)
+            }
+            METHOD_GET_BACKGROUND_TRACKING_STATE -> {
+                result.success(runtime.snapshot().toChannelMap())
+            }
+            METHOD_DRAIN_BUFFERED_READINGS -> {
+                handleDrainBufferedReadings(call, result)
+            }
+            METHOD_ACKNOWLEDGE_BUFFERED_READINGS -> {
+                handleAcknowledgeBufferedReadings(call, result)
+            }
+            METHOD_CLEAR_BACKGROUND_OWNER_STATE -> {
+                handleClearBackgroundOwnerState(call, result)
+            }
+            METHOD_UPDATE_BACKGROUND_NOTIFICATION -> {
+                handleUpdateBackgroundNotification(call, result)
             }
             else -> result.notImplemented()
         }
@@ -106,11 +143,16 @@ class StepSensorChannelHandler(
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
         eventSink = events
+        if (events != null) {
+            runtime.attachLiveReadingSink(liveReadingDispatcher)
+        } else {
+            runtime.handleChannelDetachedOrCancelled()
+        }
     }
 
     override fun onCancel(arguments: Any?) {
         eventSink = null
-        engine.stop()
+        runtime.handleChannelDetachedOrCancelled()
     }
 
     private fun handleStartListening(result: MethodChannel.Result) {
@@ -145,12 +187,8 @@ class StepSensorChannelHandler(
             return
         }
 
-        val startResult = engine.start { reading ->
-            val payload = reading.toChannelMap()
-            mainHandler.post {
-                eventSink?.success(payload)
-            }
-        }
+        val sink = if (eventSink != null && isAttached) liveReadingDispatcher else null
+        val startResult = runtime.startForegroundListening(onReading = sink)
         result.success(
             mapOf(
                 "started" to startResult.started,
@@ -158,6 +196,265 @@ class StepSensorChannelHandler(
                 "sensorType" to startResult.activeSensorType,
                 "permissionStatus" to permissionStatus,
             ),
+        )
+    }
+
+    private fun handleStartBackgroundTracking(call: MethodCall, result: MethodChannel.Result) {
+        val args = call.arguments as? Map<*, *>
+        if (args == null) {
+            result.success(
+                buildStartBackgroundMap(
+                    started = false,
+                    status = "invalid_owner",
+                    permissionStatus = permissionManager.checkPermission(activity),
+                    message = "Expected an argument map containing 'ownerUserId' and 'trackingEnabled'.",
+                ),
+            )
+            return
+        }
+
+        val ownerUserId = StepTrackingRuntime.normalizeOwnerId(args[ARG_OWNER_USER_ID] as? String)
+        if (ownerUserId == null) {
+            result.success(
+                buildStartBackgroundMap(
+                    started = false,
+                    status = "invalid_owner",
+                    permissionStatus = permissionManager.checkPermission(activity),
+                    message = "ownerUserId must be non-blank.",
+                ),
+            )
+            return
+        }
+
+        val trackingEnabled = args[ARG_TRACKING_ENABLED] == true
+        if (!trackingEnabled) {
+            result.success(
+                buildStartBackgroundMap(
+                    started = false,
+                    status = "tracking_disabled",
+                    permissionStatus = permissionManager.checkPermission(activity),
+                    message = "Background tracking requires trackingEnabled == true.",
+                ),
+            )
+            return
+        }
+
+        val capabilities = engine.getCapabilities()
+        val permissionStatus = permissionManager.checkPermission(activity)
+        if (!capabilities.isSupported) {
+            result.success(
+                buildStartBackgroundMap(
+                    started = false,
+                    status = "unsupported",
+                    permissionStatus = permissionStatus,
+                    message = "Device has no supported step sensor.",
+                ),
+            )
+            return
+        }
+
+        if (!permissionManager.isPermissionAllowed()) {
+            val status = if (permissionStatus == StepPermissionManager.STATUS_PERMANENTLY_DENIED) {
+                "permission_permanently_denied"
+            } else {
+                "permission_denied"
+            }
+            result.success(
+                buildStartBackgroundMap(
+                    started = false,
+                    status = status,
+                    permissionStatus = permissionStatus,
+                    message = "ACTIVITY_RECOGNITION permission is required.",
+                ),
+            )
+            return
+        }
+
+        val title = (args[ARG_TITLE] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+        val body = (args[ARG_BODY] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+
+        // Already running for this exact owner: keep listening without redundant
+        // startForegroundService() calls; update notification text if provided.
+        val currentSnapshot = runtime.snapshot()
+        if (currentSnapshot.isServiceRunning &&
+            currentSnapshot.activeOwnerUserId == ownerUserId &&
+            currentSnapshot.sensorListening
+        ) {
+            if (title != null && body != null) {
+                runtime.updateBackgroundNotification(
+                    ownerUserId = ownerUserId,
+                    title = title,
+                    body = body,
+                )
+            }
+            result.success(
+                buildStartBackgroundMap(
+                    started = true,
+                    status = "already_running",
+                    permissionStatus = permissionStatus,
+                ),
+            )
+            return
+        }
+
+        val intent = StepTrackingForegroundService.createStartIntent(
+            context = activity.applicationContext,
+            ownerUserId = ownerUserId,
+            trackingEnabled = true,
+            title = title,
+            body = body,
+        )
+        val dispatchResult = StepTrackingForegroundService.dispatch(
+            context = activity.applicationContext,
+            intent = intent,
+        )
+        when (dispatchResult.status) {
+            ServiceDispatchStatus.DISPATCHED -> {
+                result.success(
+                    buildStartBackgroundMap(
+                        started = true,
+                        status = "started",
+                        permissionStatus = permissionStatus,
+                    ),
+                )
+            }
+            ServiceDispatchStatus.START_NOT_ALLOWED -> {
+                result.success(
+                    buildStartBackgroundMap(
+                        started = false,
+                        status = "start_not_allowed",
+                        permissionStatus = permissionStatus,
+                        message = dispatchResult.message,
+                    ),
+                )
+            }
+            ServiceDispatchStatus.SECURITY_EXCEPTION -> {
+                result.success(
+                    buildStartBackgroundMap(
+                        started = false,
+                        status = "security_exception",
+                        permissionStatus = permissionStatus,
+                        message = dispatchResult.message,
+                    ),
+                )
+            }
+            ServiceDispatchStatus.INVALID_ARGUMENT -> {
+                result.success(
+                    buildStartBackgroundMap(
+                        started = false,
+                        status = "invalid_owner",
+                        permissionStatus = permissionStatus,
+                        message = dispatchResult.message,
+                    ),
+                )
+            }
+            ServiceDispatchStatus.FAILED -> {
+                result.success(
+                    buildStartBackgroundMap(
+                        started = false,
+                        status = "error",
+                        permissionStatus = permissionStatus,
+                        message = dispatchResult.message,
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun handleStopBackgroundTracking(call: MethodCall, result: MethodChannel.Result) {
+        val args = call.arguments as? Map<*, *>
+        val ownerUserId = args?.get(ARG_OWNER_USER_ID) as? String
+        val forceStop = args?.get(ARG_FORCE_STOP) == true
+        val stopResult = runtime.stopBackgroundTracking(
+            ownerUserId = ownerUserId,
+            forceGlobal = forceStop,
+        )
+        result.success(stopResult.toChannelMap())
+    }
+
+    private fun handleClearBackgroundOwnerState(call: MethodCall, result: MethodChannel.Result) {
+        val args = call.arguments as? Map<*, *>
+        val ownerUserId = args?.get(ARG_OWNER_USER_ID) as? String
+        val forceStop = args?.get(ARG_FORCE_STOP) == true
+        val stopResult = runtime.stopBackgroundTracking(
+            ownerUserId = ownerUserId,
+            forceGlobal = forceStop,
+        )
+        result.success(stopResult.toChannelMap())
+    }
+
+    private fun handleDrainBufferedReadings(call: MethodCall, result: MethodChannel.Result) {
+        val args = call.arguments as? Map<*, *>
+        val ownerUserId = args?.get(ARG_OWNER_USER_ID) as? String
+        val drainResult = runtime.drainBufferedReadings(ownerUserId)
+        result.success(drainResult.toChannelMap())
+    }
+
+    private fun handleAcknowledgeBufferedReadings(call: MethodCall, result: MethodChannel.Result) {
+        val args = call.arguments as? Map<*, *>
+        val ownerUserId = args?.get(ARG_OWNER_USER_ID) as? String
+        val rawSequence = args?.get(ARG_UP_TO_SEQUENCE)
+        val upToSequence = when (rawSequence) {
+            is Int -> rawSequence.toLong()
+            is Long -> rawSequence
+            else -> null
+        }
+        if (upToSequence == null) {
+            result.success(
+                AckReadingsResult(
+                    status = AckReadingsStatus.INVALID_SEQUENCE,
+                    acknowledgedCount = 0,
+                    lastAcknowledgedSequence = 0L,
+                ).toChannelMap(),
+            )
+            return
+        }
+        val ackResult = runtime.acknowledgeBufferedReadingsWithStatus(
+            ownerUserId = ownerUserId,
+            upToSequence = upToSequence,
+        )
+        result.success(ackResult.toChannelMap())
+    }
+
+    private fun handleUpdateBackgroundNotification(call: MethodCall, result: MethodChannel.Result) {
+        val args = call.arguments as? Map<*, *>
+        if (args == null) {
+            result.success(
+                BackgroundNotificationUpdateResult(
+                    status = BackgroundNotificationUpdateStatus.INVALID_ARGUMENTS,
+                    updated = false,
+                    deduplicated = false,
+                    notificationsEnabled = runtime.notificationManager.areNotificationsEnabled(),
+                    message = "Expected an argument map containing 'ownerUserId', 'title', and 'body'.",
+                ).toChannelMap(),
+            )
+            return
+        }
+        val ownerUserId = args[ARG_OWNER_USER_ID] as? String
+        val title = args[ARG_TITLE] as? String
+        val body = args[ARG_BODY] as? String
+        val updateResult = runtime.updateBackgroundNotification(
+            ownerUserId = ownerUserId,
+            title = title,
+            body = body,
+        )
+        result.success(updateResult.toChannelMap())
+    }
+
+    private fun buildStartBackgroundMap(
+        started: Boolean,
+        status: String,
+        permissionStatus: String,
+        message: String? = null,
+    ): Map<String, Any?> {
+        val snap = runtime.snapshot()
+        return mapOf(
+            "started" to started,
+            "status" to status,
+            "sensorOwnership" to snap.sensorOwnership.id,
+            "activeSensorType" to snap.activeSensorType,
+            "permissionStatus" to permissionStatus,
+            "message" to message,
         )
     }
 
@@ -171,5 +468,20 @@ class StepSensorChannelHandler(
         const val METHOD_OPEN_APP_SETTINGS = "openAppSettings"
         const val METHOD_START_LISTENING = "startListening"
         const val METHOD_STOP_LISTENING = "stopListening"
+
+        const val METHOD_START_BACKGROUND_TRACKING = "startBackgroundTracking"
+        const val METHOD_STOP_BACKGROUND_TRACKING = "stopBackgroundTracking"
+        const val METHOD_GET_BACKGROUND_TRACKING_STATE = "getBackgroundTrackingState"
+        const val METHOD_DRAIN_BUFFERED_READINGS = "drainBufferedReadings"
+        const val METHOD_ACKNOWLEDGE_BUFFERED_READINGS = "acknowledgeBufferedReadings"
+        const val METHOD_CLEAR_BACKGROUND_OWNER_STATE = "clearBackgroundOwnerState"
+        const val METHOD_UPDATE_BACKGROUND_NOTIFICATION = "updateBackgroundNotification"
+
+        const val ARG_OWNER_USER_ID = "ownerUserId"
+        const val ARG_TRACKING_ENABLED = "trackingEnabled"
+        const val ARG_FORCE_STOP = "forceStop"
+        const val ARG_TITLE = "title"
+        const val ARG_BODY = "body"
+        const val ARG_UP_TO_SEQUENCE = "upToSequence"
     }
 }

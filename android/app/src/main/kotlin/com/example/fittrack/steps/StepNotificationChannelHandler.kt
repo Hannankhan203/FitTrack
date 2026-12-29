@@ -25,7 +25,8 @@ import io.flutter.plugin.common.MethodChannel
  */
 class StepNotificationChannelHandler(
     private val activity: Activity,
-    private val notificationManager: StepNotificationManager = StepNotificationManager(activity),
+    private val notificationManager: StepNotificationManager =
+        StepTrackingRuntime.getInstance(activity.applicationContext).notificationManager,
     private val permissionManager: StepNotificationPermissionManager =
         StepNotificationPermissionManager(activity, notificationManager),
 ) : MethodChannel.MethodCallHandler {

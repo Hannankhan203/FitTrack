@@ -106,6 +106,53 @@ class _FakeSensorSource implements StepSensorSource {
   @override
   Stream<StepSensorReading> get readings => _stream.stream;
 
+  @override
+  Future<BackgroundTrackingStartResult> startBackgroundTracking({
+    required String ownerUserId,
+    required bool trackingEnabled,
+    String? notificationTitle,
+    String? notificationBody,
+  }) async => const BackgroundTrackingStartResult.unsupported();
+
+  @override
+  Future<BackgroundTrackingStopResult> stopBackgroundTracking({
+    String? ownerUserId,
+    bool forceStop = false,
+  }) async => const BackgroundTrackingStopResult.notActive();
+
+  @override
+  Future<BackgroundTrackingState> getBackgroundTrackingState() async =>
+      const BackgroundTrackingState.inactive();
+
+  @override
+  Future<BufferedReadingsDrainResult> drainBufferedReadings({
+    required String ownerUserId,
+  }) async => BufferedReadingsDrainResult.empty(ownerUserId: ownerUserId);
+
+  @override
+  Future<BufferedReadingsAckResult> acknowledgeBufferedReadings({
+    required String ownerUserId,
+    required int upToSequence,
+  }) async => const BufferedReadingsAckResult(
+    acknowledged: true,
+    status: BufferedReadingsAckStatus.ok,
+    acknowledgedCount: 0,
+    lastAcknowledgedSequence: 0,
+  );
+
+  @override
+  Future<BackgroundTrackingStopResult> clearBackgroundOwnerState({
+    String? ownerUserId,
+    bool forceStop = false,
+  }) async => const BackgroundTrackingStopResult.notActive();
+
+  @override
+  Future<BackgroundNotificationUpdateResult> updateBackgroundNotification({
+    required String ownerUserId,
+    required String title,
+    required String body,
+  }) async => const BackgroundNotificationUpdateResult.notActive();
+
   void emit(StepSensorReading reading) => _stream.add(reading);
 
   Future<void> close() => _stream.close();

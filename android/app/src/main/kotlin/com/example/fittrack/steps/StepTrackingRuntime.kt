@@ -1,6 +1,16 @@
 package com.example.fittrack.steps
 
 import android.content.Context
+import android.content.Intent
+
+/**
+ * Explicit ownership state for the single shared [HardwareStepSensorEngine].
+ */
+enum class SensorOwnership(val id: String) {
+    STOPPED("stopped"),
+    FOREGROUND_ACTIVITY("foreground_activity"),
+    BACKGROUND_SERVICE("background_service"),
+}
 
 /**
  * Confirmed notification content rendered for FitTrack's single ongoing
@@ -12,9 +22,9 @@ data class StepNotificationContent(
 )
 
 /**
- * Owner-scoped sensor reading queued while Dart is detached.
+ * Owner-scoped sensor reading queued while Dart's [EventSink] is detached.
  *
- * Carries a monotonic [sequence] assigned by [StepTrackingRuntime] so Prompt 3's
+ * Carries a monotonic [sequence] assigned by [StepTrackingRuntime] so the
  * Dart/native bridge can drain and acknowledge readings without duplication or
  * cross-account leakage.
  */
@@ -22,7 +32,18 @@ data class BufferedStepReading(
     val sequence: Long,
     val ownerUserId: String,
     val reading: NativeStepReading,
-)
+) {
+    fun toChannelMap(): Map<String, Any> = mapOf(
+        "sequence" to sequence,
+        "ownerUserId" to ownerUserId,
+        "sensorType" to reading.sensorType,
+        "rawValue" to reading.rawValue,
+        "timestampMs" to reading.timestampMs,
+        "receivedAtMs" to reading.receivedAtMs,
+        "elapsedRealtimeMs" to reading.elapsedRealtimeMs,
+        "sensorEventTimestampNs" to reading.sensorEventTimestampNs,
+    )
+}
 
 /**
  * Immutable thread-safe snapshot of [StepTrackingRuntime] state.
@@ -31,42 +52,146 @@ data class StepTrackingRuntimeSnapshot(
     val isServiceRunning: Boolean,
     val isTrackingEnabled: Boolean,
     val activeOwnerUserId: String?,
+    val sensorOwnership: SensorOwnership,
     val lastConfirmedNotification: StepNotificationContent?,
     val bufferedReadingCount: Int,
     val lastBufferedSequence: Long,
     val lastAcknowledgedSequence: Long,
     val sensorListening: Boolean,
     val activeSensorType: String,
-)
+) {
+    fun toChannelMap(): Map<String, Any?> = mapOf(
+        "isServiceRunning" to isServiceRunning,
+        "isTrackingEnabled" to isTrackingEnabled,
+        "isListening" to sensorListening,
+        "activeOwnerUserId" to activeOwnerUserId,
+        "sensorOwnership" to sensorOwnership.id,
+        "activeSensorType" to activeSensorType,
+        "hasBufferedReadings" to (bufferedReadingCount > 0),
+        "bufferedReadingCount" to bufferedReadingCount,
+        "lastBufferedSequence" to lastBufferedSequence,
+        "lastAcknowledgedSequence" to lastAcknowledgedSequence,
+    )
+}
 
 /**
  * Outcome of an owner-scoped stop or clear request on [StepTrackingRuntime].
  */
-enum class StopOwnerResult {
-    STOPPED,
-    OWNER_MISMATCH,
-    NOT_ACTIVE,
+enum class StopOwnerResult(val id: String) {
+    STOPPED("stopped"),
+    OWNER_MISMATCH("owner_mismatch"),
+    NOT_ACTIVE("not_active"),
+    INVALID_OWNER("invalid_owner"),
+}
+
+data class BackgroundStopResult(
+    val status: StopOwnerResult,
+    val sensorOwnership: SensorOwnership,
+    val message: String? = null,
+) {
+    val stopped: Boolean
+        get() = status == StopOwnerResult.STOPPED || status == StopOwnerResult.NOT_ACTIVE
+
+    fun toChannelMap(): Map<String, Any?> = mapOf(
+        "stopped" to stopped,
+        "status" to status.id,
+        "sensorOwnership" to sensorOwnership.id,
+        "message" to message,
+    )
+}
+
+enum class DrainReadingsStatus(val id: String) {
+    OK("ok"),
+    INVALID_OWNER("invalid_owner"),
+    OWNER_MISMATCH("owner_mismatch"),
+}
+
+data class DrainReadingsResult(
+    val status: DrainReadingsStatus,
+    val ownerUserId: String?,
+    val readings: List<BufferedStepReading>,
+    val lastBufferedSequence: Long,
+    val lastAcknowledgedSequence: Long,
+) {
+    fun toChannelMap(): Map<String, Any?> = mapOf(
+        "status" to status.id,
+        "ownerUserId" to ownerUserId,
+        "readings" to readings.map { it.toChannelMap() },
+        "lastBufferedSequence" to lastBufferedSequence,
+        "lastAcknowledgedSequence" to lastAcknowledgedSequence,
+    )
+}
+
+enum class AckReadingsStatus(val id: String) {
+    OK("ok"),
+    INVALID_OWNER("invalid_owner"),
+    OWNER_MISMATCH("owner_mismatch"),
+    INVALID_SEQUENCE("invalid_sequence"),
+    STALE_SEQUENCE("stale_sequence"),
+}
+
+data class AckReadingsResult(
+    val status: AckReadingsStatus,
+    val acknowledgedCount: Int,
+    val lastAcknowledgedSequence: Long,
+) {
+    val acknowledged: Boolean
+        get() = status == AckReadingsStatus.OK
+
+    fun toChannelMap(): Map<String, Any> = mapOf(
+        "acknowledged" to acknowledged,
+        "status" to status.id,
+        "acknowledgedCount" to acknowledgedCount,
+        "lastAcknowledgedSequence" to lastAcknowledgedSequence,
+    )
+}
+
+enum class BackgroundNotificationUpdateStatus(val id: String) {
+    OK("ok"),
+    NOT_ACTIVE("not_active"),
+    INVALID_OWNER("invalid_owner"),
+    OWNER_MISMATCH("owner_mismatch"),
+    INVALID_ARGUMENTS("invalid_arguments"),
+    PERMISSION_DENIED("permission_denied"),
+    ERROR("error"),
+}
+
+data class BackgroundNotificationUpdateResult(
+    val status: BackgroundNotificationUpdateStatus,
+    val updated: Boolean,
+    val deduplicated: Boolean,
+    val notificationsEnabled: Boolean,
+    val message: String? = null,
+) {
+    fun toChannelMap(): Map<String, Any?> = mapOf(
+        "updated" to updated,
+        "deduplicated" to deduplicated,
+        "notificationsEnabled" to notificationsEnabled,
+        "status" to status.id,
+        "message" to message,
+    )
 }
 
 /**
- * Process-wide native runtime holder for FitTrack background step tracking.
+ * Process-wide native runtime holder for FitTrack step tracking.
  *
- * Uses `applicationContext` to expose a single shared instance of:
- * - [HardwareStepSensorEngine] (no competing engine or algorithm),
- * - [StepNotificationManager] (no duplicate cache, channel, or notification ID),
- * - [StepPermissionManager] (ACTIVITY_RECOGNITION checks),
- * - authenticated owner/session state and last confirmed notification content,
- * - a bounded, owner-scoped reading buffer foundation for Prompt 3.
+ * Owns exactly one [HardwareStepSensorEngine], one [StepNotificationManager],
+ * and one [StepPermissionManager] per process, shared between the foreground
+ * Activity bridge ([StepSensorChannelHandler], [StepNotificationChannelHandler])
+ * and [StepTrackingForegroundService].
+ *
+ * Atomic event routing under [lock] guarantees every reading goes to exactly
+ * one destination:
+ * - delivered live to [liveReadingSink] when a foreground Dart `EventSink` is
+ *   attached, OR
+ * - appended to the bounded owner-scoped in-process handoff buffer when
+ *   detached and [sensorOwnership] is [SensorOwnership.BACKGROUND_SERVICE].
  *
  * Intentionally does NOT:
- * - register a sensor listener on its own in Prompt 2,
  * - compute daily step totals natively,
  * - maintain a second step accumulator or Supabase writer,
- * - persist a conflicting copy of Flutter SharedPreferences owner state.
- *
- * Prompt 3 will migrate [StepSensorChannelHandler] and
- * [StepNotificationChannelHandler] onto this shared runtime and wire live
- * event handoff, sequence acknowledgement, and buffer draining.
+ * - persist a conflicting copy of Flutter SharedPreferences owner state,
+ * - act as an offline multi-day synchronization queue (Point 8).
  */
 class StepTrackingRuntime private constructor(
     context: Context,
@@ -81,7 +206,11 @@ class StepTrackingRuntime private constructor(
     private var isServiceRunning: Boolean = false
     private var isTrackingEnabled: Boolean = false
     private var activeOwnerUserId: String? = null
+    private var sensorOwnership: SensorOwnership = SensorOwnership.STOPPED
     private var lastConfirmedNotification: StepNotificationContent? = null
+
+    private var liveReadingSink: ((NativeStepReading) -> Unit)? = null
+    private var activeServiceStopper: (() -> Unit)? = null
 
     private val readingBuffer: ArrayDeque<BufferedStepReading> = ArrayDeque()
     private var nextSequence: Long = 1L
@@ -93,6 +222,7 @@ class StepTrackingRuntime private constructor(
             isServiceRunning = isServiceRunning,
             isTrackingEnabled = isTrackingEnabled,
             activeOwnerUserId = activeOwnerUserId,
+            sensorOwnership = sensorOwnership,
             lastConfirmedNotification = lastConfirmedNotification,
             bufferedReadingCount = readingBuffer.size,
             lastBufferedSequence = lastBufferedSequence,
@@ -103,6 +233,8 @@ class StepTrackingRuntime private constructor(
     }
 
     fun isServiceRunning(): Boolean = synchronized(lock) { isServiceRunning }
+
+    fun currentOwnership(): SensorOwnership = synchronized(lock) { sensorOwnership }
 
     fun hasActiveOwnerSession(): Boolean = synchronized(lock) {
         activeOwnerUserId != null && isTrackingEnabled
@@ -119,10 +251,135 @@ class StepTrackingRuntime private constructor(
 
     fun hasSupportedStepSensor(): Boolean = sensorEngine.getCapabilities().isSupported
 
+    fun registerServiceStopper(stopper: () -> Unit) {
+        synchronized(lock) {
+            activeServiceStopper = stopper
+        }
+    }
+
+    fun unregisterServiceStopper(stopper: () -> Unit) {
+        synchronized(lock) {
+            if (activeServiceStopper === stopper) {
+                activeServiceStopper = null
+            }
+        }
+    }
+
+    fun attachLiveReadingSink(sink: (NativeStepReading) -> Unit) {
+        synchronized(lock) {
+            liveReadingSink = sink
+        }
+    }
+
     /**
-     * Activates or refreshes the active owner's background tracking session.
+     * Detaches the foreground Dart reading sink and stops the sensor engine
+     * ONLY when it is owned by [SensorOwnership.FOREGROUND_ACTIVITY].
      *
-     * Returns `false` if [ownerUserId] is blank or [trackingEnabled] is `false`.
+     * When [SensorOwnership.BACKGROUND_SERVICE] owns the engine, the sensor
+     * registration continues uninterrupted and readings route to the bounded
+     * buffer atomically.
+     */
+    fun handleChannelDetachedOrCancelled() {
+        synchronized(lock) {
+            liveReadingSink = null
+            if (sensorOwnership == SensorOwnership.FOREGROUND_ACTIVITY) {
+                sensorEngine.stop()
+                sensorOwnership = SensorOwnership.STOPPED
+            }
+        }
+    }
+
+    /**
+     * Starts or reattaches foreground listening on the single shared engine.
+     *
+     * If [SensorOwnership.BACKGROUND_SERVICE] already owns a listening engine,
+     * ownership stays with the background service and the hardware listener is
+     * NOT restarted or reset.
+     */
+    fun startForegroundListening(
+        onReading: ((NativeStepReading) -> Unit)? = null,
+    ): EngineStartResult {
+        synchronized(lock) {
+            if (onReading != null) {
+                liveReadingSink = onReading
+            }
+            if (sensorOwnership == SensorOwnership.BACKGROUND_SERVICE &&
+                sensorEngine.isListening()
+            ) {
+                return EngineStartResult(
+                    started = true,
+                    status = EngineStartStatus.LISTENING,
+                    activeSensorType = sensorEngine.currentSensorType(),
+                )
+            }
+
+            val result = sensorEngine.start(::handleEngineReading)
+            if (result.started) {
+                if (sensorOwnership != SensorOwnership.BACKGROUND_SERVICE) {
+                    sensorOwnership = SensorOwnership.FOREGROUND_ACTIVITY
+                }
+            } else if (sensorOwnership == SensorOwnership.FOREGROUND_ACTIVITY) {
+                sensorOwnership = SensorOwnership.STOPPED
+            }
+            return result
+        }
+    }
+
+    /**
+     * Stops foreground-owned listening without shutting down an active
+     * background-service session.
+     */
+    fun stopForegroundListening(): Boolean {
+        synchronized(lock) {
+            if (sensorOwnership == SensorOwnership.BACKGROUND_SERVICE) {
+                liveReadingSink = null
+                return false
+            }
+            liveReadingSink = null
+            val stopped = sensorEngine.stop()
+            sensorOwnership = SensorOwnership.STOPPED
+            return stopped
+        }
+    }
+
+    /**
+     * Stops sensor tracking and removes any active background service session
+     * if Android `ACTIVITY_RECOGNITION` permission was revoked.
+     */
+    fun stopIfPermissionRevoked(): Boolean {
+        if (permissionManager.isPermissionAllowed()) {
+            return false
+        }
+        val shouldStopBackground: Boolean
+        val stopper: (() -> Unit)?
+        synchronized(lock) {
+            shouldStopBackground =
+                sensorOwnership == SensorOwnership.BACKGROUND_SERVICE ||
+                    isServiceRunning ||
+                    hasActiveOwnerSession()
+            if (shouldStopBackground) {
+                resetOwnerDataLocked()
+                sensorEngine.stop()
+                sensorOwnership = SensorOwnership.STOPPED
+                isServiceRunning = false
+                stopper = activeServiceStopper
+            } else {
+                sensorEngine.stop()
+                sensorOwnership = SensorOwnership.STOPPED
+                stopper = null
+            }
+        }
+        if (shouldStopBackground) {
+            cancelNotificationSafely()
+            invokeServiceStopperSafely(stopper)
+        }
+        return true
+    }
+
+    /**
+     * Activates or refreshes the active owner's background tracking session and
+     * promotes shared sensor ownership to [SensorOwnership.BACKGROUND_SERVICE].
+     *
      * Switching to a different owner immediately clears the previous owner's
      * buffered readings, sequence counters, and cached notification text.
      */
@@ -150,6 +407,45 @@ class StepTrackingRuntime private constructor(
                 }
             }
             return true
+        }
+    }
+
+    /**
+     * Ensures the single shared [sensorEngine] is listening under
+     * [SensorOwnership.BACKGROUND_SERVICE].
+     *
+     * If [SensorOwnership.FOREGROUND_ACTIVITY] already registered the hardware
+     * listener, ownership is promoted in place without restarting the sensor or
+     * resetting the cumulative hardware counter baseline.
+     */
+    fun acquireBackgroundSensorOwnership(ownerUserId: String?): EngineStartResult {
+        val normalizedOwner = normalizeOwnerId(ownerUserId)
+            ?: return EngineStartResult(
+                started = false,
+                status = EngineStartStatus.REGISTRATION_FAILED,
+                activeSensorType = HardwareStepSensorEngine.SENSOR_TYPE_NONE,
+            )
+        synchronized(lock) {
+            if (!isTrackingEnabled || activeOwnerUserId != normalizedOwner) {
+                return EngineStartResult(
+                    started = false,
+                    status = EngineStartStatus.REGISTRATION_FAILED,
+                    activeSensorType = HardwareStepSensorEngine.SENSOR_TYPE_NONE,
+                )
+            }
+            if (sensorEngine.isListening()) {
+                sensorOwnership = SensorOwnership.BACKGROUND_SERVICE
+                return EngineStartResult(
+                    started = true,
+                    status = EngineStartStatus.LISTENING,
+                    activeSensorType = sensorEngine.currentSensorType(),
+                )
+            }
+            val result = sensorEngine.start(::handleEngineReading)
+            if (result.started) {
+                sensorOwnership = SensorOwnership.BACKGROUND_SERVICE
+            }
+            return result
         }
     }
 
@@ -182,6 +478,91 @@ class StepTrackingRuntime private constructor(
     }
 
     /**
+     * Updates the shared ongoing notification ([StepNotificationManager.NOTIFICATION_ID])
+     * in place with strict owner validation.
+     *
+     * Works safely without calling `startService()`, so background updates
+     * cannot trigger Android background-start restrictions.
+     */
+    fun updateBackgroundNotification(
+        ownerUserId: String?,
+        title: String?,
+        body: String?,
+    ): BackgroundNotificationUpdateResult {
+        val normalizedOwner = normalizeOwnerId(ownerUserId)
+            ?: return BackgroundNotificationUpdateResult(
+                status = BackgroundNotificationUpdateStatus.INVALID_OWNER,
+                updated = false,
+                deduplicated = false,
+                notificationsEnabled = notificationManager.areNotificationsEnabled(),
+                message = "Owner user ID must be non-blank.",
+            )
+        val sanitized = sanitizeNotificationContent(title = title, body = body)
+            ?: return BackgroundNotificationUpdateResult(
+                status = BackgroundNotificationUpdateStatus.INVALID_ARGUMENTS,
+                updated = false,
+                deduplicated = false,
+                notificationsEnabled = notificationManager.areNotificationsEnabled(),
+                message = "Notification title and body must be non-blank.",
+            )
+
+        val ownerValid: Boolean
+        val active: Boolean
+        synchronized(lock) {
+            active = isServiceRunning && isTrackingEnabled && activeOwnerUserId != null
+            ownerValid = activeOwnerUserId == normalizedOwner
+            if (active && ownerValid) {
+                lastConfirmedNotification = sanitized
+            }
+        }
+        if (!active) {
+            return BackgroundNotificationUpdateResult(
+                status = BackgroundNotificationUpdateStatus.NOT_ACTIVE,
+                updated = false,
+                deduplicated = false,
+                notificationsEnabled = notificationManager.areNotificationsEnabled(),
+            )
+        }
+        if (!ownerValid) {
+            return BackgroundNotificationUpdateResult(
+                status = BackgroundNotificationUpdateStatus.OWNER_MISMATCH,
+                updated = false,
+                deduplicated = false,
+                notificationsEnabled = notificationManager.areNotificationsEnabled(),
+            )
+        }
+
+        return try {
+            val result = notificationManager.showOrUpdate(
+                title = sanitized.title,
+                body = sanitized.body,
+            )
+            BackgroundNotificationUpdateResult(
+                status = BackgroundNotificationUpdateStatus.OK,
+                updated = result.posted,
+                deduplicated = result.deduplicated,
+                notificationsEnabled = result.notificationsEnabled,
+            )
+        } catch (error: SecurityException) {
+            BackgroundNotificationUpdateResult(
+                status = BackgroundNotificationUpdateStatus.PERMISSION_DENIED,
+                updated = false,
+                deduplicated = false,
+                notificationsEnabled = notificationManager.areNotificationsEnabled(),
+                message = error.message,
+            )
+        } catch (error: RuntimeException) {
+            BackgroundNotificationUpdateResult(
+                status = BackgroundNotificationUpdateStatus.ERROR,
+                updated = false,
+                deduplicated = false,
+                notificationsEnabled = notificationManager.areNotificationsEnabled(),
+                message = error.message,
+            )
+        }
+    }
+
+    /**
      * Resolves notification content using explicit non-blank overrides, then
      * the last confirmed runtime content, then [StepNotificationManager] defaults.
      */
@@ -199,13 +580,24 @@ class StepTrackingRuntime private constructor(
 
     /**
      * Clears runtime owner state when [ownerUserId] matches the active owner or
-     * when [forceGlobal] is explicitly authorized (e.g., global shutdown/sign-out).
+     * when [forceGlobal] is explicitly authorized. Does not stop the service;
+     * prefer [stopBackgroundTracking] for explicit full shutdown.
      */
     fun clearOwnerState(
         ownerUserId: String? = null,
         forceGlobal: Boolean = false,
     ): StopOwnerResult {
         val requestedOwner = normalizeOwnerId(ownerUserId)
+        if (!forceGlobal && requestedOwner == null) {
+            return synchronized(lock) {
+                if (activeOwnerUserId == null && !isTrackingEnabled && !isServiceRunning) {
+                    resetOwnerDataLocked()
+                    StopOwnerResult.NOT_ACTIVE
+                } else {
+                    StopOwnerResult.INVALID_OWNER
+                }
+            }
+        }
         return synchronized(lock) {
             val currentOwner = activeOwnerUserId
             if (currentOwner == null && !isTrackingEnabled && !isServiceRunning) {
@@ -213,8 +605,7 @@ class StepTrackingRuntime private constructor(
                 return@synchronized StopOwnerResult.NOT_ACTIVE
             }
 
-            val authorized = forceGlobal ||
-                (requestedOwner != null && currentOwner == requestedOwner)
+            val authorized = forceGlobal || currentOwner == requestedOwner
             if (!authorized) {
                 return@synchronized StopOwnerResult.OWNER_MISMATCH
             }
@@ -225,11 +616,126 @@ class StepTrackingRuntime private constructor(
     }
 
     /**
-     * Appends a raw reading to the bounded, owner-scoped native buffer.
+     * Safely stops background tracking without relying on `startService()`,
+     * preventing Android 12+ background-start rejections during explicit
+     * shutdown, sign-out, or account switching.
+     */
+    fun stopBackgroundTracking(
+        ownerUserId: String? = null,
+        forceGlobal: Boolean = false,
+    ): BackgroundStopResult {
+        val requestedOwner = normalizeOwnerId(ownerUserId)
+        val status: StopOwnerResult
+        val ownershipAfter: SensorOwnership
+        val stopper: (() -> Unit)?
+        val shouldStopService: Boolean
+
+        synchronized(lock) {
+            val currentOwner = activeOwnerUserId
+            val hasActive = currentOwner != null ||
+                isTrackingEnabled ||
+                isServiceRunning ||
+                sensorOwnership == SensorOwnership.BACKGROUND_SERVICE
+
+            if (!hasActive) {
+                resetOwnerDataLocked()
+                if (sensorOwnership == SensorOwnership.BACKGROUND_SERVICE) {
+                    sensorEngine.stop()
+                    sensorOwnership = SensorOwnership.STOPPED
+                }
+                status = StopOwnerResult.NOT_ACTIVE
+                ownershipAfter = sensorOwnership
+                stopper = null
+                shouldStopService = false
+            } else if (!forceGlobal && requestedOwner == null) {
+                status = StopOwnerResult.INVALID_OWNER
+                ownershipAfter = sensorOwnership
+                stopper = null
+                shouldStopService = false
+            } else if (!forceGlobal && currentOwner != requestedOwner) {
+                status = StopOwnerResult.OWNER_MISMATCH
+                ownershipAfter = sensorOwnership
+                stopper = null
+                shouldStopService = false
+            } else {
+                resetOwnerDataLocked()
+                sensorEngine.stop()
+                sensorOwnership = SensorOwnership.STOPPED
+                isServiceRunning = false
+                status = StopOwnerResult.STOPPED
+                ownershipAfter = sensorOwnership
+                stopper = activeServiceStopper
+                shouldStopService = true
+            }
+        }
+
+        if (shouldStopService) {
+            cancelNotificationSafely()
+            invokeServiceStopperSafely(stopper)
+        }
+
+        return BackgroundStopResult(
+            status = status,
+            sensorOwnership = ownershipAfter,
+        )
+    }
+
+    /**
+     * Returns buffered readings for [ownerUserId] in sequence order without
+     * acknowledging or removing them.
+     */
+    fun drainBufferedReadings(ownerUserId: String?): DrainReadingsResult {
+        val normalizedOwner = normalizeOwnerId(ownerUserId)
+            ?: return DrainReadingsResult(
+                status = DrainReadingsStatus.INVALID_OWNER,
+                ownerUserId = null,
+                readings = emptyList(),
+                lastBufferedSequence = 0L,
+                lastAcknowledgedSequence = 0L,
+            )
+        return synchronized(lock) {
+            if (activeOwnerUserId != normalizedOwner) {
+                return@synchronized DrainReadingsResult(
+                    status = DrainReadingsStatus.OWNER_MISMATCH,
+                    ownerUserId = normalizedOwner,
+                    readings = emptyList(),
+                    lastBufferedSequence = 0L,
+                    lastAcknowledgedSequence = 0L,
+                )
+            }
+            DrainReadingsResult(
+                status = DrainReadingsStatus.OK,
+                ownerUserId = normalizedOwner,
+                readings = readingBuffer.toList(),
+                lastBufferedSequence = lastBufferedSequence,
+                lastAcknowledgedSequence = lastAcknowledgedSequence,
+            )
+        }
+    }
+
+    /**
+     * Appends a raw reading to the bounded, owner-scoped native buffer when
+     * background service ownership is active.
      *
-     * Foundation for Prompt 3's detached-UI handoff; not wired to any live
-     * sensor callback in Prompt 2. Rejects readings for blank or non-matching
-     * owners and performs no daily step accumulation.
+     * Used as a main-thread fallback if a foreground `EventSink` detaches
+     * while an in-flight reading is being posted to the main looper.
+     */
+    fun bufferReadingIfBackgroundActive(reading: NativeStepReading): BufferedStepReading? {
+        return synchronized(lock) {
+            val owner = activeOwnerUserId
+            if (sensorOwnership != SensorOwnership.BACKGROUND_SERVICE ||
+                !isTrackingEnabled ||
+                owner == null
+            ) {
+                return@synchronized null
+            }
+            appendBufferedReadingLocked(owner, reading)
+        }
+    }
+
+    /**
+     * Appends a raw reading to the bounded, owner-scoped native buffer for
+     * [ownerUserId] only when it matches the active owner.
      */
     fun bufferReading(
         ownerUserId: String?,
@@ -240,17 +746,7 @@ class StepTrackingRuntime private constructor(
             if (!isTrackingEnabled || activeOwnerUserId != normalizedOwner) {
                 return@synchronized null
             }
-            if (readingBuffer.size >= MAX_BUFFERED_READINGS) {
-                evictOneLocked()
-            }
-            val entry = BufferedStepReading(
-                sequence = nextSequence++,
-                ownerUserId = normalizedOwner,
-                reading = reading,
-            )
-            readingBuffer.addLast(entry)
-            lastBufferedSequence = entry.sequence
-            entry
+            appendBufferedReadingLocked(normalizedOwner, reading)
         }
     }
 
@@ -258,31 +754,57 @@ class StepTrackingRuntime private constructor(
      * Returns an immutable copy of buffered readings for [ownerUserId] without
      * removing them. Returns an empty list on owner mismatch.
      */
-    fun peekBufferedReadings(ownerUserId: String?): List<BufferedStepReading> {
-        val normalizedOwner = normalizeOwnerId(ownerUserId) ?: return emptyList()
-        return synchronized(lock) {
-            if (activeOwnerUserId != normalizedOwner) {
-                return@synchronized emptyList()
-            }
-            readingBuffer.toList()
-        }
-    }
+    fun peekBufferedReadings(ownerUserId: String?): List<BufferedStepReading> =
+        drainBufferedReadings(ownerUserId).readings
 
     /**
      * Removes buffered readings with `sequence <= upToSequence` for the active
-     * owner. Returns the number of acknowledged entries removed.
+     * owner. Rejects invalid, future, or strictly stale sequence numbers.
      */
-    fun acknowledgeBufferedReadings(
+    fun acknowledgeBufferedReadingsWithStatus(
         ownerUserId: String?,
         upToSequence: Long,
-    ): Int {
-        val normalizedOwner = normalizeOwnerId(ownerUserId) ?: return 0
+    ): AckReadingsResult {
+        val normalizedOwner = normalizeOwnerId(ownerUserId)
+            ?: return AckReadingsResult(
+                status = AckReadingsStatus.INVALID_OWNER,
+                acknowledgedCount = 0,
+                lastAcknowledgedSequence = 0L,
+            )
         if (upToSequence <= 0L) {
-            return 0
+            return synchronized(lock) {
+                AckReadingsResult(
+                    status = AckReadingsStatus.INVALID_SEQUENCE,
+                    acknowledgedCount = 0,
+                    lastAcknowledgedSequence = if (activeOwnerUserId == normalizedOwner) {
+                        lastAcknowledgedSequence
+                    } else {
+                        0L
+                    },
+                )
+            }
         }
         return synchronized(lock) {
             if (activeOwnerUserId != normalizedOwner) {
-                return@synchronized 0
+                return@synchronized AckReadingsResult(
+                    status = AckReadingsStatus.OWNER_MISMATCH,
+                    acknowledgedCount = 0,
+                    lastAcknowledgedSequence = 0L,
+                )
+            }
+            if (upToSequence > lastBufferedSequence) {
+                return@synchronized AckReadingsResult(
+                    status = AckReadingsStatus.INVALID_SEQUENCE,
+                    acknowledgedCount = 0,
+                    lastAcknowledgedSequence = lastAcknowledgedSequence,
+                )
+            }
+            if (upToSequence < lastAcknowledgedSequence) {
+                return@synchronized AckReadingsResult(
+                    status = AckReadingsStatus.STALE_SEQUENCE,
+                    acknowledgedCount = 0,
+                    lastAcknowledgedSequence = lastAcknowledgedSequence,
+                )
             }
             var removed = 0
             while (readingBuffer.isNotEmpty() && readingBuffer.first().sequence <= upToSequence) {
@@ -290,10 +812,60 @@ class StepTrackingRuntime private constructor(
                 removed++
             }
             if (upToSequence > lastAcknowledgedSequence) {
-                lastAcknowledgedSequence = minOf(upToSequence, lastBufferedSequence)
+                lastAcknowledgedSequence = upToSequence
             }
-            removed
+            AckReadingsResult(
+                status = AckReadingsStatus.OK,
+                acknowledgedCount = removed,
+                lastAcknowledgedSequence = lastAcknowledgedSequence,
+            )
         }
+    }
+
+    fun acknowledgeBufferedReadings(
+        ownerUserId: String?,
+        upToSequence: Long,
+    ): Int = acknowledgeBufferedReadingsWithStatus(ownerUserId, upToSequence).acknowledgedCount
+
+    /**
+     * Atomically routes every sensor event to either the attached live
+     * foreground sink OR the bounded background buffer — never both.
+     */
+    private fun handleEngineReading(reading: NativeStepReading) {
+        val sink: ((NativeStepReading) -> Unit)?
+        synchronized(lock) {
+            val activeSink = liveReadingSink
+            if (activeSink != null) {
+                sink = activeSink
+            } else {
+                sink = null
+                val owner = activeOwnerUserId
+                if (sensorOwnership == SensorOwnership.BACKGROUND_SERVICE &&
+                    isTrackingEnabled &&
+                    owner != null
+                ) {
+                    appendBufferedReadingLocked(owner, reading)
+                }
+            }
+        }
+        sink?.invoke(reading)
+    }
+
+    private fun appendBufferedReadingLocked(
+        ownerUserId: String,
+        reading: NativeStepReading,
+    ): BufferedStepReading {
+        if (readingBuffer.size >= MAX_BUFFERED_READINGS) {
+            evictOneLocked()
+        }
+        val entry = BufferedStepReading(
+            sequence = nextSequence++,
+            ownerUserId = ownerUserId,
+            reading = reading,
+        )
+        readingBuffer.addLast(entry)
+        lastBufferedSequence = entry.sequence
+        return entry
     }
 
     /**
@@ -333,6 +905,32 @@ class StepTrackingRuntime private constructor(
         nextSequence = 1L
         lastBufferedSequence = 0L
         lastAcknowledgedSequence = 0L
+    }
+
+    private fun cancelNotificationSafely() {
+        try {
+            notificationManager.cancel()
+        } catch (_: RuntimeException) {
+            // Best-effort cancellation during shutdown.
+        }
+    }
+
+    private fun invokeServiceStopperSafely(stopper: (() -> Unit)?) {
+        if (stopper != null) {
+            try {
+                stopper.invoke()
+                return
+            } catch (_: RuntimeException) {
+                // Fall through to appContext.stopService().
+            }
+        }
+        try {
+            appContext.stopService(
+                Intent(appContext, StepTrackingForegroundService::class.java),
+            )
+        } catch (_: RuntimeException) {
+            // stopService() is best-effort and permitted from background.
+        }
     }
 
     companion object {

@@ -7,7 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.Log
 
 /**
@@ -27,29 +29,44 @@ data class ServiceDispatchResult(
 )
 
 /**
- * Native Android `health` foreground service infrastructure for FitTrack
- * background step tracking.
+ * Native Android `health` foreground service for FitTrack background step tracking.
  *
- * Reuses [StepTrackingRuntime]'s single shared [StepNotificationManager]
- * (`CHANNEL_ID = "fittrack_step_tracking"`, `NOTIFICATION_ID = 41001`) and
- * prepares ownership boundaries for Prompt 3.
+ * Shares [StepTrackingRuntime]'s single [HardwareStepSensorEngine],
+ * [StepNotificationManager] (`CHANNEL_ID = "fittrack_step_tracking"`,
+ * `NOTIFICATION_ID = 41001`), and [StepPermissionManager] with the foreground
+ * Activity channel handlers so only one sensor listener and one notification
+ * cache ever exist per process.
  *
- * Important Prompt 2 boundaries:
- * - Does NOT call [HardwareStepSensorEngine.start] yet so there is zero risk of
- *   duplicate sensor registration alongside the existing Activity-owned
- *   [StepSensorChannelHandler].
- * - Returns [Service.START_NOT_STICKY] and rejects null-intent restarts because
- *   persisted native owner validation is not introduced until Prompt 3.
- * - Does NOT add boot receivers or claim survival across Force Stop or reboots.
+ * Important boundaries:
+ * - Returns [Service.START_NOT_STICKY] and rejects null-intent restarts (no
+ *   persisted native owner store / Point 7 reboot restoration).
+ * - Explicit stopping is coordinated through [StepTrackingRuntime.stopBackgroundTracking]
+ *   using the registered [runtimeStopper] callback and `Context.stopService()`,
+ *   so stopping never requires an illegal background `startService()` call.
+ * - Does not claim survival across Android Force Stop or reboots.
  */
 class StepTrackingForegroundService : Service() {
+    private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var runtime: StepTrackingRuntime
     private var isForegroundActive: Boolean = false
+
+    private val runtimeStopper: () -> Unit = {
+        val stopAction = Runnable {
+            stopForegroundAndRelease(removeNotification = true)
+            stopSelfSafely(lastStartId = null)
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            stopAction.run()
+        } else {
+            mainHandler.post(stopAction)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         runtime = StepTrackingRuntime.getInstance(applicationContext)
         runtime.notificationManager.ensureChannel()
+        runtime.registerServiceStopper(runtimeStopper)
     }
 
     override fun onStartCommand(
@@ -58,9 +75,6 @@ class StepTrackingForegroundService : Service() {
         startId: Int,
     ): Int {
         if (intent == null) {
-            // System recreation without an explicit command intent cannot be
-            // trusted to resume tracking until a validated owner store exists
-            // (Prompt 3). Stop safely without fabricating or guessing an owner.
             Log.w(TAG, "Received null intent; stopping without starting tracking.")
             stopForegroundAndRelease(removeNotification = true)
             stopSelfSafely(startId)
@@ -92,6 +106,9 @@ class StepTrackingForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        if (::runtime.isInitialized) {
+            runtime.unregisterServiceStopper(runtimeStopper)
+        }
         if (isForegroundActive) {
             isForegroundActive = false
             try {
@@ -103,8 +120,6 @@ class StepTrackingForegroundService : Service() {
         if (::runtime.isInitialized) {
             runtime.markServiceRunning(false)
         }
-        // Prompt 2 boundary: sensorEngine is intentionally not stopped here
-        // because this service does not register a listener yet (Prompt 3).
         super.onDestroy()
     }
 
@@ -124,7 +139,7 @@ class StepTrackingForegroundService : Service() {
         if (!trackingEnabled) {
             Log.w(TAG, "Rejected start request: tracking is not enabled.")
             if (isForegroundActive && runtime.isOwnerActive(ownerUserId)) {
-                runtime.clearOwnerState(ownerUserId = ownerUserId)
+                runtime.stopBackgroundTracking(ownerUserId = ownerUserId)
                 stopForegroundAndRelease(removeNotification = true)
             }
             if (!isForegroundActive) {
@@ -136,7 +151,7 @@ class StepTrackingForegroundService : Service() {
         if (!runtime.hasSupportedStepSensor()) {
             Log.w(TAG, "Rejected start request: device has no supported step sensor.")
             if (runtime.isOwnerActive(ownerUserId)) {
-                runtime.clearOwnerState(ownerUserId = ownerUserId)
+                runtime.stopBackgroundTracking(ownerUserId = ownerUserId)
             }
             stopForegroundAndRelease(removeNotification = true)
             stopSelfSafely(startId)
@@ -146,7 +161,7 @@ class StepTrackingForegroundService : Service() {
         if (!runtime.isPermissionAllowed()) {
             Log.w(TAG, "Rejected start request: ACTIVITY_RECOGNITION is not granted.")
             if (runtime.isOwnerActive(ownerUserId)) {
-                runtime.clearOwnerState(ownerUserId = ownerUserId)
+                runtime.stopBackgroundTracking(ownerUserId = ownerUserId)
             }
             stopForegroundAndRelease(removeNotification = true)
             stopSelfSafely(startId)
@@ -158,9 +173,19 @@ class StepTrackingForegroundService : Service() {
             body = intent.getStringExtra(EXTRA_NOTIFICATION_BODY),
         )
 
-        // Duplicate start for the already-active owner: refresh notification
-        // text if supplied without re-registering sensors or re-promoting.
+        // Duplicate start for the already-active owner: keep foreground service
+        // running, ensure shared sensor ownership, and refresh notification text.
         if (isForegroundActive && runtime.isOwnerActive(ownerUserId)) {
+            val sensorResult = runtime.acquireBackgroundSensorOwnership(ownerUserId)
+            if (!sensorResult.started) {
+                handleStartFailure(
+                    ownerUserId = ownerUserId,
+                    startId = startId,
+                    message = "Unable to maintain sensor ownership (${sensorResult.status.id}).",
+                    error = IllegalStateException(sensorResult.status.id),
+                )
+                return
+            }
             if (requestedContent != null) {
                 val updated = runtime.updateConfirmedNotification(
                     ownerUserId = ownerUserId,
@@ -198,18 +223,30 @@ class StepTrackingForegroundService : Service() {
         )
 
         try {
-            // Note: Android permits startForeground() even when POST_NOTIFICATIONS
-            // is denied on API 33+; the OS handles visibility suppression.
+            // Promote to foreground BEFORE returning or stopping so Android O+
+            // never raises ForegroundServiceDidNotStartInTimeException.
+            // Android permits startForeground() even when POST_NOTIFICATIONS is denied.
             val notification = runtime.notificationManager.buildNotification(
                 title = content.title,
                 body = content.body,
             )
             promoteToForeground(notification)
+            runtime.notificationManager.markRendered(
+                title = content.title,
+                body = content.body,
+            )
             isForegroundActive = true
             runtime.markServiceRunning(true)
-            // Prompt 2 boundary: do NOT call runtime.sensorEngine.start(...) here.
-            // Prompt 3 will hand off the single shared HardwareStepSensorEngine
-            // listener between StepSensorChannelHandler and this service.
+
+            val sensorResult = runtime.acquireBackgroundSensorOwnership(ownerUserId)
+            if (!sensorResult.started) {
+                handleStartFailure(
+                    ownerUserId = ownerUserId,
+                    startId = startId,
+                    message = "Failed to acquire shared sensor engine (${sensorResult.status.id}).",
+                    error = IllegalStateException(sensorResult.status.id),
+                )
+            }
         } catch (error: SecurityException) {
             handleStartFailure(ownerUserId, startId, "SecurityException starting foreground service.", error)
         } catch (error: IllegalStateException) {
@@ -234,16 +271,14 @@ class StepTrackingForegroundService : Service() {
         val ownerUserId = StepTrackingRuntime.normalizeOwnerId(
             intent.getStringExtra(EXTRA_OWNER_USER_ID),
         )
-        val updated = runtime.updateConfirmedNotification(
+        val result = runtime.updateBackgroundNotification(
             ownerUserId = ownerUserId,
             title = intent.getStringExtra(EXTRA_NOTIFICATION_TITLE),
             body = intent.getStringExtra(EXTRA_NOTIFICATION_BODY),
         )
-        if (updated == null) {
-            Log.w(TAG, "Rejected notification update: blank content or owner mismatch.")
-            return
+        if (result.status != BackgroundNotificationUpdateStatus.OK) {
+            Log.w(TAG, "Rejected notification update: ${result.status.id}")
         }
-        updateSharedNotificationSafely(updated)
     }
 
     private fun handleStopCommand(intent: Intent, startId: Int) {
@@ -251,14 +286,15 @@ class StepTrackingForegroundService : Service() {
             intent.getStringExtra(EXTRA_OWNER_USER_ID),
         )
         val forceStop = intent.getBooleanExtra(EXTRA_FORCE_STOP, false)
-        val result = runtime.clearOwnerState(
+        val result = runtime.stopBackgroundTracking(
             ownerUserId = ownerUserId,
             forceGlobal = forceStop,
         )
-        when (result) {
-            StopOwnerResult.OWNER_MISMATCH -> {
-                Log.w(TAG, "Ignoring stop request for non-active owner.")
-                return
+        when (result.status) {
+            StopOwnerResult.OWNER_MISMATCH,
+            StopOwnerResult.INVALID_OWNER,
+            -> {
+                Log.w(TAG, "Ignoring stop request: ${result.status.id}")
             }
             StopOwnerResult.STOPPED,
             StopOwnerResult.NOT_ACTIVE,
@@ -304,7 +340,7 @@ class StepTrackingForegroundService : Service() {
         error: Throwable,
     ) {
         Log.e(TAG, message, error)
-        runtime.clearOwnerState(ownerUserId = ownerUserId)
+        runtime.stopBackgroundTracking(ownerUserId = ownerUserId)
         stopForegroundAndRelease(removeNotification = true)
         stopSelfSafely(startId)
     }
@@ -344,9 +380,13 @@ class StepTrackingForegroundService : Service() {
         }
     }
 
-    private fun stopSelfSafely(startId: Int) {
+    private fun stopSelfSafely(lastStartId: Int?) {
         try {
-            stopSelf(startId)
+            if (lastStartId != null) {
+                stopSelf(lastStartId)
+            } else {
+                stopSelf()
+            }
         } catch (error: RuntimeException) {
             Log.w(TAG, "Unable to stop service cleanly.", error)
         }
@@ -384,11 +424,6 @@ class StepTrackingForegroundService : Service() {
             }
         }
 
-        /**
-         * Builds an explicit stop command. Dispatch with [dispatch] (never raw
-         * `startForegroundService()`) so Android O+ does not expect a new
-         * `startForeground()` call if the service is already stopped.
-         */
         fun createStopIntent(
             context: Context,
             ownerUserId: String? = null,
@@ -401,10 +436,6 @@ class StepTrackingForegroundService : Service() {
             putExtra(EXTRA_FORCE_STOP, forceStop)
         }
 
-        /**
-         * Builds an internal notification-update command. Dispatch with
-         * [dispatch] (never raw `startForegroundService()`).
-         */
         fun createUpdateNotificationIntent(
             context: Context,
             ownerUserId: String? = null,
@@ -420,10 +451,9 @@ class StepTrackingForegroundService : Service() {
         }
 
         /**
-         * Dispatches a command intent using `startForegroundService()` for
-         * [ACTION_START] on API 26+ and plain `startService()` for stop/update
-         * commands so already-stopped services never trigger a foreground
-         * startup timeout.
+         * Dispatches [ACTION_START] via `startForegroundService()` on API 26+.
+         * Explicit stops should go through [StepTrackingRuntime.stopBackgroundTracking]
+         * rather than relying on `startService()`.
          */
         fun dispatch(
             context: Context,

@@ -170,6 +170,20 @@ class StepNotificationManager(
         }
     }
 
+    /**
+     * Synchronizes the deduplication cache after content is posted directly via
+     * `Service.startForeground(...)` so subsequent [showOrUpdate] calls detect
+     * identical content without a redundant update.
+     */
+    fun markRendered(
+        title: String,
+        body: String,
+    ) {
+        synchronized(lock) {
+            lastRendered = RenderedContent(title = title, body = body)
+        }
+    }
+
     private fun buildPublicVersion(): Notification {
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(appContext, CHANNEL_ID)

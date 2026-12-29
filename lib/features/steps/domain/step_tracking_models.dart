@@ -135,12 +135,8 @@ final class StepSensorCapabilities {
           other.preferredSensor == preferredSensor;
 
   @override
-  int get hashCode => Object.hash(
-    isSupported,
-    hasStepCounter,
-    hasStepDetector,
-    preferredSensor,
-  );
+  int get hashCode =>
+      Object.hash(isSupported, hasStepCounter, hasStepDetector, preferredSensor);
 }
 
 /// Structured response from starting native step sensor listening.
@@ -432,4 +428,540 @@ final class StepAccumulationResult {
   final int addedSteps;
   final DailyStepFinalizedDay? finalizedPreviousDay;
   final String? rejectionReason;
+}
+
+/// Ownership state of the single native Android step sensor engine.
+enum StepSensorOwnership {
+  stopped('stopped'),
+  foregroundActivity('foreground_activity'),
+  backgroundService('background_service');
+
+  const StepSensorOwnership(this.id);
+  final String id;
+
+  static StepSensorOwnership? tryFromId(Object? value) {
+    if (value is! String) return null;
+    for (final ownership in values) {
+      if (ownership.id == value) return ownership;
+    }
+    return null;
+  }
+
+  static StepSensorOwnership fromId(Object? value) =>
+      tryFromId(value) ?? StepSensorOwnership.stopped;
+}
+
+/// Status returned when requesting background tracking startup.
+enum BackgroundTrackingStartStatus {
+  started('started'),
+  alreadyRunning('already_running'),
+  invalidOwner('invalid_owner'),
+  trackingDisabled('tracking_disabled'),
+  permissionDenied('permission_denied'),
+  permissionPermanentlyDenied('permission_permanently_denied'),
+  unsupported('unsupported'),
+  startNotAllowed('start_not_allowed'),
+  securityException('security_exception'),
+  registrationFailed('registration_failed'),
+  error('error');
+
+  const BackgroundTrackingStartStatus(this.id);
+  final String id;
+
+  bool get isActive =>
+      this == BackgroundTrackingStartStatus.started ||
+      this == BackgroundTrackingStartStatus.alreadyRunning;
+
+  static BackgroundTrackingStartStatus fromId(Object? value) {
+    if (value is! String) return BackgroundTrackingStartStatus.error;
+    for (final status in values) {
+      if (status.id == value) return status;
+    }
+    return BackgroundTrackingStartStatus.error;
+  }
+}
+
+/// Status returned when stopping background tracking or clearing owner state.
+enum BackgroundTrackingStopStatus {
+  stopped('stopped'),
+  notActive('not_active'),
+  ownerMismatch('owner_mismatch'),
+  invalidOwner('invalid_owner'),
+  error('error');
+
+  const BackgroundTrackingStopStatus(this.id);
+  final String id;
+
+  static BackgroundTrackingStopStatus fromId(Object? value) {
+    if (value is! String) return BackgroundTrackingStopStatus.error;
+    for (final status in values) {
+      if (status.id == value) return status;
+    }
+    return BackgroundTrackingStopStatus.error;
+  }
+}
+
+/// Status returned when draining buffered native readings.
+enum BufferedReadingsDrainStatus {
+  ok('ok'),
+  invalidOwner('invalid_owner'),
+  ownerMismatch('owner_mismatch'),
+  error('error');
+
+  const BufferedReadingsDrainStatus(this.id);
+  final String id;
+
+  static BufferedReadingsDrainStatus fromId(Object? value) {
+    if (value is! String) return BufferedReadingsDrainStatus.error;
+    for (final status in values) {
+      if (status.id == value) return status;
+    }
+    return BufferedReadingsDrainStatus.error;
+  }
+}
+
+/// Status returned when acknowledging drained native readings.
+enum BufferedReadingsAckStatus {
+  ok('ok'),
+  invalidOwner('invalid_owner'),
+  ownerMismatch('owner_mismatch'),
+  invalidSequence('invalid_sequence'),
+  staleSequence('stale_sequence'),
+  error('error');
+
+  const BufferedReadingsAckStatus(this.id);
+  final String id;
+
+  static BufferedReadingsAckStatus fromId(Object? value) {
+    if (value is! String) return BufferedReadingsAckStatus.error;
+    for (final status in values) {
+      if (status.id == value) return status;
+    }
+    return BufferedReadingsAckStatus.error;
+  }
+}
+
+/// Status returned when updating the background foreground-service notification.
+enum BackgroundNotificationUpdateStatus {
+  ok('ok'),
+  notActive('not_active'),
+  invalidOwner('invalid_owner'),
+  ownerMismatch('owner_mismatch'),
+  invalidArguments('invalid_arguments'),
+  permissionDenied('permission_denied'),
+  error('error');
+
+  const BackgroundNotificationUpdateStatus(this.id);
+  final String id;
+
+  static BackgroundNotificationUpdateStatus fromId(Object? value) {
+    if (value is! String) return BackgroundNotificationUpdateStatus.error;
+    for (final status in values) {
+      if (status.id == value) return status;
+    }
+    return BackgroundNotificationUpdateStatus.error;
+  }
+}
+
+/// Structured result of requesting native background step tracking startup.
+final class BackgroundTrackingStartResult {
+  const BackgroundTrackingStartResult({
+    required this.started,
+    required this.status,
+    required this.sensorOwnership,
+    required this.activeSensor,
+    required this.permissionState,
+    this.message,
+  });
+
+  const BackgroundTrackingStartResult.unsupported()
+    : started = false,
+      status = BackgroundTrackingStartStatus.unsupported,
+      sensorOwnership = StepSensorOwnership.stopped,
+      activeSensor = StepSensorKind.none,
+      permissionState = StepPermissionState.unknown,
+      message = null;
+
+  final bool started;
+  final BackgroundTrackingStartStatus status;
+  final StepSensorOwnership sensorOwnership;
+  final StepSensorKind activeSensor;
+  final StepPermissionState permissionState;
+  final String? message;
+
+  static BackgroundTrackingStartResult fromChannelMap(Object? payload) {
+    if (payload is! Map<Object?, Object?>) {
+      return const BackgroundTrackingStartResult(
+        started: false,
+        status: BackgroundTrackingStartStatus.error,
+        sensorOwnership: StepSensorOwnership.stopped,
+        activeSensor: StepSensorKind.none,
+        permissionState: StepPermissionState.unknown,
+      );
+    }
+    final status = BackgroundTrackingStartStatus.fromId(payload['status']);
+    final started = payload['started'] == true && status.isActive;
+    return BackgroundTrackingStartResult(
+      started: started,
+      status: status,
+      sensorOwnership: StepSensorOwnership.fromId(payload['sensorOwnership']),
+      activeSensor:
+          StepSensorKind.tryFromId(payload['activeSensorType']) ??
+          StepSensorKind.none,
+      permissionState: StepPermissionState.fromId(payload['permissionStatus']),
+      message: _optionalNonBlankString(payload['message']),
+    );
+  }
+}
+
+/// Structured result of stopping background tracking or clearing owner state.
+final class BackgroundTrackingStopResult {
+  const BackgroundTrackingStopResult({
+    required this.stopped,
+    required this.status,
+    required this.sensorOwnership,
+    this.message,
+  });
+
+  const BackgroundTrackingStopResult.notActive()
+    : stopped = true,
+      status = BackgroundTrackingStopStatus.notActive,
+      sensorOwnership = StepSensorOwnership.stopped,
+      message = null;
+
+  final bool stopped;
+  final BackgroundTrackingStopStatus status;
+  final StepSensorOwnership sensorOwnership;
+  final String? message;
+
+  static BackgroundTrackingStopResult fromChannelMap(Object? payload) {
+    if (payload is! Map<Object?, Object?>) {
+      return const BackgroundTrackingStopResult(
+        stopped: false,
+        status: BackgroundTrackingStopStatus.error,
+        sensorOwnership: StepSensorOwnership.stopped,
+      );
+    }
+    final status = BackgroundTrackingStopStatus.fromId(payload['status']);
+    final allowedStopped =
+        payload['stopped'] == true &&
+        (status == BackgroundTrackingStopStatus.stopped ||
+            status == BackgroundTrackingStopStatus.notActive);
+    return BackgroundTrackingStopResult(
+      stopped: allowedStopped,
+      status: status,
+      sensorOwnership: StepSensorOwnership.fromId(payload['sensorOwnership']),
+      message: _optionalNonBlankString(payload['message']),
+    );
+  }
+}
+
+/// Runtime snapshot describing native background tracking and buffer state.
+final class BackgroundTrackingState {
+  const BackgroundTrackingState({
+    required this.isServiceRunning,
+    required this.isTrackingEnabled,
+    required this.isListening,
+    required this.activeOwnerUserId,
+    required this.sensorOwnership,
+    required this.activeSensor,
+    required this.hasBufferedReadings,
+    required this.bufferedReadingCount,
+    required this.lastBufferedSequence,
+    required this.lastAcknowledgedSequence,
+  });
+
+  const BackgroundTrackingState.inactive()
+    : isServiceRunning = false,
+      isTrackingEnabled = false,
+      isListening = false,
+      activeOwnerUserId = null,
+      sensorOwnership = StepSensorOwnership.stopped,
+      activeSensor = StepSensorKind.none,
+      hasBufferedReadings = false,
+      bufferedReadingCount = 0,
+      lastBufferedSequence = 0,
+      lastAcknowledgedSequence = 0;
+
+  final bool isServiceRunning;
+  final bool isTrackingEnabled;
+  final bool isListening;
+  final String? activeOwnerUserId;
+  final StepSensorOwnership sensorOwnership;
+  final StepSensorKind activeSensor;
+  final bool hasBufferedReadings;
+  final int bufferedReadingCount;
+  final int lastBufferedSequence;
+  final int lastAcknowledgedSequence;
+
+  static BackgroundTrackingState? tryFromChannelMap(Object? payload) {
+    if (payload is! Map<Object?, Object?>) return null;
+    final ownership = StepSensorOwnership.tryFromId(payload['sensorOwnership']);
+    final activeSensor = StepSensorKind.tryFromId(payload['activeSensorType']);
+    final bufferedCount = _asNonNegativeInt(payload['bufferedReadingCount']);
+    final lastBuffered = _asNonNegativeInt(payload['lastBufferedSequence']);
+    final lastAcked = _asNonNegativeInt(payload['lastAcknowledgedSequence']);
+    if (ownership == null ||
+        activeSensor == null ||
+        bufferedCount == null ||
+        lastBuffered == null ||
+        lastAcked == null ||
+        payload['isServiceRunning'] is! bool ||
+        payload['isTrackingEnabled'] is! bool ||
+        payload['isListening'] is! bool ||
+        payload['hasBufferedReadings'] is! bool) {
+      return null;
+    }
+
+    final rawOwner = payload['activeOwnerUserId'];
+    final String? ownerUserId;
+    if (rawOwner == null) {
+      ownerUserId = null;
+    } else if (rawOwner is String) {
+      ownerUserId = _optionalNonBlankString(rawOwner);
+    } else {
+      return null;
+    }
+
+    return BackgroundTrackingState(
+      isServiceRunning: payload['isServiceRunning']! as bool,
+      isTrackingEnabled: payload['isTrackingEnabled']! as bool,
+      isListening: payload['isListening']! as bool,
+      activeOwnerUserId: ownerUserId,
+      sensorOwnership: ownership,
+      activeSensor: activeSensor,
+      hasBufferedReadings:
+          (payload['hasBufferedReadings']! as bool) || bufferedCount > 0,
+      bufferedReadingCount: bufferedCount,
+      lastBufferedSequence: lastBuffered,
+      lastAcknowledgedSequence: lastAcked,
+    );
+  }
+}
+
+/// Sequenced, owner-scoped sensor reading buffered natively while detached.
+final class BufferedStepReading {
+  const BufferedStepReading({
+    required this.sequence,
+    required this.ownerUserId,
+    required this.reading,
+  });
+
+  final int sequence;
+  final String ownerUserId;
+  final StepSensorReading reading;
+
+  static BufferedStepReading? tryFromChannelMap(Object? payload) {
+    if (payload is! Map<Object?, Object?>) return null;
+    final sequence = _asPositiveInt(payload['sequence']);
+    final ownerUserId = _optionalNonBlankString(payload['ownerUserId']);
+    final reading = StepSensorReading.tryFromChannelMap(payload);
+    if (sequence == null || ownerUserId == null || reading == null) {
+      return null;
+    }
+    return BufferedStepReading(
+      sequence: sequence,
+      ownerUserId: ownerUserId,
+      reading: reading,
+    );
+  }
+}
+
+/// Result of draining buffered native readings for an authenticated owner.
+final class BufferedReadingsDrainResult {
+  const BufferedReadingsDrainResult({
+    required this.status,
+    required this.ownerUserId,
+    required this.readings,
+    required this.lastBufferedSequence,
+    required this.lastAcknowledgedSequence,
+  });
+
+  const BufferedReadingsDrainResult.empty({
+    this.status = BufferedReadingsDrainStatus.ok,
+    this.ownerUserId,
+  }) : readings = const <BufferedStepReading>[],
+       lastBufferedSequence = 0,
+       lastAcknowledgedSequence = 0;
+
+  final BufferedReadingsDrainStatus status;
+  final String? ownerUserId;
+  final List<BufferedStepReading> readings;
+  final int lastBufferedSequence;
+  final int lastAcknowledgedSequence;
+
+  static BufferedReadingsDrainResult fromChannelMap({
+    required String expectedOwnerUserId,
+    required Object? payload,
+  }) {
+    final normalizedExpected = expectedOwnerUserId.trim();
+    if (normalizedExpected.isEmpty) {
+      return const BufferedReadingsDrainResult.empty(
+        status: BufferedReadingsDrainStatus.invalidOwner,
+      );
+    }
+    if (payload is! Map<Object?, Object?>) {
+      return BufferedReadingsDrainResult.empty(
+        status: BufferedReadingsDrainStatus.error,
+        ownerUserId: normalizedExpected,
+      );
+    }
+    final status = BufferedReadingsDrainStatus.fromId(payload['status']);
+    final returnedOwner = _optionalNonBlankString(payload['ownerUserId']);
+    if (status != BufferedReadingsDrainStatus.ok) {
+      return BufferedReadingsDrainResult.empty(
+        status: status,
+        ownerUserId: returnedOwner ?? normalizedExpected,
+      );
+    }
+    if (returnedOwner == null || returnedOwner != normalizedExpected) {
+      return BufferedReadingsDrainResult.empty(
+        status: BufferedReadingsDrainStatus.ownerMismatch,
+        ownerUserId: returnedOwner,
+      );
+    }
+
+    final rawList = payload['readings'];
+    final lastBuffered = _asNonNegativeInt(payload['lastBufferedSequence']);
+    final lastAcked = _asNonNegativeInt(payload['lastAcknowledgedSequence']);
+    if (rawList is! List<Object?> || lastBuffered == null || lastAcked == null) {
+      return BufferedReadingsDrainResult.empty(
+        status: BufferedReadingsDrainStatus.error,
+        ownerUserId: normalizedExpected,
+      );
+    }
+
+    final parsed = <BufferedStepReading>[];
+    var previousSequence = 0;
+    for (final item in rawList) {
+      final entry = BufferedStepReading.tryFromChannelMap(item);
+      if (entry == null) {
+        return BufferedReadingsDrainResult.empty(
+          status: BufferedReadingsDrainStatus.error,
+          ownerUserId: normalizedExpected,
+        );
+      }
+      if (entry.ownerUserId != normalizedExpected) {
+        return BufferedReadingsDrainResult.empty(
+          status: BufferedReadingsDrainStatus.ownerMismatch,
+          ownerUserId: entry.ownerUserId,
+        );
+      }
+      if (entry.sequence <= previousSequence) {
+        return BufferedReadingsDrainResult.empty(
+          status: BufferedReadingsDrainStatus.error,
+          ownerUserId: normalizedExpected,
+        );
+      }
+      previousSequence = entry.sequence;
+      parsed.add(entry);
+    }
+
+    return BufferedReadingsDrainResult(
+      status: BufferedReadingsDrainStatus.ok,
+      ownerUserId: normalizedExpected,
+      readings: List<BufferedStepReading>.unmodifiable(parsed),
+      lastBufferedSequence: lastBuffered,
+      lastAcknowledgedSequence: lastAcked,
+    );
+  }
+}
+
+/// Result of acknowledging drained native readings up to a sequence watermark.
+final class BufferedReadingsAckResult {
+  const BufferedReadingsAckResult({
+    required this.acknowledged,
+    required this.status,
+    required this.acknowledgedCount,
+    required this.lastAcknowledgedSequence,
+  });
+
+  const BufferedReadingsAckResult.error({
+    this.status = BufferedReadingsAckStatus.error,
+  }) : acknowledged = false,
+       acknowledgedCount = 0,
+       lastAcknowledgedSequence = 0;
+
+  final bool acknowledged;
+  final BufferedReadingsAckStatus status;
+  final int acknowledgedCount;
+  final int lastAcknowledgedSequence;
+
+  static BufferedReadingsAckResult fromChannelMap(Object? payload) {
+    if (payload is! Map<Object?, Object?>) {
+      return const BufferedReadingsAckResult.error();
+    }
+    final status = BufferedReadingsAckStatus.fromId(payload['status']);
+    final acknowledgedCount = _asNonNegativeInt(payload['acknowledgedCount']);
+    final lastAcked = _asNonNegativeInt(payload['lastAcknowledgedSequence']);
+    if (acknowledgedCount == null || lastAcked == null) {
+      return const BufferedReadingsAckResult.error();
+    }
+    return BufferedReadingsAckResult(
+      acknowledged:
+          payload['acknowledged'] == true &&
+          status == BufferedReadingsAckStatus.ok,
+      status: status,
+      acknowledgedCount: acknowledgedCount,
+      lastAcknowledgedSequence: lastAcked,
+    );
+  }
+}
+
+/// Result of updating the background foreground-service notification.
+final class BackgroundNotificationUpdateResult {
+  const BackgroundNotificationUpdateResult({
+    required this.updated,
+    required this.deduplicated,
+    required this.notificationsEnabled,
+    required this.status,
+    this.message,
+  });
+
+  const BackgroundNotificationUpdateResult.notActive()
+    : updated = false,
+      deduplicated = false,
+      notificationsEnabled = false,
+      status = BackgroundNotificationUpdateStatus.notActive,
+      message = null;
+
+  final bool updated;
+  final bool deduplicated;
+  final bool notificationsEnabled;
+  final BackgroundNotificationUpdateStatus status;
+  final String? message;
+
+  static BackgroundNotificationUpdateResult fromChannelMap(Object? payload) {
+    if (payload is! Map<Object?, Object?>) {
+      return const BackgroundNotificationUpdateResult(
+        updated: false,
+        deduplicated: false,
+        notificationsEnabled: false,
+        status: BackgroundNotificationUpdateStatus.error,
+      );
+    }
+    return BackgroundNotificationUpdateResult(
+      updated: payload['updated'] == true,
+      deduplicated: payload['deduplicated'] == true,
+      notificationsEnabled: payload['notificationsEnabled'] == true,
+      status: BackgroundNotificationUpdateStatus.fromId(payload['status']),
+      message: _optionalNonBlankString(payload['message']),
+    );
+  }
+}
+
+String? _optionalNonBlankString(Object? value) {
+  if (value is! String) return null;
+  final trimmed = value.trim();
+  return trimmed.isEmpty ? null : trimmed;
+}
+
+int? _asNonNegativeInt(Object? value) {
+  if (value is int && value >= 0) return value;
+  return null;
+}
+
+int? _asPositiveInt(Object? value) {
+  if (value is int && value > 0) return value;
+  return null;
 }

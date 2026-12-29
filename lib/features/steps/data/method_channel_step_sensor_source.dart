@@ -31,6 +31,18 @@ class MethodChannelStepSensorSource implements StepSensorSource {
   static const String methodStartListening = 'startListening';
   static const String methodStopListening = 'stopListening';
 
+  static const String methodStartBackgroundTracking = 'startBackgroundTracking';
+  static const String methodStopBackgroundTracking = 'stopBackgroundTracking';
+  static const String methodGetBackgroundTrackingState =
+      'getBackgroundTrackingState';
+  static const String methodDrainBufferedReadings = 'drainBufferedReadings';
+  static const String methodAcknowledgeBufferedReadings =
+      'acknowledgeBufferedReadings';
+  static const String methodClearBackgroundOwnerState =
+      'clearBackgroundOwnerState';
+  static const String methodUpdateBackgroundNotification =
+      'updateBackgroundNotification';
+
   final MethodChannel _methodChannel;
   final EventChannel _eventChannel;
   final bool? _isAndroidOverride;
@@ -130,6 +142,258 @@ class MethodChannelStepSensorSource implements StepSensorSource {
   Stream<StepSensorReading> get readings {
     if (!_isAndroid) return const Stream<StepSensorReading>.empty();
     return _readingsStream ??= _createSafeReadingsStream();
+  }
+
+  @override
+  Future<BackgroundTrackingStartResult> startBackgroundTracking({
+    required String ownerUserId,
+    required bool trackingEnabled,
+    String? notificationTitle,
+    String? notificationBody,
+  }) async {
+    final normalizedOwner = ownerUserId.trim();
+    if (normalizedOwner.isEmpty) {
+      return const BackgroundTrackingStartResult(
+        started: false,
+        status: BackgroundTrackingStartStatus.invalidOwner,
+        sensorOwnership: StepSensorOwnership.stopped,
+        activeSensor: StepSensorKind.none,
+        permissionState: StepPermissionState.unknown,
+        message: 'ownerUserId must be non-blank.',
+      );
+    }
+    if (!trackingEnabled) {
+      return const BackgroundTrackingStartResult(
+        started: false,
+        status: BackgroundTrackingStartStatus.trackingDisabled,
+        sensorOwnership: StepSensorOwnership.stopped,
+        activeSensor: StepSensorKind.none,
+        permissionState: StepPermissionState.unknown,
+      );
+    }
+    if (!_isAndroid) return const BackgroundTrackingStartResult.unsupported();
+
+    final args = <String, Object?>{
+      'ownerUserId': normalizedOwner,
+      'trackingEnabled': true,
+      if (notificationTitle != null && notificationTitle.trim().isNotEmpty)
+        'title': notificationTitle.trim(),
+      if (notificationBody != null && notificationBody.trim().isNotEmpty)
+        'body': notificationBody.trim(),
+    };
+    try {
+      final raw = await _methodChannel.invokeMethod<Object?>(
+        methodStartBackgroundTracking,
+        args,
+      );
+      return BackgroundTrackingStartResult.fromChannelMap(raw);
+    } on MissingPluginException {
+      return const BackgroundTrackingStartResult.unsupported();
+    } on PlatformException catch (error) {
+      return BackgroundTrackingStartResult(
+        started: false,
+        status: BackgroundTrackingStartStatus.error,
+        sensorOwnership: StepSensorOwnership.stopped,
+        activeSensor: StepSensorKind.none,
+        permissionState: StepPermissionState.unknown,
+        message: error.message,
+      );
+    }
+  }
+
+  @override
+  Future<BackgroundTrackingStopResult> stopBackgroundTracking({
+    String? ownerUserId,
+    bool forceStop = false,
+  }) => _invokeStopMethod(
+    methodStopBackgroundTracking,
+    ownerUserId: ownerUserId,
+    forceStop: forceStop,
+  );
+
+  @override
+  Future<BackgroundTrackingStopResult> clearBackgroundOwnerState({
+    String? ownerUserId,
+    bool forceStop = false,
+  }) => _invokeStopMethod(
+    methodClearBackgroundOwnerState,
+    ownerUserId: ownerUserId,
+    forceStop: forceStop,
+  );
+
+  @override
+  Future<BackgroundTrackingState> getBackgroundTrackingState() async {
+    if (!_isAndroid) return const BackgroundTrackingState.inactive();
+    try {
+      final raw = await _methodChannel.invokeMethod<Object?>(
+        methodGetBackgroundTrackingState,
+      );
+      return BackgroundTrackingState.tryFromChannelMap(raw) ??
+          const BackgroundTrackingState.inactive();
+    } on MissingPluginException {
+      return const BackgroundTrackingState.inactive();
+    } on PlatformException {
+      return const BackgroundTrackingState.inactive();
+    }
+  }
+
+  @override
+  Future<BufferedReadingsDrainResult> drainBufferedReadings({
+    required String ownerUserId,
+  }) async {
+    final normalizedOwner = ownerUserId.trim();
+    if (normalizedOwner.isEmpty) {
+      return const BufferedReadingsDrainResult.empty(
+        status: BufferedReadingsDrainStatus.invalidOwner,
+      );
+    }
+    if (!_isAndroid) {
+      return BufferedReadingsDrainResult.empty(ownerUserId: normalizedOwner);
+    }
+    try {
+      final raw = await _methodChannel.invokeMethod<Object?>(
+        methodDrainBufferedReadings,
+        <String, Object?>{'ownerUserId': normalizedOwner},
+      );
+      return BufferedReadingsDrainResult.fromChannelMap(
+        expectedOwnerUserId: normalizedOwner,
+        payload: raw,
+      );
+    } on MissingPluginException {
+      return BufferedReadingsDrainResult.empty(ownerUserId: normalizedOwner);
+    } on PlatformException {
+      return BufferedReadingsDrainResult.empty(
+        status: BufferedReadingsDrainStatus.error,
+        ownerUserId: normalizedOwner,
+      );
+    }
+  }
+
+  @override
+  Future<BufferedReadingsAckResult> acknowledgeBufferedReadings({
+    required String ownerUserId,
+    required int upToSequence,
+  }) async {
+    final normalizedOwner = ownerUserId.trim();
+    if (normalizedOwner.isEmpty) {
+      return const BufferedReadingsAckResult.error(
+        status: BufferedReadingsAckStatus.invalidOwner,
+      );
+    }
+    if (upToSequence <= 0) {
+      return const BufferedReadingsAckResult.error(
+        status: BufferedReadingsAckStatus.invalidSequence,
+      );
+    }
+    if (!_isAndroid) {
+      return const BufferedReadingsAckResult(
+        acknowledged: false,
+        status: BufferedReadingsAckStatus.ok,
+        acknowledgedCount: 0,
+        lastAcknowledgedSequence: 0,
+      );
+    }
+    try {
+      final raw = await _methodChannel.invokeMethod<Object?>(
+        methodAcknowledgeBufferedReadings,
+        <String, Object?>{
+          'ownerUserId': normalizedOwner,
+          'upToSequence': upToSequence,
+        },
+      );
+      return BufferedReadingsAckResult.fromChannelMap(raw);
+    } on MissingPluginException {
+      return const BufferedReadingsAckResult.error();
+    } on PlatformException {
+      return const BufferedReadingsAckResult.error();
+    }
+  }
+
+  @override
+  Future<BackgroundNotificationUpdateResult> updateBackgroundNotification({
+    required String ownerUserId,
+    required String title,
+    required String body,
+  }) async {
+    final normalizedOwner = ownerUserId.trim();
+    final cleanTitle = title.trim();
+    final cleanBody = body.trim();
+    if (normalizedOwner.isEmpty) {
+      return const BackgroundNotificationUpdateResult(
+        updated: false,
+        deduplicated: false,
+        notificationsEnabled: false,
+        status: BackgroundNotificationUpdateStatus.invalidOwner,
+      );
+    }
+    if (cleanTitle.isEmpty || cleanBody.isEmpty) {
+      return const BackgroundNotificationUpdateResult(
+        updated: false,
+        deduplicated: false,
+        notificationsEnabled: false,
+        status: BackgroundNotificationUpdateStatus.invalidArguments,
+      );
+    }
+    if (!_isAndroid) {
+      return const BackgroundNotificationUpdateResult.notActive();
+    }
+    try {
+      final raw = await _methodChannel.invokeMethod<Object?>(
+        methodUpdateBackgroundNotification,
+        <String, Object?>{
+          'ownerUserId': normalizedOwner,
+          'title': cleanTitle,
+          'body': cleanBody,
+        },
+      );
+      return BackgroundNotificationUpdateResult.fromChannelMap(raw);
+    } on MissingPluginException {
+      return const BackgroundNotificationUpdateResult.notActive();
+    } on PlatformException catch (error) {
+      return BackgroundNotificationUpdateResult(
+        updated: false,
+        deduplicated: false,
+        notificationsEnabled: false,
+        status: BackgroundNotificationUpdateStatus.error,
+        message: error.message,
+      );
+    }
+  }
+
+  Future<BackgroundTrackingStopResult> _invokeStopMethod(
+    String method, {
+    String? ownerUserId,
+    bool forceStop = false,
+  }) async {
+    if (!_isAndroid) return const BackgroundTrackingStopResult.notActive();
+    final normalizedOwner = ownerUserId?.trim();
+    if (!forceStop && (normalizedOwner == null || normalizedOwner.isEmpty)) {
+      return const BackgroundTrackingStopResult(
+        stopped: false,
+        status: BackgroundTrackingStopStatus.invalidOwner,
+        sensorOwnership: StepSensorOwnership.stopped,
+      );
+    }
+    try {
+      final raw = await _methodChannel.invokeMethod<Object?>(
+        method,
+        <String, Object?>{
+          if (normalizedOwner != null && normalizedOwner.isNotEmpty)
+            'ownerUserId': normalizedOwner,
+          'forceStop': forceStop,
+        },
+      );
+      return BackgroundTrackingStopResult.fromChannelMap(raw);
+    } on MissingPluginException {
+      return const BackgroundTrackingStopResult.notActive();
+    } on PlatformException catch (error) {
+      return BackgroundTrackingStopResult(
+        stopped: false,
+        status: BackgroundTrackingStopStatus.error,
+        sensorOwnership: StepSensorOwnership.stopped,
+        message: error.message,
+      );
+    }
   }
 
   Stream<StepSensorReading> _createSafeReadingsStream() {
