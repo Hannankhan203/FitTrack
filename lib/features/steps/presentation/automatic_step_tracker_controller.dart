@@ -115,15 +115,13 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     DailyStepAccumulator? accumulator,
     DateTime Function()? clock,
     bool initialForeground = true,
-    Duration backgroundStartPollInterval = const Duration(milliseconds: 50),
-    Duration backgroundStartReadinessTimeout = const Duration(
+    this._backgroundStartPollInterval = const Duration(milliseconds: 50),
+    this._backgroundStartReadinessTimeout = const Duration(
       milliseconds: 2000,
     ),
   }) : _accumulator = accumulator ?? DailyStepAccumulator(),
        _clock = clock ?? DateTime.now,
-       _isForeground = initialForeground,
-       _backgroundStartPollInterval = backgroundStartPollInterval,
-       _backgroundStartReadinessTimeout = backgroundStartReadinessTimeout {
+       _isForeground = initialForeground {
     _snapshot = AutomaticStepTrackingSnapshot(isForeground: initialForeground);
   }
 
@@ -151,6 +149,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   bool _isDetached = false;
   bool _isStartingListening = false;
   bool _isStartingBackgroundService = false;
+  int _backgroundStartGeneration = 0;
   Future<void>? _inFlightBackgroundStart;
   bool _backgroundServiceActive = false;
   Future<void>? _inFlightRecovery;
@@ -228,8 +227,19 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     // so zero checkpoint or step data can leak across accounts.
     _resetBackgroundSessionState();
     await _stopSensorAndSubscription();
+    if (_disposed || opGeneration != _ownerGeneration) {
+      _finishAuthSyncIfCurrent(opGeneration);
+      return;
+    }
     if (previousOwner != null) {
-      await _clearBackgroundOwnerSafely(ownerUserId: previousOwner);
+      await _clearBackgroundOwnerSafely(
+        ownerUserId: previousOwner,
+        expectedGeneration: opGeneration,
+      );
+      if (_disposed || opGeneration != _ownerGeneration) {
+        _finishAuthSyncIfCurrent(opGeneration);
+        return;
+      }
     }
     _accumulator.reset();
     await _syncCoordinator.detachOwner(flushPending: false);
@@ -369,7 +379,34 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         if (_disposed || opGeneration != _ownerGeneration) return;
         await _ensureBackgroundServiceReady(expectedGeneration: opGeneration);
       } else if (!enabled || !capabilities.isSupported || !permission.isAllowed) {
-        await _clearBackgroundOwnerSafely(ownerUserId: normalizedOwner);
+        await _clearBackgroundOwnerSafely(
+          ownerUserId: normalizedOwner,
+          expectedGeneration: opGeneration,
+          expectedOwnerId: normalizedOwner,
+        );
+      } else if (rolloverBlocked) {
+        _resetBackgroundSessionState();
+        final nativeState = await _safeGetBackgroundTrackingState();
+        if (!_isOwnerCleanupCurrent(
+          opGeneration: opGeneration,
+          owner: normalizedOwner,
+        )) {
+          return;
+        }
+        // Preserve unprocessed native buffered readings: the existing
+        // stopBackgroundTracking() API clears readingBuffer unconditionally.
+        if (nativeState.activeOwnerUserId == normalizedOwner &&
+            nativeState.hasBufferedReadings) {
+          return;
+        }
+        if (nativeState.activeOwnerUserId == null ||
+            nativeState.activeOwnerUserId == normalizedOwner) {
+          await _stopBackgroundTrackingSafely(
+            ownerUserId: normalizedOwner,
+            expectedGeneration: opGeneration,
+            expectedOwnerId: normalizedOwner,
+          );
+        }
       }
     } finally {
       _finishAuthSyncIfCurrent(opGeneration);
@@ -398,8 +435,13 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     _resetBackgroundSessionState();
 
     await _stopSensorAndSubscription();
+    if (_disposed || opGeneration != _ownerGeneration) return;
     if (previousOwner != null) {
-      await _clearBackgroundOwnerSafely(ownerUserId: previousOwner);
+      await _clearBackgroundOwnerSafely(
+        ownerUserId: previousOwner,
+        expectedGeneration: opGeneration,
+      );
+      if (_disposed || opGeneration != _ownerGeneration) return;
     }
     _accumulator.reset();
     // Never write or flush after sign-out / unauthenticated transition.
@@ -741,7 +783,14 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     _updateSnapshot(_copySnapshot(isBusy: true, errorMessage: null));
     _resetBackgroundSessionState();
     await _stopSensorAndSubscription();
-    await _stopBackgroundTrackingSafely(ownerUserId: owner);
+    if (!_isOwnerCleanupCurrent(opGeneration: opGeneration, owner: owner)) {
+      return;
+    }
+    await _stopBackgroundTrackingSafely(
+      ownerUserId: owner,
+      expectedGeneration: opGeneration,
+      expectedOwnerId: owner,
+    );
     if (_disposed || opGeneration != _ownerGeneration) return;
 
     final prefSaved = await _preferencesStore.setEnabled(
@@ -910,7 +959,18 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         (_snapshot.isListening || _backgroundServiceActive)) {
       _resetBackgroundSessionState();
       await _stopSensorAndSubscription();
-      await _stopBackgroundTrackingSafely(ownerUserId: owner);
+      if (!_isCurrentForegroundTransition(
+            opGeneration: opGeneration,
+            foregroundGeneration: fgGeneration,
+          ) ||
+          _ownerId != owner) {
+        return;
+      }
+      await _stopBackgroundTrackingSafely(
+        ownerUserId: owner,
+        expectedGeneration: opGeneration,
+        expectedOwnerId: owner,
+      );
       if (!_isCurrentForegroundTransition(
         opGeneration: opGeneration,
         foregroundGeneration: fgGeneration,
@@ -1325,7 +1385,17 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         _accumulator.restoreState(preserved.toAccumulatorState());
         _resetBackgroundSessionState();
         await _stopSensorAndSubscription();
-        await _stopBackgroundTrackingSafely(ownerUserId: owner);
+        if (!_isOwnerCleanupCurrent(
+          opGeneration: expectedGeneration,
+          owner: owner,
+        )) {
+          return;
+        }
+        await _stopBackgroundTrackingSafely(
+          ownerUserId: owner,
+          expectedGeneration: expectedGeneration,
+          expectedOwnerId: owner,
+        );
         if (_disposed || expectedGeneration != _ownerGeneration) return;
         _updateSnapshot(
           _snapshotFromCheckpoint(
@@ -1381,7 +1451,17 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       }
       _resetBackgroundSessionState();
       await _stopSensorAndSubscription();
-      await _stopBackgroundTrackingSafely(ownerUserId: owner);
+      if (!_isOwnerCleanupCurrent(
+        opGeneration: expectedGeneration,
+        owner: owner,
+      )) {
+        return;
+      }
+      await _stopBackgroundTrackingSafely(
+        ownerUserId: owner,
+        expectedGeneration: expectedGeneration,
+        expectedOwnerId: owner,
+      );
       if (_disposed || expectedGeneration != _ownerGeneration) return;
       _updateSnapshot(
         _snapshotFromCheckpoint(
@@ -1529,7 +1609,17 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           if (_snapshot.isListening || _backgroundServiceActive) {
             _resetBackgroundSessionState();
             await _stopSensorAndSubscription();
-            await _stopBackgroundTrackingSafely(ownerUserId: owner);
+            if (!_isOwnerCleanupCurrent(
+              opGeneration: opGeneration,
+              owner: owner,
+            )) {
+              return;
+            }
+            await _stopBackgroundTrackingSafely(
+              ownerUserId: owner,
+              expectedGeneration: opGeneration,
+              expectedOwnerId: owner,
+            );
             if (_disposed || opGeneration != _ownerGeneration) return;
           }
           _updateSnapshot(
@@ -1747,9 +1837,11 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       return;
     }
 
+    final startGeneration = ++_backgroundStartGeneration;
     final future = _runEnsureBackgroundServiceReady(
       owner: owner,
       expectedGeneration: expectedGeneration,
+      startGeneration: startGeneration,
     );
     _isStartingBackgroundService = true;
     _inFlightBackgroundStart = future;
@@ -1766,6 +1858,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   Future<void> _runEnsureBackgroundServiceReady({
     required String owner,
     required int expectedGeneration,
+    required int startGeneration,
   }) async {
     final payload = _buildBackgroundNotificationPayload(_snapshot);
     final result = await _sensorSource.startBackgroundTracking(
@@ -1774,7 +1867,10 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       notificationTitle: payload.title,
       notificationBody: payload.body,
     );
-    if (_disposed || expectedGeneration != _ownerGeneration || _ownerId != owner) {
+    if (_disposed ||
+        expectedGeneration != _ownerGeneration ||
+        startGeneration != _backgroundStartGeneration ||
+        _ownerId != owner) {
       if (result.started) {
         unawaited(_stopBackgroundTrackingSafely(ownerUserId: owner));
       }
@@ -1793,6 +1889,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       await _applyBackgroundStartFailure(
         owner: owner,
         expectedGeneration: expectedGeneration,
+        startGeneration: startGeneration,
         status: result.status,
         permissionState: result.permissionState,
         message: _backgroundStartErrorMessage(result.status),
@@ -1806,6 +1903,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       await _applyBackgroundServiceConfirmedReady(
         owner: owner,
         expectedGeneration: expectedGeneration,
+        startGeneration: startGeneration,
         activeSensor: result.activeSensor,
         payload: payload,
         nativeIsListening: true,
@@ -1819,8 +1917,12 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     final readiness = await _awaitBackgroundServiceReadiness(
       owner: owner,
       expectedGeneration: expectedGeneration,
+      startGeneration: startGeneration,
     );
-    if (_disposed || expectedGeneration != _ownerGeneration || _ownerId != owner) {
+    if (_disposed ||
+        expectedGeneration != _ownerGeneration ||
+        startGeneration != _backgroundStartGeneration ||
+        _ownerId != owner) {
       if (readiness.isReady) {
         unawaited(_stopBackgroundTrackingSafely(ownerUserId: owner));
       }
@@ -1831,6 +1933,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       await _applyBackgroundServiceConfirmedReady(
         owner: owner,
         expectedGeneration: expectedGeneration,
+        startGeneration: startGeneration,
         activeSensor: readiness.state!.activeSensor,
         payload: payload,
         nativeIsListening: readiness.state!.isListening,
@@ -1859,6 +1962,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       await _applyBackgroundStartFailure(
         owner: owner,
         expectedGeneration: expectedGeneration,
+        startGeneration: startGeneration,
         status: failureStatus,
         permissionState: failureStatus ==
                 BackgroundTrackingStartStatus.permissionPermanentlyDenied
@@ -1873,7 +1977,11 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     // away without a ready background service, stop the foreground-only listener.
     if (!_isForeground) {
       await _stopSensorAndSubscription();
-      if (_disposed || expectedGeneration != _ownerGeneration) return;
+      if (_disposed ||
+          expectedGeneration != _ownerGeneration ||
+          startGeneration != _backgroundStartGeneration) {
+        return;
+      }
       _updateSnapshot(
         _copySnapshot(
           isBackgroundTrackingActive: false,
@@ -1901,11 +2009,15 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   Future<void> _applyBackgroundServiceConfirmedReady({
     required String owner,
     required int expectedGeneration,
+    required int startGeneration,
     required StepSensorKind activeSensor,
     required StepNotificationPayload payload,
     required bool nativeIsListening,
   }) async {
-    if (_disposed || expectedGeneration != _ownerGeneration || _ownerId != owner) {
+    if (_disposed ||
+        expectedGeneration != _ownerGeneration ||
+        startGeneration != _backgroundStartGeneration ||
+        _ownerId != owner) {
       return;
     }
     _backgroundServiceActive = true;
@@ -1919,7 +2031,11 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     );
     if (_isDetached) {
       await _cancelSensorSubscription();
-      if (_disposed || expectedGeneration != _ownerGeneration) return;
+      if (_disposed ||
+          expectedGeneration != _ownerGeneration ||
+          startGeneration != _backgroundStartGeneration) {
+        return;
+      }
     }
     final nextSensor = activeSensor == StepSensorKind.none
         ? _snapshot.activeSensor
@@ -1946,6 +2062,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   Future<void> _applyBackgroundStartFailure({
     required String owner,
     required int expectedGeneration,
+    required int startGeneration,
     required BackgroundTrackingStartStatus status,
     required StepPermissionState permissionState,
     required String message,
@@ -1964,8 +2081,23 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         : _snapshot.permissionState;
     if (permissionRevoked) {
       await _stopSensorAndSubscription();
-      await _stopBackgroundTrackingSafely(ownerUserId: owner);
-      if (_disposed || expectedGeneration != _ownerGeneration) return;
+      if (!_isOwnerCleanupCurrent(
+            opGeneration: expectedGeneration,
+            owner: owner,
+          ) ||
+          startGeneration != _backgroundStartGeneration) {
+        return;
+      }
+      await _stopBackgroundTrackingSafely(
+        ownerUserId: owner,
+        expectedGeneration: expectedGeneration,
+        expectedOwnerId: owner,
+      );
+      if (_disposed ||
+          expectedGeneration != _ownerGeneration ||
+          startGeneration != _backgroundStartGeneration) {
+        return;
+      }
     }
 
     _updateSnapshot(
@@ -1989,6 +2121,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   Future<_BackgroundReadinessWaitResult> _awaitBackgroundServiceReadiness({
     required String owner,
     required int expectedGeneration,
+    required int startGeneration,
   }) async {
     final pollMs = _backgroundStartPollInterval.inMilliseconds;
     final maxAttempts = _backgroundStartReadinessTimeout <= Duration.zero
@@ -2003,6 +2136,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     while (true) {
       if (_disposed ||
           expectedGeneration != _ownerGeneration ||
+          startGeneration != _backgroundStartGeneration ||
           _ownerId != owner ||
           !_snapshot.isEnabled ||
           !_snapshot.permissionState.isAllowed ||
@@ -2013,6 +2147,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       final state = await _safeGetBackgroundTrackingState();
       if (_disposed ||
           expectedGeneration != _ownerGeneration ||
+          startGeneration != _backgroundStartGeneration ||
           _ownerId != owner ||
           !_snapshot.isEnabled ||
           !_snapshot.permissionState.isAllowed) {
@@ -2272,8 +2407,19 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           final preserved =
               _syncCoordinator.currentCheckpoint ?? currentCheckpoint!;
           _accumulator.restoreState(preserved.toAccumulatorState());
+          _resetBackgroundSessionState();
           await _stopSensorAndSubscription();
-          await _stopBackgroundTrackingSafely(ownerUserId: owner);
+          if (!_isOwnerCleanupCurrent(
+            opGeneration: opGeneration,
+            owner: owner,
+          )) {
+            return null;
+          }
+          await _stopBackgroundTrackingSafely(
+            ownerUserId: owner,
+            expectedGeneration: opGeneration,
+            expectedOwnerId: owner,
+          );
           if (_disposed || opGeneration != _ownerGeneration) return null;
           _updateSnapshot(
             _snapshotFromCheckpoint(
@@ -2349,8 +2495,19 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         if (preserved != null) {
           _accumulator.restoreState(preserved.toAccumulatorState());
         }
+        _resetBackgroundSessionState();
         await _stopSensorAndSubscription();
-        await _stopBackgroundTrackingSafely(ownerUserId: owner);
+        if (!_isOwnerCleanupCurrent(
+          opGeneration: opGeneration,
+          owner: owner,
+        )) {
+          return null;
+        }
+        await _stopBackgroundTrackingSafely(
+          ownerUserId: owner,
+          expectedGeneration: opGeneration,
+          expectedOwnerId: owner,
+        );
         if (_disposed || opGeneration != _ownerGeneration) return null;
         _updateSnapshot(
           _snapshotFromCheckpoint(
@@ -2427,6 +2584,26 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     if (!reading.rawValue.isFinite || reading.rawValue < 0) return false;
     if (reading.rawValue > maxStepCount) return false;
     if (reading.elapsedRealtimeMs < 0) return false;
+    final localTimestamp = reading.timestamp.toLocal();
+    if (localTimestamp.year < 1970 || localTimestamp.year > 9999) {
+      return false;
+    }
+    final receivedAt = reading.receivedAt;
+    if (receivedAt != null) {
+      final localReceived = receivedAt.toLocal();
+      if (localReceived.year < 1970 || localReceived.year > 9999) {
+        return false;
+      }
+    }
+    if (reading.sensorKind == StepSensorKind.stepCounter) {
+      if ((reading.rawValue - reading.rawValue.roundToDouble()).abs() > 1e-6) {
+        return false;
+      }
+    } else if (reading.sensorKind == StepSensorKind.stepDetector) {
+      if ((reading.rawValue - 1.0).abs() > 1e-6) {
+        return false;
+      }
+    }
     return true;
   }
 
@@ -2471,6 +2648,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   ) => state.isAuthoritativelyReadyForOwner(owner);
 
   void _resetBackgroundSessionState() {
+    _backgroundStartGeneration++;
     _backgroundServiceActive = false;
     _isStartingBackgroundService = false;
     _inFlightBackgroundStart = null;
@@ -2502,12 +2680,39 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     }
   }
 
+  bool _isOwnerCleanupCurrent({
+    required int opGeneration,
+    required String owner,
+  }) => !_disposed && opGeneration == _ownerGeneration && _ownerId == owner;
+
   Future<void> _stopBackgroundTrackingSafely({
     required String? ownerUserId,
+    int? expectedGeneration,
+    String? expectedOwnerId,
   }) async {
-    if (ownerUserId == null || ownerUserId.trim().isEmpty) return;
+    final targetOwner = ownerUserId?.trim();
+    if (targetOwner == null || targetOwner.isEmpty) return;
+    if (expectedGeneration != null &&
+        (_disposed || expectedGeneration != _ownerGeneration)) {
+      return;
+    }
+    if (expectedOwnerId != null && _ownerId != expectedOwnerId) {
+      return;
+    }
+    final nativeState = await _safeGetBackgroundTrackingState();
+    if (expectedGeneration != null &&
+        (_disposed || expectedGeneration != _ownerGeneration)) {
+      return;
+    }
+    if (expectedOwnerId != null && _ownerId != expectedOwnerId) {
+      return;
+    }
+    if (nativeState.activeOwnerUserId != null &&
+        nativeState.activeOwnerUserId != targetOwner) {
+      return;
+    }
     try {
-      await _sensorSource.stopBackgroundTracking(ownerUserId: ownerUserId);
+      await _sensorSource.stopBackgroundTracking(ownerUserId: targetOwner);
     } on Object {
       // Best-effort explicit shutdown.
     }
@@ -2515,10 +2720,32 @@ class AutomaticStepTrackerController extends ChangeNotifier {
 
   Future<void> _clearBackgroundOwnerSafely({
     required String? ownerUserId,
+    int? expectedGeneration,
+    String? expectedOwnerId,
   }) async {
-    if (ownerUserId == null || ownerUserId.trim().isEmpty) return;
+    final targetOwner = ownerUserId?.trim();
+    if (targetOwner == null || targetOwner.isEmpty) return;
+    if (expectedGeneration != null &&
+        (_disposed || expectedGeneration != _ownerGeneration)) {
+      return;
+    }
+    if (expectedOwnerId != null && _ownerId != expectedOwnerId) {
+      return;
+    }
+    final nativeState = await _safeGetBackgroundTrackingState();
+    if (expectedGeneration != null &&
+        (_disposed || expectedGeneration != _ownerGeneration)) {
+      return;
+    }
+    if (expectedOwnerId != null && _ownerId != expectedOwnerId) {
+      return;
+    }
+    if (nativeState.activeOwnerUserId != null &&
+        nativeState.activeOwnerUserId != targetOwner) {
+      return;
+    }
     try {
-      await _sensorSource.clearBackgroundOwnerState(ownerUserId: ownerUserId);
+      await _sensorSource.clearBackgroundOwnerState(ownerUserId: targetOwner);
     } on Object {
       // Best-effort owner-scoped cleanup.
     }

@@ -1,0 +1,1349 @@
+import 'dart:async';
+import 'dart:ui' show AppLifecycleState;
+
+import 'package:fittrack/features/auth/domain/auth_session.dart';
+import 'package:fittrack/features/steps/data/automatic_step_sync_coordinator.dart';
+import 'package:fittrack/features/steps/data/local_step_checkpoint_store.dart';
+import 'package:fittrack/features/steps/data/local_step_tracking_preferences_store.dart';
+import 'package:fittrack/features/steps/domain/daily_step_checkpoint.dart';
+import 'package:fittrack/features/steps/domain/daily_steps_repository.dart';
+import 'package:fittrack/features/steps/domain/daily_steps_values.dart';
+import 'package:fittrack/features/steps/domain/step_notification_service.dart';
+import 'package:fittrack/features/steps/domain/step_sensor_source.dart';
+import 'package:fittrack/features/steps/domain/step_tracking_models.dart';
+import 'package:fittrack/features/steps/presentation/automatic_step_tracker_controller.dart';
+import 'package:fittrack/features/steps/presentation/step_notification_coordinator.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/fake_daily_steps_repository.dart';
+
+const _ownerA = '123e4567-e89b-42d3-a456-426614174011';
+const _ownerB = '123e4567-e89b-42d3-a456-426614174022';
+
+class _MemCheckpointKv implements StepCheckpointKeyValueStore {
+  _MemCheckpointKv({List<String>? eventLog})
+    : events = eventLog ?? <String>[];
+
+  final Map<String, String> values = <String, String>{};
+  final List<String> events;
+  bool failWrite = false;
+
+  @override
+  Future<String?> readString(String key) async => values[key];
+
+  @override
+  Future<bool> writeString(String key, String value) async {
+    events.add('checkpoint_write');
+    if (failWrite) return false;
+    values[key] = value;
+    return true;
+  }
+
+  @override
+  Future<bool> remove(String key) async {
+    values.remove(key);
+    return true;
+  }
+}
+
+class _MemPrefsKv implements StepTrackingPreferenceKeyValueStore {
+  final Map<String, Object> values = <String, Object>{};
+
+  @override
+  Future<Object?> read(String key) async => values[key];
+
+  @override
+  Future<bool> writeBool(String key, bool value) async {
+    values[key] = value;
+    return true;
+  }
+
+  @override
+  Future<bool> remove(String key) async {
+    values.remove(key);
+    return true;
+  }
+}
+
+class _FakeBgStepSensorSource implements StepSensorSource {
+  _FakeBgStepSensorSource({List<String>? eventLog})
+    : events = eventLog ?? <String>[];
+
+  final StreamController<StepSensorReading> _stream =
+      StreamController<StepSensorReading>.broadcast();
+  final List<String> events;
+
+  StepSensorCapabilities capabilities = const StepSensorCapabilities(
+    isSupported: true,
+    hasStepCounter: true,
+    hasStepDetector: false,
+    preferredSensor: StepSensorKind.stepCounter,
+  );
+  StepPermissionState permission = StepPermissionState.granted;
+
+  int startListeningCalls = 0;
+  int stopListeningCalls = 0;
+  int startBackgroundCalls = 0;
+  int stopBackgroundCalls = 0;
+  int clearOwnerCalls = 0;
+  int drainCalls = 0;
+  int ackCalls = 0;
+  int updateNotificationCalls = 0;
+
+  final List<String?> stopBackgroundOwners = <String?>[];
+  final List<bool> stopBackgroundForceFlags = <bool>[];
+  final List<String?> clearOwnerTargets = <String?>[];
+  final List<(String owner, int seq)> ackHistory = <(String, int)>[];
+  final List<(String owner, String title, String body)> notificationUpdates =
+      <(String, String, String)>[];
+
+  BackgroundTrackingState backgroundState =
+      const BackgroundTrackingState.inactive();
+  Future<BackgroundTrackingStartResult> Function(
+    String ownerUserId,
+    bool trackingEnabled,
+    String? title,
+    String? body,
+  )?
+  onStartBackground;
+  Future<BackgroundTrackingState> Function()? onGetBackgroundState;
+  Future<BufferedReadingsDrainResult> Function(String ownerUserId)?
+  onDrainBuffered;
+  Future<BufferedReadingsAckResult> Function(
+    String ownerUserId,
+    int upToSequence,
+  )?
+  onAckBuffered;
+  Future<BackgroundTrackingStopResult> Function(
+    String? ownerUserId,
+    bool forceStop,
+  )?
+  onStopBackground;
+
+  bool failAck = false;
+  bool throwOnAck = false;
+  BufferedReadingsDrainResult? nextDrainResult;
+
+  @override
+  Future<StepSensorCapabilities> getCapabilities() async => capabilities;
+
+  @override
+  Future<StepPermissionState> checkPermission() async => permission;
+
+  @override
+  Future<StepPermissionState> requestPermission() async => permission;
+
+  @override
+  Future<bool> openAppSettings() async => true;
+
+  @override
+  Future<StepSensorStartResult> startListening() async {
+    startListeningCalls++;
+    events.add('startListening');
+    if (!capabilities.isSupported) {
+      return const StepSensorStartResult.unsupported();
+    }
+    if (!permission.isAllowed) {
+      return StepSensorStartResult(
+        started: false,
+        status: permission == StepPermissionState.permanentlyDenied
+            ? StepTrackingStatus.permissionPermanentlyDenied
+            : StepTrackingStatus.permissionRequired,
+        activeSensor: StepSensorKind.none,
+        permissionState: permission,
+      );
+    }
+    return StepSensorStartResult(
+      started: true,
+      status: StepTrackingStatus.listening,
+      activeSensor: capabilities.preferredSensor,
+      permissionState: permission,
+    );
+  }
+
+  @override
+  Future<void> stopListening() async {
+    stopListeningCalls++;
+    events.add('stopListening');
+  }
+
+  @override
+  Stream<StepSensorReading> get readings => _stream.stream;
+
+  @override
+  Future<BackgroundTrackingStartResult> startBackgroundTracking({
+    required String ownerUserId,
+    required bool trackingEnabled,
+    String? notificationTitle,
+    String? notificationBody,
+  }) async {
+    startBackgroundCalls++;
+    events.add('startBg:$ownerUserId');
+    final handler = onStartBackground;
+    if (handler != null) {
+      return handler(
+        ownerUserId,
+        trackingEnabled,
+        notificationTitle,
+        notificationBody,
+      );
+    }
+    return BackgroundTrackingStartResult(
+      started: true,
+      status: BackgroundTrackingStartStatus.started,
+      sensorOwnership: StepSensorOwnership.backgroundService,
+      activeSensor: capabilities.preferredSensor,
+      permissionState: permission,
+      servicePhase: BackgroundServiceStartPhase.dispatched,
+      isReady: false,
+    );
+  }
+
+  @override
+  Future<BackgroundTrackingStopResult> stopBackgroundTracking({
+    String? ownerUserId,
+    bool forceStop = false,
+  }) async {
+    stopBackgroundCalls++;
+    stopBackgroundOwners.add(ownerUserId);
+    stopBackgroundForceFlags.add(forceStop);
+    events.add('stopBg:$ownerUserId');
+    final handler = onStopBackground;
+    if (handler != null) return handler(ownerUserId, forceStop);
+    if (backgroundState.activeOwnerUserId == ownerUserId || forceStop) {
+      backgroundState = const BackgroundTrackingState.inactive();
+      return const BackgroundTrackingStopResult(
+        stopped: true,
+        status: BackgroundTrackingStopStatus.stopped,
+        sensorOwnership: StepSensorOwnership.stopped,
+      );
+    }
+    if (backgroundState.activeOwnerUserId != null &&
+        backgroundState.activeOwnerUserId != ownerUserId) {
+      return const BackgroundTrackingStopResult(
+        stopped: false,
+        status: BackgroundTrackingStopStatus.ownerMismatch,
+        sensorOwnership: StepSensorOwnership.backgroundService,
+      );
+    }
+    return const BackgroundTrackingStopResult.notActive();
+  }
+
+  @override
+  Future<BackgroundTrackingState> getBackgroundTrackingState() async {
+    final handler = onGetBackgroundState;
+    if (handler != null) return handler();
+    return backgroundState;
+  }
+
+  @override
+  Future<BufferedReadingsDrainResult> drainBufferedReadings({
+    required String ownerUserId,
+  }) async {
+    drainCalls++;
+    events.add('drain:$ownerUserId');
+    final handler = onDrainBuffered;
+    if (handler != null) return handler(ownerUserId);
+    return nextDrainResult ??
+        BufferedReadingsDrainResult.empty(ownerUserId: ownerUserId);
+  }
+
+  @override
+  Future<BufferedReadingsAckResult> acknowledgeBufferedReadings({
+    required String ownerUserId,
+    required int upToSequence,
+  }) async {
+    ackCalls++;
+    ackHistory.add((ownerUserId, upToSequence));
+    events.add('ack:$ownerUserId:$upToSequence');
+    final handler = onAckBuffered;
+    if (handler != null) return handler(ownerUserId, upToSequence);
+    if (throwOnAck) throw StateError('ack failed');
+    if (failAck) {
+      return const BufferedReadingsAckResult.error(
+        status: BufferedReadingsAckStatus.error,
+      );
+    }
+    return BufferedReadingsAckResult(
+      acknowledged: true,
+      status: BufferedReadingsAckStatus.ok,
+      acknowledgedCount: 1,
+      lastAcknowledgedSequence: upToSequence,
+    );
+  }
+
+  @override
+  Future<BackgroundTrackingStopResult> clearBackgroundOwnerState({
+    String? ownerUserId,
+    bool forceStop = false,
+  }) async {
+    clearOwnerCalls++;
+    clearOwnerTargets.add(ownerUserId);
+    events.add('clear:$ownerUserId');
+    return stopBackgroundTracking(
+      ownerUserId: ownerUserId,
+      forceStop: forceStop,
+    );
+  }
+
+  @override
+  Future<BackgroundNotificationUpdateResult> updateBackgroundNotification({
+    required String ownerUserId,
+    required String title,
+    required String body,
+  }) async {
+    updateNotificationCalls++;
+    notificationUpdates.add((ownerUserId, title, body));
+    events.add('notif:$ownerUserId:$body');
+    if (!backgroundState.isAuthoritativelyReadyForOwner(ownerUserId)) {
+      return const BackgroundNotificationUpdateResult.notActive();
+    }
+    return const BackgroundNotificationUpdateResult(
+      updated: true,
+      deduplicated: false,
+      notificationsEnabled: true,
+      status: BackgroundNotificationUpdateStatus.ok,
+    );
+  }
+
+  void emitLive(StepSensorReading reading) => _stream.add(reading);
+
+  void emitStreamError(Object error) => _stream.addError(error);
+
+  Future<void> close() => _stream.close();
+}
+
+class _FakeNotificationService implements StepNotificationService {
+  StepNotificationPermissionResult permission =
+      const StepNotificationPermissionResult(
+        state: StepNotificationPermissionState.granted,
+        notificationsEnabled: true,
+        runtimePermissionGranted: true,
+        canShowNotification: true,
+      );
+  int showCalls = 0;
+  int cancelCalls = 0;
+  final List<String> shownBodies = <String>[];
+
+  @override
+  Future<StepNotificationPermissionResult> checkPermission() async =>
+      permission;
+
+  @override
+  Future<StepNotificationPermissionResult> requestPermission() async =>
+      permission;
+
+  @override
+  Future<StepNotificationUpdateResult> showOrUpdate(
+    StepNotificationPayload payload,
+  ) async {
+    showCalls++;
+    shownBodies.add(payload.body);
+    return StepNotificationUpdateResult(
+      shown: permission.canShowNotification,
+      deduplicated: false,
+      notificationsEnabled: permission.notificationsEnabled,
+      permissionState: permission.state,
+    );
+  }
+
+  @override
+  Future<bool> cancel() async {
+    cancelCalls++;
+    return true;
+  }
+}
+
+BackgroundTrackingState _readyState({
+  required String owner,
+  StepSensorKind sensor = StepSensorKind.stepCounter,
+  bool hasBuffered = false,
+  int bufferedCount = 0,
+  int lastBufferedSeq = 0,
+  int lastAckedSeq = 0,
+  bool isListening = true,
+}) => BackgroundTrackingState(
+  isServiceRunning: true,
+  isTrackingEnabled: true,
+  isListening: isListening,
+  activeOwnerUserId: owner,
+  sensorOwnership: StepSensorOwnership.backgroundService,
+  activeSensor: sensor,
+  hasBufferedReadings: hasBuffered,
+  bufferedReadingCount: bufferedCount,
+  lastBufferedSequence: lastBufferedSeq,
+  lastAcknowledgedSequence: lastAckedSeq,
+  servicePhase: BackgroundServiceStartPhase.ready,
+  isReady: true,
+);
+
+BackgroundTrackingState _dispatchedState(String owner) =>
+    BackgroundTrackingState(
+      isServiceRunning: false,
+      isTrackingEnabled: true,
+      isListening: false,
+      activeOwnerUserId: owner,
+      sensorOwnership: StepSensorOwnership.foregroundActivity,
+      activeSensor: StepSensorKind.stepCounter,
+      hasBufferedReadings: false,
+      bufferedReadingCount: 0,
+      lastBufferedSequence: 0,
+      lastAcknowledgedSequence: 0,
+      servicePhase: BackgroundServiceStartPhase.dispatched,
+      isReady: false,
+    );
+
+BackgroundTrackingState _failedState(
+  String owner, {
+  String status = 'registration_failed',
+  String message = 'Sensor registration failed',
+}) => BackgroundTrackingState(
+  isServiceRunning: false,
+  isTrackingEnabled: false,
+  isListening: false,
+  activeOwnerUserId: owner,
+  sensorOwnership: StepSensorOwnership.stopped,
+  activeSensor: StepSensorKind.none,
+  hasBufferedReadings: false,
+  bufferedReadingCount: 0,
+  lastBufferedSequence: 0,
+  lastAcknowledgedSequence: 0,
+  servicePhase: BackgroundServiceStartPhase.failed,
+  isReady: false,
+  lastStartFailureStatus: status,
+  lastStartFailureMessage: message,
+);
+
+StepSensorReading _counterReading(
+  int rawValue,
+  DateTime timestamp,
+  int elapsedMs,
+) => StepSensorReading(
+  sensorKind: StepSensorKind.stepCounter,
+  rawValue: rawValue.toDouble(),
+  timestamp: timestamp,
+  elapsedRealtimeMs: elapsedMs,
+);
+
+StepSensorReading _detectorReading(DateTime timestamp, int elapsedMs) =>
+    StepSensorReading(
+      sensorKind: StepSensorKind.stepDetector,
+      rawValue: 1.0,
+      timestamp: timestamp,
+      elapsedRealtimeMs: elapsedMs,
+    );
+
+BufferedStepReading _buffered(
+  int sequence,
+  String owner,
+  StepSensorReading reading,
+) => BufferedStepReading(
+  sequence: sequence,
+  ownerUserId: owner,
+  reading: reading,
+);
+
+final class _Fixture {
+  _Fixture({
+    DateTime? now,
+    bool initialEnabled = true,
+    String owner = _ownerA,
+    Duration pollInterval = const Duration(milliseconds: 5),
+    Duration readinessTimeout = const Duration(milliseconds: 80),
+  }) : currentNow = now ?? DateTime(2026, 12, 28, 12, 0) {
+    events = <String>[];
+    checkpointKv = _MemCheckpointKv(eventLog: events);
+    prefsKv = _MemPrefsKv();
+    sensor = _FakeBgStepSensorSource(eventLog: events);
+    stepsRepo = FakeDailyStepsRepository(now: currentNow);
+    checkpointStore = LocalStepCheckpointStore(store: checkpointKv);
+    prefsStore = LocalStepTrackingPreferencesStore(store: prefsKv);
+    sync = AutomaticStepSyncCoordinator(
+      repository: stepsRepo,
+      checkpointStore: checkpointStore,
+      policy: const AutomaticStepSyncPolicy(
+        stepThreshold: 500,
+        debounceInterval: Duration(minutes: 5),
+      ),
+      clock: () => currentNow,
+    );
+    controller = AutomaticStepTrackerController(
+      sensorSource: sensor,
+      preferencesStore: prefsStore,
+      syncCoordinator: sync,
+      clock: () => currentNow,
+      backgroundStartPollInterval: pollInterval,
+      backgroundStartReadinessTimeout: readinessTimeout,
+    );
+    if (initialEnabled) {
+      unawaited(prefsStore.setEnabled(ownerUserId: owner, enabled: true));
+    }
+    addTearDown(sensor.close);
+    addTearDown(controller.dispose);
+  }
+
+  DateTime currentNow;
+  late final List<String> events;
+  late final _MemCheckpointKv checkpointKv;
+  late final _MemPrefsKv prefsKv;
+  late final _FakeBgStepSensorSource sensor;
+  late final FakeDailyStepsRepository stepsRepo;
+  late final LocalStepCheckpointStore checkpointStore;
+  late final LocalStepTrackingPreferencesStore prefsStore;
+  late final AutomaticStepSyncCoordinator sync;
+  late final AutomaticStepTrackerController controller;
+
+  Future<void> signIn({
+    String owner = _ownerA,
+    int generation = 1,
+  }) => controller.syncWithAuthSession(
+    status: AuthSessionStatus.authenticated,
+    userId: owner,
+    generation: generation,
+  );
+}
+
+void main() {
+  group('Service readiness transitions', () {
+    test('remains false while dispatched and turns true only after READY for current owner', () async {
+      final f = _Fixture();
+      var pollCount = 0;
+      f.sensor.onGetBackgroundState = () async {
+        pollCount++;
+        if (pollCount < 3) return _dispatchedState(_ownerA);
+        f.sensor.backgroundState = _readyState(owner: _ownerA);
+        return f.sensor.backgroundState;
+      };
+
+      final observed = <bool>[];
+      f.controller.addListener(
+        () => observed.add(f.controller.snapshot.isBackgroundTrackingActive),
+      );
+
+      await f.signIn(owner: _ownerA);
+
+      expect(pollCount, greaterThanOrEqualTo(3));
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isTrue);
+      expect(observed, contains(false));
+    });
+
+    test('fails fast on synchronous Android rejection and keeps foreground tracking alive', () async {
+      final f = _Fixture();
+      f.sensor.onStartBackground = (_, _, _, _) async =>
+          const BackgroundTrackingStartResult(
+            started: false,
+            status: BackgroundTrackingStartStatus.startNotAllowed,
+            sensorOwnership: StepSensorOwnership.foregroundActivity,
+            activeSensor: StepSensorKind.stepCounter,
+            permissionState: StepPermissionState.granted,
+            servicePhase: BackgroundServiceStartPhase.failed,
+            isReady: false,
+          );
+
+      await f.signIn(owner: _ownerA);
+
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
+      expect(f.controller.snapshot.isListening, isTrue);
+      expect(f.controller.snapshot.errorMessage, isNotNull);
+    });
+
+    test('fails fast on asynchronous service failure without waiting for timeout', () async {
+      final f = _Fixture(
+        pollInterval: const Duration(milliseconds: 5),
+        readinessTimeout: const Duration(milliseconds: 500),
+      );
+      var polls = 0;
+      f.sensor.onGetBackgroundState = () async {
+        polls++;
+        if (polls == 1) return _dispatchedState(_ownerA);
+        return _failedState(_ownerA, status: 'registration_failed');
+      };
+
+      await f.signIn(owner: _ownerA);
+
+      expect(polls, lessThanOrEqualTo(3));
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
+      expect(f.controller.snapshot.isListening, isTrue);
+      expect(f.controller.snapshot.errorMessage, isNotNull);
+    });
+
+    test('readiness timeout keeps foreground listening alive and never falsely sets active', () async {
+      final f = _Fixture(
+        pollInterval: const Duration(milliseconds: 5),
+        readinessTimeout: const Duration(milliseconds: 20),
+      );
+      f.sensor.onGetBackgroundState = () async => _dispatchedState(_ownerA);
+
+      await f.signIn(owner: _ownerA);
+
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
+      expect(f.controller.snapshot.isListening, isTrue);
+      expect(f.controller.snapshot.errorMessage, contains('did not finish'));
+    });
+
+    test('stale start completion for owner A after switching to owner B stops A and never activates B', () async {
+      final f = _Fixture(initialEnabled: false);
+      await f.prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true);
+      await f.prefsStore.setEnabled(ownerUserId: _ownerB, enabled: false);
+
+      final startEnteredA = Completer<void>();
+      final startGateA = Completer<BackgroundTrackingStartResult>();
+      f.sensor.onStartBackground = (owner, _, _, _) async {
+        if (owner == _ownerA) {
+          if (!startEnteredA.isCompleted) startEnteredA.complete();
+          return startGateA.future;
+        }
+        return const BackgroundTrackingStartResult.unsupported();
+      };
+
+      final signInA = f.signIn(owner: _ownerA, generation: 1);
+      await startEnteredA.future;
+
+      await f.signIn(owner: _ownerB, generation: 2);
+      startGateA.complete(
+        const BackgroundTrackingStartResult(
+          started: true,
+          status: BackgroundTrackingStartStatus.started,
+          sensorOwnership: StepSensorOwnership.backgroundService,
+          activeSensor: StepSensorKind.stepCounter,
+          permissionState: StepPermissionState.granted,
+          servicePhase: BackgroundServiceStartPhase.ready,
+          isReady: true,
+        ),
+      );
+      await signInA;
+
+      expect(f.controller.snapshot.ownerUserId, _ownerB);
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
+      expect(f.sensor.stopBackgroundOwners, contains(_ownerA));
+    });
+
+    test('disable during in-flight background start aborts readiness and stops owner cleanly', () async {
+      final f = _Fixture();
+      final pollGate = Completer<void>();
+      var enteredPoll = false;
+      final enteredCompleter = Completer<void>();
+
+      f.sensor.onGetBackgroundState = () async {
+        if (!enteredPoll) {
+          enteredPoll = true;
+          enteredCompleter.complete();
+          await pollGate.future;
+        }
+        return _readyState(owner: _ownerA);
+      };
+
+      final signInFuture = f.signIn(owner: _ownerA);
+      await enteredCompleter.future;
+
+      await f.controller.disable();
+      pollGate.complete();
+      await signInFuture;
+
+      expect(f.controller.snapshot.isEnabled, isFalse);
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
+      expect(f.sensor.stopBackgroundOwners, contains(_ownerA));
+    });
+
+    test('disposal while readiness polling is in progress exits without throwing', () async {
+      final f = _Fixture();
+      final pollGate = Completer<void>();
+      final entered = Completer<void>();
+      f.sensor.onGetBackgroundState = () async {
+        if (!entered.isCompleted) entered.complete();
+        await pollGate.future;
+        return _readyState(owner: _ownerA);
+      };
+
+      final signInFuture = f.signIn(owner: _ownerA);
+      await entered.future;
+      f.controller.dispose();
+      pollGate.complete();
+      await signInFuture;
+
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
+    });
+
+    test('duplicate already_running ready start does not register another foreground listener', () async {
+      final f = _Fixture();
+      f.sensor.backgroundState = _readyState(owner: _ownerA);
+      f.sensor.onStartBackground = (_, _, _, _) async =>
+          const BackgroundTrackingStartResult(
+            started: true,
+            status: BackgroundTrackingStartStatus.alreadyRunning,
+            sensorOwnership: StepSensorOwnership.backgroundService,
+            activeSensor: StepSensorKind.stepCounter,
+            permissionState: StepPermissionState.granted,
+            servicePhase: BackgroundServiceStartPhase.ready,
+            isReady: true,
+          );
+
+      await f.signIn(owner: _ownerA);
+      final initialStarts = f.sensor.startListeningCalls;
+
+      await f.controller.refreshCapabilities();
+      expect(f.sensor.startListeningCalls, initialStarts);
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isTrue);
+    });
+
+    test('delayed start during paused transition waits for readiness instead of stopping prematurely', () async {
+      final f = _Fixture(
+        pollInterval: const Duration(milliseconds: 5),
+        readinessTimeout: const Duration(milliseconds: 200),
+      );
+      final enteredPoll = Completer<void>();
+      final readyGate = Completer<void>();
+      f.sensor.onGetBackgroundState = () async {
+        if (!readyGate.isCompleted) {
+          if (!enteredPoll.isCompleted) enteredPoll.complete();
+          return _dispatchedState(_ownerA);
+        }
+        f.sensor.backgroundState = _readyState(owner: _ownerA);
+        return f.sensor.backgroundState;
+      };
+
+      final signInFuture = f.signIn(owner: _ownerA);
+      await enteredPoll.future;
+
+      final pauseFuture = f.controller.handleAppLifecycleState(
+        AppLifecycleState.paused,
+      );
+      readyGate.complete();
+      await Future.wait(<Future<void>>[signInFuture, pauseFuture]);
+
+      expect(f.sensor.stopListeningCalls, 0);
+      expect(f.controller.snapshot.isForeground, isFalse);
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isTrue);
+    });
+
+    test('revoking permission while polling aborts and stops tracking', () async {
+      final f = _Fixture();
+      var polls = 0;
+      f.sensor.onGetBackgroundState = () async {
+        polls++;
+        if (polls == 1) return _dispatchedState(_ownerA);
+        return _failedState(_ownerA, status: 'permission_denied');
+      };
+
+      await f.signIn(owner: _ownerA);
+
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
+      expect(f.controller.snapshot.isListening, isFalse);
+      expect(
+        f.controller.snapshot.permissionState,
+        StepPermissionState.denied,
+      );
+    });
+  });
+
+  group('Lifecycle and sensor ownership transitions', () {
+    test('inactive transient keeps tracking and accepts live step readings', () async {
+      final f = _Fixture();
+      f.sensor.backgroundState = _readyState(owner: _ownerA);
+      f.sensor.onStartBackground = (_, _, _, _) async =>
+          const BackgroundTrackingStartResult(
+            started: true,
+            status: BackgroundTrackingStartStatus.alreadyRunning,
+            sensorOwnership: StepSensorOwnership.backgroundService,
+            activeSensor: StepSensorKind.stepCounter,
+            permissionState: StepPermissionState.granted,
+            servicePhase: BackgroundServiceStartPhase.ready,
+            isReady: true,
+          );
+      await f.signIn(owner: _ownerA);
+
+      await f.controller.handleAppLifecycleState(AppLifecycleState.inactive);
+      final t0 = f.currentNow;
+      f.sensor.emitLive(_counterReading(1000, t0, 1000));
+      f.sensor.emitLive(
+        _counterReading(1042, t0.add(const Duration(seconds: 10)), 11000),
+      );
+      await f.controller.waitForPendingReadings();
+
+      expect(f.controller.snapshot.todaySteps, 42);
+      expect(f.sensor.stopListeningCalls, 0);
+
+      await f.controller.handleAppLifecycleState(AppLifecycleState.resumed);
+      expect(f.controller.snapshot.isForeground, isTrue);
+      expect(f.controller.snapshot.todaySteps, 42);
+    });
+
+    test('paused, hidden, and detached retain active background service without resetting baseline', () async {
+      final f = _Fixture();
+      f.sensor.backgroundState = _readyState(owner: _ownerA);
+      f.sensor.onStartBackground = (_, _, _, _) async =>
+          const BackgroundTrackingStartResult(
+            started: true,
+            status: BackgroundTrackingStartStatus.alreadyRunning,
+            sensorOwnership: StepSensorOwnership.backgroundService,
+            activeSensor: StepSensorKind.stepCounter,
+            permissionState: StepPermissionState.granted,
+            servicePhase: BackgroundServiceStartPhase.ready,
+            isReady: true,
+          );
+      await f.signIn(owner: _ownerA);
+
+      final t0 = f.currentNow;
+      f.sensor.emitLive(_counterReading(500, t0, 1000));
+      f.sensor.emitLive(
+        _counterReading(520, t0.add(const Duration(seconds: 5)), 6000),
+      );
+      await f.controller.waitForPendingReadings();
+
+      await f.controller.handleAppLifecycleState(AppLifecycleState.paused);
+      await f.controller.handleAppLifecycleState(AppLifecycleState.hidden);
+      await f.controller.handleAppLifecycleState(AppLifecycleState.detached);
+
+      expect(f.sensor.stopListeningCalls, 0);
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isTrue);
+      expect(f.controller.snapshot.todaySteps, 20);
+    });
+
+    test('stream error clears active flag when native service is unexpectedly gone', () async {
+      final f = _Fixture();
+      f.sensor.backgroundState = _readyState(owner: _ownerA);
+      f.sensor.onStartBackground = (_, _, _, _) async =>
+          const BackgroundTrackingStartResult(
+            started: true,
+            status: BackgroundTrackingStartStatus.alreadyRunning,
+            sensorOwnership: StepSensorOwnership.backgroundService,
+            activeSensor: StepSensorKind.stepCounter,
+            permissionState: StepPermissionState.granted,
+            servicePhase: BackgroundServiceStartPhase.ready,
+            isReady: true,
+          );
+      await f.signIn(owner: _ownerA);
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isTrue);
+
+      // Service destroyed externally.
+      f.sensor.backgroundState = const BackgroundTrackingState.inactive();
+      f.sensor.emitStreamError(StateError('stream lost'));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
+      expect(f.controller.snapshot.status, StepTrackingStatus.error);
+    });
+
+    test('stream error preserves isBackgroundTrackingActive when native service remains ready', () async {
+      final f = _Fixture();
+      f.sensor.backgroundState = _readyState(owner: _ownerA);
+      f.sensor.onStartBackground = (_, _, _, _) async =>
+          const BackgroundTrackingStartResult(
+            started: true,
+            status: BackgroundTrackingStartStatus.alreadyRunning,
+            sensorOwnership: StepSensorOwnership.backgroundService,
+            activeSensor: StepSensorKind.stepCounter,
+            permissionState: StepPermissionState.granted,
+            servicePhase: BackgroundServiceStartPhase.ready,
+            isReady: true,
+          );
+      await f.signIn(owner: _ownerA);
+
+      f.sensor.emitStreamError(StateError('transient channel glitch'));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isTrue);
+      expect(f.controller.snapshot.status, StepTrackingStatus.error);
+    });
+  });
+
+  group('Buffered recovery and acknowledgement safety', () {
+    test('persists checkpoint before acknowledging and replays counter readings in sequence', () async {
+      final f = _Fixture();
+      final t0 = f.currentNow;
+      f.sensor.backgroundState = _readyState(
+        owner: _ownerA,
+        hasBuffered: true,
+        bufferedCount: 2,
+        lastBufferedSeq: 2,
+      );
+      f.sensor.nextDrainResult = BufferedReadingsDrainResult(
+        status: BufferedReadingsDrainStatus.ok,
+        ownerUserId: _ownerA,
+        lastBufferedSequence: 2,
+        lastAcknowledgedSequence: 0,
+        readings: <BufferedStepReading>[
+          _buffered(1, _ownerA, _counterReading(1000, t0, 1000)),
+          _buffered(
+            2,
+            _ownerA,
+            _counterReading(1035, t0.add(const Duration(seconds: 15)), 16000),
+          ),
+        ],
+      );
+      f.sensor.onStartBackground = (_, _, _, _) async =>
+          const BackgroundTrackingStartResult(
+            started: true,
+            status: BackgroundTrackingStartStatus.alreadyRunning,
+            sensorOwnership: StepSensorOwnership.backgroundService,
+            activeSensor: StepSensorKind.stepCounter,
+            permissionState: StepPermissionState.granted,
+            servicePhase: BackgroundServiceStartPhase.ready,
+            isReady: true,
+          );
+
+      await f.signIn(owner: _ownerA);
+
+      expect(f.controller.snapshot.todaySteps, 35);
+      expect(f.sensor.ackHistory, <(String, int)>[(_ownerA, 2)]);
+      final ackIndex = f.events.indexOf('ack:$_ownerA:2');
+      final lastWriteIndex = f.events.lastIndexOf('checkpoint_write');
+      expect(ackIndex, greaterThan(-1));
+      expect(lastWriteIndex, greaterThan(-1));
+      expect(lastWriteIndex, lessThan(ackIndex));
+    });
+
+    test('checkpoint persistence failure retains unacknowledged buffered entries', () async {
+      final f = _Fixture();
+      f.checkpointKv.failWrite = true;
+      final t0 = f.currentNow;
+      f.sensor.backgroundState = _readyState(
+        owner: _ownerA,
+        hasBuffered: true,
+        bufferedCount: 1,
+        lastBufferedSeq: 1,
+      );
+      f.sensor.nextDrainResult = BufferedReadingsDrainResult(
+        status: BufferedReadingsDrainStatus.ok,
+        ownerUserId: _ownerA,
+        lastBufferedSequence: 1,
+        lastAcknowledgedSequence: 0,
+        readings: <BufferedStepReading>[
+          _buffered(1, _ownerA, _counterReading(1000, t0, 1000)),
+        ],
+      );
+
+      final observedErrors = <String>[];
+      f.controller.addListener(() {
+        final msg = f.controller.snapshot.errorMessage;
+        if (msg != null) observedErrors.add(msg);
+      });
+
+      await f.signIn(owner: _ownerA);
+
+      expect(f.sensor.ackCalls, 0);
+      expect(
+        observedErrors,
+        contains('Could not save step progress locally.'),
+      );
+    });
+
+    test('ack failure retry does not inflate step count on subsequent recovery', () async {
+      final f = _Fixture();
+      final t0 = f.currentNow;
+      f.sensor.throwOnAck = true;
+      f.sensor.backgroundState = _readyState(
+        owner: _ownerA,
+        hasBuffered: true,
+        bufferedCount: 2,
+        lastBufferedSeq: 2,
+      );
+      f.sensor.nextDrainResult = BufferedReadingsDrainResult(
+        status: BufferedReadingsDrainStatus.ok,
+        ownerUserId: _ownerA,
+        lastBufferedSequence: 2,
+        lastAcknowledgedSequence: 0,
+        readings: <BufferedStepReading>[
+          _buffered(1, _ownerA, _counterReading(1000, t0, 1000)),
+          _buffered(
+            2,
+            _ownerA,
+            _counterReading(1025, t0.add(const Duration(seconds: 5)), 6000),
+          ),
+        ],
+      );
+      f.sensor.onStartBackground = (_, _, _, _) async =>
+          const BackgroundTrackingStartResult(
+            started: true,
+            status: BackgroundTrackingStartStatus.alreadyRunning,
+            sensorOwnership: StepSensorOwnership.backgroundService,
+            activeSensor: StepSensorKind.stepCounter,
+            permissionState: StepPermissionState.granted,
+            servicePhase: BackgroundServiceStartPhase.ready,
+            isReady: true,
+          );
+
+      await f.signIn(owner: _ownerA);
+      expect(f.controller.snapshot.todaySteps, 25);
+
+      f.sensor.throwOnAck = false;
+      await f.controller.refreshCapabilities();
+
+      expect(f.controller.snapshot.todaySteps, 25);
+      expect(f.sensor.ackHistory.last, (_ownerA, 2));
+    });
+
+    test('rejects batch with invalid detector value, duplicate sequence, or wrong owner without acknowledging', () async {
+      final f = _Fixture();
+      final t0 = f.currentNow;
+      f.sensor.backgroundState = _readyState(
+        owner: _ownerA,
+        hasBuffered: true,
+        bufferedCount: 2,
+        lastBufferedSeq: 2,
+      );
+      // Malformed detector value (rawValue != 1.0) in entry 2 must reject batch atomically.
+      f.sensor.nextDrainResult = BufferedReadingsDrainResult(
+        status: BufferedReadingsDrainStatus.ok,
+        ownerUserId: _ownerA,
+        lastBufferedSequence: 2,
+        lastAcknowledgedSequence: 0,
+        readings: <BufferedStepReading>[
+          _buffered(1, _ownerA, _detectorReading(t0, 1000)),
+          _buffered(
+            2,
+            _ownerA,
+            StepSensorReading(
+              sensorKind: StepSensorKind.stepDetector,
+              rawValue: 4.0,
+              timestamp: t0.add(const Duration(seconds: 2)),
+              elapsedRealtimeMs: 3000,
+            ),
+          ),
+        ],
+      );
+
+      await f.signIn(owner: _ownerA);
+      expect(f.controller.snapshot.todaySteps, isNull);
+      expect(f.sensor.ackCalls, 0);
+
+      // Duplicate sequence in batch must be rejected atomically.
+      f.sensor.nextDrainResult = BufferedReadingsDrainResult(
+        status: BufferedReadingsDrainStatus.ok,
+        ownerUserId: _ownerA,
+        lastBufferedSequence: 2,
+        lastAcknowledgedSequence: 0,
+        readings: <BufferedStepReading>[
+          _buffered(2, _ownerA, _detectorReading(t0, 1000)),
+          _buffered(
+            2,
+            _ownerA,
+            _detectorReading(t0.add(const Duration(seconds: 1)), 2000),
+          ),
+        ],
+      );
+      await f.controller.refreshCapabilities();
+      expect(f.controller.snapshot.todaySteps, isNull);
+      expect(f.sensor.ackCalls, 0);
+
+      // Wrong owner entry in batch must be rejected atomically.
+      f.sensor.nextDrainResult = BufferedReadingsDrainResult(
+        status: BufferedReadingsDrainStatus.ok,
+        ownerUserId: _ownerA,
+        lastBufferedSequence: 2,
+        lastAcknowledgedSequence: 0,
+        readings: <BufferedStepReading>[
+          _buffered(1, _ownerA, _detectorReading(t0, 1000)),
+          _buffered(
+            2,
+            _ownerB,
+            _detectorReading(t0.add(const Duration(seconds: 1)), 2000),
+          ),
+        ],
+      );
+      await f.controller.refreshCapabilities();
+      expect(f.controller.snapshot.todaySteps, isNull);
+      expect(f.sensor.ackCalls, 0);
+    });
+
+    test('manual baseline stays authoritative and skips pre-manual buffered readings', () async {
+      final f = _Fixture();
+      final t0 = f.currentNow;
+      final manualTime = t0.add(const Duration(minutes: 10));
+      await f.checkpointStore.save(
+        DailyStepCheckpoint(
+          ownerUserId: _ownerA,
+          calendarDate: stepsCalendarDate(t0),
+          accumulatedSteps: 2500,
+          sensorKind: StepSensorKind.stepCounter,
+          lastCounterValue: null,
+          updatedAt: manualTime,
+          pendingSync: false,
+          isManualBaseline: true,
+          manualBaselineUpdatedAt: manualTime,
+        ),
+      );
+      f.sensor.backgroundState = _readyState(
+        owner: _ownerA,
+        hasBuffered: true,
+        bufferedCount: 2,
+        lastBufferedSeq: 2,
+      );
+      f.sensor.nextDrainResult = BufferedReadingsDrainResult(
+        status: BufferedReadingsDrainStatus.ok,
+        ownerUserId: _ownerA,
+        lastBufferedSequence: 2,
+        lastAcknowledgedSequence: 0,
+        readings: <BufferedStepReading>[
+          _buffered(
+            1,
+            _ownerA,
+            _counterReading(500, t0.add(const Duration(minutes: 5)), 1000),
+          ),
+          _buffered(
+            2,
+            _ownerA,
+            _counterReading(550, t0.add(const Duration(minutes: 9)), 2000),
+          ),
+        ],
+      );
+
+      await f.signIn(owner: _ownerA);
+
+      expect(f.controller.snapshot.todaySteps, 2500);
+      expect(f.sensor.ackHistory, <(String, int)>[( _ownerA, 2)]);
+    });
+
+    test('pending prior-day checkpoint blocks rollover on sign-in without acknowledging buffered readings', () async {
+      final f = _Fixture();
+      final today = f.currentNow;
+      final yesterday = today.subtract(const Duration(days: 1));
+      f.stepsRepo.saveRecordFailure = DailyStepsFailureKind.unavailable;
+      await f.checkpointStore.save(
+        DailyStepCheckpoint(
+          ownerUserId: _ownerA,
+          calendarDate: stepsCalendarDate(yesterday),
+          accumulatedSteps: 1200,
+          sensorKind: StepSensorKind.stepCounter,
+          lastCounterValue: 1200,
+          lastElapsedRealtimeMs: 5000,
+          lastEventTimestamp: yesterday,
+          updatedAt: yesterday,
+          pendingSync: true,
+        ),
+      );
+      f.sensor.backgroundState = _readyState(
+        owner: _ownerA,
+        hasBuffered: true,
+        bufferedCount: 1,
+        lastBufferedSeq: 1,
+      );
+      f.sensor.nextDrainResult = BufferedReadingsDrainResult(
+        status: BufferedReadingsDrainStatus.ok,
+        ownerUserId: _ownerA,
+        lastBufferedSequence: 1,
+        lastAcknowledgedSequence: 0,
+        readings: <BufferedStepReading>[
+          _buffered(1, _ownerA, _counterReading(1300, today, 9000)),
+        ],
+      );
+
+      await f.signIn(owner: _ownerA);
+
+      expect(f.controller.snapshot.isRolloverBlocked, isTrue);
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
+      expect(f.controller.snapshot.isListening, isFalse);
+      expect(f.sensor.ackCalls, 0);
+      expect(f.sensor.stopBackgroundCalls, 0);
+    });
+
+    test('pending prior-day checkpoint with empty buffer stops owner service on sign-in and resumes after sync succeeds', () async {
+      final f = _Fixture();
+      final today = f.currentNow;
+      final yesterday = today.subtract(const Duration(days: 1));
+      f.stepsRepo.saveRecordFailure = DailyStepsFailureKind.unavailable;
+      await f.checkpointStore.save(
+        DailyStepCheckpoint(
+          ownerUserId: _ownerA,
+          calendarDate: stepsCalendarDate(yesterday),
+          accumulatedSteps: 1200,
+          sensorKind: StepSensorKind.stepCounter,
+          lastCounterValue: 1200,
+          lastElapsedRealtimeMs: 5000,
+          lastEventTimestamp: yesterday,
+          updatedAt: yesterday,
+          pendingSync: true,
+        ),
+      );
+      f.sensor.backgroundState = _readyState(
+        owner: _ownerA,
+        hasBuffered: false,
+      );
+
+      await f.signIn(owner: _ownerA);
+
+      expect(f.controller.snapshot.isRolloverBlocked, isTrue);
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
+      expect(f.controller.snapshot.isListening, isFalse);
+      expect(f.controller.snapshot.pendingPriorDaySteps, 1200);
+      expect(f.controller.snapshot.errorMessage, contains('1200'));
+      expect(f.sensor.stopBackgroundOwners, <String?>[_ownerA]);
+      expect(f.sensor.stopBackgroundForceFlags, <bool>[false]);
+
+      f.stepsRepo.saveRecordFailure = null;
+      await f.controller.refreshCapabilities();
+
+      expect(f.controller.snapshot.isRolloverBlocked, isFalse);
+      expect(f.controller.snapshot.isListening, isTrue);
+      expect(f.stepsRepo.saveForDateCalls, greaterThanOrEqualTo(1));
+    });
+
+    test('pending prior-day checkpoint on sign-in never stops another active native owner', () async {
+      final f = _Fixture();
+      final today = f.currentNow;
+      final yesterday = today.subtract(const Duration(days: 1));
+      f.stepsRepo.saveRecordFailure = DailyStepsFailureKind.unavailable;
+      await f.checkpointStore.save(
+        DailyStepCheckpoint(
+          ownerUserId: _ownerA,
+          calendarDate: stepsCalendarDate(yesterday),
+          accumulatedSteps: 1200,
+          sensorKind: StepSensorKind.stepCounter,
+          lastCounterValue: 1200,
+          lastElapsedRealtimeMs: 5000,
+          lastEventTimestamp: yesterday,
+          updatedAt: yesterday,
+          pendingSync: true,
+        ),
+      );
+      f.sensor.backgroundState = _readyState(
+        owner: _ownerB,
+        hasBuffered: false,
+      );
+
+      await f.signIn(owner: _ownerA);
+
+      expect(f.controller.snapshot.isRolloverBlocked, isTrue);
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
+      expect(f.sensor.stopBackgroundCalls, 0);
+      expect(f.sensor.clearOwnerCalls, 0);
+    });
+
+    test('owner switch during drain never mutates new owner checkpoint or acknowledges old owner', () async {
+      final f = _Fixture();
+      final drainEntered = Completer<void>();
+      final drainGate = Completer<BufferedReadingsDrainResult>();
+      f.sensor.backgroundState = _readyState(
+        owner: _ownerA,
+        hasBuffered: true,
+        bufferedCount: 1,
+        lastBufferedSeq: 1,
+      );
+      f.sensor.onDrainBuffered = (_) {
+        if (!drainEntered.isCompleted) drainEntered.complete();
+        return drainGate.future;
+      };
+
+      final signInA = f.signIn(owner: _ownerA, generation: 1);
+      await drainEntered.future;
+
+      await f.signIn(owner: _ownerB, generation: 2);
+      drainGate.complete(
+        BufferedReadingsDrainResult(
+          status: BufferedReadingsDrainStatus.ok,
+          ownerUserId: _ownerA,
+          lastBufferedSequence: 1,
+          lastAcknowledgedSequence: 0,
+          readings: <BufferedStepReading>[
+            _buffered(1, _ownerA, _counterReading(2000, f.currentNow, 5000)),
+          ],
+        ),
+      );
+      await signInA;
+
+      expect(f.controller.snapshot.ownerUserId, _ownerB);
+      expect(f.controller.snapshot.todaySteps, isNull);
+      expect(f.sensor.ackCalls, 0);
+    });
+
+    test('coalesces concurrent recovery requests on resume and refresh', () async {
+      final f = _Fixture();
+      final drainEntered = Completer<void>();
+      final drainGate = Completer<BufferedReadingsDrainResult>();
+      f.sensor.backgroundState = _readyState(
+        owner: _ownerA,
+        hasBuffered: true,
+        bufferedCount: 1,
+        lastBufferedSeq: 1,
+      );
+      f.sensor.onDrainBuffered = (_) {
+        if (!drainEntered.isCompleted) drainEntered.complete();
+        return drainGate.future;
+      };
+
+      final first = f.signIn(owner: _ownerA);
+      await drainEntered.future;
+      final second = f.controller.refreshCapabilities();
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+
+      drainGate.complete(
+        BufferedReadingsDrainResult(
+          status: BufferedReadingsDrainStatus.ok,
+          ownerUserId: _ownerA,
+          lastBufferedSequence: 1,
+          lastAcknowledgedSequence: 0,
+          readings: <BufferedStepReading>[
+            _buffered(1, _ownerA, _detectorReading(f.currentNow, 1000)),
+          ],
+        ),
+      );
+      await Future.wait(<Future<void>>[first, second]);
+
+      expect(f.sensor.drainCalls, 1);
+      expect(f.controller.snapshot.todaySteps, 1);
+    });
+  });
+
+  group('Account isolation and notification coordination', () {
+    test('sign-out clears active owner background state and ignores late operations', () async {
+      final f = _Fixture();
+      f.sensor.backgroundState = _readyState(owner: _ownerA);
+      f.sensor.onStartBackground = (_, _, _, _) async =>
+          const BackgroundTrackingStartResult(
+            started: true,
+            status: BackgroundTrackingStartStatus.alreadyRunning,
+            sensorOwnership: StepSensorOwnership.backgroundService,
+            activeSensor: StepSensorKind.stepCounter,
+            permissionState: StepPermissionState.granted,
+            servicePhase: BackgroundServiceStartPhase.ready,
+            isReady: true,
+          );
+      await f.signIn(owner: _ownerA);
+
+      await f.controller.syncWithAuthSession(
+        status: AuthSessionStatus.unauthenticated,
+        userId: null,
+        generation: 2,
+      );
+
+      expect(f.controller.snapshot.ownerUserId, isNull);
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
+      expect(f.sensor.clearOwnerTargets, contains(_ownerA));
+    });
+
+    test('StepNotificationCoordinator keeps notification alive on transient error while background service owns it and on dispose', () async {
+      final f = _Fixture();
+      final notifService = _FakeNotificationService();
+      final coordinator = StepNotificationCoordinator(
+        tracker: f.controller,
+        notificationService: notifService,
+      );
+
+      f.sensor.backgroundState = _readyState(owner: _ownerA);
+      f.sensor.onStartBackground = (_, _, _, _) async =>
+          const BackgroundTrackingStartResult(
+            started: true,
+            status: BackgroundTrackingStartStatus.alreadyRunning,
+            sensorOwnership: StepSensorOwnership.backgroundService,
+            activeSensor: StepSensorKind.stepCounter,
+            permissionState: StepPermissionState.granted,
+            servicePhase: BackgroundServiceStartPhase.ready,
+            isReady: true,
+          );
+      await f.signIn(owner: _ownerA);
+      await coordinator.waitForPendingUpdates();
+      final cancelsBeforeError = notifService.cancelCalls;
+
+      f.sensor.emitStreamError(StateError('transient'));
+      await Future<void>.delayed(Duration.zero);
+      await coordinator.waitForPendingUpdates();
+
+      expect(f.controller.snapshot.isBackgroundTrackingActive, isTrue);
+      expect(notifService.cancelCalls, cancelsBeforeError);
+
+      coordinator.dispose();
+      await Future<void>.delayed(Duration.zero);
+      expect(notifService.cancelCalls, cancelsBeforeError);
+    });
+  });
+}
