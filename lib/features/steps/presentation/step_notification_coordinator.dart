@@ -51,17 +51,23 @@ class StepNotificationCoordinator extends ChangeNotifier {
   StepNotificationPermissionResult? get cachedPermission => _cachedPermission;
 
   /// Evaluates whether [snapshot] satisfies every requirement to display the
-  /// persistent foreground step-tracking notification.
+  /// persistent step-tracking notification.
+  ///
+  /// Intentionally decoupled from transient foreground and sensor-listening
+  /// states (`isForeground`, `isListening`, `StepTrackingStatus.idle`) so the
+  /// notification remains visible when opening the notification shade or
+  /// temporarily leaving FitTrack, while suppressing display when tracking is
+  /// disabled, permission is unavailable, or tracking enters a terminal
+  /// unsupported, permission, or error state.
   static bool isSnapshotActive(AutomaticStepTrackingSnapshot snapshot) {
     final normalizedOwner = _normalizeOwner(snapshot.ownerUserId);
     return snapshot.initialized &&
         normalizedOwner != null &&
         snapshot.activeDate != null &&
         snapshot.isEnabled &&
-        snapshot.isListening &&
-        snapshot.isForeground &&
         snapshot.permissionState.isAllowed &&
-        snapshot.status == StepTrackingStatus.listening;
+        (snapshot.status == StepTrackingStatus.listening ||
+            snapshot.status == StepTrackingStatus.idle);
   }
 
   /// Builds a privacy-safe [StepNotificationPayload] for [snapshot].

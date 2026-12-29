@@ -317,20 +317,24 @@ void main() {
           isNot(contains(_ownerA)),
         );
 
-        // 4. Transition to inactive and verify cancellation.
+        // 4. Transition to inactive and verify notification stays posted.
         final cancelsBeforePause = notificationService.cancelCalls;
+        final showsBeforePause = notificationService.shownPayloads.length;
         await tracker.setForeground(false);
         await coordinator.waitForPendingUpdates();
         expect(tracker.snapshot.isForeground, isFalse);
         expect(tracker.snapshot.isListening, isFalse);
-        expect(notificationService.cancelCalls, cancelsBeforePause + 1);
+        expect(notificationService.cancelCalls, cancelsBeforePause);
+        expect(notificationService.shownPayloads.length, showsBeforePause);
+        expect(notificationService.shownPayloads.last.body, '45 steps today');
 
-        // 5. Transition to paused and verify cancellation is deduplicated.
+        // 5. Transition to paused and verify notification still stays posted.
         await tracker.setForeground(false);
         await coordinator.waitForPendingUpdates();
-        expect(notificationService.cancelCalls, cancelsBeforePause + 1);
+        expect(notificationService.cancelCalls, cancelsBeforePause);
+        expect(notificationService.shownPayloads.length, showsBeforePause);
 
-        // 6. Resume and verify notification restoration.
+        // 6. Resume with unchanged count and verify no unnecessary cancel or repost.
         final checksBeforeResume = notificationService.checkCalls;
         final showsBeforeResume = notificationService.shownPayloads.length;
         final resumeRefresh = coordinator.refreshPermission();
@@ -341,14 +345,15 @@ void main() {
         expect(tracker.snapshot.isListening, isTrue);
         expect(notificationService.checkCalls, checksBeforeResume + 1);
         expect(notificationService.requestCalls, 0);
-        expect(notificationService.shownPayloads.length, showsBeforeResume + 1);
+        expect(notificationService.cancelCalls, cancelsBeforePause);
+        expect(notificationService.shownPayloads.length, showsBeforeResume);
         expect(notificationService.shownPayloads.last.body, '45 steps today');
 
-        // 7. Pause, revoke permission, and verify notifications stay suppressed while tracking remains active.
+        // 7. Pause, revoke permission, and verify notification cancels while tracking stays active.
         final cancelsBeforeRevoke = notificationService.cancelCalls;
         await tracker.setForeground(false);
         await coordinator.waitForPendingUpdates();
-        expect(notificationService.cancelCalls, cancelsBeforeRevoke + 1);
+        expect(notificationService.cancelCalls, cancelsBeforeRevoke);
 
         notificationService.permissionResult =
             const StepNotificationPermissionResult(
@@ -363,6 +368,7 @@ void main() {
         await tracker.setForeground(true);
         await revokedResumeRefresh;
         await coordinator.waitForPendingUpdates();
+        expect(notificationService.cancelCalls, cancelsBeforeRevoke + 1);
         expect(
           notificationService.shownPayloads.length,
           showsBeforeRevokedResume,
@@ -657,7 +663,7 @@ void main() {
         expect(notificationService.shownPayloads.last.body, '45 steps today');
         expect(notificationService.cancelCalls, 0);
 
-        // Lifecycle callbacks forward to tracker and update notification cleanly.
+        // Lifecycle callbacks forward to tracker without cancelling or reposting the notification.
         await _sendLifecycleAndWaitForTracker(
           tester,
           stubTracker,
@@ -665,13 +671,28 @@ void main() {
           (snapshot) => !snapshot.isForeground && !snapshot.isListening,
           description: 'stub tracker inactive state',
         );
+        await _sendLifecycleAndWaitForTracker(
+          tester,
+          stubTracker,
+          AppLifecycleState.hidden,
+          (snapshot) => !snapshot.isForeground && !snapshot.isListening,
+          description: 'stub tracker hidden state',
+        );
+        await _sendLifecycleAndWaitForTracker(
+          tester,
+          stubTracker,
+          AppLifecycleState.paused,
+          (snapshot) => !snapshot.isForeground && !snapshot.isListening,
+          description: 'stub tracker paused state',
+        );
         await pumpUntilComplete(
           tester,
           coordinator.waitForPendingUpdates(),
-          description: 'coordinator cancel after inactive',
+          description: 'coordinator settle after inactive, hidden, and paused',
         );
-        expect(stubTracker.foregroundCalls, const <bool>[false]);
-        expect(notificationService.cancelCalls, 1);
+        expect(stubTracker.foregroundCalls, const <bool>[false, false, false]);
+        expect(notificationService.cancelCalls, 0);
+        expect(notificationService.shownPayloads, hasLength(1));
 
         await _sendLifecycleAndWaitForTracker(
           tester,
@@ -683,10 +704,16 @@ void main() {
         await pumpUntilComplete(
           tester,
           coordinator.waitForPendingUpdates(),
-          description: 'coordinator restore after resume',
+          description: 'coordinator settle after resume',
         );
-        expect(stubTracker.foregroundCalls, const <bool>[false, true]);
-        expect(notificationService.shownPayloads, hasLength(2));
+        expect(stubTracker.foregroundCalls, const <bool>[
+          false,
+          false,
+          false,
+          true,
+        ]);
+        expect(notificationService.cancelCalls, 0);
+        expect(notificationService.shownPayloads, hasLength(1));
         expect(notificationService.shownPayloads.last.body, '45 steps today');
 
         // Unmounting FitTrackApp disposes its owned coordinator and finishes final cancellation.
@@ -697,13 +724,18 @@ void main() {
           description: 'final queued notification cancellation on unmount',
         );
         expect(coordinator.isDisposed, isTrue);
-        expect(notificationService.cancelCalls, 2);
+        expect(notificationService.cancelCalls, 1);
 
         // Lifecycle observer has been removed.
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
         await tester.pump();
-        expect(stubTracker.foregroundCalls, const <bool>[false, true]);
-        expect(notificationService.cancelCalls, 2);
+        expect(stubTracker.foregroundCalls, const <bool>[
+          false,
+          false,
+          false,
+          true,
+        ]);
+        expect(notificationService.cancelCalls, 1);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
       }

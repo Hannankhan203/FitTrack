@@ -230,7 +230,7 @@ class HardwareStepSensorEngine(
         }
 
         if (expectedType == SENSOR_TYPE_COUNTER) {
-            if (abs(rawValue - kotlin.math.rint(rawValue)) > 1e-6) {
+            if (abs(rawValue - kotlin.math.round(rawValue)) > 1e-6) {
                 return
             }
         } else if (expectedType == SENSOR_TYPE_DETECTOR) {

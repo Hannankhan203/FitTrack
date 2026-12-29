@@ -197,16 +197,6 @@ void main() {
       await coordinator.waitForPendingUpdates();
       expect(service.shownPayloads, isEmpty);
 
-      // Sensor not listening.
-      tracker.emit(_activeSnapshot(isListening: false));
-      await coordinator.waitForPendingUpdates();
-      expect(service.shownPayloads, isEmpty);
-
-      // App paused (not foreground).
-      tracker.emit(_activeSnapshot(isForeground: false));
-      await coordinator.waitForPendingUpdates();
-      expect(service.shownPayloads, isEmpty);
-
       // Activity-recognition permission denied.
       tracker.emit(
         _activeSnapshot(permissionState: StepPermissionState.denied),
@@ -214,12 +204,19 @@ void main() {
       await coordinator.waitForPendingUpdates();
       expect(service.shownPayloads, isEmpty);
 
-      // Tracking status is not actively listening.
-      tracker.emit(_activeSnapshot(status: StepTrackingStatus.idle));
-      await coordinator.waitForPendingUpdates();
-      expect(service.shownPayloads, isEmpty);
+      // Terminal tracking statuses suppress display even when enabled.
+      for (final terminalStatus in const <StepTrackingStatus>[
+        StepTrackingStatus.unsupported,
+        StepTrackingStatus.permissionRequired,
+        StepTrackingStatus.permissionPermanentlyDenied,
+        StepTrackingStatus.error,
+      ]) {
+        tracker.emit(_activeSnapshot(status: terminalStatus));
+        await coordinator.waitForPendingUpdates();
+        expect(service.shownPayloads, isEmpty);
+      }
 
-      // All conditions satisfied -> posts once.
+      // All required conditions satisfied -> posts once.
       tracker.emit(_activeSnapshot(todaySteps: 420));
       await coordinator.waitForPendingUpdates();
       expect(service.shownPayloads, hasLength(1));
@@ -230,6 +227,127 @@ void main() {
       expect(service.shownPayloads.single.body, '420 steps today');
       expect(service.shownPayloads.single.stepCount, 420);
       expect(service.requestCalls, 0);
+    });
+
+    test('stays visible across inactive, paused, and hidden states without churn and cancels on revocation or terminal status', () async {
+      final service = _FakeNotificationService();
+      final tracker = _FakeTracker(
+        _activeSnapshot(ownerUserId: ownerA, activeDate: today, todaySteps: 95),
+      );
+      final coordinator = StepNotificationCoordinator(
+        tracker: tracker,
+        notificationService: service,
+      );
+      addTearDown(coordinator.dispose);
+      addTearDown(tracker.dispose);
+
+      await coordinator.waitForPendingUpdates();
+      expect(service.shownPayloads, hasLength(1));
+      expect(service.shownPayloads.last.body, '95 steps today');
+      expect(service.cancelCalls, 0);
+
+      // Simulate inactive / paused / hidden transitions (background + idle).
+      tracker.emit(
+        _activeSnapshot(
+          ownerUserId: ownerA,
+          activeDate: today,
+          isForeground: false,
+          isListening: true,
+          status: StepTrackingStatus.listening,
+          todaySteps: 95,
+        ),
+      );
+      tracker.emit(
+        _activeSnapshot(
+          ownerUserId: ownerA,
+          activeDate: today,
+          isForeground: false,
+          isListening: false,
+          status: StepTrackingStatus.idle,
+          todaySteps: 95,
+        ),
+      );
+      // Resume with unchanged step count -> zero cancel or repost.
+      tracker.emit(
+        _activeSnapshot(
+          ownerUserId: ownerA,
+          activeDate: today,
+          isForeground: true,
+          isListening: true,
+          status: StepTrackingStatus.listening,
+          todaySteps: 95,
+        ),
+      );
+      await coordinator.waitForPendingUpdates();
+      expect(service.cancelCalls, 0);
+      expect(service.shownPayloads, hasLength(1));
+
+      // Fresh step reading updates the notification.
+      tracker.emit(
+        _activeSnapshot(
+          ownerUserId: ownerA,
+          activeDate: today,
+          todaySteps: 112,
+        ),
+      );
+      await coordinator.waitForPendingUpdates();
+      expect(service.shownPayloads, hasLength(2));
+      expect(service.shownPayloads.last.body, '112 steps today');
+      expect(service.cancelCalls, 0);
+
+      // Activity-recognition permission revocation cancels immediately.
+      tracker.emit(
+        _activeSnapshot(
+          ownerUserId: ownerA,
+          activeDate: today,
+          permissionState: StepPermissionState.denied,
+          todaySteps: 112,
+        ),
+      );
+      await coordinator.waitForPendingUpdates();
+      expect(service.cancelCalls, 1);
+
+      // Restore, then verify terminal error status cancels.
+      tracker.emit(
+        _activeSnapshot(
+          ownerUserId: ownerA,
+          activeDate: today,
+          todaySteps: 112,
+        ),
+      );
+      await coordinator.waitForPendingUpdates();
+      expect(service.shownPayloads, hasLength(3));
+      tracker.emit(
+        _activeSnapshot(
+          ownerUserId: ownerA,
+          activeDate: today,
+          status: StepTrackingStatus.error,
+          todaySteps: 112,
+        ),
+      );
+      await coordinator.waitForPendingUpdates();
+      expect(service.cancelCalls, 2);
+
+      // Restore, then verify unsupported status cancels.
+      tracker.emit(
+        _activeSnapshot(
+          ownerUserId: ownerA,
+          activeDate: today,
+          todaySteps: 112,
+        ),
+      );
+      await coordinator.waitForPendingUpdates();
+      expect(service.shownPayloads, hasLength(4));
+      tracker.emit(
+        _activeSnapshot(
+          ownerUserId: ownerA,
+          activeDate: today,
+          status: StepTrackingStatus.unsupported,
+          todaySteps: 112,
+        ),
+      );
+      await coordinator.waitForPendingUpdates();
+      expect(service.cancelCalls, 3);
     });
   });
 
@@ -635,10 +753,39 @@ void main() {
       await coordinator.waitForPendingUpdates();
       expect(service.shownPayloads, hasLength(1));
 
-      // Deactivate once -> cancels once; repeated inactive snapshots do not re-cancel.
-      tracker.emit(_activeSnapshot(ownerUserId: ownerA, isForeground: false));
-      tracker.emit(_activeSnapshot(ownerUserId: ownerA, isForeground: false));
-      tracker.emit(_activeSnapshot(ownerUserId: ownerA, isListening: false));
+      // Transient background/idle snapshots keep the notification posted without churn.
+      tracker.emit(
+        _activeSnapshot(
+          ownerUserId: ownerA,
+          activeDate: today,
+          isForeground: false,
+          todaySteps: 50,
+        ),
+      );
+      tracker.emit(
+        _activeSnapshot(
+          ownerUserId: ownerA,
+          activeDate: today,
+          isForeground: false,
+          isListening: false,
+          status: StepTrackingStatus.idle,
+          todaySteps: 50,
+        ),
+      );
+      await coordinator.waitForPendingUpdates();
+      expect(service.shownPayloads, hasLength(1));
+      expect(service.cancelCalls, 0);
+
+      // Disable once -> cancels once; repeated disabled snapshots do not re-cancel.
+      tracker.emit(_activeSnapshot(ownerUserId: ownerA, isEnabled: false));
+      tracker.emit(_activeSnapshot(ownerUserId: ownerA, isEnabled: false));
+      tracker.emit(
+        _activeSnapshot(
+          ownerUserId: ownerA,
+          isEnabled: false,
+          isListening: false,
+        ),
+      );
       await coordinator.waitForPendingUpdates();
       expect(service.cancelCalls, 1);
     });
