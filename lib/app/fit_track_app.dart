@@ -6,6 +6,7 @@ import '../features/cardio/domain/cardio_activity_repository.dart';
 import '../features/cardio/presentation/cardio_repository_scope.dart';
 import '../features/steps/data/automatic_step_sync_coordinator.dart';
 import '../features/steps/data/local_step_checkpoint_store.dart';
+import '../features/steps/data/local_step_sync_queue_store.dart';
 import '../features/steps/data/local_step_tracking_preferences_store.dart';
 import '../features/steps/data/method_channel_step_notification_service.dart';
 import '../features/steps/data/method_channel_step_sensor_source.dart';
@@ -13,6 +14,7 @@ import '../features/steps/domain/daily_steps_repository.dart';
 import '../features/steps/domain/step_checkpoint_store.dart';
 import '../features/steps/domain/step_notification_service.dart';
 import '../features/steps/domain/step_sensor_source.dart';
+import '../features/steps/domain/step_sync_queue_store.dart';
 import '../features/steps/domain/step_tracking_preferences_store.dart';
 import '../features/steps/presentation/automatic_step_tracker_controller.dart';
 import '../features/steps/presentation/automatic_step_tracker_scope.dart';
@@ -96,6 +98,7 @@ class FitTrackApp extends StatefulWidget {
     this.automaticStepTrackerController,
     this.stepSensorSource,
     this.stepCheckpointStore,
+    this.stepSyncQueueStore,
     this.stepTrackingPreferencesStore,
     this.stepNotificationService,
     this.stepNotificationCoordinator,
@@ -130,6 +133,7 @@ class FitTrackApp extends StatefulWidget {
   final AutomaticStepTrackerController? automaticStepTrackerController;
   final StepSensorSource? stepSensorSource;
   final StepCheckpointStore? stepCheckpointStore;
+  final StepSyncQueueStore? stepSyncQueueStore;
   final StepTrackingPreferencesStore? stepTrackingPreferencesStore;
   final StepNotificationService? stepNotificationService;
   final StepNotificationCoordinator? stepNotificationCoordinator;
@@ -183,6 +187,8 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
     if (stepsRepository == null) return null;
     final checkpointStore =
         widget.stepCheckpointStore ?? LocalStepCheckpointStore();
+    final syncQueueStore =
+        widget.stepSyncQueueStore ?? LocalStepSyncQueueStore();
     return AutomaticStepTrackerController(
       sensorSource: widget.stepSensorSource ?? MethodChannelStepSensorSource(),
       preferencesStore:
@@ -191,6 +197,7 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
       syncCoordinator: AutomaticStepSyncCoordinator(
         repository: stepsRepository,
         checkpointStore: checkpointStore,
+        syncQueueStore: syncQueueStore,
       ),
     );
   }
@@ -297,26 +304,25 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
                                   coordinator: _stepNotificationCoordinator,
                                   child: _maybeTrackingPreferencesScope(
                                     controller: _trackingPreferencesController,
-                                    child: AnimatedBuilder(
-                                      animation: _appearanceController,
-                                      builder: (context, _) => AnimatedBuilder(
-                                        animation: _controller,
-                                        builder: (context, _) => MaterialApp(
-                                          key: ValueKey(_controller.generation),
-                                          title: AppConfig.appName,
-                                          debugShowCheckedModeBanner: false,
-                                          theme: AppTheme.light,
-                                          darkTheme: AppTheme.dark,
-                                          themeMode:
-                                              _appearanceController.themeMode,
-                                          home:
-                                              _appearanceController.initialized
-                                              ? const _AuthGate()
-                                              : const _AppearanceLoadingPage(),
-                                        ),
+                                  child: AnimatedBuilder(
+                                    animation: _appearanceController,
+                                    builder: (context, _) => AnimatedBuilder(
+                                      animation: _controller,
+                                      builder: (context, _) => MaterialApp(
+                                        key: ValueKey(_controller.generation),
+                                        title: AppConfig.appName,
+                                        debugShowCheckedModeBanner: false,
+                                        theme: AppTheme.light,
+                                        darkTheme: AppTheme.dark,
+                                        themeMode:
+                                            _appearanceController.themeMode,
+                                        home: _appearanceController.initialized
+                                            ? const _AuthGate()
+                                            : const _AppearanceLoadingPage(),
                                       ),
                                     ),
                                   ),
+                                ),
                                 ),
                               ),
                             ),

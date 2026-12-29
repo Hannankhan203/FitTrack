@@ -4,14 +4,17 @@ import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/steps/data/automatic_step_sync_coordinator.dart';
 import 'package:fittrack/features/steps/data/local_step_checkpoint_store.dart';
+import 'package:fittrack/features/steps/data/local_step_sync_queue_store.dart';
 import 'package:fittrack/features/steps/data/local_step_tracking_preferences_store.dart';
 import 'package:fittrack/features/steps/domain/daily_step_checkpoint.dart';
 import 'package:fittrack/features/steps/domain/daily_step_record.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_repository.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_values.dart';
+import 'package:fittrack/features/steps/domain/pending_step_sync_batch.dart';
 import 'package:fittrack/features/steps/domain/step_checkpoint_store.dart';
 import 'package:fittrack/features/steps/domain/step_goal.dart';
 import 'package:fittrack/features/steps/domain/step_sensor_source.dart';
+import 'package:fittrack/features/steps/domain/step_sync_queue_store.dart';
 import 'package:fittrack/features/steps/domain/step_tracking_models.dart';
 import 'package:fittrack/features/steps/presentation/automatic_step_tracker_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +25,27 @@ const _ownerA = '123e4567-e89b-42d3-a456-426614174011';
 const _ownerB = '123e4567-e89b-42d3-a456-426614174022';
 
 class _InMemoryCheckpointKv implements StepCheckpointKeyValueStore {
+  final Map<String, String> values = <String, String>{};
+  bool failWrite = false;
+
+  @override
+  Future<String?> readString(String key) async => values[key];
+
+  @override
+  Future<bool> writeString(String key, String value) async {
+    if (failWrite) return false;
+    values[key] = value;
+    return true;
+  }
+
+  @override
+  Future<bool> remove(String key) async {
+    values.remove(key);
+    return true;
+  }
+}
+
+class _InMemoryQueueKv implements StepSyncQueueKeyValueStore {
   final Map<String, String> values = <String, String>{};
   bool failWrite = false;
 
@@ -199,13 +223,31 @@ class _FakeStepSensorSource implements StepSensorSource {
     required String body,
   }) async => const BackgroundNotificationUpdateResult.notActive();
 
+  final List<
+    ({
+      String ownerUserId,
+      bool trackingEnabled,
+      bool hasPendingPriorDayBlock,
+      String? lastKnownStepDate,
+    })
+  >
+  bootRestoreSyncCalls = [];
+
   @override
   Future<BootRestoreSyncResult> syncBootRestoreState({
     required String ownerUserId,
     required bool trackingEnabled,
     required bool hasPendingPriorDayBlock,
     String? lastKnownStepDate,
-  }) async => const BootRestoreSyncResult.unsupported();
+  }) async {
+    bootRestoreSyncCalls.add((
+      ownerUserId: ownerUserId,
+      trackingEnabled: trackingEnabled,
+      hasPendingPriorDayBlock: hasPendingPriorDayBlock,
+      lastKnownStepDate: lastKnownStepDate,
+    ));
+    return const BootRestoreSyncResult.unsupported();
+  }
 
   @override
   Future<BootRestoreSyncResult> clearBootRestoreState({
@@ -1422,6 +1464,420 @@ void main() {
       );
       await controller.waitForPendingReadings();
       expect(controller.snapshot.todaySteps, 15);
+    });
+  });
+
+  group('durable queue unblocked multi-day rollover', () {
+    late _InMemoryQueueKv queueKv;
+    late LocalStepSyncQueueStore queueStore;
+    late AutomaticStepSyncCoordinator queuedSyncCoordinator;
+    late AutomaticStepTrackerController queuedController;
+
+    setUp(() {
+      queueKv = _InMemoryQueueKv();
+      queueStore = LocalStepSyncQueueStore(store: queueKv);
+      queuedSyncCoordinator = AutomaticStepSyncCoordinator(
+        repository: stepsRepo,
+        checkpointStore: checkpointStore,
+        syncQueueStore: queueStore,
+        policy: const AutomaticStepSyncPolicy(
+          stepThreshold: 25,
+          debounceInterval: Duration(seconds: 30),
+        ),
+        clock: () => fakeNow,
+      );
+      queuedController = AutomaticStepTrackerController(
+        sensorSource: sensorSource,
+        preferencesStore: prefsStore,
+        syncCoordinator: queuedSyncCoordinator,
+        clock: () => fakeNow,
+      );
+    });
+
+    tearDown(() {
+      queuedController.dispose();
+    });
+
+    test('cold start after offline day change queues prior day, keeps tracking unblocked, and clears hasPendingPriorDayBlock', () async {
+      final yesterday = DateTime(fakeNow.year, fakeNow.month, fakeNow.day - 1);
+      await prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true);
+      await checkpointStore.save(
+        DailyStepCheckpoint(
+          ownerUserId: _ownerA,
+          calendarDate: yesterday,
+          accumulatedSteps: 1350,
+          sensorKind: StepSensorKind.stepCounter,
+          lastCounterValue: 5350,
+          lastElapsedRealtimeMs: 60000,
+          lastEventTimestamp: DateTime.utc(
+            yesterday.year,
+            yesterday.month,
+            yesterday.day,
+            23,
+            55,
+          ),
+          updatedAt: DateTime.utc(
+            yesterday.year,
+            yesterday.month,
+            yesterday.day,
+            23,
+            55,
+          ),
+          pendingSync: true,
+        ),
+      );
+
+      stepsRepo.saveFailure = DailyStepsFailureKind.unavailable;
+      await queuedController.syncWithAuthSession(
+        status: AuthSessionStatus.authenticated,
+        userId: _ownerA,
+        generation: 1,
+      );
+
+      expect(queuedController.snapshot.isRolloverBlocked, isFalse);
+      expect(queuedController.snapshot.pendingPriorDayDate, isNull);
+      expect(queuedController.snapshot.hasPendingSync, isTrue);
+      expect(queuedController.snapshot.isListening, isTrue);
+      expect(queuedSyncCoordinator.pendingBatchCount, 1);
+      expect(
+        queuedSyncCoordinator.pendingBatches.single.calendarDate,
+        stepsCalendarDate(yesterday),
+      );
+      expect(queuedSyncCoordinator.pendingBatches.single.targetStepCount, 1350);
+      expect(sensorSource.bootRestoreSyncCalls, isNotEmpty);
+      expect(sensorSource.bootRestoreSyncCalls.last.hasPendingPriorDayBlock, isFalse);
+
+      // New-day steps accumulate cleanly while still offline.
+      sensorSource.emitReading(
+        StepSensorReading(
+          sensorKind: StepSensorKind.stepCounter,
+          rawValue: 5400,
+          timestamp: fakeNow,
+          elapsedRealtimeMs: 100000,
+        ),
+      );
+      sensorSource.emitReading(
+        StepSensorReading(
+          sensorKind: StepSensorKind.stepCounter,
+          rawValue: 5460,
+          timestamp: fakeNow.add(const Duration(seconds: 10)),
+          elapsedRealtimeMs: 110000,
+        ),
+      );
+      await queuedController.waitForPendingReadings();
+
+      expect(queuedController.snapshot.todaySteps, 60);
+      expect(queuedController.snapshot.isRolloverBlocked, isFalse);
+      expect(queuedSyncCoordinator.pendingBatchCount, 2);
+
+      // Connectivity returns -> refreshCapabilities drains Day 1 then Day 2 chronologically.
+      stepsRepo.saveFailure = null;
+      stepsRepo.savedDrafts.clear();
+      await queuedController.refreshCapabilities();
+
+      expect(queuedSyncCoordinator.pendingBatches, isEmpty);
+      expect(queuedController.snapshot.hasPendingSync, isFalse);
+      expect(
+        stepsRepo.savedDrafts
+            .map((d) => '${formatStepsDate(d.calendarDate)}:${d.stepCount}')
+            .toList(),
+        ['${formatStepsDate(yesterday)}:1350', '${formatStepsDate(fakeNow)}:60'],
+      );
+    });
+
+    test('live midnight rollover across multiple offline days continues tracking without blocking', () async {
+      await queuedController.syncWithAuthSession(
+        status: AuthSessionStatus.authenticated,
+        userId: _ownerA,
+        generation: 1,
+      );
+      await queuedController.enable();
+      stepsRepo.saveFailure = DailyStepsFailureKind.unavailable;
+
+      final day1 = fakeNow;
+      final day2 = DateTime(day1.year, day1.month, day1.day + 1, 8, 0);
+      final day3 = DateTime(day1.year, day1.month, day1.day + 2, 9, 0);
+
+      // Day 1: +80 steps offline.
+      sensorSource.emitReading(
+        StepSensorReading(
+          sensorKind: StepSensorKind.stepCounter,
+          rawValue: 100,
+          timestamp: day1,
+          elapsedRealtimeMs: 1000,
+        ),
+      );
+      sensorSource.emitReading(
+        StepSensorReading(
+          sensorKind: StepSensorKind.stepCounter,
+          rawValue: 180,
+          timestamp: day1.add(const Duration(seconds: 10)),
+          elapsedRealtimeMs: 11000,
+        ),
+      );
+      await queuedController.waitForPendingReadings();
+      expect(queuedController.snapshot.todaySteps, 80);
+
+      // Day 2: +120 steps offline across midnight.
+      fakeNow = day2;
+      sensorSource.emitReading(
+        StepSensorReading(
+          sensorKind: StepSensorKind.stepCounter,
+          rawValue: 200,
+          timestamp: day2,
+          elapsedRealtimeMs: 86400000,
+        ),
+      );
+      sensorSource.emitReading(
+        StepSensorReading(
+          sensorKind: StepSensorKind.stepCounter,
+          rawValue: 320,
+          timestamp: day2.add(const Duration(seconds: 10)),
+          elapsedRealtimeMs: 86410000,
+        ),
+      );
+      await queuedController.waitForPendingReadings();
+      expect(queuedController.snapshot.isRolloverBlocked, isFalse);
+      expect(queuedController.snapshot.isListening, isTrue);
+      expect(queuedController.snapshot.todaySteps, 120);
+
+      // Day 3: +50 steps offline.
+      fakeNow = day3;
+      sensorSource.emitReading(
+        StepSensorReading(
+          sensorKind: StepSensorKind.stepCounter,
+          rawValue: 400,
+          timestamp: day3,
+          elapsedRealtimeMs: 172800000,
+        ),
+      );
+      sensorSource.emitReading(
+        StepSensorReading(
+          sensorKind: StepSensorKind.stepCounter,
+          rawValue: 450,
+          timestamp: day3.add(const Duration(seconds: 10)),
+          elapsedRealtimeMs: 172810000,
+        ),
+      );
+      await queuedController.waitForPendingReadings();
+
+      expect(queuedController.snapshot.isRolloverBlocked, isFalse);
+      expect(queuedController.snapshot.isListening, isTrue);
+      expect(queuedController.snapshot.todaySteps, 50);
+      expect(queuedSyncCoordinator.pendingBatchCount, 3);
+      expect(
+        queuedSyncCoordinator.pendingBatches
+            .map((b) => '${formatStepsDate(b.calendarDate)}:${b.targetStepCount}')
+            .toList(),
+        [
+          '${formatStepsDate(day1)}:80',
+          '${formatStepsDate(day2)}:120',
+          '${formatStepsDate(day3)}:50',
+        ],
+      );
+    });
+
+    test('queue persistence failure preserves rollover safety block and sets hasPendingPriorDayBlock true', () async {
+      final yesterday = DateTime(fakeNow.year, fakeNow.month, fakeNow.day - 1);
+      await prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true);
+      await checkpointStore.save(
+        DailyStepCheckpoint(
+          ownerUserId: _ownerA,
+          calendarDate: yesterday,
+          accumulatedSteps: 900,
+          sensorKind: StepSensorKind.stepCounter,
+          lastCounterValue: 2900,
+          lastElapsedRealtimeMs: 50000,
+          lastEventTimestamp: DateTime.utc(
+            yesterday.year,
+            yesterday.month,
+            yesterday.day,
+            23,
+            50,
+          ),
+          updatedAt: DateTime.utc(
+            yesterday.year,
+            yesterday.month,
+            yesterday.day,
+            23,
+            50,
+          ),
+          pendingSync: true,
+        ),
+      );
+
+      queueKv.failWrite = true;
+      stepsRepo.saveFailure = DailyStepsFailureKind.unavailable;
+
+      await queuedController.syncWithAuthSession(
+        status: AuthSessionStatus.authenticated,
+        userId: _ownerA,
+        generation: 1,
+      );
+
+      expect(queuedController.snapshot.isRolloverBlocked, isTrue);
+      expect(
+        queuedController.snapshot.pendingPriorDayDate,
+        stepsCalendarDate(yesterday),
+      );
+      expect(queuedController.snapshot.pendingPriorDaySteps, 900);
+      expect(queuedController.snapshot.isListening, isFalse);
+      expect(sensorSource.bootRestoreSyncCalls, isNotEmpty);
+      expect(sensorSource.bootRestoreSyncCalls.last.hasPendingPriorDayBlock, isTrue);
+    });
+
+    test('manual save and delete reconcile queued historical days without altering todaySteps', () async {
+      final day1 = DateTime(fakeNow.year, fakeNow.month, fakeNow.day - 2);
+      final day2 = DateTime(fakeNow.year, fakeNow.month, fakeNow.day - 1);
+
+      await prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true);
+      await queueStore.enqueueOrCoalesce(
+        batch: PendingStepSyncBatch(
+          batchId: PendingStepSyncBatch.buildBatchId(
+            ownerUserId: _ownerA,
+            calendarDate: day1,
+          ),
+          ownerUserId: _ownerA,
+          calendarDate: day1,
+          targetStepCount: 1100,
+          firstQueuedAt: fakeNow,
+          lastUpdatedAt: fakeNow,
+        ),
+      );
+      await queueStore.enqueueOrCoalesce(
+        batch: PendingStepSyncBatch(
+          batchId: PendingStepSyncBatch.buildBatchId(
+            ownerUserId: _ownerA,
+            calendarDate: day2,
+          ),
+          ownerUserId: _ownerA,
+          calendarDate: day2,
+          targetStepCount: 2200,
+          firstQueuedAt: fakeNow,
+          lastUpdatedAt: fakeNow,
+        ),
+      );
+      stepsRepo.saveFailure = DailyStepsFailureKind.unavailable;
+
+      await queuedController.syncWithAuthSession(
+        status: AuthSessionStatus.authenticated,
+        userId: _ownerA,
+        generation: 1,
+      );
+      sensorSource.emitReading(
+        StepSensorReading(
+          sensorKind: StepSensorKind.stepCounter,
+          rawValue: 1000,
+          timestamp: fakeNow,
+          elapsedRealtimeMs: 1000,
+        ),
+      );
+      sensorSource.emitReading(
+        StepSensorReading(
+          sensorKind: StepSensorKind.stepCounter,
+          rawValue: 1040,
+          timestamp: fakeNow.add(const Duration(seconds: 5)),
+          elapsedRealtimeMs: 6000,
+        ),
+      );
+      await queuedController.waitForPendingReadings();
+      expect(queuedController.snapshot.todaySteps, 40);
+      expect(queuedSyncCoordinator.pendingBatchCount, 3);
+
+      final manualDay1 = stepsRepo.seed(
+        owner: _ownerA,
+        date: day1,
+        steps: 5000,
+        source: StepRecordingSource.manual,
+      );
+      await queuedController.notifyManualSaveSucceeded(manualDay1);
+      expect(queuedSyncCoordinator.hasPendingBatchForDate(day1), isFalse);
+      expect(queuedController.snapshot.todaySteps, 40);
+
+      await queuedController.notifyManualDeleteSucceeded(
+        ownerUserId: _ownerA,
+        calendarDate: day2,
+      );
+      expect(queuedSyncCoordinator.hasPendingBatchForDate(day2), isFalse);
+      expect(queuedController.snapshot.todaySteps, 40);
+      expect(queuedSyncCoordinator.pendingBatchCount, 1);
+    });
+
+    test('sign-out and account switch preserve Owner A durable queue while isolating Owner B', () async {
+      final yesterday = DateTime(fakeNow.year, fakeNow.month, fakeNow.day - 1);
+      await prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true);
+      await checkpointStore.save(
+        DailyStepCheckpoint(
+          ownerUserId: _ownerA,
+          calendarDate: yesterday,
+          accumulatedSteps: 700,
+          sensorKind: StepSensorKind.stepCounter,
+          lastCounterValue: 1700,
+          lastElapsedRealtimeMs: 10000,
+          lastEventTimestamp: DateTime.utc(
+            yesterday.year,
+            yesterday.month,
+            yesterday.day,
+            23,
+            0,
+          ),
+          updatedAt: DateTime.utc(
+            yesterday.year,
+            yesterday.month,
+            yesterday.day,
+            23,
+            0,
+          ),
+          pendingSync: true,
+        ),
+      );
+      stepsRepo.saveFailure = DailyStepsFailureKind.unavailable;
+
+      await queuedController.syncWithAuthSession(
+        status: AuthSessionStatus.authenticated,
+        userId: _ownerA,
+        generation: 1,
+      );
+      expect(queuedSyncCoordinator.pendingBatchCount, 1);
+
+      // Sign out Owner A.
+      await queuedController.syncWithAuthSession(
+        status: AuthSessionStatus.unauthenticated,
+        userId: null,
+        generation: 2,
+      );
+      expect(queuedSyncCoordinator.pendingBatches, isEmpty);
+
+      // Sign in Owner B while online -> Owner A's queued batch is untouched and never synced for B.
+      stepsRepo.activeOwner = _ownerB;
+      stepsRepo.saveFailure = null;
+      stepsRepo.savedDrafts.clear();
+      await queuedController.syncWithAuthSession(
+        status: AuthSessionStatus.authenticated,
+        userId: _ownerB,
+        generation: 3,
+      );
+      expect(queuedController.snapshot.hasPendingSync, isFalse);
+      expect(queuedSyncCoordinator.pendingBatches, isEmpty);
+      expect(stepsRepo.savedDrafts, isEmpty);
+
+      // Owner A's durable queue is still intact on disk.
+      final persistedOwnerA =
+          (await queueStore.load(ownerUserId: _ownerA)
+                  as StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>)
+              .value;
+      expect(persistedOwnerA.single.targetStepCount, 700);
+
+      // Re-sign in Owner A while online -> restores and syncs Owner A's queued batch.
+      stepsRepo.activeOwner = _ownerA;
+      await queuedController.syncWithAuthSession(
+        status: AuthSessionStatus.authenticated,
+        userId: _ownerA,
+        generation: 4,
+      );
+      expect(queuedSyncCoordinator.pendingBatches, isEmpty);
+      expect(queuedController.snapshot.hasPendingSync, isFalse);
+      expect(stepsRepo.savedDrafts.single.stepCount, 700);
     });
   });
 }

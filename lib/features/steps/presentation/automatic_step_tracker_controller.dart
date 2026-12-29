@@ -342,16 +342,18 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       // Handle calendar-date rollover if persisted checkpoint is from a prior day.
       final nowDate = _todayCarrier;
       var rolloverBlocked = false;
+      var attemptedQueueFlush = false;
       if (restoredCheckpoint != null &&
           restoredCheckpoint.calendarDate.isBefore(nowDate)) {
         if (restoredCheckpoint.pendingSync) {
-          final flushed = await _attemptPriorDayFlush(
+          attemptedQueueFlush = _syncCoordinator.hasDurableQueue;
+          final resolved = await _resolvePriorDayRollover(
             owner: normalizedOwner,
             targetDate: nowDate,
             opGeneration: opGeneration,
           );
           if (_disposed || opGeneration != _ownerGeneration) return;
-          if (!flushed) {
+          if (!resolved) {
             final preserved =
                 _syncCoordinator.currentCheckpoint ?? restoredCheckpoint;
             restoredCheckpoint = preserved;
@@ -573,6 +575,18 @@ class AutomaticStepTrackerController extends ChangeNotifier {
             expectedOwnerId: normalizedOwner,
           );
         }
+      }
+
+      if (!rolloverBlocked &&
+          !attemptedQueueFlush &&
+          _syncCoordinator.hasPendingQueuedBatches &&
+          !_disposed &&
+          opGeneration == _ownerGeneration &&
+          _ownerId == normalizedOwner) {
+        await _flushAndApplyReanchor(
+          owner: normalizedOwner,
+          opGeneration: opGeneration,
+        );
       }
     } finally {
       _finishAuthSyncIfCurrent(opGeneration);
@@ -1366,11 +1380,25 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         );
       }
     }
+
+    if (!rolloverBlocked &&
+        _syncCoordinator.hasPendingQueuedBatches &&
+        _isCurrentForegroundTransition(
+          opGeneration: opGeneration,
+          foregroundGeneration: fgGeneration,
+        )) {
+      await _flushAndApplyReanchor(
+        owner: owner,
+        opGeneration: opGeneration,
+        expectedForegroundGeneration: fgGeneration,
+      );
+    }
   }
 
   /// Called ONLY after [DailyStepsRepository] successfully saves or updates a
-  /// manual step record. Re-anchors today's automatic baseline without
-  /// overwriting or double-counting the manual value.
+  /// manual step record. Re-anchors today's automatic baseline or reconciles a
+  /// queued historical batch without overwriting or double-counting the manual
+  /// value.
   Future<void> notifyManualSaveSucceeded(DailyStepRecord record) async {
     final owner = _ownerId;
     if (_disposed || owner == null) return;
@@ -1381,13 +1409,52 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     final isPendingPriorDay =
         _isPriorDayPendingFor(today, existing) &&
         existing!.calendarDate == record.calendarDate;
-    if (record.calendarDate != today && !isPendingPriorDay) return;
+    final isQueuedHistoricalDay =
+        record.calendarDate != today &&
+        !isPendingPriorDay &&
+        _syncCoordinator.hasPendingBatchForDate(record.calendarDate);
+    if (record.calendarDate != today &&
+        !isPendingPriorDay &&
+        !isQueuedHistoricalDay) {
+      return;
+    }
 
     final opGeneration = _ownerGeneration;
     final result = await _syncCoordinator.reanchorFromManualMutation(
       StepManualSavedMutation(record),
     );
     if (_disposed || opGeneration != _ownerGeneration) return;
+
+    if (isQueuedHistoricalDay) {
+      if (result.outcome == StepSyncOutcome.localSaveFailed) {
+        _updateSnapshot(
+          _copySnapshot(
+            errorMessage:
+                'Manual count saved, but the queued step batch could not be updated locally.',
+          ),
+        );
+        return;
+      }
+      _updateSnapshot(
+        _snapshotFromCheckpoint(
+          ownerUserId: owner,
+          activeDate: _snapshot.activeDate ?? today,
+          checkpoint: _syncCoordinator.currentCheckpoint,
+          initialized: _snapshot.initialized,
+          isLoading: false,
+          isBusy: _snapshot.isBusy,
+          isEnabled: _snapshot.isEnabled,
+          isListening: _snapshot.isListening,
+          isForeground: _isForeground,
+          capabilities: _snapshot.capabilities,
+          permissionState: _snapshot.permissionState,
+          status: _snapshot.status,
+          activeSensor: _snapshot.activeSensor,
+          errorMessage: _snapshot.errorMessage,
+        ),
+      );
+      return;
+    }
 
     final checkpoint = result.checkpoint;
     if (isPendingPriorDay) {
@@ -1459,8 +1526,8 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   }
 
   /// Called ONLY after [DailyStepsRepository] successfully deletes a step
-  /// record. Resets today's active automatic baseline so stale steps are never
-  /// resurrected.
+  /// record. Resets today's active automatic baseline or removes a queued
+  /// historical batch so stale steps are never resurrected.
   Future<void> notifyManualDeleteSucceeded({
     required String ownerUserId,
     required DateTime calendarDate,
@@ -1475,13 +1542,52 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     final isPendingPriorDay =
         _isPriorDayPendingFor(today, existing) &&
         existing!.calendarDate == normalizedDate;
-    if (normalizedDate != today && !isPendingPriorDay) return;
+    final isQueuedHistoricalDay =
+        normalizedDate != today &&
+        !isPendingPriorDay &&
+        _syncCoordinator.hasPendingBatchForDate(normalizedDate);
+    if (normalizedDate != today &&
+        !isPendingPriorDay &&
+        !isQueuedHistoricalDay) {
+      return;
+    }
 
     final opGeneration = _ownerGeneration;
     final result = await _syncCoordinator.reanchorFromManualMutation(
       StepManualDeletedMutation(ownerUserId: owner, calendarDate: normalizedDate),
     );
     if (_disposed || opGeneration != _ownerGeneration) return;
+
+    if (isQueuedHistoricalDay) {
+      if (result.outcome == StepSyncOutcome.localSaveFailed) {
+        _updateSnapshot(
+          _copySnapshot(
+            errorMessage:
+                'Record deleted, but the queued step batch could not be cleared locally.',
+          ),
+        );
+        return;
+      }
+      _updateSnapshot(
+        _snapshotFromCheckpoint(
+          ownerUserId: owner,
+          activeDate: _snapshot.activeDate ?? today,
+          checkpoint: _syncCoordinator.currentCheckpoint,
+          initialized: _snapshot.initialized,
+          isLoading: false,
+          isBusy: _snapshot.isBusy,
+          isEnabled: _snapshot.isEnabled,
+          isListening: _snapshot.isListening,
+          isForeground: _isForeground,
+          capabilities: _snapshot.capabilities,
+          permissionState: _snapshot.permissionState,
+          status: _snapshot.status,
+          activeSensor: _snapshot.activeSensor,
+          errorMessage: _snapshot.errorMessage,
+        ),
+      );
+      return;
+    }
 
     final checkpoint = result.checkpoint;
     if (isPendingPriorDay) {
@@ -1750,16 +1856,17 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     final readingDate = stepsCalendarDate(reading.timestamp.toLocal());
     final previousCheckpoint = _syncCoordinator.currentCheckpoint;
 
-    // Never advance the single active checkpoint across midnight while
-    // yesterday's checkpoint still has unsynchronized steps.
+    // Move yesterday's unsynchronized checkpoint into the durable queue (when
+    // configured) before starting today; only block rollover if durable
+    // queueing is unavailable or fails and flush cannot finish.
     if (_isPriorDayPendingFor(readingDate, previousCheckpoint)) {
-      final flushed = await _attemptPriorDayFlush(
+      final resolved = await _resolvePriorDayRollover(
         owner: owner,
         targetDate: readingDate,
         opGeneration: expectedGeneration,
       );
       if (_disposed || expectedGeneration != _ownerGeneration) return;
-      if (!flushed) {
+      if (!resolved) {
         final preserved =
             _syncCoordinator.currentCheckpoint ?? previousCheckpoint!;
         _accumulator.restoreState(preserved.toAccumulatorState());
@@ -1974,6 +2081,53 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       'unsynchronized steps from ${formatStepsDate(pending.calendarDate)} '
       'finish syncing. Retry to resume today’s tracking.';
 
+  /// Resolves an unsynchronized prior-day active checkpoint before advancing
+  /// tracking to [targetDate].
+  ///
+  /// When a durable pending-sync queue is configured, persists the prior day
+  /// into the durable queue first so new-day tracking continues offline without
+  /// halting, then attempts a best-effort flush. Falls back to blocking
+  /// prior-day flush only when no durable queue exists or when queue
+  /// persistence/finalization fails.
+  Future<bool> _resolvePriorDayRollover({
+    required String owner,
+    required DateTime targetDate,
+    required int opGeneration,
+  }) async {
+    final current = _syncCoordinator.currentCheckpoint;
+    if (!_isPriorDayPendingFor(targetDate, current)) return true;
+
+    if (_syncCoordinator.hasDurableQueue) {
+      final rolled = await _syncCoordinator.rolloverPriorDayToQueue(
+        ownerUserId: owner,
+        targetDate: targetDate,
+      );
+      if (_disposed || opGeneration != _ownerGeneration) return false;
+      final queuedSafely =
+          rolled.outcome != StepSyncOutcome.pendingPriorDaySync &&
+          rolled.outcome != StepSyncOutcome.localSaveFailed &&
+          rolled.outcome != StepSyncOutcome.rejectedOwnerMismatch &&
+          !_isPriorDayPendingFor(
+            targetDate,
+            _syncCoordinator.currentCheckpoint,
+          );
+      if (queuedSafely) {
+        await _syncCoordinator.flush(ownerUserId: owner);
+        if (_disposed || opGeneration != _ownerGeneration) return false;
+        return !_isPriorDayPendingFor(
+          targetDate,
+          _syncCoordinator.currentCheckpoint,
+        );
+      }
+    }
+
+    return _attemptPriorDayFlush(
+      owner: owner,
+      targetDate: targetDate,
+      opGeneration: opGeneration,
+    );
+  }
+
   Future<bool> _attemptPriorDayFlush({
     required String owner,
     required DateTime targetDate,
@@ -1999,13 +2153,13 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     final current = _syncCoordinator.currentCheckpoint;
     if (current != null && current.calendarDate.isBefore(today)) {
       if (current.pendingSync) {
-        final flushed = await _attemptPriorDayFlush(
+        final resolved = await _resolvePriorDayRollover(
           owner: owner,
           targetDate: today,
           opGeneration: opGeneration,
         );
         if (_disposed || opGeneration != _ownerGeneration) return;
-        if (!flushed) {
+        if (!resolved) {
           final preserved = _syncCoordinator.currentCheckpoint ?? current;
           _accumulator.restoreState(preserved.toAccumulatorState());
           if (_snapshot.isListening || _backgroundServiceActive) {
@@ -2166,6 +2320,27 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           expectedGeneration: opGeneration,
         );
       }
+    } else if (!_snapshot.isRolloverBlocked &&
+        activeCheckpoint == null &&
+        _snapshot.hasPendingSync != _syncCoordinator.hasPendingQueuedBatches) {
+      _updateSnapshot(
+        _snapshotFromCheckpoint(
+          ownerUserId: owner,
+          activeDate: _snapshot.activeDate ?? today,
+          checkpoint: null,
+          initialized: _snapshot.initialized,
+          isLoading: false,
+          isBusy: _snapshot.isBusy,
+          isEnabled: _snapshot.isEnabled,
+          isListening: _snapshot.isListening,
+          isForeground: _isForeground,
+          capabilities: _snapshot.capabilities,
+          permissionState: _snapshot.permissionState,
+          status: _snapshot.status,
+          activeSensor: _snapshot.activeSensor,
+          errorMessage: _snapshot.errorMessage,
+        ),
+      );
     }
   }
 
@@ -2861,7 +3036,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       }
 
       if (_isPriorDayPendingFor(readingDate, currentCheckpoint)) {
-        final flushed = await _attemptPriorDayFlush(
+        final resolved = await _resolvePriorDayRollover(
           owner: owner,
           targetDate: readingDate,
           opGeneration: opGeneration,
@@ -2869,7 +3044,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         if (_disposed || opGeneration != _ownerGeneration || _ownerId != owner) {
           return null;
         }
-        if (!flushed) {
+        if (!resolved) {
           blockedByPriorDay = true;
           final preserved =
               _syncCoordinator.currentCheckpoint ?? currentCheckpoint!;
@@ -3413,7 +3588,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       todaySteps: visibleSteps,
       isManualBaseline: matchingCheckpoint?.isManualBaseline ?? false,
       hasPendingSync:
-          pendingPriorDay != null || (matchingCheckpoint?.pendingSync ?? false),
+          pendingPriorDay != null ||
+          (matchingCheckpoint?.pendingSync ?? false) ||
+          _syncCoordinator.hasPendingQueuedBatches,
       pendingPriorDayDate: pendingPriorDay?.calendarDate,
       pendingPriorDaySteps: pendingPriorDay?.accumulatedSteps,
       checkpointUpdatedAt: matchingCheckpoint?.updatedAt,
@@ -3453,7 +3630,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     activeSensor: activeSensor ?? _snapshot.activeSensor,
     todaySteps: clearTodaySteps ? null : _snapshot.todaySteps,
     isManualBaseline: clearTodaySteps ? false : _snapshot.isManualBaseline,
-    hasPendingSync: clearTodaySteps ? false : _snapshot.hasPendingSync,
+    hasPendingSync: clearTodaySteps
+        ? _syncCoordinator.hasPendingQueuedBatches
+        : _snapshot.hasPendingSync,
     pendingPriorDayDate: clearTodaySteps
         ? null
         : _snapshot.pendingPriorDayDate,

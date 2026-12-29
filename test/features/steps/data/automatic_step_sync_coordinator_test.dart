@@ -2,13 +2,16 @@ import 'dart:async';
 
 import 'package:fittrack/features/steps/data/automatic_step_sync_coordinator.dart';
 import 'package:fittrack/features/steps/data/local_step_checkpoint_store.dart';
+import 'package:fittrack/features/steps/data/local_step_sync_queue_store.dart';
 import 'package:fittrack/features/steps/domain/daily_step_accumulator.dart';
 import 'package:fittrack/features/steps/domain/daily_step_checkpoint.dart';
 import 'package:fittrack/features/steps/domain/daily_step_record.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_repository.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_values.dart';
+import 'package:fittrack/features/steps/domain/pending_step_sync_batch.dart';
 import 'package:fittrack/features/steps/domain/step_checkpoint_store.dart';
 import 'package:fittrack/features/steps/domain/step_goal.dart';
+import 'package:fittrack/features/steps/domain/step_sync_queue_store.dart';
 import 'package:fittrack/features/steps/domain/step_tracking_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -31,6 +34,29 @@ class _InMemoryKvStore implements StepCheckpointKeyValueStore {
 
   @override
   Future<bool> remove(String key) async {
+    values.remove(key);
+    return true;
+  }
+}
+
+class _InMemoryQueueKv implements StepSyncQueueKeyValueStore {
+  final Map<String, String> values = <String, String>{};
+  bool failWrite = false;
+  bool failRemove = false;
+
+  @override
+  Future<String?> readString(String key) async => values[key];
+
+  @override
+  Future<bool> writeString(String key, String value) async {
+    if (failWrite) return false;
+    values[key] = value;
+    return true;
+  }
+
+  @override
+  Future<bool> remove(String key) async {
+    if (failRemove) return false;
     values.remove(key);
     return true;
   }
@@ -1049,5 +1075,457 @@ void main() {
     );
     expect(todayAnchor.outcome, StepSyncOutcome.skippedUnchanged);
     expect(repository.saveForDateCallCount, 1);
+  });
+
+  group('durable pending sync queue', () {
+    late _InMemoryQueueKv queueKv;
+    late LocalStepSyncQueueStore queueStore;
+    late AutomaticStepSyncCoordinator queuedCoordinator;
+
+    setUp(() {
+      queueKv = _InMemoryQueueKv();
+      queueStore = LocalStepSyncQueueStore(store: queueKv);
+      queuedCoordinator = AutomaticStepSyncCoordinator(
+        repository: repository,
+        checkpointStore: checkpointStore,
+        syncQueueStore: queueStore,
+        policy: const AutomaticStepSyncPolicy(
+          stepThreshold: 25,
+          debounceInterval: Duration(seconds: 30),
+        ),
+        clock: () => fakeNow,
+        timerFactory: (duration, callback) {
+          final timer = _ControllableTimer(duration, callback);
+          timers.add(timer);
+          return timer;
+        },
+        onSyncResult: asyncResults.add,
+      );
+    });
+
+    tearDown(() {
+      queuedCoordinator.dispose();
+    });
+
+    test('multi-day offline rollover enqueues prior days chronologically without losing data and drains in order', () async {
+      final day1 = DateTime(today.year, today.month, today.day - 2);
+      final day2 = DateTime(today.year, today.month, today.day - 1);
+      final day3 = today;
+
+      await queuedCoordinator.attachOwner(_ownerA);
+      repository.nextSaveFailure = DailyStepsFailureKind.unavailable;
+
+      // Day 1 offline: 1,200 steps.
+      final day1Result = await queuedCoordinator.recordAutomaticUpdate(
+        ownerUserId: _ownerA,
+        accumulatorState: _accState(date: day1, steps: 1200, lastCounter: 1200),
+      );
+      expect(day1Result.outcome, StepSyncOutcome.failed);
+      expect(queuedCoordinator.pendingBatchCount, 1);
+
+      // Day 2 offline: rollover enqueues Day 1 first and moves active checkpoint to Day 2.
+      repository.nextSaveFailure = DailyStepsFailureKind.unavailable;
+      final day2Result = await queuedCoordinator.recordAutomaticUpdate(
+        ownerUserId: _ownerA,
+        accumulatorState: _accState(date: day2, steps: 2400, lastCounter: 3600),
+      );
+      expect(day2Result.outcome, StepSyncOutcome.failed);
+      expect(queuedCoordinator.currentCheckpoint?.calendarDate, stepsCalendarDate(day2));
+      expect(queuedCoordinator.currentCheckpoint?.accumulatedSteps, 2400);
+      expect(queuedCoordinator.pendingBatchCount, 2);
+
+      // Day 3 offline: Day 1 and Day 2 stay queued while Day 3 accumulates.
+      repository.nextSaveFailure = DailyStepsFailureKind.unavailable;
+      final day3Result = await queuedCoordinator.recordAutomaticUpdate(
+        ownerUserId: _ownerA,
+        accumulatorState: _accState(date: day3, steps: 3600, lastCounter: 7200),
+      );
+      expect(day3Result.outcome, StepSyncOutcome.failed);
+      expect(
+        queuedCoordinator.pendingBatches
+            .map((b) => formatStepsDate(b.calendarDate))
+            .toList(),
+        [formatStepsDate(day1), formatStepsDate(day2), formatStepsDate(day3)],
+      );
+
+      // Connectivity returns: single flush drains Day 1 -> Day 2 -> Day 3 chronologically.
+      repository.savedDrafts.clear();
+      final flushed = await queuedCoordinator.flush(ownerUserId: _ownerA);
+      expect(flushed.outcome, StepSyncOutcome.synced);
+      expect(queuedCoordinator.pendingBatches, isEmpty);
+      expect(queuedCoordinator.currentCheckpoint?.calendarDate, stepsCalendarDate(day3));
+      expect(queuedCoordinator.currentCheckpoint?.pendingSync, isFalse);
+      expect(queuedCoordinator.currentCheckpoint?.lastSyncedSteps, 3600);
+
+      expect(
+        repository.savedDrafts
+            .map((d) => '${formatStepsDate(d.calendarDate)}:${d.stepCount}')
+            .toList(),
+        [
+          '${formatStepsDate(day1)}:1200',
+          '${formatStepsDate(day2)}:2400',
+          '${formatStepsDate(day3)}:3600',
+        ],
+      );
+    });
+
+    test('queue persistence failure during rollover falls back safely to pendingPriorDaySync', () async {
+      final day1 = DateTime(today.year, today.month, today.day - 1);
+      final priorCheckpoint = DailyStepCheckpoint(
+        ownerUserId: _ownerA,
+        calendarDate: day1,
+        accumulatedSteps: 420,
+        sensorKind: StepSensorKind.stepCounter,
+        lastCounterValue: 5420,
+        lastElapsedRealtimeMs: 120000,
+        lastEventTimestamp: DateTime.utc(day1.year, day1.month, day1.day, 23, 50),
+        updatedAt: DateTime.utc(day1.year, day1.month, day1.day, 23, 50),
+        pendingSync: true,
+      );
+      await checkpointStore.save(priorCheckpoint);
+      await queuedCoordinator.attachOwner(_ownerA);
+
+      queueKv.failWrite = true;
+      final blocked = await queuedCoordinator.rolloverPriorDayToQueue(
+        ownerUserId: _ownerA,
+        targetDate: today,
+      );
+      expect(blocked.outcome, StepSyncOutcome.pendingPriorDaySync);
+      expect(queuedCoordinator.hasUnsynchronizedPriorDay(today), isTrue);
+      expect(queuedCoordinator.currentCheckpoint?.accumulatedSteps, 420);
+      expect(queuedCoordinator.pendingBatches, isEmpty);
+
+      final directBlocked = await queuedCoordinator.recordAutomaticUpdate(
+        ownerUserId: _ownerA,
+        accumulatorState: _accState(date: today, steps: 50, lastCounter: 5470),
+      );
+      expect(directBlocked.outcome, StepSyncOutcome.pendingPriorDaySync);
+      expect(queuedCoordinator.currentCheckpoint?.calendarDate, stepsCalendarDate(day1));
+      expect(repository.saveForDateCallCount, 0);
+    });
+
+    test('in-flight target growth (1,200 -> 1,230) preserves 1,230 batch with confirmed 1,200 baseline', () async {
+      final coordinatorHighThreshold = AutomaticStepSyncCoordinator(
+        repository: repository,
+        checkpointStore: checkpointStore,
+        syncQueueStore: queueStore,
+        policy: const AutomaticStepSyncPolicy(
+          stepThreshold: 100,
+          debounceInterval: Duration(seconds: 30),
+        ),
+        clock: () => fakeNow,
+        timerFactory: (duration, callback) {
+          final timer = _ControllableTimer(duration, callback);
+          timers.add(timer);
+          return timer;
+        },
+      );
+      addTearDown(coordinatorHighThreshold.dispose);
+
+      await coordinatorHighThreshold.attachOwner(_ownerA);
+
+      // Seed an initial synced baseline of 1,190 so 1,200->1,230 delta stays below threshold 100.
+      final seed = await coordinatorHighThreshold.recordAutomaticUpdate(
+        ownerUserId: _ownerA,
+        accumulatorState: _accState(date: today, steps: 1190, lastCounter: 1190),
+        forceFlush: true,
+      );
+      expect(seed.outcome, StepSyncOutcome.synced);
+
+      final blocker = Completer<void>();
+      final entered = Completer<void>();
+      repository.saveBlocker = blocker;
+      repository.onSaveEntered = () {
+        if (!entered.isCompleted) entered.complete();
+      };
+
+      // Start uploading 1,200 explicitly.
+      final upload1200 = coordinatorHighThreshold.recordAutomaticUpdate(
+        ownerUserId: _ownerA,
+        accumulatorState: _accState(date: today, steps: 1200, lastCounter: 1200),
+        forceFlush: true,
+      );
+      await entered.future;
+
+      // While 1,200 is uploading, local count grows to 1,230 (below threshold 100).
+      fakeNow = fakeNow.add(const Duration(seconds: 2));
+      final growth1230 = await coordinatorHighThreshold.recordAutomaticUpdate(
+        ownerUserId: _ownerA,
+        accumulatorState: _accState(date: today, steps: 1230, lastCounter: 1230),
+      );
+      expect(growth1230.outcome, StepSyncOutcome.deferredLocalOnly);
+
+      // Complete the 1,200 upload.
+      repository.saveBlocker = null;
+      blocker.complete();
+      final result1200 = await upload1200;
+      expect(result1200.outcome, StepSyncOutcome.synced);
+
+      // The 1,230 pending batch MUST NOT have been deleted; it now holds the 1,200 baseline.
+      expect(coordinatorHighThreshold.pendingBatches.length, 1);
+      final remaining = coordinatorHighThreshold.pendingBatches.single;
+      expect(remaining.targetStepCount, 1230);
+      expect(remaining.lastSyncedSteps, 1200);
+      expect(remaining.lastSyncedRecordId, isNotNull);
+      expect(remaining.lastSyncedUpdatedAt, isNotNull);
+      expect(coordinatorHighThreshold.currentCheckpoint?.accumulatedSteps, 1230);
+      expect(coordinatorHighThreshold.currentCheckpoint?.lastSyncedSteps, 1200);
+      expect(coordinatorHighThreshold.currentCheckpoint?.pendingSync, isTrue);
+
+      // Follow-up flush uploads 1,230 and empties the durable queue.
+      final followUp = await coordinatorHighThreshold.flush(ownerUserId: _ownerA);
+      expect(followUp.outcome, StepSyncOutcome.synced);
+      expect(followUp.syncedRecord?.stepCount, 1230);
+      expect(coordinatorHighThreshold.pendingBatches, isEmpty);
+      expect(coordinatorHighThreshold.currentCheckpoint?.pendingSync, isFalse);
+    });
+
+    test('chronological drain stops on transient failure while preserving earlier synced batches', () async {
+      final day1 = DateTime(today.year, today.month, today.day - 2);
+      final day2 = DateTime(today.year, today.month, today.day - 1);
+      final day3 = today;
+
+      await queueStore.enqueueOrCoalesce(
+        batch: PendingStepSyncBatch(
+          batchId: PendingStepSyncBatch.buildBatchId(
+            ownerUserId: _ownerA,
+            calendarDate: day1,
+          ),
+          ownerUserId: _ownerA,
+          calendarDate: day1,
+          targetStepCount: 1000,
+          firstQueuedAt: fakeNow,
+          lastUpdatedAt: fakeNow,
+        ),
+      );
+      await queueStore.enqueueOrCoalesce(
+        batch: PendingStepSyncBatch(
+          batchId: PendingStepSyncBatch.buildBatchId(
+            ownerUserId: _ownerA,
+            calendarDate: day2,
+          ),
+          ownerUserId: _ownerA,
+          calendarDate: day2,
+          targetStepCount: 2000,
+          firstQueuedAt: fakeNow,
+          lastUpdatedAt: fakeNow,
+        ),
+      );
+      await queueStore.enqueueOrCoalesce(
+        batch: PendingStepSyncBatch(
+          batchId: PendingStepSyncBatch.buildBatchId(
+            ownerUserId: _ownerA,
+            calendarDate: day3,
+          ),
+          ownerUserId: _ownerA,
+          calendarDate: day3,
+          targetStepCount: 3000,
+          firstQueuedAt: fakeNow,
+          lastUpdatedAt: fakeNow,
+        ),
+      );
+      await queuedCoordinator.attachOwner(_ownerA);
+      final day2OriginalId = queuedCoordinator.pendingBatches[1].batchId;
+
+      // Succeed on Day 1, then inject transient unavailable failure for Day 2.
+      repository.onSaveEntered = () {
+        if (repository.saveForDateCallCount == 2) {
+          repository.nextSaveFailure = DailyStepsFailureKind.unavailable;
+        }
+      };
+
+      final firstPass = await queuedCoordinator.flush(ownerUserId: _ownerA);
+      expect(firstPass.outcome, StepSyncOutcome.failed);
+      expect(firstPass.failureKind, DailyStepsFailureKind.unavailable);
+
+      // Day 1 succeeded and was removed; Day 2 failed and halted pass before Day 3.
+      expect(repository.saveForDateCallCount, 2);
+      expect(
+        queuedCoordinator.pendingBatches
+            .map((b) => formatStepsDate(b.calendarDate))
+            .toList(),
+        [formatStepsDate(day2), formatStepsDate(day3)],
+      );
+      expect(queuedCoordinator.pendingBatches[0].batchId, day2OriginalId);
+      expect(queuedCoordinator.pendingBatches[0].attemptCount, 1);
+      expect(
+        queuedCoordinator.pendingBatches[0].lastFailureKind,
+        DailyStepsFailureKind.unavailable,
+      );
+      expect(queuedCoordinator.pendingBatches[1].attemptCount, 0);
+
+      // Second pass drains Day 2 and Day 3 cleanly.
+      repository.onSaveEntered = null;
+      final secondPass = await queuedCoordinator.flush(ownerUserId: _ownerA);
+      expect(secondPass.outcome, StepSyncOutcome.synced);
+      expect(queuedCoordinator.pendingBatches, isEmpty);
+    });
+
+    test('preserves manual and health_integration authority on queued batches without starving later dates', () async {
+      final day1 = DateTime(today.year, today.month, today.day - 2);
+      final day2 = DateTime(today.year, today.month, today.day - 1);
+      final day3 = today;
+
+      repository.seedRemote(
+        owner: _ownerA,
+        date: day1,
+        steps: 500,
+        source: StepRecordingSource.manual,
+      );
+      repository.seedRemote(
+        owner: _ownerA,
+        date: day2,
+        steps: 600,
+        source: StepRecordingSource.healthIntegration,
+      );
+
+      for (final entry in <(DateTime, int)>[(day1, 3000), (day2, 4000), (day3, 1500)]) {
+        await queueStore.enqueueOrCoalesce(
+          batch: PendingStepSyncBatch(
+            batchId: PendingStepSyncBatch.buildBatchId(
+              ownerUserId: _ownerA,
+              calendarDate: entry.$1,
+            ),
+            ownerUserId: _ownerA,
+            calendarDate: entry.$1,
+            targetStepCount: entry.$2,
+            firstQueuedAt: fakeNow,
+            lastUpdatedAt: fakeNow,
+          ),
+        );
+      }
+
+      await queuedCoordinator.attachOwner(_ownerA);
+      final result = await queuedCoordinator.flush(ownerUserId: _ownerA);
+      expect(result.outcome, StepSyncOutcome.failed);
+      expect(result.failureKind, DailyStepsFailureKind.conflict);
+
+      // Day 1 manual record remained 500 and stale queued batch was removed.
+      final remoteDay1 =
+          (await repository.getForDate(day1)
+                  as DailyStepsSuccess<DailyStepRecord?>)
+              .value;
+      expect(remoteDay1?.stepCount, 500);
+      expect(remoteDay1?.source, StepRecordingSource.manual);
+
+      // Day 2 health_integration record remained untouched and its batch stays recoverable.
+      final remoteDay2 =
+          (await repository.getForDate(day2)
+                  as DailyStepsSuccess<DailyStepRecord?>)
+              .value;
+      expect(remoteDay2?.stepCount, 600);
+      expect(remoteDay2?.source, StepRecordingSource.healthIntegration);
+
+      // Day 3 still synced cleanly despite Day 2's health_integration conflict.
+      final remoteDay3 =
+          (await repository.getForDate(day3)
+                  as DailyStepsSuccess<DailyStepRecord?>)
+              .value;
+      expect(remoteDay3?.stepCount, 1500);
+      expect(remoteDay3?.source, StepRecordingSource.device);
+
+      expect(queuedCoordinator.pendingBatches.length, 1);
+      expect(queuedCoordinator.pendingBatches.single.calendarDate, stepsCalendarDate(day2));
+      expect(
+        queuedCoordinator.pendingBatches.single.lastFailureKind,
+        DailyStepsFailureKind.conflict,
+      );
+    });
+
+    test('manual edit and deletion reconcile historical queued batches without overwriting today', () async {
+      final day1 = DateTime(today.year, today.month, today.day - 2);
+      final day2 = DateTime(today.year, today.month, today.day - 1);
+      final day3 = today;
+
+      await queuedCoordinator.attachOwner(_ownerA);
+      repository.nextSaveFailure = DailyStepsFailureKind.unavailable;
+      await queuedCoordinator.recordAutomaticUpdate(
+        ownerUserId: _ownerA,
+        accumulatorState: _accState(date: day1, steps: 1000, lastCounter: 1000),
+      );
+      repository.nextSaveFailure = DailyStepsFailureKind.unavailable;
+      await queuedCoordinator.recordAutomaticUpdate(
+        ownerUserId: _ownerA,
+        accumulatorState: _accState(date: day2, steps: 2000, lastCounter: 3000),
+      );
+      repository.nextSaveFailure = DailyStepsFailureKind.unavailable;
+      await queuedCoordinator.recordAutomaticUpdate(
+        ownerUserId: _ownerA,
+        accumulatorState: _accState(date: day3, steps: 750, lastCounter: 3750),
+      );
+
+      final manualDay1 = repository.seedRemote(
+        owner: _ownerA,
+        date: day1,
+        steps: 4500,
+        source: StepRecordingSource.manual,
+      );
+      final saveReconcile = await queuedCoordinator.reanchorFromManualMutation(
+        StepManualSavedMutation(manualDay1),
+      );
+      expect(saveReconcile.outcome, StepSyncOutcome.reconciledManualAuthoritative);
+      expect(queuedCoordinator.hasPendingBatchForDate(day1), isFalse);
+      expect(queuedCoordinator.currentCheckpoint?.calendarDate, stepsCalendarDate(day3));
+      expect(queuedCoordinator.currentCheckpoint?.accumulatedSteps, 750);
+
+      final deleteReconcile = await queuedCoordinator.reanchorFromManualMutation(
+        StepManualDeletedMutation(ownerUserId: _ownerA, calendarDate: day2),
+      );
+      expect(deleteReconcile.outcome, StepSyncOutcome.reconciledManualDeletion);
+      expect(queuedCoordinator.hasPendingBatchForDate(day2), isFalse);
+      expect(queuedCoordinator.currentCheckpoint?.calendarDate, stepsCalendarDate(day3));
+      expect(queuedCoordinator.currentCheckpoint?.accumulatedSteps, 750);
+    });
+
+    test('sign-out preserves Owner A queue, isolates Owner B, and serializes overlapping triggers', () async {
+      final day1 = DateTime(today.year, today.month, today.day - 1);
+      await queuedCoordinator.attachOwner(_ownerA);
+      repository.nextSaveFailure = DailyStepsFailureKind.unavailable;
+      await queuedCoordinator.recordAutomaticUpdate(
+        ownerUserId: _ownerA,
+        accumulatorState: _accState(date: day1, steps: 1400, lastCounter: 1400),
+      );
+      expect(queuedCoordinator.pendingBatchCount, 1);
+
+      // Sign out Owner A -> in-memory queue cleared, durable queue preserved on disk.
+      await queuedCoordinator.detachOwner(flushPending: false);
+      expect(queuedCoordinator.pendingBatches, isEmpty);
+      final persistedForA =
+          (await queueStore.load(ownerUserId: _ownerA)
+                  as StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>)
+              .value;
+      expect(persistedForA.single.targetStepCount, 1400);
+
+      // Sign in Owner B -> sees empty queue and cannot sync Owner A's data.
+      repository.activeOwner = _ownerB;
+      await queuedCoordinator.attachOwner(_ownerB);
+      expect(queuedCoordinator.pendingBatches, isEmpty);
+      final ownerBFlush = await queuedCoordinator.flush(ownerUserId: _ownerB);
+      expect(ownerBFlush.outcome, StepSyncOutcome.skippedUnchanged);
+
+      // Re-attach Owner A -> restores Owner A's queued batch and serializes overlapping flushes.
+      repository.activeOwner = _ownerA;
+      await queuedCoordinator.attachOwner(_ownerA);
+      expect(queuedCoordinator.pendingBatchCount, 1);
+
+      final blocker = Completer<void>();
+      final entered = Completer<void>();
+      repository.saveBlocker = blocker;
+      repository.onSaveEntered = () {
+        if (!entered.isCompleted) entered.complete();
+      };
+
+      final flush1 = queuedCoordinator.flush(ownerUserId: _ownerA);
+      await entered.future;
+      final flush2 = queuedCoordinator.flush(ownerUserId: _ownerA);
+      repository.saveBlocker = null;
+      blocker.complete();
+
+      final results = await Future.wait([flush1, flush2]);
+      expect(results[0].outcome, StepSyncOutcome.synced);
+      expect(results[1].outcome, StepSyncOutcome.synced);
+      expect(repository.maxConcurrentSaveCalls, 1);
+      expect(queuedCoordinator.pendingBatches, isEmpty);
+    });
   });
 }
