@@ -58,14 +58,10 @@ import '../features/account_data/domain/account_data_repository.dart';
 import '../features/account_data/presentation/personal_data_repository_scope.dart';
 import '../features/profile/domain/profile_data_repositories.dart';
 import '../features/settings/data/appearance_preference_repository.dart';
-import '../features/settings/data/notification_preferences_repository.dart';
 import '../features/settings/domain/appearance_preference_repository.dart';
-import '../features/settings/domain/notification_preferences_repository.dart';
 import '../features/settings/domain/tracking_schedule_preference.dart';
 import '../features/settings/presentation/appearance_controller.dart';
 import '../features/settings/presentation/appearance_controller_scope.dart';
-import '../features/settings/presentation/notification_preferences_controller.dart';
-import '../features/settings/presentation/notification_preferences_controller_scope.dart';
 import '../features/settings/presentation/tracking_preferences_controller.dart';
 import '../features/settings/presentation/tracking_preferences_controller_scope.dart';
 import '../features/workouts/data/exercise_repository.dart';
@@ -100,7 +96,6 @@ class FitTrackApp extends StatefulWidget {
     this.initialCallbackUri,
     this.onCleanCallbackUri,
     this.appearancePreferenceRepository,
-    this.notificationPreferencesRepository,
     this.trackingScheduleRepository,
     this.personalDataRepository,
     this.automaticStepTrackerController,
@@ -138,7 +133,6 @@ class FitTrackApp extends StatefulWidget {
   final Uri? initialCallbackUri;
   final bool Function(Uri uri)? onCleanCallbackUri;
   final AppearancePreferenceRepository? appearancePreferenceRepository;
-  final NotificationPreferencesRepository? notificationPreferencesRepository;
   final TrackingSchedulePreferencesRepository? trackingScheduleRepository;
   final PersonalDataRepository? personalDataRepository;
   final AutomaticStepTrackerController? automaticStepTrackerController;
@@ -170,13 +164,6 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
   late final AppearanceController _appearanceController = AppearanceController(
     widget.appearancePreferenceRepository ??
         LocalAppearancePreferenceRepository(SharedPreferencesAppearanceStore()),
-  );
-  late final NotificationPreferencesController
-  _notificationPreferencesController = NotificationPreferencesController(
-    widget.notificationPreferencesRepository ??
-        LocalNotificationPreferencesRepository(
-          SharedPreferencesNotificationPreferencesStore(),
-        ),
   );
   late final TrackingPreferencesController? _trackingPreferencesController =
       widget.trackingScheduleRepository == null
@@ -289,7 +276,6 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
     unawaited(_hydrationReminderController?.startDestinationListening());
     _handleAuthSessionChangedForMetrics();
     _appearanceController.load();
-    _notificationPreferencesController.load();
     _trackingPreferencesController?.load();
   }
 
@@ -340,7 +326,6 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
       unawaited(personalData.dispose());
     }
     _appearanceController.dispose();
-    _notificationPreferencesController.dispose();
     _trackingPreferencesController?.dispose();
     if (_ownsController) _controller.dispose();
     super.dispose();
@@ -381,33 +366,30 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
                           unavailableMessage: widget.authUnavailableMessage,
                           child: AppearanceControllerScope(
                             controller: _appearanceController,
-                            child: NotificationPreferencesControllerScope(
-                              controller: _notificationPreferencesController,
-                              child: _maybeAutomaticStepTrackerScope(
-                                controller: _automaticStepTrackerController,
-                                child: _maybeStepNotificationCoordinatorScope(
-                                  coordinator: _stepNotificationCoordinator,
-                                  child: _maybeHydrationReminderScope(
-                                    controller: _hydrationReminderController,
-                                    child: _maybeTrackingPreferencesScope(
-                                      controller:
-                                          _trackingPreferencesController,
-                                      child: AnimatedBuilder(
-                                        animation: _appearanceController,
-                                        builder: (context, _) => AnimatedBuilder(
-                                          animation: _controller,
-                                          builder: (context, _) => MaterialApp(
-                                            key: ValueKey(_controller.generation),
-                                            title: AppConfig.appName,
-                                            debugShowCheckedModeBanner: false,
-                                            theme: AppTheme.light,
-                                            darkTheme: AppTheme.dark,
-                                            themeMode:
-                                                _appearanceController.themeMode,
-                                            home: _appearanceController.initialized
-                                                ? const _AuthGate()
-                                                : const _AppearanceLoadingPage(),
-                                          ),
+                            child: _maybeAutomaticStepTrackerScope(
+                              controller: _automaticStepTrackerController,
+                              child: _maybeStepNotificationCoordinatorScope(
+                                coordinator: _stepNotificationCoordinator,
+                                child: _maybeHydrationReminderScope(
+                                  controller: _hydrationReminderController,
+                                  child: _maybeTrackingPreferencesScope(
+                                    controller: _trackingPreferencesController,
+                                    child: AnimatedBuilder(
+                                      animation: _appearanceController,
+                                      builder: (context, _) => AnimatedBuilder(
+                                        animation: _controller,
+                                        builder: (context, _) => MaterialApp(
+                                          key: ValueKey(_controller.generation),
+                                          title: AppConfig.appName,
+                                          debugShowCheckedModeBanner: false,
+                                          theme: AppTheme.light,
+                                          darkTheme: AppTheme.dark,
+                                          themeMode:
+                                              _appearanceController.themeMode,
+                                          home:
+                                              _appearanceController.initialized
+                                              ? const _AuthGate()
+                                              : const _AppearanceLoadingPage(),
                                         ),
                                       ),
                                     ),

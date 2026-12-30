@@ -25,7 +25,6 @@ import '../../profile/presentation/profile_repository_scope.dart';
 import '../../weight/presentation/weight_management_page.dart';
 import '../../weight/presentation/weight_repository_scope.dart';
 import 'appearance_preference_panel.dart';
-import 'notification_preferences_panel.dart';
 import 'privacy_information_page.dart';
 import 'tracking_preferences_controller_scope.dart';
 import 'tracking_preferences_panel.dart';
@@ -195,8 +194,6 @@ class SettingsPage extends StatelessWidget {
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     const AppearancePreferencePanel(),
-                    const SizedBox(height: AppSpacing.md),
-                    const NotificationPreferencesPanel(),
                     if (HydrationReminderScope.maybeOf(context) != null) ...[
                       const SizedBox(height: AppSpacing.md),
                       AppCard(

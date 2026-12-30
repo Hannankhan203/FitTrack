@@ -65,7 +65,7 @@ FakeProfileRepositories _completeProfilesFor(String owner) {
 
 Future<void> _pumpSettledFrames(WidgetTester tester) async {
   await tester.pump();
-  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pump(const Duration(milliseconds: 500));
   await tester.pump(const Duration(milliseconds: 50));
   await tester.pump();
 }
@@ -228,103 +228,108 @@ void main() {
       (tester) async {
         final previousPlatform = debugDefaultTargetPlatformOverride;
         debugDefaultTargetPlatformOverride = TargetPlatform.android;
-        addTearDown(() {
-          debugDefaultTargetPlatformOverride = previousPlatform;
-        });
+        try {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(stepChannel, (call) async => null);
 
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-            .setMockMethodCallHandler(stepChannel, (call) async => null);
+          final auth = FakeAuthRepository(
+            initialStatus: AuthSessionStatus.authenticated,
+            initialUserId: _ownerA,
+          );
+          final profiles = _completeProfilesFor(_ownerA);
+          final hydration = FakeHydrationRepository();
+          final stepsRepo = FakeDailyStepsRepository();
+          final reminderRepo = FakeHydrationReminderRepository();
+          final controller = HydrationReminderController(
+            reminderRepository: reminderRepo,
+            entryRepository: hydration.entryRepository,
+            goalRepository: hydration.goalRepository,
+          );
 
-        final auth = FakeAuthRepository(
-          initialStatus: AuthSessionStatus.authenticated,
-          initialUserId: _ownerA,
-        );
-        final profiles = _completeProfilesFor(_ownerA);
-        final hydration = FakeHydrationRepository();
-        final stepsRepo = FakeDailyStepsRepository();
-        final reminderRepo = FakeHydrationReminderRepository();
-        final controller = HydrationReminderController(
-          reminderRepository: reminderRepo,
-          entryRepository: hydration.entryRepository,
-          goalRepository: hydration.goalRepository,
-        );
+          addTearDown(() async {
+            controller.dispose();
+            await auth.changes.close();
+          });
 
-        addTearDown(() async {
-          controller.dispose();
-          await auth.changes.close();
-        });
-
-        await tester.pumpWidget(
-          FitTrackMotionScope(
-            config: const FitTrackMotionConfig(reducedMotion: true),
-            child: FitTrackApp(
-              authRepository: auth,
-              profileRepositories: profiles.bundle,
-              dailyStepsRepository: stepsRepo,
-              hydrationEntryRepository: hydration.entryRepository,
-              hydrationGoalRepository: hydration.goalRepository,
-              hydrationReminderRepository: reminderRepo,
-              hydrationReminderController: controller,
-              appearancePreferenceRepository:
-                  FakeAppearancePreferenceRepository(),
-              notificationPreferencesRepository:
-                  FakeNotificationPreferencesRepository(),
-            ),
-          ),
-        );
-        await _pumpSettledFrames(tester);
-        expect(find.byType(HydrationPage), findsNothing);
-
-        // Warm-start tap opens HydrationPage once.
-        reminderRepo.emitWarmDestination(
-          MethodChannelHydrationReminderService.destinationHydration,
-        );
-        await _pumpSettledFrames(tester);
-        expect(find.byType(HydrationPage), findsOneWidget);
-
-        // Duplicate warm-start tap while HydrationPage is open must not stack another route.
-        reminderRepo.emitWarmDestination(
-          MethodChannelHydrationReminderService.destinationHydration,
-        );
-        await _pumpSettledFrames(tester);
-        expect(find.byType(HydrationPage), findsOneWidget);
-
-        // Single pop returns directly to AppShell.
-        await tester.binding.handlePopRoute();
-        await _pumpSettledFrames(tester);
-        expect(find.byType(HydrationPage), findsNothing);
-
-        // Open HydrationPage manually via HomePage, then fire warm-start tap -> no duplicate push.
-        await tester.ensureVisible(find.byKey(const Key('home_open_hydration')));
-        await tester.tap(find.byKey(const Key('home_open_hydration')));
-        await _pumpSettledFrames(tester);
-        expect(find.byType(HydrationPage), findsOneWidget);
-
-        reminderRepo.emitWarmDestination(
-          MethodChannelHydrationReminderService.destinationHydration,
-        );
-        await _pumpSettledFrames(tester);
-        expect(find.byType(HydrationPage), findsOneWidget);
-
-        await tester.binding.handlePopRoute();
-        await _pumpSettledFrames(tester);
-        expect(find.byType(HydrationPage), findsNothing);
-
-        // Existing step notification navigation continues working independently.
-        await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-            .handlePlatformMessage(
-              MethodChannelStepNotificationService.methodChannelName,
-              const StandardMethodCodec().encodeMethodCall(
-                const MethodCall(
-                  MethodChannelStepNotificationService.methodOnOpenDestination,
-                  MethodChannelStepNotificationService.destinationDailySteps,
-                ),
+          await tester.pumpWidget(
+            FitTrackMotionScope(
+              config: const FitTrackMotionConfig(reducedMotion: true),
+              child: FitTrackApp(
+                authRepository: auth,
+                profileRepositories: profiles.bundle,
+                dailyStepsRepository: stepsRepo,
+                hydrationEntryRepository: hydration.entryRepository,
+                hydrationGoalRepository: hydration.goalRepository,
+                hydrationReminderRepository: reminderRepo,
+                hydrationReminderController: controller,
+                appearancePreferenceRepository:
+                    FakeAppearancePreferenceRepository(),
+                notificationPreferencesRepository:
+                    FakeNotificationPreferencesRepository(),
               ),
-              (_) {},
-            );
-        await _pumpSettledFrames(tester);
-        expect(find.byType(DailyStepsPage), findsOneWidget);
-        expect(find.byType(HydrationPage), findsNothing);
+            ),
+          );
+          await _pumpSettledFrames(tester);
+          expect(find.byType(HydrationPage), findsNothing);
+
+          // Warm-start tap opens HydrationPage once.
+          reminderRepo.emitWarmDestination(
+            MethodChannelHydrationReminderService.destinationHydration,
+          );
+          await _pumpSettledFrames(tester);
+          expect(find.byType(HydrationPage), findsOneWidget);
+
+          // Duplicate warm-start tap while HydrationPage is open must not stack another route.
+          reminderRepo.emitWarmDestination(
+            MethodChannelHydrationReminderService.destinationHydration,
+          );
+          await _pumpSettledFrames(tester);
+          expect(find.byType(HydrationPage), findsOneWidget);
+
+          // Single pop returns directly to AppShell.
+          await tester.binding.handlePopRoute();
+          await _pumpSettledFrames(tester);
+          expect(find.byType(HydrationPage), findsNothing);
+
+          // Open HydrationPage manually via HomePage, then fire warm-start tap -> no duplicate push.
+          await tester.ensureVisible(
+            find.byKey(const Key('home_open_hydration')),
+          );
+          await tester.tap(find.byKey(const Key('home_open_hydration')));
+          await _pumpSettledFrames(tester);
+          expect(find.byType(HydrationPage), findsOneWidget);
+
+          reminderRepo.emitWarmDestination(
+            MethodChannelHydrationReminderService.destinationHydration,
+          );
+          await _pumpSettledFrames(tester);
+          expect(find.byType(HydrationPage), findsOneWidget);
+
+          await tester.binding.handlePopRoute();
+          await _pumpSettledFrames(tester);
+          expect(find.byType(HydrationPage), findsNothing);
+
+          // Existing step notification navigation continues working independently.
+          await TestDefaultBinaryMessengerBinding
+              .instance
+              .defaultBinaryMessenger
+              .handlePlatformMessage(
+                MethodChannelStepNotificationService.methodChannelName,
+                const StandardMethodCodec().encodeMethodCall(
+                  const MethodCall(
+                    MethodChannelStepNotificationService
+                        .methodOnOpenDestination,
+                    MethodChannelStepNotificationService.destinationDailySteps,
+                  ),
+                ),
+                (_) {},
+              );
+          await _pumpSettledFrames(tester);
+          expect(find.byType(DailyStepsPage), findsOneWidget);
+          expect(find.byType(HydrationPage), findsNothing);
+        } finally {
+          debugDefaultTargetPlatformOverride = previousPlatform;
+        }
       },
     );
 
