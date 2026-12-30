@@ -487,6 +487,31 @@ class StepTrackingRuntime private constructor(
     private var lastStartFailureMessage: String? = null
     private var restoredFromBoot: Boolean = false
     private val confirmedNotificationTracker = StepConfirmedNotificationTracker()
+    private val displayProjectionTracker = StepDisplayProjectionTracker()
+    private val detachedProjectionDispatcher = StepDetachedProjectionDispatcher(
+        runtimeLock = lock,
+        projectionTracker = displayProjectionTracker,
+        isStillEligibleLocked = ::isProjectedUpdateStillEligibleLocked,
+        showOrUpdateNotification = { content ->
+            notificationManager.showOrUpdate(
+                title = content.title,
+                body = content.body,
+            )
+        },
+        recordAcceptedNotificationLocked = { update, result ->
+            val accepted = result.posted || result.scheduled
+            confirmedNotificationTracker.recordBackgroundUpdateOutcome(
+                capturedSessionEpoch = update.sessionEpoch,
+                expectedOwnerUserId = update.ownerUserId,
+                activeOwnerUserId = activeOwnerUserId,
+                isTrackingEnabled = isTrackingEnabled,
+                content = update.content,
+                accepted = accepted,
+                deduplicated = result.deduplicated,
+                notificationsEnabled = result.notificationsEnabled,
+            )
+        },
+    )
 
     private var liveReadingSink: ((NativeStepReading) -> Unit)? = null
     private var activeServiceInstanceToken: Any? = null
@@ -764,6 +789,7 @@ class StepTrackingRuntime private constructor(
                 )
             }
             val dispatchGeneration = ++startDispatchGeneration
+            displayProjectionTracker.invalidate()
             serviceOwnerUserId = targetOwner
             serviceStartPhase = BackgroundServiceStartPhase.DISPATCHED
             lastStartFailureStatus = null
@@ -1007,6 +1033,7 @@ class StepTrackingRuntime private constructor(
             }
             if (instanceToken == null || currentToken === instanceToken || currentToken == null) {
                 if (isServiceRunning || activeOwnerUserId != null) {
+                    displayProjectionTracker.invalidate()
                     confirmedNotificationTracker.bumpSessionEpoch()
                     shouldInvalidateRestore = true
                 }
@@ -1060,6 +1087,7 @@ class StepTrackingRuntime private constructor(
             activeServiceStopper = null
             activeServiceInstanceGeneration = 0L
             isServiceRunning = false
+            displayProjectionTracker.invalidate()
             confirmedNotificationTracker.bumpSessionEpoch()
             shouldInvalidateRestore = wasServiceActive && !isNotificationChannelAttached
 
@@ -1111,8 +1139,13 @@ class StepTrackingRuntime private constructor(
     }
 
     fun attachLiveReadingSink(sink: (NativeStepReading) -> Unit) {
+        val hadDetachedProjection: Boolean
         synchronized(lock) {
             liveReadingSink = sink
+            hadDetachedProjection = displayProjectionTracker.invalidate()
+        }
+        if (hadDetachedProjection) {
+            notificationManager.clearPendingUpdates()
         }
     }
 
@@ -1181,6 +1214,7 @@ class StepTrackingRuntime private constructor(
                 return false
             }
             liveReadingSink = null
+            displayProjectionTracker.invalidate()
             val stopped = sensorEngine.stop()
             sensorOwnership = SensorOwnership.STOPPED
             return stopped
@@ -1223,6 +1257,7 @@ class StepTrackingRuntime private constructor(
                 lastStartFailureMessage = "ACTIVITY_RECOGNITION permission was revoked."
                 stopper = activeServiceStopper
             } else {
+                displayProjectionTracker.invalidate()
                 confirmedNotificationTracker.bumpSessionEpoch()
                 sensorEngine.stop()
                 sensorOwnership = SensorOwnership.STOPPED
@@ -1284,6 +1319,7 @@ class StepTrackingRuntime private constructor(
                 ownerSwitched = true
                 resetOwnerDataLocked()
             } else if (activeOwnerUserId == null) {
+                displayProjectionTracker.invalidate()
                 confirmedNotificationTracker.bumpSessionEpoch()
             }
             activeOwnerUserId = normalizedOwner
@@ -1350,8 +1386,59 @@ class StepTrackingRuntime private constructor(
             }
             isServiceRunning = running
             if (!running && serviceStartPhase == BackgroundServiceStartPhase.READY) {
+                displayProjectionTracker.invalidate()
                 serviceStartPhase = BackgroundServiceStartPhase.STOPPED
             }
+        }
+    }
+
+    internal fun currentSessionEpoch(): Long = synchronized(lock) {
+        confirmedNotificationTracker.sessionEpoch
+    }
+
+    internal fun currentDisplayProjectionSnapshot(): StepDisplayProjectionSnapshot? =
+        synchronized(lock) {
+            displayProjectionTracker.snapshot()
+        }
+
+    /**
+     * Seeds the in-memory, owner-scoped, non-authoritative display projection
+     * from a confirmed Dart baseline.
+     *
+     * Accepts valid seeds only for the active enabled owner and current session
+     * epoch; rejects invalid seeds without altering existing state. Does not
+     * persist anything or touch [readingSpool].
+     */
+    internal fun seedDisplayProjection(
+        seed: StepDisplayProjectionSeed,
+    ): StepProjectionSeedStatus {
+        val hadPriorProjection: Boolean
+        val status: StepProjectionSeedStatus
+        synchronized(lock) {
+            hadPriorProjection = displayProjectionTracker.hasActiveProjection()
+            status = displayProjectionTracker.seed(
+                seed = seed,
+                activeOwnerUserId = activeOwnerUserId,
+                isTrackingEnabled = isTrackingEnabled,
+                currentSessionEpoch = confirmedNotificationTracker.sessionEpoch,
+            )
+        }
+        if (status == StepProjectionSeedStatus.ACCEPTED && hadPriorProjection) {
+            notificationManager.clearPendingUpdates()
+        }
+        return status
+    }
+
+    /**
+     * Clears any temporary detached display projection and cancels pending
+     * coalesced updates that could have come from it.
+     */
+    internal fun invalidateDisplayProjection() {
+        val hadProjection = synchronized(lock) {
+            displayProjectionTracker.invalidate()
+        }
+        if (hadProjection) {
+            notificationManager.clearPendingUpdates()
         }
     }
 
@@ -1366,12 +1453,16 @@ class StepTrackingRuntime private constructor(
         title: String?,
         body: String?,
     ): StepNotificationContent? = synchronized(lock) {
-        confirmedNotificationTracker.updateDirect(
+        val updated = confirmedNotificationTracker.updateDirect(
             activeOwnerUserId = activeOwnerUserId,
             requestedOwnerUserId = ownerUserId,
             title = title,
             body = body,
         )
+        if (updated != null) {
+            displayProjectionTracker.invalidate()
+        }
+        updated
     }
 
     /**
@@ -1386,7 +1477,7 @@ class StepTrackingRuntime private constructor(
         title: String?,
         body: String?,
     ): StepNotificationContent? = synchronized(lock) {
-        confirmedNotificationTracker.syncFromChannel(
+        val synced = confirmedNotificationTracker.syncFromChannel(
             activeOwnerUserId = activeOwnerUserId,
             isTrackingEnabled = isTrackingEnabled,
             servicePhase = serviceStartPhase,
@@ -1395,6 +1486,10 @@ class StepTrackingRuntime private constructor(
             title = title,
             body = body,
         )
+        if (synced != null) {
+            displayProjectionTracker.invalidate()
+        }
+        synced
     }
 
     /**
@@ -1413,6 +1508,9 @@ class StepTrackingRuntime private constructor(
             notificationManager.currentLatestContentWithSequence()
         }
         return synchronized(lock) {
+            if (isBootRestore) {
+                displayProjectionTracker.invalidate()
+            }
             confirmedNotificationTracker.resolveForPromotion(
                 requestedOwnerUserId = ownerUserId,
                 activeOwnerUserId = activeOwnerUserId,
@@ -1465,6 +1563,9 @@ class StepTrackingRuntime private constructor(
                     serviceStartPhase == BackgroundServiceStartPhase.STARTING)
             ownerValid = activeOwnerUserId == normalizedOwner
             capturedSessionEpoch = confirmedNotificationTracker.sessionEpoch
+            if (active && ownerValid) {
+                displayProjectionTracker.invalidate()
+            }
         }
         if (!active) {
             return BackgroundNotificationUpdateResult(
@@ -1857,10 +1958,12 @@ class StepTrackingRuntime private constructor(
      */
     private fun handleEngineReading(reading: NativeStepReading) {
         val sink: ((NativeStepReading) -> Unit)?
+        val projectedUpdate: ProjectedNotificationUpdate?
         synchronized(lock) {
             val activeSink = liveReadingSink
             if (activeSink != null) {
                 sink = activeSink
+                projectedUpdate = null
             } else {
                 sink = null
                 val owner = activeOwnerUserId
@@ -1869,10 +1972,25 @@ class StepTrackingRuntime private constructor(
                     owner != null
                 ) {
                     appendBufferedReadingLocked(owner, reading)
+                    projectedUpdate = if (isBackgroundSessionEligibleLocked()) {
+                        displayProjectionTracker.projectReading(
+                            activeOwnerUserId = owner,
+                            currentSessionEpoch = confirmedNotificationTracker.sessionEpoch,
+                            reading = reading,
+                        ).update
+                    } else {
+                        null
+                    }
+                } else {
+                    projectedUpdate = null
                 }
             }
         }
-        sink?.invoke(reading)
+        if (sink != null) {
+            sink.invoke(reading)
+        } else if (projectedUpdate != null) {
+            detachedProjectionDispatcher.dispatch(projectedUpdate)
+        }
     }
 
     private fun appendBufferedReadingLocked(
@@ -1904,6 +2022,15 @@ class StepTrackingRuntime private constructor(
             activeOwnerUserId != null &&
             (serviceStartPhase == BackgroundServiceStartPhase.READY ||
                 serviceStartPhase == BackgroundServiceStartPhase.STARTING)
+
+    private fun isProjectedUpdateStillEligibleLocked(
+        update: ProjectedNotificationUpdate,
+    ): Boolean =
+        liveReadingSink == null &&
+            isBackgroundSessionEligibleLocked() &&
+            activeOwnerUserId == update.ownerUserId &&
+            confirmedNotificationTracker.sessionEpoch == update.sessionEpoch &&
+            displayProjectionTracker.isGenerationCurrent(update.projectionGeneration)
 
     private fun currentNotificationRestoreEligibility(): StepNotificationRestoreEligibility {
         val activityPermissionGranted =
@@ -1958,6 +2085,7 @@ class StepTrackingRuntime private constructor(
      * switching accounts never discards unacknowledged offline readings.
      */
     private fun resetOwnerDataLocked() {
+        displayProjectionTracker.invalidate()
         confirmedNotificationTracker.resetOnOwnerClear()
         activeOwnerUserId = null
         isTrackingEnabled = false
