@@ -35,11 +35,25 @@ class FakeHydrationReminderRepository implements HydrationReminderRepository {
   int requestPermissionCalls = 0;
   int openNotificationSettingsCalls = 0;
   int activateOwnerCalls = 0;
+  int getSchedulingStateCalls = 0;
   int clearActiveOwnerCalls = 0;
   int saveCalls = 0;
   int disableCalls = 0;
   int syncSnapshotCalls = 0;
   int consumePendingDestinationCalls = 0;
+
+  bool? hasPendingAlarmOverride;
+  int? nextPlannedTriggerEpochMsOverride;
+  bool useNextPlannedTriggerOverride = false;
+  int? nextTriggerEpochMsOverride;
+  bool useNextTriggerOverride = false;
+  HydrationScheduleSyncStatus? scheduleStatusOverride;
+  int? lastAttemptedSlotEpochMs;
+  HydrationDeliveryOutcome? lastDeliveryOutcome;
+  int? lastAlarmReceivedEpochMs;
+  int? lastAlarmPlannedEpochMs;
+  int? lastNotificationPostedEpochMs;
+  HydrationDiagnosticErrorCategory? lastErrorCategory;
 
   final List<HydrationReminderSettings> savedSettingsLog =
       <HydrationReminderSettings>[];
@@ -51,6 +65,7 @@ class FakeHydrationReminderRepository implements HydrationReminderRepository {
   HydrationReminderFailureKind? saveFailure;
   HydrationReminderFailureKind? disableFailure;
   HydrationReminderFailureKind? openSettingsFailure;
+  HydrationReminderFailureKind? getSchedulingStateFailure;
 
   DateTime Function() now = () => DateTime(2026, 12, 30, 10, 0);
 
@@ -61,6 +76,8 @@ class FakeHydrationReminderRepository implements HydrationReminderRepository {
   HydrationReminderSchedulingState buildState({
     required String? owner,
     HydrationScheduleSyncStatus? scheduleStatusOverride,
+    bool? hasPendingAlarmOverride,
+    HydrationDiagnosticErrorCategory? lastErrorCategoryOverride,
   }) {
     if (!isSupported) {
       return const HydrationReminderSchedulingState.unavailable();
@@ -79,6 +96,12 @@ class FakeHydrationReminderRepository implements HydrationReminderRepository {
         snapshot.isGoalReachedForDate(todayKey);
     final enabled = settings?.enabled ?? false;
     final scheduled = owner != null && enabled && !goalPaused;
+    final effectivePlannedTrigger = useNextPlannedTriggerOverride
+        ? nextPlannedTriggerEpochMsOverride
+        : (scheduled ? 1700003600000 : null);
+    final effectiveCandidateTrigger = useNextTriggerOverride
+        ? nextTriggerEpochMsOverride
+        : (scheduled ? 1700003600000 : null);
 
     return HydrationReminderSchedulingState(
       isSchemaSupported: true,
@@ -88,10 +111,11 @@ class FakeHydrationReminderRepository implements HydrationReminderRepository {
       hydrationSnapshot: snapshot,
       snoozeUntilEpochMs: null,
       lastFiredSlotEpochMs: null,
-      nextPlannedTriggerEpochMs: scheduled ? 1700003600000 : null,
+      nextPlannedTriggerEpochMs: effectivePlannedTrigger,
       permission: permission,
       scheduleStatus:
           scheduleStatusOverride ??
+          this.scheduleStatusOverride ??
           (scheduled
               ? HydrationScheduleSyncStatus.scheduled
               : HydrationScheduleSyncStatus.cancelled),
@@ -106,10 +130,18 @@ class FakeHydrationReminderRepository implements HydrationReminderRepository {
           ? HydrationPlanReason.nextDayAfterGoalReached
           : HydrationPlanReason.regularSlotInWindow,
       shouldScheduleAlarm: scheduled,
-      nextTriggerEpochMs: scheduled ? 1700003600000 : null,
+      nextTriggerEpochMs: effectiveCandidateTrigger,
       nextTriggerKind: scheduled ? HydrationTriggerKind.regular : null,
       isInsideActiveWindow: true,
       isDailyGoalPaused: goalPaused,
+      hasPendingAlarm:
+          hasPendingAlarmOverride ?? this.hasPendingAlarmOverride ?? scheduled,
+      lastAttemptedSlotEpochMs: lastAttemptedSlotEpochMs,
+      lastDeliveryOutcome: lastDeliveryOutcome,
+      lastAlarmReceivedEpochMs: lastAlarmReceivedEpochMs,
+      lastAlarmPlannedEpochMs: lastAlarmPlannedEpochMs,
+      lastNotificationPostedEpochMs: lastNotificationPostedEpochMs,
+      lastErrorCategory: lastErrorCategoryOverride ?? lastErrorCategory,
     );
   }
 
@@ -189,10 +221,14 @@ class FakeHydrationReminderRepository implements HydrationReminderRepository {
   @override
   Future<HydrationReminderResult<HydrationReminderSchedulingState>>
   getSchedulingState() async {
+    getSchedulingStateCalls++;
     if (!isSupported) {
       return const HydrationReminderFailure<HydrationReminderSchedulingState>(
         HydrationReminderFailureKind.unsupportedPlatform,
       );
+    }
+    if (getSchedulingStateFailure case final kind?) {
+      return HydrationReminderFailure<HydrationReminderSchedulingState>(kind);
     }
     return HydrationReminderSuccess<HydrationReminderSchedulingState>(
       buildState(owner: activeOwnerUserId),
@@ -234,6 +270,9 @@ class FakeHydrationReminderRepository implements HydrationReminderRepository {
           schedulingState: buildState(
             owner: normalized,
             scheduleStatusOverride: HydrationScheduleSyncStatus.scheduleFailed,
+            hasPendingAlarmOverride: false,
+            lastErrorCategoryOverride:
+                HydrationDiagnosticErrorCategory.alarmScheduleFailed,
           ),
         );
       }

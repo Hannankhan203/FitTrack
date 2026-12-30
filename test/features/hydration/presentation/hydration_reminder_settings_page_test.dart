@@ -595,7 +595,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(tester.widgetList<Divider>(find.byType(Divider)), hasLength(3));
+        expect(
+          tester.widgetList<Divider>(find.byType(Divider)),
+          hasLength(3),
+        );
         await tester.ensureVisible(
           find.byKey(const Key('settings_hydration_reminders')),
         );
@@ -618,6 +621,311 @@ void main() {
         await tester.tap(find.byKey(const Key('hydration_open_reminders')));
         await tester.pumpAndSettle();
         expect(find.byType(HydrationReminderSettingsPage), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'derives scheduling status from persisted native state across all 6 priority levels',
+      (tester) async {
+        final now = DateTime(2026, 12, 30, 10, 0);
+        final persistedTrigger = DateTime(2026, 12, 30, 11, 15);
+        final recomputedTrigger = DateTime(2026, 12, 30, 14, 45);
+
+        Future<String> renderStatus({
+          required bool enabled,
+          bool goalReached = false,
+          HydrationNotificationPermissionSnapshot? permission,
+          bool? hasPendingAlarm = true,
+          int? persistedEpochMs,
+          int? candidateEpochMs,
+          HydrationScheduleSyncStatus? scheduleStatus,
+          HydrationDiagnosticErrorCategory? errorCategory,
+        }) async {
+          final repo = FakeHydrationReminderRepository()
+            ..now = () => now
+            ..preservedSettingsByOwner[_owner] = HydrationReminderSettings(
+              enabled: enabled,
+              pauseWhenDailyGoalReached: true,
+            )
+            ..hasPendingAlarmOverride = hasPendingAlarm
+            ..useNextPlannedTriggerOverride = true
+            ..nextPlannedTriggerEpochMsOverride = persistedEpochMs
+            ..useNextTriggerOverride = true
+            ..nextTriggerEpochMsOverride = candidateEpochMs
+            ..scheduleStatusOverride = scheduleStatus
+            ..lastErrorCategory = errorCategory;
+          if (permission != null) {
+            repo.permission = permission;
+          }
+          if (goalReached) {
+            repo.snapshotsByOwner[_owner] = HydrationDailySnapshot(
+              dateKey: '2026-12-30',
+              consumedMl: 2500,
+              targetMl: 2500,
+            );
+          }
+          final controller = HydrationReminderController(
+            reminderRepository: repo,
+            now: () => now,
+          );
+          await controller.syncOwner(_owner, syncProgress: false);
+          await tester.pumpWidget(wrapPage(controller: controller));
+          await tester.pumpAndSettle();
+
+          final textWidget = tester.widget<Text>(
+            find.descendant(
+              of: find.byKey(const Key('hydration_reminder_schedule_status')),
+              matching: find.byType(Text),
+            ),
+          );
+          final text = textWidget.data ?? '';
+          await tester.pumpWidget(const SizedBox.shrink());
+          controller.dispose();
+          return text;
+        }
+
+        // 1. Disabled wins over missing alarm/permission.
+        expect(
+          await renderStatus(
+            enabled: false,
+            hasPendingAlarm: false,
+            scheduleStatus: HydrationScheduleSyncStatus.scheduleFailed,
+          ),
+          contains('turned off'),
+        );
+
+        // 2. Goal reached wins over missing alarm/permission.
+        expect(
+          await renderStatus(
+            enabled: true,
+            goalReached: true,
+            hasPendingAlarm: false,
+            permission: const HydrationNotificationPermissionSnapshot(
+              status: HydrationNotificationPermissionStatus.denied,
+              notificationsEnabled: true,
+              channelEnabled: true,
+              runtimePermissionGranted: false,
+              canShowNotification: false,
+              hasRequestedPermission: true,
+            ),
+          ),
+          contains('daily goal is met'),
+        );
+
+        // 3. Permission denied wins over missing alarm.
+        expect(
+          await renderStatus(
+            enabled: true,
+            hasPendingAlarm: false,
+            permission: const HydrationNotificationPermissionSnapshot(
+              status: HydrationNotificationPermissionStatus.denied,
+              notificationsEnabled: true,
+              channelEnabled: true,
+              runtimePermissionGranted: false,
+              canShowNotification: false,
+              hasRequestedPermission: true,
+            ),
+          ),
+          contains('notification permission is required'),
+        );
+
+        // 4a. App notifications disabled.
+        expect(
+          await renderStatus(
+            enabled: true,
+            hasPendingAlarm: false,
+            permission: const HydrationNotificationPermissionSnapshot(
+              status: HydrationNotificationPermissionStatus.denied,
+              notificationsEnabled: false,
+              channelEnabled: true,
+              runtimePermissionGranted: true,
+              canShowNotification: false,
+            ),
+          ),
+          contains('FitTrack notifications are turned off'),
+        );
+
+        // 4b. Channel blocked vs channel missing.
+        const blockedChannelPermission =
+            HydrationNotificationPermissionSnapshot(
+              status: HydrationNotificationPermissionStatus.denied,
+              notificationsEnabled: true,
+              channelEnabled: false,
+              runtimePermissionGranted: true,
+              canShowNotification: false,
+            );
+        expect(
+          await renderStatus(
+            enabled: true,
+            permission: blockedChannelPermission,
+          ),
+          contains('channel is turned off'),
+        );
+        expect(
+          await renderStatus(
+            enabled: true,
+            permission: blockedChannelPermission,
+            errorCategory: HydrationDiagnosticErrorCategory.channelMissing,
+          ),
+          contains('channel is missing'),
+        );
+
+        // 5a. Missing pending alarm must never show Active even when recomputed candidate exists.
+        final missingAlarmStatus = await renderStatus(
+          enabled: true,
+          hasPendingAlarm: false,
+          persistedEpochMs: persistedTrigger.millisecondsSinceEpoch,
+          candidateEpochMs: recomputedTrigger.millisecondsSinceEpoch,
+          scheduleStatus: HydrationScheduleSyncStatus.scheduled,
+        );
+        expect(missingAlarmStatus, contains('Scheduling problem'));
+        expect(missingAlarmStatus, isNot(contains('Active')));
+
+        // 5b. Missing persisted trigger must never show Active from recomputed candidate.
+        final missingPersistedStatus = await renderStatus(
+          enabled: true,
+          hasPendingAlarm: true,
+          persistedEpochMs: null,
+          candidateEpochMs: recomputedTrigger.millisecondsSinceEpoch,
+          scheduleStatus: HydrationScheduleSyncStatus.scheduled,
+        );
+        expect(missingPersistedStatus, contains('Scheduling problem'));
+        expect(missingPersistedStatus, isNot(contains('Active')));
+        expect(missingPersistedStatus, isNot(contains('14:45')));
+
+        // 5c. schedule_failed must never show Active.
+        final failedStatus = await renderStatus(
+          enabled: true,
+          hasPendingAlarm: true,
+          persistedEpochMs: persistedTrigger.millisecondsSinceEpoch,
+          candidateEpochMs: recomputedTrigger.millisecondsSinceEpoch,
+          scheduleStatus: HydrationScheduleSyncStatus.scheduleFailed,
+        );
+        expect(failedStatus, contains('Scheduling problem'));
+        expect(failedStatus, isNot(contains('Active')));
+
+        // 6. Active uses persisted nextPlannedTriggerEpochMs, NOT recomputed candidate.
+        final activeStatus = await renderStatus(
+          enabled: true,
+          hasPendingAlarm: true,
+          persistedEpochMs: persistedTrigger.millisecondsSinceEpoch,
+          candidateEpochMs: recomputedTrigger.millisecondsSinceEpoch,
+          scheduleStatus: HydrationScheduleSyncStatus.scheduled,
+        );
+        expect(activeStatus, contains('Active'));
+        expect(activeStatus, contains('11:15'));
+        expect(activeStatus, isNot(contains('14:45')));
+      },
+    );
+
+    testWidgets(
+      'displays privacy-safe delivery diagnostics and refreshes full native state on open, manual refresh, and resume',
+      (tester) async {
+        final now = DateTime(2026, 12, 30, 10, 0);
+        final receivedAt = DateTime(2026, 12, 30, 9, 30);
+        final postedAt = DateTime(2026, 12, 30, 9, 31);
+        final repo = FakeHydrationReminderRepository()
+          ..now = () => now
+          ..preservedSettingsByOwner[_owner] = HydrationReminderSettings(
+            enabled: true,
+          )
+          ..snapshotsByOwner[_owner] = HydrationDailySnapshot(
+            dateKey: '2026-12-30',
+            consumedMl: 1350,
+            targetMl: 2750,
+          )
+          ..lastDeliveryOutcome = HydrationDeliveryOutcome.notificationPosted
+          ..lastAlarmReceivedEpochMs = receivedAt.millisecondsSinceEpoch
+          ..lastNotificationPostedEpochMs = postedAt.millisecondsSinceEpoch;
+        final controller = HydrationReminderController(
+          reminderRepository: repo,
+          now: () => now,
+        );
+        addTearDown(controller.dispose);
+        await controller.syncOwner(_owner, syncProgress: false);
+
+        await tester.pumpWidget(wrapPage(controller: controller));
+        await tester.pumpAndSettle();
+
+        // Opening the page refreshes full native scheduling state.
+        expect(repo.getSchedulingStateCalls, 1);
+
+        final diagnosticsFinder = find.byKey(
+          const Key('hydration_reminder_delivery_diagnostics'),
+        );
+        expect(diagnosticsFinder, findsOneWidget);
+        final diagText = tester
+            .widget<Text>(
+              find.descendant(
+                of: diagnosticsFinder,
+                matching: find.byType(Text),
+              ).last,
+            )
+            .data!;
+        expect(diagText, contains('09:31'));
+        expect(diagText, contains('09:30'));
+        // Privacy: never expose internal IDs, owner UUID, intake, or target.
+        expect(diagText, isNot(contains('notification_posted')));
+        expect(diagText, isNot(contains(_owner)));
+        expect(diagText, isNot(contains('1350')));
+        expect(diagText, isNot(contains('1,350')));
+        expect(diagText, isNot(contains('2750')));
+        expect(diagText, isNot(contains('2,750')));
+
+        // Simulate native alarm missing while app is backgrounded, then resume.
+        repo
+          ..hasPendingAlarmOverride = false
+          ..scheduleStatusOverride = HydrationScheduleSyncStatus.scheduleFailed
+          ..lastDeliveryOutcome = HydrationDeliveryOutcome.nextAlarmScheduleFailed
+          ..lastErrorCategory = HydrationDiagnosticErrorCategory.alarmMissing;
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+
+        expect(repo.getSchedulingStateCalls, 2);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('hydration_reminder_schedule_status')),
+            matching: find.textContaining('Scheduling problem'),
+          ),
+          findsOneWidget,
+        );
+        final failedDiagText = tester
+            .widget<Text>(
+              find.descendant(
+                of: diagnosticsFinder,
+                matching: find.byType(Text),
+              ).last,
+            )
+            .data!;
+        expect(failedDiagText, isNot(contains('alarm_missing')));
+        expect(failedDiagText, isNot(contains('next_alarm_schedule_failed')));
+        expect(failedDiagText, contains('pending reminder alarm'));
+
+        // Tapping Refresh status triggers full scheduling state refresh and recovers.
+        repo
+          ..hasPendingAlarmOverride = true
+          ..scheduleStatusOverride = HydrationScheduleSyncStatus.scheduled
+          ..lastDeliveryOutcome = HydrationDeliveryOutcome.alarmScheduled
+          ..lastErrorCategory = null;
+        await tester.ensureVisible(
+          find.byKey(const Key('hydration_permission_refresh_button')),
+        );
+        await tester.tap(
+          find.byKey(const Key('hydration_permission_refresh_button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(repo.getSchedulingStateCalls, 3);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('hydration_reminder_schedule_status')),
+            matching: find.textContaining('Active'),
+          ),
+          findsOneWidget,
+        );
       },
     );
   });

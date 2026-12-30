@@ -800,6 +800,67 @@ enum HydrationTriggerKind {
   }
 }
 
+/// Privacy-safe delivery outcomes reported by Android `HydrationDeliveryOutcome`.
+enum HydrationDeliveryOutcome {
+  alarmScheduled('alarm_scheduled'),
+  alarmReceived('alarm_received'),
+  suppressedGoalReached('suppressed_goal_reached'),
+  suppressedPermissionDenied('suppressed_permission_denied'),
+  suppressedChannelDisabled('suppressed_channel_disabled'),
+  notificationPosted('notification_posted'),
+  notificationPostFailed('notification_post_failed'),
+  nextAlarmScheduleFailed('next_alarm_schedule_failed');
+
+  const HydrationDeliveryOutcome(this.id);
+
+  final String id;
+
+  static HydrationDeliveryOutcome? fromId(Object? value) {
+    if (value is! String) return null;
+    for (final outcome in values) {
+      if (outcome.id == value) return outcome;
+    }
+    return null;
+  }
+}
+
+/// Sanitized diagnostic error categories matching Android
+/// `HydrationDiagnosticErrorCategory`.
+///
+/// Unknown strings map to `null` so raw exception text or internal identifiers
+/// never propagate into Flutter state or UI.
+enum HydrationDiagnosticErrorCategory {
+  permissionDenied('permission_denied'),
+  appNotificationsDisabled('app_notifications_disabled'),
+  channelDisabled('channel_disabled'),
+  channelMissing('channel_missing'),
+  channelCheckFailed('channel_check_failed'),
+  postNotificationsDenied('post_notifications_denied'),
+  securityException('security_exception'),
+  notificationManagerUnavailable('notification_manager_unavailable'),
+  alarmManagerUnavailable('alarm_manager_unavailable'),
+  pendingIntentFailed('pending_intent_failed'),
+  alarmCancelFailed('alarm_cancel_failed'),
+  alarmScheduleFailed('alarm_schedule_failed'),
+  alarmMissing('alarm_missing'),
+  receiverRuntimeError('receiver_runtime_error'),
+  systemRecoveryError('system_recovery_error'),
+  snoozeRuntimeError('snooze_runtime_error'),
+  runtimeException('runtime_exception');
+
+  const HydrationDiagnosticErrorCategory(this.id);
+
+  final String id;
+
+  static HydrationDiagnosticErrorCategory? fromId(Object? value) {
+    if (value is! String) return null;
+    for (final category in values) {
+      if (category.id == value) return category;
+    }
+    return null;
+  }
+}
+
 /// Complete typed scheduling and runtime state returned by the Android
 /// `HydrationReminderChannelHandler`.
 @immutable
@@ -822,6 +883,13 @@ final class HydrationReminderSchedulingState {
     required this.nextTriggerKind,
     required this.isInsideActiveWindow,
     required this.isDailyGoalPaused,
+    this.hasPendingAlarm,
+    this.lastAttemptedSlotEpochMs,
+    this.lastDeliveryOutcome,
+    this.lastAlarmReceivedEpochMs,
+    this.lastAlarmPlannedEpochMs,
+    this.lastNotificationPostedEpochMs,
+    this.lastErrorCategory,
   });
 
   const HydrationReminderSchedulingState.unavailable()
@@ -841,7 +909,14 @@ final class HydrationReminderSchedulingState {
       nextTriggerEpochMs = null,
       nextTriggerKind = null,
       isInsideActiveWindow = false,
-      isDailyGoalPaused = false;
+      isDailyGoalPaused = false,
+      hasPendingAlarm = null,
+      lastAttemptedSlotEpochMs = null,
+      lastDeliveryOutcome = null,
+      lastAlarmReceivedEpochMs = null,
+      lastAlarmPlannedEpochMs = null,
+      lastNotificationPostedEpochMs = null,
+      lastErrorCategory = null;
 
   final bool isSchemaSupported;
   final bool hasActiveOwner;
@@ -860,6 +935,13 @@ final class HydrationReminderSchedulingState {
   final HydrationTriggerKind? nextTriggerKind;
   final bool isInsideActiveWindow;
   final bool isDailyGoalPaused;
+  final bool? hasPendingAlarm;
+  final int? lastAttemptedSlotEpochMs;
+  final HydrationDeliveryOutcome? lastDeliveryOutcome;
+  final int? lastAlarmReceivedEpochMs;
+  final int? lastAlarmPlannedEpochMs;
+  final int? lastNotificationPostedEpochMs;
+  final HydrationDiagnosticErrorCategory? lastErrorCategory;
 
   static HydrationReminderSchedulingState? fromChannelMap(
     Map<Object?, Object?> map,
@@ -907,6 +989,8 @@ final class HydrationReminderSchedulingState {
       if (snapshot == null) return null;
     }
 
+    final rawHasPendingAlarm = map['hasPendingAlarm'];
+
     return HydrationReminderSchedulingState(
       isSchemaSupported: isSchemaSupported,
       hasActiveOwner: hasActiveOwner && ownerId != null,
@@ -929,6 +1013,23 @@ final class HydrationReminderSchedulingState {
       nextTriggerKind: HydrationTriggerKind.fromId(map['nextTriggerKind']),
       isInsideActiveWindow: isInsideActiveWindow,
       isDailyGoalPaused: isDailyGoalPaused,
+      hasPendingAlarm: rawHasPendingAlarm is bool ? rawHasPendingAlarm : null,
+      lastAttemptedSlotEpochMs: _readOptionalInt(
+        map['lastAttemptedSlotEpochMs'],
+      ),
+      lastDeliveryOutcome: HydrationDeliveryOutcome.fromId(
+        map['lastDeliveryOutcome'],
+      ),
+      lastAlarmReceivedEpochMs: _readOptionalInt(
+        map['lastAlarmReceivedEpochMs'],
+      ),
+      lastAlarmPlannedEpochMs: _readOptionalInt(map['lastAlarmPlannedEpochMs']),
+      lastNotificationPostedEpochMs: _readOptionalInt(
+        map['lastNotificationPostedEpochMs'],
+      ),
+      lastErrorCategory: HydrationDiagnosticErrorCategory.fromId(
+        map['lastErrorCategory'],
+      ),
     );
   }
 
@@ -952,10 +1053,18 @@ final class HydrationReminderSchedulingState {
           other.nextTriggerEpochMs == nextTriggerEpochMs &&
           other.nextTriggerKind == nextTriggerKind &&
           other.isInsideActiveWindow == isInsideActiveWindow &&
-          other.isDailyGoalPaused == isDailyGoalPaused;
+          other.isDailyGoalPaused == isDailyGoalPaused &&
+          other.hasPendingAlarm == hasPendingAlarm &&
+          other.lastAttemptedSlotEpochMs == lastAttemptedSlotEpochMs &&
+          other.lastDeliveryOutcome == lastDeliveryOutcome &&
+          other.lastAlarmReceivedEpochMs == lastAlarmReceivedEpochMs &&
+          other.lastAlarmPlannedEpochMs == lastAlarmPlannedEpochMs &&
+          other.lastNotificationPostedEpochMs ==
+              lastNotificationPostedEpochMs &&
+          other.lastErrorCategory == lastErrorCategory;
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll(<Object?>[
     isSchemaSupported,
     hasActiveOwner,
     activeOwnerUserId,
@@ -973,7 +1082,14 @@ final class HydrationReminderSchedulingState {
     nextTriggerKind,
     isInsideActiveWindow,
     isDailyGoalPaused,
-  );
+    hasPendingAlarm,
+    lastAttemptedSlotEpochMs,
+    lastDeliveryOutcome,
+    lastAlarmReceivedEpochMs,
+    lastAlarmPlannedEpochMs,
+    lastNotificationPostedEpochMs,
+    lastErrorCategory,
+  ]);
 }
 
 int? _readInt(Object? raw) => raw is int ? raw : null;

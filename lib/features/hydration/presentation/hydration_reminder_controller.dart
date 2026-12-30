@@ -82,6 +82,21 @@ class HydrationReminderController extends ChangeNotifier {
   HydrationPlanStatus? get planStatus => _schedulingState?.planStatus;
   HydrationPlanReason? get planReason => _schedulingState?.planReason;
   int? get nextTriggerEpochMs => _schedulingState?.nextTriggerEpochMs;
+  int? get nextPlannedTriggerEpochMs =>
+      _schedulingState?.nextPlannedTriggerEpochMs;
+  bool? get hasPendingAlarm => _schedulingState?.hasPendingAlarm;
+  int? get lastAttemptedSlotEpochMs =>
+      _schedulingState?.lastAttemptedSlotEpochMs;
+  HydrationDeliveryOutcome? get lastDeliveryOutcome =>
+      _schedulingState?.lastDeliveryOutcome;
+  int? get lastAlarmReceivedEpochMs =>
+      _schedulingState?.lastAlarmReceivedEpochMs;
+  int? get lastAlarmPlannedEpochMs =>
+      _schedulingState?.lastAlarmPlannedEpochMs;
+  int? get lastNotificationPostedEpochMs =>
+      _schedulingState?.lastNotificationPostedEpochMs;
+  HydrationDiagnosticErrorCategory? get lastErrorCategory =>
+      _schedulingState?.lastErrorCategory;
   HydrationTriggerKind? get nextTriggerKind =>
       _schedulingState?.nextTriggerKind;
   bool get isInsideActiveWindow =>
@@ -504,8 +519,9 @@ class HydrationReminderController extends ChangeNotifier {
 
   /// Persists and activates validated [nextSettings] for the current signed-in
   /// owner, reconciling the Android single-next-alarm schedule immediately.
-  Future<HydrationReminderResult<HydrationReminderSchedulingState>>
-  saveSettings(HydrationReminderSettings nextSettings) {
+  Future<HydrationReminderResult<HydrationReminderSchedulingState>> saveSettings(
+    HydrationReminderSettings nextSettings,
+  ) {
     if (_disposed) {
       return Future<
         HydrationReminderResult<HydrationReminderSchedulingState>
@@ -729,6 +745,142 @@ class HydrationReminderController extends ChangeNotifier {
     return completer.future;
   }
 
+  /// Refreshes the full native scheduling state and delivery diagnostics
+  /// without modifying saved settings or triggering an OS permission prompt.
+  Future<HydrationReminderResult<HydrationReminderSchedulingState>>
+  refreshSchedulingState() {
+    if (_disposed) {
+      return Future<
+        HydrationReminderResult<HydrationReminderSchedulingState>
+      >.value(
+        const HydrationReminderFailure<HydrationReminderSchedulingState>(
+          HydrationReminderFailureKind.unavailable,
+        ),
+      );
+    }
+    final generation = _ownerGeneration;
+    final owner = _activeOwnerUserId;
+    final completer =
+        Completer<HydrationReminderResult<HydrationReminderSchedulingState>>();
+
+    _enqueue(() async {
+      try {
+        if (_disposed ||
+            generation != _ownerGeneration ||
+            _activeOwnerUserId != owner) {
+          completer.complete(
+            const HydrationReminderFailure<HydrationReminderSchedulingState>(
+              HydrationReminderFailureKind.ownerMismatch,
+            ),
+          );
+          return;
+        }
+        final result = await _safeGetSchedulingState();
+        if (_disposed ||
+            generation != _ownerGeneration ||
+            _activeOwnerUserId != owner) {
+          completer.complete(
+            const HydrationReminderFailure<HydrationReminderSchedulingState>(
+              HydrationReminderFailureKind.ownerMismatch,
+            ),
+          );
+          return;
+        }
+
+        switch (result) {
+          case HydrationReminderSuccess<HydrationReminderSchedulingState>(
+            :final value,
+          ):
+            if (owner != null) {
+              if (value.activeOwnerUserId != null &&
+                  !_sameOwner(value.activeOwnerUserId, owner)) {
+                _schedulingState = null;
+                _status = HydrationReminderControllerStatus.error;
+                _lastErrorKind = HydrationReminderFailureKind.ownerMismatch;
+                _lastValidationError = null;
+                _errorMessage = _messageForFailure(
+                  HydrationReminderFailureKind.ownerMismatch,
+                );
+                _notifySafely();
+                completer.complete(
+                  const HydrationReminderFailure<
+                    HydrationReminderSchedulingState
+                  >(HydrationReminderFailureKind.ownerMismatch),
+                );
+                return;
+              }
+              _applySchedulingState(value, expectedOwner: owner);
+            } else {
+              _schedulingState = value;
+              _permission = value.permission;
+            }
+            if (!value.isSchemaSupported) {
+              _status = HydrationReminderControllerStatus.unavailable;
+              _lastErrorKind = HydrationReminderFailureKind.storageError;
+              _lastValidationError = null;
+              _errorMessage = _messageForFailure(
+                HydrationReminderFailureKind.storageError,
+              );
+            } else {
+              _status = HydrationReminderControllerStatus.ready;
+              _lastErrorKind = null;
+              _lastValidationError = null;
+              _errorMessage = null;
+            }
+            _notifySafely();
+            completer.complete(result);
+          case HydrationReminderFailure<HydrationReminderSchedulingState>(
+            :final kind,
+            :final schedulingState,
+            :final validationError,
+          ):
+            if (kind == HydrationReminderFailureKind.unsupportedPlatform ||
+                kind == HydrationReminderFailureKind.unavailable) {
+              _schedulingState = null;
+              _permission =
+                  const HydrationNotificationPermissionSnapshot.unavailable();
+              _status = HydrationReminderControllerStatus.unavailable;
+              _lastErrorKind = kind;
+              _lastValidationError = validationError;
+              _errorMessage = null;
+              _notifySafely();
+              completer.complete(result);
+              return;
+            }
+            if (schedulingState != null) {
+              if (owner != null) {
+                _applySchedulingState(schedulingState, expectedOwner: owner);
+              } else {
+                _schedulingState = schedulingState;
+                _permission = schedulingState.permission;
+              }
+            } else {
+              _schedulingState = null;
+            }
+            _status = HydrationReminderControllerStatus.error;
+            _lastErrorKind = kind;
+            _lastValidationError = validationError;
+            _errorMessage = _messageForFailure(
+              kind,
+              validationError: validationError,
+            );
+            _notifySafely();
+            completer.complete(result);
+        }
+      } finally {
+        if (!completer.isCompleted) {
+          completer.complete(
+            const HydrationReminderFailure<HydrationReminderSchedulingState>(
+              HydrationReminderFailureKind.unexpected,
+            ),
+          );
+        }
+      }
+    });
+
+    return completer.future;
+  }
+
   /// Checks current Android notification permission without triggering a prompt.
   Future<HydrationReminderResult<HydrationNotificationPermissionSnapshot>>
   refreshPermission() {
@@ -754,11 +906,10 @@ class HydrationReminderController extends ChangeNotifier {
           completer.complete(result);
           return;
         }
-        if (result case HydrationReminderSuccess<
-          HydrationNotificationPermissionSnapshot
-        >(
-          :final value,
-        )) {
+        if (result
+            case HydrationReminderSuccess<
+              HydrationNotificationPermissionSnapshot
+            >(:final value)) {
           if (_permission != value) {
             _permission = value;
             _notifySafely();
@@ -814,11 +965,10 @@ class HydrationReminderController extends ChangeNotifier {
           completer.complete(result);
           return;
         }
-        if (result case HydrationReminderSuccess<
-          HydrationNotificationPermissionSnapshot
-        >(
-          :final value,
-        )) {
+        if (result
+            case HydrationReminderSuccess<
+              HydrationNotificationPermissionSnapshot
+            >(:final value)) {
           _permission = value;
           if (owner != null &&
               _activeOwnerUserId == owner &&
@@ -1135,10 +1285,7 @@ class HydrationReminderController extends ChangeNotifier {
             return;
           }
           if (schedulingState != null) {
-            _applySchedulingState(
-              schedulingState,
-              expectedOwner: expectedOwner,
-            );
+            _applySchedulingState(schedulingState, expectedOwner: expectedOwner);
           } else if (!intakeReadSucceeded) {
             _hydrationSnapshot = snapshot;
           }
@@ -1230,6 +1377,17 @@ class HydrationReminderController extends ChangeNotifier {
   _safeClearActiveOwner() async {
     try {
       return await _reminderRepository.clearActiveOwner();
+    } on Object {
+      return const HydrationReminderFailure<HydrationReminderSchedulingState>(
+        HydrationReminderFailureKind.unexpected,
+      );
+    }
+  }
+
+  Future<HydrationReminderResult<HydrationReminderSchedulingState>>
+  _safeGetSchedulingState() async {
+    try {
+      return await _reminderRepository.getSchedulingState();
     } on Object {
       return const HydrationReminderFailure<HydrationReminderSchedulingState>(
         HydrationReminderFailureKind.unexpected,
@@ -1357,7 +1515,8 @@ class HydrationReminderController extends ChangeNotifier {
       HydrationReminderFailureKind.invalidSettings ||
       HydrationReminderFailureKind.invalidArguments =>
         'Check your hydration reminder window and interval settings.',
-      HydrationReminderFailureKind.schedulingFailed => 'Reminder settings were saved, but the next Android reminder alarm could not be scheduled.',
+      HydrationReminderFailureKind.schedulingFailed =>
+        'Reminder settings were saved, but the next Android reminder alarm could not be scheduled.',
       HydrationReminderFailureKind.storageError =>
         'Unable to read or save local hydration reminder settings.',
       HydrationReminderFailureKind.unexpected =>
