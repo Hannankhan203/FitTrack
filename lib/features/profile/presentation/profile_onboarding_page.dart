@@ -13,6 +13,7 @@ import '../../../shared/widgets/app_progress_indicator.dart';
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 
 import '../../../shared/widgets/section_header.dart';
+import '../../steps/presentation/step_notification_coordinator_scope.dart';
 import '../domain/fitness_profile.dart';
 import '../domain/personal_profile.dart';
 import '../domain/profile_data_repositories.dart';
@@ -345,6 +346,7 @@ class _ProfileOnboardingPageState extends State<ProfileOnboardingPage> {
       }
       _savedFitnessVersion = fitnessResult.value;
       if (mounted) {
+        StepNotificationCoordinatorScope.refreshMetricsIfPresent(context);
         setState(() {
           _saving = false;
           _saved = true;

@@ -506,6 +506,40 @@ class StepNotificationUpdateCoalescingTest {
         assertEquals(StepTrackingRuntime.defaultNotificationContent(), resolvedBoot)
     }
 
+    @Test
+    fun multiMetricNotificationBodiesCoalescePromptlyWithoutAlteration() {
+        val harness = CoalescingHarness()
+        val initialBody = "5,420 steps · Est. 3.90 km · ~140 kcal"
+        val intermediateBody = "5,425 steps · Est. 3.91 km · ~140 kcal"
+        val latestBody = "5,430 steps · Est. 3.91 km · ~140 kcal"
+
+        val leading = harness.updateCoordinator.showOrUpdate(
+            title = StepNotificationManager.DEFAULT_TITLE,
+            body = initialBody,
+        )
+        assertTrue(leading.posted)
+        assertEquals(initialBody, harness.postedNotifications.last().body)
+
+        harness.scheduler.advanceBy(150L)
+        assertTrue(
+            harness.updateCoordinator.showOrUpdate(
+                title = StepNotificationManager.DEFAULT_TITLE,
+                body = intermediateBody,
+            ).scheduled,
+        )
+        harness.scheduler.advanceBy(100L)
+        assertTrue(
+            harness.updateCoordinator.showOrUpdate(
+                title = StepNotificationManager.DEFAULT_TITLE,
+                body = latestBody,
+            ).scheduled,
+        )
+
+        harness.scheduler.advanceBy(250L)
+        assertEquals(2, harness.postedNotifications.size)
+        assertEquals(latestBody, harness.postedNotifications.last().body)
+    }
+
     companion object {
         private const val OWNER_A = "11111111-1111-4111-8111-111111111111"
         private const val OWNER_B = "22222222-2222-4222-8222-222222222222"

@@ -38,6 +38,25 @@ data class StepNotificationDeleteIntentSpec(
 )
 
 /**
+ * Pure-Kotlin specification of the private notification presentation and its
+ * privacy-safe lockscreen public version.
+ */
+data class StepNotificationPresentationSpec(
+    val title: String,
+    val contentText: String,
+    val bigText: String,
+    val usesBigTextStyle: Boolean,
+    val ongoing: Boolean,
+    val onlyAlertOnce: Boolean,
+    val autoCancel: Boolean,
+    val category: String,
+    val visibility: Int,
+    val publicTitle: String,
+    val publicBody: String,
+    val publicVisibility: Int,
+)
+
+/**
  * Thread-safe snapshot of whether a notification is currently expected to be
  * displayed alongside the monotonic cancellation epoch.
  */
@@ -613,6 +632,7 @@ class StepNotificationManager(
         body: String = FALLBACK_BODY,
     ): Notification {
         ensureChannel()
+        val presentation = buildPresentationSpec(title = title, body = body)
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(appContext, CHANNEL_ID)
         } else {
@@ -624,20 +644,25 @@ class StepNotificationManager(
                 .setDefaults(0)
         }
 
-        return builder
+        builder
             .setSmallIcon(R.drawable.ic_stat_fittrack)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setCategory(Notification.CATEGORY_STATUS)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setAutoCancel(false)
+            .setContentTitle(presentation.title)
+            .setContentText(presentation.contentText)
+            .setCategory(presentation.category)
+            .setOngoing(presentation.ongoing)
+            .setOnlyAlertOnce(presentation.onlyAlertOnce)
+            .setAutoCancel(presentation.autoCancel)
             .setShowWhen(false)
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setPublicVersion(buildPublicVersion())
+            .setVisibility(presentation.visibility)
+            .setPublicVersion(buildPublicVersion(presentation))
             .setContentIntent(createContentIntent())
             .setDeleteIntent(createDeleteIntent())
-            .build()
+
+        if (presentation.usesBigTextStyle) {
+            builder.setStyle(Notification.BigTextStyle().bigText(presentation.bigText))
+        }
+
+        return builder.build()
     }
 
     /**
@@ -713,7 +738,9 @@ class StepNotificationManager(
         }
     }
 
-    private fun buildPublicVersion(): Notification {
+    private fun buildPublicVersion(
+        presentation: StepNotificationPresentationSpec = buildPresentationSpec(),
+    ): Notification {
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(appContext, CHANNEL_ID)
         } else {
@@ -727,14 +754,14 @@ class StepNotificationManager(
 
         return builder
             .setSmallIcon(R.drawable.ic_stat_fittrack)
-            .setContentTitle(DEFAULT_TITLE)
-            .setContentText(PUBLIC_BODY)
-            .setCategory(Notification.CATEGORY_STATUS)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setAutoCancel(false)
+            .setContentTitle(presentation.publicTitle)
+            .setContentText(presentation.publicBody)
+            .setCategory(presentation.category)
+            .setOngoing(presentation.ongoing)
+            .setOnlyAlertOnce(presentation.onlyAlertOnce)
+            .setAutoCancel(presentation.autoCancel)
             .setShowWhen(false)
-            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setVisibility(presentation.publicVisibility)
             .build()
     }
 
@@ -802,6 +829,27 @@ class StepNotificationManager(
             requestCode = DELETE_INTENT_REQUEST_CODE,
             flags = pendingIntentFlags(sdkInt),
         )
+
+        fun buildPresentationSpec(
+            title: String = DEFAULT_TITLE,
+            body: String = FALLBACK_BODY,
+        ): StepNotificationPresentationSpec {
+            val normalized = StepNotificationContent.normalize(title = title, body = body)
+            return StepNotificationPresentationSpec(
+                title = normalized.title,
+                contentText = normalized.body,
+                bigText = normalized.body,
+                usesBigTextStyle = true,
+                ongoing = true,
+                onlyAlertOnce = true,
+                autoCancel = false,
+                category = Notification.CATEGORY_STATUS,
+                visibility = Notification.VISIBILITY_PRIVATE,
+                publicTitle = DEFAULT_TITLE,
+                publicBody = PUBLIC_BODY,
+                publicVisibility = Notification.VISIBILITY_PUBLIC,
+            )
+        }
 
         /**
          * Formats the notification body for [stepCount].

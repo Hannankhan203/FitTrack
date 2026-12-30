@@ -1,5 +1,6 @@
 package com.example.fittrack.steps
 
+import android.app.Notification
 import android.app.PendingIntent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -690,6 +691,45 @@ class StepNotificationRestoreCoordinatorTest {
         harness.cancelNotification()
         assertEquals(1, harness.cancelCount)
         assertEquals(null, harness.lastRendered)
+    }
+
+    @Test
+    fun presentationSpecUsesBigTextStylePreservesPrivacyAndPoint1RestoresMultiMetricContent() {
+        val multiMetricBody = "5,420 steps · Est. 3.90 km · ~140 kcal"
+        val spec = StepNotificationManager.buildPresentationSpec(
+            title = StepNotificationManager.DEFAULT_TITLE,
+            body = multiMetricBody,
+        )
+
+        assertEquals(StepNotificationManager.DEFAULT_TITLE, spec.title)
+        assertEquals(multiMetricBody, spec.contentText)
+        assertEquals(multiMetricBody, spec.bigText)
+        assertTrue(spec.usesBigTextStyle)
+        assertTrue(spec.ongoing)
+        assertTrue(spec.onlyAlertOnce)
+        assertFalse(spec.autoCancel)
+        assertEquals(Notification.CATEGORY_STATUS, spec.category)
+        assertEquals(Notification.VISIBILITY_PRIVATE, spec.visibility)
+        assertEquals(StepNotificationManager.DEFAULT_TITLE, spec.publicTitle)
+        assertEquals(StepNotificationManager.PUBLIC_BODY, spec.publicBody)
+        assertEquals(Notification.VISIBILITY_PUBLIC, spec.publicVisibility)
+
+        val harness = TestNotificationHarness()
+        harness.startBackgroundSession(
+            content = StepNotificationContent(
+                title = StepNotificationManager.DEFAULT_TITLE,
+                body = multiMetricBody,
+            ),
+        )
+        harness.postedNotifications.clear()
+
+        assertTrue(harness.coordinator.onNotificationDismissed())
+        harness.scheduler.advanceBy(4_999L)
+        assertTrue(harness.postedNotifications.isEmpty())
+
+        harness.scheduler.advanceBy(1L)
+        assertEquals(1, harness.postedNotifications.size)
+        assertEquals(multiMetricBody, harness.postedNotifications.single().body)
     }
 
     companion object {

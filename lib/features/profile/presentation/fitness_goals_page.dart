@@ -15,6 +15,7 @@ import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../nutrition/presentation/food_repository_scope.dart';
 import '../../nutrition/presentation/nutrition_goals_page.dart';
+import '../../steps/presentation/step_notification_coordinator_scope.dart';
 import '../domain/fitness_profile.dart';
 import '../domain/fitness_targets.dart';
 import '../domain/profile_data_result.dart';
@@ -709,6 +710,9 @@ class _FitnessGoalsPageState extends State<FitnessGoalsPage> {
         _profile = result.value;
         _profileVersion = result.value;
         profileSaved = true;
+        if (mounted) {
+          StepNotificationCoordinatorScope.refreshMetricsIfPresent(context);
+        }
       }
       if (targetsChanged) {
         if (repositories.fitnessProfile.currentUserId != userId ||

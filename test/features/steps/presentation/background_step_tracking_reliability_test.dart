@@ -1500,7 +1500,10 @@ void main() {
       expect(f.controller.snapshot.isBackgroundTrackingActive, isTrue);
       expect(f.controller.snapshot.todaySteps, 250);
       expect(f.sensor.updateNotificationCalls, greaterThanOrEqualTo(1));
-      expect(f.sensor.notificationUpdates.last.$3, '250 steps today');
+      expect(
+        f.sensor.notificationUpdates.last.$3,
+        '250 steps · Est. 0.18 km',
+      );
       expect(f.sensor.syncBootRestoreCalls, greaterThanOrEqualTo(1));
       expect(f.sensor.syncBootRestoreHistory.last.ownerUserId, _ownerA);
       expect(f.sensor.syncBootRestoreHistory.last.trackingEnabled, isTrue);
@@ -2178,7 +2181,7 @@ void main() {
       expect(maxConcurrentCalls, 1);
       expect(
         f.sensor.notificationUpdates.map((entry) => entry.$3).toList(),
-        <String>['10 steps today'],
+        <String>['10 steps · Est. 0.01 km'],
       );
 
       firstGate.complete(
@@ -2194,7 +2197,10 @@ void main() {
       expect(maxConcurrentCalls, 1);
       expect(
         f.sensor.notificationUpdates.map((entry) => entry.$3).toList(),
-        <String>['10 steps today', '40 steps today'],
+        <String>[
+          '10 steps · Est. 0.01 km',
+          '40 steps · Est. 0.03 km',
+        ],
       );
     });
 
@@ -2237,7 +2243,7 @@ void main() {
 
       f.sensor.notificationUpdates.clear();
 
-      // Emit steps -> triggers failed notActive result, which must NOT lock dedup to "12 steps today".
+      // Emit steps -> triggers failed notActive result, which must NOT lock dedup to "12 steps · Est. 0.01 km".
       f.sensor.emitLive(
         _counterReading(212, t0.add(const Duration(seconds: 2)), 3000),
       );
@@ -2245,7 +2251,7 @@ void main() {
       await f.controller.waitForPendingBackgroundNotifications();
       expect(
         f.sensor.notificationUpdates.map((entry) => entry.$3).toList(),
-        <String>['12 steps today'],
+        <String>['12 steps · Est. 0.01 km'],
       );
 
       // Even with the same step count (12), next sync retries because failure cleared dedup.
@@ -2254,7 +2260,10 @@ void main() {
       await f.controller.waitForPendingBackgroundNotifications();
       expect(
         f.sensor.notificationUpdates.map((entry) => entry.$3).toList(),
-        <String>['12 steps today', '12 steps today'],
+        <String>[
+          '12 steps · Est. 0.01 km',
+          '12 steps · Est. 0.01 km',
+        ],
       );
 
       // Subsequent step increment also dispatches normally.
@@ -2265,7 +2274,7 @@ void main() {
       await f.controller.waitForPendingBackgroundNotifications();
       expect(
         f.sensor.notificationUpdates.last.$3,
-        '18 steps today',
+        '18 steps · Est. 0.01 km',
       );
     });
 
@@ -2306,7 +2315,7 @@ void main() {
       expect(f.controller.snapshot.todaySteps, 33);
       expect(
         f.sensor.notificationUpdates.map((entry) => entry.$3),
-        contains('33 steps today'),
+        contains('33 steps · Est. 0.02 km'),
       );
     });
   });

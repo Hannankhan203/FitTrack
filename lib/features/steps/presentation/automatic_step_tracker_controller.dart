@@ -19,7 +19,7 @@ import '../domain/step_sync_diagnostics.dart';
 import '../domain/step_sync_retry_policy.dart';
 import '../domain/step_tracking_models.dart';
 import '../domain/step_tracking_preferences_store.dart';
-import 'step_formatters.dart';
+import 'step_notification_content.dart';
 
 /// Immutable UI-facing snapshot of foreground automatic step tracking.
 @immutable
@@ -171,11 +171,13 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     bool initialForeground = true,
     this._backgroundStartPollInterval = const Duration(milliseconds: 50),
     this._backgroundStartReadinessTimeout = const Duration(milliseconds: 2000),
+    this._metricsController,
   }) : _accumulator = accumulator ?? DailyStepAccumulator(),
        _clock = clock ?? DateTime.now,
        _isForeground = initialForeground {
     _snapshot = AutomaticStepTrackingSnapshot(isForeground: initialForeground);
     _syncCoordinator.setStateObserver(_handleCoordinatorStateChanged);
+    _metricsController?.addListener(_handleMetricsChanged);
   }
 
   final StepSensorSource _sensorSource;
@@ -186,6 +188,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   final DateTime Function() _clock;
   final Duration _backgroundStartPollInterval;
   final Duration _backgroundStartReadinessTimeout;
+  final StepNotificationMetricsController? _metricsController;
 
   AuthSessionController? _authController;
   StreamSubscription<StepSensorReading>? _sensorSubscription;
@@ -249,6 +252,21 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         await current;
       }
     }
+  }
+
+  /// Refreshes owner-scoped profile and weight notification metrics for the
+  /// active owner.
+  Future<void> refreshNotificationMetrics() async {
+    if (_disposed) return;
+    final controller = _metricsController;
+    final owner = _ownerId;
+    if (controller == null || owner == null) return;
+    await controller.refreshForOwner(owner, force: true);
+  }
+
+  void _handleMetricsChanged() {
+    if (_disposed) return;
+    _syncBackgroundNotificationIfActive(_snapshot);
   }
   bool? _isNetworkAvailable;
   String? _nativeSpoolFailureStatus;
@@ -326,6 +344,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     _syncingAuth = true;
     _initializingOwnerId = normalizedOwner;
     final opGeneration = ++_ownerGeneration;
+    if (previousOwner != normalizedOwner) {
+      _metricsController?.clear();
+    }
 
     // Cancel any previous owner's connectivity callback immediately before
     // tearing down sensor streams so stale network signals cannot fire across
@@ -386,6 +407,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
 
     _ownerId = normalizedOwner;
     _boundAuthGeneration = generation;
+    unawaited(_metricsController?.refreshForOwner(normalizedOwner, force: true));
     final today = _todayCarrier;
     _updateSnapshot(
       AutomaticStepTrackingSnapshot(
@@ -797,6 +819,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     final shouldFlushPreviousSpool =
         previousOwner != null && _canFlushOwnerSpoolBeforeDetach(previousOwner);
     final opGeneration = ++_ownerGeneration;
+    _metricsController?.clear();
     _syncingAuth = false;
     _initializingOwnerId = null;
     _recheckAuthAfterCurrent = false;
@@ -878,6 +901,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       case AppLifecycleState.resumed:
         _isInactiveTransient = false;
         _isDetached = false;
+        unawaited(_metricsController?.refreshForOwner(_ownerId, force: true));
         await setForeground(true, forceResumeRecovery: true);
       case AppLifecycleState.inactive:
         // Opening the notification shade or transient system UI must not stop
@@ -1113,6 +1137,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     final opGeneration = _ownerGeneration;
 
     _updateSnapshot(_copySnapshot(isBusy: true, errorMessage: null));
+    unawaited(_metricsController?.refreshForOwner(owner, force: true));
 
     final prefSaved = await _preferencesStore.setEnabled(
       ownerUserId: owner,
@@ -4276,18 +4301,10 @@ class AutomaticStepTrackerController extends ChangeNotifier {
 
   StepNotificationPayload _buildBackgroundNotificationPayload(
     AutomaticStepTrackingSnapshot snapshot,
-  ) {
-    final rawSteps = snapshot.todaySteps;
-    final validSteps = rawSteps != null && rawSteps >= 0 ? rawSteps : null;
-    final body = validSteps == null
-        ? StepNotificationPayload.fallbackBody
-        : '${formatStepCount(validSteps)} steps today';
-    return StepNotificationPayload(
-      title: StepNotificationPayload.defaultTitle,
-      body: body,
-      stepCount: validSteps,
-    );
-  }
+  ) => buildStepNotificationPayload(
+    snapshot,
+    metrics: _metricsController?.metricsForOwner(snapshot.ownerUserId),
+  );
 
   void _invalidateBackgroundNotificationSync() {
     _lastConfirmedBackgroundNotification = null;
@@ -4841,6 +4858,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     _ownerId = null;
     _ownerGeneration++;
     _syncCoordinator.setStateObserver(null);
+    _metricsController?.removeListener(_handleMetricsChanged);
     _authController?.removeListener(_handleAuthChanged);
     _authController = null;
     _resetBackgroundSessionState();

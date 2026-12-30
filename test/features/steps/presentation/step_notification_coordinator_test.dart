@@ -224,7 +224,7 @@ void main() {
         service.shownPayloads.single.title,
         StepNotificationPayload.defaultTitle,
       );
-      expect(service.shownPayloads.single.body, '420 steps today');
+      expect(service.shownPayloads.single.body, '420 steps · Est. 0.30 km');
       expect(service.shownPayloads.single.stepCount, 420);
       expect(service.requestCalls, 0);
     });
@@ -243,7 +243,7 @@ void main() {
 
       await coordinator.waitForPendingUpdates();
       expect(service.shownPayloads, hasLength(1));
-      expect(service.shownPayloads.last.body, '95 steps today');
+      expect(service.shownPayloads.last.body, '95 steps · Est. 0.07 km');
       expect(service.cancelCalls, 0);
 
       // Simulate inactive / paused / hidden transitions (background + idle).
@@ -292,7 +292,7 @@ void main() {
       );
       await coordinator.waitForPendingUpdates();
       expect(service.shownPayloads, hasLength(2));
-      expect(service.shownPayloads.last.body, '112 steps today');
+      expect(service.shownPayloads.last.body, '112 steps · Est. 0.08 km');
       expect(service.cancelCalls, 0);
 
       // Activity-recognition permission revocation cancels immediately.
@@ -376,21 +376,27 @@ void main() {
       tracker.emit(_activeSnapshot(ownerUserId: ownerA, todaySteps: 0));
       await coordinator.waitForPendingUpdates();
       expect(service.shownPayloads, hasLength(2));
-      expect(service.shownPayloads.last.body, '0 steps today');
+      expect(service.shownPayloads.last.body, '0 steps · Est. 0 km · ~0 kcal');
       expect(service.shownPayloads.last.stepCount, 0);
 
       // Sensor step increase.
       tracker.emit(_activeSnapshot(ownerUserId: ownerA, todaySteps: 1234));
       await coordinator.waitForPendingUpdates();
       expect(service.shownPayloads, hasLength(3));
-      expect(service.shownPayloads.last.body, '1,234 steps today');
+      expect(
+        service.shownPayloads.last.body,
+        '1,234 steps · Est. 0.89 km',
+      );
       expect(service.shownPayloads.last.stepCount, 1234);
 
       // Manual correction.
       tracker.emit(_activeSnapshot(ownerUserId: ownerA, todaySteps: 5000));
       await coordinator.waitForPendingUpdates();
       expect(service.shownPayloads, hasLength(4));
-      expect(service.shownPayloads.last.body, '5,000 steps today');
+      expect(
+        service.shownPayloads.last.body,
+        '5,000 steps · Est. 3.60 km',
+      );
       expect(service.shownPayloads.last.stepCount, 5000);
 
       // Manual delete clears count -> fallback, never fabricated 0.
@@ -438,9 +444,9 @@ void main() {
       expect(
         service.shownPayloads.map((payload) => payload.body).toList(),
         const <String>[
-          '100 steps today',
-          '150 steps today',
-          '200 steps today',
+          '100 steps · Est. 0.07 km',
+          '150 steps · Est. 0.11 km',
+          '200 steps · Est. 0.14 km',
         ],
       );
       expect(service.requestCalls, 0);
@@ -500,7 +506,7 @@ void main() {
       final granted = await coordinator.refreshPermission();
       expect(granted.canShowNotification, isTrue);
       expect(service.shownPayloads, hasLength(1));
-      expect(service.shownPayloads.single.body, '300 steps today');
+      expect(service.shownPayloads.single.body, '300 steps · Est. 0.22 km');
 
       // Revoked via explicit refresh -> active notification is cancelled.
       service.permissionResult = const StepNotificationPermissionResult(
@@ -609,7 +615,10 @@ void main() {
         _activeSnapshot(ownerUserId: ownerB, initialized: true, todaySteps: 45),
       );
       await coordinator.waitForPendingUpdates();
-      expect(service.events, const <String>['cancel', 'show:45 steps today']);
+      expect(service.events, const <String>[
+        'cancel',
+        'show:45 steps · Est. 0.03 km',
+      ]);
 
       // Direct switch B -> A cancels before rendering A.
       service.events.clear();
@@ -621,7 +630,10 @@ void main() {
         ),
       );
       await coordinator.waitForPendingUpdates();
-      expect(service.events, const <String>['cancel', 'show:1,300 steps today']);
+      expect(service.events, const <String>[
+        'cancel',
+        'show:1,300 steps · Est. 0.94 km',
+      ]);
     });
 
     test('stale permission check started for A cannot post after switching to B', () async {
@@ -671,7 +683,7 @@ void main() {
       // A's stale check is discarded and B performs its own check before posting.
       expect(checkCount, 2);
       expect(service.shownPayloads, hasLength(1));
-      expect(service.shownPayloads.single.body, '12 steps today');
+      expect(service.shownPayloads.single.body, '12 steps · Est. 0.01 km');
       expect(service.shownPayloads.single.stepCount, 12);
     });
 
@@ -703,7 +715,10 @@ void main() {
       addTearDown(tracker.dispose);
 
       await Future<void>.delayed(Duration.zero);
-      expect(service.events, const <String>['check', 'show:999 steps today']);
+      expect(service.events, const <String>[
+        'check',
+        'show:999 steps · Est. 0.72 km',
+      ]);
 
       // Switch to B while A's showOrUpdate is still in flight.
       tracker.emit(_activeSnapshot(ownerUserId: ownerB, todaySteps: 10));
@@ -720,9 +735,9 @@ void main() {
 
       expect(service.events, const <String>[
         'check',
-        'show:999 steps today',
+        'show:999 steps · Est. 0.72 km',
         'cancel',
-        'show:10 steps today',
+        'show:10 steps · Est. 0.01 km',
       ]);
     });
   });
@@ -844,7 +859,10 @@ void main() {
         addTearDown(tracker.dispose);
 
         await Future<void>.delayed(Duration.zero);
-        expect(service.events, const <String>['check', 'show:100 steps today']);
+        expect(service.events, const <String>[
+          'check',
+          'show:100 steps · Est. 0.07 km',
+        ]);
         expect(tracker.listenerCount, 1);
 
         // Dispose synchronously while showOrUpdate is still in flight.
@@ -876,7 +894,7 @@ void main() {
 
         expect(service.events, const <String>[
           'check',
-          'show:100 steps today',
+          'show:100 steps · Est. 0.07 km',
           'show-done',
           'cancel',
         ]);
@@ -908,7 +926,10 @@ void main() {
         addTearDown(tracker.dispose);
 
         await Future<void>.delayed(Duration.zero);
-        expect(service.events, const <String>['check', 'show:100 steps today']);
+        expect(service.events, const <String>[
+          'check',
+          'show:100 steps · Est. 0.07 km',
+        ]);
 
         // Queue another update behind the in-flight showOrUpdate, then dispose.
         tracker.emit(_activeSnapshot(ownerUserId: ownerA, todaySteps: 200));
@@ -929,7 +950,7 @@ void main() {
 
         expect(service.events, const <String>[
           'check',
-          'show:100 steps today',
+          'show:100 steps · Est. 0.07 km',
           'cancel',
         ]);
         expect(service.shownPayloads, hasLength(1));

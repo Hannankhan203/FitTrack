@@ -6,6 +6,7 @@ import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../profile/domain/profile_values.dart';
+import '../../steps/presentation/step_notification_coordinator_scope.dart';
 import '../domain/weight_record.dart';
 import '../domain/weight_repository.dart';
 import '../domain/weight_values.dart';
@@ -223,6 +224,7 @@ class _WeightRecordFormPageState extends State<WeightRecordFormPage> {
       setState(() => _saveError = message);
       return;
     }
+    StepNotificationCoordinatorScope.refreshMetricsIfPresent(context);
     Navigator.of(context).pop(true);
   }
 

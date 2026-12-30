@@ -6,7 +6,7 @@ import '../domain/daily_steps_values.dart';
 import '../domain/step_notification_service.dart';
 import '../domain/step_tracking_models.dart';
 import 'automatic_step_tracker_controller.dart';
-import 'step_formatters.dart';
+import 'step_notification_content.dart';
 
 /// Coordinates FitTrack's single persistent Android step-count notification
 /// by observing [AutomaticStepTrackerController] snapshots.
@@ -20,13 +20,16 @@ class StepNotificationCoordinator extends ChangeNotifier {
   StepNotificationCoordinator({
     required this._tracker,
     required this._notificationService,
+    this._metricsController,
   }) {
     _tracker.addListener(_handleTrackerChanged);
+    _metricsController?.addListener(_handleMetricsChanged);
     _handleTrackerChanged();
   }
 
   final AutomaticStepTrackerController _tracker;
   final StepNotificationService _notificationService;
+  final StepNotificationMetricsController? _metricsController;
 
   Future<void> _operationQueue = Future<void>.value();
   Future<StepNotificationPermissionResult>? _inFlightPermissionRefresh;
@@ -76,19 +79,9 @@ class StepNotificationCoordinator extends ChangeNotifier {
   /// (or defensively negative) so zero is never fabricated. Contains no user
   /// IDs, emails, or account identifiers.
   static StepNotificationPayload buildPayload(
-    AutomaticStepTrackingSnapshot snapshot,
-  ) {
-    final rawSteps = snapshot.todaySteps;
-    final validSteps = rawSteps != null && rawSteps >= 0 ? rawSteps : null;
-    final body = validSteps == null
-        ? StepNotificationPayload.fallbackBody
-        : '${formatStepCount(validSteps)} steps today';
-    return StepNotificationPayload(
-      title: StepNotificationPayload.defaultTitle,
-      body: body,
-      stepCount: validSteps,
-    );
-  }
+    AutomaticStepTrackingSnapshot snapshot, {
+    StepNotificationMetricsContext? metrics,
+  }) => buildStepNotificationPayload(snapshot, metrics: metrics);
 
   /// Explicitly re-checks OS notification permission (for example on app
   /// resume) and reconciles the active notification against the current
@@ -201,6 +194,15 @@ class StepNotificationCoordinator extends ChangeNotifier {
     return future;
   }
 
+  /// Refreshes owner-scoped height, weight, and measurement-unit metrics and
+  /// updates the active notification if formatted content changed.
+  Future<void> refreshMetrics() async {
+    if (_disposed) return;
+    final controller = _metricsController;
+    if (controller == null) return;
+    await controller.refreshForOwner(_tracker.snapshot.ownerUserId, force: true);
+  }
+
   /// Waits until all currently queued notification operations finish.
   @visibleForTesting
   Future<void> waitForPendingUpdates() async {
@@ -222,6 +224,7 @@ class StepNotificationCoordinator extends ChangeNotifier {
     _disposed = true;
     _operationGeneration++;
     _tracker.removeListener(_handleTrackerChanged);
+    _metricsController?.removeListener(_handleMetricsChanged);
     _activeRenderedKey = null;
     _lastOwnerUserId = null;
     _cachedPermission = null;
@@ -236,6 +239,10 @@ class StepNotificationCoordinator extends ChangeNotifier {
       _mayHaveDisplayedNotification = false;
     }
     super.dispose();
+  }
+
+  void _handleMetricsChanged() {
+    _handleTrackerChanged();
   }
 
   void _handleTrackerChanged() {
@@ -276,7 +283,7 @@ class StepNotificationCoordinator extends ChangeNotifier {
     final candidateKey = _buildRenderKey(
       normalizedOwner: nextOwner!,
       snapshot: snapshot,
-      payload: buildPayload(snapshot),
+      payload: buildPayload(snapshot, metrics: _metricsFor(snapshot)),
     );
     if (_activeRenderedKey == candidateKey && !_pendingOwnerCancel) {
       return;
@@ -329,7 +336,7 @@ class StepNotificationCoordinator extends ChangeNotifier {
       return;
     }
 
-    final payload = buildPayload(snapshot);
+    final payload = buildPayload(snapshot, metrics: _metricsFor(snapshot));
     final desiredKey = _buildRenderKey(
       normalizedOwner: owner,
       snapshot: snapshot,
@@ -447,11 +454,12 @@ class StepNotificationCoordinator extends ChangeNotifier {
     isActive: true,
   );
 
-  static String? _normalizeOwner(String? ownerUserId) {
-    if (ownerUserId == null) return null;
-    final normalized = ownerUserId.trim().toLowerCase();
-    return normalized.isEmpty ? null : normalized;
-  }
+  StepNotificationMetricsContext? _metricsFor(
+    AutomaticStepTrackingSnapshot snapshot,
+  ) => _metricsController?.metricsForOwner(snapshot.ownerUserId);
+
+  static String? _normalizeOwner(String? ownerUserId) =>
+      normalizeStepNotificationOwner(ownerUserId);
 }
 
 @immutable

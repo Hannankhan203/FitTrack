@@ -419,7 +419,10 @@ void main() {
         sensor.emit(_reading(145, 5));
         await tracker.waitForPendingReadings();
         await coordinator.waitForPendingUpdates();
-        expect(notificationService.shownPayloads.last.body, '45 steps today');
+        expect(
+          notificationService.shownPayloads.last.body,
+          '45 steps · Est. 0.03 km',
+        );
         expect(notificationService.shownPayloads.last.stepCount, 45);
         expect(
           notificationService.shownPayloads.last.title,
@@ -439,7 +442,10 @@ void main() {
         expect(tracker.snapshot.isListening, isFalse);
         expect(notificationService.cancelCalls, cancelsBeforePause);
         expect(notificationService.shownPayloads.length, showsBeforePause);
-        expect(notificationService.shownPayloads.last.body, '45 steps today');
+        expect(
+          notificationService.shownPayloads.last.body,
+          '45 steps · Est. 0.03 km',
+        );
 
         // 5. Transition to paused and verify notification still stays posted.
         await tracker.setForeground(false);
@@ -460,7 +466,10 @@ void main() {
         expect(notificationService.requestCalls, 0);
         expect(notificationService.cancelCalls, cancelsBeforePause);
         expect(notificationService.shownPayloads.length, showsBeforeResume);
-        expect(notificationService.shownPayloads.last.body, '45 steps today');
+        expect(
+          notificationService.shownPayloads.last.body,
+          '45 steps · Est. 0.03 km',
+        );
 
         // 7. Pause, revoke permission, and verify notification cancels while tracking stays active.
         final cancelsBeforeRevoke = notificationService.cancelCalls;
@@ -504,7 +513,10 @@ void main() {
           notificationService.shownPayloads.length,
           showsBeforeRestore + 1,
         );
-        expect(notificationService.shownPayloads.last.body, '45 steps today');
+        expect(
+          notificationService.shownPayloads.last.body,
+          '45 steps · Est. 0.03 km',
+        );
 
         // 9. Disable tracking and verify cancellation.
         final cancelsBeforeDisable = notificationService.cancelCalls;
@@ -520,7 +532,10 @@ void main() {
           notificationService.shownPayloads.length,
           showsBeforeReenable + 1,
         );
-        expect(notificationService.shownPayloads.last.body, '45 steps today');
+        expect(
+          notificationService.shownPayloads.last.body,
+          '45 steps · Est. 0.03 km',
+        );
 
         // 11. Switch owner A -> B and verify owner isolation.
         final cancelsBeforeSwitch = notificationService.cancelCalls;
@@ -564,7 +579,10 @@ void main() {
           notificationService.shownPayloads.length,
           showsBeforeReattach + 1,
         );
-        expect(notificationService.shownPayloads.last.body, '45 steps today');
+        expect(
+          notificationService.shownPayloads.last.body,
+          '45 steps · Est. 0.03 km',
+        );
 
         // 14. Dispose coordinator and verify final queued cancellation completes.
         final cancelsBeforeDispose = notificationService.cancelCalls;
@@ -628,7 +646,10 @@ void main() {
         sensor.emit(_reading(110, 5));
         await tracker.waitForPendingReadings();
         await coordinator.waitForPendingUpdates();
-        expect(notificationService.shownPayloads.last.body, '10 steps today');
+        expect(
+          notificationService.shownPayloads.last.body,
+          '10 steps · Est. 0.01 km',
+        );
 
         // User opens notification shade -> Flutter enters AppLifecycleState.inactive.
         await tracker.handleAppLifecycleState(AppLifecycleState.inactive);
@@ -648,14 +669,20 @@ void main() {
         expect(notificationService.cancelCalls, cancelsBeforeWalk);
         expect(
           notificationService.shownPayloads.map((p) => p.body).toList(),
-          containsAllInOrder(<String>['25 steps today', '38 steps today']),
+          containsAllInOrder(<String>[
+            '25 steps · Est. 0.02 km',
+            '38 steps · Est. 0.03 km',
+          ]),
         );
 
         // Closing the shade transitions back to resumed cleanly without losing the live count.
         await tracker.handleAppLifecycleState(AppLifecycleState.resumed);
         await coordinator.waitForPendingUpdates();
         expect(tracker.snapshot.todaySteps, 38);
-        expect(notificationService.shownPayloads.last.body, '38 steps today');
+        expect(
+          notificationService.shownPayloads.last.body,
+          '38 steps · Est. 0.03 km',
+        );
       } finally {
         coordinator.dispose();
         tracker.dispose();
@@ -841,7 +868,10 @@ void main() {
           description: 'initial active notification post',
         );
         expect(notificationService.shownPayloads, hasLength(1));
-        expect(notificationService.shownPayloads.last.body, '45 steps today');
+        expect(
+          notificationService.shownPayloads.last.body,
+          '45 steps · Est. 0.03 km',
+        );
         expect(notificationService.cancelCalls, 0);
 
         // Lifecycle callbacks forward to tracker without cancelling or reposting the notification.
@@ -900,7 +930,10 @@ void main() {
         expect(stubTracker.foregroundCalls, const <bool>[false, false, true]);
         expect(notificationService.cancelCalls, 0);
         expect(notificationService.shownPayloads, hasLength(1));
-        expect(notificationService.shownPayloads.last.body, '45 steps today');
+        expect(
+          notificationService.shownPayloads.last.body,
+          '45 steps · Est. 0.03 km',
+        );
 
         // Unmounting FitTrackApp disposes its owned coordinator and finishes final cancellation.
         await tester.pumpWidget(const SizedBox.shrink());

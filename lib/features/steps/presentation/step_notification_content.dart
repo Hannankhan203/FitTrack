@@ -1,0 +1,406 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../../profile/domain/fitness_profile.dart';
+import '../../profile/domain/personal_profile.dart';
+import '../../profile/domain/profile_data_repositories.dart';
+import '../../profile/domain/profile_data_result.dart';
+import '../../profile/domain/profile_values.dart';
+import '../../weight/domain/weight_record.dart';
+import '../../weight/domain/weight_repository.dart';
+import '../../weight/domain/weight_values.dart';
+import '../domain/step_metrics_estimator.dart';
+import '../domain/step_notification_service.dart';
+import 'automatic_step_tracker_controller.dart';
+import 'step_formatters.dart';
+
+/// Normalizes an owner user ID for strict account-isolation checks.
+String? normalizeStepNotificationOwner(String? ownerUserId) {
+  if (ownerUserId == null) return null;
+  final normalized = ownerUserId.trim().toLowerCase();
+  return normalized.isEmpty ? null : normalized;
+}
+
+/// Immutable owner-scoped profile and weight context used to derive daily
+/// walking distance and active calories for FitTrack's persistent notification.
+@immutable
+final class StepNotificationMetricsContext {
+  const StepNotificationMetricsContext({
+    this.ownerUserId,
+    this.heightCm,
+    this.weightKg,
+    this.measurementUnit = MeasurementSystem.metric,
+  });
+
+  const StepNotificationMetricsContext.empty({this.ownerUserId})
+    : heightCm = null,
+      weightKg = null,
+      measurementUnit = MeasurementSystem.metric;
+
+  final String? ownerUserId;
+  final double? heightCm;
+  final double? weightKg;
+  final MeasurementSystem measurementUnit;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is StepNotificationMetricsContext &&
+          normalizeStepNotificationOwner(other.ownerUserId) ==
+              normalizeStepNotificationOwner(ownerUserId) &&
+          other.heightCm == heightCm &&
+          other.weightKg == weightKg &&
+          other.measurementUnit == measurementUnit;
+
+  @override
+  int get hashCode => Object.hash(
+    normalizeStepNotificationOwner(ownerUserId),
+    heightCm,
+    weightKg,
+    measurementUnit,
+  );
+}
+
+/// Shared notification payload builder used by both foreground and background
+/// notification paths so displayed steps, distance, and active calories match
+/// FitTrack's Dashboard calculations and formatting exactly.
+StepNotificationPayload buildStepNotificationPayload(
+  AutomaticStepTrackingSnapshot snapshot, {
+  StepNotificationMetricsContext? metrics,
+}) {
+  final rawSteps = snapshot.todaySteps;
+  final validSteps = rawSteps != null && rawSteps >= 0 ? rawSteps : null;
+  if (validSteps == null) {
+    return StepNotificationPayload(
+      title: StepNotificationPayload.defaultTitle,
+      body: StepNotificationPayload.fallbackBody,
+      stepCount: null,
+    );
+  }
+
+  final snapshotOwner = normalizeStepNotificationOwner(snapshot.ownerUserId);
+  final metricsOwner = normalizeStepNotificationOwner(metrics?.ownerUserId);
+  final effectiveMetrics =
+      snapshotOwner != null && metrics != null && metricsOwner == snapshotOwner
+      ? metrics
+      : const StepNotificationMetricsContext.empty();
+
+  final estimate = StepMetricsEstimator.estimate(
+    steps: validSteps,
+    heightCm: effectiveMetrics.heightCm,
+    weightKg: effectiveMetrics.weightKg,
+  );
+
+  final stepsText = '${formatStepCount(validSteps)} steps';
+  final distance = estimate.distance;
+  if (distance is! StepDistanceAvailable) {
+    return StepNotificationPayload(
+      title: StepNotificationPayload.defaultTitle,
+      body: stepsText,
+      stepCount: validSteps,
+    );
+  }
+
+  final distanceText = formatWalkingDistanceResult(
+    distance,
+    unit: effectiveMetrics.measurementUnit,
+  );
+  final calories = estimate.activeCalories;
+  final body = calories is StepActiveCaloriesAvailable
+      ? '$stepsText · Est. $distanceText · ~${formatActiveCaloriesResult(calories)}'
+      : '$stepsText · Est. $distanceText';
+
+  return StepNotificationPayload(
+    title: StepNotificationPayload.defaultTitle,
+    body: body,
+    stepCount: validSteps,
+  );
+}
+
+/// Lightweight, owner-isolated loader and cache of profile height, unit
+/// preference, and resolved weight for FitTrack's persistent step notification.
+///
+/// Mirrors FitTrack Dashboard weight precedence (latest valid saved weight
+/// record, then fitness profile fallback weight when permitted) and discards
+/// stale asynchronous responses across owner transitions and sign-out.
+class StepNotificationMetricsController extends ChangeNotifier {
+  StepNotificationMetricsController({
+    this._profileRepositories,
+    this._weightRepositories,
+  });
+
+  final ProfileDataRepositories? _profileRepositories;
+  final WeightRepositories? _weightRepositories;
+
+  String? _currentOwner;
+  int _requestGeneration = 0;
+  StepNotificationMetricsContext _metrics =
+      const StepNotificationMetricsContext.empty();
+  Future<void>? _inFlightLoad;
+  bool _disposed = false;
+
+  bool get isDisposed => _disposed;
+
+  /// Current normalized owner attached to this metrics context, if any.
+  String? get currentOwner => _currentOwner;
+
+  /// Latest cached metrics context, or an empty context when signed out.
+  StepNotificationMetricsContext get metrics => _metrics;
+
+  /// Returns cached metrics strictly scoped to [ownerUserId], or an empty
+  /// context when signed out or owned by a different account.
+  StepNotificationMetricsContext metricsForOwner(String? ownerUserId) {
+    if (_disposed) return const StepNotificationMetricsContext.empty();
+    final normalized = normalizeStepNotificationOwner(ownerUserId);
+    if (normalized == null || normalized != _currentOwner) {
+      return const StepNotificationMetricsContext.empty();
+    }
+    if (normalizeStepNotificationOwner(_metrics.ownerUserId) != normalized) {
+      return StepNotificationMetricsContext.empty(ownerUserId: normalized);
+    }
+    return _metrics;
+  }
+
+  /// Synchronously clears cached metrics and invalidates any in-flight reads.
+  void clear() {
+    if (_disposed) return;
+    _requestGeneration++;
+    final hadState =
+        _currentOwner != null ||
+        _metrics != const StepNotificationMetricsContext.empty();
+    _currentOwner = null;
+    _metrics = const StepNotificationMetricsContext.empty();
+    if (hadState) {
+      notifyListeners();
+    }
+  }
+
+  /// Attaches [ownerUserId] (clearing immediately on null or owner change) and
+  /// loads the owner's height, unit preference, and resolved weight.
+  Future<void> syncOwner(
+    String? ownerUserId, {
+    bool forceRefresh = false,
+  }) async {
+    if (_disposed) return;
+    final nextOwner = normalizeStepNotificationOwner(ownerUserId);
+    if (nextOwner == null) {
+      clear();
+      return;
+    }
+
+    if (nextOwner != _currentOwner) {
+      final generation = ++_requestGeneration;
+      _currentOwner = nextOwner;
+      final cleared = StepNotificationMetricsContext.empty(
+        ownerUserId: nextOwner,
+      );
+      final changed = _metrics != cleared;
+      _metrics = cleared;
+      if (changed) {
+        notifyListeners();
+      }
+      await _startLoad(owner: nextOwner, generation: generation);
+      return;
+    }
+
+    if (!forceRefresh) {
+      await _inFlightLoad;
+      return;
+    }
+
+    final generation = ++_requestGeneration;
+    await _startLoad(owner: nextOwner, generation: generation);
+  }
+
+  /// Forces a fresh owner-scoped load of profile and weight metrics.
+  Future<void> refreshForOwner(String? ownerUserId, {bool force = true}) =>
+      syncOwner(ownerUserId, forceRefresh: force);
+
+  @visibleForTesting
+  Future<void> waitForPendingLoads() async {
+    Future<void>? current;
+    while (!identical(current, _inFlightLoad)) {
+      current = _inFlightLoad;
+      if (current != null) {
+        await current;
+      }
+    }
+  }
+
+  Future<void> _startLoad({
+    required String owner,
+    required int generation,
+  }) async {
+    final future = _loadMetrics(owner: owner, generation: generation);
+    _inFlightLoad = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_inFlightLoad, future)) {
+        _inFlightLoad = null;
+      }
+    }
+  }
+
+  Future<void> _loadMetrics({
+    required String owner,
+    required int generation,
+  }) async {
+    if (_disposed || generation != _requestGeneration || _currentOwner != owner) {
+      return;
+    }
+
+    final profileRepo = _profileRepositories?.profile;
+    final fitnessRepo = _profileRepositories?.fitnessProfile;
+    final weightRepos = _weightRepositories;
+    final weightRecordRepo = weightRepos?.records;
+
+    final canReadProfile =
+        profileRepo != null &&
+        (profileRepo.currentUserId == null ||
+            _sameOwner(profileRepo.currentUserId, owner));
+    final canReadFitness =
+        fitnessRepo != null &&
+        (fitnessRepo.currentUserId == null ||
+            _sameOwner(fitnessRepo.currentUserId, owner));
+    final weightOwnerMismatchBeforeRead =
+        weightRepos?.currentUserId != null &&
+        !_sameOwner(weightRepos?.currentUserId, owner);
+    final canReadWeight =
+        weightRecordRepo != null && !weightOwnerMismatchBeforeRead;
+
+    Future<PersonalProfile?> readPersonalProfile() async {
+      if (profileRepo == null || !canReadProfile) return null;
+      try {
+        final result = await profileRepo.loadCurrentProfile();
+        if (_disposed ||
+            generation != _requestGeneration ||
+            _currentOwner != owner ||
+            (profileRepo.currentUserId != null &&
+                !_sameOwner(profileRepo.currentUserId, owner))) {
+          return null;
+        }
+        if (result case ProfileDataSuccess<PersonalProfile?>(:final value)) {
+          return value != null && _sameOwner(value.userId, owner)
+              ? value
+              : null;
+        }
+      } on Object {
+        return null;
+      }
+      return null;
+    }
+
+    Future<FitnessProfile?> readFitnessProfile() async {
+      if (fitnessRepo == null || !canReadFitness) return null;
+      try {
+        final result = await fitnessRepo.loadCurrentFitnessProfile();
+        if (_disposed ||
+            generation != _requestGeneration ||
+            _currentOwner != owner ||
+            (fitnessRepo.currentUserId != null &&
+                !_sameOwner(fitnessRepo.currentUserId, owner))) {
+          return null;
+        }
+        if (result case ProfileDataSuccess<FitnessProfile?>(:final value)) {
+          return value != null && _sameOwner(value.userId, owner)
+              ? value
+              : null;
+        }
+      } on Object {
+        return null;
+      }
+      return null;
+    }
+
+    Future<(WeightRecord?, bool)> readLatestWeight() async {
+      if (weightOwnerMismatchBeforeRead) return (null, true);
+      if (weightRecordRepo == null || !canReadWeight) return (null, false);
+      try {
+        final result = await weightRecordRepo.getLatest();
+        if (_disposed ||
+            generation != _requestGeneration ||
+            _currentOwner != owner) {
+          return (null, false);
+        }
+        if (weightRepos?.currentUserId != null &&
+            !_sameOwner(weightRepos?.currentUserId, owner)) {
+          return (null, true);
+        }
+        if (result case WeightSuccess<WeightRecord?>(:final value)) {
+          if (value != null && !_sameOwner(value.ownerUserId, owner)) {
+            return (null, true);
+          }
+          return (value, false);
+        }
+        if (result case WeightFailure<WeightRecord?>(:final kind)) {
+          final blocked =
+              kind == WeightFailureKind.unauthenticated ||
+              kind == WeightFailureKind.ownershipMismatch;
+          return (null, blocked);
+        }
+      } on Object {
+        return (null, false);
+      }
+      return (null, false);
+    }
+
+    final results = await Future.wait<Object?>([
+      readPersonalProfile(),
+      readFitnessProfile(),
+      readLatestWeight(),
+    ]);
+
+    if (_disposed || generation != _requestGeneration || _currentOwner != owner) {
+      return;
+    }
+
+    final personalProfile = results[0] as PersonalProfile?;
+    final fitnessProfile = results[1] as FitnessProfile?;
+    final (latestWeight, weightBlocked) = results[2] as (WeightRecord?, bool);
+
+    final nextWeightKg = weightBlocked
+        ? null
+        : (_validatedWeightKg(latestWeight?.weightKg) ??
+              _validatedWeightKg(fitnessProfile?.currentWeightKg));
+
+    final nextContext = StepNotificationMetricsContext(
+      ownerUserId: owner,
+      heightCm: personalProfile?.heightCm,
+      weightKg: nextWeightKg,
+      measurementUnit:
+          personalProfile?.preferredMeasurementUnit ?? MeasurementSystem.metric,
+    );
+
+    if (_metrics != nextContext) {
+      _metrics = nextContext;
+      notifyListeners();
+    }
+  }
+
+  static bool _sameOwner(String? a, String? b) {
+    final normalizedA = normalizeStepNotificationOwner(a);
+    final normalizedB = normalizeStepNotificationOwner(b);
+    return normalizedA != null && normalizedA == normalizedB;
+  }
+
+  static double? _validatedWeightKg(double? weightKg) {
+    if (weightKg == null) return null;
+    try {
+      return validateWeightKg(weightKg, 'weight_kg');
+    } on WeightValidationException {
+      return null;
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _requestGeneration++;
+    _currentOwner = null;
+    _metrics = const StepNotificationMetricsContext.empty();
+    super.dispose();
+  }
+}

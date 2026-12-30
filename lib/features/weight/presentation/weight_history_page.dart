@@ -19,6 +19,7 @@ import '../../profile/domain/personal_profile.dart';
 import '../../profile/domain/profile_data_result.dart';
 import '../../profile/domain/profile_values.dart';
 import '../../profile/presentation/profile_repository_scope.dart';
+import '../../steps/presentation/step_notification_coordinator_scope.dart';
 import '../domain/bmi_calculator.dart';
 import '../domain/bmi_interpretation.dart';
 import '../domain/weight_goal.dart';
@@ -563,6 +564,7 @@ class _WeightHistoryPageState extends State<WeightHistoryPage> {
         if (result.kind == WeightFailureKind.conflict) await _load();
         return;
       }
+      StepNotificationCoordinatorScope.refreshMetricsIfPresent(context);
       await _load();
       if (mounted) {
         _showMessage(

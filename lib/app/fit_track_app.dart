@@ -21,6 +21,7 @@ import '../features/steps/domain/step_tracking_preferences_store.dart';
 import '../features/steps/presentation/automatic_step_tracker_controller.dart';
 import '../features/steps/presentation/automatic_step_tracker_scope.dart';
 import '../features/steps/presentation/daily_steps_repository_scope.dart';
+import '../features/steps/presentation/step_notification_content.dart';
 import '../features/steps/presentation/step_notification_coordinator.dart';
 import '../features/steps/presentation/step_notification_coordinator_scope.dart';
 import '../features/nutrition/data/unavailable_food_repository.dart';
@@ -172,6 +173,9 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
       widget.trackingScheduleRepository == null
       ? null
       : TrackingPreferencesController(widget.trackingScheduleRepository!);
+  late final StepNotificationMetricsController?
+  _stepNotificationMetricsController =
+      _createStepNotificationMetricsController();
   late final AutomaticStepTrackerController? _automaticStepTrackerController =
       _createAutomaticStepTrackerController();
   StepNotificationCoordinator? _stepNotificationCoordinator;
@@ -182,6 +186,19 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
   bool get _ownsStepNotificationCoordinator =>
       widget.stepNotificationCoordinator == null &&
       _stepNotificationCoordinator != null;
+
+  StepNotificationMetricsController?
+  _createStepNotificationMetricsController() {
+    if (widget.dailyStepsRepository == null &&
+        widget.automaticStepTrackerController == null &&
+        widget.stepNotificationCoordinator == null) {
+      return null;
+    }
+    return StepNotificationMetricsController(
+      profileRepositories: widget.profileRepositories,
+      weightRepositories: widget.weightRepositories,
+    );
+  }
 
   AutomaticStepTrackerController? _createAutomaticStepTrackerController() {
     if (widget.automaticStepTrackerController != null) {
@@ -206,6 +223,7 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
         checkpointStore: checkpointStore,
         syncQueueStore: syncQueueStore,
       ),
+      metricsController: _stepNotificationMetricsController,
     );
   }
 
@@ -221,6 +239,7 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
     return StepNotificationCoordinator(
       tracker: tracker,
       notificationService: service,
+      metricsController: _stepNotificationMetricsController,
     );
   }
 
@@ -228,12 +247,24 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _controller.addListener(_handleAuthSessionChangedForMetrics);
     _controller.start();
     _stepNotificationCoordinator = _createStepNotificationCoordinator();
     _automaticStepTrackerController?.bindAuthController(_controller);
+    _handleAuthSessionChangedForMetrics();
     _appearanceController.load();
     _notificationPreferencesController.load();
     _trackingPreferencesController?.load();
+  }
+
+  void _handleAuthSessionChangedForMetrics() {
+    if (_ownsStepTrackerController) return;
+    final metricsController = _stepNotificationMetricsController;
+    if (metricsController == null) return;
+    final owner = _controller.status == AuthSessionStatus.authenticated
+        ? _controller.userId
+        : null;
+    unawaited(metricsController.syncOwner(owner));
   }
 
   @override
@@ -243,6 +274,9 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
     if (stepTracker == null) return;
     if (state == AppLifecycleState.resumed && notificationCoordinator != null) {
       unawaited(notificationCoordinator.refreshPermission());
+      if (!_ownsStepTrackerController) {
+        unawaited(notificationCoordinator.refreshMetrics());
+      }
     }
     unawaited(stepTracker.handleAppLifecycleState(state));
   }
@@ -250,12 +284,14 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _controller.removeListener(_handleAuthSessionChangedForMetrics);
     if (_ownsStepNotificationCoordinator) {
       _stepNotificationCoordinator?.dispose();
     }
     if (_ownsStepTrackerController) {
       _automaticStepTrackerController?.dispose();
     }
+    _stepNotificationMetricsController?.dispose();
     widget.homeDashboardRepository?.dispose();
     final personalData = widget.personalDataRepository;
     if (personalData is DisposablePersonalDataRepository) {
