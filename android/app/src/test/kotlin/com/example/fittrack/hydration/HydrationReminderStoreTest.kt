@@ -6,6 +6,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class HydrationReminderStoreTest {
 
@@ -348,7 +351,7 @@ class HydrationReminderStoreTest {
             },
         )
 
-        // Switching owners clears all diagnostic and scheduled metadata fields.
+        // Switching owners clears all diagnostic, scheduled metadata, and event history fields.
         val switchedB = store.activateOwner(ownerB)
         assertTrue(switchedB.succeeded)
         assertNull(switchedB.value.lastAttemptedSlotEpochMs)
@@ -359,21 +362,37 @@ class HydrationReminderStoreTest {
         assertNull(switchedB.value.lastAlarmPlannedEpochMs)
         assertNull(switchedB.value.lastNotificationPostedEpochMs)
         assertNull(switchedB.value.lastErrorCategory)
+        assertNull(switchedB.value.lastDeliveryAttemptEpochMs)
+        assertNull(switchedB.value.lastScheduleOutcome)
+        assertNull(switchedB.value.lastScheduleErrorCategory)
+        assertNull(switchedB.value.lastScheduleUpdatedEpochMs)
+        assertTrue(switchedB.value.deliveryEventHistory.isEmpty())
 
-        // Signing out also clears all diagnostic fields.
-        store.updateDeliveryDiagnostics(
+        // Signing out also clears all diagnostic, schedule, and event history fields.
+        store.updateScheduleRuntimeState(
             ownerUserId = ownerB,
-            outcome = HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED,
-            errorCategory = HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION,
+            lastScheduleOutcome = HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED,
+            scheduleErrorCategory = HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION,
+            lastScheduleUpdatedEpochMs = 9_050_000L,
+            scheduleEvent = HydrationDeliveryEvent(
+                eventEpochMs = 9_050_000L,
+                plannedSlotEpochMs = 9_100_000L,
+                outcome = HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED,
+                errorCategory = HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION,
+            ),
         )
         assertEquals(
             HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION,
-            store.readActiveState().lastErrorCategory,
+            store.readActiveState().lastScheduleErrorCategory,
         )
+        assertEquals(1, store.readActiveState().deliveryEventHistory.size)
         val signedOut = store.signOut()
         assertTrue(signedOut.succeeded)
         assertNull(signedOut.value.lastDeliveryOutcome)
         assertNull(signedOut.value.lastErrorCategory)
+        assertNull(signedOut.value.lastScheduleOutcome)
+        assertNull(signedOut.value.lastScheduleErrorCategory)
+        assertTrue(signedOut.value.deliveryEventHistory.isEmpty())
     }
 
     @Test
@@ -463,5 +482,167 @@ class HydrationReminderStoreTest {
         assertTrue(state.settings!!.enabled)
         assertEquals(500, state.hydrationSnapshot?.consumedMl)
         assertEquals(2500, state.hydrationSnapshot?.targetMl)
+    }
+
+    @Test
+    fun deliveryEventHistory_enforces20EventBoundChronologicalOrderAndNoPersonalData() {
+        val storage = FakeHydrationPreferenceStorage()
+        val store = HydrationReminderStore(storage, clockMs = { 10_000_000L })
+        store.activateOwner(ownerA)
+
+        // Append 25 events out of timestamp order -> preserves latest 20 in chronological order.
+        for (i in 1..25) {
+            val reversedTs = (26 - i) * 1_000L
+            store.recordAlarmDeliveryResult(
+                ownerUserId = ownerA,
+                deliveryOutcome = HydrationDeliveryOutcome.NOTIFICATION_POSTED,
+                errorCategory = "RawException: user@example.com owner=$ownerA intake=2000ml",
+                eventsToAppend = listOf(
+                    HydrationDeliveryEvent(
+                        eventEpochMs = reversedTs,
+                        plannedSlotEpochMs = reversedTs - 100L,
+                        outcome = HydrationDeliveryOutcome.NOTIFICATION_POSTED,
+                        errorCategory = "RawException: user@example.com owner=$ownerA",
+                    ),
+                ),
+            )
+        }
+
+        val active = store.readActiveState()
+        assertEquals(HydrationReminderStore.MAX_DELIVERY_EVENT_HISTORY, active.deliveryEventHistory.size)
+        assertEquals(20, active.deliveryEventHistory.size)
+        assertEquals(6_000L, active.deliveryEventHistory.first().eventEpochMs)
+        assertEquals(25_000L, active.deliveryEventHistory.last().eventEpochMs)
+        for (index in 1 until active.deliveryEventHistory.size) {
+            assertTrue(
+                active.deliveryEventHistory[index - 1].eventEpochMs <=
+                    active.deliveryEventHistory[index].eventEpochMs,
+            )
+        }
+        assertTrue(active.deliveryEventHistory.all { it.errorCategory == null })
+
+        val persistedHistory = storage.getString(HydrationReminderStore.KEY_DELIVERY_EVENT_HISTORY) ?: ""
+        assertFalse(persistedHistory.contains("user@example.com"))
+        assertFalse(persistedHistory.contains("RawException"))
+        assertFalse(persistedHistory.contains(ownerA))
+        assertFalse(persistedHistory.contains("2000ml"))
+    }
+
+    @Test
+    fun deliveryEventHistory_recoversSafelyFromCorruptedOrIncompleteStorage() {
+        val storage = FakeHydrationPreferenceStorage()
+        storage.putRaw(HydrationReminderStore.KEY_SCHEMA_VERSION, HydrationReminderStore.SCHEMA_VERSION)
+        storage.putRaw(HydrationReminderStore.KEY_ACTIVE_OWNER_USER_ID, ownerA)
+        storage.putRaw(
+            HydrationReminderStore.KEY_DELIVERY_EVENT_HISTORY,
+            listOf(
+                "not-a-timestamp|1000|notification_posted|",
+                "3000|bad-slot|alarm_received|",
+                "2000||unknown_outcome_v99|",
+                "bad-format-single-column",
+                "-50|1000|alarm_received|",
+                "4000|3900|notification_post_failed|Raw leaked secret message",
+                "1500||suppressed_goal_reached|",
+            ).joinToString("\n"),
+        )
+
+        val store = HydrationReminderStore(storage)
+        val active = store.readActiveState()
+
+        assertTrue(active.isSchemaSupported)
+        assertEquals(2, active.deliveryEventHistory.size)
+        assertEquals(1500L, active.deliveryEventHistory[0].eventEpochMs)
+        assertNull(active.deliveryEventHistory[0].plannedSlotEpochMs)
+        assertEquals(HydrationDeliveryOutcome.SUPPRESSED_GOAL_REACHED, active.deliveryEventHistory[0].outcome)
+        assertNull(active.deliveryEventHistory[0].errorCategory)
+
+        assertEquals(4000L, active.deliveryEventHistory[1].eventEpochMs)
+        assertEquals(3900L, active.deliveryEventHistory[1].plannedSlotEpochMs)
+        assertEquals(HydrationDeliveryOutcome.NOTIFICATION_POST_FAILED, active.deliveryEventHistory[1].outcome)
+        assertNull(active.deliveryEventHistory[1].errorCategory)
+    }
+
+    @Test
+    fun clearFailedAttemptAndSaveAndActivate_clearAttemptedSlotWithoutClearingFiredSlot() {
+        val storage = FakeHydrationPreferenceStorage()
+        val store = HydrationReminderStore(storage, clockMs = { 5_000_000L })
+        store.activateOwner(ownerA)
+        store.saveOwnerSettingsAndSnapshot(
+            ownerUserId = ownerA,
+            enabled = true,
+            startMinuteOfDay = 8 * 60,
+            endMinuteOfDay = 21 * 60,
+            intervalMinutes = 30,
+            pauseWhenDailyGoalReached = true,
+            updateSnapshot = false,
+        )
+        store.updateScheduleRuntimeState(
+            ownerUserId = ownerA,
+            lastFiredSlotEpochMs = 4_200_000L,
+            lastAttemptedSlotEpochMs = 4_800_000L,
+        )
+
+        // Deliberate Save & Activate with unchanged fields clears failed attempt while keeping fired slot.
+        val resaved = store.saveOwnerSettingsAndSnapshot(
+            ownerUserId = ownerA,
+            enabled = true,
+            startMinuteOfDay = 8 * 60,
+            endMinuteOfDay = 21 * 60,
+            intervalMinutes = 30,
+            pauseWhenDailyGoalReached = true,
+            updateSnapshot = false,
+        )
+        assertTrue(resaved.succeeded)
+        val afterResave = store.readActiveState()
+        assertNull(afterResave.lastAttemptedSlotEpochMs)
+        assertEquals(4_200_000L, afterResave.lastFiredSlotEpochMs)
+
+        // Explicit clearFailedAttempt behaves identically for recovery operations.
+        store.updateScheduleRuntimeState(ownerUserId = ownerA, lastAttemptedSlotEpochMs = 4_900_000L)
+        val cleared = store.clearFailedAttempt(ownerA)
+        assertTrue(cleared.succeeded)
+        assertNull(cleared.value.lastAttemptedSlotEpochMs)
+        assertEquals(4_200_000L, cleared.value.lastFiredSlotEpochMs)
+    }
+
+    @Test
+    fun processWideStoreLock_serializesConcurrentWritesWithoutCorruptingHistory() {
+        val storage = FakeHydrationPreferenceStorage()
+        val store1 = HydrationReminderStore(storage, clockMs = { 50_000L })
+        val store2 = HydrationReminderStore(storage, clockMs = { 50_000L })
+        store1.activateOwner(ownerA)
+
+        val threadPool = Executors.newFixedThreadPool(4)
+        val startGate = CountDownLatch(1)
+        val doneGate = CountDownLatch(16)
+        try {
+            for (i in 1..16) {
+                val targetStore = if (i % 2 == 0) store1 else store2
+                val ts = 10_000L + i * 1_000L
+                threadPool.submit {
+                    startGate.await(2, TimeUnit.SECONDS)
+                    targetStore.recordAlarmDeliveryResult(
+                        ownerUserId = ownerA,
+                        deliveryOutcome = HydrationDeliveryOutcome.NOTIFICATION_POSTED,
+                        eventsToAppend = listOf(
+                            HydrationDeliveryEvent(
+                                eventEpochMs = ts,
+                                plannedSlotEpochMs = ts,
+                                outcome = HydrationDeliveryOutcome.NOTIFICATION_POSTED,
+                            ),
+                        ),
+                    )
+                    doneGate.countDown()
+                }
+            }
+            startGate.countDown()
+            assertTrue(doneGate.await(5, TimeUnit.SECONDS))
+        } finally {
+            threadPool.shutdownNow()
+        }
+
+        val state = store1.readActiveState()
+        assertEquals(16, state.deliveryEventHistory.size)
+        assertEquals((1..16).map { 10_000L + it * 1_000L }, state.deliveryEventHistory.map { it.eventEpochMs })
     }
 }

@@ -11,6 +11,12 @@ import java.util.Calendar
 import java.util.GregorianCalendar
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class HydrationReceiversTest {
 
@@ -547,9 +553,12 @@ class HydrationReceiversTest {
         assertEquals(slot0101, afterFail.lastAttemptedSlotEpochMs)
         assertEquals(slot0101, afterFail.lastAlarmReceivedEpochMs)
         assertEquals(slot0101, afterFail.lastAlarmPlannedEpochMs)
+        assertEquals(slot0101, afterFail.lastDeliveryAttemptEpochMs)
         assertNull(afterFail.lastNotificationPostedEpochMs)
         assertEquals(HydrationDeliveryOutcome.NOTIFICATION_POST_FAILED.id, afterFail.lastDeliveryOutcome)
         assertEquals(HydrationDiagnosticErrorCategory.RUNTIME_EXCEPTION, afterFail.lastErrorCategory)
+        assertEquals(HydrationDeliveryOutcome.ALARM_SCHEDULED.id, afterFail.lastScheduleOutcome)
+        assertNull(afterFail.lastScheduleErrorCategory)
         assertEquals(slot0131, fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
 
         // Duplicate delivery for 01:01 at 01:05 is suppressed via lastAttemptedSlotEpochMs.
@@ -566,6 +575,10 @@ class HydrationReceiversTest {
         assertFalse(dup.deliveredNotification)
         assertEquals(HydrationTriggerOutcome.SUPPRESS_DUPLICATE_SLOT, dup.outcome)
         assertEquals(0, fx.notificationBackend.postCount)
+        assertEquals(
+            HydrationDeliveryOutcome.SUPPRESSED_DUPLICATE_SLOT.id,
+            fx.store.readActiveState().lastDeliveryOutcome,
+        )
 
         // Next regular slot 01:31 succeeds, sets lastFiredSlotEpochMs, clears lastAttemptedSlotEpochMs and error.
         fx.setNow(slot0131)
@@ -585,6 +598,21 @@ class HydrationReceiversTest {
         assertEquals(slot0131, afterPost.lastNotificationPostedEpochMs)
         assertEquals(HydrationDeliveryOutcome.NOTIFICATION_POSTED.id, afterPost.lastDeliveryOutcome)
         assertNull(afterPost.lastErrorCategory)
+        assertEquals(HydrationDeliveryOutcome.ALARM_SCHEDULED.id, afterPost.lastScheduleOutcome)
+        assertEquals(
+            listOf(
+                HydrationDeliveryOutcome.ALARM_RECEIVED,
+                HydrationDeliveryOutcome.NOTIFICATION_POST_FAILED,
+                HydrationDeliveryOutcome.ALARM_SCHEDULED,
+                HydrationDeliveryOutcome.ALARM_RECEIVED,
+                HydrationDeliveryOutcome.SUPPRESSED_DUPLICATE_SLOT,
+                HydrationDeliveryOutcome.ALARM_SCHEDULED,
+                HydrationDeliveryOutcome.ALARM_RECEIVED,
+                HydrationDeliveryOutcome.NOTIFICATION_POSTED,
+                HydrationDeliveryOutcome.ALARM_SCHEDULED,
+            ),
+            afterPost.deliveryEventHistory.map { it.outcome },
+        )
     }
 
     @Test
@@ -646,8 +674,25 @@ class HydrationReceiversTest {
         val afterFailure = fx.store.readActiveState()
         assertEquals(slot0101, afterFailure.lastFiredSlotEpochMs)
         assertEquals(late0114, afterFailure.lastNotificationPostedEpochMs)
-        assertEquals(HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED.id, afterFailure.lastDeliveryOutcome)
-        assertEquals(HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION, afterFailure.lastErrorCategory)
+        // Delivery outcome and error stay intact as NOTIFICATION_POSTED; next-alarm failure stays in separated fields.
+        assertEquals(HydrationDeliveryOutcome.NOTIFICATION_POSTED.id, afterFailure.lastDeliveryOutcome)
+        assertNull(afterFailure.lastErrorCategory)
+        assertEquals(HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED.id, afterFailure.lastScheduleOutcome)
+        assertEquals(HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION, afterFailure.lastScheduleErrorCategory)
+        assertEquals(
+            listOf(
+                HydrationDeliveryOutcome.ALARM_RECEIVED,
+                HydrationDeliveryOutcome.NOTIFICATION_POSTED,
+                HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED,
+            ),
+            afterFailure.deliveryEventHistory.takeLast(3).map { it.outcome },
+        )
+        val postedEvent = afterFailure.deliveryEventHistory.last {
+            it.outcome == HydrationDeliveryOutcome.NOTIFICATION_POSTED
+        }
+        assertEquals(late0114, postedEvent.eventEpochMs)
+        assertEquals(slot0101, postedEvent.plannedSlotEpochMs)
+        assertNull(postedEvent.errorCategory)
     }
 
     @Test
@@ -665,5 +710,344 @@ class HydrationReceiversTest {
         assertEquals(HydrationScheduleSyncStatus.SCHEDULED, res.scheduleSyncStatus)
         assertNull(fx.store.readActiveState().lastAttemptedSlotEpochMs)
         assertEquals(epochMs(2026, 3, 10, 12, 0), fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+    }
+
+    @Test
+    fun alarmCoordinator_recordsEverySuppressionReasonExplicitlyInDiagnosticsAndHistory() {
+        val slot0900 = epochMs(2026, 3, 10, 9, 0)
+        val fx = fixture(slot0900)
+        fx.store.activateOwner(ownerA)
+        val rev = fx.store.saveOwnerSettings(ownerA, true, 8 * 60, 21 * 60, 60, true).value!!.scheduleRevision
+
+        // 1. Stale revision (missing extras) -> SUPPRESSED_STALE_REVISION.
+        fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = null,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot0900,
+            ),
+        )
+        assertEquals(
+            HydrationDeliveryOutcome.SUPPRESSED_STALE_REVISION.id,
+            fx.store.readActiveState().lastDeliveryOutcome,
+        )
+
+        // 2. Stale revision (outdated revision) -> SUPPRESSED_STALE_REVISION.
+        fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = 1L,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot0900,
+            ),
+        )
+        assertEquals(
+            HydrationDeliveryOutcome.SUPPRESSED_STALE_REVISION.id,
+            fx.store.readActiveState().lastDeliveryOutcome,
+        )
+
+        // 3. Owner mismatch -> SUPPRESSED_OWNER_MISMATCH without polluting ownerA's planned slot.
+        fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerB,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = epochMs(2026, 3, 10, 23, 59),
+            ),
+        )
+        val afterMismatch = fx.store.readActiveState()
+        assertEquals(HydrationDeliveryOutcome.SUPPRESSED_OWNER_MISMATCH.id, afterMismatch.lastDeliveryOutcome)
+        assertEquals(slot0900, afterMismatch.lastAlarmPlannedEpochMs)
+
+        // 4. Snooze active -> SUPPRESSED_SNOOZE_ACTIVE.
+        fx.store.updateScheduleRuntimeState(
+            ownerUserId = ownerA,
+            snoozeUntilEpochMs = epochMs(2026, 3, 10, 9, 45),
+        )
+        fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot0900,
+            ),
+        )
+        assertEquals(
+            HydrationDeliveryOutcome.SUPPRESSED_SNOOZE_ACTIVE.id,
+            fx.store.readActiveState().lastDeliveryOutcome,
+        )
+        fx.store.updateScheduleRuntimeState(ownerUserId = ownerA, clearSnooze = true)
+
+        // 5. Duplicate slot -> SUPPRESSED_DUPLICATE_SLOT.
+        fx.store.updateScheduleRuntimeState(ownerUserId = ownerA, lastFiredSlotEpochMs = slot0900)
+        fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot0900,
+            ),
+        )
+        assertEquals(
+            HydrationDeliveryOutcome.SUPPRESSED_DUPLICATE_SLOT.id,
+            fx.store.readActiveState().lastDeliveryOutcome,
+        )
+
+        // 6. Outside active window -> SUPPRESSED_OUTSIDE_ACTIVE_WINDOW.
+        fx.setNow(epochMs(2026, 3, 10, 22, 0))
+        fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = epochMs(2026, 3, 10, 22, 0),
+            ),
+        )
+        assertEquals(
+            HydrationDeliveryOutcome.SUPPRESSED_OUTSIDE_ACTIVE_WINDOW.id,
+            fx.store.readActiveState().lastDeliveryOutcome,
+        )
+
+        // 7. Goal reached -> SUPPRESSED_GOAL_REACHED.
+        fx.setNow(epochMs(2026, 3, 10, 10, 0))
+        fx.store.updateHydrationSnapshot(ownerA, "2026-03-10", 3000, 2500)
+        fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = epochMs(2026, 3, 10, 10, 0),
+            ),
+        )
+        assertEquals(
+            HydrationDeliveryOutcome.SUPPRESSED_GOAL_REACHED.id,
+            fx.store.readActiveState().lastDeliveryOutcome,
+        )
+
+        // 8. Reminders disabled -> SUPPRESSED_DISABLED.
+        val disabledRev = fx.store.saveOwnerSettings(ownerA, false, 8 * 60, 21 * 60, 60, true).value!!.scheduleRevision
+        fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = disabledRev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = epochMs(2026, 3, 10, 10, 0),
+            ),
+        )
+        assertEquals(
+            HydrationDeliveryOutcome.SUPPRESSED_DISABLED.id,
+            fx.store.readActiveState().lastDeliveryOutcome,
+        )
+
+        val historyOutcomes = fx.store.readActiveState().deliveryEventHistory.map { it.outcome }.toSet()
+        assertTrue(HydrationDeliveryOutcome.SUPPRESSED_STALE_REVISION in historyOutcomes)
+        assertTrue(HydrationDeliveryOutcome.SUPPRESSED_OWNER_MISMATCH in historyOutcomes)
+        assertTrue(HydrationDeliveryOutcome.SUPPRESSED_SNOOZE_ACTIVE in historyOutcomes)
+        assertTrue(HydrationDeliveryOutcome.SUPPRESSED_DUPLICATE_SLOT in historyOutcomes)
+        assertTrue(HydrationDeliveryOutcome.SUPPRESSED_OUTSIDE_ACTIVE_WINDOW in historyOutcomes)
+        assertTrue(HydrationDeliveryOutcome.SUPPRESSED_GOAL_REACHED in historyOutcomes)
+        assertTrue(HydrationDeliveryOutcome.SUPPRESSED_DISABLED in historyOutcomes)
+    }
+
+    @Test
+    fun alarmCoordinator_deliberateRetryAfterFailureDeliversWithoutReFiringPreviousSlot() {
+        val slot0900 = epochMs(2026, 3, 10, 9, 0)
+        val slot0930 = epochMs(2026, 3, 10, 9, 30)
+        val slot1000 = epochMs(2026, 3, 10, 10, 0)
+        val fx = fixture(slot0900)
+        fx.store.activateOwner(ownerA)
+        val rev = fx.store.saveOwnerSettingsAndSnapshot(
+            ownerUserId = ownerA,
+            enabled = true,
+            startMinuteOfDay = 8 * 60,
+            endMinuteOfDay = 21 * 60,
+            intervalMinutes = 30,
+            pauseWhenDailyGoalReached = true,
+            updateSnapshot = false,
+        ).value!!.scheduleRevision
+
+        // Consecutive slot 1: 09:00 delivers.
+        val first = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot0900,
+            ),
+        )
+        assertTrue(first.deliveredNotification)
+        assertEquals(slot0900, fx.store.readActiveState().lastFiredSlotEpochMs)
+
+        // Slot 2: 09:30 fails permission check -> recorded as attempted, never as fired.
+        fx.setNow(slot0930)
+        fx.notificationBackend.permissionAllowed = false
+        val failedAttempt = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot0930,
+            ),
+        )
+        assertFalse(failedAttempt.deliveredNotification)
+        assertEquals(slot0900, fx.store.readActiveState().lastFiredSlotEpochMs)
+        assertEquals(slot0930, fx.store.readActiveState().lastAttemptedSlotEpochMs)
+
+        // User restores permissions & runs deliberate Save & Activate -> clears failed attempt ONLY.
+        fx.setNow(epochMs(2026, 3, 10, 9, 35))
+        fx.notificationBackend.permissionAllowed = true
+        fx.store.saveOwnerSettingsAndSnapshot(
+            ownerUserId = ownerA,
+            enabled = true,
+            startMinuteOfDay = 8 * 60,
+            endMinuteOfDay = 21 * 60,
+            intervalMinutes = 30,
+            pauseWhenDailyGoalReached = true,
+            updateSnapshot = false,
+        )
+        assertNull(fx.store.readActiveState().lastAttemptedSlotEpochMs)
+        assertEquals(slot0900, fx.store.readActiveState().lastFiredSlotEpochMs)
+
+        // Deliberate retry of 09:30 delivers, while earlier 09:00 remains protected against duplicates.
+        val retried = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot0930,
+            ),
+        )
+        assertTrue(retried.deliveredNotification)
+        assertEquals(slot0930, fx.store.readActiveState().lastFiredSlotEpochMs)
+        assertEquals(slot1000, fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+    }
+
+    @Test
+    fun asyncDispatch_callsPendingResultFinishOnSuccessExceptionAndRejectedExecutor() {
+        val fx = fixture(epochMs(2026, 3, 10, 10, 0))
+        fx.store.activateOwner(ownerA)
+        val rev = fx.store.saveOwnerSettings(ownerA, true, 8 * 60, 21 * 60, 60, true).value!!.scheduleRevision
+
+        // 1. Success path finishes PendingResult once after delivery & scheduling complete.
+        val directExecutor = Executor { runnable -> runnable.run() }
+        val finishSuccess = AtomicInteger(0)
+        dispatchAlarmAsync(
+            pendingResult = HydrationPendingResult { finishSuccess.incrementAndGet() },
+            executor = directExecutor,
+            work = {
+                fx.alarmCoordinator.handleAlarm(
+                    HydrationAlarmPayload(
+                        action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                        ownerUserId = ownerA,
+                        scheduleRevision = rev,
+                        triggerKind = HydrationTriggerKind.REGULAR,
+                        plannedTriggerEpochMs = epochMs(2026, 3, 10, 10, 0),
+                    ),
+                )
+            },
+        )
+        assertEquals(1, finishSuccess.get())
+        assertEquals(1, fx.notificationBackend.postCount)
+        assertEquals(epochMs(2026, 3, 10, 11, 0), fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+
+        // 2. RuntimeException inside receiver work records sanitized error AND calls PendingResult.finish() once.
+        val finishFailure = AtomicInteger(0)
+        dispatchAlarmAsync(
+            pendingResult = HydrationPendingResult { finishFailure.incrementAndGet() },
+            executor = directExecutor,
+            work = { throw IllegalStateException("Unexpected OS binder failure for user@example.com") },
+            onRuntimeError = {
+                fx.store.recordActiveOwnerErrorBestEffort(
+                    outcome = HydrationDeliveryOutcome.NOTIFICATION_POST_FAILED,
+                    errorCategory = HydrationDiagnosticErrorCategory.RECEIVER_RUNTIME_ERROR,
+                )
+            },
+        )
+        assertEquals(1, finishFailure.get())
+        val afterCrash = fx.store.readActiveState()
+        assertEquals(HydrationDeliveryOutcome.NOTIFICATION_POST_FAILED.id, afterCrash.lastDeliveryOutcome)
+        assertEquals(HydrationDiagnosticErrorCategory.RECEIVER_RUNTIME_ERROR, afterCrash.lastErrorCategory)
+        assertEquals(
+            HydrationDeliveryOutcome.NOTIFICATION_POST_FAILED,
+            afterCrash.deliveryEventHistory.last().outcome,
+        )
+
+        // 3. Rejected execution still guarantees PendingResult.finish() runs once.
+        val finishRejected = AtomicInteger(0)
+        dispatchAlarmAsync(
+            pendingResult = HydrationPendingResult { finishRejected.incrementAndGet() },
+            executor = Executor { _ -> throw RejectedExecutionException("Queue full") },
+            work = {},
+        )
+        assertEquals(1, finishRejected.get())
+    }
+
+    @Test
+    fun alarmCoordinator_serializesConcurrentAlarmHandlingWithoutDuplicatesOrHistoryCorruption() {
+        val slot1000 = epochMs(2026, 3, 10, 10, 0)
+        val fx = fixture(slot1000)
+        fx.store.activateOwner(ownerA)
+        val rev = fx.store.saveOwnerSettings(ownerA, true, 8 * 60, 21 * 60, 60, true).value!!.scheduleRevision
+
+        val pool = Executors.newFixedThreadPool(4)
+        val startGate = CountDownLatch(1)
+        val doneGate = CountDownLatch(4)
+        val deliveredCount = AtomicInteger(0)
+        val duplicateSuppressedCount = AtomicInteger(0)
+        val finishCount = AtomicInteger(0)
+
+        try {
+            repeat(4) {
+                pool.submit {
+                    startGate.await(2, TimeUnit.SECONDS)
+                    dispatchAlarmAsync(
+                        pendingResult = HydrationPendingResult { finishCount.incrementAndGet() },
+                        executor = Executor { r -> r.run() },
+                        work = {
+                            val result = fx.alarmCoordinator.handleAlarm(
+                                HydrationAlarmPayload(
+                                    action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                                    ownerUserId = ownerA,
+                                    scheduleRevision = rev,
+                                    triggerKind = HydrationTriggerKind.REGULAR,
+                                    plannedTriggerEpochMs = slot1000,
+                                ),
+                            )
+                            if (result.deliveredNotification) {
+                                deliveredCount.incrementAndGet()
+                            } else if (result.outcome == HydrationTriggerOutcome.SUPPRESS_DUPLICATE_SLOT) {
+                                duplicateSuppressedCount.incrementAndGet()
+                            }
+                        },
+                    )
+                    doneGate.countDown()
+                }
+            }
+            startGate.countDown()
+            assertTrue(doneGate.await(5, TimeUnit.SECONDS))
+        } finally {
+            pool.shutdownNow()
+        }
+
+        assertEquals(4, finishCount.get())
+        assertEquals(1, deliveredCount.get())
+        assertEquals(3, duplicateSuppressedCount.get())
+        assertEquals(1, fx.notificationBackend.postCount)
+        val state = fx.store.readActiveState()
+        assertEquals(slot1000, state.lastFiredSlotEpochMs)
+        assertEquals(1, state.deliveryEventHistory.count { it.outcome == HydrationDeliveryOutcome.NOTIFICATION_POSTED })
+        assertEquals(3, state.deliveryEventHistory.count { it.outcome == HydrationDeliveryOutcome.SUPPRESSED_DUPLICATE_SLOT })
     }
 }

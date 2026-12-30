@@ -341,8 +341,9 @@ class HydrationReminderScheduler internal constructor(
         timeZone: TimeZone = timeZoneProvider(),
         forceReschedule: Boolean = false,
         recordScheduledOutcome: Boolean = true,
+        clearFailedAttempt: Boolean = false,
     ): HydrationScheduleSyncResult {
-        val activeState = store.readActiveState()
+        var activeState = store.readActiveState()
         val ownerId = activeState.activeOwnerUserId
         val settings = activeState.settings
         if (!activeState.isSchemaSupported || ownerId == null || settings == null) {
@@ -351,6 +352,13 @@ class HydrationReminderScheduler internal constructor(
                 status = HydrationScheduleSyncStatus.CANCELLED,
                 plan = null,
             )
+        }
+
+        if (clearFailedAttempt && activeState.lastAttemptedSlotEpochMs != null) {
+            val cleared = store.clearFailedAttempt(ownerId)
+            if (cleared.succeeded) {
+                activeState = cleared.value
+            }
         }
 
         val plan = HydrationReminderPlanner.plan(
@@ -378,6 +386,7 @@ class HydrationReminderScheduler internal constructor(
         plan: HydrationReminderPlanDecision,
         nowEpochMs: Long = clockMs(),
         forceReschedule: Boolean = false,
+        @Suppress("UNUSED_PARAMETER")
         recordScheduledOutcome: Boolean = true,
         activeStateSnapshot: HydrationReminderActiveState? = null,
     ): HydrationScheduleSyncResult {
@@ -398,6 +407,7 @@ class HydrationReminderScheduler internal constructor(
                 ownerUserId = ownerUserId,
                 clearNextPlannedTrigger = true,
                 clearLastScheduledMetadata = true,
+                clearScheduleErrorCategory = true,
             )
             return HydrationScheduleSyncResult(
                 status = HydrationScheduleSyncStatus.CANCELLED,
@@ -422,6 +432,14 @@ class HydrationReminderScheduler internal constructor(
                 currentState.lastScheduledTriggerKind == triggerKind.id
 
         if (canPreserveExistingAlarm) {
+            if (currentState.lastScheduleOutcome == null || currentState.lastScheduleErrorCategory != null) {
+                store.updateScheduleRuntimeState(
+                    ownerUserId = ownerUserId,
+                    lastScheduleOutcome = HydrationDeliveryOutcome.ALARM_SCHEDULED,
+                    clearScheduleErrorCategory = true,
+                    lastScheduleUpdatedEpochMs = nowEpochMs.takeIf { it > 0L },
+                )
+            }
             return HydrationScheduleSyncResult(
                 status = HydrationScheduleSyncStatus.SCHEDULED,
                 plan = plan,
@@ -462,23 +480,25 @@ class HydrationReminderScheduler internal constructor(
         if (!scheduleResult.scheduled) {
             val errorCategory = HydrationDiagnosticErrorCategory.sanitize(scheduleResult.errorCategory)
                 ?: HydrationDiagnosticErrorCategory.ALARM_SCHEDULE_FAILED
-            if (!hasPreservableExistingAlarm) {
-                if (alarmBackend.hasPendingAlarm(packageName)) {
-                    alarmBackend.cancelPendingAlarm(packageName)
-                }
-                store.updateScheduleRuntimeState(
-                    ownerUserId = ownerUserId,
-                    clearNextPlannedTrigger = true,
-                    clearLastScheduledMetadata = true,
-                )
+            if (!hasPreservableExistingAlarm && alarmBackend.hasPendingAlarm(packageName)) {
+                alarmBackend.cancelPendingAlarm(packageName)
             }
-            recordDiagnosticSafely {
-                store.updateDeliveryDiagnostics(
-                    ownerUserId = ownerUserId,
-                    outcome = HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED,
-                    errorCategory = errorCategory,
-                )
-            }
+            store.updateScheduleRuntimeState(
+                ownerUserId = ownerUserId,
+                clearNextPlannedTrigger = !hasPreservableExistingAlarm,
+                clearLastScheduledMetadata = !hasPreservableExistingAlarm,
+                lastScheduleOutcome = HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED,
+                scheduleErrorCategory = errorCategory,
+                lastScheduleUpdatedEpochMs = nowEpochMs.takeIf { it > 0L },
+                scheduleEvent = nowEpochMs.takeIf { it > 0L }?.let { ts ->
+                    HydrationDeliveryEvent(
+                        eventEpochMs = ts,
+                        plannedSlotEpochMs = triggerMs,
+                        outcome = HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED,
+                        errorCategory = errorCategory,
+                    )
+                },
+            )
             return HydrationScheduleSyncResult(
                 status = HydrationScheduleSyncStatus.SCHEDULE_FAILED,
                 plan = plan,
@@ -492,16 +512,18 @@ class HydrationReminderScheduler internal constructor(
             nextPlannedTriggerEpochMs = triggerMs,
             lastScheduledRevision = plan.scheduleRevision,
             lastScheduledTriggerKind = triggerKind.id,
-        )
-        if (recordScheduledOutcome) {
-            recordDiagnosticSafely {
-                store.updateDeliveryDiagnostics(
-                    ownerUserId = ownerUserId,
+            lastScheduleOutcome = HydrationDeliveryOutcome.ALARM_SCHEDULED,
+            clearScheduleErrorCategory = true,
+            lastScheduleUpdatedEpochMs = nowEpochMs.takeIf { it > 0L },
+            scheduleEvent = nowEpochMs.takeIf { it > 0L }?.let { ts ->
+                HydrationDeliveryEvent(
+                    eventEpochMs = ts,
+                    plannedSlotEpochMs = triggerMs,
                     outcome = HydrationDeliveryOutcome.ALARM_SCHEDULED,
-                    clearErrorCategory = true,
+                    errorCategory = null,
                 )
-            }
-        }
+            },
+        )
         return HydrationScheduleSyncResult(
             status = HydrationScheduleSyncStatus.SCHEDULED,
             plan = plan,
@@ -509,14 +531,6 @@ class HydrationReminderScheduler internal constructor(
     }
 
     fun cancelPendingAlarmOnly(): Boolean = alarmBackend.cancelPendingAlarm(packageName)
-
-    private inline fun recordDiagnosticSafely(block: () -> Unit) {
-        try {
-            block()
-        } catch (_: RuntimeException) {
-            // Diagnostics must never block or fail alarm scheduling.
-        }
-    }
 
     companion object {
         const val ALARM_INTENT_REQUEST_CODE = HydrationNotificationManager.ALARM_INTENT_REQUEST_CODE

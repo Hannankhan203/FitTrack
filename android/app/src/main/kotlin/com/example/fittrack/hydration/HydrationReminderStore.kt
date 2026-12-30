@@ -149,16 +149,49 @@ enum class HydrationStoreStatus(val id: String) {
 enum class HydrationDeliveryOutcome(val id: String) {
     ALARM_SCHEDULED("alarm_scheduled"),
     ALARM_RECEIVED("alarm_received"),
+    SUPPRESSED_NO_ACTIVE_OWNER("suppressed_no_active_owner"),
+    SUPPRESSED_OWNER_MISMATCH("suppressed_owner_mismatch"),
+    SUPPRESSED_DISABLED("suppressed_disabled"),
+    SUPPRESSED_STALE_REVISION("suppressed_stale_revision"),
     SUPPRESSED_GOAL_REACHED("suppressed_goal_reached"),
+    SUPPRESSED_OUTSIDE_ACTIVE_WINDOW("suppressed_outside_active_window"),
+    SUPPRESSED_SNOOZE_ACTIVE("suppressed_snooze_active"),
+    SUPPRESSED_DUPLICATE_SLOT("suppressed_duplicate_slot"),
     SUPPRESSED_PERMISSION_DENIED("suppressed_permission_denied"),
     SUPPRESSED_CHANNEL_DISABLED("suppressed_channel_disabled"),
     NOTIFICATION_POSTED("notification_posted"),
     NOTIFICATION_POST_FAILED("notification_post_failed"),
     NEXT_ALARM_SCHEDULE_FAILED("next_alarm_schedule_failed");
 
+    val isSchedulingOutcome: Boolean
+        get() = this == ALARM_SCHEDULED || this == NEXT_ALARM_SCHEDULE_FAILED
+
     companion object {
         fun fromId(raw: String?): HydrationDeliveryOutcome? =
             raw?.let { candidate -> entries.firstOrNull { it.id == candidate } }
+    }
+}
+
+/**
+ * Privacy-safe bounded history entry capturing a single scheduling or delivery
+ * event without user identifiers, intake totals, targets, or raw exceptions.
+ */
+data class HydrationDeliveryEvent(
+    val eventEpochMs: Long,
+    val plannedSlotEpochMs: Long? = null,
+    val outcome: HydrationDeliveryOutcome,
+    val errorCategory: String? = null,
+) {
+    internal fun sanitized(): HydrationDeliveryEvent? {
+        if (eventEpochMs <= 0L) {
+            return null
+        }
+        return HydrationDeliveryEvent(
+            eventEpochMs = eventEpochMs,
+            plannedSlotEpochMs = plannedSlotEpochMs?.takeIf { it > 0L },
+            outcome = outcome,
+            errorCategory = HydrationDiagnosticErrorCategory.sanitize(errorCategory),
+        )
     }
 }
 
@@ -227,6 +260,11 @@ data class HydrationReminderActiveState(
     val lastNotificationPostedEpochMs: Long? = null,
     val lastErrorCategory: String? = null,
     val isSchemaSupported: Boolean = true,
+    val lastDeliveryAttemptEpochMs: Long? = null,
+    val lastScheduleOutcome: String? = null,
+    val lastScheduleErrorCategory: String? = null,
+    val lastScheduleUpdatedEpochMs: Long? = null,
+    val deliveryEventHistory: List<HydrationDeliveryEvent> = emptyList(),
 ) {
     val hasActiveOwner: Boolean
         get() = isSchemaSupported && activeOwnerUserId != null
@@ -266,8 +304,6 @@ class HydrationReminderStore internal constructor(
         clockMs = clockMs,
     )
 
-    private val lock = Any()
-
     /**
      * Reads the active owner's configuration and runtime state.
      *
@@ -275,7 +311,7 @@ class HydrationReminderStore internal constructor(
      * `settings`, `hydrationSnapshot`, `snoozeUntilEpochMs`, `lastFiredSlotEpochMs`,
      * and `nextPlannedTriggerEpochMs` are all `null`.
      */
-    fun readActiveState(): HydrationReminderActiveState = synchronized(lock) {
+    fun readActiveState(): HydrationReminderActiveState = synchronized(STORE_LOCK) {
         readActiveStateLocked()
     }
 
@@ -287,7 +323,7 @@ class HydrationReminderStore internal constructor(
         val normalizedOwner = HydrationIdentifiers.normalizeOwnerUuid(ownerUserId)
             ?: return HydrationStoreResult(HydrationStoreStatus.INVALID_OWNER, null)
 
-        return synchronized(lock) {
+        return synchronized(STORE_LOCK) {
             if (!isSchemaSupportedLocked()) {
                 return@synchronized HydrationStoreResult(HydrationStoreStatus.UNSUPPORTED_SCHEMA, null)
             }
@@ -312,7 +348,7 @@ class HydrationReminderStore internal constructor(
                 value = readActiveState(),
             )
 
-        return synchronized(lock) {
+        return synchronized(STORE_LOCK) {
             if (!isSchemaSupportedLocked()) {
                 return@synchronized HydrationStoreResult(
                     status = HydrationStoreStatus.UNSUPPORTED_SCHEMA,
@@ -350,7 +386,7 @@ class HydrationReminderStore internal constructor(
      * cached goal, snooze, last-fired, next-planned trigger), while preserving
      * dormant per-owner reminder preferences.
      */
-    fun signOut(): HydrationStoreResult<HydrationReminderActiveState> = synchronized(lock) {
+    fun signOut(): HydrationStoreResult<HydrationReminderActiveState> = synchronized(STORE_LOCK) {
         if (!isSchemaSupportedLocked()) {
             return@synchronized HydrationStoreResult(
                 status = HydrationStoreStatus.UNSUPPORTED_SCHEMA,
@@ -406,7 +442,7 @@ class HydrationReminderStore internal constructor(
             return HydrationStoreResult(HydrationStoreStatus.INVALID_SETTINGS, null)
         }
 
-        return synchronized(lock) {
+        return synchronized(STORE_LOCK) {
             if (!isSchemaSupportedLocked()) {
                 return@synchronized HydrationStoreResult(
                     status = HydrationStoreStatus.UNSUPPORTED_SCHEMA,
@@ -533,7 +569,7 @@ class HydrationReminderStore internal constructor(
 
         val sanitizedCapturedAt = capturedAtEpochMs.coerceAtLeast(0L)
 
-        return synchronized(lock) {
+        return synchronized(STORE_LOCK) {
             if (!isSchemaSupportedLocked()) {
                 return@synchronized HydrationStoreResult(
                     status = HydrationStoreStatus.UNSUPPORTED_SCHEMA,
@@ -602,6 +638,11 @@ class HydrationReminderStore internal constructor(
                 if (scheduleFieldsChanged) {
                     editor.remove(KEY_LAST_FIRED_SLOT_EPOCH_MS)
                     editor.remove(KEY_LAST_ATTEMPTED_SLOT_EPOCH_MS)
+                } else if (enabled) {
+                    // Explicit Save & Activate clears a previously failed attempt for
+                    // recovery while preserving lastFiredSlotEpochMs so already-delivered
+                    // slots never duplicate.
+                    editor.remove(KEY_LAST_ATTEMPTED_SLOT_EPOCH_MS)
                 }
                 if (windowOrEnabledChanged) {
                     editor.remove(KEY_SNOOZE_UNTIL_EPOCH_MS)
@@ -657,7 +698,7 @@ class HydrationReminderStore internal constructor(
 
         val sanitizedCapturedAt = capturedAtEpochMs.coerceAtLeast(0L)
 
-        return synchronized(lock) {
+        return synchronized(STORE_LOCK) {
             if (!isSchemaSupportedLocked()) {
                 return@synchronized HydrationStoreResult(
                     status = HydrationStoreStatus.UNSUPPORTED_SCHEMA,
@@ -709,8 +750,9 @@ class HydrationReminderStore internal constructor(
     }
 
     /**
-     * Updates active scheduling/snooze timestamps for [ownerUserId], verifying
-     * active-owner match before persisting.
+     * Updates active scheduling/snooze timestamps and optional separated
+     * scheduling diagnostics for [ownerUserId], verifying active-owner match
+     * before persisting. Never overwrites reminder delivery outcomes.
      */
     fun updateScheduleRuntimeState(
         ownerUserId: String?,
@@ -725,11 +767,18 @@ class HydrationReminderStore internal constructor(
         lastScheduledRevision: Long? = null,
         lastScheduledTriggerKind: String? = null,
         clearLastScheduledMetadata: Boolean = false,
+        lastScheduleOutcome: HydrationDeliveryOutcome? = null,
+        scheduleErrorCategory: String? = null,
+        clearScheduleErrorCategory: Boolean = false,
+        lastScheduleUpdatedEpochMs: Long? = null,
+        scheduleEvent: HydrationDeliveryEvent? = null,
     ): HydrationStoreResult<HydrationReminderActiveState> {
         val normalizedOwner = HydrationIdentifiers.normalizeOwnerUuid(ownerUserId)
             ?: return HydrationStoreResult(HydrationStoreStatus.INVALID_OWNER, readActiveState())
+        val sanitizedScheduleOutcome = lastScheduleOutcome?.takeIf { it.isSchedulingOutcome }
+        val sanitizedScheduleError = HydrationDiagnosticErrorCategory.sanitize(scheduleErrorCategory)
 
-        return synchronized(lock) {
+        return synchronized(STORE_LOCK) {
             if (!isSchemaSupportedLocked()) {
                 return@synchronized HydrationStoreResult(
                     status = HydrationStoreStatus.UNSUPPORTED_SCHEMA,
@@ -785,6 +834,125 @@ class HydrationReminderStore internal constructor(
                         }
                     }
                 }
+
+                if (sanitizedScheduleOutcome != null) {
+                    editor.putString(KEY_LAST_SCHEDULE_OUTCOME, sanitizedScheduleOutcome.id)
+                }
+                if (clearScheduleErrorCategory) {
+                    editor.remove(KEY_LAST_SCHEDULE_ERROR_CATEGORY)
+                } else if (sanitizedScheduleError != null) {
+                    editor.putString(KEY_LAST_SCHEDULE_ERROR_CATEGORY, sanitizedScheduleError)
+                }
+                if (lastScheduleUpdatedEpochMs != null && lastScheduleUpdatedEpochMs > 0L) {
+                    editor.putLong(KEY_LAST_SCHEDULE_UPDATED_EPOCH_MS, lastScheduleUpdatedEpochMs)
+                }
+                if (scheduleEvent != null) {
+                    appendDeliveryEventsLocked(editor, listOf(scheduleEvent))
+                }
+            }
+            if (!committed) {
+                return@synchronized HydrationStoreResult(
+                    status = HydrationStoreStatus.WRITE_FAILED,
+                    value = readActiveStateLocked(),
+                )
+            }
+            HydrationStoreResult(HydrationStoreStatus.OK, readActiveStateLocked())
+        }
+    }
+
+    /**
+     * Explicitly clears [KEY_LAST_ATTEMPTED_SLOT_EPOCH_MS] for a deliberate user
+     * retry or recovery operation while preserving [KEY_LAST_FIRED_SLOT_EPOCH_MS]
+     * so already-delivered slots remain deduplicated.
+     */
+    fun clearFailedAttempt(
+        ownerUserId: String?,
+    ): HydrationStoreResult<HydrationReminderActiveState> = updateScheduleRuntimeState(
+        ownerUserId = ownerUserId,
+        clearLastAttemptedSlot = true,
+    )
+
+    /**
+     * Atomically records the full alarm delivery evaluation result (runtime slot/snooze
+     * state, privacy-safe delivery diagnostics, and bounded chronological events) in
+     * a single storage commit without overwriting separated scheduling outcomes.
+     */
+    fun recordAlarmDeliveryResult(
+        ownerUserId: String?,
+        recordAlarmReceived: Boolean = false,
+        alarmReceivedEpochMs: Long? = null,
+        alarmPlannedEpochMs: Long? = null,
+        clearAlarmPlanned: Boolean = false,
+        lastDeliveryAttemptEpochMs: Long? = null,
+        clearSnooze: Boolean = false,
+        lastFiredSlotEpochMs: Long? = null,
+        lastAttemptedSlotEpochMs: Long? = null,
+        clearLastAttemptedSlot: Boolean = false,
+        deliveryOutcome: HydrationDeliveryOutcome? = null,
+        lastNotificationPostedEpochMs: Long? = null,
+        errorCategory: String? = null,
+        clearErrorCategory: Boolean = false,
+        eventsToAppend: List<HydrationDeliveryEvent> = emptyList(),
+    ): HydrationStoreResult<HydrationReminderActiveState> {
+        val normalizedOwner = HydrationIdentifiers.normalizeOwnerUuid(ownerUserId)
+            ?: return HydrationStoreResult(HydrationStoreStatus.INVALID_OWNER, readActiveState())
+        val sanitizedCategory = HydrationDiagnosticErrorCategory.sanitize(errorCategory)
+
+        return synchronized(STORE_LOCK) {
+            if (!isSchemaSupportedLocked()) {
+                return@synchronized HydrationStoreResult(
+                    status = HydrationStoreStatus.UNSUPPORTED_SCHEMA,
+                    value = HydrationReminderActiveState(isSchemaSupported = false),
+                )
+            }
+            val currentOwner = readActiveOwnerLocked()
+            if (currentOwner != normalizedOwner) {
+                return@synchronized HydrationStoreResult(
+                    status = HydrationStoreStatus.OWNER_MISMATCH,
+                    value = readActiveStateLocked(),
+                )
+            }
+
+            val committed = storage.edit { editor ->
+                editor.putInt(KEY_SCHEMA_VERSION, SCHEMA_VERSION)
+                if (clearSnooze) {
+                    editor.remove(KEY_SNOOZE_UNTIL_EPOCH_MS)
+                }
+                if (lastFiredSlotEpochMs != null && lastFiredSlotEpochMs > 0L) {
+                    editor.putLong(KEY_LAST_FIRED_SLOT_EPOCH_MS, lastFiredSlotEpochMs)
+                }
+                if (clearLastAttemptedSlot) {
+                    editor.remove(KEY_LAST_ATTEMPTED_SLOT_EPOCH_MS)
+                } else if (lastAttemptedSlotEpochMs != null && lastAttemptedSlotEpochMs > 0L) {
+                    editor.putLong(KEY_LAST_ATTEMPTED_SLOT_EPOCH_MS, lastAttemptedSlotEpochMs)
+                }
+                if (recordAlarmReceived) {
+                    if (alarmReceivedEpochMs != null && alarmReceivedEpochMs > 0L) {
+                        editor.putLong(KEY_LAST_ALARM_RECEIVED_EPOCH_MS, alarmReceivedEpochMs)
+                    }
+                    if (clearAlarmPlanned) {
+                        editor.remove(KEY_LAST_ALARM_PLANNED_EPOCH_MS)
+                    } else if (alarmPlannedEpochMs != null && alarmPlannedEpochMs > 0L) {
+                        editor.putLong(KEY_LAST_ALARM_PLANNED_EPOCH_MS, alarmPlannedEpochMs)
+                    }
+                }
+                if (lastDeliveryAttemptEpochMs != null && lastDeliveryAttemptEpochMs > 0L) {
+                    editor.putLong(KEY_LAST_DELIVERY_ATTEMPT_EPOCH_MS, lastDeliveryAttemptEpochMs)
+                }
+                if (deliveryOutcome != null) {
+                    editor.putString(KEY_LAST_DELIVERY_OUTCOME, deliveryOutcome.id)
+                }
+                if (lastNotificationPostedEpochMs != null && lastNotificationPostedEpochMs > 0L) {
+                    editor.putLong(KEY_LAST_NOTIFICATION_POSTED_EPOCH_MS, lastNotificationPostedEpochMs)
+                }
+                if (clearErrorCategory) {
+                    editor.remove(KEY_LAST_ERROR_CATEGORY)
+                } else if (sanitizedCategory != null) {
+                    editor.putString(KEY_LAST_ERROR_CATEGORY, sanitizedCategory)
+                }
+                if (eventsToAppend.isNotEmpty()) {
+                    appendDeliveryEventsLocked(editor, eventsToAppend)
+                }
             }
             if (!committed) {
                 return@synchronized HydrationStoreResult(
@@ -811,12 +979,16 @@ class HydrationReminderStore internal constructor(
         lastNotificationPostedEpochMs: Long? = null,
         errorCategory: String? = null,
         clearErrorCategory: Boolean = false,
+        lastDeliveryAttemptEpochMs: Long? = null,
+        plannedSlotEpochMs: Long? = null,
+        eventTimestampEpochMs: Long? = null,
+        recordEvent: Boolean = true,
     ): HydrationStoreResult<HydrationReminderActiveState> {
         val normalizedOwner = HydrationIdentifiers.normalizeOwnerUuid(ownerUserId)
             ?: return HydrationStoreResult(HydrationStoreStatus.INVALID_OWNER, readActiveState())
         val sanitizedCategory = HydrationDiagnosticErrorCategory.sanitize(errorCategory)
 
-        return synchronized(lock) {
+        return synchronized(STORE_LOCK) {
             if (!isSchemaSupportedLocked()) {
                 return@synchronized HydrationStoreResult(
                     status = HydrationStoreStatus.UNSUPPORTED_SCHEMA,
@@ -847,10 +1019,32 @@ class HydrationReminderStore internal constructor(
                 if (lastNotificationPostedEpochMs != null && lastNotificationPostedEpochMs > 0L) {
                     editor.putLong(KEY_LAST_NOTIFICATION_POSTED_EPOCH_MS, lastNotificationPostedEpochMs)
                 }
+                if (lastDeliveryAttemptEpochMs != null && lastDeliveryAttemptEpochMs > 0L) {
+                    editor.putLong(KEY_LAST_DELIVERY_ATTEMPT_EPOCH_MS, lastDeliveryAttemptEpochMs)
+                }
                 if (clearErrorCategory) {
                     editor.remove(KEY_LAST_ERROR_CATEGORY)
                 } else if (sanitizedCategory != null) {
                     editor.putString(KEY_LAST_ERROR_CATEGORY, sanitizedCategory)
+                }
+                if (recordEvent && outcome != null) {
+                    val eventTs = (eventTimestampEpochMs ?: clockMs()).takeIf { it > 0L }
+                    val effectiveSlot = plannedSlotEpochMs?.takeIf { it > 0L }
+                        ?: lastAlarmPlannedEpochMs?.takeIf { it > 0L }
+                        ?: storage.getLong(KEY_LAST_ALARM_PLANNED_EPOCH_MS)?.takeIf { it > 0L }
+                    if (eventTs != null) {
+                        appendDeliveryEventsLocked(
+                            editor,
+                            listOf(
+                                HydrationDeliveryEvent(
+                                    eventEpochMs = eventTs,
+                                    plannedSlotEpochMs = effectiveSlot,
+                                    outcome = outcome,
+                                    errorCategory = if (clearErrorCategory) null else sanitizedCategory,
+                                ),
+                            ),
+                        )
+                    }
                 }
             }
             if (!committed) {
@@ -873,11 +1067,30 @@ class HydrationReminderStore internal constructor(
     ) {
         val activeOwner = readActiveState().activeOwnerUserId ?: return
         try {
-            updateDeliveryDiagnostics(
-                ownerUserId = activeOwner,
-                outcome = outcome,
-                errorCategory = errorCategory,
-            )
+            val nowMs = clockMs()
+            if (outcome.isSchedulingOutcome) {
+                updateScheduleRuntimeState(
+                    ownerUserId = activeOwner,
+                    lastScheduleOutcome = outcome,
+                    scheduleErrorCategory = errorCategory,
+                    lastScheduleUpdatedEpochMs = nowMs.takeIf { it > 0L },
+                    scheduleEvent = nowMs.takeIf { it > 0L }?.let { ts ->
+                        HydrationDeliveryEvent(
+                            eventEpochMs = ts,
+                            plannedSlotEpochMs = null,
+                            outcome = outcome,
+                            errorCategory = errorCategory,
+                        )
+                    },
+                )
+            } else {
+                updateDeliveryDiagnostics(
+                    ownerUserId = activeOwner,
+                    outcome = outcome,
+                    errorCategory = errorCategory,
+                    eventTimestampEpochMs = nowMs,
+                )
+            }
         } catch (_: RuntimeException) {
             // Diagnostics must never crash background receivers.
         }
@@ -897,7 +1110,7 @@ class HydrationReminderStore internal constructor(
             null
         }
 
-        return synchronized(lock) {
+        return synchronized(STORE_LOCK) {
             if (!isSchemaSupportedLocked()) {
                 return@synchronized HydrationStoreResult(
                     status = HydrationStoreStatus.UNSUPPORTED_SCHEMA,
@@ -935,7 +1148,7 @@ class HydrationReminderStore internal constructor(
         val normalizedOwner = HydrationIdentifiers.normalizeOwnerUuid(ownerUserId)
             ?: return HydrationStoreResult(HydrationStoreStatus.INVALID_OWNER, readActiveState())
 
-        return synchronized(lock) {
+        return synchronized(STORE_LOCK) {
             if (!isSchemaSupportedLocked()) {
                 return@synchronized HydrationStoreResult(
                     status = HydrationStoreStatus.UNSUPPORTED_SCHEMA,
@@ -1005,6 +1218,15 @@ class HydrationReminderStore internal constructor(
         val lastErrorCategory = HydrationDiagnosticErrorCategory.sanitize(
             storage.getString(KEY_LAST_ERROR_CATEGORY),
         )
+        val lastDeliveryAttempt = storage.getLong(KEY_LAST_DELIVERY_ATTEMPT_EPOCH_MS)?.takeIf { it > 0L }
+        val lastScheduleOutcome = HydrationDeliveryOutcome.fromId(
+            storage.getString(KEY_LAST_SCHEDULE_OUTCOME),
+        )?.takeIf { it.isSchedulingOutcome }?.id
+        val lastScheduleErrorCategory = HydrationDiagnosticErrorCategory.sanitize(
+            storage.getString(KEY_LAST_SCHEDULE_ERROR_CATEGORY),
+        )
+        val lastScheduleUpdated = storage.getLong(KEY_LAST_SCHEDULE_UPDATED_EPOCH_MS)?.takeIf { it > 0L }
+        val deliveryEventHistory = decodeDeliveryEventHistoryLocked()
 
         return HydrationReminderActiveState(
             activeOwnerUserId = activeOwner,
@@ -1022,6 +1244,11 @@ class HydrationReminderStore internal constructor(
             lastNotificationPostedEpochMs = lastNotificationPosted,
             lastErrorCategory = lastErrorCategory,
             isSchemaSupported = true,
+            lastDeliveryAttemptEpochMs = lastDeliveryAttempt,
+            lastScheduleOutcome = lastScheduleOutcome,
+            lastScheduleErrorCategory = lastScheduleErrorCategory,
+            lastScheduleUpdatedEpochMs = lastScheduleUpdated,
+            deliveryEventHistory = deliveryEventHistory,
         )
     }
 
@@ -1110,6 +1337,27 @@ class HydrationReminderStore internal constructor(
         editor.putLong(prefix + SUFFIX_SCHEDULE_REVISION, settings.scheduleRevision)
     }
 
+    private fun appendDeliveryEventsLocked(
+        editor: HydrationPreferenceEditor,
+        eventsToAppend: List<HydrationDeliveryEvent>,
+    ) {
+        val sanitizedNew = eventsToAppend.mapNotNull { it.sanitized() }
+        if (sanitizedNew.isEmpty()) {
+            return
+        }
+        val merged = (decodeDeliveryEventHistoryLocked() + sanitizedNew)
+            .sortedBy { it.eventEpochMs }
+            .takeLast(MAX_DELIVERY_EVENT_HISTORY)
+        if (merged.isEmpty()) {
+            editor.remove(KEY_DELIVERY_EVENT_HISTORY)
+        } else {
+            editor.putString(KEY_DELIVERY_EVENT_HISTORY, encodeDeliveryEventHistory(merged))
+        }
+    }
+
+    private fun decodeDeliveryEventHistoryLocked(): List<HydrationDeliveryEvent> =
+        decodeDeliveryEventHistory(storage.getString(KEY_DELIVERY_EVENT_HISTORY))
+
     private fun clearTransientRuntimeKeys(editor: HydrationPreferenceEditor) {
         editor.remove(KEY_CACHED_DATE_KEY)
         editor.remove(KEY_CACHED_CONSUMED_ML)
@@ -1126,13 +1374,21 @@ class HydrationReminderStore internal constructor(
         editor.remove(KEY_LAST_ALARM_PLANNED_EPOCH_MS)
         editor.remove(KEY_LAST_NOTIFICATION_POSTED_EPOCH_MS)
         editor.remove(KEY_LAST_ERROR_CATEGORY)
+        editor.remove(KEY_LAST_DELIVERY_ATTEMPT_EPOCH_MS)
+        editor.remove(KEY_LAST_SCHEDULE_OUTCOME)
+        editor.remove(KEY_LAST_SCHEDULE_ERROR_CATEGORY)
+        editor.remove(KEY_LAST_SCHEDULE_UPDATED_EPOCH_MS)
+        editor.remove(KEY_DELIVERY_EVENT_HISTORY)
     }
 
     private fun ownerPrefix(normalizedOwner: String): String = "owner.$normalizedOwner."
 
     companion object {
+        private val STORE_LOCK = Any()
+
         const val PREFERENCES_NAME = "fittrack_hydration_reminders"
         const val SCHEMA_VERSION = 1
+        const val MAX_DELIVERY_EVENT_HISTORY = 20
 
         const val KEY_SCHEMA_VERSION = "schema_version"
         const val KEY_ACTIVE_OWNER_USER_ID = "active_owner_user_id"
@@ -1152,6 +1408,11 @@ class HydrationReminderStore internal constructor(
         const val KEY_LAST_ALARM_PLANNED_EPOCH_MS = "last_alarm_planned_epoch_ms"
         const val KEY_LAST_NOTIFICATION_POSTED_EPOCH_MS = "last_notification_posted_epoch_ms"
         const val KEY_LAST_ERROR_CATEGORY = "last_error_category"
+        const val KEY_LAST_DELIVERY_ATTEMPT_EPOCH_MS = "last_delivery_attempt_epoch_ms"
+        const val KEY_LAST_SCHEDULE_OUTCOME = "last_schedule_outcome"
+        const val KEY_LAST_SCHEDULE_ERROR_CATEGORY = "last_schedule_error_category"
+        const val KEY_LAST_SCHEDULE_UPDATED_EPOCH_MS = "last_schedule_updated_epoch_ms"
+        const val KEY_DELIVERY_EVENT_HISTORY = "delivery_event_history"
 
         const val SUFFIX_ENABLED = "enabled"
         const val SUFFIX_START_MINUTE_OF_DAY = "start_minute_of_day"
@@ -1159,5 +1420,56 @@ class HydrationReminderStore internal constructor(
         const val SUFFIX_INTERVAL_MINUTES = "interval_minutes"
         const val SUFFIX_PAUSE_WHEN_GOAL_REACHED = "pause_when_goal_reached"
         const val SUFFIX_SCHEDULE_REVISION = "schedule_revision"
+
+        internal fun encodeDeliveryEventHistory(events: List<HydrationDeliveryEvent>): String =
+            events.mapNotNull { it.sanitized() }
+                .sortedBy { it.eventEpochMs }
+                .takeLast(MAX_DELIVERY_EVENT_HISTORY)
+                .joinToString("\n") { event ->
+                    val slotToken = event.plannedSlotEpochMs?.toString().orEmpty()
+                    val errorToken = event.errorCategory.orEmpty()
+                    "${event.eventEpochMs}|$slotToken|${event.outcome.id}|$errorToken"
+                }
+
+        internal fun decodeDeliveryEventHistory(raw: String?): List<HydrationDeliveryEvent> {
+            if (raw.isNullOrBlank()) {
+                return emptyList()
+            }
+            return raw.split('\n')
+                .mapNotNull { line ->
+                    val trimmed = line.trim()
+                    if (trimmed.isEmpty()) {
+                        return@mapNotNull null
+                    }
+                    val parts = trimmed.split('|')
+                    if (parts.size != 4) {
+                        return@mapNotNull null
+                    }
+                    val eventMs = parts[0].trim().toLongOrNull()?.takeIf { it > 0L }
+                        ?: return@mapNotNull null
+                    val rawSlot = parts[1].trim()
+                    val plannedSlotMs = if (rawSlot.isEmpty()) {
+                        null
+                    } else {
+                        rawSlot.toLongOrNull()?.takeIf { it > 0L } ?: return@mapNotNull null
+                    }
+                    val outcome = HydrationDeliveryOutcome.fromId(parts[2].trim())
+                        ?: return@mapNotNull null
+                    val rawError = parts[3].trim()
+                    val errorCategory = if (rawError.isEmpty()) {
+                        null
+                    } else {
+                        HydrationDiagnosticErrorCategory.sanitize(rawError)
+                    }
+                    HydrationDeliveryEvent(
+                        eventEpochMs = eventMs,
+                        plannedSlotEpochMs = plannedSlotMs,
+                        outcome = outcome,
+                        errorCategory = errorCategory,
+                    )
+                }
+                .sortedBy { it.eventEpochMs }
+                .takeLast(MAX_DELIVERY_EVENT_HISTORY)
+        }
     }
 }

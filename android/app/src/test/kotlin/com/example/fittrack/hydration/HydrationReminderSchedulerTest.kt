@@ -200,8 +200,10 @@ class HydrationReminderSchedulerTest {
         assertEquals(epochMs(2026, 3, 10, 10, 0), initialState.nextPlannedTriggerEpochMs)
         assertEquals(2L, initialState.lastScheduledRevision)
         assertEquals(HydrationTriggerKind.REGULAR.id, initialState.lastScheduledTriggerKind)
-        assertEquals(HydrationDeliveryOutcome.ALARM_SCHEDULED.id, initialState.lastDeliveryOutcome)
-        assertNull(initialState.lastErrorCategory)
+        assertEquals(HydrationDeliveryOutcome.ALARM_SCHEDULED.id, initialState.lastScheduleOutcome)
+        assertNull(initialState.lastScheduleErrorCategory)
+        assertEquals(nowMs, initialState.lastScheduleUpdatedEpochMs)
+        assertNull(initialState.lastDeliveryOutcome)
 
         // 2. Successful replacement -> does NOT pre-cancel prior alarm before scheduling replacement.
         store.saveOwnerSettings(ownerId, true, 8 * 60, 21 * 60, 30, true)
@@ -216,8 +218,9 @@ class HydrationReminderSchedulerTest {
         assertEquals(epochMs(2026, 3, 10, 9, 30), replacedState.nextPlannedTriggerEpochMs)
         assertEquals(3L, replacedState.lastScheduledRevision)
         assertEquals(HydrationTriggerKind.REGULAR.id, replacedState.lastScheduledTriggerKind)
-        assertEquals(HydrationDeliveryOutcome.ALARM_SCHEDULED.id, replacedState.lastDeliveryOutcome)
-        assertNull(replacedState.lastErrorCategory)
+        assertEquals(HydrationDeliveryOutcome.ALARM_SCHEDULED.id, replacedState.lastScheduleOutcome)
+        assertNull(replacedState.lastScheduleErrorCategory)
+        assertEquals(2, replacedState.deliveryEventHistory.size)
     }
 
     @Test
@@ -271,8 +274,8 @@ class HydrationReminderSchedulerTest {
         assertNull(secState.nextPlannedTriggerEpochMs)
         assertNull(secState.lastScheduledRevision)
         assertNull(secState.lastScheduledTriggerKind)
-        assertEquals(HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED.id, secState.lastDeliveryOutcome)
-        assertEquals(HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION, secState.lastErrorCategory)
+        assertEquals(HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED.id, secState.lastScheduleOutcome)
+        assertEquals(HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION, secState.lastScheduleErrorCategory)
         assertTrue(secState.settings!!.enabled)
 
         // RuntimeException thrown directly by backend maps cleanly to ALARM_SCHEDULE_FAILED.
@@ -285,8 +288,8 @@ class HydrationReminderSchedulerTest {
         assertNull(rtState.nextPlannedTriggerEpochMs)
         assertNull(rtState.lastScheduledRevision)
         assertNull(rtState.lastScheduledTriggerKind)
-        assertEquals(HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED.id, rtState.lastDeliveryOutcome)
-        assertEquals(HydrationDiagnosticErrorCategory.ALARM_SCHEDULE_FAILED, rtState.lastErrorCategory)
+        assertEquals(HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED.id, rtState.lastScheduleOutcome)
+        assertEquals(HydrationDiagnosticErrorCategory.ALARM_SCHEDULE_FAILED, rtState.lastScheduleErrorCategory)
     }
 
     @Test
@@ -326,8 +329,8 @@ class HydrationReminderSchedulerTest {
         assertEquals(originalTrigger, preservedState.nextPlannedTriggerEpochMs)
         assertEquals(2L, preservedState.lastScheduledRevision)
         assertEquals(HydrationTriggerKind.REGULAR.id, preservedState.lastScheduledTriggerKind)
-        assertEquals(HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED.id, preservedState.lastDeliveryOutcome)
-        assertEquals(HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION, preservedState.lastErrorCategory)
+        assertEquals(HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED.id, preservedState.lastScheduleOutcome)
+        assertEquals(HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION, preservedState.lastScheduleErrorCategory)
 
         // When replacement subsequently succeeds, metadata updates and diagnostics recover cleanly.
         backend.customScheduleResult = null
@@ -339,8 +342,8 @@ class HydrationReminderSchedulerTest {
         val recoveredState = store.readActiveState()
         assertEquals(updatedTrigger, recoveredState.nextPlannedTriggerEpochMs)
         assertEquals(3L, recoveredState.lastScheduledRevision)
-        assertEquals(HydrationDeliveryOutcome.ALARM_SCHEDULED.id, recoveredState.lastDeliveryOutcome)
-        assertNull(recoveredState.lastErrorCategory)
+        assertEquals(HydrationDeliveryOutcome.ALARM_SCHEDULED.id, recoveredState.lastScheduleOutcome)
+        assertNull(recoveredState.lastScheduleErrorCategory)
     }
 
     @Test
@@ -366,7 +369,7 @@ class HydrationReminderSchedulerTest {
         assertNull(state.nextPlannedTriggerEpochMs)
         assertNull(state.lastScheduledRevision)
         assertNull(state.lastScheduledTriggerKind)
-        assertEquals(HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED.id, state.lastDeliveryOutcome)
+        assertEquals(HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED.id, state.lastScheduleOutcome)
     }
 
     @Test
@@ -536,5 +539,41 @@ class HydrationReminderSchedulerTest {
         assertFalse(backend.hasPendingAlarm("com.example.fittrack"))
         assertTrue(gateway.activeAlarmsBySlot.isEmpty())
         assertTrue(gateway.tokensBySlot.isEmpty())
+    }
+
+    @Test
+    fun syncSchedule_preservesExistingDeliveryOutcomeAndClearsFailedAttemptWhenRequested() {
+        val store = HydrationReminderStore(TestStorage())
+        val backend = FakeAlarmBackend()
+        val nowMs = epochMs(2026, 3, 10, 9, 15)
+        val scheduler = createScheduler(store, backend) { nowMs }
+
+        store.activateOwner(ownerId)
+        store.saveOwnerSettings(ownerId, true, 8 * 60, 21 * 60, 60, true)
+        store.recordAlarmDeliveryResult(
+            ownerUserId = ownerId,
+            recordAlarmReceived = true,
+            alarmReceivedEpochMs = nowMs - 60_000L,
+            alarmPlannedEpochMs = epochMs(2026, 3, 10, 9, 0),
+            lastDeliveryAttemptEpochMs = nowMs - 60_000L,
+            lastFiredSlotEpochMs = epochMs(2026, 3, 10, 9, 0),
+            lastAttemptedSlotEpochMs = epochMs(2026, 3, 10, 9, 0),
+            deliveryOutcome = HydrationDeliveryOutcome.NOTIFICATION_POSTED,
+            lastNotificationPostedEpochMs = nowMs - 60_000L,
+            clearErrorCategory = true,
+        )
+
+        // Scheduling failure must not overwrite NOTIFICATION_POSTED.
+        backend.failSchedule = true
+        val failedSync = scheduler.syncSchedule(clearFailedAttempt = true)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULE_FAILED, failedSync.status)
+        val afterFail = store.readActiveState()
+        assertEquals(HydrationDeliveryOutcome.NOTIFICATION_POSTED.id, afterFail.lastDeliveryOutcome)
+        assertNull(afterFail.lastErrorCategory)
+        assertEquals(HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED.id, afterFail.lastScheduleOutcome)
+        assertEquals(HydrationDiagnosticErrorCategory.ALARM_SCHEDULE_FAILED, afterFail.lastScheduleErrorCategory)
+        // clearFailedAttempt cleared attempted slot while preserving fired slot.
+        assertNull(afterFail.lastAttemptedSlotEpochMs)
+        assertEquals(epochMs(2026, 3, 10, 9, 0), afterFail.lastFiredSlotEpochMs)
     }
 }
