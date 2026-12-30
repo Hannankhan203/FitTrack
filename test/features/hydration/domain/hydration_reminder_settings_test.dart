@@ -1,0 +1,392 @@
+import 'package:fittrack/features/hydration/domain/hydration_reminder_settings.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const _ownerMixed = '  123E4567-E89B-42D3-A456-426614174001  ';
+const _ownerCanonical = '123e4567-e89b-42d3-a456-426614174001';
+
+void main() {
+  group('normalizeHydrationReminderOwner', () {
+    test('normalizes valid UUIDs to lowercase and rejects invalid inputs', () {
+      expect(normalizeHydrationReminderOwner(_ownerMixed), _ownerCanonical);
+      expect(normalizeHydrationReminderOwner(''), isNull);
+      expect(normalizeHydrationReminderOwner('   '), isNull);
+      expect(normalizeHydrationReminderOwner(null), isNull);
+      expect(normalizeHydrationReminderOwner('not-a-uuid'), isNull);
+      expect(
+        normalizeHydrationReminderOwner(
+          '123e4567-e89b-42d3-a456-42661417400z',
+        ),
+        isNull,
+      );
+    });
+  });
+
+  group('normalizeHydrationReminderIsoDate', () {
+    test('validates real calendar dates including leap years', () {
+      expect(normalizeHydrationReminderIsoDate(' 2024-02-29 '), '2024-02-29');
+      expect(normalizeHydrationReminderIsoDate('2026-12-30'), '2026-12-30');
+      expect(normalizeHydrationReminderIsoDate('2025-02-29'), isNull);
+      expect(normalizeHydrationReminderIsoDate('2026-02-30'), isNull);
+      expect(normalizeHydrationReminderIsoDate('2026-13-01'), isNull);
+      expect(normalizeHydrationReminderIsoDate('2026-04-31'), isNull);
+      expect(normalizeHydrationReminderIsoDate('2026/12/30'), isNull);
+      expect(normalizeHydrationReminderIsoDate(null), isNull);
+    });
+  });
+
+  group('HydrationReminderIntervalPreset', () {
+    test('supports exactly 30, 60, 120, and 180 minute presets', () {
+      expect(
+        HydrationReminderIntervalPreset.supportedMinutes,
+        const <int>{30, 60, 120, 180},
+      );
+      expect(HydrationReminderIntervalPreset.isSupported(30), isTrue);
+      expect(HydrationReminderIntervalPreset.isSupported(60), isTrue);
+      expect(HydrationReminderIntervalPreset.isSupported(120), isTrue);
+      expect(HydrationReminderIntervalPreset.isSupported(180), isTrue);
+      expect(HydrationReminderIntervalPreset.isSupported(45), isFalse);
+      expect(HydrationReminderIntervalPreset.isSupported(90), isFalse);
+      expect(
+        HydrationReminderIntervalPreset.fromMinutes(120),
+        HydrationReminderIntervalPreset.every120Minutes,
+      );
+      expect(HydrationReminderIntervalPreset.fromMinutes(15), isNull);
+    });
+  });
+
+  group('HydrationReminderSettings', () {
+    test('provides safe defaults without any default hydration goal', () {
+      const settings = HydrationReminderSettings.defaults();
+      expect(settings.enabled, isFalse);
+      expect(settings.startMinuteOfDay, 8 * 60);
+      expect(settings.endMinuteOfDay, 21 * 60);
+      expect(settings.intervalMinutes, 60);
+      expect(settings.pauseWhenDailyGoalReached, isTrue);
+      expect(settings.scheduleRevision, 1);
+      expect(settings.crossesMidnight, isFalse);
+      expect(settings.windowDurationMinutes, 13 * 60);
+    });
+
+    test('supports overnight windows crossing midnight', () {
+      final settings = HydrationReminderSettings(
+        enabled: true,
+        startMinuteOfDay: HydrationReminderSettings.minuteOfDay(22, 0),
+        endMinuteOfDay: HydrationReminderSettings.minuteOfDay(6, 30),
+        intervalMinutes: 120,
+        pauseWhenDailyGoalReached: false,
+      );
+      expect(settings.crossesMidnight, isTrue);
+      expect(settings.windowDurationMinutes, 8 * 60 + 30);
+      expect(settings.startHour, 22);
+      expect(settings.startMinute, 0);
+      expect(settings.endHour, 6);
+      expect(settings.endMinute, 30);
+    });
+
+    test('rejects invalid windows, equal start/end, unsupported intervals, and bad revisions', () {
+      expect(
+        () => HydrationReminderSettings(startMinuteOfDay: -1),
+        throwsA(
+          isA<HydrationReminderValidationException>().having(
+            (e) => e.error,
+            'error',
+            HydrationReminderValidationError.invalidStartMinute,
+          ),
+        ),
+      );
+      expect(
+        () => HydrationReminderSettings(endMinuteOfDay: 1440),
+        throwsA(
+          isA<HydrationReminderValidationException>().having(
+            (e) => e.error,
+            'error',
+            HydrationReminderValidationError.invalidEndMinute,
+          ),
+        ),
+      );
+      expect(
+        () => HydrationReminderSettings(
+          startMinuteOfDay: 540,
+          endMinuteOfDay: 540,
+        ),
+        throwsA(
+          isA<HydrationReminderValidationException>().having(
+            (e) => e.error,
+            'error',
+            HydrationReminderValidationError.equalStartAndEnd,
+          ),
+        ),
+      );
+      expect(
+        () => HydrationReminderSettings(intervalMinutes: 45),
+        throwsA(
+          isA<HydrationReminderValidationException>().having(
+            (e) => e.error,
+            'error',
+            HydrationReminderValidationError.unsupportedInterval,
+          ),
+        ),
+      );
+      expect(
+        () => HydrationReminderSettings(scheduleRevision: 0),
+        throwsA(
+          isA<HydrationReminderValidationException>().having(
+            (e) => e.error,
+            'error',
+            HydrationReminderValidationError.invalidScheduleRevision,
+          ),
+        ),
+      );
+    });
+
+    test('round-trips channel maps and rejects malformed native maps', () {
+      final settings = HydrationReminderSettings(
+        enabled: true,
+        startMinuteOfDay: 540,
+        endMinuteOfDay: 1260,
+        intervalMinutes: 180,
+        pauseWhenDailyGoalReached: true,
+        scheduleRevision: 4,
+      );
+      final snapshot = HydrationDailySnapshot(
+        dateKey: '2026-12-30',
+        consumedMl: 1200,
+        targetMl: 2500,
+      );
+      final payload = settings.toSaveChannelMap(_ownerMixed, snapshot: snapshot);
+      expect(payload, <String, Object?>{
+        'ownerUserId': _ownerCanonical,
+        'enabled': true,
+        'startMinuteOfDay': 540,
+        'endMinuteOfDay': 1260,
+        'intervalMinutes': 180,
+        'pauseWhenDailyGoalReached': true,
+        'dateKey': '2026-12-30',
+        'consumedMl': 1200,
+        'targetMl': 2500,
+      });
+
+      final parsed = HydrationReminderSettings.fromChannelMap(<Object?, Object?>{
+        'enabled': true,
+        'startMinuteOfDay': 540,
+        'endMinuteOfDay': 1260,
+        'intervalMinutes': 180,
+        'pauseWhenDailyGoalReached': true,
+        'scheduleRevision': 4,
+      });
+      expect(parsed, settings);
+
+      expect(
+        HydrationReminderSettings.fromChannelMap(<Object?, Object?>{
+          'enabled': true,
+          'startMinuteOfDay': 540,
+          'endMinuteOfDay': 540,
+          'intervalMinutes': 60,
+          'pauseWhenDailyGoalReached': true,
+          'scheduleRevision': 1,
+        }),
+        isNull,
+      );
+    });
+  });
+
+  group('HydrationDailySnapshot', () {
+    test('distinguishes explicit 0 ml intake from unknown null intake', () {
+      final today = DateTime(2026, 12, 30, 14, 15);
+      final explicitZero = HydrationDailySnapshot.forDate(
+        localDate: today,
+        consumedMl: 0,
+        targetMl: 2400,
+      );
+      expect(explicitZero.dateKey, '2026-12-30');
+      expect(explicitZero.consumedMl, 0);
+      expect(explicitZero.targetMl, 2400);
+      expect(explicitZero.isFreshForDate('2026-12-30'), isTrue);
+      expect(explicitZero.isFreshForDate('2026-12-31'), isFalse);
+      expect(explicitZero.isGoalReachedForDate('2026-12-30'), isFalse);
+
+      final unknown = HydrationDailySnapshot.forDate(
+        localDate: today,
+        consumedMl: null,
+        targetMl: 2400,
+      );
+      expect(unknown.dateKey, isNull);
+      expect(unknown.consumedMl, isNull);
+      expect(unknown.targetMl, 2400);
+      expect(unknown.isFreshForDate('2026-12-30'), isFalse);
+      expect(unknown.isGoalReachedForDate('2026-12-30'), isFalse);
+    });
+
+    test('computes goal completion only for fresh same-day snapshots', () {
+      final snapshot = HydrationDailySnapshot(
+        dateKey: '2026-12-30',
+        consumedMl: 2000,
+        targetMl: 2000,
+      );
+      expect(snapshot.isGoalReachedForDate('2026-12-30'), isTrue);
+      expect(snapshot.isGoalReachedForDate('2026-12-31'), isFalse);
+
+      final noGoal = HydrationDailySnapshot(
+        dateKey: '2026-12-30',
+        consumedMl: 5000,
+        targetMl: null,
+      );
+      expect(noGoal.isFreshForDate('2026-12-30'), isTrue);
+      expect(noGoal.targetMl, isNull);
+      expect(noGoal.isGoalReachedForDate('2026-12-30'), isFalse);
+      expect(noGoal.toChannelMap(_ownerCanonical), const <String, Object?>{
+        'ownerUserId': _ownerCanonical,
+        'dateKey': '2026-12-30',
+        'consumedMl': 5000,
+        'targetMl': null,
+      });
+
+      final parsedNoGoal = HydrationDailySnapshot.fromChannelMap(
+        const <Object?, Object?>{
+          'dateKey': '2026-12-30',
+          'consumedMl': 5000,
+          'targetMl': null,
+          'capturedAtEpochMs': 1700000000000,
+        },
+      );
+      expect(parsedNoGoal?.targetMl, isNull);
+      expect(parsedNoGoal?.consumedMl, 5000);
+      expect(parsedNoGoal?.isGoalReachedForDate('2026-12-30'), isFalse);
+    });
+
+    test('never accepts 0 ml as a daily goal or substitute for a missing goal', () {
+      expect(
+        () => HydrationDailySnapshot(
+          dateKey: '2026-12-30',
+          consumedMl: 500,
+          targetMl: 0,
+        ),
+        throwsA(
+          isA<HydrationReminderValidationException>().having(
+            (e) => e.error,
+            'error',
+            HydrationReminderValidationError.invalidSnapshot,
+          ),
+        ),
+      );
+      expect(
+        () => HydrationDailySnapshot.unknownIntake(targetMl: 0),
+        throwsA(isA<HydrationReminderValidationException>()),
+      );
+      expect(
+        HydrationDailySnapshot.fromChannelMap(const <Object?, Object?>{
+          'dateKey': '2026-12-30',
+          'consumedMl': 500,
+          'targetMl': 0,
+        }),
+        isNull,
+      );
+    });
+  });
+
+  group('HydrationNotificationPermissionSnapshot', () {
+    test('fails closed when flags contradict granted status', () {
+      final granted = HydrationNotificationPermissionSnapshot.fromChannelMap(
+        const <Object?, Object?>{
+          'status': 'granted',
+          'notificationsEnabled': true,
+          'channelEnabled': true,
+          'runtimePermissionGranted': true,
+          'canShowNotification': true,
+        },
+      );
+      expect(granted.status, HydrationNotificationPermissionStatus.granted);
+      expect(granted.canShowNotification, isTrue);
+
+      final channelMuted =
+          HydrationNotificationPermissionSnapshot.fromChannelMap(
+            const <Object?, Object?>{
+              'status': 'granted',
+              'notificationsEnabled': true,
+              'channelEnabled': false,
+              'runtimePermissionGranted': true,
+              'canShowNotification': true,
+            },
+          );
+      expect(
+        channelMuted.status,
+        HydrationNotificationPermissionStatus.denied,
+      );
+      expect(channelMuted.canShowNotification, isFalse);
+
+      final malformed = HydrationNotificationPermissionSnapshot.fromChannelMap(
+        const <Object?, Object?>{'status': 'granted'},
+      );
+      expect(
+        malformed.status,
+        HydrationNotificationPermissionStatus.unavailable,
+      );
+      expect(malformed.canShowNotification, isFalse);
+    });
+  });
+
+  group('HydrationReminderSchedulingState', () {
+    test('parses complete state payload safely and rejects invalid shapes', () {
+      final state = HydrationReminderSchedulingState.fromChannelMap(
+        const <Object?, Object?>{
+          'isSchemaSupported': true,
+          'hasActiveOwner': true,
+          'activeOwnerUserId': _ownerCanonical,
+          'settings': <String, Object?>{
+            'enabled': true,
+            'startMinuteOfDay': 480,
+            'endMinuteOfDay': 1260,
+            'intervalMinutes': 60,
+            'pauseWhenDailyGoalReached': true,
+            'scheduleRevision': 2,
+          },
+          'hydrationSnapshot': <String, Object?>{
+            'dateKey': '2026-12-30',
+            'consumedMl': 1500,
+            'targetMl': 2500,
+            'capturedAtEpochMs': 1700000000000,
+          },
+          'snoozeUntilEpochMs': null,
+          'lastFiredSlotEpochMs': null,
+          'nextPlannedTriggerEpochMs': 1700003600000,
+          'permission': <String, Object?>{
+            'status': 'granted',
+            'notificationsEnabled': true,
+            'channelEnabled': true,
+            'runtimePermissionGranted': true,
+            'canShowNotification': true,
+          },
+          'scheduleStatus': 'scheduled',
+          'planStatus': 'scheduled_regular',
+          'planReason': 'regular_slot_in_window',
+          'shouldScheduleAlarm': true,
+          'nextTriggerEpochMs': 1700003600000,
+          'nextTriggerKind': 'regular',
+          'isInsideActiveWindow': true,
+          'isDailyGoalPaused': false,
+        },
+      );
+
+      expect(state, isNotNull);
+      expect(state!.isSchemaSupported, isTrue);
+      expect(state.hasActiveOwner, isTrue);
+      expect(state.activeOwnerUserId, _ownerCanonical);
+      expect(state.settings?.intervalMinutes, 60);
+      expect(state.hydrationSnapshot?.consumedMl, 1500);
+      expect(state.hydrationSnapshot?.targetMl, 2500);
+      expect(state.scheduleStatus, HydrationScheduleSyncStatus.scheduled);
+      expect(state.planStatus, HydrationPlanStatus.scheduledRegular);
+      expect(state.planReason, HydrationPlanReason.regularSlotInWindow);
+      expect(state.nextTriggerKind, HydrationTriggerKind.regular);
+      expect(state.isInsideActiveWindow, isTrue);
+      expect(state.isDailyGoalPaused, isFalse);
+
+      expect(
+        HydrationReminderSchedulingState.fromChannelMap(const <Object?, Object?>{
+          'isSchemaSupported': true,
+        }),
+        isNull,
+      );
+    });
+  });
+}

@@ -21,6 +21,7 @@ import '../domain/hydration_goal.dart';
 import '../domain/hydration_repository.dart';
 import '../domain/hydration_values.dart';
 import 'hydration_history_page.dart';
+import 'hydration_reminder_scope.dart';
 import 'hydration_repository_scope.dart';
 
 const _amountPresets = [150, 250, 350, 500, 750];
@@ -235,7 +236,9 @@ class _HydrationPageState extends State<HydrationPage> {
     }
     _amountController.clear();
     await _load();
-    if (mounted) _showMessage('Water intake logged.');
+    if (!mounted) return;
+    _syncRemindersAfterTodayMutation();
+    _showMessage('Water intake logged.');
   }
 
   Future<void> _editEntry(HydrationEntry entry) async {
@@ -275,7 +278,9 @@ class _HydrationPageState extends State<HydrationPage> {
     }
     _pendingEditAmounts.remove(entry.id);
     await _load();
-    if (mounted) _showMessage('Water entry updated.');
+    if (!mounted) return;
+    _syncRemindersAfterTodayMutation(affectedDate: entry.consumedDate);
+    _showMessage('Water entry updated.');
   }
 
   Future<void> _deleteEntry(HydrationEntry entry) async {
@@ -331,7 +336,9 @@ class _HydrationPageState extends State<HydrationPage> {
       return;
     }
     await _load();
-    if (mounted) _showMessage('Water entry deleted.');
+    if (!mounted) return;
+    _syncRemindersAfterTodayMutation(affectedDate: entry.consumedDate);
+    _showMessage('Water entry deleted.');
   }
 
   Future<void> _manageGoal() async {
@@ -374,11 +381,48 @@ class _HydrationPageState extends State<HydrationPage> {
     if (saved == null || !mounted) return;
     _pendingGoalTarget = null;
     await _load();
-    if (mounted) {
-      _showMessage(
-        current == null ? 'Daily water goal set.' : 'Daily water goal updated.',
-      );
-    }
+    if (!mounted) return;
+    _syncRemindersAfterGoalChange(saved);
+    _showMessage(
+      current == null ? 'Daily water goal set.' : 'Daily water goal updated.',
+    );
+  }
+
+  void _syncRemindersAfterTodayMutation({DateTime? affectedDate}) {
+    final today = _today;
+    final todayDate = hydrationCalendarDate(today);
+    final selectedIsToday =
+        hydrationCalendarDate(_selectedDate) == todayDate;
+    final targetIsToday = affectedDate == null
+        ? selectedIsToday
+        : hydrationCalendarDate(affectedDate) == todayDate;
+    if (!targetIsToday) return;
+    final canProvideLoadedTotal = selectedIsToday && _loadError == null;
+    HydrationReminderScope.syncProgressIfPresent(
+      context,
+      knownTotalMl: canProvideLoadedTotal
+          ? _dayEntries.fold<int>(0, (sum, entry) => sum + entry.amountMl)
+          : null,
+      knownTotalDate: canProvideLoadedTotal ? _selectedDate : null,
+      knownGoal: _goal,
+      hasKnownGoal: _loadError == null && _goalLoadError == null,
+    );
+  }
+
+  void _syncRemindersAfterGoalChange(HydrationGoal savedGoal) {
+    final todayDate = hydrationCalendarDate(_today);
+    final selectedIsToday =
+        hydrationCalendarDate(_selectedDate) == todayDate;
+    final canProvideLoadedTotal = selectedIsToday && _loadError == null;
+    HydrationReminderScope.syncProgressIfPresent(
+      context,
+      knownTotalMl: canProvideLoadedTotal
+          ? _dayEntries.fold<int>(0, (sum, entry) => sum + entry.amountMl)
+          : null,
+      knownTotalDate: canProvideLoadedTotal ? _selectedDate : null,
+      knownGoal: savedGoal,
+      hasKnownGoal: true,
+    );
   }
 
   Future<void> _chooseDate() async {

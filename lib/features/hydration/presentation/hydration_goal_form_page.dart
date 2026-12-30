@@ -10,6 +10,7 @@ import '../../../shared/widgets/section_header.dart';
 import '../domain/hydration_goal.dart';
 import '../domain/hydration_repository.dart';
 import '../domain/hydration_values.dart';
+import 'hydration_reminder_scope.dart';
 
 /// Formats a milliliter integer using comma thousands separators.
 String formatHydrationMl(int value) => value.toString().replaceAllMapped(
@@ -150,6 +151,11 @@ class _HydrationGoalFormPageState extends State<HydrationGoalFormPage> {
     switch (result) {
       case HydrationSuccess<HydrationGoal>(:final value):
         _currentGoal = value;
+        HydrationReminderScope.syncProgressIfPresent(
+          context,
+          knownGoal: value,
+          hasKnownGoal: true,
+        );
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(

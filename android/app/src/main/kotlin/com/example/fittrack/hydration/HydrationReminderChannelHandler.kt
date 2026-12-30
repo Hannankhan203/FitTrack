@@ -158,6 +158,9 @@ class HydrationReminderChannelHandler internal constructor(
             METHOD_CLEAR_ACTIVE_OWNER -> {
                 handleClearActiveOwner(result)
             }
+            METHOD_ACTIVATE_OWNER -> {
+                handleActivateOwner(call, result)
+            }
             METHOD_GET_SCHEDULING_STATE -> {
                 result.success(buildSchedulingStateMap())
             }
@@ -482,6 +485,75 @@ class HydrationReminderChannelHandler internal constructor(
         result.success(buildSchedulingStateMap(scheduleStatusOverride = syncResult.status.id))
     }
 
+    private fun handleActivateOwner(call: MethodCall, result: MethodChannel.Result) {
+        val args = call.arguments as? Map<*, *>
+        val ownerUserId = HydrationIdentifiers.normalizeOwnerUuid(args?.get(ARG_OWNER_USER_ID) as? String)
+        if (ownerUserId == null) {
+            result.error(
+                ERROR_INVALID_OWNER,
+                "ownerUserId must be a valid UUID.",
+                null,
+            )
+            return
+        }
+
+        val previousState = store.readActiveState()
+        if (!previousState.isSchemaSupported) {
+            result.error(
+                ERROR_STORAGE_ERROR,
+                "Unsupported hydration reminder store schema.",
+                null,
+            )
+            return
+        }
+
+        if (previousState.activeOwnerUserId != ownerUserId) {
+            scheduler.cancelPendingAlarmOnly()
+            notificationManager.cancel()
+            synchronized(destinationLock) {
+                pendingDestination = null
+            }
+        }
+
+        val activateResult = store.activateOwner(ownerUserId)
+        if (!activateResult.succeeded) {
+            result.error(
+                ERROR_STORAGE_ERROR,
+                "Unable to activate hydration reminder owner (${activateResult.status.id}).",
+                mapOf("storeStatus" to activateResult.status.id),
+            )
+            return
+        }
+
+        val activeState = activateResult.value
+        val enabled = activeState.settings?.enabled == true
+        if (!enabled) {
+            scheduler.cancelPendingAlarmOnly()
+            notificationManager.cancel()
+            result.success(
+                buildSchedulingStateMap(scheduleStatusOverride = HydrationScheduleSyncStatus.CANCELLED.id),
+            )
+            return
+        }
+
+        notificationManager.ensureChannel()
+
+        val syncResult = scheduler.syncSchedule(
+            nowEpochMs = clockMs(),
+            timeZone = timeZoneProvider(),
+        )
+        if (syncResult.status == HydrationScheduleSyncStatus.SCHEDULE_FAILED) {
+            result.error(
+                ERROR_SCHEDULING_FAILED,
+                syncResult.message ?: "Unable to schedule hydration reminder alarm.",
+                buildSchedulingStateMap(scheduleStatusOverride = syncResult.status.id),
+            )
+            return
+        }
+
+        result.success(buildSchedulingStateMap(scheduleStatusOverride = syncResult.status.id))
+    }
+
     private fun handleClearActiveOwner(result: MethodChannel.Result) {
         scheduler.cancelPendingAlarmOnly()
         notificationManager.cancel()
@@ -602,6 +674,7 @@ class HydrationReminderChannelHandler internal constructor(
         const val METHOD_DISABLE_AND_CANCEL = "disableAndCancel"
         const val METHOD_SYNC_HYDRATION_SNAPSHOT = "syncHydrationSnapshot"
         const val METHOD_CLEAR_ACTIVE_OWNER = "clearActiveOwner"
+        const val METHOD_ACTIVATE_OWNER = "activateOwner"
         const val METHOD_GET_SCHEDULING_STATE = "getSchedulingState"
         const val METHOD_CONSUME_PENDING_DESTINATION = "consumePendingDestination"
         const val METHOD_ON_OPEN_DESTINATION = "onOpenDestination"

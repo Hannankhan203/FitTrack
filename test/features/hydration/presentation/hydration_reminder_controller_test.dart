@@ -1,0 +1,689 @@
+import 'dart:async';
+
+import 'package:fittrack/features/auth/domain/auth_session.dart';
+import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
+import 'package:fittrack/features/hydration/data/method_channel_hydration_reminder_service.dart';
+import 'package:fittrack/features/hydration/domain/hydration_entry.dart';
+import 'package:fittrack/features/hydration/domain/hydration_goal.dart';
+import 'package:fittrack/features/hydration/domain/hydration_reminder_repository.dart';
+import 'package:fittrack/features/hydration/domain/hydration_reminder_settings.dart';
+import 'package:fittrack/features/hydration/domain/hydration_repository.dart';
+import 'package:fittrack/features/hydration/domain/hydration_values.dart';
+import 'package:fittrack/features/hydration/presentation/hydration_reminder_controller.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../../fakes/fake_auth_repository.dart';
+import '../support/fake_hydration_repository.dart';
+
+const _ownerA = '123e4567-e89b-42d3-a456-426614174001';
+const _ownerB = '123e4567-e89b-42d3-a456-426614174002';
+
+class FakeHydrationReminderRepository implements HydrationReminderRepository {
+  FakeHydrationReminderRepository({this.isSupported = true});
+
+  @override
+  final bool isSupported;
+
+  String? activeOwnerUserId;
+  final Map<String, HydrationReminderSettings> preservedSettingsByOwner =
+      <String, HydrationReminderSettings>{};
+  final Map<String, HydrationDailySnapshot> snapshotsByOwner =
+      <String, HydrationDailySnapshot>{};
+
+  HydrationNotificationPermissionSnapshot permission =
+      const HydrationNotificationPermissionSnapshot(
+        status: HydrationNotificationPermissionStatus.granted,
+        notificationsEnabled: true,
+        channelEnabled: true,
+        runtimePermissionGranted: true,
+        canShowNotification: true,
+      );
+
+  int checkPermissionCalls = 0;
+  int requestPermissionCalls = 0;
+  int activateOwnerCalls = 0;
+  int clearActiveOwnerCalls = 0;
+  int saveCalls = 0;
+  int disableCalls = 0;
+  int syncSnapshotCalls = 0;
+
+  final List<String> activatedOwners = <String>[];
+  final List<HydrationDailySnapshot> syncedSnapshots =
+      <HydrationDailySnapshot>[];
+
+  Completer<HydrationReminderResult<HydrationReminderSchedulingState>>?
+  activateGate;
+  Completer<HydrationReminderResult<HydrationReminderSchedulingState>>?
+  syncGate;
+  HydrationReminderFailureKind? saveFailure;
+  HydrationReminderFailureKind? activateFailure;
+
+  DateTime Function() now = () => DateTime(2026, 12, 30, 10, 0);
+
+  HydrationReminderSchedulingState buildState({
+    required String? owner,
+    HydrationScheduleSyncStatus? scheduleStatusOverride,
+  }) {
+    if (!isSupported) {
+      return const HydrationReminderSchedulingState.unavailable();
+    }
+    final settings = owner == null
+        ? null
+        : (preservedSettingsByOwner[owner] ??
+              const HydrationReminderSettings.defaults());
+    final snapshot = owner == null ? null : snapshotsByOwner[owner];
+    final todayKey = formatHydrationDate(hydrationCalendarDate(now()));
+    final goalPaused =
+        settings != null &&
+        settings.enabled &&
+        settings.pauseWhenDailyGoalReached &&
+        snapshot != null &&
+        snapshot.isGoalReachedForDate(todayKey);
+    final enabled = settings?.enabled ?? false;
+    final scheduled = owner != null && enabled && !goalPaused;
+
+    return HydrationReminderSchedulingState(
+      isSchemaSupported: true,
+      hasActiveOwner: owner != null,
+      activeOwnerUserId: owner,
+      settings: settings,
+      hydrationSnapshot: snapshot,
+      snoozeUntilEpochMs: null,
+      lastFiredSlotEpochMs: null,
+      nextPlannedTriggerEpochMs: scheduled ? 1700003600000 : null,
+      permission: permission,
+      scheduleStatus:
+          scheduleStatusOverride ??
+          (scheduled
+              ? HydrationScheduleSyncStatus.scheduled
+              : HydrationScheduleSyncStatus.cancelled),
+      planStatus: scheduled
+          ? HydrationPlanStatus.scheduledRegular
+          : HydrationPlanStatus.suppressed,
+      planReason: owner == null
+          ? HydrationPlanReason.noActiveOwner
+          : !enabled
+          ? HydrationPlanReason.remindersDisabled
+          : goalPaused
+          ? HydrationPlanReason.nextDayAfterGoalReached
+          : HydrationPlanReason.regularSlotInWindow,
+      shouldScheduleAlarm: scheduled,
+      nextTriggerEpochMs: scheduled ? 1700003600000 : null,
+      nextTriggerKind: scheduled ? HydrationTriggerKind.regular : null,
+      isInsideActiveWindow: true,
+      isDailyGoalPaused: goalPaused,
+    );
+  }
+
+  @override
+  Future<HydrationReminderResult<HydrationNotificationPermissionSnapshot>>
+  checkPermission() async {
+    checkPermissionCalls++;
+    if (!isSupported) {
+      return const HydrationReminderFailure<
+        HydrationNotificationPermissionSnapshot
+      >(HydrationReminderFailureKind.unsupportedPlatform);
+    }
+    return HydrationReminderSuccess<HydrationNotificationPermissionSnapshot>(
+      permission,
+    );
+  }
+
+  @override
+  Future<HydrationReminderResult<HydrationNotificationPermissionSnapshot>>
+  requestPermission() async {
+    requestPermissionCalls++;
+    if (!isSupported) {
+      return const HydrationReminderFailure<
+        HydrationNotificationPermissionSnapshot
+      >(HydrationReminderFailureKind.unsupportedPlatform);
+    }
+    return HydrationReminderSuccess<HydrationNotificationPermissionSnapshot>(
+      permission,
+    );
+  }
+
+  @override
+  Future<HydrationReminderResult<bool>> openNotificationSettings() async {
+    if (!isSupported) {
+      return const HydrationReminderFailure<bool>(
+        HydrationReminderFailureKind.unsupportedPlatform,
+      );
+    }
+    return const HydrationReminderSuccess<bool>(true);
+  }
+
+  @override
+  Future<HydrationReminderResult<HydrationReminderSchedulingState>>
+  activateOwner(String ownerUserId) async {
+    activateOwnerCalls++;
+    activatedOwners.add(ownerUserId);
+    if (activateGate != null) {
+      return activateGate!.future;
+    }
+    if (!isSupported) {
+      return const HydrationReminderFailure<HydrationReminderSchedulingState>(
+        HydrationReminderFailureKind.unsupportedPlatform,
+      );
+    }
+    if (activateFailure case final kind?) {
+      return HydrationReminderFailure<HydrationReminderSchedulingState>(kind);
+    }
+    final normalized = normalizeHydrationReminderOwner(ownerUserId);
+    if (normalized == null) {
+      return const HydrationReminderFailure<HydrationReminderSchedulingState>(
+        HydrationReminderFailureKind.invalidOwner,
+      );
+    }
+    if (activeOwnerUserId != null && activeOwnerUserId != normalized) {
+      snapshotsByOwner.remove(activeOwnerUserId);
+    }
+    activeOwnerUserId = normalized;
+    preservedSettingsByOwner.putIfAbsent(
+      normalized,
+      () => const HydrationReminderSettings.defaults(),
+    );
+    return HydrationReminderSuccess<HydrationReminderSchedulingState>(
+      buildState(owner: normalized),
+    );
+  }
+
+  @override
+  Future<HydrationReminderResult<HydrationReminderSchedulingState>>
+  getSchedulingState() async {
+    if (!isSupported) {
+      return const HydrationReminderFailure<HydrationReminderSchedulingState>(
+        HydrationReminderFailureKind.unsupportedPlatform,
+      );
+    }
+    return HydrationReminderSuccess<HydrationReminderSchedulingState>(
+      buildState(owner: activeOwnerUserId),
+    );
+  }
+
+  @override
+  Future<HydrationReminderResult<HydrationReminderSchedulingState>>
+  saveAndActivateSettings({
+    required String ownerUserId,
+    required HydrationReminderSettings settings,
+    HydrationDailySnapshot? snapshot,
+  }) async {
+    saveCalls++;
+    if (!isSupported) {
+      return const HydrationReminderFailure<HydrationReminderSchedulingState>(
+        HydrationReminderFailureKind.unsupportedPlatform,
+      );
+    }
+    final normalized = normalizeHydrationReminderOwner(ownerUserId);
+    if (normalized == null) {
+      return const HydrationReminderFailure<HydrationReminderSchedulingState>(
+        HydrationReminderFailureKind.invalidOwner,
+      );
+    }
+    if (activeOwnerUserId != null && activeOwnerUserId != normalized) {
+      return const HydrationReminderFailure<HydrationReminderSchedulingState>(
+        HydrationReminderFailureKind.ownerMismatch,
+      );
+    }
+    activeOwnerUserId = normalized;
+    preservedSettingsByOwner[normalized] = settings;
+    if (snapshot != null) {
+      snapshotsByOwner[normalized] = snapshot;
+    }
+    if (saveFailure == HydrationReminderFailureKind.schedulingFailed) {
+      return HydrationReminderFailure<HydrationReminderSchedulingState>(
+        HydrationReminderFailureKind.schedulingFailed,
+        schedulingState: buildState(
+          owner: normalized,
+          scheduleStatusOverride: HydrationScheduleSyncStatus.scheduleFailed,
+        ),
+      );
+    }
+    if (saveFailure case final kind?) {
+      return HydrationReminderFailure<HydrationReminderSchedulingState>(kind);
+    }
+    return HydrationReminderSuccess<HydrationReminderSchedulingState>(
+      buildState(owner: normalized),
+    );
+  }
+
+  @override
+  Future<HydrationReminderResult<HydrationReminderSchedulingState>>
+  disableAndCancel({String? ownerUserId}) async {
+    disableCalls++;
+    if (!isSupported) {
+      return const HydrationReminderFailure<HydrationReminderSchedulingState>(
+        HydrationReminderFailureKind.unsupportedPlatform,
+      );
+    }
+    final owner = ownerUserId ?? activeOwnerUserId;
+    if (owner == null) {
+      return const HydrationReminderFailure<HydrationReminderSchedulingState>(
+        HydrationReminderFailureKind.invalidOwner,
+      );
+    }
+    final current =
+        preservedSettingsByOwner[owner] ??
+        const HydrationReminderSettings.defaults();
+    preservedSettingsByOwner[owner] = current.copyWith(enabled: false);
+    return HydrationReminderSuccess<HydrationReminderSchedulingState>(
+      buildState(owner: owner),
+    );
+  }
+
+  @override
+  Future<HydrationReminderResult<HydrationReminderSchedulingState>>
+  syncHydrationSnapshot({
+    required String ownerUserId,
+    required HydrationDailySnapshot snapshot,
+  }) async {
+    syncSnapshotCalls++;
+    syncedSnapshots.add(snapshot);
+    if (syncGate != null) {
+      return syncGate!.future;
+    }
+    if (!isSupported) {
+      return const HydrationReminderFailure<HydrationReminderSchedulingState>(
+        HydrationReminderFailureKind.unsupportedPlatform,
+      );
+    }
+    if (activeOwnerUserId != null && activeOwnerUserId != ownerUserId) {
+      return const HydrationReminderFailure<HydrationReminderSchedulingState>(
+        HydrationReminderFailureKind.ownerMismatch,
+      );
+    }
+    snapshotsByOwner[ownerUserId] = snapshot;
+    return HydrationReminderSuccess<HydrationReminderSchedulingState>(
+      buildState(owner: ownerUserId),
+    );
+  }
+
+  @override
+  Future<HydrationReminderResult<HydrationReminderSchedulingState>>
+  clearActiveOwner() async {
+    clearActiveOwnerCalls++;
+    if (!isSupported) {
+      return const HydrationReminderFailure<HydrationReminderSchedulingState>(
+        HydrationReminderFailureKind.unsupportedPlatform,
+      );
+    }
+    if (activeOwnerUserId != null) {
+      snapshotsByOwner.remove(activeOwnerUserId);
+    }
+    activeOwnerUserId = null;
+    return HydrationReminderSuccess<HydrationReminderSchedulingState>(
+      buildState(owner: null),
+    );
+  }
+
+  @override
+  Future<String?> consumePendingDestination() async => null;
+
+  @override
+  void setDestinationHandler(void Function(String destination)? handler) {}
+}
+
+void main() {
+  group('HydrationReminderController', () {
+    test('initial load activates owner, restores preserved settings, and never auto-prompts permission', () async {
+      final reminderRepo = FakeHydrationReminderRepository()
+        ..preservedSettingsByOwner[_ownerA] = HydrationReminderSettings(
+          enabled: true,
+          startMinuteOfDay: 540,
+          endMinuteOfDay: 1200,
+          intervalMinutes: 120,
+        );
+      final hydrationRepo = FakeHydrationRepository()
+        ..goal = HydrationGoal(
+          userId: _ownerA,
+          targetMl: 2500,
+          createdAt: hydrationUiNow,
+          updatedAt: hydrationUiNow,
+        );
+      final now = DateTime(2026, 12, 30, 11, 0);
+      hydrationRepo.records.add(
+        HydrationEntry(
+          id: '123e4567-e89b-42d3-a456-426614174011',
+          userId: _ownerA,
+          amountMl: 500,
+          consumedDate: now,
+          consumedAt: now,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      reminderRepo.now = () => now;
+
+      final controller = HydrationReminderController(
+        reminderRepository: reminderRepo,
+        entryRepository: hydrationRepo.entryRepository,
+        goalRepository: hydrationRepo.goalRepository,
+        now: () => now,
+      );
+      addTearDown(controller.dispose);
+
+      await controller.syncOwner(_ownerA);
+
+      expect(controller.status, HydrationReminderControllerStatus.ready);
+      expect(controller.activeOwnerUserId, _ownerA);
+      expect(controller.settings.enabled, isTrue);
+      expect(controller.settings.intervalMinutes, 120);
+      expect(controller.hydrationSnapshot?.consumedMl, 500);
+      expect(controller.hydrationSnapshot?.targetMl, 2500);
+      expect(controller.hydrationSnapshot?.dateKey, '2026-12-30');
+      expect(reminderRepo.requestPermissionCalls, 0);
+    });
+
+    test('intake read failure records null unknownIntake instead of fabricating 0 ml', () async {
+      final reminderRepo = FakeHydrationReminderRepository();
+      final hydrationRepo = FakeHydrationRepository()
+        ..readEntriesFailure = HydrationFailureKind.unavailable
+        ..goal = HydrationGoal(
+          userId: _ownerA,
+          targetMl: 2200,
+          createdAt: hydrationUiNow,
+          updatedAt: hydrationUiNow,
+        );
+
+      final controller = HydrationReminderController(
+        reminderRepository: reminderRepo,
+        entryRepository: hydrationRepo.entryRepository,
+        goalRepository: hydrationRepo.goalRepository,
+        now: () => DateTime(2026, 12, 30, 9, 0),
+      );
+      addTearDown(controller.dispose);
+
+      await controller.syncOwner(_ownerA);
+
+      expect(controller.status, HydrationReminderControllerStatus.ready);
+      expect(controller.hydrationSnapshot, isNotNull);
+      expect(controller.hydrationSnapshot!.consumedMl, isNull);
+      expect(controller.hydrationSnapshot!.dateKey, isNull);
+      expect(controller.hydrationSnapshot!.targetMl, 2200);
+      expect(controller.isDailyGoalPaused, isFalse);
+      expect(reminderRepo.syncedSnapshots.single.consumedMl, isNull);
+      expect(reminderRepo.syncedSnapshots.single.dateKey, isNull);
+      expect(reminderRepo.syncedSnapshots.single.targetMl, 2200);
+
+      // Contrast: explicit empty records (0 ml) keeps consumedMl = 0 and dateKey.
+      hydrationRepo.readEntriesFailure = null;
+      await controller.syncHydrationProgress();
+      expect(controller.hydrationSnapshot!.consumedMl, 0);
+      expect(controller.hydrationSnapshot!.dateKey, '2026-12-30');
+    });
+
+    test('unconfigured goal syncs targetMl: null, never substitutes 0 ml, and does not pause reminders', () async {
+      final now = DateTime(2026, 12, 30, 12, 0);
+      final reminderRepo = FakeHydrationReminderRepository()
+        ..now = () => now
+        ..preservedSettingsByOwner[_ownerA] = HydrationReminderSettings(
+          enabled: true,
+          intervalMinutes: 60,
+          pauseWhenDailyGoalReached: true,
+        );
+      final hydrationRepo = FakeHydrationRepository(); // goal is null
+      hydrationRepo.records.add(
+        HydrationEntry(
+          id: '123e4567-e89b-42d3-a456-426614174011',
+          userId: _ownerA,
+          amountMl: 4000,
+          consumedDate: now,
+          consumedAt: now,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+
+      final controller = HydrationReminderController(
+        reminderRepository: reminderRepo,
+        entryRepository: hydrationRepo.entryRepository,
+        goalRepository: hydrationRepo.goalRepository,
+        now: () => now,
+      );
+      addTearDown(controller.dispose);
+
+      await controller.syncOwner(_ownerA);
+
+      expect(controller.status, HydrationReminderControllerStatus.ready);
+      expect(reminderRepo.syncedSnapshots.single.consumedMl, 4000);
+      expect(reminderRepo.syncedSnapshots.single.targetMl, isNull);
+      expect(controller.hydrationSnapshot?.consumedMl, 4000);
+      expect(controller.hydrationSnapshot?.targetMl, isNull);
+      expect(controller.isDailyGoalPaused, isFalse);
+
+      // Transition to unknown intake with unconfigured goal: stays null for both.
+      hydrationRepo.readEntriesFailure = HydrationFailureKind.unavailable;
+      await controller.syncHydrationProgress();
+      expect(reminderRepo.syncedSnapshots.last.consumedMl, isNull);
+      expect(reminderRepo.syncedSnapshots.last.dateKey, isNull);
+      expect(reminderRepo.syncedSnapshots.last.targetMl, isNull);
+      expect(controller.hydrationSnapshot?.consumedMl, isNull);
+      expect(controller.hydrationSnapshot?.targetMl, isNull);
+      expect(controller.isDailyGoalPaused, isFalse);
+
+      // Clearing a previously configured goal does not leak stale targetMl.
+      hydrationRepo.readEntriesFailure = null;
+      hydrationRepo.goal = HydrationGoal(
+        userId: _ownerA,
+        targetMl: 2000,
+        createdAt: hydrationUiNow,
+        updatedAt: hydrationUiNow,
+      );
+      await controller.syncHydrationProgress();
+      expect(controller.hydrationSnapshot?.targetMl, 2000);
+      expect(controller.isDailyGoalPaused, isTrue);
+
+      hydrationRepo.goal = null;
+      await controller.syncHydrationProgress();
+      expect(controller.hydrationSnapshot?.targetMl, isNull);
+      expect(controller.isDailyGoalPaused, isFalse);
+
+      hydrationRepo.readGoalFailure = HydrationFailureKind.unavailable;
+      await controller.syncHydrationProgress();
+      expect(controller.hydrationSnapshot?.targetMl, isNull);
+      expect(controller.isDailyGoalPaused, isFalse);
+    });
+
+    test('account switch clears transient state and restores each owner dormant preferences', () async {
+      final reminderRepo = FakeHydrationReminderRepository()
+        ..preservedSettingsByOwner[_ownerA] = HydrationReminderSettings(
+          enabled: true,
+          intervalMinutes: 30,
+        )
+        ..preservedSettingsByOwner[_ownerB] = HydrationReminderSettings(
+          enabled: true,
+          intervalMinutes: 180,
+        );
+      final hydrationRepo = FakeHydrationRepository()
+        ..goal = HydrationGoal(
+          userId: _ownerA,
+          targetMl: 2000,
+          createdAt: hydrationUiNow,
+          updatedAt: hydrationUiNow,
+        );
+      final now = DateTime(2026, 12, 30, 11, 0);
+      reminderRepo.now = () => now;
+      hydrationRepo.records.add(
+        HydrationEntry(
+          id: '123e4567-e89b-42d3-a456-426614174011',
+          userId: _ownerA,
+          amountMl: 2000,
+          consumedDate: now,
+          consumedAt: now,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+
+      final controller = HydrationReminderController(
+        reminderRepository: reminderRepo,
+        entryRepository: hydrationRepo.entryRepository,
+        goalRepository: hydrationRepo.goalRepository,
+        now: () => now,
+      );
+      addTearDown(controller.dispose);
+
+      await controller.syncOwner(_ownerA);
+      expect(controller.settings.intervalMinutes, 30);
+      expect(controller.isDailyGoalPaused, isTrue);
+
+      // Switch to ownerB -> clears ownerA transient intake/pause immediately.
+      await controller.syncOwner(_ownerB, syncProgress: false);
+      expect(controller.activeOwnerUserId, _ownerB);
+      expect(controller.settings.intervalMinutes, 180);
+      expect(controller.isDailyGoalPaused, isFalse);
+      expect(controller.hydrationSnapshot, isNull);
+
+      // Sign out -> clears transient state and invokes clearActiveOwner while preserving owner settings.
+      await controller.syncOwner(null);
+      expect(controller.activeOwnerUserId, isNull);
+      expect(controller.settings, const HydrationReminderSettings.defaults());
+      expect(controller.hydrationSnapshot, isNull);
+      expect(reminderRepo.clearActiveOwnerCalls, 1);
+
+      // Signing back into ownerA restores ownerA's 30-minute preference.
+      await controller.syncOwner(_ownerA);
+      expect(controller.settings.intervalMinutes, 30);
+    });
+
+    test('auth initialization waits for session restoration before calling clearActiveOwner', () async {
+      final authRepo = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+        initialUserId: _ownerA,
+      );
+      final authController = AuthSessionController(authRepo);
+      final reminderRepo = FakeHydrationReminderRepository();
+      final controller = HydrationReminderController(
+        reminderRepository: reminderRepo,
+        now: () => DateTime(2026, 12, 30, 10, 0),
+      );
+      addTearDown(() {
+        controller.dispose();
+        authController.dispose();
+      });
+
+      controller.bindAuthController(authController);
+      // AuthSessionStatus.initializing must not wipe native store prematurely.
+      expect(reminderRepo.clearActiveOwnerCalls, 0);
+
+      await authController.start();
+      await controller.waitForPendingOperations();
+
+      expect(reminderRepo.clearActiveOwnerCalls, 0);
+      expect(reminderRepo.activatedOwners, const <String>[_ownerA]);
+      expect(controller.activeOwnerUserId, _ownerA);
+    });
+
+    test('discards stale async activation responses after account switch or sign-out', () async {
+      final gateA =
+          Completer<HydrationReminderResult<HydrationReminderSchedulingState>>();
+      final reminderRepo = FakeHydrationReminderRepository()
+        ..preservedSettingsByOwner[_ownerA] = HydrationReminderSettings(
+          enabled: true,
+          intervalMinutes: 30,
+        )
+        ..preservedSettingsByOwner[_ownerB] = HydrationReminderSettings(
+          enabled: true,
+          intervalMinutes: 180,
+        )
+        ..activateGate = gateA;
+
+      final controller = HydrationReminderController(
+        reminderRepository: reminderRepo,
+        now: () => DateTime(2026, 12, 30, 10, 0),
+      );
+      addTearDown(controller.dispose);
+
+      final firstSync = controller.syncOwner(_ownerA, syncProgress: false);
+      // Switch to ownerB before ownerA completes.
+      reminderRepo.activateGate = null;
+      final secondSync = controller.syncOwner(_ownerB, syncProgress: false);
+
+      gateA.complete(
+        HydrationReminderSuccess<HydrationReminderSchedulingState>(
+          reminderRepo.buildState(owner: _ownerA),
+        ),
+      );
+      await Future.wait(<Future<void>>[firstSync, secondSync]);
+
+      expect(controller.activeOwnerUserId, _ownerB);
+      expect(controller.settings.intervalMinutes, 180);
+    });
+
+    test('surfaces scheduling_failed error while retaining saved settings', () async {
+      final reminderRepo = FakeHydrationReminderRepository();
+      final controller = HydrationReminderController(
+        reminderRepository: reminderRepo,
+        now: () => DateTime(2026, 12, 30, 10, 0),
+      );
+      addTearDown(controller.dispose);
+
+      await controller.syncOwner(_ownerA, syncProgress: false);
+
+      reminderRepo.saveFailure = HydrationReminderFailureKind.schedulingFailed;
+      final next = HydrationReminderSettings(
+        enabled: true,
+        intervalMinutes: 120,
+      );
+      final result = await controller.saveSettings(next);
+
+      expect(
+        result,
+        isA<HydrationReminderFailure<HydrationReminderSchedulingState>>()
+            .having(
+              (f) => f.kind,
+              'kind',
+              HydrationReminderFailureKind.schedulingFailed,
+            ),
+      );
+      expect(controller.status, HydrationReminderControllerStatus.error);
+      expect(controller.settings.intervalMinutes, 120);
+      expect(controller.errorMessage, isNotNull);
+      expect(
+        controller.scheduleStatus,
+        HydrationScheduleSyncStatus.scheduleFailed,
+      );
+
+      reminderRepo.saveFailure = null;
+      final disabled = await controller.disableReminders();
+      expect(
+        disabled,
+        isA<HydrationReminderSuccess<HydrationReminderSchedulingState>>(),
+      );
+      expect(controller.status, HydrationReminderControllerStatus.ready);
+      expect(controller.settings.enabled, isFalse);
+    });
+
+    test('coalesces concurrent syncOwner and handleAppResumed calls and handles unavailable platform', () async {
+      final reminderRepo = FakeHydrationReminderRepository();
+      final controller = HydrationReminderController(
+        reminderRepository: reminderRepo,
+        now: () => DateTime(2026, 12, 30, 10, 0),
+      );
+      addTearDown(controller.dispose);
+
+      await Future.wait(<Future<void>>[
+        controller.syncOwner(_ownerA, syncProgress: false),
+        controller.syncOwner(_ownerA, syncProgress: false),
+      ]);
+      expect(reminderRepo.activateOwnerCalls, 1);
+
+      await Future.wait(<Future<void>>[
+        controller.handleAppResumed(),
+        controller.handleAppResumed(),
+      ]);
+      expect(reminderRepo.syncSnapshotCalls, 1);
+
+      final unsupportedController = HydrationReminderController(
+        reminderRepository: const UnavailableHydrationReminderRepository(),
+      );
+      addTearDown(unsupportedController.dispose);
+
+      await unsupportedController.syncOwner(_ownerA);
+      expect(
+        unsupportedController.status,
+        HydrationReminderControllerStatus.unavailable,
+      );
+    });
+  });
+}
