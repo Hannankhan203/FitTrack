@@ -40,6 +40,43 @@ void main() {
     });
   });
 
+  group('TrackingScheduleCategory configurability and legacy decoding', () {
+    test('marks Training as the only configurable category', () {
+      expect(TrackingScheduleCategory.configurableCategories, [
+        TrackingScheduleCategory.training,
+      ]);
+      expect(TrackingScheduleCategory.training.isConfigurable, isTrue);
+      expect(TrackingScheduleCategory.nutrition.isConfigurable, isFalse);
+      expect(TrackingScheduleCategory.steps.isConfigurable, isFalse);
+      expect(TrackingScheduleCategory.hydration.isConfigurable, isFalse);
+      expect(TrackingScheduleCategory.weight.isConfigurable, isFalse);
+    });
+
+    test('retains storage key decoding for all five categories', () {
+      final expected = <String, TrackingScheduleCategory>{
+        'training': TrackingScheduleCategory.training,
+        'nutrition': TrackingScheduleCategory.nutrition,
+        'steps': TrackingScheduleCategory.steps,
+        'hydration': TrackingScheduleCategory.hydration,
+        'weight': TrackingScheduleCategory.weight,
+      };
+      expect(TrackingScheduleCategory.values, hasLength(expected.length));
+      for (final entry in expected.entries) {
+        final decoded = TrackingScheduleCategory.fromStorageKey(entry.key);
+        expect(decoded, entry.value);
+        expect(decoded.storageKey, entry.key);
+      }
+      expect(
+        () => TrackingScheduleCategory.fromStorageKey('sleep'),
+        throwsA(isA<TrackingSchedulePreferenceValidationException>()),
+      );
+      expect(
+        () => TrackingScheduleCategory.fromStorageKey(42),
+        throwsA(isA<TrackingSchedulePreferenceValidationException>()),
+      );
+    });
+  });
+
   group('TrackingScheduleEntry serialization and validation', () {
     test('round-trips unconfigured, flexible weekly, and fixed weekdays', () {
       final date = DateTime.utc(2026, 12, 28);
