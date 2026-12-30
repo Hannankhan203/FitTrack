@@ -193,9 +193,11 @@ void main() {
 
       expect(find.textContaining('remain on this device'), findsOneWidget);
       expect(
-        find.textContaining(
-          'does not currently request notification permission',
-        ),
+        find.textContaining('feature-specific rather than global'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('when enabled and permitted by system settings'),
         findsOneWidget,
       );
       expect(find.textContaining('Provider-managed backups'), findsOneWidget);

@@ -8,7 +8,7 @@ import 'step_notification_coordinator.dart';
 /// Inherited scope exposing the app-level [StepNotificationCoordinator].
 ///
 /// Mirrors FitTrack's existing controller-scope pattern
-/// (`AutomaticStepTrackerScope`, `NotificationPreferencesControllerScope`).
+/// (`AutomaticStepTrackerScope`, `AppearanceControllerScope`).
 class StepNotificationCoordinatorScope
     extends InheritedNotifier<StepNotificationCoordinator> {
   const StepNotificationCoordinatorScope({

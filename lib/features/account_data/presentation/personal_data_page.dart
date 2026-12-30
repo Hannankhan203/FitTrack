@@ -130,7 +130,7 @@ class PersonalDataPage extends StatelessWidget {
                           ),
                           const SizedBox(height: AppSpacing.sm),
                           Text(
-                            'Deletion requires your current password and confirmation. The app reports completion only after the trusted deletion service confirms it. Device-local appearance and reminder preferences remain on this installation.',
+                            'Deletion requires your current password and confirmation. The app reports completion only after the trusted deletion service confirms it. Device-local appearance preferences and feature-specific local notification and tracking settings remain on this installation.',
                             style: mutedBody,
                           ),
                           const SizedBox(height: AppSpacing.md),
@@ -762,7 +762,7 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
                         ),
                         const SizedBox(height: AppSpacing.md),
                         Text(
-                          'Cleanup runs in a trusted backend. Private photo objects are removed before database records, and the Auth identity is deleted last. Once accepted, account data access is paused until cleanup finishes. If cleanup partially fails, sign in again and retry. Local appearance and reminder preferences remain on this device. A minimal operation status may remain without the account ID after completion. Provider backups may follow separate retention periods; FitTrack cannot promise immediate purge from those copies.',
+                          'Cleanup runs in a trusted backend. Private photo objects are removed before database records, and the Auth identity is deleted last. Once accepted, account data access is paused until cleanup finishes. If cleanup partially fails, sign in again and retry. Local appearance preferences and feature-specific local notification and tracking settings remain on this device. A minimal operation status may remain without the account ID after completion. Provider backups may follow separate retention periods; FitTrack cannot promise immediate purge from those copies.',
                           style: mutedBody,
                         ),
                         const SizedBox(height: AppSpacing.lg),

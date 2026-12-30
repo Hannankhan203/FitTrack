@@ -170,9 +170,15 @@ class PrivacyInformationPage extends StatelessWidget {
                       const _PrivacySection(
                         title: 'Device-local preferences and temporary files',
                         body:
-                            'Appearance and reminder preferences use shared preferences '
-                            'on this installation. They are not synced to your account and '
-                            'remain on this device after sign-out or account changes. '
+                            'Appearance preferences and feature-specific local '
+                            'settings (such as Smart hydration reminders and '
+                            'automatic step tracking preferences on supported '
+                            'devices) use device-local storage on this '
+                            'installation. They are not synced to your account '
+                            'and remain on this device after sign-out or '
+                            'account changes; feature-specific notification '
+                            'and tracking settings are scoped to the signed-in '
+                            'account ID on this device. '
                             'Selected source photos are accessed through the operating '
                             'system picker; FitTrack does not copy them to an app-managed '
                             'photo archive. Export ZIP files are created temporarily for '
@@ -200,9 +206,15 @@ class PrivacyInformationPage extends StatelessWidget {
                             'storage. The operating system photo picker and share sheet '
                             'handle photo selection and export sharing. The app source '
                             'does not include an analytics, advertising, location, or '
-                            'background activity collection integration. Reminder choices '
-                            'are local preferences only: FitTrack does not currently '
-                            'request notification permission or schedule/deliver reminders. '
+                            'background activity collection integration. '
+                            'Notification controls are feature-specific rather '
+                            'than global: on Android, features such as Smart '
+                            'hydration reminders and automatic step tracking '
+                            'notifications can request permission or schedule '
+                            'and deliver notifications when enabled and '
+                            'permitted by system settings. Not every tracking '
+                            'category provides reminders, and enabling a '
+                            'feature does not guarantee notification delivery. '
                             'The exercise and built-in food catalogs are bundled app data; '
                             'charts and summaries are calculated from saved records.',
                       ),
@@ -243,9 +255,10 @@ class PrivacyInformationPage extends StatelessWidget {
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       Text(
-                        'Appearance and reminder preferences are available in Settings '
-                        'and apply to this device. Sign out from your Profile; it does not '
-                        'remove account data.',
+                        'Appearance preferences and available feature-specific '
+                        'notification settings are available in Settings and '
+                        'apply on this device. Sign out from your Profile; it '
+                        'does not remove account data.',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),
