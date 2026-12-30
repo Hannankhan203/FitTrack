@@ -505,6 +505,143 @@ void main() {
       },
     );
   });
+
+  group('TrackingPreferencesController non-configurable category guards', () {
+    const nonConfigurable = <TrackingScheduleCategory>[
+      TrackingScheduleCategory.nutrition,
+      TrackingScheduleCategory.steps,
+      TrackingScheduleCategory.hydration,
+      TrackingScheduleCategory.weight,
+    ];
+
+    test(
+      'rejects draft mutations, saves, and clears for all four removed categories without touching repository',
+      () async {
+        final repo = _FakeTrackingScheduleRepository(userId: userA);
+        final dormantDate = DateTime.utc(2026, 12, 7);
+        for (final category in nonConfigurable) {
+          repo.seedEntry(
+            userId: userA,
+            category: category,
+            schedule: FlexibleWeeklyTrackingSchedule(
+              daysPerWeek: 5,
+              effectiveFrom: dormantDate,
+            ),
+          );
+        }
+        final controller = TrackingPreferencesController(
+          repo,
+          clock: () => DateTime(2026, 12, 23),
+        );
+        addTearDown(() {
+          controller.dispose();
+          repo.dispose();
+        });
+        await controller.load();
+
+        var notifications = 0;
+        controller.addListener(() => notifications++);
+
+        for (final category in nonConfigurable) {
+          final originalDraft = controller.draftFor(category);
+          final originalSchedule = controller.activeScheduleFor(category);
+
+          controller.selectKind(category, TrackingScheduleKind.fixedWeekdays);
+          controller.setDaysPerWeek(category, 2);
+          controller.toggleWeekday(category, DateTime.monday);
+
+          final saved = await controller.saveCategory(category);
+          final cleared = await controller.clearCategory(category);
+
+          expect(saved, isFalse, reason: 'saveCategory for ${category.storageKey}');
+          expect(cleared, isFalse, reason: 'clearCategory for ${category.storageKey}');
+          expect(controller.draftFor(category).kind, originalDraft.kind);
+          expect(
+            controller.draftFor(category).daysPerWeek,
+            originalDraft.daysPerWeek,
+          );
+          expect(
+            controller.draftFor(category).weekdays,
+            originalDraft.weekdays,
+          );
+          expect(controller.hasUnsavedChanges(category), isFalse);
+          expect(controller.errorFor(category), isNull);
+          expect(controller.successFor(category), isNull);
+          expect(controller.activeScheduleFor(category), originalSchedule);
+        }
+
+        expect(notifications, 0);
+        expect(repo.saveCalls, 0);
+        expect(repo.clearCalls, 0);
+      },
+    );
+
+    test(
+      'keeps Training mutations, saves, clears, and account-switch isolation intact',
+      () async {
+        final repo = _FakeTrackingScheduleRepository(userId: userA);
+        final controller = TrackingPreferencesController(
+          repo,
+          clock: () => DateTime(2026, 12, 23),
+        );
+        addTearDown(() {
+          controller.dispose();
+          repo.dispose();
+        });
+        await controller.load();
+
+        controller.selectKind(
+          TrackingScheduleCategory.training,
+          TrackingScheduleKind.fixedWeekdays,
+        );
+        controller.toggleWeekday(TrackingScheduleCategory.training, DateTime.monday);
+        controller.toggleWeekday(TrackingScheduleCategory.training, DateTime.wednesday);
+        final savedFixed = await controller.saveCategory(
+          TrackingScheduleCategory.training,
+        );
+        expect(savedFixed, isTrue);
+        expect(repo.saveCalls, 1);
+        expect(
+          controller.latestSavedScheduleFor(TrackingScheduleCategory.training),
+          FixedWeekdaysTrackingSchedule(
+            weekdays: const {DateTime.monday, DateTime.wednesday},
+            effectiveFrom: DateTime.utc(2026, 12, 28),
+          ),
+        );
+
+        final cleared = await controller.clearCategory(
+          TrackingScheduleCategory.training,
+        );
+        expect(cleared, isTrue);
+        expect(repo.clearCalls, 1);
+        expect(
+          controller.latestSavedScheduleFor(TrackingScheduleCategory.training),
+          UnconfiguredTrackingSchedule.fromDate(DateTime.utc(2027, 1, 4)),
+        );
+
+        controller.setDaysPerWeek(TrackingScheduleCategory.training, 4);
+        expect(
+          controller.draftFor(TrackingScheduleCategory.training).daysPerWeek,
+          4,
+        );
+        expect(
+          controller.hasUnsavedChanges(TrackingScheduleCategory.training),
+          isTrue,
+        );
+
+        repo.setUser(userB);
+        await Future<void>.delayed(Duration.zero);
+        expect(
+          controller.latestSavedScheduleFor(TrackingScheduleCategory.training),
+          const UnconfiguredTrackingSchedule(),
+        );
+        expect(
+          controller.hasUnsavedChanges(TrackingScheduleCategory.training),
+          isFalse,
+        );
+      },
+    );
+  });
 }
 
 Widget _wrapPanel(
@@ -536,6 +673,8 @@ class _FakeTrackingScheduleRepository
   Future<void>? pendingLoad;
   TrackingScheduleFailureKind? nextLoadFailure;
   TrackingScheduleFailureKind? nextSaveFailure;
+  int saveCalls = 0;
+  int clearCalls = 0;
   int _idCounter = 1;
 
   void seedEntry({
@@ -601,6 +740,7 @@ class _FakeTrackingScheduleRepository
     required TrackingSchedule schedule,
     required DateTime effectiveFrom,
   }) async {
+    saveCalls++;
     final owner = _userId;
     if (owner == null) {
       return const TrackingScheduleFailure(
@@ -645,9 +785,12 @@ class _FakeTrackingScheduleRepository
   Future<TrackingScheduleResult<TrackingScheduleEntry>> clearPreference({
     required TrackingScheduleCategory category,
     required DateTime effectiveFrom,
-  }) => savePreference(
-    category: category,
-    schedule: UnconfiguredTrackingSchedule.fromDate(effectiveFrom),
-    effectiveFrom: effectiveFrom,
-  );
+  }) {
+    clearCalls++;
+    return savePreference(
+      category: category,
+      schedule: UnconfiguredTrackingSchedule.fromDate(effectiveFrom),
+      effectiveFrom: effectiveFrom,
+    );
+  }
 }

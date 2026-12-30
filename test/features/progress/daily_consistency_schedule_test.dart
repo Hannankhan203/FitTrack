@@ -870,6 +870,14 @@ void main() {
             ),
             findsOneWidget,
           );
+          expect(
+            find.descendant(
+              of: find.byKey(const Key('daily_consistency_manage_schedules')),
+              matching: find.text('Training schedule'),
+            ),
+            findsOneWidget,
+          );
+          expect(find.text('Schedules'), findsNothing);
         }
 
         await tester.tap(
@@ -1001,6 +1009,63 @@ void main() {
         expect(find.text('Unlogged days stay neutral'), findsOneWidget);
         expect(find.text('1/4 logged'), findsOneWidget);
         expect(tester.takeException(), isNull);
+
+        // Flexible Training schedule copy refers specifically to Training schedule.
+        final flexibleAnalytics = WeeklyProgressAnalytics(
+          current: summary,
+          previous: null,
+          comparisonDayCount: 4,
+          today: thu,
+          scheduleResolver: (kind, _) =>
+              kind == WeeklyConsistencyRowKind.training
+              ? FlexibleWeeklyTrackingSchedule(
+                  daysPerWeek: 3,
+                  effectiveFrom: mon,
+                )
+              : const UnconfiguredTrackingSchedule(),
+        );
+        await tester.pumpWidget(
+          FitTrackMotionScope(
+            config: const FitTrackMotionConfig(reducedMotion: true),
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: WeeklyProgressSection(
+                    analytics: flexibleAnalytics,
+                    selectedDate: thu,
+                    currentWeekStart: mon,
+                    loading: false,
+                    error: null,
+                    trackingScheduleLoading: true,
+                    trackingScheduleError: '   ',
+                    onOpenTrackingPreferences: () {},
+                    onPrevious: () {},
+                    onNext: () {},
+                    onRetry: () {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(find.text('Based on your training schedule'), findsOneWidget);
+        expect(find.text('Training schedule'), findsOneWidget);
+        expect(
+          find.text(
+            'Training schedule could not be loaded. Showing unscheduled totals.',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<LinearProgressIndicator>(
+                find.byKey(const Key('daily_consistency_schedule_loading')),
+              )
+              .semanticsLabel,
+          'Loading training schedule',
+        );
 
         final repo = _FakeRepo(userId: '123e4567-e89b-42d3-a456-426614174001');
         await repo.savePreference(

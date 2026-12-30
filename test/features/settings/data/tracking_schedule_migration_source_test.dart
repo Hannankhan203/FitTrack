@@ -6,6 +6,9 @@ void main() {
   final migration = File(
     'supabase/migrations/202612250028_tracking_schedules.sql',
   ).readAsStringSync().replaceAll('\r\n', '\n');
+  final trainingOnlyInsertMigration = File(
+    'supabase/migrations/202612300031_restrict_tracking_schedule_inserts_to_training.sql',
+  ).readAsStringSync().replaceAll('\r\n', '\n');
   final gateway = File(
     'lib/features/settings/data/tracking_schedule_gateway.dart',
   ).readAsStringSync();
@@ -114,5 +117,53 @@ void main() {
         expect(repository, isNot(contains('upsertPreference')));
       },
     );
+  });
+
+  group('tracking_schedule_preferences Training-only insert migration', () {
+    test('restricts new authenticated inserts to training while keeping owner check', () {
+      expect(
+        trainingOnlyInsertMigration,
+        contains(
+          'drop policy if exists tracking_schedule_preferences_owner_insert\n  on public.tracking_schedule_preferences;',
+        ),
+      );
+      expect(
+        trainingOnlyInsertMigration,
+        contains(
+          'create policy tracking_schedule_preferences_owner_insert\non public.tracking_schedule_preferences\nfor insert to authenticated\nwith check (\n  (select auth.uid()) = user_id\n  and category = \'training\'\n);',
+        ),
+      );
+    });
+
+    test('preserves historical SELECT access, table shape, and existing rows', () {
+      expect(
+        trainingOnlyInsertMigration,
+        isNot(contains('drop policy if exists tracking_schedule_preferences_owner_select')),
+      );
+      expect(
+        trainingOnlyInsertMigration,
+        isNot(contains('for select')),
+      );
+      expect(
+        trainingOnlyInsertMigration,
+        isNot(contains('alter table')),
+      );
+      expect(
+        trainingOnlyInsertMigration,
+        isNot(contains('drop table')),
+      );
+      expect(
+        trainingOnlyInsertMigration,
+        isNot(contains('create table')),
+      );
+      expect(
+        trainingOnlyInsertMigration,
+        isNot(contains('delete from')),
+      );
+      expect(
+        trainingOnlyInsertMigration,
+        isNot(contains('update public.tracking_schedule_preferences')),
+      );
+    });
   });
 }

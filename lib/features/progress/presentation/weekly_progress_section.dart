@@ -1055,7 +1055,7 @@ class _WeeklyConsistencyScorecard extends StatelessWidget {
   static String _errorBannerText(String error) {
     final trimmed = error.trim();
     if (trimmed.isEmpty) {
-      return 'Tracking schedules could not be loaded. Showing unscheduled totals.';
+      return 'Training schedule could not be loaded. Showing unscheduled totals.';
     }
     final separator =
         trimmed.endsWith('.') || trimmed.endsWith('!') || trimmed.endsWith('?')
@@ -1111,7 +1111,7 @@ class _WeeklyConsistencyScorecard extends StatelessWidget {
     final headerSubtitle = matrix.hasFixedScheduleRows
         ? 'Rest days stay neutral'
         : matrix.hasConfiguredSchedule
-        ? 'Based on your tracking schedules'
+        ? 'Based on your training schedule'
         : 'Unlogged days stay neutral';
 
     return DecoratedBox(
@@ -1176,7 +1176,7 @@ class _WeeklyConsistencyScorecard extends StatelessWidget {
                             size: AppIconSizes.small,
                           ),
                         ),
-                        label: const Text('Schedules'),
+                        label: const Text('Training schedule'),
                       ),
                   ],
                 ),
@@ -1187,7 +1187,7 @@ class _WeeklyConsistencyScorecard extends StatelessWidget {
               const LinearProgressIndicator(
                 key: Key('daily_consistency_schedule_loading'),
                 minHeight: 2,
-                semanticsLabel: 'Loading tracking schedules',
+                semanticsLabel: 'Loading training schedule',
               ),
             ],
             if (trackingScheduleError != null) ...[
