@@ -1,6 +1,7 @@
 import 'daily_step_record.dart';
 import 'daily_steps_values.dart';
 import 'step_goal.dart';
+import 'step_goal_history_entry.dart';
 
 abstract interface class DailyStepsRepository {
   Future<DailyStepsResult<DailyStepRecord?>> getForDate(DateTime calendarDate);
@@ -35,6 +36,23 @@ abstract interface class DailyStepsRepository {
   });
   Future<DailyStepsResult<StepGoal?>> getGoal();
   Future<DailyStepsResult<StepGoal>> saveGoal(StepGoalDraft draft);
+}
+
+/// Optional extension for repositories supporting effective-dated daily step
+/// goal history (`public.daily_step_goal_history`).
+abstract interface class StepGoalHistoryRepository
+    implements DailyStepsRepository {
+  /// Returns effective-dated goals sorted ascending by `effectiveDate`,
+  /// optionally filtered to `effectiveDate <= through`.
+  Future<DailyStepsResult<List<StepGoalHistoryEntry>>> listGoalHistory({
+    DateTime? through,
+  });
+
+  /// Upserts one effective-dated goal for `(ownerUserId, draft.effectiveDate)`
+  /// so retries never create duplicate history entries.
+  Future<DailyStepsResult<StepGoalHistoryEntry>> saveGoalHistory(
+    StepGoalHistoryDraft draft,
+  );
 }
 
 sealed class DailyStepsResult<T> {

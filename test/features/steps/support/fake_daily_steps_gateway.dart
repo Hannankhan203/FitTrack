@@ -4,10 +4,11 @@ const stepsTestOwner = '123e4567-e89b-42d3-a456-426614174099';
 const stepsOtherOwner = '123e4567-e89b-42d3-a456-426614174098';
 final stepsTestNow = DateTime.utc(2026, 12, 8, 12);
 
-class FakeDailyStepsGateway implements DailyStepsGateway {
+class FakeDailyStepsGateway implements DailyStepGoalHistoryGateway {
   String? userId = stepsTestOwner;
   final records = <String, DailyStepsDataRow>{};
   final goals = <String, DailyStepsDataRow>{};
+  final goalHistory = <String, DailyStepsDataRow>{};
   final ownerArguments = <String>[];
   List<DailyStepsDataRow>? unorderedRangeRows;
   bool returnForeignRowForDate = false;
@@ -200,6 +201,59 @@ class FakeDailyStepsGateway implements DailyStepsGateway {
     );
     row['user_id'] = ownerId;
     goals[ownerId] = row;
+    _after();
+    return Map.of(row);
+  }
+
+  @override
+  Future<List<DailyStepsDataRow>> selectGoalHistory(
+    String ownerId, {
+    String? through,
+  }) async {
+    _before(ownerId);
+    final rows = goalHistory.values
+        .where((row) => row['owner_user_id'] == ownerId)
+        .where((row) {
+          if (through == null) return true;
+          final date = row['effective_date'] as String;
+          return date.compareTo(through) <= 0;
+        })
+        .toList()
+      ..sort(
+        (a, b) => (a['effective_date'] as String).compareTo(
+          b['effective_date'] as String,
+        ),
+      );
+    _after();
+    return rows.map(Map.of).toList();
+  }
+
+  @override
+  Future<DailyStepsDataRow> upsertGoalHistory(
+    String ownerId,
+    DailyStepsDataRow values,
+  ) async {
+    _before(ownerId);
+    final effectiveDate = values['effective_date'] as String;
+    final existingKey = goalHistory.entries
+        .where(
+          (entry) =>
+              entry.value['owner_user_id'] == ownerId &&
+              entry.value['effective_date'] == effectiveDate,
+        )
+        .map((entry) => entry.key)
+        .firstOrNull;
+    final id = existingKey ?? '123e4567-e89b-42d3-a456-426614174${500 + sequence++}';
+    final prior = existingKey == null ? null : goalHistory[existingKey];
+    final row = _persist(
+      ownerId,
+      id,
+      values,
+      createdAt: prior == null
+          ? stepsTestNow
+          : DateTime.parse(prior['created_at'] as String),
+    );
+    goalHistory[id] = row;
     _after();
     return Map.of(row);
   }

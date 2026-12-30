@@ -44,7 +44,19 @@ abstract interface class DailyStepsGateway {
   Future<DailyStepsDataRow> saveGoal(String ownerId, DailyStepsDataRow values);
 }
 
-class SupabaseDailyStepsGateway implements DailyStepsGateway {
+abstract interface class DailyStepGoalHistoryGateway
+    implements DailyStepsGateway {
+  Future<List<DailyStepsDataRow>> selectGoalHistory(
+    String ownerId, {
+    String? through,
+  });
+  Future<DailyStepsDataRow> upsertGoalHistory(
+    String ownerId,
+    DailyStepsDataRow values,
+  );
+}
+
+class SupabaseDailyStepsGateway implements DailyStepGoalHistoryGateway {
   const SupabaseDailyStepsGateway(this._client);
   final SupabaseClient _client;
 
@@ -174,6 +186,42 @@ class SupabaseDailyStepsGateway implements DailyStepsGateway {
     final row = await _client
         .from('daily_step_goals')
         .upsert({...values, 'user_id': ownerId}, onConflict: 'user_id')
+        .select()
+        .single();
+    return Map<String, dynamic>.from(row);
+  });
+
+  @override
+  Future<List<DailyStepsDataRow>> selectGoalHistory(
+    String ownerId, {
+    String? through,
+  }) async => _guard(() async {
+    _requireUser(ownerId);
+    var query = _client
+        .from('daily_step_goal_history')
+        .select()
+        .eq('owner_user_id', ownerId);
+    if (through != null) {
+      query = query.lte('effective_date', through);
+    }
+    final rows = await query
+        .order('effective_date', ascending: true)
+        .order('id', ascending: true);
+    return rows.map((row) => Map<String, dynamic>.from(row)).toList();
+  });
+
+  @override
+  Future<DailyStepsDataRow> upsertGoalHistory(
+    String ownerId,
+    DailyStepsDataRow values,
+  ) async => _guard(() async {
+    _requireUser(ownerId);
+    final row = await _client
+        .from('daily_step_goal_history')
+        .upsert(
+          {...values, 'owner_user_id': ownerId},
+          onConflict: 'owner_user_id,effective_date',
+        )
         .select()
         .single();
     return Map<String, dynamic>.from(row);

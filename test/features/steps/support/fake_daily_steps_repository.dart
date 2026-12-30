@@ -4,17 +4,21 @@ import 'package:fittrack/features/steps/domain/daily_step_record.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_repository.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_values.dart';
 import 'package:fittrack/features/steps/domain/step_goal.dart';
+import 'package:fittrack/features/steps/domain/step_goal_history_entry.dart';
 
 const fakeStepsOwner = '123e4567-e89b-42d3-a456-426614174099';
 
-class FakeDailyStepsRepository implements DailyStepsRepository {
+class FakeDailyStepsRepository implements StepGoalHistoryRepository {
   FakeDailyStepsRepository({DateTime? now}) : now = now ?? DateTime.now();
 
   final DateTime now;
   final records = <String, DailyStepRecord>{};
+  final goalHistory = <String, StepGoalHistoryEntry>{};
   StepGoal? goal;
   DailyStepsFailureKind? recordReadFailure;
   DailyStepsFailureKind? goalReadFailure;
+  DailyStepsFailureKind? goalHistoryReadFailure;
+  DailyStepsFailureKind? saveGoalHistoryFailure;
   DailyStepsFailureKind? saveRecordFailure;
   DailyStepsFailureKind? saveGoalFailure;
   DailyStepsFailureKind? listFailure;
@@ -183,5 +187,48 @@ class FakeDailyStepsRepository implements DailyStepsRepository {
       updatedAt: DateTime.now().toUtc(),
     );
     return DailyStepsSuccess(goal!);
+  }
+
+  @override
+  Future<DailyStepsResult<List<StepGoalHistoryEntry>>> listGoalHistory({
+    DateTime? through,
+  }) async {
+    if (goalHistoryReadFailure case final kind?) {
+      return DailyStepsFailure(kind);
+    }
+    final normalizedThrough = through == null
+        ? null
+        : stepsCalendarDate(through);
+    final entries = goalHistory.values
+        .where(
+          (entry) =>
+              normalizedThrough == null ||
+              !entry.effectiveDate.isAfter(normalizedThrough),
+        )
+        .toList()
+      ..sort((a, b) => a.effectiveDate.compareTo(b.effectiveDate));
+    return DailyStepsSuccess(List<StepGoalHistoryEntry>.unmodifiable(entries));
+  }
+
+  @override
+  Future<DailyStepsResult<StepGoalHistoryEntry>> saveGoalHistory(
+    StepGoalHistoryDraft draft,
+  ) async {
+    if (saveGoalHistoryFailure case final kind?) {
+      return DailyStepsFailure(kind);
+    }
+    final key = _key(draft.effectiveDate);
+    final existing = goalHistory[key];
+    final suffix = (goalHistory.length + 1).toString().padLeft(3, '0');
+    final entry = StepGoalHistoryEntry(
+      id: existing?.id ?? '123e4567-e89b-42d3-a456-426614174$suffix',
+      ownerUserId: fakeStepsOwner,
+      effectiveDate: draft.effectiveDate,
+      dailyTarget: draft.dailyTarget,
+      createdAt: existing?.createdAt ?? DateTime.utc(2026, 1, 1),
+      updatedAt: DateTime.now().toUtc(),
+    );
+    goalHistory[key] = entry;
+    return DailyStepsSuccess(entry);
   }
 }

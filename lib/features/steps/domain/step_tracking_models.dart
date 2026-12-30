@@ -1109,6 +1109,7 @@ final class BufferedStepReading {
     required this.reading,
     this.readingId,
     this.bootEpochMs,
+    this.firstTimestamp,
   });
 
   final int sequence;
@@ -1116,6 +1117,7 @@ final class BufferedStepReading {
   final StepSensorReading reading;
   final String? readingId;
   final int? bootEpochMs;
+  final DateTime? firstTimestamp;
 
   static BufferedStepReading? tryFromChannelMap(Object? payload) {
     if (payload is! Map<Object?, Object?>) return null;
@@ -1139,12 +1141,25 @@ final class BufferedStepReading {
       bootEpochMs = rawEpoch;
     }
 
+    DateTime? firstTimestamp;
+    if (payload.containsKey('firstTimestampMs') &&
+        payload['firstTimestampMs'] != null) {
+      final rawFirst = payload['firstTimestampMs'];
+      if (rawFirst is! int) return null;
+      try {
+        firstTimestamp = DateTime.fromMillisecondsSinceEpoch(rawFirst);
+      } on ArgumentError {
+        return null;
+      }
+    }
+
     return BufferedStepReading(
       sequence: sequence,
       ownerUserId: ownerUserId,
       reading: reading,
       readingId: readingId,
       bootEpochMs: bootEpochMs,
+      firstTimestamp: firstTimestamp,
     );
   }
 }

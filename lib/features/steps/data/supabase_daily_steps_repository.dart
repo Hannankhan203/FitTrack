@@ -2,11 +2,12 @@ import '../domain/daily_step_record.dart';
 import '../domain/daily_steps_repository.dart';
 import '../domain/daily_steps_values.dart';
 import '../domain/step_goal.dart';
+import '../domain/step_goal_history_entry.dart';
 import 'daily_steps_gateway.dart';
 
 /// Owner-scoped Daily Steps adapter. The current user is always derived from
 /// the gateway's authenticated Supabase session.
-class SupabaseDailyStepsRepository implements DailyStepsRepository {
+class SupabaseDailyStepsRepository implements StepGoalHistoryRepository {
   const SupabaseDailyStepsRepository(this._gateway);
   final DailyStepsGateway _gateway;
 
@@ -303,6 +304,80 @@ class SupabaseDailyStepsRepository implements DailyStepsRepository {
       return goal.userId == ownerId
           ? DailyStepsSuccess(goal)
           : _failure(DailyStepsFailureKind.ownershipMismatch);
+    } on DailyStepsValidationException {
+      return _failure(DailyStepsFailureKind.invalidData);
+    }
+  }
+
+  @override
+  Future<DailyStepsResult<List<StepGoalHistoryEntry>>> listGoalHistory({
+    DateTime? through,
+  }) async {
+    final ownerId = _userId;
+    if (ownerId == null) return _failure(DailyStepsFailureKind.unauthenticated);
+    final gateway = _gateway;
+    if (gateway is! DailyStepGoalHistoryGateway) {
+      return _failure(DailyStepsFailureKind.unavailable);
+    }
+    final String? throughString;
+    if (through == null) {
+      throughString = null;
+    } else {
+      try {
+        throughString = formatStepsDate(stepsCalendarDate(through));
+      } on DailyStepsValidationException {
+        return _failure(DailyStepsFailureKind.invalidData);
+      }
+    }
+    final result = await _capture(
+      ownerId,
+      () => gateway.selectGoalHistory(ownerId, through: throughString),
+    );
+    if (result case DailyStepsFailure<List<DailyStepsDataRow>>(:final kind)) {
+      return _failure(kind);
+    }
+    try {
+      final rows = (result as DailyStepsSuccess<List<DailyStepsDataRow>>).value;
+      final entries = <StepGoalHistoryEntry>[];
+      for (final row in rows) {
+        final entry = StepGoalHistoryEntry.fromJson(row);
+        if (entry.ownerUserId != ownerId) {
+          return _failure(DailyStepsFailureKind.ownershipMismatch);
+        }
+        entries.add(entry);
+      }
+      entries.sort((a, b) => a.effectiveDate.compareTo(b.effectiveDate));
+      return DailyStepsSuccess(List<StepGoalHistoryEntry>.unmodifiable(entries));
+    } on DailyStepsValidationException {
+      return _failure(DailyStepsFailureKind.invalidData);
+    }
+  }
+
+  @override
+  Future<DailyStepsResult<StepGoalHistoryEntry>> saveGoalHistory(
+    StepGoalHistoryDraft draft,
+  ) async {
+    final ownerId = _userId;
+    if (ownerId == null) return _failure(DailyStepsFailureKind.unauthenticated);
+    final gateway = _gateway;
+    if (gateway is! DailyStepGoalHistoryGateway) {
+      return _failure(DailyStepsFailureKind.unavailable);
+    }
+    final result = await _capture(
+      ownerId,
+      () => gateway.upsertGoalHistory(ownerId, draft.toDatabaseJson()),
+    );
+    if (result case DailyStepsFailure<DailyStepsDataRow>(:final kind)) {
+      return _failure(kind);
+    }
+    try {
+      final entry = StepGoalHistoryEntry.fromJson(
+        (result as DailyStepsSuccess<DailyStepsDataRow>).value,
+      );
+      if (entry.ownerUserId != ownerId) {
+        return _failure(DailyStepsFailureKind.ownershipMismatch);
+      }
+      return DailyStepsSuccess(entry);
     } on DailyStepsValidationException {
       return _failure(DailyStepsFailureKind.invalidData);
     }

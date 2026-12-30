@@ -923,4 +923,154 @@ class NativeStepReadingSpoolTest {
             assertTrue(finalDrain.succeeded)
             assertEquals(listOf(2, 1), finalDrain.entries.map { it.eventCount })
         }
+
+    @Test
+    fun detectorAggregationStopsAcrossLocalHourBoundary() = withTempSpoolDir { dir ->
+        val spool = NativeStepReadingSpool(dir, timeZoneProvider = { UTC })
+        val endOfHour = DAY_1_08_00_MS + ONE_HOUR_MS - 5_000L // 08:59:55Z
+        val startOfNextHour = DAY_1_08_00_MS + ONE_HOUR_MS + 5_000L // 09:00:05Z
+
+        assertTrue(
+            spool.append(
+                OWNER_A,
+                detectorReading(timestampMs = endOfHour, elapsedRealtimeMs = 100_000L),
+            ).succeeded,
+        )
+        // Only 10s elapsed (< 15s gap), yet crosses 08:59 -> 09:00 local boundary.
+        assertTrue(
+            spool.append(
+                OWNER_A,
+                detectorReading(timestampMs = startOfNextHour, elapsedRealtimeMs = 110_000L),
+            ).succeeded,
+        )
+
+        val drained = spool.drain(OWNER_A)
+        assertTrue(drained.succeeded)
+        assertEquals(2, drained.entries.size)
+        assertEquals(1, drained.entries[0].eventCount)
+        assertEquals(endOfHour, drained.entries[0].firstTimestampMs)
+        assertEquals(endOfHour, drained.entries[0].timestampMs)
+        assertEquals(1, drained.entries[1].eventCount)
+        assertEquals(startOfNextHour, drained.entries[1].firstTimestampMs)
+        assertEquals(startOfNextHour, drained.entries[1].timestampMs)
+    }
+
+    @Test
+    fun detectorAggregationStopsAcrossInactivityGapWithinSameHour() = withTempSpoolDir { dir ->
+        val spool = NativeStepReadingSpool(
+            dir,
+            timeZoneProvider = { UTC },
+            detectorInactivityGapMs = NativeStepReadingSpool.DEFAULT_DETECTOR_INACTIVITY_GAP_MS,
+        )
+
+        val t0 = DAY_1_08_00_MS + 10_000L
+        val t1 = t0 + 10_000L // within 15s gap -> aggregates into first bucket
+        val t2 = t1 + 16_000L // > 15s gap -> starts a new walking bout bucket
+
+        assertTrue(spool.append(OWNER_A, detectorReading(t0, elapsedRealtimeMs = 10_000L)).succeeded)
+        assertTrue(spool.append(OWNER_A, detectorReading(t1, elapsedRealtimeMs = 20_000L)).succeeded)
+        assertTrue(spool.append(OWNER_A, detectorReading(t2, elapsedRealtimeMs = 36_000L)).succeeded)
+
+        val drained = spool.drain(OWNER_A)
+        assertTrue(drained.succeeded)
+        assertEquals(2, drained.entries.size)
+        assertEquals(2, drained.entries[0].eventCount)
+        assertEquals(t0, drained.entries[0].firstTimestampMs)
+        assertEquals(t1, drained.entries[0].timestampMs)
+        assertEquals(1, drained.entries[1].eventCount)
+        assertEquals(t2, drained.entries[1].firstTimestampMs)
+        assertEquals(t2, drained.entries[1].timestampMs)
+    }
+
+    @Test
+    fun counterCompactionPreservesLocalHourBoundaryAnchors() = withTempSpoolDir { dir ->
+        val spool = NativeStepReadingSpool(
+            dir,
+            timeZoneProvider = { UTC },
+            maxCompactedCounterStepSpan = 10_000.0,
+        )
+
+        val readings = listOf(
+            counterReading(100.0, DAY_1_08_00_MS, 10_000L),
+            counterReading(140.0, DAY_1_08_00_MS + 15 * 60_000L, 10_000L + 15 * 60_000L),
+            counterReading(180.0, DAY_1_08_00_MS + 45 * 60_000L, 10_000L + 45 * 60_000L),
+            counterReading(220.0, DAY_1_08_00_MS + ONE_HOUR_MS + 10 * 60_000L, 10_000L + ONE_HOUR_MS + 10 * 60_000L),
+            counterReading(260.0, DAY_1_08_00_MS + ONE_HOUR_MS + 35 * 60_000L, 10_000L + ONE_HOUR_MS + 35 * 60_000L),
+            counterReading(300.0, DAY_1_08_00_MS + 2 * ONE_HOUR_MS + 5 * 60_000L, 10_000L + 2 * ONE_HOUR_MS + 5 * 60_000L),
+        )
+        for (reading in readings) {
+            assertTrue(spool.append(OWNER_A, reading).succeeded)
+        }
+
+        val drained = spool.drain(OWNER_A)
+        assertTrue(drained.succeeded)
+        // Expected kept entries: 08:00 (100), 08:45 (180), 09:10 (220), 09:35 (260), 10:05 (300).
+        // The interior same-hour sample 08:15 (140) is compacted away.
+        assertEquals(listOf(100.0, 180.0, 220.0, 260.0, 300.0), drained.entries.map { it.rawValue })
+    }
+
+    @Test
+    fun firstTimestampMsRoundTripsThroughPersistenceAndChannelMap() = withTempSpoolDir { dir ->
+        val t0 = DAY_1_08_00_MS + 5_000L
+        val t1 = DAY_1_08_00_MS + 12_000L
+        val t2 = DAY_1_08_00_MS + 19_000L
+
+        val writerSpool = NativeStepReadingSpool(dir, timeZoneProvider = { UTC })
+        assertTrue(writerSpool.append(OWNER_A, detectorReading(t0, elapsedRealtimeMs = 10_000L)).succeeded)
+        assertTrue(writerSpool.append(OWNER_A, detectorReading(t1, elapsedRealtimeMs = 17_000L)).succeeded)
+        assertTrue(writerSpool.append(OWNER_A, detectorReading(t2, elapsedRealtimeMs = 24_000L)).succeeded)
+
+        // Reload from disk using a fresh spool instance.
+        val readerSpool = NativeStepReadingSpool(dir, timeZoneProvider = { UTC })
+        val drained = readerSpool.drain(OWNER_A)
+        assertTrue(drained.succeeded)
+        assertEquals(1, drained.entries.size)
+
+        val entry = drained.entries.single()
+        assertEquals(3, entry.eventCount)
+        assertEquals(t0, entry.firstTimestampMs)
+        assertEquals(t2, entry.timestampMs)
+
+        val channelMap = BufferedStepReading.fromSpoolEntry(entry).toChannelMap()
+        assertEquals(t0, channelMap["firstTimestampMs"])
+        assertEquals(t2, channelMap["timestampMs"])
+        assertEquals(3, channelMap["eventCount"])
+    }
+
+    @Test
+    fun capacityFallbackRelaxesHourlyAnchorsBeforeExhaustion() = withTempSpoolDir { dir ->
+        val spool = NativeStepReadingSpool(
+            dir,
+            timeZoneProvider = { UTC },
+            maxEntries = 3,
+            maxCompactedCounterStepSpan = 10_000.0,
+        )
+
+        assertTrue(spool.append(OWNER_A, counterReading(100.0, DAY_1_08_00_MS, 10_000L)).succeeded)
+        assertTrue(
+            spool.append(
+                OWNER_A,
+                counterReading(150.0, DAY_1_08_00_MS + 30 * 60_000L, 10_000L + 30 * 60_000L),
+            ).succeeded,
+        )
+        assertTrue(
+            spool.append(
+                OWNER_A,
+                counterReading(200.0, DAY_1_08_00_MS + ONE_HOUR_MS, 10_000L + ONE_HOUR_MS),
+            ).succeeded,
+        )
+        // Fourth reading spans into hour 10; with hourly anchors preserved this needs 4 entries
+        // (> maxEntries = 3). Capacity fallback relaxes hourly anchors to preserve the full delta.
+        val fourth = spool.append(
+            OWNER_A,
+            counterReading(250.0, DAY_1_08_00_MS + 2 * ONE_HOUR_MS, 10_000L + 2 * ONE_HOUR_MS),
+        )
+        assertTrue(fourth.succeeded)
+        assertTrue(fourth.entryCount <= 3)
+
+        val drained = spool.drain(OWNER_A)
+        assertTrue(drained.succeeded)
+        assertEquals(100.0, drained.entries.first().rawValue, 0.0)
+        assertEquals(250.0, drained.entries.last().rawValue, 0.0)
+    }
 }

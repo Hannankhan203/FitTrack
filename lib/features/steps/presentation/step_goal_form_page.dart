@@ -9,6 +9,7 @@ import '../../../shared/widgets/section_header.dart';
 import '../domain/daily_steps_repository.dart';
 import '../domain/daily_steps_values.dart';
 import '../domain/step_goal.dart';
+import '../domain/step_goal_history_entry.dart';
 import 'step_formatters.dart';
 
 class StepGoalFormPage extends StatefulWidget {
@@ -110,6 +111,38 @@ class _StepGoalFormPageState extends State<StepGoalFormPage> {
     if (!mounted) return;
     switch (result) {
       case DailyStepsSuccess<StepGoal>():
+        final repo = widget.repository;
+        if (repo is StepGoalHistoryRepository) {
+          final now = DateTime.now();
+          final localToday = DateTime(now.year, now.month, now.day);
+          final DailyStepsResult<StepGoalHistoryEntry> historyResult;
+          try {
+            historyResult = await repo.saveGoalHistory(
+              StepGoalHistoryDraft(
+                effectiveDate: localToday,
+                dailyTarget: target,
+              ),
+            );
+          } on Object {
+            if (!mounted) return;
+            setState(() {
+              _saving = false;
+              _error =
+                  'Your current goal saved, but goal history could not be updated. Retry saving when connected.';
+            });
+            return;
+          }
+          if (!mounted) return;
+          if (historyResult
+              case DailyStepsFailure<StepGoalHistoryEntry>(:final kind)) {
+            setState(() {
+              _saving = false;
+              _error =
+                  'Your current goal saved, but goal history could not be updated. ${_saveFailureMessage(kind)}';
+            });
+            return;
+          }
+        }
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(

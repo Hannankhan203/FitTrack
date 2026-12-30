@@ -29,20 +29,25 @@ import '../../weight/domain/weight_record.dart';
 import '../../weight/domain/weight_repository.dart';
 import '../../weight/domain/weight_values.dart';
 import '../../weight/presentation/weight_repository_scope.dart';
+import '../domain/daily_step_activity.dart';
 import '../domain/daily_step_record.dart';
 import '../domain/daily_steps_repository.dart';
 import '../domain/daily_steps_values.dart';
 import '../domain/step_goal.dart';
+import '../domain/step_goal_history_entry.dart';
 import '../domain/step_goal_progress.dart';
+import '../domain/step_goal_streak.dart';
 import '../domain/step_metrics_estimator.dart';
 import '../domain/step_notification_service.dart';
 import '../domain/step_sync_diagnostics.dart';
 import '../domain/step_tracking_models.dart';
 import 'automatic_step_tracker_controller.dart';
 import 'automatic_step_tracker_scope.dart';
+import 'daily_steps_activity_chart.dart';
 import 'daily_steps_history_page.dart';
 import 'daily_steps_record_form_page.dart';
 import 'daily_steps_repository_scope.dart';
+import 'daily_steps_streak_card.dart';
 import 'step_formatters.dart';
 import 'step_goal_form_page.dart';
 import 'step_notification_coordinator.dart';
@@ -76,6 +81,11 @@ class _DailyStepsPageState extends State<DailyStepsPage>
   StepNotificationCoordinator? _notificationCoordinator;
   DailyStepRecord? _record;
   StepGoal? _goal;
+  List<DailyStepRecord> _streakRecords = const <DailyStepRecord>[];
+  List<StepGoalHistoryEntry> _goalHistory = const <StepGoalHistoryEntry>[];
+  bool _streakHistoryPartial = false;
+  bool _streakHistoryUnavailable = false;
+  DailyStepActivity? _loadedActivity;
   double? _heightCm;
   double? _resolvedWeightKg;
   MeasurementSystem _measurementUnit = MeasurementSystem.metric;
@@ -122,6 +132,11 @@ class _DailyStepsPageState extends State<DailyStepsPage>
     _metricsRequest++;
     _record = null;
     _goal = null;
+    _streakRecords = const <DailyStepRecord>[];
+    _goalHistory = const <StepGoalHistoryEntry>[];
+    _streakHistoryPartial = false;
+    _streakHistoryUnavailable = false;
+    _loadedActivity = null;
     _heightCm = null;
     _resolvedWeightKg = null;
     _measurementUnit = MeasurementSystem.metric;
@@ -597,13 +612,142 @@ class _DailyStepsPageState extends State<DailyStepsPage>
       });
       return;
     }
+    final goal = (goalResult as DailyStepsSuccess<StepGoal?>).value;
+    final todayCarrier = stepsCalendarDate(today);
+    final activity = await _trackingController?.loadActivityForDate(
+      todayCarrier,
+    );
+    if (!mounted || request != _request) return;
+    if (!_sameOwner(_resolveOwner(), owner)) return;
+
+    final streakLoaded = await _loadStreakInputs(
+      repository: repository,
+      today: todayCarrier,
+      goal: goal,
+      owner: owner,
+      request: request,
+    );
+    if (!mounted || request != _request) return;
+    if (!_sameOwner(_resolveOwner(), owner)) return;
+
     setState(() {
       _record = (recordResult as DailyStepsSuccess<DailyStepRecord?>).value;
-      _goal = (goalResult as DailyStepsSuccess<StepGoal?>).value;
+      _goal = goal;
+      _loadedActivity = activity;
+      _streakRecords = streakLoaded.records;
+      _goalHistory = streakLoaded.goalHistory;
+      _streakHistoryPartial = streakLoaded.isPartial;
+      _streakHistoryUnavailable = streakLoaded.historyUnavailable;
       _loadedDate = today;
       _loading = false;
       _error = null;
     });
+  }
+
+  Future<
+    ({
+      List<DailyStepRecord> records,
+      List<StepGoalHistoryEntry> goalHistory,
+      bool isPartial,
+      bool historyUnavailable,
+    })
+  >
+  _loadStreakInputs({
+    required DailyStepsRepository repository,
+    required DateTime today,
+    required StepGoal? goal,
+    required String? owner,
+    required int request,
+  }) async {
+    var goalHistory = const <StepGoalHistoryEntry>[];
+    var historyUnavailable = false;
+    if (repository is StepGoalHistoryRepository) {
+      final historyResult = await repository.listGoalHistory(through: today);
+      if (!mounted ||
+          request != _request ||
+          !_sameOwner(_resolveOwner(), owner)) {
+        return (
+          records: const <DailyStepRecord>[],
+          goalHistory: const <StepGoalHistoryEntry>[],
+          isPartial: true,
+          historyUnavailable: true,
+        );
+      }
+      switch (historyResult) {
+        case DailyStepsSuccess<List<StepGoalHistoryEntry>>(:final value):
+          goalHistory = value;
+        case DailyStepsFailure<List<StepGoalHistoryEntry>>():
+          historyUnavailable = true;
+      }
+    }
+
+    if (historyUnavailable || (goal == null && goalHistory.isEmpty)) {
+      return (
+        records: const <DailyStepRecord>[],
+        goalHistory: goalHistory,
+        isPartial: historyUnavailable,
+        historyUnavailable: historyUnavailable,
+      );
+    }
+
+    // Load all records starting from the earliest known effective goal date
+    // (supports streaks > 30 days via pagination with a generous safety cap).
+    final fromDate = goalHistory.isEmpty
+        ? today
+        : goalHistory.first.effectiveDate;
+    final collected = <DailyStepRecord>[];
+    DateTime? beforeDate;
+    var isPartial = false;
+    const pageLimit = 100;
+    const maxPages = 12;
+
+    for (var page = 0; page < maxPages; page++) {
+      final pageResult = await repository.list(
+        from: fromDate,
+        through: today,
+        beforeDate: beforeDate,
+        limit: pageLimit,
+      );
+      if (!mounted ||
+          request != _request ||
+          !_sameOwner(_resolveOwner(), owner)) {
+        return (
+          records: const <DailyStepRecord>[],
+          goalHistory: goalHistory,
+          isPartial: true,
+          historyUnavailable: true,
+        );
+      }
+      switch (pageResult) {
+        case DailyStepsSuccess<List<DailyStepRecord>>(:final value):
+          collected.addAll(value);
+          if (value.length < pageLimit ||
+              !value.last.calendarDate.isAfter(fromDate)) {
+            return (
+              records: List<DailyStepRecord>.unmodifiable(collected),
+              goalHistory: goalHistory,
+              isPartial: isPartial,
+              historyUnavailable: false,
+            );
+          }
+          beforeDate = value.last.calendarDate;
+        case DailyStepsFailure<List<DailyStepRecord>>():
+          isPartial = true;
+          return (
+            records: List<DailyStepRecord>.unmodifiable(collected),
+            goalHistory: goalHistory,
+            isPartial: isPartial,
+            historyUnavailable: collected.isEmpty,
+          );
+      }
+    }
+
+    return (
+      records: List<DailyStepRecord>.unmodifiable(collected),
+      goalHistory: goalHistory,
+      isPartial: true,
+      historyUnavailable: false,
+    );
   }
 
   String _failureMessage(DailyStepsFailureKind kind) => switch (kind) {
@@ -696,6 +840,28 @@ class _DailyStepsPageState extends State<DailyStepsPage>
     final progress = StepGoalProgress.calculate(
       recordedSteps: displayedSteps,
       goal: effectiveGoal?.dailyTarget,
+    );
+    final todayCarrier = stepsCalendarDate(today);
+    final liveActivity = ownerMatches ? tracker?.currentActivity : null;
+    final displayedActivity =
+        liveActivity != null && liveActivity.calendarDate == todayCarrier
+        ? liveActivity
+        : (ownerMatches && _loadedActivity?.calendarDate == todayCarrier
+              ? _loadedActivity
+              : null);
+    final streakResult = StepGoalStreakCalculator.calculate(
+      records: ownerMatches ? _streakRecords : const <DailyStepRecord>[],
+      goalHistory: ownerMatches
+          ? _goalHistory
+          : const <StepGoalHistoryEntry>[],
+      currentGoal: effectiveGoal,
+      todayOverride: todayCarrier,
+      liveTodaySteps: displayedSteps,
+      localPendingStepsByDate: ownerMatches
+          ? tracker?.pendingLocalStepsByDate
+          : null,
+      isPartial: ownerMatches && _streakHistoryPartial,
+      historyUnavailable: ownerMatches && _streakHistoryUnavailable,
     );
     return Scaffold(
       appBar: AppBar(
@@ -838,6 +1004,18 @@ class _DailyStepsPageState extends State<DailyStepsPage>
                                       _renderedRemainingSteps = v,
                                 );
                               },
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            DailyStepsStreakCard(streak: streakResult),
+                            const SizedBox(height: AppSpacing.md),
+                            DailyStepsHourlyActivityCard(
+                              activity: displayedActivity,
+                              isManualEntry:
+                                  _record?.source == StepRecordingSource.manual &&
+                                  (displayedActivity == null ||
+                                      !displayedActivity.hasHourlyBreakdown),
+                              hasDailySteps:
+                                  displayedSteps != null && displayedSteps > 0,
                             ),
                             if (tracker != null && liveSnapshot != null) ...[
                               const SizedBox(height: AppSpacing.md),

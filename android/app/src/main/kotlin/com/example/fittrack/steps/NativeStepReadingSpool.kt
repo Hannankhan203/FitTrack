@@ -326,6 +326,7 @@ class NativeStepReadingSpool(
     private val maxBytes: Int = DEFAULT_MAX_BYTES,
     private val bootEpochDriftToleranceMs: Long = DEFAULT_BOOT_EPOCH_DRIFT_TOLERANCE_MS,
     private val maxCompactedCounterStepSpan: Double = DEFAULT_MAX_COMPACTED_COUNTER_STEP_SPAN,
+    private val detectorInactivityGapMs: Long = DEFAULT_DETECTOR_INACTIVITY_GAP_MS,
 ) {
     private val locksGuard = Any()
     private val ownerLocks = HashMap<String, Any>()
@@ -335,6 +336,7 @@ class NativeStepReadingSpool(
         require(maxBytes >= 512) { "maxBytes must be at least 512." }
         require(bootEpochDriftToleranceMs >= 0L) { "bootEpochDriftToleranceMs must be non-negative." }
         require(maxCompactedCounterStepSpan >= 1.0) { "maxCompactedCounterStepSpan must be >= 1.0." }
+        require(detectorInactivityGapMs >= 0L) { "detectorInactivityGapMs must be non-negative." }
     }
 
     /**
@@ -402,7 +404,8 @@ class NativeStepReadingSpool(
                 )
             }
 
-            val calendarDate = formatCalendarDate(reading.timestampMs, timeZoneProvider())
+            val timeZone = timeZoneProvider()
+            val calendarDate = formatCalendarDate(reading.timestampMs, timeZone)
                 ?: return@synchronized SpoolAppendResult(
                     status = SpoolOperationStatus.INVALID_READING,
                     message = "Reading timestamp is out of supported calendar range.",
@@ -475,7 +478,11 @@ class NativeStepReadingSpool(
                     sealed = false,
                 )
                 mutableEntries.add(newEntry)
-                compactUnsealedCounterEntries(mutableEntries)
+                compactUnsealedCounterEntries(
+                    mutableEntries,
+                    timeZone = timeZone,
+                    preserveHourBoundaries = true,
+                )
                 resultEntry = mutableEntries.last()
             } else {
                 // TYPE_STEP_DETECTOR: ignore exact duplicate HAL deliveries
@@ -501,10 +508,17 @@ class NativeStepReadingSpool(
                     )
                 }
                 val last = mutableEntries.lastOrNull()
+                val sameLocalHour = last != null &&
+                    formatLocalHourKey(last.timestampMs, timeZone) ==
+                    formatLocalHourKey(reading.timestampMs, timeZone)
+                val withinInactivityGap = last != null &&
+                    isWithinDetectorGap(last, reading)
                 val canAggregateIntoLast = last != null &&
                     !last.sealed &&
                     last.sensorType == SENSOR_TYPE_DETECTOR &&
                     last.calendarDate == calendarDate &&
+                    sameLocalHour &&
+                    withinInactivityGap &&
                     isSameBootEpoch(last, reading.elapsedRealtimeMs, bootEpochMs) &&
                     last.eventCount < MAX_STEP_COUNT
 
@@ -551,6 +565,33 @@ class NativeStepReadingSpool(
                 }
             }
 
+            var updatedState = SpoolFileState(
+                schemaVersion = SCHEMA_VERSION,
+                ownerUserId = owner,
+                lastSequence = nextLastSequence,
+                lastAcknowledgedSequence = current.lastAcknowledgedSequence,
+                entries = mutableEntries.toList(),
+            )
+            var serializedBytes = serializeState(updatedState).toByteArray(StandardCharsets.UTF_8)
+            if (mutableEntries.size > maxEntries || serializedBytes.size > maxBytes) {
+                // Conservative capacity fallback: relax hourly counter anchor
+                // preservation before refusing appends, preserving all
+                // authoritative daily step deltas without discarding readings.
+                compactUnsealedCounterEntries(
+                    mutableEntries,
+                    timeZone = timeZone,
+                    preserveHourBoundaries = false,
+                )
+                updatedState = SpoolFileState(
+                    schemaVersion = SCHEMA_VERSION,
+                    ownerUserId = owner,
+                    lastSequence = nextLastSequence,
+                    lastAcknowledgedSequence = current.lastAcknowledgedSequence,
+                    entries = mutableEntries.toList(),
+                )
+                serializedBytes = serializeState(updatedState).toByteArray(StandardCharsets.UTF_8)
+            }
+
             if (mutableEntries.size > maxEntries) {
                 return@synchronized SpoolAppendResult(
                     status = SpoolOperationStatus.STORAGE_EXHAUSTED,
@@ -560,15 +601,6 @@ class NativeStepReadingSpool(
                     message = "Native step spool reached its safe entry limit without truncating unsynchronized readings.",
                 )
             }
-
-            val updatedState = SpoolFileState(
-                schemaVersion = SCHEMA_VERSION,
-                ownerUserId = owner,
-                lastSequence = nextLastSequence,
-                lastAcknowledgedSequence = current.lastAcknowledgedSequence,
-                entries = mutableEntries.toList(),
-            )
-            val serializedBytes = serializeState(updatedState).toByteArray(StandardCharsets.UTF_8)
             if (serializedBytes.size > maxBytes) {
                 return@synchronized SpoolAppendResult(
                     status = SpoolOperationStatus.STORAGE_EXHAUSTED,
@@ -803,6 +835,18 @@ class NativeStepReadingSpool(
         return abs(incomingBootEpochMs - previous.bootEpochMs) <= bootEpochDriftToleranceMs
     }
 
+    private fun isWithinDetectorGap(
+        previous: SpoolStepReadingEntry,
+        incoming: NativeStepReading,
+    ): Boolean {
+        val elapsedDeltaMs = incoming.elapsedRealtimeMs - previous.elapsedRealtimeMs
+        if (elapsedDeltaMs >= 0L) {
+            return elapsedDeltaMs <= detectorInactivityGapMs
+        }
+        val wallDeltaMs = incoming.timestampMs - previous.timestampMs
+        return wallDeltaMs in 0L..detectorInactivityGapMs
+    }
+
     /**
      * Compacts contiguous runs of unsealed `step_counter` entries sharing the
      * same `(calendarDate, resetSegment)` and compatible boot epoch.
@@ -811,11 +855,17 @@ class NativeStepReadingSpool(
      * - the earliest anchor in each segment,
      * - intermediate anchors whenever skipping them would create a step delta
      *   exceeding [maxCompactedCounterStepSpan],
+     * - when [preserveHourBoundaries] is true, boundary anchors around local
+     *   calendar-hour transitions so detached recovery retains hourly splits,
      * - the latest cumulative reading in each segment,
      * - all date boundaries, boot-epoch transitions, counter resets, detector
      *   buckets, and sealed (already delivered) entries.
      */
-    private fun compactUnsealedCounterEntries(entries: MutableList<SpoolStepReadingEntry>) {
+    private fun compactUnsealedCounterEntries(
+        entries: MutableList<SpoolStepReadingEntry>,
+        timeZone: TimeZone,
+        preserveHourBoundaries: Boolean,
+    ) {
         if (entries.size < 3) {
             return
         }
@@ -852,13 +902,23 @@ class NativeStepReadingSpool(
                 }
             } else {
                 var lastKept = entries[index]
+                var lastKeptHour = formatLocalHourKey(lastKept.timestampMs, timeZone)
                 compacted.add(lastKept)
                 for (i in (index + 1) until runEnd) {
                     val candidate = entries[i]
                     val next = entries[i + 1]
-                    if ((next.rawValue - lastKept.rawValue) > maxCompactedCounterStepSpan) {
+                    val exceedsSpan = (next.rawValue - lastKept.rawValue) > maxCompactedCounterStepSpan
+                    val crossesHourBoundary = if (preserveHourBoundaries) {
+                        val candidateHour = formatLocalHourKey(candidate.timestampMs, timeZone)
+                        val nextHour = formatLocalHourKey(next.timestampMs, timeZone)
+                        candidateHour != lastKeptHour || candidateHour != nextHour
+                    } else {
+                        false
+                    }
+                    if (exceedsSpan || crossesHourBoundary) {
                         compacted.add(candidate)
                         lastKept = candidate
+                        lastKeptHour = formatLocalHourKey(candidate.timestampMs, timeZone)
                     }
                 }
                 compacted.add(entries[runEnd])
@@ -1182,6 +1242,22 @@ class NativeStepReadingSpool(
         return String.format(Locale.ROOT, "%04d-%02d-%02d", year, month, day)
     }
 
+    private fun formatLocalHourKey(epochMs: Long, timeZone: TimeZone): String? {
+        if (!isValidEpochMs(epochMs)) {
+            return null
+        }
+        val cal = GregorianCalendar(timeZone)
+        cal.timeInMillis = epochMs
+        val year = cal.get(Calendar.YEAR)
+        val month = cal.get(Calendar.MONTH) + 1
+        val day = cal.get(Calendar.DAY_OF_MONTH)
+        val hour = cal.get(Calendar.HOUR_OF_DAY)
+        if (year !in 1970..9999) {
+            return null
+        }
+        return String.format(Locale.ROOT, "%04d-%02d-%02dT%02d", year, month, day, hour)
+    }
+
     private fun serializeState(state: SpoolFileState): String {
         val sb = StringBuilder(256 + state.entries.size * 220)
         sb.append('{')
@@ -1297,6 +1373,12 @@ class NativeStepReadingSpool(
         const val DEFAULT_MAX_ENTRIES = 512
         const val DEFAULT_MAX_BYTES = 512 * 1024
         const val DEFAULT_BOOT_EPOCH_DRIFT_TOLERANCE_MS = 60_000L
+
+        /**
+         * Maximum inactivity gap between consecutive unsealed `step_detector`
+         * events aggregated into the same bout bucket.
+         */
+        const val DEFAULT_DETECTOR_INACTIVITY_GAP_MS = 15_000L
 
         /**
          * Safely below Dart's `DailyStepAccumulator.defaultMaxSingleEventDelta`

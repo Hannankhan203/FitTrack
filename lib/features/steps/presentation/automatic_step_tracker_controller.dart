@@ -6,7 +6,9 @@ import 'package:flutter/foundation.dart';
 import '../../auth/domain/auth_session.dart';
 import '../../auth/domain/auth_session_controller.dart';
 import '../data/automatic_step_sync_coordinator.dart';
+import '../data/local_daily_step_activity_store.dart';
 import '../domain/daily_step_accumulator.dart';
+import '../domain/daily_step_activity.dart';
 import '../domain/daily_step_checkpoint.dart';
 import '../domain/daily_step_record.dart';
 import '../domain/daily_steps_repository.dart';
@@ -172,6 +174,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     this._backgroundStartPollInterval = const Duration(milliseconds: 50),
     this._backgroundStartReadinessTimeout = const Duration(milliseconds: 2000),
     this._metricsController,
+    this._activityStore,
   }) : _accumulator = accumulator ?? DailyStepAccumulator(),
        _clock = clock ?? DateTime.now,
        _isForeground = initialForeground {
@@ -189,6 +192,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   final Duration _backgroundStartPollInterval;
   final Duration _backgroundStartReadinessTimeout;
   final StepNotificationMetricsController? _metricsController;
+  final LocalDailyStepActivityStore? _activityStore;
 
   AuthSessionController? _authController;
   StreamSubscription<StepSensorReading>? _sensorSubscription;
@@ -237,12 +241,170 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   String? _lastPersistedBufferedOwner;
   int _lastPersistedBufferedSequence = 0;
   final Set<String> _appliedBufferedReadingIds = <String>{};
+  DailyStepActivity? _currentActivity;
+  final Map<DateTime, DailyStepActivity> _activityCacheByDate =
+      <DateTime, DailyStepActivity>{};
   _BackgroundNotificationSyncKey? _lastConfirmedBackgroundNotification;
   _BackgroundNotificationSyncKey? _pendingBackgroundNotification;
   _BackgroundNotificationSyncKey? _inFlightBackgroundNotification;
   Future<void>? _backgroundNotificationFlushFuture;
   int _backgroundNotificationSyncGeneration = 0;
   int? _nativeSessionEpoch;
+
+  /// Latest derived hourly activity breakdown for the currently attached owner.
+  /// Returns `null` when signed out or before any activity is recorded/loaded.
+  DailyStepActivity? get currentActivity {
+    final owner = _ownerId;
+    if (_disposed || owner == null) return null;
+    final activity = _currentActivity;
+    if (activity == null ||
+        activity.ownerUserId.toLowerCase() != owner.toLowerCase()) {
+      return null;
+    }
+    return activity;
+  }
+
+  /// Pending local unsynchronized step totals keyed by local calendar date for
+  /// the currently attached owner, for streak calculation during offline periods.
+  Map<DateTime, int> get pendingLocalStepsByDate {
+    final owner = _ownerId;
+    if (_disposed || owner == null) return const <DateTime, int>{};
+    final result = <DateTime, int>{};
+    for (final batch in _syncCoordinator.pendingBatches) {
+      if (batch.ownerUserId.toLowerCase() == owner.toLowerCase()) {
+        result[stepsCalendarDate(batch.calendarDate)] = batch.targetStepCount;
+      }
+    }
+    return Map<DateTime, int>.unmodifiable(result);
+  }
+
+  /// Loads derived hourly activity for [calendarDate] scoped strictly to the
+  /// currently attached owner.
+  Future<DailyStepActivity?> loadActivityForDate(DateTime calendarDate) async {
+    final owner = _ownerId;
+    if (_disposed || owner == null) return null;
+    final normalizedDate = stepsCalendarDate(calendarDate);
+    final cached = _activityCacheByDate[normalizedDate];
+    if (cached != null &&
+        cached.ownerUserId.toLowerCase() == owner.toLowerCase()) {
+      return cached;
+    }
+    final store = _activityStore;
+    if (store == null) return null;
+    final opGeneration = _ownerGeneration;
+    final loaded = await store.loadForDate(
+      ownerUserId: owner,
+      calendarDate: normalizedDate,
+    );
+    if (_disposed || opGeneration != _ownerGeneration || _ownerId != owner) {
+      return null;
+    }
+    if (loaded case StepActivityStoreSuccess<DailyStepActivity?>(:final value)) {
+      if (value != null &&
+          value.ownerUserId.toLowerCase() == owner.toLowerCase()) {
+        _activityCacheByDate[normalizedDate] = value;
+        if (normalizedDate == _todayCarrier) {
+          _currentActivity = value;
+        }
+        return value;
+      }
+    }
+    return null;
+  }
+
+  void _clearOwnerActivityState() {
+    _currentActivity = null;
+    _activityCacheByDate.clear();
+  }
+
+  Future<void> _hydrateTodayActivity({
+    required String owner,
+    required DateTime today,
+    required int opGeneration,
+  }) async {
+    final store = _activityStore;
+    if (store == null) return;
+    final loaded = await store.loadForDate(
+      ownerUserId: owner,
+      calendarDate: today,
+    );
+    if (_disposed || opGeneration != _ownerGeneration || _ownerId != owner) {
+      return;
+    }
+    if (loaded case StepActivityStoreSuccess<DailyStepActivity?>(:final value)) {
+      if (value != null &&
+          value.ownerUserId.toLowerCase() == owner.toLowerCase()) {
+        _activityCacheByDate[today] = value;
+        _currentActivity = value;
+      }
+    }
+  }
+
+  void _persistActivityBestEffort(DailyStepActivity activity) {
+    final store = _activityStore;
+    if (store == null) return;
+    unawaited(store.save(activity));
+  }
+
+  DailyStepActivity? _recordAcceptedActivityDelta({
+    required String owner,
+    required StepAccumulationResult accumulation,
+    required StepSensorReading reading,
+    required DailyStepAccumulatorState? previousAccumulatorState,
+    DateTime? firstEventTimestamp,
+  }) {
+    if (accumulation.addedSteps <= 0 ||
+        reading.sensorKind == StepSensorKind.none) {
+      return null;
+    }
+    final eventDate = stepsCalendarDate(reading.timestamp.toLocal());
+    final priorForDate = _activityCacheByDate[eventDate];
+    final previousActivity =
+        priorForDate != null &&
+            priorForDate.ownerUserId.toLowerCase() == owner.toLowerCase()
+        ? priorForDate
+        : (_currentActivity != null &&
+                  _currentActivity!.calendarDate == eventDate &&
+                  _currentActivity!.ownerUserId.toLowerCase() ==
+                      owner.toLowerCase()
+              ? _currentActivity
+              : null);
+    final nextActivity = DailyStepActivityEstimator.applyAcceptedDelta(
+      current: previousActivity,
+      ownerUserId: owner,
+      addedSteps: accumulation.addedSteps,
+      sensorKind: reading.sensorKind,
+      eventTimestamp: reading.timestamp,
+      firstEventTimestamp: firstEventTimestamp,
+      elapsedRealtimeMs: reading.elapsedRealtimeMs,
+      previousEventTimestamp: previousAccumulatorState?.lastEventTimestamp,
+      previousElapsedRealtimeMs:
+          previousAccumulatorState?.lastElapsedRealtimeMs,
+      previousSensorKind: previousAccumulatorState?.sensorKind,
+      updatedAt: _clock(),
+    );
+    if (nextActivity == null) return null;
+    _activityCacheByDate[eventDate] = nextActivity;
+    if (eventDate == _todayCarrier ||
+        _currentActivity == null ||
+        !eventDate.isBefore(_currentActivity!.calendarDate)) {
+      _currentActivity = nextActivity;
+    }
+    return previousActivity;
+  }
+
+  void _restoreActivityForDate({
+    required DateTime date,
+    required DailyStepActivity? previousActivity,
+    required DailyStepActivity? priorCurrentActivity,
+  }) {
+    if (previousActivity == null) {
+      _activityCacheByDate.remove(date);
+    } else {
+      _activityCacheByDate[date] = previousActivity;
+    }
+    _currentActivity = priorCurrentActivity;
+  }
   DisplayProjectionSeedPayload? _lastSeededDisplayProjection;
   DisplayProjectionSeedPayload? _pendingDisplayProjectionSeed;
   DisplayProjectionSeedPayload? _inFlightDisplayProjectionSeed;
@@ -413,6 +575,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       }
     }
     _accumulator.reset();
+    _clearOwnerActivityState();
     await _syncCoordinator.detachOwner(flushPending: false);
     if (_disposed || opGeneration != _ownerGeneration) {
       _finishAuthSyncIfCurrent(opGeneration);
@@ -514,6 +677,12 @@ class AutomaticStepTrackerController extends ChangeNotifier {
 
       // Handle calendar-date rollover if persisted checkpoint is from a prior day.
       final nowDate = _todayCarrier;
+      await _hydrateTodayActivity(
+        owner: normalizedOwner,
+        today: nowDate,
+        opGeneration: opGeneration,
+      );
+      if (_disposed || opGeneration != _ownerGeneration) return;
       var rolloverBlocked = false;
       var attemptedQueueFlush = false;
       var deferredPriorDayRollover = false;
@@ -899,6 +1068,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       }
     }
     _accumulator.reset();
+    _clearOwnerActivityState();
     // Never write or flush after sign-out / unauthenticated transition.
     await _syncCoordinator.detachOwner(flushPending: false);
 
@@ -1898,6 +2068,21 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     if (checkpoint != null) {
       _accumulator.restoreState(checkpoint.toAccumulatorState());
       _lastSeededDisplayProjection = null;
+      if (record.calendarDate == today) {
+        final existingActivity = _activityCacheByDate[today];
+        if (existingActivity != null &&
+            existingActivity.ownerUserId.toLowerCase() == owner.toLowerCase()) {
+          final marked = DailyStepActivityEstimator.markPartial(
+            existingActivity,
+            updatedAt: _clock(),
+          );
+          if (marked != existingActivity) {
+            _activityCacheByDate[today] = marked;
+            _currentActivity = marked;
+            _persistActivityBestEffort(marked);
+          }
+        }
+      }
       _updateSnapshot(
         _snapshotFromCheckpoint(
           ownerUserId: owner,
@@ -2333,6 +2518,16 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       return;
     }
 
+    final priorCurrentActivity = _currentActivity;
+    final previousActivityForDate = _recordAcceptedActivityDelta(
+      owner: owner,
+      accumulation: accumulation,
+      reading: reading,
+      previousAccumulatorState: previousAccumulatorState,
+    );
+    final updatedActivityForDate =
+        accumulation.addedSteps > 0 ? _activityCacheByDate[readingDate] : null;
+
     final syncResult = await _syncCoordinator.recordAutomaticUpdate(
       ownerUserId: owner,
       accumulatorState: nextState,
@@ -2340,6 +2535,15 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     if (_disposed || expectedGeneration != _ownerGeneration) return;
     if (syncResult.outcome == StepSyncOutcome.localSaveFailed) {
       _accumulator.restoreState(previousAccumulatorState);
+      if (accumulation.addedSteps > 0) {
+        _restoreActivityForDate(
+          date: readingDate,
+          previousActivity: previousActivityForDate,
+          priorCurrentActivity: priorCurrentActivity,
+        );
+      }
+    } else if (updatedActivityForDate != null) {
+      _persistActivityBestEffort(updatedActivityForDate);
     }
 
     if (syncResult.outcome == StepSyncOutcome.pendingPriorDaySync) {
@@ -4026,6 +4230,19 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         break;
       }
 
+      final priorCurrentActivity = _currentActivity;
+      final previousActivityForDate = _recordAcceptedActivityDelta(
+        owner: owner,
+        accumulation: accumulation,
+        reading: reading,
+        previousAccumulatorState: previousAccumulatorState,
+        firstEventTimestamp: entry.firstTimestamp,
+      );
+      final updatedActivityForDate =
+          accumulation.addedSteps > 0
+              ? _activityCacheByDate[readingDate]
+              : null;
+
       final syncResult = await _syncCoordinator.recordAutomaticUpdate(
         ownerUserId: owner,
         accumulatorState: nextState,
@@ -4040,11 +4257,25 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       }
 
       if (syncResult.outcome == StepSyncOutcome.rejectedOwnerMismatch) {
+        if (accumulation.addedSteps > 0) {
+          _restoreActivityForDate(
+            date: readingDate,
+            previousActivity: previousActivityForDate,
+            priorCurrentActivity: priorCurrentActivity,
+          );
+        }
         return null;
       }
 
       if (syncResult.outcome == StepSyncOutcome.localSaveFailed) {
         _accumulator.restoreState(previousAccumulatorState);
+        if (accumulation.addedSteps > 0) {
+          _restoreActivityForDate(
+            date: readingDate,
+            previousActivity: previousActivityForDate,
+            priorCurrentActivity: priorCurrentActivity,
+          );
+        }
         abortedOnLocalSaveFailure = true;
         // Never acknowledge when durable queue or checkpoint persistence failed.
         if (!isDetachingOwner) {
@@ -4055,6 +4286,10 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           );
         }
         break;
+      }
+
+      if (updatedActivityForDate != null) {
+        _persistActivityBestEffort(updatedActivityForDate);
       }
 
       if (syncResult.outcome == StepSyncOutcome.pendingPriorDaySync) {
@@ -5196,6 +5431,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     _authController = null;
     _resetBackgroundSessionState();
     _resetOwnerSyncObservability();
+    _clearOwnerActivityState();
     unawaited(_cancelConnectivitySubscription());
     unawaited(_stopSensorAndSubscription());
     if (owner != null) {

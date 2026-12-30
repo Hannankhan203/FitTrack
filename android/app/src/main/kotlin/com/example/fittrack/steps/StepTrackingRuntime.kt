@@ -53,9 +53,10 @@ data class BufferedStepReading(
     val calendarDate: String? = null,
     val bootEpochMs: Long? = null,
     val isCounterReset: Boolean = false,
+    val firstTimestampMs: Long? = null,
 ) {
     fun toChannelMap(): Map<String, Any?> {
-        val map = LinkedHashMap<String, Any?>(13)
+        val map = LinkedHashMap<String, Any?>(14)
         map["sequence"] = sequence
         map["readingId"] = readingId
         map["ownerUserId"] = ownerUserId
@@ -63,6 +64,9 @@ data class BufferedStepReading(
         map["rawValue"] = reading.rawValue
         map["eventCount"] = eventCount
         map["isCounterReset"] = isCounterReset
+        if (firstTimestampMs != null) {
+            map["firstTimestampMs"] = firstTimestampMs
+        }
         map["timestampMs"] = reading.timestampMs
         map["receivedAtMs"] = reading.receivedAtMs
         map["elapsedRealtimeMs"] = reading.elapsedRealtimeMs
@@ -87,6 +91,7 @@ data class BufferedStepReading(
                 calendarDate = entry.calendarDate,
                 bootEpochMs = entry.bootEpochMs,
                 isCounterReset = entry.isCounterReset,
+                firstTimestampMs = entry.firstTimestampMs,
             )
     }
 }

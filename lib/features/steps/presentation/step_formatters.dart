@@ -108,3 +108,42 @@ String? formatStrideEstimateNote(StepDistanceResult result) => switch (result) {
     usedAverageStrideFallback ? 'Est. · average stride' : 'Est.',
   StepDistanceUnavailable() => null,
 };
+
+/// Formats an estimated walking duration compactly (e.g., `30s`, `2m`, `2m 15s`,
+/// `1h 12m`). Returns [unavailableStepMetricLabel] when null or negative.
+String formatEstimatedWalkingDuration(Duration? duration) {
+  if (duration == null || duration.isNegative) {
+    return unavailableStepMetricLabel;
+  }
+  final totalSeconds = duration.inSeconds;
+  if (totalSeconds == 0) {
+    return '0 min';
+  }
+  if (totalSeconds < 60) {
+    return '${totalSeconds}s';
+  }
+  final totalMinutes = totalSeconds ~/ 60;
+  final remSeconds = totalSeconds % 60;
+  if (totalMinutes < 60) {
+    if (remSeconds == 0 || totalMinutes >= 10) {
+      return '${totalMinutes}m';
+    }
+    return '${totalMinutes}m ${remSeconds}s';
+  }
+  final hours = totalMinutes ~/ 60;
+  final remMinutes = totalMinutes % 60;
+  if (remMinutes == 0) {
+    return '${hours}h';
+  }
+  return '${hours}h ${remMinutes}m';
+}
+
+/// Formats a local hour index (`0..23`) into a 12-hour label (`12 AM`–`11 PM`).
+String formatLocalHourLabel(int hour) {
+  final normalized = hour.clamp(0, 23);
+  if (normalized == 0) return '12 AM';
+  if (normalized < 12) return '$normalized AM';
+  if (normalized == 12) return '12 PM';
+  return '${normalized - 12} PM';
+}
+

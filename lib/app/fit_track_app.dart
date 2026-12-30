@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../features/cardio/domain/cardio_activity_repository.dart';
 import '../features/cardio/presentation/cardio_repository_scope.dart';
 import '../features/steps/data/automatic_step_sync_coordinator.dart';
+import '../features/steps/data/local_daily_step_activity_store.dart';
 import '../features/steps/data/local_step_checkpoint_store.dart';
 import '../features/steps/data/local_step_sync_queue_store.dart';
 import '../features/steps/data/local_step_tracking_preferences_store.dart';
@@ -223,6 +224,7 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
         checkpointStore: checkpointStore,
         syncQueueStore: syncQueueStore,
       ),
+      activityStore: LocalDailyStepActivityStore(),
       metricsController: _stepNotificationMetricsController,
     );
   }
