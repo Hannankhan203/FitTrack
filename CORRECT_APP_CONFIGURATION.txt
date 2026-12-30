@@ -1,0 +1,3 @@
+flutter run -d chrome --dart-define-from-file=config/supabase.chrome.local.json 
+
+& 'D:\flutter\bin\flutter.bat' build apk --release --no-pub --dart-define-from-file=config/supabase.android.release.json
