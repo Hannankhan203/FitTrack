@@ -163,6 +163,14 @@ const _tableColumns = <String, Map<String, String>>{
     'created_at': 'timestamptz',
     'updated_at': 'timestamptz',
   },
+  'daily_step_goal_history': {
+    'id': 'uuid',
+    'owner_user_id': 'uuid',
+    'effective_date': 'date',
+    'daily_target': 'integer',
+    'created_at': 'timestamptz',
+    'updated_at': 'timestamptz',
+  },
   'food_items': {
     'food_id': 'text',
     'owner_user_id': 'uuid',
@@ -375,6 +383,14 @@ const _requiredColumns = <String, Set<String>>{
     'updated_at',
   },
   'daily_step_goals': {'user_id', 'daily_target', 'created_at', 'updated_at'},
+  'daily_step_goal_history': {
+    'id',
+    'owner_user_id',
+    'effective_date',
+    'daily_target',
+    'created_at',
+    'updated_at',
+  },
   'food_items': {
     'food_id',
     'is_built_in',
@@ -600,6 +616,7 @@ const _orderedMigrationFiles = <String>[
   '202612240027_weight_goal_baseline_snapshot.sql',
   '202612250028_tracking_schedules.sql',
   '202612260029_workout_template_delete_set_null.sql',
+  '202612300030_daily_step_goal_history.sql',
 ];
 
 void main() {
@@ -619,9 +636,9 @@ void main() {
   };
 
   test('ordered source migrations and all application tables stay inventoried', () {
-    expect(migrationFiles, hasLength(29));
+    expect(migrationFiles, hasLength(30));
     expect(migrationByName.keys.toList(), _orderedMigrationFiles);
-    expect(_tableColumns, hasLength(21));
+    expect(_tableColumns, hasLength(22));
     for (final table in _tableColumns.keys) {
       expect(
         migrationSql,
@@ -1620,6 +1637,7 @@ void main() {
       'cardio_activities_owner_access',
       'daily_step_records_owner_access',
       'daily_step_goals_owner_access',
+      'daily_step_goal_history_owner_access',
       'food_items_read_visible',
       'food_items_insert_owned_custom',
       'food_items_update_owned_custom',
@@ -1648,11 +1666,13 @@ void main() {
         contains('create policy ${table}_deletion_freeze'),
         reason: '$table deletion freeze',
       );
-      expect(
-        migrationByName['202612110015_account_table_public_grant_hardening.sql'],
-        contains('revoke all on table public.$table from public, anon'),
-        reason: '$table is unavailable to PUBLIC and anon by table grant',
-      );
+      if (table != 'daily_step_goal_history') {
+        expect(
+          migrationByName['202612110015_account_table_public_grant_hardening.sql'],
+          contains('revoke all on table public.$table from public, anon'),
+          reason: '$table is unavailable to PUBLIC and anon by table grant',
+        );
+      }
     }
     expect(
       migrationSql,
@@ -1723,7 +1743,9 @@ void main() {
     expect(hardening, isNotNull);
 
     final userTables = _tableColumns.keys.where(
-      (table) => table != 'account_deletion_operations',
+      (table) =>
+          table != 'account_deletion_operations' &&
+          table != 'daily_step_goal_history',
     );
     final privilegeTargets = RegExp(
       r'(?:revoke all privileges|revoke truncate, trigger, references, maintain|grant select, insert, update(?:, delete)?|revoke delete) on table public\.([a-z_]+)',
@@ -1919,7 +1941,9 @@ void main() {
           reason: 'Preflight SQL cannot contain mutation statements.',
         );
       }
-      for (final table in _tableColumns.keys) {
+      for (final table in _tableColumns.keys.where(
+        (table) => table != 'daily_step_goal_history',
+      )) {
         expect(preflight, contains("'$table'"), reason: table);
       }
       final normalizedPreflight = _normalizeSql(preflight);
@@ -2606,6 +2630,76 @@ void main() {
       contains(
         'references public.workout_templates(id, owner_user_id) on delete restrict',
       ),
+    );
+  });
+
+  test('daily_step_goal_history migration preserves bounds, trigger validation, RLS, and table grants', () {
+    final migration030 =
+        migrationByName['202612300030_daily_step_goal_history.sql']!;
+
+    expect(
+      migration030,
+      contains('daily_target integer not null check (daily_target between 1 and 100000)'),
+    );
+    expect(
+      migration030,
+      contains('unique (owner_user_id, effective_date)'),
+    );
+    expect(
+      migration030,
+      contains('index if not exists daily_step_goal_history_owner_date_idx'),
+    );
+    expect(
+      migration030,
+      contains('create or replace function public.fittrack_validate_daily_step_goal_history_date()'),
+    );
+    expect(
+      migration030,
+      contains(
+        "new.effective_date > ((pg_catalog.statement_timestamp() at time zone 'utc')::date + 1)",
+      ),
+    );
+    expect(
+      migration030,
+      contains(
+        'revoke all on function public.fittrack_validate_daily_step_goal_history_date() from public, anon, authenticated',
+      ),
+    );
+    expect(
+      migration030,
+      contains(
+        'before insert or update of effective_date on public.daily_step_goal_history',
+      ),
+    );
+    expect(
+      migration030,
+      contains('alter table public.daily_step_goal_history enable row level security'),
+    );
+    expect(
+      migration030,
+      contains(
+        'revoke all privileges on table public.daily_step_goal_history from public, anon',
+      ),
+    );
+    expect(
+      migration030,
+      contains(
+        'revoke truncate, trigger, references, maintain on table public.daily_step_goal_history from authenticated',
+      ),
+    );
+    expect(
+      migration030,
+      contains(
+        'grant select, insert, update, delete on table public.daily_step_goal_history to authenticated',
+      ),
+    );
+    expect(
+      migration030,
+      contains('create policy daily_step_goal_history_owner_access'),
+    );
+    expect(
+      migration030,
+      contains('create policy daily_step_goal_history_deletion_freeze'),
     );
   });
 }

@@ -363,8 +363,13 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          final cardWidth = tester.getSize(find.byType(Card)).width;
-          expect(cardWidth, lessThanOrEqualTo(AppSizes.pageContentCompact));
+          final cardFinder = find.byType(Card);
+          final cardCount = cardFinder.evaluate().length;
+          expect(cardCount, greaterThan(0));
+          for (var i = 0; i < cardCount; i++) {
+            final cardWidth = tester.getSize(cardFinder.at(i)).width;
+            expect(cardWidth, lessThanOrEqualTo(AppSizes.pageContentCompact));
+          }
 
           final headerSemantics = tester
               .getSemantics(find.text('Today’s steps'))
@@ -496,6 +501,8 @@ void main() {
     ) async {
       final repository = FakeDailyStepsRepository();
       await _pumpSteps(tester, repository);
+      await tester.ensureVisible(find.byKey(const Key('record_daily_steps')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('record_daily_steps')));
       await tester.pumpAndSettle();
       expect(repository.requestedDates.first, _today());
@@ -517,6 +524,8 @@ void main() {
           count: 4300,
         );
       await _pumpSteps(tester, repository);
+      await tester.ensureVisible(find.byKey(const Key('record_daily_steps')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('record_daily_steps')));
       await tester.pumpAndSettle();
       expect(find.text('Update steps'), findsOneWidget);
@@ -970,6 +979,8 @@ void main() {
       (tester) async {
         final repository = FakeDailyStepsRepository();
         await _pumpSteps(tester, repository);
+        await tester.ensureVisible(find.byKey(const Key('manage_step_goal')));
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('manage_step_goal')));
         await tester.pumpAndSettle();
         final gate = Completer<void>();

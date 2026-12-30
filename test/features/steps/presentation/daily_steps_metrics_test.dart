@@ -12,6 +12,7 @@ import 'package:fittrack/features/profile/domain/profile_data_result.dart';
 import 'package:fittrack/features/profile/domain/profile_repository.dart';
 import 'package:fittrack/features/profile/domain/profile_values.dart';
 import 'package:fittrack/features/profile/presentation/profile_repository_scope.dart';
+import 'package:fittrack/features/steps/domain/daily_step_activity.dart';
 import 'package:fittrack/features/steps/domain/daily_step_record.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_values.dart';
 import 'package:fittrack/features/steps/domain/step_goal.dart';
@@ -170,6 +171,17 @@ class _FakeTracker extends ChangeNotifier
 
   @override
   AutomaticStepTrackingSnapshot get snapshot => _snapshot;
+
+  @override
+  DailyStepActivity? get currentActivity => null;
+
+  @override
+  Map<DateTime, int> get pendingLocalStepsByDate => const <DateTime, int>{};
+
+  @override
+  Future<DailyStepActivity?> loadActivityForDate(
+    DateTime calendarDate,
+  ) async => null;
 
   void emit(AutomaticStepTrackingSnapshot next) {
     _snapshot = next;
@@ -534,6 +546,8 @@ void main() {
         '5.63 km',
       );
 
+      await tester.ensureVisible(find.byKey(const Key('record_daily_steps')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('record_daily_steps')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('step_count_field')), '5000');
@@ -574,6 +588,8 @@ void main() {
         '5.63 km',
       );
 
+      await tester.ensureVisible(find.byKey(const Key('open_step_history')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('open_step_history')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(Key('step_history_record_${record.id}')));

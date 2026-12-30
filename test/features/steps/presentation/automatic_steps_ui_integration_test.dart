@@ -250,6 +250,8 @@ void main() {
       expect(find.text('Off'), findsOneWidget);
       expect(find.text('Enable automatic tracking'), findsOneWidget);
 
+      await tester.ensureVisible(find.byKey(const Key('automatic_steps_toggle')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('automatic_steps_toggle')));
       await tester.pumpAndSettle();
       expect(find.text('Active (foreground)'), findsOneWidget);
