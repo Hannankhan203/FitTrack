@@ -67,6 +67,7 @@ DailyStepCheckpoint _checkpoint({
   StepSensorKind sensorKind = StepSensorKind.stepCounter,
   int? lastCounterValue = 10000,
   int? lastElapsedRealtimeMs = 120000,
+  DateTime? lastEventTimestamp,
   bool pendingSync = false,
   bool isManualBaseline = false,
 }) => DailyStepCheckpoint(
@@ -75,7 +76,7 @@ DailyStepCheckpoint _checkpoint({
   accumulatedSteps: accumulatedSteps,
   sensorKind: sensorKind,
   lastCounterValue: lastCounterValue,
-  lastEventTimestamp: DateTime.utc(2026, 12, 29, 10),
+  lastEventTimestamp: lastEventTimestamp ?? DateTime.utc(2026, 12, 29, 10),
   lastElapsedRealtimeMs: lastElapsedRealtimeMs,
   updatedAt: DateTime.utc(2026, 12, 29, 10),
   pendingSync: pendingSync,
@@ -280,12 +281,10 @@ class _ProjectionFakeSensorSource
         VerifiedSpoolAckStepSensorSource,
         DisplayProjectionStepSensorSource {
   _ProjectionFakeSensorSource({
-    this.sensorKind = StepSensorKind.stepCounter,
     this.nativeSessionEpoch = 1,
     this.omitEpochOnStart = false,
   });
 
-  final StepSensorKind sensorKind;
   int nativeSessionEpoch;
   bool omitEpochOnStart;
 
@@ -313,9 +312,9 @@ class _ProjectionFakeSensorSource
   Future<StepSensorCapabilities> getCapabilities() async =>
       StepSensorCapabilities(
         isSupported: true,
-        hasStepCounter: sensorKind == StepSensorKind.stepCounter,
-        hasStepDetector: sensorKind == StepSensorKind.stepDetector,
-        preferredSensor: sensorKind,
+        hasStepCounter: true,
+        hasStepDetector: false,
+        preferredSensor: StepSensorKind.stepCounter,
       );
 
   @override
@@ -334,7 +333,7 @@ class _ProjectionFakeSensorSource
       StepSensorStartResult(
         started: true,
         status: StepTrackingStatus.listening,
-        activeSensor: sensorKind,
+        activeSensor: StepSensorKind.stepCounter,
         permissionState: StepPermissionState.granted,
       );
 
@@ -359,7 +358,7 @@ class _ProjectionFakeSensorSource
       isListening: true,
       activeOwnerUserId: normalizedOwner,
       sensorOwnership: StepSensorOwnership.backgroundService,
-      activeSensor: sensorKind,
+      activeSensor: StepSensorKind.stepCounter,
       hasBufferedReadings: pendingDrainResult?.readings.isNotEmpty ?? false,
       bufferedReadingCount: pendingDrainResult?.readings.length ?? 0,
       lastBufferedSequence: pendingDrainResult?.lastBufferedSequence ?? 0,
@@ -372,7 +371,7 @@ class _ProjectionFakeSensorSource
       started: true,
       status: BackgroundTrackingStartStatus.started,
       sensorOwnership: StepSensorOwnership.backgroundService,
-      activeSensor: sensorKind,
+      activeSensor: StepSensorKind.stepCounter,
       permissionState: StepPermissionState.granted,
       servicePhase: BackgroundServiceStartPhase.ready,
       isReady: true,
@@ -847,9 +846,15 @@ void main() {
 
       // Duplicate identical resume/refresh does not spam redundant seeds after completion.
       final seedCountBeforeResume = sensor.seededProjections.length;
+      final notifCountBeforeResume =
+          sensor.backgroundNotificationUpdates.length;
       await tracker.setForeground(false);
       await tracker.setForeground(true);
       await tracker.waitForPendingDisplayProjectionSeeds();
+      expect(
+        sensor.backgroundNotificationUpdates.length,
+        greaterThanOrEqualTo(notifCountBeforeResume + 1),
+      );
       expect(
         sensor.seededProjections.length,
         greaterThanOrEqualTo(seedCountBeforeResume + 1),
@@ -877,6 +882,7 @@ void main() {
           sensorKind: StepSensorKind.stepCounter,
           lastCounterValue: 5000,
           lastElapsedRealtimeMs: 10000,
+          lastEventTimestamp: DateTime(2026, 12, 29, 9, 50),
         ),
       );
       final prefsStore = LocalStepTrackingPreferencesStore(store: _MemPrefsKv());

@@ -600,7 +600,9 @@ class MethodChannelStepSensorSource
     final month = int.tryParse(match.group(2)!);
     final day = int.tryParse(match.group(3)!);
     if (year == null || month == null || day == null) return null;
-    if (year < 1 || month < 1 || month > 12 || day < 1) return null;
+    if (year < 1970 || year > 9999 || month < 1 || month > 12 || day < 1) {
+      return null;
+    }
     final maxDay = switch (month) {
       1 || 3 || 5 || 7 || 8 || 10 || 12 => 31,
       4 || 6 || 9 || 11 => 30,

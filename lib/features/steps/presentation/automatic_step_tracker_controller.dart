@@ -357,6 +357,8 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     _initializingOwnerId = normalizedOwner;
     final opGeneration = ++_ownerGeneration;
     if (previousOwner != normalizedOwner) {
+      _backgroundServiceActive = false;
+      _invalidateBackgroundNotificationSync();
       _metricsController?.clear();
     }
 
@@ -845,6 +847,8 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     final shouldFlushPreviousSpool =
         previousOwner != null && _canFlushOwnerSpoolBeforeDetach(previousOwner);
     final opGeneration = ++_ownerGeneration;
+    _backgroundServiceActive = false;
+    _invalidateBackgroundNotificationSync();
     _metricsController?.clear();
     _syncingAuth = false;
     _initializingOwnerId = null;
@@ -4515,6 +4519,10 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       return;
     }
 
+    if (forceReseedProjection &&
+        _sensorSource is DisplayProjectionStepSensorSource) {
+      _lastConfirmedBackgroundNotification = null;
+    }
     final payload = _buildBackgroundNotificationPayload(snapshot);
     final key = _BackgroundNotificationSyncKey(
       ownerUserId: owner,

@@ -177,6 +177,12 @@ void main() {
       );
       expect(
         (await source.seedDisplayProjection(
+          _validCounterPayload(activeLocalDate: '1969-12-31'),
+        )).status,
+        DisplayProjectionSeedStatus.invalidDate,
+      );
+      expect(
+        (await source.seedDisplayProjection(
           _validCounterPayload(baseAccumulatedSteps: -1),
         )).status,
         DisplayProjectionSeedStatus.invalidStepBaseline,

@@ -1542,6 +1542,7 @@ class StepTrackingRuntime private constructor(
         body: String?,
         invalidateProjection: Boolean = true,
     ): StepNotificationContent? = synchronized(lock) {
+        val previousContent = confirmedNotificationTracker.lastConfirmedContent
         val synced = confirmedNotificationTracker.syncFromChannel(
             activeOwnerUserId = activeOwnerUserId,
             isTrackingEnabled = isTrackingEnabled,
@@ -1551,7 +1552,7 @@ class StepTrackingRuntime private constructor(
             title = title,
             body = body,
         )
-        if (synced != null && invalidateProjection) {
+        if (synced != null && invalidateProjection && synced != previousContent) {
             displayProjectionTracker.invalidate()
         }
         synced

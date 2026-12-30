@@ -1662,6 +1662,66 @@ class StepDisplayProjectionTest {
         assertNotNull(harness.projectionTracker.snapshot())
     }
 
+    @Test
+    fun channelSyncPreservesProjectionForSameConfirmedContentAndInvalidatesOnChange() {
+        val harness = ProjectionHarness()
+        val confirmed = StepNotificationContent(
+            title = StepNotificationManager.DEFAULT_TITLE,
+            body = "5,420 steps · Est. 3.90 km",
+        )
+        harness.confirmedTracker.updateDirect(
+            activeOwnerUserId = OWNER_A,
+            requestedOwnerUserId = OWNER_A,
+            title = confirmed.title,
+            body = confirmed.body,
+        )
+        assertEquals(
+            StepProjectionSeedStatus.ACCEPTED,
+            harness.seed(
+                StepDisplayProjectionSeed(
+                    ownerUserId = OWNER_A,
+                    sessionEpoch = harness.confirmedTracker.sessionEpoch,
+                    activeLocalDate = "2026-12-29",
+                    baseAccumulatedSteps = 5_420,
+                    baseCounterValue = 10_000.0,
+                    baseElapsedRealtimeMs = 120_000L,
+                    sensorMode = StepProjectionSensorMode.STEP_COUNTER,
+                ),
+            ),
+        )
+
+        // Mirrors StepTrackingRuntime.syncConfirmedNotificationFromChannel guard.
+        fun simulateChannelSync(title: String, body: String, invalidateProjection: Boolean) {
+            synchronized(harness.lock) {
+                val previous = harness.confirmedTracker.lastConfirmedContent
+                val synced = harness.confirmedTracker.syncFromChannel(
+                    activeOwnerUserId = OWNER_A,
+                    isTrackingEnabled = harness.isTrackingEnabled,
+                    servicePhase = harness.servicePhase,
+                    serviceOwnerUserId = OWNER_A,
+                    restoredFromBoot = false,
+                    title = title,
+                    body = body,
+                )
+                if (synced != null && invalidateProjection && synced != previous) {
+                    harness.projectionTracker.invalidate()
+                }
+            }
+        }
+
+        // Same confirmed content (e.g. channel repost after dismissal) keeps projection active.
+        simulateChannelSync(confirmed.title, confirmed.body, invalidateProjection = true)
+        assertNotNull(harness.projectionTracker.snapshot())
+
+        // Changed confirmed content still invalidates the stale projection.
+        simulateChannelSync(
+            StepNotificationManager.DEFAULT_TITLE,
+            "5,500 steps · Est. 3.96 km",
+            invalidateProjection = true,
+        )
+        assertNull(harness.projectionTracker.snapshot())
+    }
+
 
     private fun counterReading(
         value: Double,
