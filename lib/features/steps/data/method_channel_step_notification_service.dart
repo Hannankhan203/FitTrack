@@ -27,13 +27,57 @@ class MethodChannelStepNotificationService implements StepNotificationService {
   static const String methodRequestPermission = 'requestPermission';
   static const String methodShowOrUpdate = 'showOrUpdate';
   static const String methodCancel = 'cancel';
+  static const String methodConsumePendingDestination =
+      'consumePendingDestination';
+  static const String methodOnOpenDestination = 'onOpenDestination';
+  static const String destinationDailySteps = 'daily_steps';
 
   final MethodChannel _methodChannel;
   final bool? _isAndroidOverride;
+  void Function(String destination)? _destinationHandler;
 
   bool get _isAndroid =>
       _isAndroidOverride ??
       (!kIsWeb && defaultTargetPlatform == TargetPlatform.android);
+
+  /// Registers a listener for warm-start `"Open Daily Steps"` notification
+  /// actions delivered by `MainActivity.onNewIntent(...)`.
+  void setDestinationHandler(void Function(String destination)? handler) {
+    _destinationHandler = handler;
+    if (!_isAndroid) return;
+    if (handler == null) {
+      _methodChannel.setMethodCallHandler(null);
+      return;
+    }
+    _methodChannel.setMethodCallHandler((call) async {
+      if (call.method == methodOnOpenDestination && call.arguments is String) {
+        final destination = (call.arguments as String).trim();
+        if (destination.isNotEmpty) {
+          _destinationHandler?.call(destination);
+        }
+      }
+    });
+  }
+
+  /// Consumes any one-shot cold-start notification destination recorded by
+  /// `MainActivity`, returning `null` on non-Android platforms or when absent.
+  Future<String?> consumePendingDestination() async {
+    if (!_isAndroid) return null;
+    try {
+      final raw = await _methodChannel.invokeMethod<Object?>(
+        methodConsumePendingDestination,
+      );
+      if (raw is String) {
+        final clean = raw.trim();
+        return clean.isEmpty ? null : clean;
+      }
+      return null;
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
 
   @override
   Future<StepNotificationPermissionResult> checkPermission() async {

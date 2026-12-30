@@ -89,9 +89,9 @@ class StepNotificationUpdateCoalescingTest {
             isNotificationAllowed = { notificationsEnabled && notificationPermissionAllowed },
             isTrackingEligible = { trackingEligible },
             isNotificationCurrentlyPosted = { notificationCurrentlyPosted },
-            postNotification = { title, body ->
+            postContent = { content ->
                 notificationCurrentlyPosted = true
-                postedNotifications.add(StepNotificationContent(title = title, body = body))
+                postedNotifications.add(content)
             },
             cancelOsNotification = {
                 osCancelCalls++
@@ -130,6 +130,7 @@ class StepNotificationUpdateCoalescingTest {
                     updateCoordinator.repostAfterDismissal(
                         title = content.title,
                         body = content.body,
+                        displaySnapshot = content.displaySnapshot,
                         expectedCancelEpoch = expectedCancelEpoch,
                     )
                 },
@@ -538,6 +539,97 @@ class StepNotificationUpdateCoalescingTest {
         harness.scheduler.advanceBy(250L)
         assertEquals(2, harness.postedNotifications.size)
         assertEquals(latestBody, harness.postedNotifications.last().body)
+    }
+
+    @Test
+    fun goalOnlyOrUnitOnlySnapshotChangeIsNotDeduplicatedWhenTitleAndBodyMatch() {
+        val harness = CoalescingHarness()
+        val body = "5,000 steps · Est. 3.60 km · ~126 kcal"
+        val goal8k = StepNotificationDisplaySnapshot.create(
+            stepCount = 5_000,
+            distanceText = "3.60 km",
+            caloriesText = "126 kcal",
+            measurementUnit = StepMeasurementUnit.METRIC,
+            dailyGoal = 8_000,
+        )
+        val goal10k = StepNotificationDisplaySnapshot.create(
+            stepCount = 5_000,
+            distanceText = "3.60 km",
+            caloriesText = "126 kcal",
+            measurementUnit = StepMeasurementUnit.METRIC,
+            dailyGoal = 10_000,
+        )
+
+        val first = harness.updateCoordinator.showOrUpdate(
+            title = StepNotificationManager.DEFAULT_TITLE,
+            body = body,
+            displaySnapshot = goal8k,
+        )
+        assertTrue(first.posted)
+        assertFalse(first.deduplicated)
+
+        val exactDup = harness.updateCoordinator.showOrUpdate(
+            title = StepNotificationManager.DEFAULT_TITLE,
+            body = body,
+            displaySnapshot = goal8k,
+        )
+        assertFalse(exactDup.posted)
+        assertTrue(exactDup.deduplicated)
+
+        // Same title and body, but dailyGoal changed 8,000 -> 10,000: must NOT deduplicate.
+        harness.scheduler.advanceBy(StepNotificationManager.UPDATE_COALESCE_WINDOW_MS)
+        val goalChanged = harness.updateCoordinator.showOrUpdate(
+            title = StepNotificationManager.DEFAULT_TITLE,
+            body = body,
+            displaySnapshot = goal10k,
+        )
+        assertTrue(goalChanged.posted)
+        assertFalse(goalChanged.deduplicated)
+        assertEquals(2, harness.postedNotifications.size)
+        assertEquals(goal8k, harness.postedNotifications[0].displaySnapshot)
+        assertEquals(goal10k, harness.postedNotifications[1].displaySnapshot)
+    }
+
+    @Test
+    fun unitChangeAndDismissalRestorePreserveStructuredSnapshot() {
+        val harness = CoalescingHarness()
+        val metricSnap = StepNotificationDisplaySnapshot.create(
+            stepCount = 10_000,
+            distanceText = "7.25 km",
+            caloriesText = "254 kcal",
+            measurementUnit = StepMeasurementUnit.METRIC,
+            dailyGoal = 10_000,
+        )
+        val imperialSnap = StepNotificationDisplaySnapshot.create(
+            stepCount = 10_000,
+            distanceText = "4.50 mi",
+            caloriesText = "254 kcal",
+            measurementUnit = StepMeasurementUnit.IMPERIAL,
+            dailyGoal = 10_000,
+        )
+
+        assertTrue(
+            harness.updateCoordinator.showOrUpdate(
+                title = StepNotificationManager.DEFAULT_TITLE,
+                body = "10,000 steps · Est. 7.25 km · ~254 kcal",
+                displaySnapshot = metricSnap,
+            ).posted,
+        )
+        harness.scheduler.advanceBy(StepNotificationManager.UPDATE_COALESCE_WINDOW_MS)
+        assertTrue(
+            harness.updateCoordinator.showOrUpdate(
+                title = StepNotificationManager.DEFAULT_TITLE,
+                body = "10,000 steps · Est. 4.50 mi · ~254 kcal",
+                displaySnapshot = imperialSnap,
+            ).posted,
+        )
+        assertEquals(imperialSnap, harness.postedNotifications.last().displaySnapshot)
+
+        assertTrue(harness.simulateManualDismissal())
+        harness.postedNotifications.clear()
+        harness.scheduler.advanceBy(StepNotificationRestoreCoordinator.RESTORE_DELAY_MS)
+        assertEquals(1, harness.postedNotifications.size)
+        assertEquals(imperialSnap, harness.postedNotifications.single().displaySnapshot)
     }
 
     companion object {

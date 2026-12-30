@@ -11,6 +11,7 @@ import '../domain/daily_steps_values.dart';
 import '../domain/step_goal.dart';
 import '../domain/step_goal_history_entry.dart';
 import 'step_formatters.dart';
+import 'step_notification_coordinator_scope.dart';
 
 class StepGoalFormPage extends StatefulWidget {
   const StepGoalFormPage({required this.repository, super.key});
@@ -143,6 +144,7 @@ class _StepGoalFormPageState extends State<StepGoalFormPage> {
             return;
           }
         }
+        StepNotificationCoordinatorScope.refreshMetricsIfPresent(context);
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(

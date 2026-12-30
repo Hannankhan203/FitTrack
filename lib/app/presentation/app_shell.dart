@@ -10,6 +10,10 @@ import '../../features/nutrition/presentation/nutrition_page.dart';
 import '../../features/profile/presentation/profile_page.dart';
 import '../../features/progress/presentation/progress_page.dart';
 import '../../features/settings/presentation/settings_page.dart';
+import '../../features/steps/data/method_channel_step_notification_service.dart';
+import '../../features/steps/presentation/automatic_step_tracker_scope.dart';
+import '../../features/steps/presentation/daily_steps_page.dart';
+import '../../features/steps/presentation/daily_steps_repository_scope.dart';
 import '../../features/workouts/presentation/workouts_page.dart';
 import '../../shared/widgets/fit_track_logo_mark.dart';
 
@@ -25,6 +29,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   int _selectedIndex = 0;
   final List<int> _refreshVersions = List<int>.filled(5, 0);
   bool _wasBackgrounded = false;
+  bool _dailyStepsRouteOpen = false;
+  final MethodChannelStepNotificationService _notificationDestinationChannel =
+      MethodChannelStepNotificationService();
 
   static const _destinations =
       <({String label, IconData icon, IconData selectedIcon})>[
@@ -59,12 +66,54 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _notificationDestinationChannel.setDestinationHandler(
+      _handleNotificationDestination,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _consumePendingNotificationDestination();
+    });
   }
 
   @override
   void dispose() {
+    _notificationDestinationChannel.setDestinationHandler(null);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  Future<void> _consumePendingNotificationDestination() async {
+    final destination = await _notificationDestinationChannel
+        .consumePendingDestination();
+    if (!mounted || destination == null) return;
+    _handleNotificationDestination(destination);
+  }
+
+  void _handleNotificationDestination(String destination) {
+    if (!mounted ||
+        destination !=
+            MethodChannelStepNotificationService.destinationDailySteps ||
+        _dailyStepsRouteOpen) {
+      return;
+    }
+    _openDailyStepsFromNotification();
+  }
+
+  Future<void> _openDailyStepsFromNotification() async {
+    if (!mounted || _dailyStepsRouteOpen) return;
+    _dailyStepsRouteOpen = true;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: 'daily_steps'),
+          builder: (_) => DailyStepsPage(
+            repository: DailyStepsRepositoryScope.maybeOf(context),
+            trackingController: AutomaticStepTrackerScope.maybeOf(context),
+          ),
+        ),
+      );
+    } finally {
+      _dailyStepsRouteOpen = false;
+    }
   }
 
   @override

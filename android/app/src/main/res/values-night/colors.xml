@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- FitTrack step-tracking notification tokens (dark theme) -->
+    <color name="notification_bg_canvas">#101A2C</color>
+    <color name="notification_surface">#162238</color>
+    <color name="notification_surface_elevated">#1E2E4A</color>
+    <color name="notification_surface_interactive">#243554</color>
+    <color name="notification_accent">#A3FF12</color>
+    <color name="notification_accent_container">#1D2F52</color>
+    <color name="notification_on_accent_container">#A3FF12</color>
+    <color name="notification_text_primary">#F3F6FA</color>
+    <color name="notification_text_secondary">#9BA9BF</color>
+    <color name="notification_outline">#2C3C59</color>
+    <color name="notification_data_blue">#9AB2FF</color>
+    <color name="notification_deep_coral">#FFB394</color>
+    <color name="notification_success">#8FDEAA</color>
+    <color name="notification_progress_track">#2C3C59</color>
+</resources>

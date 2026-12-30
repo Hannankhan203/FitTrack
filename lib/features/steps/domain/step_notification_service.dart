@@ -148,6 +148,127 @@ final class StepNotificationPermissionResult {
   );
 }
 
+/// Immutable, privacy-safe structured display snapshot shared between FitTrack's
+/// compact and expanded Android step-tracking notifications.
+///
+/// Contains no account identifiers, emails, or personal IDs.
+@immutable
+final class StepNotificationDisplaySnapshot {
+  const StepNotificationDisplaySnapshot({
+    required this.stepCount,
+    required this.distanceText,
+    required this.caloriesText,
+    required this.measurementUnit,
+    required this.dailyGoal,
+    required this.progressPercent,
+    required this.remainingSteps,
+    required this.goalReached,
+    required this.noGoalState,
+  });
+
+  factory StepNotificationDisplaySnapshot.create({
+    required int? stepCount,
+    required String? distanceText,
+    required String? caloriesText,
+    String measurementUnit = 'metric',
+    int? dailyGoal,
+  }) {
+    final validSteps = stepCount != null && stepCount >= 0 ? stepCount : null;
+    final validGoal =
+        dailyGoal != null && dailyGoal >= 1 && dailyGoal <= 100000
+        ? dailyGoal
+        : null;
+    final normalizedUnit =
+        measurementUnit.trim().toLowerCase() == 'imperial'
+        ? 'imperial'
+        : 'metric';
+    final cleanDistance = distanceText?.trim();
+    final effectiveDistance = cleanDistance != null && cleanDistance.isNotEmpty
+        ? cleanDistance
+        : null;
+    final cleanCalories = caloriesText?.trim();
+    final effectiveCalories = cleanCalories != null && cleanCalories.isNotEmpty
+        ? cleanCalories
+        : null;
+
+    final int? progressPercent;
+    final int? remainingSteps;
+    final bool goalReached;
+    if (validGoal != null && validSteps != null) {
+      progressPercent = ((validSteps * 100) ~/ validGoal).clamp(0, 100);
+      remainingSteps = (validGoal - validSteps) > 0
+          ? (validGoal - validSteps)
+          : 0;
+      goalReached = validSteps >= validGoal;
+    } else {
+      progressPercent = null;
+      remainingSteps = null;
+      goalReached = false;
+    }
+
+    return StepNotificationDisplaySnapshot(
+      stepCount: validSteps,
+      distanceText: effectiveDistance,
+      caloriesText: effectiveCalories,
+      measurementUnit: normalizedUnit,
+      dailyGoal: validGoal,
+      progressPercent: progressPercent,
+      remainingSteps: remainingSteps,
+      goalReached: goalReached,
+      noGoalState: validGoal == null,
+    );
+  }
+
+  final int? stepCount;
+  final String? distanceText;
+  final String? caloriesText;
+  final String measurementUnit;
+  final int? dailyGoal;
+  final int? progressPercent;
+  final int? remainingSteps;
+  final bool goalReached;
+  final bool noGoalState;
+
+  Map<String, Object?> toChannelMap() => <String, Object?>{
+    'stepCount': stepCount,
+    'distanceText': distanceText,
+    'caloriesText': caloriesText,
+    'measurementUnit': measurementUnit,
+    'dailyGoal': dailyGoal,
+    'progressPercent': progressPercent,
+    'remainingSteps': remainingSteps,
+    'goalReached': goalReached,
+    'noGoalState': noGoalState,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is StepNotificationDisplaySnapshot &&
+          other.stepCount == stepCount &&
+          other.distanceText == distanceText &&
+          other.caloriesText == caloriesText &&
+          other.measurementUnit == measurementUnit &&
+          other.dailyGoal == dailyGoal &&
+          other.progressPercent == progressPercent &&
+          other.remainingSteps == remainingSteps &&
+          other.goalReached == goalReached &&
+          other.noGoalState == noGoalState;
+
+  @override
+  int get hashCode => Object.hash(
+    stepCount,
+    distanceText,
+    caloriesText,
+    measurementUnit,
+    dailyGoal,
+    progressPercent,
+    remainingSteps,
+    goalReached,
+    noGoalState,
+  );
+}
+
 /// Validated content payload for FitTrack's ongoing step-count notification.
 ///
 /// [stepCount] remains `null` when the daily count is unavailable so callers
@@ -158,6 +279,7 @@ final class StepNotificationPayload {
     required String title,
     required String body,
     this.stepCount,
+    this.displaySnapshot,
   }) : title = title.trim(),
        body = body.trim() {
     if (this.title.isEmpty) {
@@ -182,10 +304,18 @@ final class StepNotificationPayload {
   /// when unavailable. Never serialized as a fabricated zero.
   final int? stepCount;
 
-  /// Serializes only the fields accepted by the native `showOrUpdate` contract.
-  Map<String, String> toChannelMap() => <String, String>{
+  /// Optional structured snapshot driving both compact and expanded Android
+  /// notification states from a single source of truth.
+  final StepNotificationDisplaySnapshot? displaySnapshot;
+
+  /// Serializes the fields accepted by the native `showOrUpdate` contract.
+  /// Omits `displaySnapshot` when absent so legacy `{title, body}` callers and
+  /// tests remain backward-compatible.
+  Map<String, Object?> toChannelMap() => <String, Object?>{
     'title': title,
     'body': body,
+    if (displaySnapshot != null)
+      'displaySnapshot': displaySnapshot!.toChannelMap(),
   };
 
   @override
@@ -194,10 +324,11 @@ final class StepNotificationPayload {
       other is StepNotificationPayload &&
           other.title == title &&
           other.body == body &&
-          other.stepCount == stepCount;
+          other.stepCount == stepCount &&
+          other.displaySnapshot == displaySnapshot;
 
   @override
-  int get hashCode => Object.hash(title, body, stepCount);
+  int get hashCode => Object.hash(title, body, stepCount, displaySnapshot);
 }
 
 /// Typed result of attempting to display or update the persistent step

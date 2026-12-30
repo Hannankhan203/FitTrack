@@ -198,6 +198,7 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
     return StepNotificationMetricsController(
       profileRepositories: widget.profileRepositories,
       weightRepositories: widget.weightRepositories,
+      dailyStepsRepository: widget.dailyStepsRepository,
     );
   }
 

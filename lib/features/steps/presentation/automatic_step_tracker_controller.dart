@@ -4764,6 +4764,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       activeDateKey: formatStepsDate(activeDate),
       title: payload.title,
       body: payload.body,
+      displaySnapshot: payload.displaySnapshot,
     );
     final hasFlushInFlight = _backgroundNotificationFlushFuture != null;
     final needsNotification =
@@ -4805,11 +4806,23 @@ class AutomaticStepTrackerController extends ChangeNotifier {
 
           BackgroundNotificationUpdateResult? result;
           try {
-            result = await _sensorSource.updateBackgroundNotification(
-              ownerUserId: next.ownerUserId,
-              title: next.title,
-              body: next.body,
-            );
+            final sensorSource = _sensorSource;
+            if (sensorSource
+                is StructuredBackgroundNotificationStepSensorSource) {
+              result = await sensorSource
+                  .updateBackgroundNotificationWithSnapshot(
+                    ownerUserId: next.ownerUserId,
+                    title: next.title,
+                    body: next.body,
+                    displaySnapshot: next.displaySnapshot?.toChannelMap(),
+                  );
+            } else {
+              result = await sensorSource.updateBackgroundNotification(
+                ownerUserId: next.ownerUserId,
+                title: next.title,
+                body: next.body,
+              );
+            }
           } on Object {
             result = null;
           } finally {
@@ -5457,12 +5470,14 @@ final class _BackgroundNotificationSyncKey {
     required this.activeDateKey,
     required this.title,
     required this.body,
+    this.displaySnapshot,
   });
 
   final String ownerUserId;
   final String activeDateKey;
   final String title;
   final String body;
+  final StepNotificationDisplaySnapshot? displaySnapshot;
 
   @override
   bool operator ==(Object other) =>
@@ -5471,10 +5486,12 @@ final class _BackgroundNotificationSyncKey {
           other.ownerUserId == ownerUserId &&
           other.activeDateKey == activeDateKey &&
           other.title == title &&
-          other.body == body;
+          other.body == body &&
+          other.displaySnapshot == displaySnapshot;
 
   @override
-  int get hashCode => Object.hash(ownerUserId, activeDateKey, title, body);
+  int get hashCode =>
+      Object.hash(ownerUserId, activeDateKey, title, body, displaySnapshot);
 }
 
 @immutable

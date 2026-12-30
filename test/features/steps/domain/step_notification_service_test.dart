@@ -242,4 +242,100 @@ void main() {
       expect(malformed.shown, isFalse);
     });
   });
+
+  group('StepNotificationDisplaySnapshot', () {
+    test('computes progressPercent, remainingSteps, and flags for configured goals and goal reached', () {
+      final partial = StepNotificationDisplaySnapshot.create(
+        stepCount: 5420,
+        distanceText: '3.90 km',
+        caloriesText: '140 kcal',
+        measurementUnit: 'METRIC',
+        dailyGoal: 10000,
+      );
+      expect(partial.stepCount, 5420);
+      expect(partial.distanceText, '3.90 km');
+      expect(partial.caloriesText, '140 kcal');
+      expect(partial.measurementUnit, 'metric');
+      expect(partial.dailyGoal, 10000);
+      expect(partial.progressPercent, 54);
+      expect(partial.remainingSteps, 4580);
+      expect(partial.goalReached, isFalse);
+      expect(partial.noGoalState, isFalse);
+      expect(partial.toChannelMap(), const <String, Object?>{
+        'stepCount': 5420,
+        'distanceText': '3.90 km',
+        'caloriesText': '140 kcal',
+        'measurementUnit': 'metric',
+        'dailyGoal': 10000,
+        'progressPercent': 54,
+        'remainingSteps': 4580,
+        'goalReached': false,
+        'noGoalState': false,
+      });
+
+      final reached = StepNotificationDisplaySnapshot.create(
+        stepCount: 12500,
+        distanceText: ' 5.10 mi ',
+        caloriesText: null,
+        measurementUnit: ' Imperial ',
+        dailyGoal: 10000,
+      );
+      expect(reached.distanceText, '5.10 mi');
+      expect(reached.caloriesText, isNull);
+      expect(reached.measurementUnit, 'imperial');
+      expect(reached.progressPercent, 100);
+      expect(reached.remainingSteps, 0);
+      expect(reached.goalReached, isTrue);
+      expect(reached.noGoalState, isFalse);
+    });
+
+    test('represents no-goal state, clamps invalid goals/steps, and never fabricates calories', () {
+      final noGoal = StepNotificationDisplaySnapshot.create(
+        stepCount: 3200,
+        distanceText: '2.30 km',
+        caloriesText: '   ',
+        measurementUnit: 'unknown',
+        dailyGoal: null,
+      );
+      expect(noGoal.dailyGoal, isNull);
+      expect(noGoal.progressPercent, isNull);
+      expect(noGoal.remainingSteps, isNull);
+      expect(noGoal.goalReached, isFalse);
+      expect(noGoal.noGoalState, isTrue);
+      expect(noGoal.caloriesText, isNull);
+      expect(noGoal.measurementUnit, 'metric');
+
+      final invalidGoal = StepNotificationDisplaySnapshot.create(
+        stepCount: -10,
+        distanceText: '',
+        caloriesText: null,
+        dailyGoal: 0,
+      );
+      expect(invalidGoal.stepCount, isNull);
+      expect(invalidGoal.distanceText, isNull);
+      expect(invalidGoal.dailyGoal, isNull);
+      expect(invalidGoal.noGoalState, isTrue);
+
+      final tooHighGoal = StepNotificationDisplaySnapshot.create(
+        stepCount: 500,
+        distanceText: '0.35 km',
+        caloriesText: null,
+        dailyGoal: 100001,
+      );
+      expect(tooHighGoal.dailyGoal, isNull);
+      expect(tooHighGoal.noGoalState, isTrue);
+
+      final payload = StepNotificationPayload(
+        title: StepNotificationPayload.defaultTitle,
+        body: '3,200 steps · Est. 2.30 km',
+        stepCount: 3200,
+        displaySnapshot: noGoal,
+      );
+      expect(payload.toChannelMap(), <String, Object?>{
+        'title': StepNotificationPayload.defaultTitle,
+        'body': '3,200 steps · Est. 2.30 km',
+        'displaySnapshot': noGoal.toChannelMap(),
+      });
+    });
+  });
 }

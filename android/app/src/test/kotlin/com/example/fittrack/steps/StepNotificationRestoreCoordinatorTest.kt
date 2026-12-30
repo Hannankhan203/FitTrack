@@ -694,33 +694,140 @@ class StepNotificationRestoreCoordinatorTest {
     }
 
     @Test
-    fun presentationSpecUsesBigTextStylePreservesPrivacyAndPoint1RestoresMultiMetricContent() {
+    fun presentationSpecUsesDecoratedCustomViewOnApi24FallsBackToBigTextPreservesPrivacyAndRestoresSnapshot() {
         val multiMetricBody = "5,420 steps · Est. 3.90 km · ~140 kcal"
-        val spec = StepNotificationManager.buildPresentationSpec(
+        val snapshot = StepNotificationDisplaySnapshot.create(
+            stepCount = 5_420,
+            distanceText = "3.90 km",
+            caloriesText = "140 kcal",
+            measurementUnit = StepMeasurementUnit.METRIC,
+            dailyGoal = 10_000,
+        )
+
+        // API 24+: DecoratedCustomViewStyle with compact + expanded specs populated from one snapshot.
+        val api24Spec = StepNotificationManager.buildPresentationSpec(
             title = StepNotificationManager.DEFAULT_TITLE,
             body = multiMetricBody,
+            displaySnapshot = snapshot,
+            sdkInt = 24,
         )
+        assertEquals(StepNotificationManager.DEFAULT_TITLE, api24Spec.title)
+        assertEquals(multiMetricBody, api24Spec.contentText)
+        assertEquals(multiMetricBody, api24Spec.bigText)
+        assertTrue(api24Spec.usesDecoratedCustomViewStyle)
+        assertFalse(api24Spec.usesBigTextStyle)
+        assertTrue(api24Spec.ongoing)
+        assertTrue(api24Spec.onlyAlertOnce)
+        assertFalse(api24Spec.autoCancel)
+        assertEquals(Notification.CATEGORY_STATUS, api24Spec.category)
+        assertEquals(Notification.VISIBILITY_PRIVATE, api24Spec.visibility)
+        assertEquals(StepNotificationManager.DEFAULT_TITLE, api24Spec.publicTitle)
+        assertEquals(StepNotificationManager.PUBLIC_BODY, api24Spec.publicBody)
+        assertEquals(Notification.VISIBILITY_PUBLIC, api24Spec.publicVisibility)
+        // Lockscreen public version must never reveal metrics or goals.
+        assertFalse(api24Spec.publicBody.contains("5,420"))
+        assertFalse(api24Spec.publicBody.contains("3.90"))
+        assertFalse(api24Spec.publicBody.contains("140"))
+        assertFalse(api24Spec.publicBody.contains("10,000"))
+        assertFalse(api24Spec.publicBody.contains("54%"))
 
-        assertEquals(StepNotificationManager.DEFAULT_TITLE, spec.title)
-        assertEquals(multiMetricBody, spec.contentText)
-        assertEquals(multiMetricBody, spec.bigText)
-        assertTrue(spec.usesBigTextStyle)
-        assertTrue(spec.ongoing)
-        assertTrue(spec.onlyAlertOnce)
-        assertFalse(spec.autoCancel)
-        assertEquals(Notification.CATEGORY_STATUS, spec.category)
-        assertEquals(Notification.VISIBILITY_PRIVATE, spec.visibility)
-        assertEquals(StepNotificationManager.DEFAULT_TITLE, spec.publicTitle)
-        assertEquals(StepNotificationManager.PUBLIC_BODY, spec.publicBody)
-        assertEquals(Notification.VISIBILITY_PUBLIC, spec.publicVisibility)
+        // Compact spec assertions.
+        assertTrue(api24Spec.compactSpec.hasStepCount)
+        assertEquals("5,420", api24Spec.compactSpec.stepCountText)
+        assertEquals("Est. 3.90 km · ~140 kcal", api24Spec.compactSpec.secondaryText)
+        assertTrue(api24Spec.compactSpec.showProgressBar)
+        assertEquals(54, api24Spec.compactSpec.progressPercent)
+        assertEquals("54%", api24Spec.compactSpec.percentText)
 
+        // Expanded spec assertions.
+        assertTrue(api24Spec.expandedSpec.hasStepCount)
+        assertEquals("5,420", api24Spec.expandedSpec.stepCountText)
+        assertEquals("Steps today", api24Spec.expandedSpec.subtitle)
+        assertTrue(api24Spec.expandedSpec.showPercentChip)
+        assertEquals("54%", api24Spec.expandedSpec.percentChipText)
+        assertEquals("54% of daily goal", api24Spec.expandedSpec.goalStatusText)
+        assertEquals("Goal 10,000", api24Spec.expandedSpec.goalTargetText)
+        assertEquals("3.90 km", api24Spec.expandedSpec.distanceValue)
+        assertEquals("140 kcal", api24Spec.expandedSpec.caloriesValue)
+        assertEquals("Remaining", api24Spec.expandedSpec.remainingLabel)
+        assertEquals("4,580", api24Spec.expandedSpec.remainingValue)
+        assertFalse(api24Spec.expandedSpec.goalReached)
+
+        // Open Daily Steps action spec uses unique request code 41004 & immutable flag on API 23+.
+        val actionSpec = StepNotificationManager.buildOpenDailyStepsActionSpec(
+            packageName = "com.example.fittrack",
+            sdkInt = 31,
+        )
+        assertEquals(41004, actionSpec.requestCode)
+        assertEquals(StepNotificationManager.ACTION_OPEN_DAILY_STEPS, actionSpec.action)
+        assertEquals(StepNotificationManager.EXTRA_NOTIFICATION_DESTINATION, actionSpec.destinationKey)
+        assertEquals(StepNotificationManager.DESTINATION_DAILY_STEPS, actionSpec.destinationValue)
+        assertEquals(PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT, actionSpec.flags)
+        assertTrue(api24Spec.hasOpenDailyStepsAction)
+        assertEquals("Open Daily Steps", api24Spec.openDailyStepsActionLabel)
+        assertEquals(41004, api24Spec.openDailyStepsRequestCode)
+
+        // API 23 (< N): BigTextStyle remains active as fallback.
+        val api23Spec = StepNotificationManager.buildPresentationSpec(
+            title = StepNotificationManager.DEFAULT_TITLE,
+            body = multiMetricBody,
+            displaySnapshot = snapshot,
+            sdkInt = 23,
+        )
+        assertFalse(api23Spec.usesDecoratedCustomViewStyle)
+        assertTrue(api23Spec.usesBigTextStyle)
+
+        // No-goal state hides progress bar, percentage, and remaining count.
+        val noGoalSnapshot = StepNotificationDisplaySnapshot.create(
+            stepCount = 5_420,
+            distanceText = "3.90 km",
+            caloriesText = null,
+            measurementUnit = StepMeasurementUnit.METRIC,
+            dailyGoal = null,
+        )
+        val noGoalSpec = StepNotificationManager.buildPresentationSpec(
+            title = StepNotificationManager.DEFAULT_TITLE,
+            body = "5,420 steps · Est. 3.90 km",
+            displaySnapshot = noGoalSnapshot,
+            sdkInt = 34,
+        )
+        assertFalse(noGoalSpec.compactSpec.showProgressBar)
+        assertFalse(noGoalSpec.compactSpec.showPercent)
+        assertFalse(noGoalSpec.expandedSpec.showProgressBar)
+        assertFalse(noGoalSpec.expandedSpec.showPercentChip)
+        assertEquals("No daily goal set", noGoalSpec.expandedSpec.goalStatusText)
+        assertEquals("—", noGoalSpec.expandedSpec.caloriesValue)
+        assertEquals("—", noGoalSpec.expandedSpec.remainingValue)
+
+        // Goal reached state clamps percent at 100 and remaining steps at 0.
+        val reachedSnapshot = StepNotificationDisplaySnapshot.create(
+            stepCount = 12_500,
+            distanceText = "9.00 km",
+            caloriesText = "315 kcal",
+            measurementUnit = StepMeasurementUnit.METRIC,
+            dailyGoal = 10_000,
+        )
+        val reachedSpec = StepNotificationManager.buildPresentationSpec(
+            title = StepNotificationManager.DEFAULT_TITLE,
+            body = "12,500 steps · Est. 9.00 km · ~315 kcal",
+            displaySnapshot = reachedSnapshot,
+            sdkInt = 34,
+        )
+        assertEquals(100, reachedSpec.compactSpec.progressPercent)
+        assertEquals(100, reachedSpec.expandedSpec.progressPercent)
+        assertTrue(reachedSpec.expandedSpec.goalReached)
+        assertEquals("Goal reached", reachedSpec.expandedSpec.goalStatusText)
+        assertEquals("Status", reachedSpec.expandedSpec.remainingLabel)
+        assertEquals("Done", reachedSpec.expandedSpec.remainingValue)
+
+        // Dismissal restoration preserves the complete structured snapshot.
         val harness = TestNotificationHarness()
-        harness.startBackgroundSession(
-            content = StepNotificationContent(
-                title = StepNotificationManager.DEFAULT_TITLE,
-                body = multiMetricBody,
-            ),
+        val richContent = StepNotificationContent(
+            title = StepNotificationManager.DEFAULT_TITLE,
+            body = multiMetricBody,
+            displaySnapshot = snapshot,
         )
+        harness.startBackgroundSession(content = richContent)
         harness.postedNotifications.clear()
 
         assertTrue(harness.coordinator.onNotificationDismissed())
@@ -729,7 +836,71 @@ class StepNotificationRestoreCoordinatorTest {
 
         harness.scheduler.advanceBy(1L)
         assertEquals(1, harness.postedNotifications.size)
-        assertEquals(multiMetricBody, harness.postedNotifications.single().body)
+        val restored = harness.postedNotifications.single()
+        assertEquals(multiMetricBody, restored.body)
+        assertEquals(snapshot, restored.displaySnapshot)
+    }
+
+    @Test
+    fun fallbackAndChannelMapParsingPreservePrivacyAndNeverFabricateZeroCalories() {
+        // Fallback presentation when displaySnapshot is unavailable.
+        val fallbackSpec = StepNotificationManager.buildPresentationSpec(
+            title = StepNotificationManager.DEFAULT_TITLE,
+            body = StepNotificationManager.FALLBACK_BODY,
+            displaySnapshot = null,
+            sdkInt = 28,
+        )
+        assertTrue(fallbackSpec.usesDecoratedCustomViewStyle)
+        assertFalse(fallbackSpec.compactSpec.hasStepCount)
+        assertEquals(StepNotificationManager.FALLBACK_BODY, fallbackSpec.compactSpec.fallbackText)
+        assertFalse(fallbackSpec.compactSpec.showProgressBar)
+        assertFalse(fallbackSpec.expandedSpec.hasStepCount)
+        assertEquals(StepNotificationManager.FALLBACK_BODY, fallbackSpec.expandedSpec.fallbackText)
+        assertFalse(fallbackSpec.expandedSpec.showProgressBar)
+
+        // Zero steps with missing weight omits calories cleanly.
+        val zeroNoWeight = StepNotificationDisplayFormatter.formatNotificationContent(
+            steps = 0,
+            heightCm = 175.0,
+            weightKg = null,
+            unit = StepMeasurementUnit.METRIC,
+            dailyGoal = 6_000,
+        )
+        val zeroSpec = StepNotificationManager.buildPresentationSpec(
+            title = zeroNoWeight.title,
+            body = zeroNoWeight.body,
+            displaySnapshot = zeroNoWeight.displaySnapshot,
+            sdkInt = 34,
+        )
+        assertEquals("0", zeroSpec.expandedSpec.stepCountText)
+        assertEquals("0 km", zeroSpec.expandedSpec.distanceValue)
+        assertEquals("—", zeroSpec.expandedSpec.caloriesValue)
+        assertEquals("6,000", zeroSpec.expandedSpec.remainingValue)
+        assertEquals("Goal 6,000", zeroSpec.expandedSpec.goalTargetText)
+
+        // Channel map decoding accepts valid imperial map and fails closed on malformed types.
+        val decoded = StepNotificationDisplaySnapshot.fromChannelMap(
+            mapOf(
+                "stepCount" to 10_000,
+                "distanceText" to "4.50 mi",
+                "caloriesText" to null,
+                "measurementUnit" to "imperial",
+                "dailyGoal" to 8_000,
+            ),
+        )
+        assertNotNull(decoded)
+        assertEquals("imperial", decoded?.measurementUnit)
+        assertEquals(100, decoded?.progressPercent)
+        assertEquals(0, decoded?.remainingSteps)
+        assertTrue(decoded?.goalReached == true)
+        assertNull(decoded?.caloriesText)
+
+        assertNull(StepNotificationDisplaySnapshot.fromChannelMap("not-a-map"))
+        assertNull(
+            StepNotificationDisplaySnapshot.fromChannelMap(
+                mapOf("stepCount" to "5000"),
+            ),
+        )
     }
 
     companion object {

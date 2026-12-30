@@ -15,7 +15,8 @@ import '../domain/step_tracking_models.dart';
 class MethodChannelStepSensorSource
     implements
         VerifiedSpoolAckStepSensorSource,
-        DisplayProjectionStepSensorSource {
+        DisplayProjectionStepSensorSource,
+        StructuredBackgroundNotificationStepSensorSource {
   MethodChannelStepSensorSource({
     MethodChannel? methodChannel,
     EventChannel? eventChannel,
@@ -333,6 +334,19 @@ class MethodChannelStepSensorSource
     required String ownerUserId,
     required String title,
     required String body,
+  }) => updateBackgroundNotificationWithSnapshot(
+    ownerUserId: ownerUserId,
+    title: title,
+    body: body,
+  );
+
+  @override
+  Future<BackgroundNotificationUpdateResult>
+  updateBackgroundNotificationWithSnapshot({
+    required String ownerUserId,
+    required String title,
+    required String body,
+    Map<String, Object?>? displaySnapshot,
   }) async {
     final normalizedOwner = ownerUserId.trim();
     final cleanTitle = title.trim();
@@ -363,6 +377,7 @@ class MethodChannelStepSensorSource
           'ownerUserId': normalizedOwner,
           'title': cleanTitle,
           'body': cleanBody,
+          if (displaySnapshot != null) 'displaySnapshot': displaySnapshot,
         },
       );
       return BackgroundNotificationUpdateResult.fromChannelMap(raw);
@@ -547,6 +562,13 @@ class MethodChannelStepSensorSource
         status: DisplayProjectionSeedStatus.invalidMeasurement,
       );
     }
+    final dailyGoal = payload.dailyGoal;
+    if (dailyGoal != null &&
+        (dailyGoal < 1 || dailyGoal > _maxProjectionDailyGoal)) {
+      return const DisplayProjectionSeedResult.error(
+        status: DisplayProjectionSeedStatus.invalidMeasurement,
+      );
+    }
     if (!_isAndroid) {
       return const DisplayProjectionSeedResult.unsupported();
     }
@@ -562,6 +584,7 @@ class MethodChannelStepSensorSource
       'heightCm': payload.heightCm,
       'weightKg': payload.weightKg,
       'measurementUnit': normalizedUnit,
+      if (dailyGoal != null) 'dailyGoal': dailyGoal,
     };
     try {
       final raw = await _methodChannel.invokeMethod<Object?>(
@@ -581,6 +604,7 @@ class MethodChannelStepSensorSource
   static const double _maxProjectionHeightCm = 300.0;
   static const double _minProjectionWeightKg = 0.01;
   static const double _maxProjectionWeightKg = 1000.00;
+  static const int _maxProjectionDailyGoal = 100000;
 
   static final RegExp _canonicalUuidRegex = RegExp(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',

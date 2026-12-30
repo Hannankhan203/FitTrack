@@ -1449,6 +1449,7 @@ final class DisplayProjectionSeedPayload {
     this.heightCm,
     this.weightKg,
     this.measurementUnit = 'metric',
+    this.dailyGoal,
   });
 
   final String ownerUserId;
@@ -1461,6 +1462,7 @@ final class DisplayProjectionSeedPayload {
   final double? heightCm;
   final double? weightKg;
   final String measurementUnit;
+  final int? dailyGoal;
 
   Map<String, Object?> toChannelMap() => <String, Object?>{
     'ownerUserId': ownerUserId,
@@ -1473,6 +1475,7 @@ final class DisplayProjectionSeedPayload {
     'heightCm': heightCm,
     'weightKg': weightKg,
     'measurementUnit': measurementUnit,
+    if (dailyGoal != null) 'dailyGoal': dailyGoal,
   };
 
   @override
@@ -1488,7 +1491,8 @@ final class DisplayProjectionSeedPayload {
           other.baseElapsedRealtimeMs == baseElapsedRealtimeMs &&
           other.heightCm == heightCm &&
           other.weightKg == weightKg &&
-          other.measurementUnit == measurementUnit;
+          other.measurementUnit == measurementUnit &&
+          other.dailyGoal == dailyGoal;
 
   @override
   int get hashCode => Object.hash(
@@ -1502,6 +1506,7 @@ final class DisplayProjectionSeedPayload {
     heightCm,
     weightKg,
     measurementUnit,
+    dailyGoal,
   );
 }
 

@@ -370,5 +370,61 @@ void main() {
       expect(await service.cancel(), isFalse);
       expect(invoked, isFalse);
     });
+
+    test('serializes displaySnapshot when present and handles destination handoff', () async {
+      final calls = <MethodCall>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(methodChannel, (MethodCall call) async {
+            calls.add(call);
+            return switch (call.method) {
+              'showOrUpdate' => const <String, Object>{
+                'shown': true,
+                'deduplicated': false,
+                'notificationsEnabled': true,
+                'permissionStatus': 'granted',
+              },
+              'consumePendingDestination' => 'daily_steps',
+              _ => null,
+            };
+          });
+
+      final service = MethodChannelStepNotificationService(
+        isAndroidOverride: true,
+      );
+      final snapshot = StepNotificationDisplaySnapshot.create(
+        stepCount: 5420,
+        distanceText: '3.90 km',
+        caloriesText: '140 kcal',
+        measurementUnit: 'metric',
+        dailyGoal: 10000,
+      );
+      final payload = StepNotificationPayload(
+        title: StepNotificationPayload.defaultTitle,
+        body: '5,420 steps · Est. 3.90 km · ~140 kcal',
+        stepCount: 5420,
+        displaySnapshot: snapshot,
+      );
+      await service.showOrUpdate(payload);
+      expect(calls.single.method, 'showOrUpdate');
+      final sentArgs = calls.single.arguments as Map<Object?, Object?>;
+      expect(sentArgs['displaySnapshot'], snapshot.toChannelMap());
+
+      expect(await service.consumePendingDestination(), 'daily_steps');
+
+      String? receivedWarmDestination;
+      service.setDestinationHandler((dest) {
+        receivedWarmDestination = dest;
+      });
+      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage(
+            MethodChannelStepNotificationService.methodChannelName,
+            const StandardMethodCodec().encodeMethodCall(
+              const MethodCall('onOpenDestination', 'daily_steps'),
+            ),
+            (_) {},
+          );
+      expect(receivedWarmDestination, 'daily_steps');
+      service.setDestinationHandler(null);
+    });
   });
 }

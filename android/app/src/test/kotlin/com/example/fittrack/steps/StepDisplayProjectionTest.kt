@@ -131,14 +131,14 @@ class StepDisplayProjectionTest {
                 synchronized(lock) { isBackgroundEligibleLocked() || isNotificationChannelAttached }
             },
             isNotificationCurrentlyPosted = { notificationCurrentlyPosted },
-            postNotification = { title, body ->
+            postContent = { content ->
                 val toThrow = throwOnNextPost
                 if (toThrow != null) {
                     throwOnNextPost = null
                     throw toThrow
                 }
                 notificationCurrentlyPosted = true
-                postedNotifications.add(StepNotificationContent(title = title, body = body))
+                postedNotifications.add(content)
             },
             cancelOsNotification = {
                 notificationCurrentlyPosted = false
@@ -174,6 +174,7 @@ class StepDisplayProjectionTest {
                 updateCoordinator.showOrUpdate(
                     title = content.title,
                     body = content.body,
+                    displaySnapshot = content.displaySnapshot,
                     shouldProceed = shouldProceed,
                 )
             },
@@ -226,6 +227,7 @@ class StepDisplayProjectionTest {
                     updateCoordinator.repostAfterDismissal(
                         title = content.title,
                         body = content.body,
+                        displaySnapshot = content.displaySnapshot,
                         expectedCancelEpoch = expectedCancelEpoch,
                     )
                 },
@@ -1722,6 +1724,82 @@ class StepDisplayProjectionTest {
         assertNull(harness.projectionTracker.snapshot())
     }
 
+    @Test
+    fun dailyGoalSeedPropagatesToDetachedProjectionSnapshotAndRejectsInvalidGoals() {
+        val parsed = StepDisplayProjectionChannelParser.parse(
+            mapOf(
+                "ownerUserId" to OWNER_A,
+                "sessionEpoch" to 1L,
+                "activeLocalDate" to "2026-12-29",
+                "baseAccumulatedSteps" to 5_000,
+                "sensorMode" to HardwareStepSensorEngine.SENSOR_TYPE_COUNTER,
+                "baseCounterValue" to 100.0,
+                "baseElapsedRealtimeMs" to 1_000L,
+                "heightCm" to 175.0,
+                "weightKg" to 70.0,
+                "measurementUnit" to "metric",
+                "dailyGoal" to 10_000,
+            ),
+        )
+        assertTrue(parsed is StepDisplayProjectionSeedParseResult.Valid)
+        val validSeed = (parsed as StepDisplayProjectionSeedParseResult.Valid).seed
+        assertEquals(10_000, validSeed.dailyGoal)
+
+        // Invalid goal (<= 0 or > 100,000) is rejected cleanly.
+        val invalidLow = StepDisplayProjectionChannelParser.parse(
+            mapOf(
+                "ownerUserId" to OWNER_A,
+                "sessionEpoch" to 1L,
+                "activeLocalDate" to "2026-12-29",
+                "baseAccumulatedSteps" to 5_000,
+                "sensorMode" to HardwareStepSensorEngine.SENSOR_TYPE_DETECTOR,
+                "dailyGoal" to 0,
+            ),
+        )
+        assertTrue(invalidLow is StepDisplayProjectionSeedParseResult.Invalid)
+
+        val harness = ProjectionHarness(timeZone = UTC)
+        assertEquals(
+            StepProjectionSeedStatus.ACCEPTED,
+            harness.seed(
+                validSeed.copy(
+                    sessionEpoch = harness.confirmedTracker.sessionEpoch,
+                    weightKg = null,
+                ),
+            ),
+        )
+        assertEquals(10_000, harness.projectionTracker.snapshot()?.dailyGoal)
+
+        val projected = harness.handleReading(
+            counterReading(2_500.0, epochMs(2026, 12, 29, 12, 0), 10_000L),
+        )
+        assertEquals(StepProjectionOutcomeStatus.PROJECTED, projected?.status)
+        val snapshot = projected?.update?.content?.displaySnapshot
+        assertNotNull(snapshot)
+        assertEquals(7_400, snapshot?.stepCount)
+        assertEquals(10_000, snapshot?.dailyGoal)
+        assertEquals(74, snapshot?.progressPercent)
+        assertEquals(2_600, snapshot?.remainingSteps)
+        assertFalse(snapshot?.goalReached == true)
+        assertFalse(snapshot?.noGoalState == true)
+        // Weight missing -> structured snapshot omits calories completely.
+        assertNull(snapshot?.caloriesText)
+        assertEquals(snapshot, harness.postedNotifications.last().displaySnapshot)
+
+        // Zero steps with missing weight also omits calories in structured snapshot.
+        val zeroMissingWeight = StepNotificationDisplayFormatter.formatNotificationContent(
+            steps = 0,
+            heightCm = 170.0,
+            weightKg = null,
+            unit = StepMeasurementUnit.IMPERIAL,
+            dailyGoal = null,
+        )
+        assertNull(zeroMissingWeight.displaySnapshot?.caloriesText)
+        assertEquals("0 mi", zeroMissingWeight.displaySnapshot?.distanceText)
+        assertTrue(zeroMissingWeight.displaySnapshot?.noGoalState == true)
+        assertNull(zeroMissingWeight.displaySnapshot?.progressPercent)
+        assertNull(zeroMissingWeight.displaySnapshot?.remainingSteps)
+    }
 
     private fun counterReading(
         value: Double,

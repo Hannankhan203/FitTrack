@@ -15,22 +15,149 @@ enum class SensorOwnership(val id: String) {
 }
 
 /**
+ * Immutable, privacy-safe structured display snapshot shared verbatim between
+ * FitTrack's compact and expanded step-tracking notifications.
+ *
+ * Intentionally contains NO account identifiers, emails, or personal IDs so
+ * rendered notifications and lockscreen projections never leak identity data.
+ */
+data class StepNotificationDisplaySnapshot(
+    val stepCount: Int?,
+    val distanceText: String?,
+    val caloriesText: String?,
+    val measurementUnit: String = StepMeasurementUnit.METRIC.id,
+    val dailyGoal: Int? = null,
+    val progressPercent: Int? = null,
+    val remainingSteps: Int? = null,
+    val goalReached: Boolean = false,
+    val noGoalState: Boolean = dailyGoal == null,
+) {
+    companion object {
+        const val MIN_DAILY_GOAL = 1
+        const val MAX_DAILY_GOAL = 100_000
+        const val MAX_STEP_COUNT = Int.MAX_VALUE
+
+        /**
+         * Derives a validated, clamped snapshot from raw display values so goal
+         * percentage is strictly within `0..100`, remaining steps never go
+         * negative, and unconfigured goals remain explicitly `null`.
+         */
+        fun create(
+            stepCount: Int?,
+            distanceText: String?,
+            caloriesText: String?,
+            measurementUnit: StepMeasurementUnit = StepMeasurementUnit.METRIC,
+            dailyGoal: Int? = null,
+        ): StepNotificationDisplaySnapshot {
+            val validSteps = stepCount?.takeIf { it in 0..MAX_STEP_COUNT }
+            val validGoal = dailyGoal?.takeIf { it in MIN_DAILY_GOAL..MAX_DAILY_GOAL }
+            val cleanDistance = distanceText?.trim()?.takeIf { it.isNotEmpty() }
+            val cleanCalories = caloriesText?.trim()?.takeIf { it.isNotEmpty() }
+
+            val progressPercent: Int?
+            val remainingSteps: Int?
+            val goalReached: Boolean
+            if (validGoal != null && validSteps != null) {
+                val rawPercent = (validSteps.toLong() * 100L) / validGoal.toLong()
+                progressPercent = rawPercent.coerceIn(0L, 100L).toInt()
+                remainingSteps = (validGoal.toLong() - validSteps.toLong()).coerceAtLeast(0L).toInt()
+                goalReached = validSteps >= validGoal
+            } else {
+                progressPercent = null
+                remainingSteps = null
+                goalReached = false
+            }
+
+            return StepNotificationDisplaySnapshot(
+                stepCount = validSteps,
+                distanceText = cleanDistance,
+                caloriesText = cleanCalories,
+                measurementUnit = measurementUnit.id,
+                dailyGoal = validGoal,
+                progressPercent = progressPercent,
+                remainingSteps = remainingSteps,
+                goalReached = goalReached,
+                noGoalState = validGoal == null,
+            )
+        }
+
+        /**
+         * Strictly decodes a `displaySnapshot` MethodChannel map. Returns `null`
+         * when the input is absent or malformed so callers safely fall back to
+         * legacy `{title, body}` rendering without crashing.
+         */
+        fun fromChannelMap(raw: Any?): StepNotificationDisplaySnapshot? {
+            if (raw !is Map<*, *>) {
+                return null
+            }
+            val rawSteps = raw["stepCount"]
+            val stepCount = when (rawSteps) {
+                null -> null
+                is Int -> rawSteps.takeIf { it >= 0 }
+                is Long -> rawSteps.takeIf { it in 0L..MAX_STEP_COUNT.toLong() }?.toInt()
+                else -> return null
+            }
+
+            val rawDistance = raw["distanceText"]
+            val distanceText = when (rawDistance) {
+                null -> null
+                is String -> rawDistance.trim().takeIf { it.isNotEmpty() }
+                else -> return null
+            }
+
+            val rawCalories = raw["caloriesText"]
+            val caloriesText = when (rawCalories) {
+                null -> null
+                is String -> rawCalories.trim().takeIf { it.isNotEmpty() }
+                else -> return null
+            }
+
+            val rawUnit = raw["measurementUnit"]
+            val unit = when (rawUnit) {
+                null -> StepMeasurementUnit.METRIC
+                is String -> StepMeasurementUnit.fromId(rawUnit) ?: StepMeasurementUnit.METRIC
+                else -> return null
+            }
+
+            val rawGoal = raw["dailyGoal"]
+            val dailyGoal = when (rawGoal) {
+                null -> null
+                is Int -> rawGoal.takeIf { it in MIN_DAILY_GOAL..MAX_DAILY_GOAL }
+                is Long -> rawGoal.takeIf { it in MIN_DAILY_GOAL.toLong()..MAX_DAILY_GOAL.toLong() }?.toInt()
+                else -> return null
+            }
+
+            return create(
+                stepCount = stepCount,
+                distanceText = distanceText,
+                caloriesText = caloriesText,
+                measurementUnit = unit,
+                dailyGoal = dailyGoal,
+            )
+        }
+    }
+}
+
+/**
  * Confirmed notification content rendered for FitTrack's single ongoing
  * step-tracking notification ([StepNotificationManager.NOTIFICATION_ID]).
  */
 data class StepNotificationContent(
     val title: String,
     val body: String,
+    val displaySnapshot: StepNotificationDisplaySnapshot? = null,
 ) {
     companion object {
         fun normalize(
             title: String?,
             body: String?,
+            displaySnapshot: StepNotificationDisplaySnapshot? = null,
         ): StepNotificationContent = StepNotificationContent(
             title = title?.trim()?.takeIf { it.isNotEmpty() }
                 ?: StepNotificationManager.DEFAULT_TITLE,
             body = body?.trim()?.takeIf { it.isNotEmpty() }
                 ?: StepNotificationManager.FALLBACK_BODY,
+            displaySnapshot = displaySnapshot,
         )
     }
 }
@@ -333,6 +460,7 @@ internal class StepConfirmedNotificationTracker {
             StepTrackingRuntime.sanitizeNotificationContent(
                 title = it.title,
                 body = it.body,
+                displaySnapshot = it.displaySnapshot,
             )
         } ?: return
         val existing = lastConfirmedContent
@@ -347,10 +475,12 @@ internal class StepConfirmedNotificationTracker {
         requestedOwnerUserId: String?,
         title: String?,
         body: String?,
+        displaySnapshot: StepNotificationDisplaySnapshot? = null,
     ): StepNotificationContent? {
         val sanitized = StepTrackingRuntime.sanitizeNotificationContent(
             title = title,
             body = body,
+            displaySnapshot = displaySnapshot,
         ) ?: return null
         val requestedOwner = StepTrackingRuntime.normalizeOwnerId(requestedOwnerUserId)
         if (requestedOwner != null && activeOwnerUserId != requestedOwner) {
@@ -368,10 +498,12 @@ internal class StepConfirmedNotificationTracker {
         restoredFromBoot: Boolean,
         title: String?,
         body: String?,
+        displaySnapshot: StepNotificationDisplaySnapshot? = null,
     ): StepNotificationContent? {
         val sanitized = StepTrackingRuntime.sanitizeNotificationContent(
             title = title,
             body = body,
+            displaySnapshot = displaySnapshot,
         ) ?: return null
         if (activeOwnerUserId != null && isTrackingEnabled) {
             lastConfirmedContent = sanitized
@@ -521,6 +653,7 @@ class StepTrackingRuntime private constructor(
             notificationManager.showOrUpdate(
                 title = content.title,
                 body = content.body,
+                displaySnapshot = content.displaySnapshot,
                 shouldProceed = shouldProceed,
             )
         },
@@ -558,6 +691,7 @@ class StepTrackingRuntime private constructor(
                 notificationManager.repostAfterDismissal(
                     title = content.title,
                     body = content.body,
+                    displaySnapshot = content.displaySnapshot,
                     expectedCancelEpoch = expectedCancelEpoch,
                 )
             },
@@ -1521,12 +1655,14 @@ class StepTrackingRuntime private constructor(
         ownerUserId: String?,
         title: String?,
         body: String?,
+        displaySnapshot: StepNotificationDisplaySnapshot? = null,
     ): StepNotificationContent? = synchronized(lock) {
         val updated = confirmedNotificationTracker.updateDirect(
             activeOwnerUserId = activeOwnerUserId,
             requestedOwnerUserId = ownerUserId,
             title = title,
             body = body,
+            displaySnapshot = displaySnapshot,
         )
         if (updated != null) {
             displayProjectionTracker.invalidate()
@@ -1545,6 +1681,7 @@ class StepTrackingRuntime private constructor(
     fun syncConfirmedNotificationFromChannel(
         title: String?,
         body: String?,
+        displaySnapshot: StepNotificationDisplaySnapshot? = null,
         invalidateProjection: Boolean = true,
     ): StepNotificationContent? = synchronized(lock) {
         val previousContent = confirmedNotificationTracker.lastConfirmedContent
@@ -1556,6 +1693,7 @@ class StepTrackingRuntime private constructor(
             restoredFromBoot = restoredFromBoot,
             title = title,
             body = body,
+            displaySnapshot = displaySnapshot,
         )
         if (synced != null && invalidateProjection && synced != previousContent) {
             displayProjectionTracker.invalidate()
@@ -1609,6 +1747,7 @@ class StepTrackingRuntime private constructor(
         ownerUserId: String?,
         title: String?,
         body: String?,
+        displaySnapshot: StepNotificationDisplaySnapshot? = null,
         restoreIfDismissed: Boolean = false,
     ): BackgroundNotificationUpdateResult {
         val normalizedOwner = normalizeOwnerId(ownerUserId)
@@ -1619,7 +1758,11 @@ class StepTrackingRuntime private constructor(
                 notificationsEnabled = notificationManager.areNotificationsEnabled(),
                 message = "Owner user ID must be non-blank.",
             )
-        val sanitized = sanitizeNotificationContent(title = title, body = body)
+        val sanitized = sanitizeNotificationContent(
+            title = title,
+            body = body,
+            displaySnapshot = displaySnapshot,
+        )
             ?: return BackgroundNotificationUpdateResult(
                 status = BackgroundNotificationUpdateStatus.INVALID_ARGUMENTS,
                 updated = false,
@@ -1664,6 +1807,7 @@ class StepTrackingRuntime private constructor(
             val result = notificationManager.showOrUpdate(
                 title = sanitized.title,
                 body = sanitized.body,
+                displaySnapshot = sanitized.displaySnapshot,
                 restoreIfDismissed = restoreIfDismissed,
             )
             val accepted = result.posted || result.scheduled
@@ -2252,10 +2396,15 @@ class StepTrackingRuntime private constructor(
         fun sanitizeNotificationContent(
             title: String?,
             body: String?,
+            displaySnapshot: StepNotificationDisplaySnapshot? = null,
         ): StepNotificationContent? {
             val cleanTitle = title?.trim()?.takeIf { it.isNotEmpty() } ?: return null
             val cleanBody = body?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-            return StepNotificationContent(title = cleanTitle, body = cleanBody)
+            return StepNotificationContent(
+                title = cleanTitle,
+                body = cleanBody,
+                displaySnapshot = displaySnapshot,
+            )
         }
 
         fun defaultNotificationContent(): StepNotificationContent = StepNotificationContent(

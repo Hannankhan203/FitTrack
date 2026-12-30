@@ -1,5 +1,6 @@
 package com.example.fittrack
 
+import android.content.Intent
 import com.example.fittrack.steps.StepConnectivityChannelHandler
 import com.example.fittrack.steps.StepNotificationChannelHandler
 import com.example.fittrack.steps.StepSensorChannelHandler
@@ -26,8 +27,10 @@ class MainActivity : FlutterActivity() {
         val notificationHandler = StepNotificationChannelHandler(
             activity = this,
             notificationManager = runtime.notificationManager,
+            runtime = runtime,
         )
         notificationHandler.attach(flutterEngine.dartExecutor.binaryMessenger)
+        notificationHandler.handleLaunchIntent(intent)
         stepNotificationChannelHandler = notificationHandler
 
         val connectivityHandler = StepConnectivityChannelHandler(activity = this)
@@ -43,6 +46,12 @@ class MainActivity : FlutterActivity() {
         stepSensorChannelHandler?.detach()
         stepSensorChannelHandler = null
         super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        stepNotificationChannelHandler?.handleNewIntent(intent)
     }
 
     override fun onResume() {

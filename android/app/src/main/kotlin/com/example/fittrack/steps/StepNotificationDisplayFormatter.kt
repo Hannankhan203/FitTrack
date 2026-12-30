@@ -105,11 +105,13 @@ internal object StepNotificationDisplayFormatter {
         heightCm: Double?,
         weightKg: Double?,
         unit: StepMeasurementUnit = StepMeasurementUnit.METRIC,
+        dailyGoal: Int? = null,
     ): String = formatNotificationContent(
         steps = steps,
         heightCm = heightCm,
         weightKg = weightKg,
         unit = unit,
+        dailyGoal = dailyGoal,
     ).body
 
     fun formatNotificationContent(
@@ -117,17 +119,28 @@ internal object StepNotificationDisplayFormatter {
         heightCm: Double?,
         weightKg: Double?,
         unit: StepMeasurementUnit = StepMeasurementUnit.METRIC,
+        dailyGoal: Int? = null,
     ): StepNotificationContent {
         if (steps == null || steps < 0 || steps > MAX_STEP_COUNT) {
             return StepTrackingRuntime.defaultNotificationContent()
         }
 
+        val validatedWeightKg = weightKg?.let(::validateWeightKg)
         val stepsText = "${formatStepCount(steps)} steps"
         if (steps == 0) {
             val zeroDistanceText = formatWalkingDistance(0.0, unit)
+            val snapshot = StepNotificationDisplaySnapshot.create(
+                stepCount = 0,
+                distanceText = zeroDistanceText,
+                // Never fabricate 0 kcal in the redesigned UI when valid weight is missing.
+                caloriesText = if (validatedWeightKg != null) formatActiveCaloriesKcal(0.0) else null,
+                measurementUnit = unit,
+                dailyGoal = dailyGoal,
+            )
             return StepNotificationContent(
                 title = StepNotificationManager.DEFAULT_TITLE,
                 body = "$stepsText · Est. $zeroDistanceText · ~0 kcal",
+                displaySnapshot = snapshot,
             )
         }
 
@@ -149,6 +162,13 @@ internal object StepNotificationDisplayFormatter {
             return StepNotificationContent(
                 title = StepNotificationManager.DEFAULT_TITLE,
                 body = stepsText,
+                displaySnapshot = StepNotificationDisplaySnapshot.create(
+                    stepCount = steps,
+                    distanceText = null,
+                    caloriesText = null,
+                    measurementUnit = unit,
+                    dailyGoal = dailyGoal,
+                ),
             )
         }
 
@@ -159,17 +179,21 @@ internal object StepNotificationDisplayFormatter {
         }
         val distanceText = formatWalkingDistance(distanceForUnit, unit)
 
-        val validatedWeightKg = weightKg?.let(::validateWeightKg)
         val activeCaloriesKcal = if (validatedWeightKg != null) {
             validatedWeightKg * distanceKm * WALKING_ACTIVE_KCAL_PER_KG_PER_KM
         } else {
             null
         }
-        val body = if (activeCaloriesKcal != null &&
+        val caloriesText = if (activeCaloriesKcal != null &&
             activeCaloriesKcal.isFinite() &&
             activeCaloriesKcal >= 0.0
         ) {
-            "$stepsText · Est. $distanceText · ~${formatActiveCaloriesKcal(activeCaloriesKcal)}"
+            formatActiveCaloriesKcal(activeCaloriesKcal)
+        } else {
+            null
+        }
+        val body = if (caloriesText != null) {
+            "$stepsText · Est. $distanceText · ~$caloriesText"
         } else {
             "$stepsText · Est. $distanceText"
         }
@@ -177,6 +201,13 @@ internal object StepNotificationDisplayFormatter {
         return StepNotificationContent(
             title = StepNotificationManager.DEFAULT_TITLE,
             body = body,
+            displaySnapshot = StepNotificationDisplaySnapshot.create(
+                stepCount = steps,
+                distanceText = distanceText,
+                caloriesText = caloriesText,
+                measurementUnit = unit,
+                dailyGoal = dailyGoal,
+            ),
         )
     }
 

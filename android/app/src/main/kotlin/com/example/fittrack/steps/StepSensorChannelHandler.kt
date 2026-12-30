@@ -282,6 +282,7 @@ class StepSensorChannelHandler(
 
         val title = (args[ARG_TITLE] as? String)?.trim()?.takeIf { it.isNotEmpty() }
         val body = (args[ARG_BODY] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+        val displaySnapshot = StepNotificationDisplaySnapshot.fromChannelMap(args[ARG_DISPLAY_SNAPSHOT])
 
         // Already confirmed ready for this exact owner: keep listening without
         // redundant startForegroundService() calls; update/restore notification if provided.
@@ -294,6 +295,7 @@ class StepSensorChannelHandler(
                     ownerUserId = ownerUserId,
                     title = title,
                     body = body,
+                    displaySnapshot = displaySnapshot,
                     restoreIfDismissed = true,
                 )
             }
@@ -471,10 +473,12 @@ class StepSensorChannelHandler(
         val ownerUserId = args[ARG_OWNER_USER_ID] as? String
         val title = args[ARG_TITLE] as? String
         val body = args[ARG_BODY] as? String
+        val displaySnapshot = StepNotificationDisplaySnapshot.fromChannelMap(args[ARG_DISPLAY_SNAPSHOT])
         val updateResult = runtime.updateBackgroundNotification(
             ownerUserId = ownerUserId,
             title = title,
             body = body,
+            displaySnapshot = displaySnapshot,
         )
         result.success(updateResult.toChannelMap())
     }
@@ -616,6 +620,7 @@ class StepSensorChannelHandler(
         const val ARG_FORCE_STOP = "forceStop"
         const val ARG_TITLE = "title"
         const val ARG_BODY = "body"
+        const val ARG_DISPLAY_SNAPSHOT = "displaySnapshot"
         const val ARG_UP_TO_SEQUENCE = "upToSequence"
         const val ARG_EXPECTED_LAST_READING_ID = "expectedLastReadingId"
         const val ARG_HAS_PENDING_PRIOR_DAY_BLOCK = "hasPendingPriorDayBlock"

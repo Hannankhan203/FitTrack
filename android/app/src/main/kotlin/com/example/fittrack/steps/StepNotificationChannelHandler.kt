@@ -1,6 +1,7 @@
 package com.example.fittrack.steps
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import io.flutter.plugin.common.BinaryMessenger
@@ -17,11 +18,13 @@ import io.flutter.plugin.common.MethodChannel
  * - `checkPermission`: no arguments -> returns
  *   `{ status: String, notificationsEnabled: Boolean, runtimePermissionGranted: Boolean, canShowNotification: Boolean }`.
  * - `requestPermission`: no arguments -> returns the same map after resolution.
- * - `showOrUpdate`: requires `{ title: non-blank String, body: non-blank String }` -> returns
+ * - `showOrUpdate`: requires `{ title: non-blank String, body: non-blank String, displaySnapshot?: Map }` -> returns
  *   `{ shown: Boolean, deduplicated: Boolean, notificationsEnabled: Boolean, permissionStatus: String }`.
  *   Returns error `invalid_arguments` for malformed inputs, `permission_denied` on
  *   [SecurityException], or `notification_error` on unexpected notification failures.
  * - `cancel`: no arguments -> returns `Boolean` (`true` if cancellation was dispatched).
+ * - `consumePendingDestination`: no arguments -> returns and clears any one-shot
+ *   cold-start notification destination (`"daily_steps"` or `null`).
  */
 class StepNotificationChannelHandler(
     private val activity: Activity,
@@ -34,7 +37,9 @@ class StepNotificationChannelHandler(
 ) : MethodChannel.MethodCallHandler {
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val destinationLock = Any()
     private var methodChannel: MethodChannel? = null
+    private var pendingDestination: String? = null
 
     @Volatile
     private var isAttached: Boolean = false
@@ -54,6 +59,65 @@ class StepNotificationChannelHandler(
         permissionManager.cancelPendingRequest()
         methodChannel?.setMethodCallHandler(null)
         methodChannel = null
+    }
+
+    /**
+     * Records any one-shot `"Open Daily Steps"` destination on cold start so
+     * Flutter's `AppShell` can consume it once mounted via [METHOD_CONSUME_PENDING_DESTINATION].
+     */
+    fun handleLaunchIntent(intent: Intent?): Boolean {
+        val destination = consumeSupportedDestinationFromIntent(intent) ?: return false
+        synchronized(destinationLock) {
+            pendingDestination = destination
+        }
+        return true
+    }
+
+    /**
+     * Handles warm-start notification action intents arriving via `MainActivity.onNewIntent`,
+     * dispatching immediately to Flutter when attached and retaining as pending if Dart has not
+     * registered its destination handler yet.
+     */
+    fun handleNewIntent(intent: Intent?): Boolean {
+        val destination = consumeSupportedDestinationFromIntent(intent) ?: return false
+        synchronized(destinationLock) {
+            pendingDestination = destination
+        }
+        val channel = methodChannel
+        if (isAttached && channel != null) {
+            mainHandler.post {
+                val activeChannel = methodChannel
+                if (!isAttached || activeChannel == null) {
+                    return@post
+                }
+                activeChannel.invokeMethod(
+                    METHOD_ON_OPEN_DESTINATION,
+                    destination,
+                    object : MethodChannel.Result {
+                        override fun success(result: Any?) {
+                            synchronized(destinationLock) {
+                                if (pendingDestination == destination) {
+                                    pendingDestination = null
+                                }
+                            }
+                        }
+
+                        override fun error(
+                            errorCode: String,
+                            errorMessage: String?,
+                            errorDetails: Any?,
+                        ) {
+                            // Keep pendingDestination so cold-start/mount fallback can consume it.
+                        }
+
+                        override fun notImplemented() {
+                            // Dart handler is not registered yet; keep pendingDestination.
+                        }
+                    },
+                )
+            }
+        }
+        return true
     }
 
     fun onRequestPermissionsResult(
@@ -87,7 +151,35 @@ class StepNotificationChannelHandler(
             METHOD_CANCEL -> {
                 handleCancel(result)
             }
+            METHOD_CONSUME_PENDING_DESTINATION -> {
+                val consumed = synchronized(destinationLock) {
+                    val value = pendingDestination
+                    pendingDestination = null
+                    value
+                }
+                result.success(consumed)
+            }
             else -> result.notImplemented()
+        }
+    }
+
+    private fun consumeSupportedDestinationFromIntent(intent: Intent?): String? {
+        if (intent == null) {
+            return null
+        }
+        val matchesAction = intent.action == StepNotificationManager.ACTION_OPEN_DAILY_STEPS
+        val rawDestination = intent.getStringExtra(
+            StepNotificationManager.EXTRA_NOTIFICATION_DESTINATION,
+        )?.trim()
+        if (!matchesAction && rawDestination == null) {
+            return null
+        }
+        intent.removeExtra(StepNotificationManager.EXTRA_NOTIFICATION_DESTINATION)
+        if (matchesAction) {
+            intent.action = null
+        }
+        return rawDestination?.takeIf {
+            it == StepNotificationManager.DESTINATION_DAILY_STEPS
         }
     }
 
@@ -113,6 +205,10 @@ class StepNotificationChannelHandler(
             return
         }
 
+        val displaySnapshot = StepNotificationDisplaySnapshot.fromChannelMap(
+            rawArgs[ARG_DISPLAY_SNAPSHOT],
+        )
+
         val permissionSnapshot = permissionManager.checkPermission(activity)
         if (!permissionSnapshot.canShowNotification) {
             result.success(
@@ -130,12 +226,14 @@ class StepNotificationChannelHandler(
             val updateResult = notificationManager.showOrUpdate(
                 title = title,
                 body = body,
+                displaySnapshot = displaySnapshot,
             )
             val accepted = updateResult.posted || updateResult.scheduled
             if ((accepted || updateResult.deduplicated) && updateResult.notificationsEnabled) {
                 runtime.syncConfirmedNotificationFromChannel(
                     title = title,
                     body = body,
+                    displaySnapshot = displaySnapshot,
                     invalidateProjection = accepted,
                 )
             }
@@ -182,9 +280,12 @@ class StepNotificationChannelHandler(
         const val METHOD_REQUEST_PERMISSION = "requestPermission"
         const val METHOD_SHOW_OR_UPDATE = "showOrUpdate"
         const val METHOD_CANCEL = "cancel"
+        const val METHOD_CONSUME_PENDING_DESTINATION = "consumePendingDestination"
+        const val METHOD_ON_OPEN_DESTINATION = "onOpenDestination"
 
         const val ARG_TITLE = "title"
         const val ARG_BODY = "body"
+        const val ARG_DISPLAY_SNAPSHOT = "displaySnapshot"
 
         const val ERROR_INVALID_ARGUMENTS = "invalid_arguments"
         const val ERROR_PERMISSION_DENIED = "permission_denied"

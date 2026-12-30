@@ -86,3 +86,17 @@ abstract interface class DisplayProjectionStepSensorSource
   );
 }
 
+/// Optional extension for [StepSensorSource] implementations that forward a
+/// structured privacy-safe display snapshot when updating the active
+/// background notification.
+abstract interface class StructuredBackgroundNotificationStepSensorSource
+    implements StepSensorSource {
+  Future<BackgroundNotificationUpdateResult>
+  updateBackgroundNotificationWithSnapshot({
+    required String ownerUserId,
+    required String title,
+    required String body,
+    Map<String, Object?>? displaySnapshot,
+  });
+}
+

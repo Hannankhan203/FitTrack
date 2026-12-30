@@ -38,6 +38,7 @@ internal data class StepDisplayProjectionSeed(
     val heightCm: Double? = null,
     val weightKg: Double? = null,
     val measurementUnit: StepMeasurementUnit = StepMeasurementUnit.METRIC,
+    val dailyGoal: Int? = null,
 )
 
 /**
@@ -72,6 +73,7 @@ internal data class StepDisplayProjectionSnapshot(
     val heightCm: Double?,
     val weightKg: Double?,
     val measurementUnit: StepMeasurementUnit,
+    val dailyGoal: Int?,
     val lastProjectedSteps: Int,
     val isFrozen: Boolean,
 )
@@ -190,6 +192,12 @@ internal class StepDisplayProjectionTracker(
             null
         }
 
+        if (seed.dailyGoal != null &&
+            seed.dailyGoal !in StepNotificationDisplaySnapshot.MIN_DAILY_GOAL..StepNotificationDisplaySnapshot.MAX_DAILY_GOAL
+        ) {
+            return StepProjectionSeedStatus.INVALID_MEASUREMENT
+        }
+
         val hasCounter = seed.baseCounterValue != null
         val hasElapsed = seed.baseElapsedRealtimeMs != null
         if (seed.sensorMode == StepProjectionSensorMode.STEP_COUNTER && hasCounter != hasElapsed) {
@@ -220,6 +228,7 @@ internal class StepDisplayProjectionTracker(
             heightCm = seed.heightCm,
             weightKg = validatedWeightKg,
             measurementUnit = seed.measurementUnit,
+            dailyGoal = seed.dailyGoal,
             lastProjectedSteps = seed.baseAccumulatedSteps,
             isFrozen = false,
         )
@@ -397,6 +406,7 @@ internal class StepDisplayProjectionTracker(
             heightCm = state.heightCm,
             weightKg = state.weightKg,
             unit = state.measurementUnit,
+            dailyGoal = state.dailyGoal,
         )
         return StepProjectionResult(
             status = StepProjectionOutcomeStatus.PROJECTED,
@@ -451,6 +461,7 @@ internal class StepDisplayProjectionTracker(
             heightCm = state.heightCm,
             weightKg = state.weightKg,
             unit = state.measurementUnit,
+            dailyGoal = state.dailyGoal,
         )
         return StepProjectionResult(
             status = StepProjectionOutcomeStatus.PROJECTED,
@@ -503,6 +514,7 @@ internal class StepDisplayProjectionTracker(
         val heightCm: Double?,
         val weightKg: Double?,
         val measurementUnit: StepMeasurementUnit,
+        val dailyGoal: Int?,
         var lastProjectedSteps: Int,
         var isFrozen: Boolean,
     ) {
@@ -522,6 +534,7 @@ internal class StepDisplayProjectionTracker(
                 heightCm = heightCm,
                 weightKg = weightKg,
                 measurementUnit = measurementUnit,
+                dailyGoal = dailyGoal,
                 lastProjectedSteps = lastProjectedSteps,
                 isFrozen = isFrozen,
             )
@@ -628,6 +641,7 @@ internal object StepDisplayProjectionChannelParser {
     const val ARG_HEIGHT_CM = "heightCm"
     const val ARG_WEIGHT_KG = "weightKg"
     const val ARG_MEASUREMENT_UNIT = "measurementUnit"
+    const val ARG_DAILY_GOAL = "dailyGoal"
 
     fun parse(args: Map<*, *>?): StepDisplayProjectionSeedParseResult {
         if (args == null) {
@@ -733,6 +747,22 @@ internal object StepDisplayProjectionChannelParser {
             )
         }
 
+        val rawDailyGoal = args[ARG_DAILY_GOAL]
+        val dailyGoal = if (rawDailyGoal == null) {
+            null
+        } else {
+            val parsedGoal = parseStrictLong(rawDailyGoal)
+            if (parsedGoal == null ||
+                parsedGoal !in StepNotificationDisplaySnapshot.MIN_DAILY_GOAL.toLong()..StepNotificationDisplaySnapshot.MAX_DAILY_GOAL.toLong()
+            ) {
+                return StepDisplayProjectionSeedParseResult.Invalid(
+                    statusId = StepProjectionSeedStatus.INVALID_MEASUREMENT.id,
+                    message = "dailyGoal must be an integer between 1 and 100000.",
+                )
+            }
+            parsedGoal.toInt()
+        }
+
         return StepDisplayProjectionSeedParseResult.Valid(
             StepDisplayProjectionSeed(
                 ownerUserId = rawOwner as String?,
@@ -745,6 +775,7 @@ internal object StepDisplayProjectionChannelParser {
                 heightCm = heightCm,
                 weightKg = weightKg,
                 measurementUnit = measurementUnit,
+                dailyGoal = dailyGoal,
             ),
         )
     }

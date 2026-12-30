@@ -475,11 +475,13 @@ class StepTrackingForegroundService : Service() {
             val notification = runtime.notificationManager.buildNotification(
                 title = content.title,
                 body = content.body,
+                displaySnapshot = content.displaySnapshot,
             )
             promoteToForeground(notification)
             runtime.notificationManager.markRendered(
                 title = content.title,
                 body = content.body,
+                displaySnapshot = content.displaySnapshot,
             )
             isForegroundActive = true
 
@@ -631,6 +633,7 @@ class StepTrackingForegroundService : Service() {
             runtime.notificationManager.showOrUpdate(
                 title = content.title,
                 body = content.body,
+                displaySnapshot = content.displaySnapshot,
                 restoreIfDismissed = restoreIfDismissed,
             )
         } catch (error: SecurityException) {

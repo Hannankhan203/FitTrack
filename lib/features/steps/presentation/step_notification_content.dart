@@ -11,7 +11,10 @@ import '../../weight/domain/weight_record.dart';
 import '../../weight/domain/weight_repository.dart';
 import '../../weight/domain/weight_values.dart';
 import '../domain/daily_step_checkpoint.dart';
+import '../domain/daily_steps_repository.dart';
 import '../domain/daily_steps_values.dart';
+import '../domain/step_goal.dart';
+import '../domain/step_goal_history_entry.dart';
 import '../domain/step_metrics_estimator.dart';
 import '../domain/step_notification_service.dart';
 import '../domain/step_tracking_models.dart';
@@ -25,8 +28,9 @@ String? normalizeStepNotificationOwner(String? ownerUserId) {
   return normalized.isEmpty ? null : normalized;
 }
 
-/// Immutable owner-scoped profile and weight context used to derive daily
-/// walking distance and active calories for FitTrack's persistent notification.
+/// Immutable owner-scoped profile, weight, unit, and dynamic daily step goal
+/// context used to derive daily metrics and goal progress for FitTrack's
+/// persistent notification.
 @immutable
 final class StepNotificationMetricsContext {
   const StepNotificationMetricsContext({
@@ -34,17 +38,23 @@ final class StepNotificationMetricsContext {
     this.heightCm,
     this.weightKg,
     this.measurementUnit = MeasurementSystem.metric,
+    this.dailyGoal,
   });
 
   const StepNotificationMetricsContext.empty({this.ownerUserId})
     : heightCm = null,
       weightKg = null,
-      measurementUnit = MeasurementSystem.metric;
+      measurementUnit = MeasurementSystem.metric,
+      dailyGoal = null;
 
   final String? ownerUserId;
   final double? heightCm;
   final double? weightKg;
   final MeasurementSystem measurementUnit;
+
+  /// Effective daily step goal for the active owner, or `null` when no goal
+  /// is configured. Never defaults to a hardcoded target.
+  final int? dailyGoal;
 
   @override
   bool operator ==(Object other) =>
@@ -54,7 +64,8 @@ final class StepNotificationMetricsContext {
               normalizeStepNotificationOwner(ownerUserId) &&
           other.heightCm == heightCm &&
           other.weightKg == weightKg &&
-          other.measurementUnit == measurementUnit;
+          other.measurementUnit == measurementUnit &&
+          other.dailyGoal == dailyGoal;
 
   @override
   int get hashCode => Object.hash(
@@ -62,12 +73,13 @@ final class StepNotificationMetricsContext {
     heightCm,
     weightKg,
     measurementUnit,
+    dailyGoal,
   );
 }
 
 /// Shared notification payload builder used by both foreground and background
-/// notification paths so displayed steps, distance, and active calories match
-/// FitTrack's Dashboard calculations and formatting exactly.
+/// notification paths so displayed steps, distance, active calories, and
+/// dynamic daily goal progress match FitTrack's Dashboard calculations exactly.
 StepNotificationPayload buildStepNotificationPayload(
   AutomaticStepTrackingSnapshot snapshot, {
   StepNotificationMetricsContext? metrics,
@@ -88,6 +100,8 @@ StepNotificationPayload buildStepNotificationPayload(
       snapshotOwner != null && metrics != null && metricsOwner == snapshotOwner
       ? metrics
       : const StepNotificationMetricsContext.empty();
+  final validatedGoal = _validatedDailyGoal(effectiveMetrics.dailyGoal);
+  final hasValidWeight = _tryValidateWeightKg(effectiveMetrics.weightKg) != null;
 
   final estimate = StepMetricsEstimator.estimate(
     steps: validSteps,
@@ -102,6 +116,13 @@ StepNotificationPayload buildStepNotificationPayload(
       title: StepNotificationPayload.defaultTitle,
       body: stepsText,
       stepCount: validSteps,
+      displaySnapshot: StepNotificationDisplaySnapshot.create(
+        stepCount: validSteps,
+        distanceText: null,
+        caloriesText: null,
+        measurementUnit: effectiveMetrics.measurementUnit.name,
+        dailyGoal: validatedGoal,
+      ),
     );
   }
 
@@ -110,15 +131,47 @@ StepNotificationPayload buildStepNotificationPayload(
     unit: effectiveMetrics.measurementUnit,
   );
   final calories = estimate.activeCalories;
-  final body = calories is StepActiveCaloriesAvailable
-      ? '$stepsText · Est. $distanceText · ~${formatActiveCaloriesResult(calories)}'
+  final legacyCaloriesText = calories is StepActiveCaloriesAvailable
+      ? formatActiveCaloriesResult(calories)
+      : null;
+  final body = legacyCaloriesText != null
+      ? '$stepsText · Est. $distanceText · ~$legacyCaloriesText'
       : '$stepsText · Est. $distanceText';
+
+  // Never fabricate 0 kcal in the redesigned snapshot when valid weight is missing.
+  final snapshotCaloriesText =
+      hasValidWeight && calories is StepActiveCaloriesAvailable
+      ? formatActiveCaloriesResult(calories)
+      : null;
 
   return StepNotificationPayload(
     title: StepNotificationPayload.defaultTitle,
     body: body,
     stepCount: validSteps,
+    displaySnapshot: StepNotificationDisplaySnapshot.create(
+      stepCount: validSteps,
+      distanceText: distanceText,
+      caloriesText: snapshotCaloriesText,
+      measurementUnit: effectiveMetrics.measurementUnit.name,
+      dailyGoal: validatedGoal,
+    ),
   );
+}
+
+int? _validatedDailyGoal(int? goal) {
+  if (goal == null || goal < 1 || goal > maxDailyStepGoal) {
+    return null;
+  }
+  return goal;
+}
+
+double? _tryValidateWeightKg(double? weightKg) {
+  if (weightKg == null) return null;
+  try {
+    return validateWeightKg(weightKg, 'weight_kg');
+  } on WeightValidationException {
+    return null;
+  }
 }
 
 const int _projectionMaxStepCount = 1000000;
@@ -244,23 +297,29 @@ DisplayProjectionSeedPayload? buildDisplayProjectionSeedPayload({
     heightCm: heightCm,
     weightKg: weightKg,
     measurementUnit: effectiveMetrics.measurementUnit.name,
+    dailyGoal: _validatedDailyGoal(effectiveMetrics.dailyGoal),
   );
 }
 
 /// Lightweight, owner-isolated loader and cache of profile height, unit
-/// preference, and resolved weight for FitTrack's persistent step notification.
+/// preference, resolved weight, and effective dynamic daily step goal for
+/// FitTrack's persistent step notification.
 ///
 /// Mirrors FitTrack Dashboard weight precedence (latest valid saved weight
-/// record, then fitness profile fallback weight when permitted) and discards
-/// stale asynchronous responses across owner transitions and sign-out.
+/// record, then fitness profile fallback weight when permitted), reads the
+/// owner's effective daily goal from [DailyStepsRepository] (preferring
+/// effective-dated [StepGoalHistoryRepository] entries), and discards stale
+/// asynchronous responses across owner transitions and sign-out.
 class StepNotificationMetricsController extends ChangeNotifier {
   StepNotificationMetricsController({
     this._profileRepositories,
     this._weightRepositories,
+    this._dailyStepsRepository,
   });
 
   final ProfileDataRepositories? _profileRepositories;
   final WeightRepositories? _weightRepositories;
+  final DailyStepsRepository? _dailyStepsRepository;
 
   String? _currentOwner;
   int _requestGeneration = 0;
@@ -475,10 +534,93 @@ class StepNotificationMetricsController extends ChangeNotifier {
       return (null, false);
     }
 
+    Future<({int? goal, bool transientFailure})> readEffectiveDailyGoal() async {
+      final repo = _dailyStepsRepository;
+      if (repo == null) return (goal: null, transientFailure: false);
+      final now = DateTime.now();
+      final localToday = DateTime(now.year, now.month, now.day);
+      var historyTransientFailure = false;
+
+      if (repo is StepGoalHistoryRepository) {
+        try {
+          final historyResult = await repo.listGoalHistory(through: localToday);
+          if (_disposed ||
+              generation != _requestGeneration ||
+              _currentOwner != owner) {
+            return (goal: null, transientFailure: true);
+          }
+          if (historyResult
+              case DailyStepsSuccess<List<StepGoalHistoryEntry>>(:final value)) {
+            StepGoalHistoryEntry? effective;
+            final todayKey = stepsCalendarDate(localToday);
+            for (final entry in value) {
+              if (!_sameOwner(entry.ownerUserId, owner)) continue;
+              if (entry.effectiveDate.isAfter(todayKey)) continue;
+              if (effective == null ||
+                  !entry.effectiveDate.isBefore(effective.effectiveDate)) {
+                effective = entry;
+              }
+            }
+            if (effective != null) {
+              return (
+                goal: _validatedDailyGoal(effective.dailyTarget),
+                transientFailure: false,
+              );
+            }
+          } else if (historyResult
+              case DailyStepsFailure<List<StepGoalHistoryEntry>>(:final kind)) {
+            if (kind == DailyStepsFailureKind.unauthenticated ||
+                kind == DailyStepsFailureKind.ownershipMismatch ||
+                kind == DailyStepsFailureKind.permissionDenied) {
+              return (goal: null, transientFailure: false);
+            }
+            if (kind == DailyStepsFailureKind.unavailable ||
+                kind == DailyStepsFailureKind.unexpected) {
+              historyTransientFailure = true;
+            }
+          }
+        } on Object {
+          // Fall through safely to getGoal() below if history query fails transiently.
+          historyTransientFailure = true;
+        }
+      }
+
+      try {
+        final goalResult = await repo.getGoal();
+        if (_disposed ||
+            generation != _requestGeneration ||
+            _currentOwner != owner) {
+          return (goal: null, transientFailure: true);
+        }
+        if (goalResult case DailyStepsSuccess<StepGoal?>(:final value)) {
+          if (value == null) {
+            return (goal: null, transientFailure: historyTransientFailure);
+          }
+          if (!_sameOwner(value.userId, owner)) {
+            return (goal: null, transientFailure: false);
+          }
+          return (
+            goal: _validatedDailyGoal(value.dailyTarget),
+            transientFailure: false,
+          );
+        }
+        if (goalResult case DailyStepsFailure<StepGoal?>(:final kind)) {
+          final isTransient =
+              kind == DailyStepsFailureKind.unavailable ||
+              kind == DailyStepsFailureKind.unexpected;
+          return (goal: null, transientFailure: isTransient);
+        }
+      } on Object {
+        return (goal: null, transientFailure: true);
+      }
+      return (goal: null, transientFailure: false);
+    }
+
     final results = await Future.wait<Object?>([
       readPersonalProfile(),
       readFitnessProfile(),
       readLatestWeight(),
+      readEffectiveDailyGoal(),
     ]);
 
     if (_disposed || generation != _requestGeneration || _currentOwner != owner) {
@@ -488,6 +630,12 @@ class StepNotificationMetricsController extends ChangeNotifier {
     final personalProfile = results[0] as PersonalProfile?;
     final fitnessProfile = results[1] as FitnessProfile?;
     final (latestWeight, weightBlocked) = results[2] as (WeightRecord?, bool);
+    final goalRead = results[3] as ({int? goal, bool transientFailure});
+    final priorGoal = _sameOwner(_metrics.ownerUserId, owner)
+        ? _metrics.dailyGoal
+        : null;
+    final effectiveDailyGoal =
+        goalRead.transientFailure ? priorGoal : goalRead.goal;
 
     final nextWeightKg = weightBlocked
         ? null
@@ -500,6 +648,7 @@ class StepNotificationMetricsController extends ChangeNotifier {
       weightKg: nextWeightKg,
       measurementUnit:
           personalProfile?.preferredMeasurementUnit ?? MeasurementSystem.metric,
+      dailyGoal: effectiveDailyGoal,
     );
 
     if (_metrics != nextContext) {

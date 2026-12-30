@@ -451,6 +451,7 @@ class StepNotificationCoordinator extends ChangeNotifier {
     activeDateKey: formatStepsDate(snapshot.activeDate!),
     title: payload.title,
     body: payload.body,
+    displaySnapshot: payload.displaySnapshot,
     isActive: true,
   );
 
@@ -469,6 +470,7 @@ final class _RenderedNotificationKey {
     required this.activeDateKey,
     required this.title,
     required this.body,
+    required this.displaySnapshot,
     required this.isActive,
   });
 
@@ -479,6 +481,7 @@ final class _RenderedNotificationKey {
   final String activeDateKey;
   final String title;
   final String body;
+  final StepNotificationDisplaySnapshot? displaySnapshot;
   final bool isActive;
 
   @override
@@ -489,9 +492,16 @@ final class _RenderedNotificationKey {
           other.activeDateKey == activeDateKey &&
           other.title == title &&
           other.body == body &&
+          other.displaySnapshot == displaySnapshot &&
           other.isActive == isActive;
 
   @override
-  int get hashCode =>
-      Object.hash(ownerUserId, activeDateKey, title, body, isActive);
+  int get hashCode => Object.hash(
+    ownerUserId,
+    activeDateKey,
+    title,
+    body,
+    displaySnapshot,
+    isActive,
+  );
 }

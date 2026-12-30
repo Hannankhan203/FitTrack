@@ -8,8 +8,11 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.SystemClock
+import android.view.View
+import android.widget.RemoteViews
 import com.example.fittrack.MainActivity
 import com.example.fittrack.R
 import java.text.NumberFormat
@@ -38,6 +41,56 @@ data class StepNotificationDeleteIntentSpec(
 )
 
 /**
+ * Explicit specification of the action [PendingIntent] attached via
+ * `Notification.Builder.addAction(...)` to open FitTrack's Daily Steps screen.
+ */
+data class StepNotificationActionIntentSpec(
+    val packageName: String,
+    val activityClassName: String,
+    val action: String,
+    val destinationKey: String,
+    val destinationValue: String,
+    val requestCode: Int,
+    val flags: Int,
+)
+
+/**
+ * Pure-Kotlin view specification for FitTrack's compact notification state.
+ */
+data class StepCompactNotificationViewSpec(
+    val hasStepCount: Boolean,
+    val stepCountText: String,
+    val secondaryText: String,
+    val fallbackText: String,
+    val showProgressBar: Boolean,
+    val progressPercent: Int,
+    val showPercent: Boolean,
+    val percentText: String,
+)
+
+/**
+ * Pure-Kotlin view specification for FitTrack's expanded notification dashboard.
+ */
+data class StepExpandedNotificationViewSpec(
+    val hasStepCount: Boolean,
+    val stepCountText: String,
+    val subtitle: String,
+    val fallbackText: String,
+    val showPercentChip: Boolean,
+    val percentChipText: String,
+    val showProgressBar: Boolean,
+    val progressPercent: Int,
+    val goalStatusText: String,
+    val showGoalTarget: Boolean,
+    val goalTargetText: String,
+    val distanceValue: String,
+    val caloriesValue: String,
+    val remainingLabel: String,
+    val remainingValue: String,
+    val goalReached: Boolean,
+)
+
+/**
  * Pure-Kotlin specification of the private notification presentation and its
  * privacy-safe lockscreen public version.
  */
@@ -46,6 +99,7 @@ data class StepNotificationPresentationSpec(
     val contentText: String,
     val bigText: String,
     val usesBigTextStyle: Boolean,
+    val usesDecoratedCustomViewStyle: Boolean,
     val ongoing: Boolean,
     val onlyAlertOnce: Boolean,
     val autoCancel: Boolean,
@@ -54,6 +108,11 @@ data class StepNotificationPresentationSpec(
     val publicTitle: String,
     val publicBody: String,
     val publicVisibility: Int,
+    val compactSpec: StepCompactNotificationViewSpec,
+    val expandedSpec: StepExpandedNotificationViewSpec,
+    val hasOpenDailyStepsAction: Boolean,
+    val openDailyStepsActionLabel: String,
+    val openDailyStepsRequestCode: Int,
 )
 
 /**
@@ -89,10 +148,11 @@ internal class StepNotificationUpdateCoordinator(
     private val isNotificationAllowed: () -> Boolean,
     private val isTrackingEligible: () -> Boolean = { true },
     private val isNotificationCurrentlyPosted: () -> Boolean,
-    private val postNotification: (title: String, body: String) -> Unit,
+    private val postNotification: (title: String, body: String) -> Unit = { _, _ -> },
     private val cancelOsNotification: () -> Boolean,
     onPosted: (() -> Unit)? = null,
     onCancelled: (() -> Unit)? = null,
+    private val postContent: ((content: StepNotificationContent) -> Unit)? = null,
 ) {
     private val lock = Any()
     private var lastRendered: StepNotificationContent? = null
@@ -150,6 +210,7 @@ internal class StepNotificationUpdateCoordinator(
     fun showOrUpdate(
         title: String,
         body: String,
+        displaySnapshot: StepNotificationDisplaySnapshot? = null,
         restoreIfDismissed: Boolean = false,
         shouldProceed: (() -> Boolean)? = null,
     ): StepNotificationUpdateResult {
@@ -203,7 +264,11 @@ internal class StepNotificationUpdateCoordinator(
             )
         }
 
-        val nextContent = StepNotificationContent(title = title, body = body)
+        val nextContent = StepNotificationContent(
+            title = title,
+            body = body,
+            displaySnapshot = displaySnapshot,
+        )
         var didPost = false
         var handleToCancel: Any? = null
 
@@ -276,7 +341,7 @@ internal class StepNotificationUpdateCoordinator(
                 handleToCancel = pendingHandle
                 pendingHandle = null
 
-                postNotification(title, body)
+                invokePost(nextContent)
                 lastRendered = nextContent
                 lastPostElapsedMs = nowMs
                 renderSequence++
@@ -334,6 +399,7 @@ internal class StepNotificationUpdateCoordinator(
     fun repostAfterDismissal(
         title: String,
         body: String,
+        displaySnapshot: StepNotificationDisplaySnapshot? = null,
         expectedCancelEpoch: Long,
     ): Boolean {
         if (!isNotificationAllowed()) {
@@ -352,6 +418,11 @@ internal class StepNotificationUpdateCoordinator(
             return false
         }
 
+        val content = StepNotificationContent(
+            title = title,
+            body = body,
+            displaySnapshot = displaySnapshot,
+        )
         var handleToCancel: Any? = null
         val posted = try {
             synchronized(lock) {
@@ -362,8 +433,8 @@ internal class StepNotificationUpdateCoordinator(
                 coalesceGeneration++
                 handleToCancel = pendingHandle
                 pendingHandle = null
-                postNotification(title, body)
-                lastRendered = StepNotificationContent(title = title, body = body)
+                invokePost(content)
+                lastRendered = content
                 lastPostElapsedMs = elapsedRealtimeMs()
                 renderSequence++
                 true
@@ -406,10 +477,18 @@ internal class StepNotificationUpdateCoordinator(
      * Marks foreground-service promotion as rendered and clears any obsolete
      * pending trailing update.
      */
-    fun markRendered(title: String, body: String) {
+    fun markRendered(
+        title: String,
+        body: String,
+        displaySnapshot: StepNotificationDisplaySnapshot? = null,
+    ) {
         val handleToCancel: Any?
         synchronized(lock) {
-            lastRendered = StepNotificationContent(title = title, body = body)
+            lastRendered = StepNotificationContent(
+                title = title,
+                body = body,
+                displaySnapshot = displaySnapshot,
+            )
             lastPostElapsedMs = elapsedRealtimeMs()
             renderSequence++
             pendingUpdate = null
@@ -454,6 +533,15 @@ internal class StepNotificationUpdateCoordinator(
         }
         if (handleToCancel != null) {
             scheduler.cancel(handleToCancel)
+        }
+    }
+
+    private fun invokePost(content: StepNotificationContent) {
+        val richPoster = postContent
+        if (richPoster != null) {
+            richPoster(content)
+        } else {
+            postNotification(content.title, content.body)
         }
     }
 
@@ -510,7 +598,7 @@ internal class StepNotificationUpdateCoordinator(
                 }
             }
             try {
-                postNotification(update.content.title, update.content.body)
+                invokePost(update.content)
                 lastRendered = update.content
                 lastPostElapsedMs = elapsedRealtimeMs()
                 renderSequence++
@@ -539,8 +627,8 @@ internal class StepNotificationUpdateCoordinator(
 /**
  * Reusable Android-native manager for FitTrack's ongoing step-count notification.
  *
- * Designed without Flutter dependencies so Point 6's foreground service can reuse
- * [buildNotification], [CHANNEL_ID], and [NOTIFICATION_ID] directly via
+ * Designed without Flutter dependencies so foreground-service promotion can
+ * reuse [buildNotification], [CHANNEL_ID], and [NOTIFICATION_ID] directly via
  * `Service.startForeground(...)`.
  */
 class StepNotificationManager(
@@ -557,17 +645,21 @@ class StepNotificationManager(
         areNotificationsEnabled = ::areNotificationsEnabled,
         isNotificationAllowed = ::isNotificationPermissionAllowed,
         isNotificationCurrentlyPosted = ::isNotificationCurrentlyPosted,
-        postNotification = { title, body ->
-            val manager = notificationManager
-                ?: throw IllegalStateException("NotificationManager is unavailable.")
-            ensureChannel()
-            val notification = buildNotification(title = title, body = body)
-            manager.notify(NOTIFICATION_ID, notification)
-        },
         cancelOsNotification = {
             val manager = notificationManager ?: return@StepNotificationUpdateCoordinator false
             manager.cancel(NOTIFICATION_ID)
             true
+        },
+        postContent = { content ->
+            val manager = notificationManager
+                ?: throw IllegalStateException("NotificationManager is unavailable.")
+            ensureChannel()
+            val notification = buildNotification(
+                title = content.title,
+                body = content.body,
+                displaySnapshot = content.displaySnapshot,
+            )
+            manager.notify(NOTIFICATION_ID, notification)
         },
     )
 
@@ -656,15 +748,22 @@ class StepNotificationManager(
     /**
      * Builds the ongoing step-tracking notification without posting it.
      *
-     * Reusable by future foreground-service components (Point 6) so notification
-     * identity, privacy visibility, tap behavior, and dismissal tracking stay consistent.
+     * Uses [Notification.DecoratedCustomViewStyle] with compact and expanded
+     * `RemoteViews` on Android API 24+ and falls back to [Notification.BigTextStyle]
+     * on older API levels or if custom view inflation fails.
      */
     fun buildNotification(
         title: String = DEFAULT_TITLE,
         body: String = FALLBACK_BODY,
+        displaySnapshot: StepNotificationDisplaySnapshot? = null,
     ): Notification {
         ensureChannel()
-        val presentation = buildPresentationSpec(title = title, body = body)
+        val presentation = buildPresentationSpec(
+            title = title,
+            body = body,
+            displaySnapshot = displaySnapshot,
+            sdkInt = Build.VERSION.SDK_INT,
+        )
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(appContext, CHANNEL_ID)
         } else {
@@ -690,7 +789,27 @@ class StepNotificationManager(
             .setContentIntent(createContentIntent())
             .setDeleteIntent(createDeleteIntent())
 
-        if (presentation.usesBigTextStyle) {
+        attachOpenDailyStepsAction(builder, presentation)
+
+        val customStyled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+            presentation.usesDecoratedCustomViewStyle
+        ) {
+            try {
+                val compactViews = buildCompactRemoteViews(presentation.compactSpec)
+                val expandedViews = buildExpandedRemoteViews(presentation.expandedSpec)
+                builder
+                    .setStyle(Notification.DecoratedCustomViewStyle())
+                    .setCustomContentView(compactViews)
+                    .setCustomBigContentView(expandedViews)
+                true
+            } catch (_: Throwable) {
+                false
+            }
+        } else {
+            false
+        }
+
+        if (!customStyled) {
             builder.setStyle(Notification.BigTextStyle().bigText(presentation.bigText))
         }
 
@@ -700,19 +819,17 @@ class StepNotificationManager(
     /**
      * Displays or updates the single ongoing step-tracking notification using
      * leading + 500 ms trailing coalescing.
-     *
-     * The first eligible update posts immediately; rapid updates within
-     * [UPDATE_COALESCE_WINDOW_MS] coalesce so only the newest content posts at the
-     * trailing edge without triggering Android's rate limiter.
      */
     fun showOrUpdate(
         title: String = DEFAULT_TITLE,
         body: String = FALLBACK_BODY,
+        displaySnapshot: StepNotificationDisplaySnapshot? = null,
         restoreIfDismissed: Boolean = false,
         shouldProceed: (() -> Boolean)? = null,
     ): StepNotificationUpdateResult = updateCoordinator.showOrUpdate(
         title = title,
         body = body,
+        displaySnapshot = displaySnapshot,
         restoreIfDismissed = restoreIfDismissed,
         shouldProceed = shouldProceed,
     )
@@ -725,10 +842,12 @@ class StepNotificationManager(
     fun repostAfterDismissal(
         title: String = DEFAULT_TITLE,
         body: String = FALLBACK_BODY,
+        displaySnapshot: StepNotificationDisplaySnapshot? = null,
         expectedCancelEpoch: Long,
     ): Boolean = updateCoordinator.repostAfterDismissal(
         title = title,
         body = body,
+        displaySnapshot = displaySnapshot,
         expectedCancelEpoch = expectedCancelEpoch,
     )
 
@@ -747,8 +866,13 @@ class StepNotificationManager(
     fun markRendered(
         title: String,
         body: String,
+        displaySnapshot: StepNotificationDisplaySnapshot? = null,
     ) {
-        updateCoordinator.markRendered(title = title, body = body)
+        updateCoordinator.markRendered(
+            title = title,
+            body = body,
+            displaySnapshot = displaySnapshot,
+        )
     }
 
     fun onNotificationDismissed() {
@@ -757,6 +881,154 @@ class StepNotificationManager(
 
     fun clearPendingUpdates() {
         updateCoordinator.clearPendingUpdates()
+    }
+
+    private fun buildCompactRemoteViews(
+        spec: StepCompactNotificationViewSpec,
+    ): RemoteViews = RemoteViews(appContext.packageName, R.layout.notification_step_compact).apply {
+        if (spec.hasStepCount) {
+            setViewVisibility(R.id.notif_compact_steps, View.VISIBLE)
+            setViewVisibility(R.id.notif_compact_steps_label, View.VISIBLE)
+            setTextViewText(R.id.notif_compact_steps, spec.stepCountText)
+            if (spec.secondaryText.isNotEmpty()) {
+                setViewVisibility(R.id.notif_compact_secondary, View.VISIBLE)
+                setTextViewText(R.id.notif_compact_secondary, spec.secondaryText)
+            } else {
+                setViewVisibility(R.id.notif_compact_secondary, View.GONE)
+            }
+            if (spec.showPercent && spec.percentText.isNotEmpty()) {
+                setViewVisibility(R.id.notif_compact_percent, View.VISIBLE)
+                setTextViewText(R.id.notif_compact_percent, spec.percentText)
+            } else {
+                setViewVisibility(R.id.notif_compact_percent, View.GONE)
+            }
+            setViewVisibility(R.id.notif_compact_fallback, View.GONE)
+            if (spec.showProgressBar) {
+                setViewVisibility(R.id.notif_compact_progress, View.VISIBLE)
+                setProgressBar(R.id.notif_compact_progress, 100, spec.progressPercent, false)
+            } else {
+                setViewVisibility(R.id.notif_compact_progress, View.GONE)
+            }
+        } else {
+            setViewVisibility(R.id.notif_compact_steps, View.GONE)
+            setViewVisibility(R.id.notif_compact_steps_label, View.GONE)
+            setViewVisibility(R.id.notif_compact_secondary, View.GONE)
+            setViewVisibility(R.id.notif_compact_percent, View.GONE)
+            setViewVisibility(R.id.notif_compact_progress, View.GONE)
+            setViewVisibility(R.id.notif_compact_fallback, View.VISIBLE)
+            setTextViewText(R.id.notif_compact_fallback, spec.fallbackText)
+        }
+    }
+
+    private fun buildExpandedRemoteViews(
+        spec: StepExpandedNotificationViewSpec,
+    ): RemoteViews = RemoteViews(appContext.packageName, R.layout.notification_step_expanded).apply {
+        if (spec.hasStepCount) {
+            setViewVisibility(R.id.notif_expanded_steps, View.VISIBLE)
+            setTextViewText(R.id.notif_expanded_steps, spec.stepCountText)
+            setViewVisibility(R.id.notif_expanded_subtitle, View.VISIBLE)
+            setTextViewText(R.id.notif_expanded_subtitle, spec.subtitle)
+
+            if (spec.showPercentChip && spec.percentChipText.isNotEmpty()) {
+                setViewVisibility(R.id.notif_expanded_percent, View.VISIBLE)
+                setTextViewText(R.id.notif_expanded_percent, spec.percentChipText)
+            } else {
+                setViewVisibility(R.id.notif_expanded_percent, View.GONE)
+            }
+
+            if (spec.showProgressBar) {
+                setViewVisibility(R.id.notif_expanded_progress, View.VISIBLE)
+                setProgressBar(R.id.notif_expanded_progress, 100, spec.progressPercent, false)
+            } else {
+                setViewVisibility(R.id.notif_expanded_progress, View.GONE)
+            }
+
+            setViewVisibility(R.id.notif_expanded_goal_status, View.VISIBLE)
+            setTextViewText(R.id.notif_expanded_goal_status, spec.goalStatusText)
+            setTextColor(
+                R.id.notif_expanded_goal_status,
+                resolveColor(
+                    if (spec.goalReached) {
+                        R.color.notification_success
+                    } else {
+                        R.color.notification_text_secondary
+                    },
+                ),
+            )
+
+            if (spec.showGoalTarget && spec.goalTargetText.isNotEmpty()) {
+                setViewVisibility(R.id.notif_expanded_goal_target, View.VISIBLE)
+                setTextViewText(R.id.notif_expanded_goal_target, spec.goalTargetText)
+            } else {
+                setViewVisibility(R.id.notif_expanded_goal_target, View.GONE)
+            }
+
+            setViewVisibility(R.id.notif_expanded_metrics_row, View.VISIBLE)
+            setTextViewText(R.id.notif_expanded_distance_value, spec.distanceValue)
+            setTextViewText(R.id.notif_expanded_calories_value, spec.caloriesValue)
+            setTextViewText(R.id.notif_expanded_remaining_label, spec.remainingLabel)
+            setTextViewText(R.id.notif_expanded_remaining_value, spec.remainingValue)
+            setTextColor(
+                R.id.notif_expanded_remaining_label,
+                resolveColor(
+                    if (spec.goalReached) {
+                        R.color.notification_success
+                    } else {
+                        R.color.notification_accent
+                    },
+                ),
+            )
+        } else {
+            setViewVisibility(R.id.notif_expanded_steps, View.GONE)
+            setViewVisibility(R.id.notif_expanded_subtitle, View.VISIBLE)
+            setTextViewText(R.id.notif_expanded_subtitle, spec.fallbackText)
+            setViewVisibility(R.id.notif_expanded_percent, View.GONE)
+            setViewVisibility(R.id.notif_expanded_progress, View.GONE)
+            setViewVisibility(R.id.notif_expanded_goal_status, View.GONE)
+            setViewVisibility(R.id.notif_expanded_goal_target, View.GONE)
+            setViewVisibility(R.id.notif_expanded_metrics_row, View.GONE)
+        }
+    }
+
+    private fun resolveColor(colorResId: Int): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            appContext.getColor(colorResId)
+        } else {
+            @Suppress("DEPRECATION")
+            appContext.resources.getColor(colorResId)
+        }
+
+    private fun attachOpenDailyStepsAction(
+        builder: Notification.Builder,
+        presentation: StepNotificationPresentationSpec,
+    ) {
+        if (!presentation.hasOpenDailyStepsAction) {
+            return
+        }
+        val actionIntent = createOpenDailyStepsIntent()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val action = Notification.Action.Builder(
+                Icon.createWithResource(appContext, R.drawable.ic_stat_fittrack),
+                presentation.openDailyStepsActionLabel,
+                actionIntent,
+            ).build()
+            builder.addAction(action)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
+            @Suppress("DEPRECATION")
+            val action = Notification.Action.Builder(
+                R.drawable.ic_stat_fittrack,
+                presentation.openDailyStepsActionLabel,
+                actionIntent,
+            ).build()
+            builder.addAction(action)
+        } else {
+            @Suppress("DEPRECATION")
+            builder.addAction(
+                R.drawable.ic_stat_fittrack,
+                presentation.openDailyStepsActionLabel,
+                actionIntent,
+            )
+        }
     }
 
     private fun isNotificationCurrentlyPosted(): Boolean {
@@ -814,6 +1086,25 @@ class StepNotificationManager(
         )
     }
 
+    private fun createOpenDailyStepsIntent(): PendingIntent {
+        val spec = buildOpenDailyStepsActionSpec(
+            packageName = appContext.packageName,
+            sdkInt = Build.VERSION.SDK_INT,
+        )
+        val intent = Intent(appContext, MainActivity::class.java).apply {
+            action = spec.action
+            `package` = spec.packageName
+            putExtra(spec.destinationKey, spec.destinationValue)
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        return PendingIntent.getActivity(
+            appContext,
+            spec.requestCode,
+            intent,
+            spec.flags,
+        )
+    }
+
     private fun createDeleteIntent(): PendingIntent {
         val spec = buildDeleteIntentSpec(
             packageName = appContext.packageName,
@@ -845,6 +1136,13 @@ class StepNotificationManager(
             "Displays your daily step count while automatic step tracking is active."
         const val CONTENT_INTENT_REQUEST_CODE = 41002
         const val DELETE_INTENT_REQUEST_CODE = 41003
+        const val OPEN_DAILY_STEPS_REQUEST_CODE = 41004
+
+        const val ACTION_OPEN_DAILY_STEPS =
+            "com.example.fittrack.steps.action.OPEN_DAILY_STEPS"
+        const val EXTRA_NOTIFICATION_DESTINATION = "extra_notification_destination"
+        const val DESTINATION_DAILY_STEPS = "daily_steps"
+        const val ACTION_OPEN_DAILY_STEPS_LABEL = "Open Daily Steps"
 
         fun pendingIntentFlags(sdkInt: Int): Int =
             if (sdkInt >= Build.VERSION_CODES.M) {
@@ -864,16 +1162,45 @@ class StepNotificationManager(
             flags = pendingIntentFlags(sdkInt),
         )
 
+        fun buildOpenDailyStepsActionSpec(
+            packageName: String,
+            sdkInt: Int,
+        ): StepNotificationActionIntentSpec = StepNotificationActionIntentSpec(
+            packageName = packageName,
+            activityClassName = MainActivity::class.java.name,
+            action = ACTION_OPEN_DAILY_STEPS,
+            destinationKey = EXTRA_NOTIFICATION_DESTINATION,
+            destinationValue = DESTINATION_DAILY_STEPS,
+            requestCode = OPEN_DAILY_STEPS_REQUEST_CODE,
+            flags = pendingIntentFlags(sdkInt),
+        )
+
         fun buildPresentationSpec(
             title: String = DEFAULT_TITLE,
             body: String = FALLBACK_BODY,
+            displaySnapshot: StepNotificationDisplaySnapshot? = null,
+            sdkInt: Int = Build.VERSION.SDK_INT,
         ): StepNotificationPresentationSpec {
-            val normalized = StepNotificationContent.normalize(title = title, body = body)
+            val normalized = StepNotificationContent.normalize(
+                title = title,
+                body = body,
+                displaySnapshot = displaySnapshot,
+            )
+            val usesDecoratedCustomView = sdkInt >= Build.VERSION_CODES.N
+            val compactSpec = buildCompactSpec(
+                body = normalized.body,
+                snapshot = normalized.displaySnapshot,
+            )
+            val expandedSpec = buildExpandedSpec(
+                body = normalized.body,
+                snapshot = normalized.displaySnapshot,
+            )
             return StepNotificationPresentationSpec(
                 title = normalized.title,
                 contentText = normalized.body,
                 bigText = normalized.body,
-                usesBigTextStyle = true,
+                usesBigTextStyle = !usesDecoratedCustomView,
+                usesDecoratedCustomViewStyle = usesDecoratedCustomView,
                 ongoing = true,
                 onlyAlertOnce = true,
                 autoCancel = false,
@@ -882,6 +1209,125 @@ class StepNotificationManager(
                 publicTitle = DEFAULT_TITLE,
                 publicBody = PUBLIC_BODY,
                 publicVisibility = Notification.VISIBILITY_PUBLIC,
+                compactSpec = compactSpec,
+                expandedSpec = expandedSpec,
+                hasOpenDailyStepsAction = true,
+                openDailyStepsActionLabel = ACTION_OPEN_DAILY_STEPS_LABEL,
+                openDailyStepsRequestCode = OPEN_DAILY_STEPS_REQUEST_CODE,
+            )
+        }
+
+        private fun buildCompactSpec(
+            body: String,
+            snapshot: StepNotificationDisplaySnapshot?,
+        ): StepCompactNotificationViewSpec {
+            val steps = snapshot?.stepCount
+            if (snapshot == null || steps == null) {
+                return StepCompactNotificationViewSpec(
+                    hasStepCount = false,
+                    stepCountText = "",
+                    secondaryText = "",
+                    fallbackText = body,
+                    showProgressBar = false,
+                    progressPercent = 0,
+                    showPercent = false,
+                    percentText = "",
+                )
+            }
+
+            val stepCountText = StepNotificationDisplayFormatter.formatStepCount(steps)
+            val secondaryParts = buildList {
+                val dist = snapshot.distanceText
+                val kcal = snapshot.caloriesText
+                if (dist != null) {
+                    add("Est. $dist")
+                }
+                if (kcal != null) {
+                    add("~$kcal")
+                }
+            }
+            val secondaryText = secondaryParts.joinToString(" · ")
+            val percent = snapshot.progressPercent?.coerceIn(0, 100)
+            val hasGoal = !snapshot.noGoalState && snapshot.dailyGoal != null && percent != null
+            return StepCompactNotificationViewSpec(
+                hasStepCount = true,
+                stepCountText = stepCountText,
+                secondaryText = secondaryText,
+                fallbackText = body,
+                showProgressBar = hasGoal,
+                progressPercent = percent ?: 0,
+                showPercent = hasGoal,
+                percentText = if (hasGoal) "$percent%" else "",
+            )
+        }
+
+        private fun buildExpandedSpec(
+            body: String,
+            snapshot: StepNotificationDisplaySnapshot?,
+        ): StepExpandedNotificationViewSpec {
+            val steps = snapshot?.stepCount
+            if (snapshot == null || steps == null) {
+                return StepExpandedNotificationViewSpec(
+                    hasStepCount = false,
+                    stepCountText = "",
+                    subtitle = body,
+                    fallbackText = body,
+                    showPercentChip = false,
+                    percentChipText = "",
+                    showProgressBar = false,
+                    progressPercent = 0,
+                    goalStatusText = "No daily goal set",
+                    showGoalTarget = false,
+                    goalTargetText = "",
+                    distanceValue = StepNotificationDisplayFormatter.UNAVAILABLE_LABEL,
+                    caloriesValue = StepNotificationDisplayFormatter.UNAVAILABLE_LABEL,
+                    remainingLabel = "Remaining",
+                    remainingValue = StepNotificationDisplayFormatter.UNAVAILABLE_LABEL,
+                    goalReached = false,
+                )
+            }
+
+            val stepCountText = StepNotificationDisplayFormatter.formatStepCount(steps)
+            val dailyGoal = snapshot.dailyGoal
+            val percent = snapshot.progressPercent?.coerceIn(0, 100)
+            val hasGoal = !snapshot.noGoalState && dailyGoal != null && percent != null
+            val goalReached = hasGoal && snapshot.goalReached
+            val goalStatusText = when {
+                !hasGoal -> "No daily goal set"
+                goalReached -> "Goal reached"
+                else -> "$percent% of daily goal"
+            }
+            val goalTargetText = if (hasGoal && dailyGoal != null) {
+                "Goal ${StepNotificationDisplayFormatter.formatStepCount(dailyGoal)}"
+            } else {
+                ""
+            }
+            val remainingLabel = if (goalReached) "Status" else "Remaining"
+            val remainingValue = when {
+                !hasGoal -> StepNotificationDisplayFormatter.UNAVAILABLE_LABEL
+                goalReached -> "Done"
+                else -> StepNotificationDisplayFormatter.formatStepCount(
+                    (snapshot.remainingSteps ?: 0).coerceAtLeast(0),
+                )
+            }
+
+            return StepExpandedNotificationViewSpec(
+                hasStepCount = true,
+                stepCountText = stepCountText,
+                subtitle = "Steps today",
+                fallbackText = body,
+                showPercentChip = hasGoal,
+                percentChipText = if (hasGoal) "$percent%" else "",
+                showProgressBar = hasGoal,
+                progressPercent = percent ?: 0,
+                goalStatusText = goalStatusText,
+                showGoalTarget = hasGoal,
+                goalTargetText = goalTargetText,
+                distanceValue = snapshot.distanceText ?: StepNotificationDisplayFormatter.UNAVAILABLE_LABEL,
+                caloriesValue = snapshot.caloriesText ?: StepNotificationDisplayFormatter.UNAVAILABLE_LABEL,
+                remainingLabel = remainingLabel,
+                remainingValue = remainingValue,
+                goalReached = goalReached,
             )
         }
 
