@@ -10,8 +10,11 @@ import '../../profile/domain/profile_values.dart';
 import '../../weight/domain/weight_record.dart';
 import '../../weight/domain/weight_repository.dart';
 import '../../weight/domain/weight_values.dart';
+import '../domain/daily_step_checkpoint.dart';
+import '../domain/daily_steps_values.dart';
 import '../domain/step_metrics_estimator.dart';
 import '../domain/step_notification_service.dart';
+import '../domain/step_tracking_models.dart';
 import 'automatic_step_tracker_controller.dart';
 import 'step_formatters.dart';
 
@@ -115,6 +118,132 @@ StepNotificationPayload buildStepNotificationPayload(
     title: StepNotificationPayload.defaultTitle,
     body: body,
     stepCount: validSteps,
+  );
+}
+
+const int _projectionMaxStepCount = 1000000;
+const double _projectionMinHeightCm = 30.0;
+const double _projectionMaxHeightCm = 300.0;
+final RegExp _projectionUuidRegex = RegExp(
+  r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+);
+
+/// Builds a confirmed, owner-scoped, non-authoritative
+/// [DisplayProjectionSeedPayload] from authoritative Dart tracker state and
+/// cached [StepNotificationMetricsContext].
+///
+/// Returns `null` whenever state is incomplete, speculative, unowned,
+/// non-canonical, rolled over/blocked, or lacks a valid sensor mode.
+DisplayProjectionSeedPayload? buildDisplayProjectionSeedPayload({
+  required AutomaticStepTrackingSnapshot snapshot,
+  required DailyStepCheckpoint? checkpoint,
+  required int? sessionEpoch,
+  StepNotificationMetricsContext? metrics,
+}) {
+  if (!snapshot.initialized ||
+      !snapshot.isEnabled ||
+      !snapshot.permissionState.isAllowed ||
+      snapshot.isRolloverBlocked ||
+      snapshot.activeDate == null ||
+      (snapshot.status != StepTrackingStatus.listening &&
+          snapshot.status != StepTrackingStatus.idle)) {
+    return null;
+  }
+
+  final owner = normalizeStepNotificationOwner(snapshot.ownerUserId);
+  if (owner == null || !_projectionUuidRegex.hasMatch(owner)) {
+    return null;
+  }
+  if (sessionEpoch == null || sessionEpoch <= 0) {
+    return null;
+  }
+
+  final activeDate = snapshot.activeDate!;
+  final matchingCheckpoint =
+      checkpoint != null &&
+          normalizeStepNotificationOwner(checkpoint.ownerUserId) == owner &&
+          checkpoint.calendarDate == activeDate
+      ? checkpoint
+      : null;
+
+  final int? baseAccumulatedSteps;
+  if (snapshot.todaySteps != null && snapshot.todaySteps! >= 0) {
+    baseAccumulatedSteps = snapshot.todaySteps;
+  } else if (matchingCheckpoint != null &&
+      matchingCheckpoint.accumulatedSteps >= 0) {
+    baseAccumulatedSteps = matchingCheckpoint.accumulatedSteps;
+  } else {
+    baseAccumulatedSteps = null;
+  }
+  if (baseAccumulatedSteps == null ||
+      baseAccumulatedSteps < 0 ||
+      baseAccumulatedSteps > _projectionMaxStepCount) {
+    return null;
+  }
+
+  final StepSensorKind sensorMode;
+  if (matchingCheckpoint != null &&
+      (matchingCheckpoint.sensorKind == StepSensorKind.stepCounter ||
+          matchingCheckpoint.sensorKind == StepSensorKind.stepDetector)) {
+    sensorMode = matchingCheckpoint.sensorKind;
+  } else if (snapshot.activeSensor == StepSensorKind.stepCounter ||
+      snapshot.activeSensor == StepSensorKind.stepDetector) {
+    sensorMode = snapshot.activeSensor;
+  } else {
+    return null;
+  }
+
+  double? baseCounterValue;
+  int? baseElapsedRealtimeMs;
+  if (sensorMode == StepSensorKind.stepCounter &&
+      matchingCheckpoint != null &&
+      matchingCheckpoint.sensorKind == StepSensorKind.stepCounter &&
+      matchingCheckpoint.lastCounterValue != null &&
+      matchingCheckpoint.lastElapsedRealtimeMs != null) {
+    final counter = matchingCheckpoint.lastCounterValue!;
+    final elapsed = matchingCheckpoint.lastElapsedRealtimeMs!;
+    if (counter >= 0 && counter <= _projectionMaxStepCount && elapsed >= 0) {
+      baseCounterValue = counter.toDouble();
+      baseElapsedRealtimeMs = elapsed;
+    }
+  }
+
+  final metricsOwner = normalizeStepNotificationOwner(metrics?.ownerUserId);
+  final effectiveMetrics =
+      metrics != null && metricsOwner == owner
+      ? metrics
+      : const StepNotificationMetricsContext.empty();
+
+  final rawHeight = effectiveMetrics.heightCm;
+  final heightCm =
+      rawHeight != null &&
+          rawHeight.isFinite &&
+          rawHeight >= _projectionMinHeightCm &&
+          rawHeight <= _projectionMaxHeightCm
+      ? rawHeight
+      : null;
+
+  double? weightKg;
+  final rawWeight = effectiveMetrics.weightKg;
+  if (rawWeight != null) {
+    try {
+      weightKg = validateWeightKg(rawWeight, 'weight_kg');
+    } on WeightValidationException {
+      weightKg = null;
+    }
+  }
+
+  return DisplayProjectionSeedPayload(
+    ownerUserId: owner,
+    sessionEpoch: sessionEpoch,
+    activeLocalDate: formatStepsDate(activeDate),
+    baseAccumulatedSteps: baseAccumulatedSteps,
+    sensorMode: sensorMode,
+    baseCounterValue: baseCounterValue,
+    baseElapsedRealtimeMs: baseElapsedRealtimeMs,
+    heightCm: heightCm,
+    weightKg: weightKg,
+    measurementUnit: effectiveMetrics.measurementUnit.name,
   );
 }
 

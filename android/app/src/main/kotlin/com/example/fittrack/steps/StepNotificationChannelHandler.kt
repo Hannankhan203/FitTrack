@@ -136,6 +136,7 @@ class StepNotificationChannelHandler(
                 runtime.syncConfirmedNotificationFromChannel(
                     title = title,
                     body = body,
+                    invalidateProjection = accepted,
                 )
             }
             val refreshedStatus = permissionManager.checkPermission(activity).status

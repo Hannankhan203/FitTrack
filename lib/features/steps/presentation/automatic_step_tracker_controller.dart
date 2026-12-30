@@ -242,6 +242,14 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   _BackgroundNotificationSyncKey? _inFlightBackgroundNotification;
   Future<void>? _backgroundNotificationFlushFuture;
   int _backgroundNotificationSyncGeneration = 0;
+  int? _nativeSessionEpoch;
+  DisplayProjectionSeedPayload? _lastSeededDisplayProjection;
+  DisplayProjectionSeedPayload? _pendingDisplayProjectionSeed;
+  DisplayProjectionSeedPayload? _inFlightDisplayProjectionSeed;
+  bool _pendingDisplayProjectionEpochLookup = false;
+  int _displayProjectionSyncGeneration = 0;
+  int _displayProjectionDeferCount = 0;
+  bool get _deferDisplayProjectionSeeding => _displayProjectionDeferCount > 0;
 
   @visibleForTesting
   Future<void> waitForPendingBackgroundNotifications() async {
@@ -253,6 +261,10 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       }
     }
   }
+
+  @visibleForTesting
+  Future<void> waitForPendingDisplayProjectionSeeds() =>
+      waitForPendingBackgroundNotifications();
 
   /// Refreshes owner-scoped profile and weight notification metrics for the
   /// active owner.
@@ -419,12 +431,14 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       ),
     );
 
+    _displayProjectionDeferCount++;
     try {
       // 0. Inspect native background state once for cold-start reconciliation.
       //    If a stale boot-restored service belongs to another owner, stop it
       //    and clear its boot eligibility WITHOUT draining or acknowledging it.
       var effectiveNativeState = await _safeGetBackgroundTrackingState();
       if (_disposed || opGeneration != _ownerGeneration) return;
+      _captureNativeSessionEpochForOwner(effectiveNativeState, normalizedOwner);
       var stoppedStaleBootService = false;
       final trimmedNativeOwner = effectiveNativeState.activeOwnerUserId?.trim();
       if (trimmedNativeOwner != null &&
@@ -639,6 +653,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
               activeSensor: effectiveNativeState.activeSensor,
               payload: _buildBackgroundNotificationPayload(_snapshot),
               nativeIsListening: effectiveNativeState.isListening,
+              sessionEpoch: effectiveNativeState.sessionEpoch,
               forceNotificationRefresh: true,
             );
             if (_disposed || opGeneration != _ownerGeneration) return;
@@ -799,6 +814,17 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         );
       }
     } finally {
+      _decrementDisplayProjectionDefer();
+      if (!_disposed &&
+          opGeneration == _ownerGeneration &&
+          _ownerId == normalizedOwner &&
+          !_deferDisplayProjectionSeeding &&
+          _backgroundServiceActive) {
+        _syncBackgroundNotificationIfActive(
+          _snapshot,
+          forceReseedProjection: true,
+        );
+      }
       _finishAuthSyncIfCurrent(opGeneration);
       if (_recheckAuthAfterCurrent && !_disposed) {
         _recheckAuthAfterCurrent = false;
@@ -1587,61 +1613,107 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     }
 
     if (stillEligible) {
-      await _recoverBufferedReadings(
-        owner: owner,
-        opGeneration: opGeneration,
-        expectedForegroundGeneration: fgGeneration,
-      );
-      if (!_isCurrentForegroundTransition(
-        opGeneration: opGeneration,
-        foregroundGeneration: fgGeneration,
-      )) {
-        return;
-      }
-      if (!_snapshot.isListening &&
-          !_isDisabling &&
-          _snapshot.isEnabled &&
-          !_syncCoordinator.hasUnsynchronizedPriorDay(_todayCarrier)) {
-        await _startListeningIfEligible(
-          expectedGeneration: opGeneration,
+      _displayProjectionDeferCount++;
+      try {
+        await _recoverBufferedReadings(
+          owner: owner,
+          opGeneration: opGeneration,
           expectedForegroundGeneration: fgGeneration,
         );
+        if (!_isCurrentForegroundTransition(
+          opGeneration: opGeneration,
+          foregroundGeneration: fgGeneration,
+        )) {
+          return;
+        }
+        if (!_snapshot.isListening &&
+            !_isDisabling &&
+            _snapshot.isEnabled &&
+            !_syncCoordinator.hasUnsynchronizedPriorDay(_todayCarrier)) {
+          await _startListeningIfEligible(
+            expectedGeneration: opGeneration,
+            expectedForegroundGeneration: fgGeneration,
+          );
+        }
+        if (!_isCurrentForegroundTransition(
+          opGeneration: opGeneration,
+          foregroundGeneration: fgGeneration,
+        )) {
+          return;
+        }
+        if (!_isDisabling &&
+            _snapshot.isEnabled &&
+            _snapshot.permissionState.isAllowed &&
+            !_syncCoordinator.hasUnsynchronizedPriorDay(_todayCarrier)) {
+          await _ensureBackgroundServiceReady(
+            expectedGeneration: opGeneration,
+            expectedForegroundGeneration: fgGeneration,
+          );
+        }
+        if (!_isCurrentForegroundTransition(
+          opGeneration: opGeneration,
+          foregroundGeneration: fgGeneration,
+        )) {
+          return;
+        }
+        if (!_isDisabling &&
+            _snapshot.isEnabled &&
+            _snapshot.capabilities.isSupported &&
+            _snapshot.permissionState.isAllowed) {
+          await _syncBootRestoreStateSafely(
+            ownerUserId: owner,
+            trackingEnabled: true,
+            hasPendingPriorDayBlock: _syncCoordinator.hasUnsynchronizedPriorDay(
+              _todayCarrier,
+            ),
+            lastKnownStepDate: _resolveLastKnownStepDate(),
+            expectedGeneration: opGeneration,
+          );
+        }
+
+        if (!rolloverBlocked &&
+            _isCurrentForegroundTransition(
+              opGeneration: opGeneration,
+              foregroundGeneration: fgGeneration,
+            )) {
+          final hasPendingWork =
+              _syncCoordinator.hasPendingQueuedBatches ||
+              (_syncCoordinator.currentCheckpoint?.pendingSync ?? false);
+          if (isAppResume) {
+            if (hasPendingWork) {
+              await _flushAndApplyReanchor(
+                owner: owner,
+                opGeneration: opGeneration,
+                expectedForegroundGeneration: fgGeneration,
+                trigger: _SyncDrainTrigger.appResumed,
+              );
+            } else {
+              _syncCoordinator.recalculateRetrySchedule(forceReschedule: true);
+            }
+          } else if (_syncCoordinator.hasPendingQueuedBatches) {
+            await _flushAndApplyReanchor(
+              owner: owner,
+              opGeneration: opGeneration,
+              expectedForegroundGeneration: fgGeneration,
+            );
+          }
+        }
+      } finally {
+        _decrementDisplayProjectionDefer();
+        if (!_deferDisplayProjectionSeeding &&
+            _backgroundServiceActive &&
+            _isCurrentForegroundTransition(
+              opGeneration: opGeneration,
+              foregroundGeneration: fgGeneration,
+            ) &&
+            _ownerId == owner) {
+          _syncBackgroundNotificationIfActive(
+            _snapshot,
+            forceReseedProjection: isAppResume,
+          );
+        }
       }
-      if (!_isCurrentForegroundTransition(
-        opGeneration: opGeneration,
-        foregroundGeneration: fgGeneration,
-      )) {
-        return;
-      }
-      if (!_isDisabling &&
-          _snapshot.isEnabled &&
-          _snapshot.permissionState.isAllowed &&
-          !_syncCoordinator.hasUnsynchronizedPriorDay(_todayCarrier)) {
-        await _ensureBackgroundServiceReady(
-          expectedGeneration: opGeneration,
-          expectedForegroundGeneration: fgGeneration,
-        );
-      }
-      if (!_isCurrentForegroundTransition(
-        opGeneration: opGeneration,
-        foregroundGeneration: fgGeneration,
-      )) {
-        return;
-      }
-      if (!_isDisabling &&
-          _snapshot.isEnabled &&
-          _snapshot.capabilities.isSupported &&
-          _snapshot.permissionState.isAllowed) {
-        await _syncBootRestoreStateSafely(
-          ownerUserId: owner,
-          trackingEnabled: true,
-          hasPendingPriorDayBlock: _syncCoordinator.hasUnsynchronizedPriorDay(
-            _todayCarrier,
-          ),
-          lastKnownStepDate: _resolveLastKnownStepDate(),
-          expectedGeneration: opGeneration,
-        );
-      }
+      return;
     }
 
     if (!rolloverBlocked &&
@@ -1821,6 +1893,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
 
     if (checkpoint != null) {
       _accumulator.restoreState(checkpoint.toAccumulatorState());
+      _lastSeededDisplayProjection = null;
       _updateSnapshot(
         _snapshotFromCheckpoint(
           ownerUserId: owner,
@@ -1954,6 +2027,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
 
     if (checkpoint != null) {
       _accumulator.restoreState(checkpoint.toAccumulatorState());
+      _lastSeededDisplayProjection = null;
       _updateSnapshot(
         _snapshotFromCheckpoint(
           ownerUserId: owner,
@@ -2999,6 +3073,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         activeSensor: result.activeSensor,
         payload: payload,
         nativeIsListening: true,
+        sessionEpoch: result.sessionEpoch,
       );
       return;
     }
@@ -3037,6 +3112,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         activeSensor: readiness.state!.activeSensor,
         payload: payload,
         nativeIsListening: readiness.state!.isListening,
+        sessionEpoch: readiness.state!.sessionEpoch,
       );
       return;
     }
@@ -3113,6 +3189,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     required StepSensorKind activeSensor,
     required StepNotificationPayload payload,
     required bool nativeIsListening,
+    int? sessionEpoch,
     bool forceNotificationRefresh = false,
   }) async {
     if (_disposed ||
@@ -3126,6 +3203,13 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     _backgroundServiceActive = true;
     _bootRestoreRetryOwner = null;
     _bootRestoreRetryAuthGeneration = null;
+    if (sessionEpoch != null && sessionEpoch > 0) {
+      _nativeSessionEpoch = sessionEpoch;
+    } else {
+      _nativeSessionEpoch = null;
+    }
+    _lastSeededDisplayProjection = null;
+    _displayProjectionSyncGeneration++;
     final latestPayload = _buildBackgroundNotificationPayload(_snapshot);
     final matchesDispatched =
         latestPayload.title == payload.title &&
@@ -3335,23 +3419,39 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       return;
     }
 
+    _displayProjectionDeferCount++;
+    var recoveredAny = false;
     final future = _runBufferedReadingRecovery(
       owner: owner,
       opGeneration: opGeneration,
       expectedForegroundGeneration: expectedForegroundGeneration,
       prefetchedState: prefetchedState,
-    );
+    ).then((completed) {
+      recoveredAny = completed;
+    });
     _inFlightRecovery = future;
     try {
       await future;
     } finally {
+      _decrementDisplayProjectionDefer();
       if (identical(_inFlightRecovery, future)) {
         _inFlightRecovery = null;
+      }
+      if (recoveredAny &&
+          !_deferDisplayProjectionSeeding &&
+          !_disposed &&
+          opGeneration == _ownerGeneration &&
+          _ownerId == owner &&
+          _backgroundServiceActive) {
+        _syncBackgroundNotificationIfActive(
+          _snapshot,
+          forceReseedProjection: true,
+        );
       }
     }
   }
 
-  Future<void> _runBufferedReadingRecovery({
+  Future<bool> _runBufferedReadingRecovery({
     required String owner,
     required int opGeneration,
     int? expectedForegroundGeneration,
@@ -3362,20 +3462,20 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         _ownerId != owner ||
         !_snapshot.isEnabled ||
         !_snapshot.permissionState.isAllowed) {
-      return;
+      return false;
     }
     if (expectedForegroundGeneration != null &&
         expectedForegroundGeneration != _foregroundGeneration) {
-      return;
+      return false;
     }
 
     final nativeState = prefetchedState ?? await _safeGetBackgroundTrackingState();
     if (_disposed || opGeneration != _ownerGeneration || _ownerId != owner) {
-      return;
+      return false;
     }
     if (expectedForegroundGeneration != null &&
         expectedForegroundGeneration != _foregroundGeneration) {
-      return;
+      return false;
     }
 
     if (nativeState.activeOwnerUserId != owner) {
@@ -3396,6 +3496,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         nativeState,
         owner,
       );
+      _captureNativeSessionEpochForOwner(nativeState, owner);
       _backgroundServiceActive = confirmedReady;
       if (!confirmedReady && _snapshot.isBackgroundTrackingActive) {
         _updateSnapshot(_copySnapshot(isBackgroundTrackingActive: false));
@@ -3410,17 +3511,17 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           _nativeSpoolFailureStatus = null;
           _refreshSnapshotFromCurrentState(owner: owner, clearSpoolError: true);
         }
-        return;
+        return false;
       }
     }
 
     final drainResult = await _safeDrainBufferedReadings(ownerUserId: owner);
     if (_disposed || opGeneration != _ownerGeneration || _ownerId != owner) {
-      return;
+      return false;
     }
     if (expectedForegroundGeneration != null &&
         expectedForegroundGeneration != _foregroundGeneration) {
-      return;
+      return false;
     }
 
     if (drainResult.status == BufferedReadingsDrainStatus.corruptStorage) {
@@ -3434,7 +3535,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
               'Saved offline step readings could not be read safely and were preserved for protection. Manual entry remains available.',
         ),
       );
-      return;
+      return false;
     }
     if (drainResult.status == BufferedReadingsDrainStatus.storageUnavailable) {
       _recordNativeSpoolFailure(
@@ -3447,7 +3548,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
               'Device storage was temporarily unavailable while recovering offline step readings.',
         ),
       );
-      return;
+      return false;
     }
     if (drainResult.status != BufferedReadingsDrainStatus.ok ||
         drainResult.ownerUserId?.toLowerCase() != owner ||
@@ -3469,7 +3570,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         _nativeSpoolFailureStatus = null;
         _refreshSnapshotFromCurrentState(owner: owner, clearSpoolError: true);
       }
-      return;
+      return false;
     }
 
     // Validate the full batch before applying or acknowledging anything so a
@@ -3485,7 +3586,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           errorMessage: _spoolFailureUserMessage('corrupt_storage'),
         ),
       );
-      return;
+      return false;
     }
 
     if (drainResult.lastBufferedSequence < _lastPersistedBufferedSequence &&
@@ -3525,7 +3626,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         _disposed ||
         opGeneration != _ownerGeneration ||
         _ownerId != owner) {
-      return;
+      return false;
     }
 
     try {
@@ -3535,7 +3636,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         expectedLastReadingId: ackWatermark.lastReadingId,
       );
       if (_disposed || opGeneration != _ownerGeneration || _ownerId != owner) {
-        return;
+        return false;
       }
       if (ackResult.status == BufferedReadingsAckStatus.corruptStorage) {
         _recordNativeSpoolFailure(
@@ -3578,6 +3679,14 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       // Checkpoint, durable sync queue, and idempotency guards protect replay
       // if acknowledgement fails transiently.
     }
+    if (!_disposed &&
+        opGeneration == _ownerGeneration &&
+        _ownerId == owner &&
+        _backgroundServiceActive) {
+      _lastSeededDisplayProjection = null;
+      return true;
+    }
+    return false;
   }
 
   bool _canFlushOwnerSpoolBeforeDetach(String owner) =>
@@ -4310,11 +4419,86 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     _lastConfirmedBackgroundNotification = null;
     _pendingBackgroundNotification = null;
     _backgroundNotificationSyncGeneration++;
+    _nativeSessionEpoch = null;
+    _lastSeededDisplayProjection = null;
+    _pendingDisplayProjectionSeed = null;
+    _inFlightDisplayProjectionSeed = null;
+    _pendingDisplayProjectionEpochLookup = false;
+    _displayProjectionSyncGeneration++;
+  }
+
+  void _decrementDisplayProjectionDefer() {
+    if (_displayProjectionDeferCount > 0) {
+      _displayProjectionDeferCount--;
+    }
+  }
+
+  void _captureNativeSessionEpochForOwner(
+    BackgroundTrackingState state,
+    String owner,
+  ) {
+    final nativeOwner = state.activeOwnerUserId?.trim().toLowerCase();
+    if (nativeOwner == owner &&
+        state.sessionEpoch != null &&
+        state.sessionEpoch! > 0) {
+      _nativeSessionEpoch = state.sessionEpoch;
+    }
+  }
+
+  DisplayProjectionSeedPayload? _buildDisplayProjectionSeedForSnapshot(
+    AutomaticStepTrackingSnapshot snapshot, {
+    required int? sessionEpoch,
+  }) => buildDisplayProjectionSeedPayload(
+    snapshot: snapshot,
+    checkpoint: _syncCoordinator.currentCheckpoint,
+    sessionEpoch: sessionEpoch,
+    metrics: _metricsController?.metricsForOwner(snapshot.ownerUserId),
+  );
+
+  void _queueDisplayProjectionSeedIfEligible(
+    AutomaticStepTrackingSnapshot snapshot, {
+    bool forceReseed = false,
+  }) {
+    if (_deferDisplayProjectionSeeding ||
+        !_backgroundServiceActive ||
+        _sensorSource is! DisplayProjectionStepSensorSource) {
+      return;
+    }
+    if (forceReseed) {
+      _lastSeededDisplayProjection = null;
+    }
+    final epoch = _nativeSessionEpoch;
+    if (epoch == null || epoch <= 0) {
+      _pendingDisplayProjectionEpochLookup = true;
+      return;
+    }
+    _pendingDisplayProjectionEpochLookup = false;
+    final seed = _buildDisplayProjectionSeedForSnapshot(
+      snapshot,
+      sessionEpoch: epoch,
+    );
+    if (seed == null) {
+      _pendingDisplayProjectionSeed = null;
+      return;
+    }
+    final hasFlushInFlight = _backgroundNotificationFlushFuture != null;
+    if (!hasFlushInFlight && _lastSeededDisplayProjection == seed) {
+      return;
+    }
+    if (_pendingDisplayProjectionSeed == seed) {
+      return;
+    }
+    if (_pendingDisplayProjectionSeed == null &&
+        _inFlightDisplayProjectionSeed == seed) {
+      return;
+    }
+    _pendingDisplayProjectionSeed = seed;
   }
 
   void _syncBackgroundNotificationIfActive(
-    AutomaticStepTrackingSnapshot snapshot,
-  ) {
+    AutomaticStepTrackingSnapshot snapshot, {
+    bool forceReseedProjection = false,
+  }) {
     final owner = snapshot.ownerUserId;
     final activeDate = snapshot.activeDate;
     final eligible =
@@ -4339,73 +4523,214 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       body: payload.body,
     );
     final hasFlushInFlight = _backgroundNotificationFlushFuture != null;
-    if (!hasFlushInFlight && _lastConfirmedBackgroundNotification == key) {
-      return;
-    }
-    if (_pendingBackgroundNotification == key) {
-      return;
-    }
-    if (_pendingBackgroundNotification == null &&
-        _inFlightBackgroundNotification == key) {
-      return;
+    final needsNotification =
+        !((!hasFlushInFlight && _lastConfirmedBackgroundNotification == key) ||
+            _pendingBackgroundNotification == key ||
+            (_pendingBackgroundNotification == null &&
+                _inFlightBackgroundNotification == key));
+    if (needsNotification) {
+      _pendingBackgroundNotification = key;
     }
 
-    _pendingBackgroundNotification = key;
-    _backgroundNotificationFlushFuture ??=
-        _runBackgroundNotificationFlushLoop();
+    _queueDisplayProjectionSeedIfEligible(
+      snapshot,
+      forceReseed: forceReseedProjection,
+    );
+
+    if (_pendingBackgroundNotification != null ||
+        _pendingDisplayProjectionSeed != null ||
+        _pendingDisplayProjectionEpochLookup) {
+      _backgroundNotificationFlushFuture ??=
+          _runBackgroundNotificationFlushLoop();
+    }
   }
 
   Future<void> _runBackgroundNotificationFlushLoop() async {
     try {
       while (!_disposed) {
         final next = _pendingBackgroundNotification;
-        if (next == null) break;
-        _pendingBackgroundNotification = null;
+        if (next != null) {
+          _pendingBackgroundNotification = null;
 
-        if (_lastConfirmedBackgroundNotification == next) {
+          if (_lastConfirmedBackgroundNotification == next) {
+            continue;
+          }
+
+          final opGeneration = _ownerGeneration;
+          final syncGeneration = _backgroundNotificationSyncGeneration;
+          _inFlightBackgroundNotification = next;
+
+          BackgroundNotificationUpdateResult? result;
+          try {
+            result = await _sensorSource.updateBackgroundNotification(
+              ownerUserId: next.ownerUserId,
+              title: next.title,
+              body: next.body,
+            );
+          } on Object {
+            result = null;
+          } finally {
+            if (identical(_inFlightBackgroundNotification, next)) {
+              _inFlightBackgroundNotification = null;
+            }
+          }
+
+          if (_disposed ||
+              opGeneration != _ownerGeneration ||
+              syncGeneration != _backgroundNotificationSyncGeneration) {
+            continue;
+          }
+
+          final succeeded =
+              result != null &&
+              result.status == BackgroundNotificationUpdateStatus.ok &&
+              (result.updated || result.deduplicated);
+
+          if (succeeded) {
+            _lastConfirmedBackgroundNotification = next;
+          } else {
+            _lastConfirmedBackgroundNotification = null;
+          }
+          continue;
+        }
+
+        if (_deferDisplayProjectionSeeding || !_backgroundServiceActive) {
+          break;
+        }
+
+        final source = _sensorSource;
+        if (source is! DisplayProjectionStepSensorSource) {
+          _pendingDisplayProjectionSeed = null;
+          _pendingDisplayProjectionEpochLookup = false;
+          break;
+        }
+
+        if (_pendingDisplayProjectionEpochLookup &&
+            (_nativeSessionEpoch == null || _nativeSessionEpoch! <= 0)) {
+          _pendingDisplayProjectionEpochLookup = false;
+          final owner = _ownerId;
+          final opGeneration = _ownerGeneration;
+          final seedGeneration = _displayProjectionSyncGeneration;
+          if (owner == null) {
+            break;
+          }
+          final state = await _safeGetBackgroundTrackingState();
+          if (_disposed ||
+              opGeneration != _ownerGeneration ||
+              seedGeneration != _displayProjectionSyncGeneration ||
+              _ownerId != owner ||
+              _deferDisplayProjectionSeeding ||
+              !_backgroundServiceActive) {
+            continue;
+          }
+          _captureNativeSessionEpochForOwner(state, owner);
+          if (_nativeSessionEpoch != null && _nativeSessionEpoch! > 0) {
+            _queueDisplayProjectionSeedIfEligible(_snapshot);
+          }
+          continue;
+        }
+
+        final nextSeed = _pendingDisplayProjectionSeed;
+        if (nextSeed == null) break;
+        _pendingDisplayProjectionSeed = null;
+
+        if (_lastSeededDisplayProjection == nextSeed) {
           continue;
         }
 
         final opGeneration = _ownerGeneration;
-        final syncGeneration = _backgroundNotificationSyncGeneration;
-        _inFlightBackgroundNotification = next;
+        final seedGeneration = _displayProjectionSyncGeneration;
+        _inFlightDisplayProjectionSeed = nextSeed;
 
-        BackgroundNotificationUpdateResult? result;
-        try {
-          result = await _sensorSource.updateBackgroundNotification(
-            ownerUserId: next.ownerUserId,
-            title: next.title,
-            body: next.body,
-          );
-        } on Object {
-          result = null;
-        } finally {
-          if (identical(_inFlightBackgroundNotification, next)) {
-            _inFlightBackgroundNotification = null;
+        var seedToSend = nextSeed;
+        var retriedStaleEpoch = false;
+        while (!_disposed) {
+          DisplayProjectionSeedResult? seedResult;
+          try {
+            seedResult = await source.seedDisplayProjection(seedToSend);
+          } on Object catch (error, stackTrace) {
+            seedResult = null;
+            if (kDebugMode) {
+              FlutterError.reportError(
+                FlutterErrorDetails(
+                  exception: error,
+                  stack: stackTrace,
+                  library: 'fittrack.steps',
+                  context: ErrorDescription(
+                    'while seeding native detached step notification projection',
+                  ),
+                ),
+              );
+            }
           }
+
+          if (_disposed ||
+              opGeneration != _ownerGeneration ||
+              seedGeneration != _displayProjectionSyncGeneration ||
+              _ownerId != seedToSend.ownerUserId ||
+              _deferDisplayProjectionSeeding ||
+              !_backgroundServiceActive) {
+            break;
+          }
+
+          final accepted =
+              seedResult != null &&
+              seedResult.seeded &&
+              seedResult.status == DisplayProjectionSeedStatus.accepted;
+          if (accepted) {
+            if (seedResult.sessionEpoch != null &&
+                seedResult.sessionEpoch! > 0) {
+              _nativeSessionEpoch = seedResult.sessionEpoch;
+            }
+            _lastSeededDisplayProjection = seedToSend;
+            break;
+          }
+
+          _lastSeededDisplayProjection = null;
+          final freshEpoch = seedResult?.sessionEpoch;
+          if (!retriedStaleEpoch &&
+              seedResult?.status == DisplayProjectionSeedStatus.staleSession &&
+              freshEpoch != null &&
+              freshEpoch > 0 &&
+              freshEpoch != seedToSend.sessionEpoch) {
+            retriedStaleEpoch = true;
+            _nativeSessionEpoch = freshEpoch;
+            final rebuilt = _buildDisplayProjectionSeedForSnapshot(
+              _snapshot,
+              sessionEpoch: freshEpoch,
+            );
+            if (rebuilt != null &&
+                rebuilt.ownerUserId == seedToSend.ownerUserId) {
+              seedToSend = rebuilt;
+              _inFlightDisplayProjectionSeed = rebuilt;
+              continue;
+            }
+          }
+
+          if (kDebugMode && seedResult != null) {
+            debugPrint(
+              'FitTrack display projection seed rejected: '
+              'status=${seedResult.status.id}',
+            );
+          }
+          break;
         }
 
-        if (_disposed ||
-            opGeneration != _ownerGeneration ||
-            syncGeneration != _backgroundNotificationSyncGeneration) {
-          continue;
-        }
-
-        final succeeded =
-            result != null &&
-            result.status == BackgroundNotificationUpdateStatus.ok &&
-            (result.updated || result.deduplicated);
-
-        if (succeeded) {
-          _lastConfirmedBackgroundNotification = next;
-        } else {
-          _lastConfirmedBackgroundNotification = null;
+        if (identical(_inFlightDisplayProjectionSeed, seedToSend) ||
+            identical(_inFlightDisplayProjectionSeed, nextSeed)) {
+          _inFlightDisplayProjectionSeed = null;
         }
       }
     } finally {
       _inFlightBackgroundNotification = null;
+      _inFlightDisplayProjectionSeed = null;
       _backgroundNotificationFlushFuture = null;
-      if (!_disposed && _pendingBackgroundNotification != null) {
+      if (!_disposed &&
+          (_pendingBackgroundNotification != null ||
+              (!_deferDisplayProjectionSeeding &&
+                  _backgroundServiceActive &&
+                  (_pendingDisplayProjectionSeed != null ||
+                      _pendingDisplayProjectionEpochLookup)))) {
         _backgroundNotificationFlushFuture =
             _runBackgroundNotificationFlushLoop();
       }

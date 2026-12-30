@@ -143,6 +143,9 @@ class StepSensorChannelHandler(
             METHOD_CLEAR_BOOT_RESTORE_STATE -> {
                 handleClearBootRestoreState(call, result)
             }
+            METHOD_SEED_DISPLAY_PROJECTION -> {
+                handleSeedDisplayProjection(call, result)
+            }
             else -> result.notImplemented()
         }
     }
@@ -539,6 +542,32 @@ class StepSensorChannelHandler(
         )
     }
 
+    private fun handleSeedDisplayProjection(call: MethodCall, result: MethodChannel.Result) {
+        val parsed = StepDisplayProjectionChannelParser.parse(call.arguments as? Map<*, *>)
+        when (parsed) {
+            is StepDisplayProjectionSeedParseResult.Invalid -> {
+                result.success(
+                    mapOf(
+                        "seeded" to false,
+                        "status" to parsed.statusId,
+                        "sessionEpoch" to runtime.currentSessionEpoch(),
+                        "message" to parsed.message,
+                    ),
+                )
+            }
+            is StepDisplayProjectionSeedParseResult.Valid -> {
+                val status = runtime.seedDisplayProjection(parsed.seed)
+                result.success(
+                    mapOf(
+                        "seeded" to (status == StepProjectionSeedStatus.ACCEPTED),
+                        "status" to status.id,
+                        "sessionEpoch" to runtime.currentSessionEpoch(),
+                    ),
+                )
+            }
+        }
+    }
+
     private fun buildStartBackgroundMap(
         started: Boolean,
         status: String,
@@ -554,6 +583,7 @@ class StepSensorChannelHandler(
             "sensorOwnership" to snap.sensorOwnership.id,
             "activeSensorType" to snap.activeSensorType,
             "permissionStatus" to permissionStatus,
+            "sessionEpoch" to snap.sessionEpoch,
             "message" to message,
         )
     }
@@ -578,6 +608,7 @@ class StepSensorChannelHandler(
         const val METHOD_UPDATE_BACKGROUND_NOTIFICATION = "updateBackgroundNotification"
         const val METHOD_SYNC_BOOT_RESTORE_STATE = "syncBootRestoreState"
         const val METHOD_CLEAR_BOOT_RESTORE_STATE = "clearBootRestoreState"
+        const val METHOD_SEED_DISPLAY_PROJECTION = "seedDisplayProjection"
 
         const val ARG_OWNER_USER_ID = "ownerUserId"
         const val ARG_TRACKING_ENABLED = "trackingEnabled"

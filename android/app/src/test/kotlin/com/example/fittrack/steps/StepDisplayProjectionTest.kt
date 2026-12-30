@@ -1113,6 +1113,182 @@ class StepDisplayProjectionTest {
         }
     }
 
+    @Test
+    fun channelParserAcceptsValidCounterDetectorOptionalNullsAndDefaultUnit() {
+        val counterParsed = StepDisplayProjectionChannelParser.parse(
+            mapOf(
+                StepDisplayProjectionChannelParser.ARG_OWNER_USER_ID to OWNER_A,
+                StepDisplayProjectionChannelParser.ARG_SESSION_EPOCH to 7L,
+                StepDisplayProjectionChannelParser.ARG_ACTIVE_LOCAL_DATE to "2026-12-29",
+                StepDisplayProjectionChannelParser.ARG_BASE_ACCUMULATED_STEPS to 5_420,
+                StepDisplayProjectionChannelParser.ARG_SENSOR_MODE to HardwareStepSensorEngine.SENSOR_TYPE_COUNTER,
+                StepDisplayProjectionChannelParser.ARG_BASE_COUNTER_VALUE to 10_000.0,
+                StepDisplayProjectionChannelParser.ARG_BASE_ELAPSED_REALTIME_MS to 120_000L,
+                StepDisplayProjectionChannelParser.ARG_HEIGHT_CM to 175.0,
+                StepDisplayProjectionChannelParser.ARG_WEIGHT_KG to 70.25,
+                StepDisplayProjectionChannelParser.ARG_MEASUREMENT_UNIT to "imperial",
+            ),
+        )
+        assertTrue(counterParsed is StepDisplayProjectionSeedParseResult.Valid)
+        val counterSeed = (counterParsed as StepDisplayProjectionSeedParseResult.Valid).seed
+        assertEquals(OWNER_A, counterSeed.ownerUserId)
+        assertEquals(7L, counterSeed.sessionEpoch)
+        assertEquals("2026-12-29", counterSeed.activeLocalDate)
+        assertEquals(5_420, counterSeed.baseAccumulatedSteps)
+        assertEquals(StepProjectionSensorMode.STEP_COUNTER, counterSeed.sensorMode)
+        assertEquals(10_000.0, counterSeed.baseCounterValue!!, 0.0)
+        assertEquals(120_000L, counterSeed.baseElapsedRealtimeMs)
+        assertEquals(175.0, counterSeed.heightCm!!, 0.0)
+        assertEquals(70.25, counterSeed.weightKg!!, 0.0)
+        assertEquals(StepMeasurementUnit.IMPERIAL, counterSeed.measurementUnit)
+
+        val detectorParsed = StepDisplayProjectionChannelParser.parse(
+            mapOf(
+                StepDisplayProjectionChannelParser.ARG_OWNER_USER_ID to OWNER_A,
+                StepDisplayProjectionChannelParser.ARG_SESSION_EPOCH to 3,
+                StepDisplayProjectionChannelParser.ARG_ACTIVE_LOCAL_DATE to "2026-12-29",
+                StepDisplayProjectionChannelParser.ARG_BASE_ACCUMULATED_STEPS to 250,
+                StepDisplayProjectionChannelParser.ARG_SENSOR_MODE to HardwareStepSensorEngine.SENSOR_TYPE_DETECTOR,
+                StepDisplayProjectionChannelParser.ARG_BASE_COUNTER_VALUE to null,
+                StepDisplayProjectionChannelParser.ARG_BASE_ELAPSED_REALTIME_MS to null,
+                StepDisplayProjectionChannelParser.ARG_HEIGHT_CM to null,
+                StepDisplayProjectionChannelParser.ARG_WEIGHT_KG to null,
+                StepDisplayProjectionChannelParser.ARG_MEASUREMENT_UNIT to null,
+            ),
+        )
+        assertTrue(detectorParsed is StepDisplayProjectionSeedParseResult.Valid)
+        val detectorSeed = (detectorParsed as StepDisplayProjectionSeedParseResult.Valid).seed
+        assertEquals(3L, detectorSeed.sessionEpoch)
+        assertEquals(StepProjectionSensorMode.STEP_DETECTOR, detectorSeed.sensorMode)
+        assertNull(detectorSeed.baseCounterValue)
+        assertNull(detectorSeed.baseElapsedRealtimeMs)
+        assertNull(detectorSeed.heightCm)
+        assertNull(detectorSeed.weightKg)
+        assertEquals(StepMeasurementUnit.METRIC, detectorSeed.measurementUnit)
+    }
+
+    @Test
+    fun channelParserRejectsMalformedArgsAndTypes() {
+        fun baseArgs(): MutableMap<String, Any?> = mutableMapOf(
+            StepDisplayProjectionChannelParser.ARG_OWNER_USER_ID to OWNER_A,
+            StepDisplayProjectionChannelParser.ARG_SESSION_EPOCH to 1L,
+            StepDisplayProjectionChannelParser.ARG_ACTIVE_LOCAL_DATE to "2026-12-29",
+            StepDisplayProjectionChannelParser.ARG_BASE_ACCUMULATED_STEPS to 100,
+            StepDisplayProjectionChannelParser.ARG_SENSOR_MODE to HardwareStepSensorEngine.SENSOR_TYPE_COUNTER,
+            StepDisplayProjectionChannelParser.ARG_BASE_COUNTER_VALUE to 500.0,
+            StepDisplayProjectionChannelParser.ARG_BASE_ELAPSED_REALTIME_MS to 10_000L,
+            StepDisplayProjectionChannelParser.ARG_HEIGHT_CM to 175.0,
+            StepDisplayProjectionChannelParser.ARG_WEIGHT_KG to 70.0,
+            StepDisplayProjectionChannelParser.ARG_MEASUREMENT_UNIT to "metric",
+        )
+
+        val nullResult = StepDisplayProjectionChannelParser.parse(null)
+        assertEquals(
+            "invalid_arguments",
+            (nullResult as StepDisplayProjectionSeedParseResult.Invalid).statusId,
+        )
+
+        val badOwner = StepDisplayProjectionChannelParser.parse(
+            baseArgs().apply { put(StepDisplayProjectionChannelParser.ARG_OWNER_USER_ID, 42) },
+        )
+        assertEquals(
+            StepProjectionSeedStatus.INVALID_OWNER.id,
+            (badOwner as StepDisplayProjectionSeedParseResult.Invalid).statusId,
+        )
+
+        val zeroEpoch = StepDisplayProjectionChannelParser.parse(
+            baseArgs().apply { put(StepDisplayProjectionChannelParser.ARG_SESSION_EPOCH, 0L) },
+        )
+        assertEquals(
+            StepProjectionSeedStatus.STALE_SESSION.id,
+            (zeroEpoch as StepDisplayProjectionSeedParseResult.Invalid).statusId,
+        )
+
+        val badDate = StepDisplayProjectionChannelParser.parse(
+            baseArgs().apply { put(StepDisplayProjectionChannelParser.ARG_ACTIVE_LOCAL_DATE, 20261229) },
+        )
+        assertEquals(
+            StepProjectionSeedStatus.INVALID_DATE.id,
+            (badDate as StepDisplayProjectionSeedParseResult.Invalid).statusId,
+        )
+
+        val floatSteps = StepDisplayProjectionChannelParser.parse(
+            baseArgs().apply { put(StepDisplayProjectionChannelParser.ARG_BASE_ACCUMULATED_STEPS, 100.5) },
+        )
+        assertEquals(
+            StepProjectionSeedStatus.INVALID_STEP_BASELINE.id,
+            (floatSteps as StepDisplayProjectionSeedParseResult.Invalid).statusId,
+        )
+
+        val badSensor = StepDisplayProjectionChannelParser.parse(
+            baseArgs().apply { put(StepDisplayProjectionChannelParser.ARG_SENSOR_MODE, "accelerometer") },
+        )
+        assertEquals(
+            StepProjectionSeedStatus.INVALID_COUNTER_BASELINE.id,
+            (badSensor as StepDisplayProjectionSeedParseResult.Invalid).statusId,
+        )
+
+        val nanCounter = StepDisplayProjectionChannelParser.parse(
+            baseArgs().apply { put(StepDisplayProjectionChannelParser.ARG_BASE_COUNTER_VALUE, Double.NaN) },
+        )
+        assertEquals(
+            StepProjectionSeedStatus.INVALID_COUNTER_BASELINE.id,
+            (nanCounter as StepDisplayProjectionSeedParseResult.Invalid).statusId,
+        )
+
+        val stringElapsed = StepDisplayProjectionChannelParser.parse(
+            baseArgs().apply { put(StepDisplayProjectionChannelParser.ARG_BASE_ELAPSED_REALTIME_MS, "10000") },
+        )
+        assertEquals(
+            StepProjectionSeedStatus.INVALID_COUNTER_BASELINE.id,
+            (stringElapsed as StepDisplayProjectionSeedParseResult.Invalid).statusId,
+        )
+
+        val infHeight = StepDisplayProjectionChannelParser.parse(
+            baseArgs().apply { put(StepDisplayProjectionChannelParser.ARG_HEIGHT_CM, Double.POSITIVE_INFINITY) },
+        )
+        assertEquals(
+            StepProjectionSeedStatus.INVALID_MEASUREMENT.id,
+            (infHeight as StepDisplayProjectionSeedParseResult.Invalid).statusId,
+        )
+
+        val badWeightType = StepDisplayProjectionChannelParser.parse(
+            baseArgs().apply { put(StepDisplayProjectionChannelParser.ARG_WEIGHT_KG, "70") },
+        )
+        assertEquals(
+            StepProjectionSeedStatus.INVALID_MEASUREMENT.id,
+            (badWeightType as StepDisplayProjectionSeedParseResult.Invalid).statusId,
+        )
+
+        val badUnit = StepDisplayProjectionChannelParser.parse(
+            baseArgs().apply { put(StepDisplayProjectionChannelParser.ARG_MEASUREMENT_UNIT, "stones") },
+        )
+        assertEquals(
+            StepProjectionSeedStatus.INVALID_MEASUREMENT.id,
+            (badUnit as StepDisplayProjectionSeedParseResult.Invalid).statusId,
+        )
+
+        val badUnitType = StepDisplayProjectionChannelParser.parse(
+            baseArgs().apply { put(StepDisplayProjectionChannelParser.ARG_MEASUREMENT_UNIT, true) },
+        )
+        assertEquals(
+            StepProjectionSeedStatus.INVALID_MEASUREMENT.id,
+            (badUnitType as StepDisplayProjectionSeedParseResult.Invalid).statusId,
+        )
+    }
+
+    @Test
+    fun seedStatusWireIdsMatchDartChannelContract() {
+        assertEquals("accepted", StepProjectionSeedStatus.ACCEPTED.id)
+        assertEquals("invalid_owner", StepProjectionSeedStatus.INVALID_OWNER.id)
+        assertEquals("owner_mismatch", StepProjectionSeedStatus.OWNER_MISMATCH.id)
+        assertEquals("stale_session", StepProjectionSeedStatus.STALE_SESSION.id)
+        assertEquals("invalid_step_baseline", StepProjectionSeedStatus.INVALID_STEP_BASELINE.id)
+        assertEquals("invalid_date", StepProjectionSeedStatus.INVALID_DATE.id)
+        assertEquals("invalid_measurement", StepProjectionSeedStatus.INVALID_MEASUREMENT.id)
+        assertEquals("invalid_counter_baseline", StepProjectionSeedStatus.INVALID_COUNTER_BASELINE.id)
+    }
+
     private fun counterReading(
         value: Double,
         timestampMs: Long,

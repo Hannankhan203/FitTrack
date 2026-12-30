@@ -77,3 +77,12 @@ abstract interface class VerifiedSpoolAckStepSensorSource
   });
 }
 
+/// Optional extension for [StepSensorSource] implementations that support
+/// seeding the native detached-mode notification display projection.
+abstract interface class DisplayProjectionStepSensorSource
+    implements StepSensorSource {
+  Future<DisplayProjectionSeedResult> seedDisplayProjection(
+    DisplayProjectionSeedPayload payload,
+  );
+}
+

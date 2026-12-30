@@ -43,15 +43,15 @@ internal data class StepDisplayProjectionSeed(
 /**
  * Explicit outcome of attempting to seed [StepDisplayProjectionTracker].
  */
-internal enum class StepProjectionSeedStatus {
-    ACCEPTED,
-    INVALID_OWNER,
-    OWNER_MISMATCH,
-    STALE_SESSION,
-    INVALID_STEP_BASELINE,
-    INVALID_DATE,
-    INVALID_MEASUREMENT,
-    INVALID_COUNTER_BASELINE,
+internal enum class StepProjectionSeedStatus(val id: String) {
+    ACCEPTED("accepted"),
+    INVALID_OWNER("invalid_owner"),
+    OWNER_MISMATCH("owner_mismatch"),
+    STALE_SESSION("stale_session"),
+    INVALID_STEP_BASELINE("invalid_step_baseline"),
+    INVALID_DATE("invalid_date"),
+    INVALID_MEASUREMENT("invalid_measurement"),
+    INVALID_COUNTER_BASELINE("invalid_counter_baseline"),
 }
 
 /**
@@ -588,5 +588,168 @@ internal class StepDetachedProjectionDispatcher(
             recordAcceptedNotificationLocked(update, result)
             result.posted || result.scheduled || result.deduplicated
         }
+    }
+}
+
+/**
+ * Result of parsing and validating an incoming `seedDisplayProjection`
+ * MethodChannel argument map.
+ */
+internal sealed class StepDisplayProjectionSeedParseResult {
+    data class Valid(val seed: StepDisplayProjectionSeed) : StepDisplayProjectionSeedParseResult()
+    data class Invalid(
+        val statusId: String,
+        val message: String,
+    ) : StepDisplayProjectionSeedParseResult()
+}
+
+/**
+ * Shared MethodChannel map parser for `seedDisplayProjection`, keeping channel
+ * decoding strictly typed and directly testable on the JVM without Android
+ * framework dependencies.
+ */
+internal object StepDisplayProjectionChannelParser {
+    const val ARG_OWNER_USER_ID = "ownerUserId"
+    const val ARG_SESSION_EPOCH = "sessionEpoch"
+    const val ARG_ACTIVE_LOCAL_DATE = "activeLocalDate"
+    const val ARG_BASE_ACCUMULATED_STEPS = "baseAccumulatedSteps"
+    const val ARG_SENSOR_MODE = "sensorMode"
+    const val ARG_BASE_COUNTER_VALUE = "baseCounterValue"
+    const val ARG_BASE_ELAPSED_REALTIME_MS = "baseElapsedRealtimeMs"
+    const val ARG_HEIGHT_CM = "heightCm"
+    const val ARG_WEIGHT_KG = "weightKg"
+    const val ARG_MEASUREMENT_UNIT = "measurementUnit"
+
+    fun parse(args: Map<*, *>?): StepDisplayProjectionSeedParseResult {
+        if (args == null) {
+            return StepDisplayProjectionSeedParseResult.Invalid(
+                statusId = "invalid_arguments",
+                message = "Expected an argument map for seedDisplayProjection.",
+            )
+        }
+
+        val rawOwner = args[ARG_OWNER_USER_ID]
+        if (rawOwner != null && rawOwner !is String) {
+            return StepDisplayProjectionSeedParseResult.Invalid(
+                statusId = StepProjectionSeedStatus.INVALID_OWNER.id,
+                message = "ownerUserId must be a string.",
+            )
+        }
+
+        val sessionEpoch = parseStrictLong(args[ARG_SESSION_EPOCH])
+        if (sessionEpoch == null || sessionEpoch <= 0L) {
+            return StepDisplayProjectionSeedParseResult.Invalid(
+                statusId = StepProjectionSeedStatus.STALE_SESSION.id,
+                message = "sessionEpoch must be a positive integer.",
+            )
+        }
+
+        val rawDate = args[ARG_ACTIVE_LOCAL_DATE]
+        if (rawDate != null && rawDate !is String) {
+            return StepDisplayProjectionSeedParseResult.Invalid(
+                statusId = StepProjectionSeedStatus.INVALID_DATE.id,
+                message = "activeLocalDate must be an ISO-8601 date string.",
+            )
+        }
+
+        val baseStepsLong = parseStrictLong(args[ARG_BASE_ACCUMULATED_STEPS])
+        if (baseStepsLong == null || baseStepsLong < Int.MIN_VALUE || baseStepsLong > Int.MAX_VALUE) {
+            return StepDisplayProjectionSeedParseResult.Invalid(
+                statusId = StepProjectionSeedStatus.INVALID_STEP_BASELINE.id,
+                message = "baseAccumulatedSteps must be an integer.",
+            )
+        }
+
+        val sensorMode = StepProjectionSensorMode.fromSensorType(args[ARG_SENSOR_MODE] as? String)
+            ?: return StepDisplayProjectionSeedParseResult.Invalid(
+                statusId = StepProjectionSeedStatus.INVALID_COUNTER_BASELINE.id,
+                message = "sensorMode must be 'step_counter' or 'step_detector'.",
+            )
+
+        val rawCounter = args[ARG_BASE_COUNTER_VALUE]
+        val baseCounterValue = if (rawCounter == null) {
+            null
+        } else {
+            parseStrictDouble(rawCounter)
+                ?: return StepDisplayProjectionSeedParseResult.Invalid(
+                    statusId = StepProjectionSeedStatus.INVALID_COUNTER_BASELINE.id,
+                    message = "baseCounterValue must be a finite number.",
+                )
+        }
+
+        val rawElapsed = args[ARG_BASE_ELAPSED_REALTIME_MS]
+        val baseElapsedRealtimeMs = if (rawElapsed == null) {
+            null
+        } else {
+            parseStrictLong(rawElapsed)
+                ?: return StepDisplayProjectionSeedParseResult.Invalid(
+                    statusId = StepProjectionSeedStatus.INVALID_COUNTER_BASELINE.id,
+                    message = "baseElapsedRealtimeMs must be an integer.",
+                )
+        }
+
+        val rawHeight = args[ARG_HEIGHT_CM]
+        val heightCm = if (rawHeight == null) {
+            null
+        } else {
+            parseStrictDouble(rawHeight)
+                ?: return StepDisplayProjectionSeedParseResult.Invalid(
+                    statusId = StepProjectionSeedStatus.INVALID_MEASUREMENT.id,
+                    message = "heightCm must be a finite number.",
+                )
+        }
+
+        val rawWeight = args[ARG_WEIGHT_KG]
+        val weightKg = if (rawWeight == null) {
+            null
+        } else {
+            parseStrictDouble(rawWeight)
+                ?: return StepDisplayProjectionSeedParseResult.Invalid(
+                    statusId = StepProjectionSeedStatus.INVALID_MEASUREMENT.id,
+                    message = "weightKg must be a finite number.",
+                )
+        }
+
+        val rawUnit = args[ARG_MEASUREMENT_UNIT]
+        val measurementUnit = when (rawUnit) {
+            null -> StepMeasurementUnit.METRIC
+            is String -> StepMeasurementUnit.fromId(rawUnit)
+                ?: return StepDisplayProjectionSeedParseResult.Invalid(
+                    statusId = StepProjectionSeedStatus.INVALID_MEASUREMENT.id,
+                    message = "measurementUnit must be 'metric' or 'imperial'.",
+                )
+            else -> return StepDisplayProjectionSeedParseResult.Invalid(
+                statusId = StepProjectionSeedStatus.INVALID_MEASUREMENT.id,
+                message = "measurementUnit must be a string.",
+            )
+        }
+
+        return StepDisplayProjectionSeedParseResult.Valid(
+            StepDisplayProjectionSeed(
+                ownerUserId = rawOwner as String?,
+                sessionEpoch = sessionEpoch,
+                activeLocalDate = rawDate as String?,
+                baseAccumulatedSteps = baseStepsLong.toInt(),
+                baseCounterValue = baseCounterValue,
+                baseElapsedRealtimeMs = baseElapsedRealtimeMs,
+                sensorMode = sensorMode,
+                heightCm = heightCm,
+                weightKg = weightKg,
+                measurementUnit = measurementUnit,
+            ),
+        )
+    }
+
+    private fun parseStrictLong(raw: Any?): Long? = when (raw) {
+        is Int -> raw.toLong()
+        is Long -> raw
+        else -> null
+    }
+
+    private fun parseStrictDouble(raw: Any?): Double? = when (raw) {
+        is Double -> raw.takeIf { it.isFinite() }
+        is Int -> raw.toDouble()
+        is Long -> raw.toDouble()
+        else -> null
     }
 }

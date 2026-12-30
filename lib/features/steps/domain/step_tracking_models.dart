@@ -749,6 +749,7 @@ final class BackgroundTrackingStartResult {
     required this.permissionState,
     this.servicePhase = BackgroundServiceStartPhase.idle,
     this.isReady = false,
+    this.sessionEpoch,
     this.message,
   });
 
@@ -760,6 +761,7 @@ final class BackgroundTrackingStartResult {
       permissionState = StepPermissionState.unknown,
       servicePhase = BackgroundServiceStartPhase.idle,
       isReady = false,
+      sessionEpoch = null,
       message = null;
 
   final bool started;
@@ -769,6 +771,7 @@ final class BackgroundTrackingStartResult {
   final StepPermissionState permissionState;
   final BackgroundServiceStartPhase servicePhase;
   final bool isReady;
+  final int? sessionEpoch;
   final String? message;
 
   static BackgroundTrackingStartResult fromChannelMap(Object? payload) {
@@ -787,6 +790,7 @@ final class BackgroundTrackingStartResult {
     final isReady = started &&
         payload['isReady'] == true &&
         phase == BackgroundServiceStartPhase.ready;
+    final sessionEpoch = _asPositiveInt(payload['sessionEpoch']);
     return BackgroundTrackingStartResult(
       started: started,
       status: status,
@@ -797,6 +801,7 @@ final class BackgroundTrackingStartResult {
       permissionState: StepPermissionState.fromId(payload['permissionStatus']),
       servicePhase: phase,
       isReady: isReady,
+      sessionEpoch: sessionEpoch,
       message: _optionalNonBlankString(payload['message']),
     );
   }
@@ -867,6 +872,7 @@ final class BackgroundTrackingState {
     this.lastBootRestoreMessage,
     this.lastSpoolFailureStatus,
     this.lastSpoolFailureMessage,
+    this.sessionEpoch,
   });
 
   const BackgroundTrackingState.inactive()
@@ -889,7 +895,8 @@ final class BackgroundTrackingState {
       lastBootRestoreStatus = null,
       lastBootRestoreMessage = null,
       lastSpoolFailureStatus = null,
-      lastSpoolFailureMessage = null;
+      lastSpoolFailureMessage = null,
+      sessionEpoch = null;
 
   final bool isServiceRunning;
   final bool isTrackingEnabled;
@@ -911,6 +918,7 @@ final class BackgroundTrackingState {
   final String? lastBootRestoreMessage;
   final String? lastSpoolFailureStatus;
   final String? lastSpoolFailureMessage;
+  final int? sessionEpoch;
 
   bool isAuthoritativelyReadyForOwner(String ownerUserId) =>
       isReady &&
@@ -1056,6 +1064,16 @@ final class BackgroundTrackingState {
       return null;
     }
 
+    final rawSessionEpoch = payload['sessionEpoch'];
+    final int? sessionEpoch;
+    if (!payload.containsKey('sessionEpoch') || rawSessionEpoch == null) {
+      sessionEpoch = null;
+    } else if (rawSessionEpoch is int && rawSessionEpoch >= 0) {
+      sessionEpoch = rawSessionEpoch;
+    } else {
+      return null;
+    }
+
     return BackgroundTrackingState(
       isServiceRunning: payload['isServiceRunning']! as bool,
       isTrackingEnabled: payload['isTrackingEnabled']! as bool,
@@ -1078,6 +1096,7 @@ final class BackgroundTrackingState {
       lastBootRestoreMessage: lastBootRestoreMessage,
       lastSpoolFailureStatus: lastSpoolFailureStatus,
       lastSpoolFailureMessage: lastSpoolFailureMessage,
+      sessionEpoch: sessionEpoch,
     );
   }
 }
@@ -1370,4 +1389,153 @@ int? _asNonNegativeInt(Object? value) {
 int? _asPositiveInt(Object? value) {
   if (value is int && value > 0) return value;
   return null;
+}
+
+/// Outcome status returned when seeding the native detached notification
+/// display projection.
+enum DisplayProjectionSeedStatus {
+  accepted('accepted'),
+  invalidOwner('invalid_owner'),
+  ownerMismatch('owner_mismatch'),
+  staleSession('stale_session'),
+  invalidStepBaseline('invalid_step_baseline'),
+  invalidDate('invalid_date'),
+  invalidMeasurement('invalid_measurement'),
+  invalidCounterBaseline('invalid_counter_baseline'),
+  invalidArguments('invalid_arguments'),
+  unsupported('unsupported'),
+  error('error');
+
+  const DisplayProjectionSeedStatus(this.id);
+  final String id;
+
+  static DisplayProjectionSeedStatus fromId(Object? value) {
+    if (value is! String) return DisplayProjectionSeedStatus.error;
+    final normalized = value.trim().toLowerCase();
+    for (final status in values) {
+      if (status.id == normalized) return status;
+    }
+    return DisplayProjectionSeedStatus.error;
+  }
+}
+
+/// Confirmed, owner-scoped, non-authoritative display projection baseline sent
+/// from Dart to Android so the foreground service can refresh the persistent
+/// notification while Flutter is detached.
+final class DisplayProjectionSeedPayload {
+  const DisplayProjectionSeedPayload({
+    required this.ownerUserId,
+    required this.sessionEpoch,
+    required this.activeLocalDate,
+    required this.baseAccumulatedSteps,
+    required this.sensorMode,
+    this.baseCounterValue,
+    this.baseElapsedRealtimeMs,
+    this.heightCm,
+    this.weightKg,
+    this.measurementUnit = 'metric',
+  });
+
+  final String ownerUserId;
+  final int sessionEpoch;
+  final String activeLocalDate;
+  final int baseAccumulatedSteps;
+  final StepSensorKind sensorMode;
+  final double? baseCounterValue;
+  final int? baseElapsedRealtimeMs;
+  final double? heightCm;
+  final double? weightKg;
+  final String measurementUnit;
+
+  Map<String, Object?> toChannelMap() => <String, Object?>{
+    'ownerUserId': ownerUserId,
+    'sessionEpoch': sessionEpoch,
+    'activeLocalDate': activeLocalDate,
+    'baseAccumulatedSteps': baseAccumulatedSteps,
+    'sensorMode': sensorMode.id,
+    'baseCounterValue': baseCounterValue,
+    'baseElapsedRealtimeMs': baseElapsedRealtimeMs,
+    'heightCm': heightCm,
+    'weightKg': weightKg,
+    'measurementUnit': measurementUnit,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DisplayProjectionSeedPayload &&
+          other.ownerUserId == ownerUserId &&
+          other.sessionEpoch == sessionEpoch &&
+          other.activeLocalDate == activeLocalDate &&
+          other.baseAccumulatedSteps == baseAccumulatedSteps &&
+          other.sensorMode == sensorMode &&
+          other.baseCounterValue == baseCounterValue &&
+          other.baseElapsedRealtimeMs == baseElapsedRealtimeMs &&
+          other.heightCm == heightCm &&
+          other.weightKg == weightKg &&
+          other.measurementUnit == measurementUnit;
+
+  @override
+  int get hashCode => Object.hash(
+    ownerUserId,
+    sessionEpoch,
+    activeLocalDate,
+    baseAccumulatedSteps,
+    sensorMode,
+    baseCounterValue,
+    baseElapsedRealtimeMs,
+    heightCm,
+    weightKg,
+    measurementUnit,
+  );
+}
+
+/// Structured result of attempting to seed the native detached notification
+/// display projection.
+final class DisplayProjectionSeedResult {
+  const DisplayProjectionSeedResult({
+    required this.seeded,
+    required this.status,
+    this.sessionEpoch,
+    this.message,
+  });
+
+  const DisplayProjectionSeedResult.unsupported()
+    : seeded = false,
+      status = DisplayProjectionSeedStatus.unsupported,
+      sessionEpoch = null,
+      message = null;
+
+  const DisplayProjectionSeedResult.error({
+    this.status = DisplayProjectionSeedStatus.error,
+    this.sessionEpoch,
+    this.message,
+  }) : seeded = false;
+
+  final bool seeded;
+  final DisplayProjectionSeedStatus status;
+  final int? sessionEpoch;
+  final String? message;
+
+  static DisplayProjectionSeedResult fromChannelMap(Object? payload) {
+    if (payload is! Map<Object?, Object?>) {
+      return const DisplayProjectionSeedResult.error();
+    }
+    final status = DisplayProjectionSeedStatus.fromId(payload['status']);
+    final seeded =
+        payload['seeded'] == true &&
+        status == DisplayProjectionSeedStatus.accepted;
+    final rawEpoch = payload['sessionEpoch'];
+    final sessionEpoch = (rawEpoch is int && rawEpoch > 0) ? rawEpoch : null;
+    final rawMessage = payload['message'];
+    final message = rawMessage is String
+        ? _boundedDiagnosticString(rawMessage)
+        : null;
+    return DisplayProjectionSeedResult(
+      seeded: seeded,
+      status: status,
+      sessionEpoch: sessionEpoch,
+      message: message,
+    );
+  }
 }

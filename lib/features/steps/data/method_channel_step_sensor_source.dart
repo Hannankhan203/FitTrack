@@ -13,7 +13,9 @@ import '../domain/step_tracking_models.dart';
 /// absent ([MissingPluginException]), all methods degrade gracefully without
 /// crashing so manual step tracking remains unaffected.
 class MethodChannelStepSensorSource
-    implements VerifiedSpoolAckStepSensorSource {
+    implements
+        VerifiedSpoolAckStepSensorSource,
+        DisplayProjectionStepSensorSource {
   MethodChannelStepSensorSource({
     MethodChannel? methodChannel,
     EventChannel? eventChannel,
@@ -45,6 +47,7 @@ class MethodChannelStepSensorSource
       'updateBackgroundNotification';
   static const String methodSyncBootRestoreState = 'syncBootRestoreState';
   static const String methodClearBootRestoreState = 'clearBootRestoreState';
+  static const String methodSeedDisplayProjection = 'seedDisplayProjection';
 
   final MethodChannel _methodChannel;
   final EventChannel _eventChannel;
@@ -451,6 +454,133 @@ class MethodChannelStepSensorSource
       );
     }
   }
+
+  @override
+  Future<DisplayProjectionSeedResult> seedDisplayProjection(
+    DisplayProjectionSeedPayload payload,
+  ) async {
+    final normalizedOwner = _normalizeCanonicalUuid(payload.ownerUserId);
+    if (normalizedOwner == null) {
+      return const DisplayProjectionSeedResult.error(
+        status: DisplayProjectionSeedStatus.invalidOwner,
+      );
+    }
+    if (payload.sessionEpoch <= 0) {
+      return const DisplayProjectionSeedResult.error(
+        status: DisplayProjectionSeedStatus.staleSession,
+      );
+    }
+    final normalizedDate = _normalizeIsoDate(payload.activeLocalDate.trim());
+    if (normalizedDate == null) {
+      return const DisplayProjectionSeedResult.error(
+        status: DisplayProjectionSeedStatus.invalidDate,
+      );
+    }
+    if (payload.baseAccumulatedSteps < 0 ||
+        payload.baseAccumulatedSteps > _maxProjectionStepCount) {
+      return const DisplayProjectionSeedResult.error(
+        status: DisplayProjectionSeedStatus.invalidStepBaseline,
+      );
+    }
+    if (payload.sensorMode != StepSensorKind.stepCounter &&
+        payload.sensorMode != StepSensorKind.stepDetector) {
+      return const DisplayProjectionSeedResult.error(
+        status: DisplayProjectionSeedStatus.invalidCounterBaseline,
+      );
+    }
+    final double? counterValue;
+    final int? elapsedRealtimeMs;
+    if (payload.sensorMode == StepSensorKind.stepCounter) {
+      final hasCounter = payload.baseCounterValue != null;
+      final hasElapsed = payload.baseElapsedRealtimeMs != null;
+      if (hasCounter != hasElapsed) {
+        return const DisplayProjectionSeedResult.error(
+          status: DisplayProjectionSeedStatus.invalidCounterBaseline,
+        );
+      }
+      if (payload.baseCounterValue != null) {
+        final rawCounter = payload.baseCounterValue!;
+        if (!rawCounter.isFinite ||
+            rawCounter < 0 ||
+            rawCounter > _maxProjectionStepCount ||
+            (rawCounter - rawCounter.roundToDouble()).abs() > 1e-6) {
+          return const DisplayProjectionSeedResult.error(
+            status: DisplayProjectionSeedStatus.invalidCounterBaseline,
+          );
+        }
+      }
+      if (payload.baseElapsedRealtimeMs != null &&
+          payload.baseElapsedRealtimeMs! < 0) {
+        return const DisplayProjectionSeedResult.error(
+          status: DisplayProjectionSeedStatus.invalidCounterBaseline,
+        );
+      }
+      counterValue = payload.baseCounterValue;
+      elapsedRealtimeMs = payload.baseElapsedRealtimeMs;
+    } else {
+      counterValue = null;
+      elapsedRealtimeMs = null;
+    }
+    if (payload.heightCm != null) {
+      final h = payload.heightCm!;
+      if (!h.isFinite || h < _minProjectionHeightCm || h > _maxProjectionHeightCm) {
+        return const DisplayProjectionSeedResult.error(
+          status: DisplayProjectionSeedStatus.invalidMeasurement,
+        );
+      }
+    }
+    if (payload.weightKg != null) {
+      final w = payload.weightKg!;
+      final scaled = w * 100.0;
+      if (!w.isFinite ||
+          w < _minProjectionWeightKg ||
+          w > _maxProjectionWeightKg ||
+          (scaled - scaled.roundToDouble()).abs() > 0.000001) {
+        return const DisplayProjectionSeedResult.error(
+          status: DisplayProjectionSeedStatus.invalidMeasurement,
+        );
+      }
+    }
+    final normalizedUnit = payload.measurementUnit.trim().toLowerCase();
+    if (normalizedUnit != 'metric' && normalizedUnit != 'imperial') {
+      return const DisplayProjectionSeedResult.error(
+        status: DisplayProjectionSeedStatus.invalidMeasurement,
+      );
+    }
+    if (!_isAndroid) {
+      return const DisplayProjectionSeedResult.unsupported();
+    }
+
+    final args = <String, Object?>{
+      'ownerUserId': normalizedOwner,
+      'sessionEpoch': payload.sessionEpoch,
+      'activeLocalDate': normalizedDate,
+      'baseAccumulatedSteps': payload.baseAccumulatedSteps,
+      'sensorMode': payload.sensorMode.id,
+      'baseCounterValue': counterValue,
+      'baseElapsedRealtimeMs': elapsedRealtimeMs,
+      'heightCm': payload.heightCm,
+      'weightKg': payload.weightKg,
+      'measurementUnit': normalizedUnit,
+    };
+    try {
+      final raw = await _methodChannel.invokeMethod<Object?>(
+        methodSeedDisplayProjection,
+        args,
+      );
+      return DisplayProjectionSeedResult.fromChannelMap(raw);
+    } on MissingPluginException {
+      return const DisplayProjectionSeedResult.unsupported();
+    } on PlatformException catch (error) {
+      return DisplayProjectionSeedResult.error(message: error.message);
+    }
+  }
+
+  static const int _maxProjectionStepCount = 1000000;
+  static const double _minProjectionHeightCm = 30.0;
+  static const double _maxProjectionHeightCm = 300.0;
+  static const double _minProjectionWeightKg = 0.01;
+  static const double _maxProjectionWeightKg = 1000.00;
 
   static final RegExp _canonicalUuidRegex = RegExp(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
