@@ -35,7 +35,6 @@ import 'package:fittrack/shared/widgets/app_card.dart';
 
 import '../../../fakes/fake_appearance_preference_repository.dart';
 import '../../../fakes/fake_auth_repository.dart';
-import '../../../fakes/fake_notification_preferences_repository.dart';
 import '../../../fakes/fake_profile_repositories.dart';
 
 void main() {
@@ -658,8 +657,6 @@ void main() {
             sessionController: session,
             appearancePreferenceRepository:
                 FakeAppearancePreferenceRepository(),
-            notificationPreferencesRepository:
-                FakeNotificationPreferencesRepository(),
           ),
         ),
       );
@@ -3295,8 +3292,6 @@ void main() {
             homeDashboardRepository: dashboardRepository,
             appearancePreferenceRepository:
                 FakeAppearancePreferenceRepository(),
-            notificationPreferencesRepository:
-                FakeNotificationPreferencesRepository(),
           ),
         ),
       );
@@ -3724,8 +3719,6 @@ void main() {
             sessionController: session,
             appearancePreferenceRepository:
                 FakeAppearancePreferenceRepository(),
-            notificationPreferencesRepository:
-                FakeNotificationPreferencesRepository(),
           ),
         ),
       );

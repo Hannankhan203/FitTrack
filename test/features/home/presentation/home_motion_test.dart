@@ -33,7 +33,6 @@ import 'package:fittrack/shared/widgets/app_card.dart';
 
 import '../../../fakes/fake_appearance_preference_repository.dart';
 import '../../../fakes/fake_auth_repository.dart';
-import '../../../fakes/fake_notification_preferences_repository.dart';
 import '../../../fakes/fake_profile_repositories.dart';
 
 Future<void> _pumpSettleSafe(WidgetTester tester) async {
@@ -254,8 +253,6 @@ void main() {
             sessionController: session,
             appearancePreferenceRepository:
                 FakeAppearancePreferenceRepository(),
-            notificationPreferencesRepository:
-                FakeNotificationPreferencesRepository(),
           ),
         );
         await _pumpSettleSafe(tester);

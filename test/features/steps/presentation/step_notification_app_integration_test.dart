@@ -21,7 +21,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../../fakes/fake_appearance_preference_repository.dart';
 import '../../../fakes/fake_auth_repository.dart';
-import '../../../fakes/fake_notification_preferences_repository.dart';
 import '../support/fake_daily_steps_repository.dart';
 import '../support/pump_until_complete.dart';
 
@@ -701,7 +700,6 @@ void main() {
       final checkpointKv = _MemCheckpointKv();
       final notificationService = _FakeNotificationService();
       final appearanceRepo = FakeAppearancePreferenceRepository();
-      final notificationPrefsRepo = FakeNotificationPreferencesRepository();
 
       addTearDown(authRepo.changes.close);
       addTearDown(sensor.close);
@@ -718,7 +716,6 @@ void main() {
             ),
             stepNotificationService: notificationService,
             appearancePreferenceRepository: appearanceRepo,
-            notificationPreferencesRepository: notificationPrefsRepo,
           ),
         );
         await tester.pump();
@@ -839,7 +836,6 @@ void main() {
         ),
       );
       final appearanceRepo = FakeAppearancePreferenceRepository();
-      final notificationPrefsRepo = FakeNotificationPreferencesRepository();
 
       addTearDown(authRepo.changes.close);
       addTearDown(stubTracker.dispose);
@@ -851,7 +847,6 @@ void main() {
             automaticStepTrackerController: stubTracker,
             stepNotificationService: notificationService,
             appearancePreferenceRepository: appearanceRepo,
-            notificationPreferencesRepository: notificationPrefsRepo,
           ),
         );
         await tester.pump();

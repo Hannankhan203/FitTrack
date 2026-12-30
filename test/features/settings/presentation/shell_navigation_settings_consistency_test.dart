@@ -12,9 +12,6 @@ import 'package:fittrack/features/settings/domain/appearance_preference.dart';
 import 'package:fittrack/features/settings/presentation/appearance_controller.dart';
 import 'package:fittrack/features/settings/presentation/appearance_controller_scope.dart';
 import 'package:fittrack/features/settings/presentation/appearance_preference_panel.dart';
-import 'package:fittrack/features/settings/presentation/notification_preferences_controller.dart';
-import 'package:fittrack/features/settings/presentation/notification_preferences_controller_scope.dart';
-import 'package:fittrack/features/settings/presentation/notification_preferences_panel.dart';
 import 'package:fittrack/features/settings/presentation/privacy_information_page.dart';
 import 'package:fittrack/features/settings/presentation/settings_page.dart';
 import 'package:fittrack/shared/widgets/app_action_button.dart';
@@ -23,7 +20,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../../fakes/fake_appearance_preference_repository.dart';
 import '../../../fakes/fake_auth_repository.dart';
-import '../../../fakes/fake_notification_preferences_repository.dart';
 import '../../../fakes/fake_profile_repositories.dart';
 
 void main() {
@@ -174,8 +170,6 @@ void main() {
             sessionController: session,
             appearancePreferenceRepository:
                 FakeAppearancePreferenceRepository(),
-            notificationPreferencesRepository:
-                FakeNotificationPreferencesRepository(),
           ),
         );
         await _pumpSettleSafe(tester);
@@ -262,8 +256,6 @@ void main() {
                 sessionController: session,
                 appearancePreferenceRepository:
                     FakeAppearancePreferenceRepository(stored: preference),
-                notificationPreferencesRepository:
-                    FakeNotificationPreferencesRepository(),
               ),
             ),
           );
@@ -374,25 +366,15 @@ void main() {
         final appearance = AppearanceController(
           FakeAppearancePreferenceRepository(),
         );
-        final notifications = NotificationPreferencesController(
-          FakeNotificationPreferencesRepository(),
-        );
         await appearance.load();
-        await notifications.load();
-        addTearDown(() {
-          appearance.dispose();
-          notifications.dispose();
-        });
+        addTearDown(appearance.dispose);
 
         await tester.pumpWidget(
           AppearanceControllerScope(
             controller: appearance,
-            child: NotificationPreferencesControllerScope(
-              controller: notifications,
-              child: MaterialApp(
-                theme: AppTheme.light,
-                home: SettingsPage(onEditProfile: () {}),
-              ),
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: SettingsPage(onEditProfile: () {}),
             ),
           ),
         );
@@ -449,18 +431,8 @@ void main() {
             matching: find.text('Appearance'),
           ),
         );
-        final notificationHeading = tester.widget<Text>(
-          find.descendant(
-            of: find.byType(NotificationPreferencesPanel),
-            matching: find.text('Notification preferences'),
-          ),
-        );
         expect(
           appearanceHeading.style?.fontSize,
-          AppTheme.light.textTheme.titleMedium?.fontSize,
-        );
-        expect(
-          notificationHeading.style?.fontSize,
           AppTheme.light.textTheme.titleMedium?.fontSize,
         );
       },
@@ -482,15 +454,10 @@ void main() {
         final appearance = AppearanceController(
           FakeAppearancePreferenceRepository(),
         );
-        final notifications = NotificationPreferencesController(
-          FakeNotificationPreferencesRepository(),
-        );
         await appearance.load();
-        await notifications.load();
         addTearDown(() {
           session.dispose();
           appearance.dispose();
-          notifications.dispose();
           auth.changes.close();
         });
 
@@ -511,17 +478,14 @@ void main() {
                 sessionController: session,
                 child: AppearanceControllerScope(
                   controller: appearance,
-                  child: NotificationPreferencesControllerScope(
-                    controller: notifications,
-                    child: MaterialApp(
-                      theme: theme,
-                      builder: (context, child) => MediaQuery(
-                        data: MediaQuery.of(context)
-                            .copyWith(textScaler: const TextScaler.linear(2.0)),
-                        child: child!,
-                      ),
-                      home: entry.value,
+                  child: MaterialApp(
+                    theme: theme,
+                    builder: (context, child) => MediaQuery(
+                      data: MediaQuery.of(context)
+                          .copyWith(textScaler: const TextScaler.linear(2.0)),
+                      child: child!,
                     ),
+                    home: entry.value,
                   ),
                 ),
               ),
@@ -564,29 +528,19 @@ void main() {
         final appearance = AppearanceController(
           FakeAppearancePreferenceRepository(stored: AppearancePreference.dark),
         );
-        final notifications = NotificationPreferencesController(
-          FakeNotificationPreferencesRepository(),
-        );
         await appearance.load();
-        await notifications.load();
-        addTearDown(() {
-          appearance.dispose();
-          notifications.dispose();
-        });
+        addTearDown(appearance.dispose);
 
         for (final theme in [AppTheme.light, AppTheme.dark]) {
           final brand = theme.extension<AppBrandColors>()!;
           await tester.pumpWidget(
             AppearanceControllerScope(
               controller: appearance,
-              child: NotificationPreferencesControllerScope(
-                controller: notifications,
-                child: MaterialApp(
-                  theme: theme,
-                  home: SettingsPage(
-                    key: ValueKey('settings_brand_${theme.brightness}'),
-                    onEditProfile: () {},
-                  ),
+              child: MaterialApp(
+                theme: theme,
+                home: SettingsPage(
+                  key: ValueKey('settings_brand_${theme.brightness}'),
+                  onEditProfile: () {},
                 ),
               ),
             ),
@@ -617,10 +571,6 @@ void main() {
           );
           expect(darkChip.selected, isTrue);
 
-          final notificationIcon = tester.widget<Icon>(
-            find.byIcon(Icons.notifications_outlined).first,
-          );
-          expect(notificationIcon.color, theme.colorScheme.onPrimaryContainer);
           expect(
             tester.widget<Icon>(find.byIcon(Icons.tune_rounded).first).color,
             theme.colorScheme.onPrimaryContainer,

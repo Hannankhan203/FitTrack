@@ -105,7 +105,7 @@ void main() {
         ..values['fittrack.supabase.auth.sb-project-auth-token'] = 'session';
       final preferences = _LegacyStore()
         ..values['fittrack.appearance'] = 'dark'
-        ..values['fittrack.notification_preference.workout'] = 'true';
+        ..values['fittrack.unrelated_preference'] = 'true';
       final storage = SecureSupabaseAuthStorage(
         sessionKey: 'sb-project-auth-token',
         secureStore: secure,
@@ -117,7 +117,7 @@ void main() {
       expect(secure.values, isEmpty);
       expect(preferences.values, {
         'fittrack.appearance': 'dark',
-        'fittrack.notification_preference.workout': 'true',
+        'fittrack.unrelated_preference': 'true',
       });
     },
   );

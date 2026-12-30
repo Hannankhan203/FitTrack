@@ -13,14 +13,11 @@ import 'package:fittrack/features/hydration/presentation/hydration_repository_sc
 import 'package:fittrack/features/settings/domain/appearance_preference.dart';
 import 'package:fittrack/features/settings/presentation/appearance_controller.dart';
 import 'package:fittrack/features/settings/presentation/appearance_controller_scope.dart';
-import 'package:fittrack/features/settings/presentation/notification_preferences_controller.dart';
-import 'package:fittrack/features/settings/presentation/notification_preferences_controller_scope.dart';
 import 'package:fittrack/features/settings/presentation/settings_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../fakes/fake_appearance_preference_repository.dart';
-import '../../../fakes/fake_notification_preferences_repository.dart';
 import '../support/fake_hydration_reminder_repository.dart';
 import '../support/fake_hydration_repository.dart';
 
@@ -574,32 +571,22 @@ void main() {
             stored: AppearancePreference.system,
           ),
         );
-        final notifications = NotificationPreferencesController(
-          FakeNotificationPreferencesRepository(),
-        );
-        addTearDown(() {
-          appearance.dispose();
-          notifications.dispose();
-        });
+        addTearDown(appearance.dispose);
         await appearance.load();
-        await notifications.load();
 
         await tester.pumpWidget(
           FitTrackMotionScope(
             config: const FitTrackMotionConfig(reducedMotion: true),
             child: AppearanceControllerScope(
               controller: appearance,
-              child: NotificationPreferencesControllerScope(
-                controller: notifications,
-                child: HydrationRepositoryScope(
-                  entries: hydration.entryRepository,
-                  goals: hydration.goalRepository,
-                  child: HydrationReminderScope(
-                    controller: controller,
-                    child: MaterialApp(
-                      theme: AppTheme.light,
-                      home: SettingsPage(onEditProfile: () {}),
-                    ),
+              child: HydrationRepositoryScope(
+                entries: hydration.entryRepository,
+                goals: hydration.goalRepository,
+                child: HydrationReminderScope(
+                  controller: controller,
+                  child: MaterialApp(
+                    theme: AppTheme.light,
+                    home: SettingsPage(onEditProfile: () {}),
                   ),
                 ),
               ),

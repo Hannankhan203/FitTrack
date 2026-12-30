@@ -9,13 +9,9 @@ import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
 import 'package:fittrack/features/settings/domain/appearance_preference.dart';
-import 'package:fittrack/features/settings/domain/notification_preference.dart';
 import 'package:fittrack/features/settings/presentation/appearance_controller.dart';
 import 'package:fittrack/features/settings/presentation/appearance_controller_scope.dart';
 import 'package:fittrack/features/settings/presentation/appearance_preference_panel.dart';
-import 'package:fittrack/features/settings/presentation/notification_preferences_controller.dart';
-import 'package:fittrack/features/settings/presentation/notification_preferences_controller_scope.dart';
-import 'package:fittrack/features/settings/presentation/notification_preferences_panel.dart';
 import 'package:fittrack/features/settings/presentation/privacy_information_page.dart';
 import 'package:fittrack/features/settings/presentation/settings_page.dart';
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
@@ -24,7 +20,6 @@ import 'package:fittrack/core/motion/fit_track_flowing_lines.dart';
 
 import '../../../fakes/fake_appearance_preference_repository.dart';
 import '../../../fakes/fake_auth_repository.dart';
-import '../../../fakes/fake_notification_preferences_repository.dart';
 
 const _settingsHostKey = Key('settings_header_motion_host');
 const _settingsBackdropKey = Key('settings_header_motion_backdrop');
@@ -50,8 +45,6 @@ Future<
     AuthSessionController session,
     FakeAppearancePreferenceRepository appearanceRepo,
     AppearanceController appearance,
-    FakeNotificationPreferencesRepository notificationsRepo,
-    NotificationPreferencesController notifications,
   })
 >
 _createFixtures({
@@ -68,13 +61,9 @@ _createFixtures({
   );
   final appearance = AppearanceController(appearanceRepo);
   await appearance.load();
-  final notificationsRepo = FakeNotificationPreferencesRepository();
-  final notifications = NotificationPreferencesController(notificationsRepo);
-  await notifications.load();
   addTearDown(() {
     session.dispose();
     appearance.dispose();
-    notifications.dispose();
     auth.changes.close();
   });
   return (
@@ -82,8 +71,6 @@ _createFixtures({
     session: session,
     appearanceRepo: appearanceRepo,
     appearance: appearance,
-    notificationsRepo: notificationsRepo,
-    notifications: notifications,
   );
 }
 
@@ -92,7 +79,6 @@ Widget _wrapApp(
   required FakeAuthRepository auth,
   required AuthSessionController session,
   required AppearanceController appearance,
-  required NotificationPreferencesController notifications,
   ThemeMode themeMode = ThemeMode.light,
   FitTrackMotionConfig? motionConfig,
   double textScale = 1.0,
@@ -106,19 +92,16 @@ Widget _wrapApp(
     sessionController: session,
     child: AppearanceControllerScope(
       controller: appearance,
-      child: NotificationPreferencesControllerScope(
-        controller: notifications,
-        child: MaterialApp(
-          theme: AppTheme.light,
-          darkTheme: AppTheme.dark,
-          themeMode: themeMode,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: TextScaler.linear(textScale)),
-            child: child ?? const SizedBox.shrink(),
-          ),
-          home: wrapped,
+      child: MaterialApp(
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: themeMode,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child ?? const SizedBox.shrink(),
         ),
+        home: wrapped,
       ),
     ),
   );
@@ -137,7 +120,6 @@ void main() {
             auth: f.auth,
             session: f.session,
             appearance: f.appearance,
-            notifications: f.notifications,
           ),
         );
         await _pumpSettleSafe(tester);
@@ -206,31 +188,6 @@ void main() {
           ),
           findsNothing,
         );
-        expect(
-          find.ancestor(
-            of: find.byType(NotificationPreferencesPanel),
-            matching: find.byType(FitTrackAmbientBackdrop),
-          ),
-          findsNothing,
-        );
-
-        // Notification switch interaction remains intact and outside backdrop.
-        final firstPref = NotificationPreference.values.first;
-        final switchFinder = find.byKey(
-          Key('notification_${firstPref.storageKey}'),
-        );
-        expect(switchFinder, findsOneWidget);
-        expect(
-          find.ancestor(
-            of: switchFinder,
-            matching: find.byType(FitTrackAmbientBackdrop),
-          ),
-          findsNothing,
-        );
-        await tester.ensureVisible(switchFinder);
-        await tester.tap(switchFinder);
-        await _pumpSettleSafe(tester);
-        expect(f.notifications.isEnabled(firstPref), isTrue);
       } finally {
         semantics.dispose();
       }
@@ -251,7 +208,6 @@ void main() {
           auth: ok.auth,
           session: ok.session,
           appearance: ok.appearance,
-          notifications: ok.notifications,
         ),
       );
       await _pumpSettleSafe(tester);
@@ -299,7 +255,6 @@ void main() {
           auth: fail.auth,
           session: fail.session,
           appearance: fail.appearance,
-          notifications: fail.notifications,
         ),
       );
       await _pumpSettleSafe(tester);
@@ -332,7 +287,6 @@ void main() {
           auth: reduced.auth,
           session: reduced.session,
           appearance: reduced.appearance,
-          notifications: reduced.notifications,
           motionConfig: const FitTrackMotionConfig(reducedMotion: true),
         ),
       );
@@ -361,7 +315,6 @@ void main() {
           auth: f.auth,
           session: f.session,
           appearance: f.appearance,
-          notifications: f.notifications,
         ),
       );
       await _pumpSettleSafe(tester);
@@ -392,7 +345,6 @@ void main() {
             auth: f.auth,
             session: f.session,
             appearance: f.appearance,
-            notifications: f.notifications,
           ),
         );
         await _pumpSettleSafe(tester);
@@ -413,7 +365,6 @@ void main() {
           auth: f.auth,
           session: f.session,
           appearance: f.appearance,
-          notifications: f.notifications,
           motionConfig: const FitTrackMotionConfig(reducedMotion: true),
         ),
       );
@@ -432,7 +383,6 @@ void main() {
           auth: f.auth,
           session: f.session,
           appearance: f.appearance,
-          notifications: f.notifications,
         ),
       );
       await _pumpSettleSafe(tester);
@@ -445,7 +395,6 @@ void main() {
           auth: f.auth,
           session: f.session,
           appearance: f.appearance,
-          notifications: f.notifications,
         ),
       );
       await _pumpSettleSafe(tester);
@@ -461,7 +410,6 @@ void main() {
           auth: f.auth,
           session: f.session,
           appearance: f.appearance,
-          notifications: f.notifications,
         ),
       );
       await _pumpSettleSafe(tester);
@@ -504,7 +452,6 @@ void main() {
           auth: f.auth,
           session: f.session,
           appearance: f.appearance,
-          notifications: f.notifications,
         ),
       );
       await _pumpSettleSafe(tester);
@@ -521,7 +468,6 @@ void main() {
           auth: f.auth,
           session: f.session,
           appearance: f.appearance,
-          notifications: f.notifications,
         ),
       );
       await _pumpSettleSafe(tester);
@@ -564,7 +510,6 @@ void main() {
               auth: f.auth,
               session: f.session,
               appearance: f.appearance,
-              notifications: f.notifications,
               themeMode: mode,
               textScale: vp.scale,
             ),

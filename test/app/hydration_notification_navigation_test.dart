@@ -19,7 +19,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../fakes/fake_appearance_preference_repository.dart';
 import '../fakes/fake_auth_repository.dart';
-import '../fakes/fake_notification_preferences_repository.dart';
 import '../fakes/fake_profile_repositories.dart';
 import '../features/hydration/support/fake_hydration_reminder_repository.dart';
 import '../features/hydration/support/fake_hydration_repository.dart';
@@ -102,7 +101,6 @@ void main() {
           goalRepository: hydration.goalRepository,
         );
         final appearance = FakeAppearancePreferenceRepository();
-        final notifications = FakeNotificationPreferencesRepository();
 
         addTearDown(() async {
           controller.dispose();
@@ -120,7 +118,6 @@ void main() {
               hydrationReminderRepository: reminderRepo,
               hydrationReminderController: controller,
               appearancePreferenceRepository: appearance,
-              notificationPreferencesRepository: notifications,
             ),
           ),
         );
@@ -196,8 +193,6 @@ void main() {
               hydrationReminderController: controller,
               appearancePreferenceRepository:
                   FakeAppearancePreferenceRepository(),
-              notificationPreferencesRepository:
-                  FakeNotificationPreferencesRepository(),
             ),
           ),
         );
@@ -264,8 +259,6 @@ void main() {
                 hydrationReminderController: controller,
                 appearancePreferenceRepository:
                     FakeAppearancePreferenceRepository(),
-                notificationPreferencesRepository:
-                    FakeNotificationPreferencesRepository(),
               ),
             ),
           );
@@ -366,8 +359,6 @@ void main() {
               hydrationReminderController: controller,
               appearancePreferenceRepository:
                   FakeAppearancePreferenceRepository(),
-              notificationPreferencesRepository:
-                  FakeNotificationPreferencesRepository(),
             ),
           ),
         );
