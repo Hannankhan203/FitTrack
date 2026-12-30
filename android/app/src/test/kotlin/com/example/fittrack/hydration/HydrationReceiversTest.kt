@@ -618,8 +618,14 @@ class HydrationReceiversTest {
         )
 
         // Restore channel and simulate late 01:01 received at 01:14 on fresh slot, with next alarm registration failing.
+        fx.scheduler.cancelPendingAlarmOnly()
         fx.store.saveOwnerSettings(ownerA, true, 1, 0, 30, true)
-        fx.store.updateScheduleRuntimeState(ownerA, clearLastAttemptedSlot = true)
+        fx.store.updateScheduleRuntimeState(
+            ownerA,
+            clearLastAttemptedSlot = true,
+            clearNextPlannedTrigger = true,
+            clearLastScheduledMetadata = true,
+        )
         fx.notificationBackend.channelStateOverride = null
         fx.alarmBackend.failNextSchedule = HydrationAlarmScheduleResult(
             scheduled = false,

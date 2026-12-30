@@ -2,6 +2,7 @@ package com.example.fittrack.hydration
 
 import android.os.Build
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,21 +40,29 @@ class HydrationReminderSchedulerTest {
     private class FakeAlarmBackend : HydrationAlarmBackend {
         val scheduledSpecs = mutableListOf<HydrationAlarmIntentSpec>()
         var cancelCallCount = 0
+        var retireAfterScheduleCount = 0
+        var scheduleCallCount = 0
         var activeAlarm: HydrationAlarmIntentSpec? = null
         var failSchedule = false
         var forceMissingPendingAlarm = false
         var customScheduleResult: HydrationAlarmScheduleResult? = null
+        var exceptionToThrow: RuntimeException? = null
 
         override fun scheduleSingleAlarm(spec: HydrationAlarmIntentSpec): Boolean =
             scheduleSingleAlarmDetailed(spec).scheduled
 
         override fun scheduleSingleAlarmDetailed(spec: HydrationAlarmIntentSpec): HydrationAlarmScheduleResult {
+            scheduleCallCount++
+            exceptionToThrow?.let { throw it }
             customScheduleResult?.let { return it }
             if (failSchedule) {
                 return HydrationAlarmScheduleResult(
                     scheduled = false,
                     errorCategory = HydrationDiagnosticErrorCategory.ALARM_SCHEDULE_FAILED,
                 )
+            }
+            if (activeAlarm != null) {
+                retireAfterScheduleCount++
             }
             activeAlarm = spec
             scheduledSpecs.add(spec)
@@ -71,7 +80,81 @@ class HydrationReminderSchedulerTest {
         }
     }
 
+    private class FakePlatformAlarmToken(
+        val packageName: String,
+        val requestCode: Int,
+        val spec: HydrationAlarmIntentSpec,
+    ) : HydrationAlarmToken {
+        var cancelled = false
+        override fun cancel() {
+            cancelled = true
+        }
+    }
+
+    private class FakePlatformAlarmGateway : HydrationPlatformAlarmGateway {
+        var alarmManagerAvailable = true
+        var nextCreateException: RuntimeException? = null
+        var nextSetException: RuntimeException? = null
+        var nextCancelException: RuntimeException? = null
+
+        val tokensBySlot = linkedMapOf<Int, FakePlatformAlarmToken>()
+        val activeAlarmsBySlot = linkedMapOf<Int, Pair<Long, FakePlatformAlarmToken>>()
+        val createdTokens = mutableListOf<FakePlatformAlarmToken>()
+        val eventLog = mutableListOf<String>()
+
+        override fun hasAlarmManager(): Boolean = alarmManagerAvailable
+
+        override fun findBroadcastToken(
+            packageName: String,
+            requestCode: Int,
+            flags: Int,
+        ): HydrationAlarmToken? = tokensBySlot[requestCode]?.takeIf { it.packageName == packageName && !it.cancelled }
+
+        override fun createBroadcastToken(
+            spec: HydrationAlarmIntentSpec,
+            requestCode: Int,
+        ): HydrationAlarmToken {
+            eventLog.add("create:$requestCode")
+            nextCreateException?.let {
+                nextCreateException = null
+                throw it
+            }
+            val token = FakePlatformAlarmToken(spec.packageName, requestCode, spec)
+            tokensBySlot[requestCode] = token
+            createdTokens.add(token)
+            return token
+        }
+
+        override fun setAndAllowWhileIdleOrSet(
+            triggerAtMillis: Long,
+            token: HydrationAlarmToken,
+        ) {
+            val fake = token as FakePlatformAlarmToken
+            eventLog.add("set:${fake.requestCode}")
+            nextSetException?.let {
+                nextSetException = null
+                throw it
+            }
+            activeAlarmsBySlot[fake.requestCode] = triggerAtMillis to fake
+        }
+
+        override fun cancelAlarmAndToken(token: HydrationAlarmToken) {
+            val fake = token as FakePlatformAlarmToken
+            eventLog.add("cancel:${fake.requestCode}")
+            nextCancelException?.let {
+                nextCancelException = null
+                throw it
+            }
+            activeAlarmsBySlot.remove(fake.requestCode)
+            if (tokensBySlot[fake.requestCode] === fake) {
+                tokensBySlot.remove(fake.requestCode)
+            }
+            fake.cancel()
+        }
+    }
+
     private val ownerId = "11111111-2222-3333-4444-555555555555"
+    private val secondOwnerId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
     private val nyZone = TimeZone.getTimeZone("America/New_York")
 
     private fun epochMs(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long =
@@ -81,78 +164,60 @@ class HydrationReminderSchedulerTest {
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
 
+    private fun createScheduler(
+        store: HydrationReminderStore,
+        backend: HydrationAlarmBackend,
+        clockMs: () -> Long,
+    ): HydrationReminderScheduler = HydrationReminderScheduler(
+        packageName = "com.example.fittrack",
+        store = store,
+        alarmBackend = backend,
+        clockMs = clockMs,
+        timeZoneProvider = { nyZone },
+        sdkInt = Build.VERSION_CODES.TIRAMISU,
+    )
+
     @Test
-    fun syncSchedule_cancelsPriorAlarmBeforeSchedulingSingleNextTrigger() {
+    fun syncSchedule_successfulInitialRegistrationAndReplacementWithoutDoubleCancellation() {
         val store = HydrationReminderStore(TestStorage())
         val backend = FakeAlarmBackend()
-        var nowMs = epochMs(2026, 3, 10, 9, 15)
-        val scheduler = HydrationReminderScheduler(
-            packageName = "com.example.fittrack",
-            store = store,
-            alarmBackend = backend,
-            clockMs = { nowMs },
-            timeZoneProvider = { nyZone },
-            sdkInt = Build.VERSION_CODES.TIRAMISU,
-        )
+        val nowMs = epochMs(2026, 3, 10, 9, 15)
+        val scheduler = createScheduler(store, backend) { nowMs }
 
         store.activateOwner(ownerId)
         store.saveOwnerSettings(ownerId, true, 8 * 60, 21 * 60, 60, true)
 
+        // 1. Successful initial alarm registration -> 0 pre-cancels.
         val first = scheduler.syncSchedule()
         assertEquals(HydrationScheduleSyncStatus.SCHEDULED, first.status)
-        assertEquals(1, backend.cancelCallCount)
+        assertEquals(0, backend.cancelCallCount)
+        assertEquals(0, backend.retireAfterScheduleCount)
         assertEquals(1, backend.scheduledSpecs.size)
+        assertTrue(scheduler.hasPendingAlarm())
         assertEquals(epochMs(2026, 3, 10, 10, 0), backend.activeAlarm?.plannedTriggerEpochMs)
         assertEquals(2L, backend.activeAlarm?.scheduleRevision)
-        assertEquals(
-            epochMs(2026, 3, 10, 10, 0),
-            store.readActiveState().nextPlannedTriggerEpochMs,
-        )
+        val initialState = store.readActiveState()
+        assertEquals(epochMs(2026, 3, 10, 10, 0), initialState.nextPlannedTriggerEpochMs)
+        assertEquals(2L, initialState.lastScheduledRevision)
+        assertEquals(HydrationTriggerKind.REGULAR.id, initialState.lastScheduledTriggerKind)
+        assertEquals(HydrationDeliveryOutcome.ALARM_SCHEDULED.id, initialState.lastDeliveryOutcome)
+        assertNull(initialState.lastErrorCategory)
 
-        // Updating interval cancels old alarm and schedules exactly one new replacement alarm.
+        // 2. Successful replacement -> does NOT pre-cancel prior alarm before scheduling replacement.
         store.saveOwnerSettings(ownerId, true, 8 * 60, 21 * 60, 30, true)
         val second = scheduler.syncSchedule()
         assertEquals(HydrationScheduleSyncStatus.SCHEDULED, second.status)
-        assertEquals(2, backend.cancelCallCount)
+        assertEquals(0, backend.cancelCallCount)
+        assertEquals(1, backend.retireAfterScheduleCount)
         assertEquals(2, backend.scheduledSpecs.size)
         assertEquals(epochMs(2026, 3, 10, 9, 30), backend.activeAlarm?.plannedTriggerEpochMs)
         assertEquals(3L, backend.activeAlarm?.scheduleRevision)
-    }
-
-    @Test
-    fun syncSchedule_cancelsWhenSignedOutOrDisabledAndPreservesSettingsOnAlarmFailure() {
-        val store = HydrationReminderStore(TestStorage())
-        val backend = FakeAlarmBackend()
-        val nowMs = epochMs(2026, 3, 10, 9, 15)
-        val scheduler = HydrationReminderScheduler(
-            packageName = "com.example.fittrack",
-            store = store,
-            alarmBackend = backend,
-            clockMs = { nowMs },
-            timeZoneProvider = { nyZone },
-            sdkInt = Build.VERSION_CODES.TIRAMISU,
-        )
-
-        // Signed out -> cancels without scheduling.
-        val signedOut = scheduler.syncSchedule()
-        assertEquals(HydrationScheduleSyncStatus.CANCELLED, signedOut.status)
-        assertNull(backend.activeAlarm)
-
-        // Disabled -> cancels without scheduling.
-        store.activateOwner(ownerId)
-        store.saveOwnerSettings(ownerId, false, 8 * 60, 21 * 60, 60, true)
-        val disabled = scheduler.syncSchedule()
-        assertEquals(HydrationScheduleSyncStatus.CANCELLED, disabled.status)
-        assertNull(backend.activeAlarm)
-
-        // Alarm failure -> returns SCHEDULE_FAILED without wiping persisted settings.
-        store.saveOwnerSettings(ownerId, true, 8 * 60, 21 * 60, 30, true)
-        backend.failSchedule = true
-        val failed = scheduler.syncSchedule()
-        assertEquals(HydrationScheduleSyncStatus.SCHEDULE_FAILED, failed.status)
-        assertNull(store.readActiveState().nextPlannedTriggerEpochMs)
-        assertTrue(store.readActiveState().settings!!.enabled)
-        assertEquals(30, store.readActiveState().settings!!.intervalMinutes)
+        val replacedState = store.readActiveState()
+        assertEquals(epochMs(2026, 3, 10, 9, 30), replacedState.nextPlannedTriggerEpochMs)
+        assertEquals(3L, replacedState.lastScheduledRevision)
+        assertEquals(HydrationTriggerKind.REGULAR.id, replacedState.lastScheduledTriggerKind)
+        assertEquals(HydrationDeliveryOutcome.ALARM_SCHEDULED.id, replacedState.lastDeliveryOutcome)
+        assertNull(replacedState.lastErrorCategory)
     }
 
     @Test
@@ -160,68 +225,316 @@ class HydrationReminderSchedulerTest {
         val store = HydrationReminderStore(TestStorage())
         val backend = FakeAlarmBackend()
         val nowMs = epochMs(2026, 3, 10, 9, 15)
-        val scheduler = HydrationReminderScheduler(
-            packageName = "com.example.fittrack",
-            store = store,
-            alarmBackend = backend,
-            clockMs = { nowMs },
-            timeZoneProvider = { nyZone },
-            sdkInt = Build.VERSION_CODES.TIRAMISU,
-        )
+        val scheduler = createScheduler(store, backend) { nowMs }
 
         store.activateOwner(ownerId)
         store.saveOwnerSettings(ownerId, true, 8 * 60, 21 * 60, 60, true)
 
         val first = scheduler.syncSchedule()
         assertEquals(HydrationScheduleSyncStatus.SCHEDULED, first.status)
-        assertEquals(1, backend.cancelCallCount)
+        assertEquals(0, backend.cancelCallCount)
         assertEquals(1, backend.scheduledSpecs.size)
-        assertEquals(HydrationDeliveryOutcome.ALARM_SCHEDULED.id, store.readActiveState().lastDeliveryOutcome)
 
-        // Routine sync when the exact same alarm is already present must not cancel+recreate it.
+        // Routine sync when the exact same alarm is already present must not reschedule or cancel.
         val second = scheduler.syncSchedule()
         assertEquals(HydrationScheduleSyncStatus.SCHEDULED, second.status)
-        assertEquals(1, backend.cancelCallCount)
+        assertEquals(0, backend.cancelCallCount)
         assertEquals(1, backend.scheduledSpecs.size)
 
-        // If the OS dropped the PendingIntent, sync detects it and re-registers.
+        // If the OS dropped the PendingIntent, sync detects it and re-registers without redundant cancel.
         backend.forceMissingPendingAlarm = true
         val third = scheduler.syncSchedule()
         assertEquals(HydrationScheduleSyncStatus.SCHEDULED, third.status)
-        assertEquals(2, backend.cancelCallCount)
+        assertEquals(0, backend.cancelCallCount)
         assertEquals(2, backend.scheduledSpecs.size)
     }
 
     @Test
-    fun syncSchedule_recordsSanitizedErrorCategoryOnScheduleFailure() {
+    fun syncSchedule_initialFailureHandlesSecurityAndRuntimeExceptionsWithNullMetadata() {
         val store = HydrationReminderStore(TestStorage())
         val backend = FakeAlarmBackend().apply {
-            customScheduleResult = HydrationAlarmScheduleResult(
-                scheduled = false,
-                errorCategory = HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION,
-            )
+            exceptionToThrow = SecurityException("Exact or alarm limit denied")
         }
         val nowMs = epochMs(2026, 3, 10, 9, 15)
-        val scheduler = HydrationReminderScheduler(
-            packageName = "com.example.fittrack",
-            store = store,
-            alarmBackend = backend,
-            clockMs = { nowMs },
-            timeZoneProvider = { nyZone },
-            sdkInt = Build.VERSION_CODES.TIRAMISU,
-        )
+        val scheduler = createScheduler(store, backend) { nowMs }
 
         store.activateOwner(ownerId)
         store.saveOwnerSettings(ownerId, true, 8 * 60, 21 * 60, 30, true)
 
-        val result = scheduler.syncSchedule()
-        assertEquals(HydrationScheduleSyncStatus.SCHEDULE_FAILED, result.status)
-        assertEquals(HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION, result.errorCategory)
+        // SecurityException thrown directly by backend maps cleanly to SECURITY_EXCEPTION.
+        val secResult = scheduler.syncSchedule()
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULE_FAILED, secResult.status)
+        assertEquals(HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION, secResult.errorCategory)
+        assertFalse(scheduler.hasPendingAlarm())
+        assertNull(backend.activeAlarm)
+        val secState = store.readActiveState()
+        assertNull(secState.nextPlannedTriggerEpochMs)
+        assertNull(secState.lastScheduledRevision)
+        assertNull(secState.lastScheduledTriggerKind)
+        assertEquals(HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED.id, secState.lastDeliveryOutcome)
+        assertEquals(HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION, secState.lastErrorCategory)
+        assertTrue(secState.settings!!.enabled)
+
+        // RuntimeException thrown directly by backend maps cleanly to ALARM_SCHEDULE_FAILED.
+        backend.exceptionToThrow = IllegalStateException("Too many alarms")
+        val runtimeResult = scheduler.syncSchedule()
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULE_FAILED, runtimeResult.status)
+        assertEquals(HydrationDiagnosticErrorCategory.ALARM_SCHEDULE_FAILED, runtimeResult.errorCategory)
+        assertFalse(scheduler.hasPendingAlarm())
+        val rtState = store.readActiveState()
+        assertNull(rtState.nextPlannedTriggerEpochMs)
+        assertNull(rtState.lastScheduledRevision)
+        assertNull(rtState.lastScheduledTriggerKind)
+        assertEquals(HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED.id, rtState.lastDeliveryOutcome)
+        assertEquals(HydrationDiagnosticErrorCategory.ALARM_SCHEDULE_FAILED, rtState.lastErrorCategory)
+    }
+
+    @Test
+    fun syncSchedule_preservesValidFutureAlarmAndMetadataWhenReplacementFails() {
+        val store = HydrationReminderStore(TestStorage())
+        val backend = FakeAlarmBackend()
+        val nowMs = epochMs(2026, 3, 10, 9, 15)
+        val scheduler = createScheduler(store, backend) { nowMs }
+
+        store.activateOwner(ownerId)
+        store.saveOwnerSettings(ownerId, true, 8 * 60, 21 * 60, 60, true)
+        val initial = scheduler.syncSchedule()
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, initial.status)
+        val originalTrigger = epochMs(2026, 3, 10, 10, 0)
+        assertEquals(originalTrigger, backend.activeAlarm?.plannedTriggerEpochMs)
+        assertEquals(2L, backend.activeAlarm?.scheduleRevision)
+
+        // Change settings to 30m (rev 3, wants 09:30), but fail replacement with SecurityException.
+        store.saveOwnerSettings(ownerId, true, 8 * 60, 21 * 60, 30, true)
+        backend.customScheduleResult = HydrationAlarmScheduleResult(
+            scheduled = false,
+            errorCategory = HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION,
+        )
+
+        val failedReplacement = scheduler.syncSchedule()
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULE_FAILED, failedReplacement.status)
+        assertEquals(HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION, failedReplacement.errorCategory)
+
+        // Prior valid alarm (10:00, rev 2) is NOT cancelled and remains usable.
+        assertEquals(0, backend.cancelCallCount)
+        assertTrue(scheduler.hasPendingAlarm())
+        assertEquals(originalTrigger, backend.activeAlarm?.plannedTriggerEpochMs)
+        assertEquals(2L, backend.activeAlarm?.scheduleRevision)
+
+        // Metadata continues to accurately describe the preserved registration while exposing failure diagnostics.
+        val preservedState = store.readActiveState()
+        assertEquals(originalTrigger, preservedState.nextPlannedTriggerEpochMs)
+        assertEquals(2L, preservedState.lastScheduledRevision)
+        assertEquals(HydrationTriggerKind.REGULAR.id, preservedState.lastScheduledTriggerKind)
+        assertEquals(HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED.id, preservedState.lastDeliveryOutcome)
+        assertEquals(HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION, preservedState.lastErrorCategory)
+
+        // When replacement subsequently succeeds, metadata updates and diagnostics recover cleanly.
+        backend.customScheduleResult = null
+        val recovered = scheduler.syncSchedule()
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, recovered.status)
+        val updatedTrigger = epochMs(2026, 3, 10, 9, 30)
+        assertEquals(updatedTrigger, backend.activeAlarm?.plannedTriggerEpochMs)
+        assertEquals(3L, backend.activeAlarm?.scheduleRevision)
+        val recoveredState = store.readActiveState()
+        assertEquals(updatedTrigger, recoveredState.nextPlannedTriggerEpochMs)
+        assertEquals(3L, recoveredState.lastScheduledRevision)
+        assertEquals(HydrationDeliveryOutcome.ALARM_SCHEDULED.id, recoveredState.lastDeliveryOutcome)
+        assertNull(recoveredState.lastErrorCategory)
+    }
+
+    @Test
+    fun syncSchedule_clearsMetadataWhenExpiredAlarmReplacementFails() {
+        val store = HydrationReminderStore(TestStorage())
+        val backend = FakeAlarmBackend()
+        var nowMs = epochMs(2026, 3, 10, 9, 15)
+        val scheduler = createScheduler(store, backend) { nowMs }
+
+        store.activateOwner(ownerId)
+        store.saveOwnerSettings(ownerId, true, 8 * 60, 21 * 60, 60, true)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, scheduler.syncSchedule().status)
+
+        // Advance time past the 10:00 trigger so the previous alarm is no longer in the future.
+        nowMs = epochMs(2026, 3, 10, 10, 5)
+        backend.failSchedule = true
+        val failed = scheduler.syncSchedule()
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULE_FAILED, failed.status)
+        assertFalse(scheduler.hasPendingAlarm())
+        assertNull(backend.activeAlarm)
+        assertEquals(1, backend.cancelCallCount)
         val state = store.readActiveState()
         assertNull(state.nextPlannedTriggerEpochMs)
         assertNull(state.lastScheduledRevision)
         assertNull(state.lastScheduledTriggerKind)
         assertEquals(HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED.id, state.lastDeliveryOutcome)
-        assertEquals(HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION, state.lastErrorCategory)
+    }
+
+    @Test
+    fun syncSchedule_cancelsWhenIntentionallyDisabledOrSignedOut() {
+        val store = HydrationReminderStore(TestStorage())
+        val backend = FakeAlarmBackend()
+        val nowMs = epochMs(2026, 3, 10, 9, 15)
+        val scheduler = createScheduler(store, backend) { nowMs }
+
+        // Signed out -> cancels without scheduling.
+        val signedOut = scheduler.syncSchedule()
+        assertEquals(HydrationScheduleSyncStatus.CANCELLED, signedOut.status)
+        assertFalse(scheduler.hasPendingAlarm())
+        assertEquals(1, backend.cancelCallCount)
+
+        // Schedule active alarm first.
+        store.activateOwner(ownerId)
+        store.saveOwnerSettings(ownerId, true, 8 * 60, 21 * 60, 60, true)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, scheduler.syncSchedule().status)
+        assertTrue(scheduler.hasPendingAlarm())
+
+        // Intentionally disable reminders -> single cancel, metadata cleared.
+        store.saveOwnerSettings(ownerId, false, 8 * 60, 21 * 60, 60, true)
+        val disabled = scheduler.syncSchedule()
+        assertEquals(HydrationScheduleSyncStatus.CANCELLED, disabled.status)
+        assertFalse(scheduler.hasPendingAlarm())
+        assertNull(backend.activeAlarm)
+        assertEquals(2, backend.cancelCallCount)
+        val state = store.readActiveState()
+        assertNull(state.nextPlannedTriggerEpochMs)
+        assertNull(state.lastScheduledRevision)
+        assertNull(state.lastScheduledTriggerKind)
+    }
+
+    @Test
+    fun syncSchedule_handlesOwnerChangeSafelyOnBothSuccessAndFailure() {
+        val store = HydrationReminderStore(TestStorage())
+        val backend = FakeAlarmBackend()
+        val nowMs = epochMs(2026, 3, 10, 9, 15)
+        val scheduler = createScheduler(store, backend) { nowMs }
+
+        // Owner A schedules 10:00 alarm.
+        store.activateOwner(ownerId)
+        store.saveOwnerSettings(ownerId, true, 8 * 60, 21 * 60, 60, true)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, scheduler.syncSchedule().status)
+        assertEquals(ownerId, backend.activeAlarm?.ownerUserId)
+
+        // Switch to Owner B whose scheduling fails -> Owner A's alarm MUST be cancelled and never preserved.
+        store.activateOwner(secondOwnerId)
+        store.saveOwnerSettings(secondOwnerId, true, 8 * 60, 21 * 60, 30, true)
+        backend.failSchedule = true
+        val ownerBFail = scheduler.syncSchedule()
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULE_FAILED, ownerBFail.status)
+        assertFalse(scheduler.hasPendingAlarm())
+        assertNull(backend.activeAlarm)
+        assertEquals(1, backend.cancelCallCount)
+        val ownerBFailState = store.readActiveState()
+        assertEquals(secondOwnerId, ownerBFailState.activeOwnerUserId)
+        assertNull(ownerBFailState.nextPlannedTriggerEpochMs)
+        assertNull(ownerBFailState.lastScheduledRevision)
+
+        // Owner B scheduling succeeds -> active alarm belongs solely to Owner B.
+        backend.failSchedule = false
+        val ownerBSuccess = scheduler.syncSchedule()
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, ownerBSuccess.status)
+        assertTrue(scheduler.hasPendingAlarm())
+        assertEquals(secondOwnerId, backend.activeAlarm?.ownerUserId)
+        assertEquals(epochMs(2026, 3, 10, 9, 30), backend.activeAlarm?.plannedTriggerEpochMs)
+
+        // Switch back to Owner A and disable Owner A -> cancels Owner B's alarm cleanly.
+        store.activateOwner(ownerId)
+        store.saveOwnerSettings(ownerId, false, 8 * 60, 21 * 60, 60, true)
+        val ownerADisabled = scheduler.syncSchedule()
+        assertEquals(HydrationScheduleSyncStatus.CANCELLED, ownerADisabled.status)
+        assertFalse(scheduler.hasPendingAlarm())
+        assertNull(backend.activeAlarm)
+    }
+
+    @Test
+    fun androidBackend_preventsLeakedPendingIntentOnInitialFailure() {
+        val gateway = FakePlatformAlarmGateway()
+        val backend = AndroidHydrationAlarmBackend(gateway, sdkInt = Build.VERSION_CODES.TIRAMISU)
+        val spec = HydrationReminderScheduler.buildAlarmIntentSpec(
+            packageName = "com.example.fittrack",
+            ownerUserId = ownerId,
+            scheduleRevision = 2L,
+            triggerKind = HydrationTriggerKind.REGULAR,
+            plannedTriggerEpochMs = epochMs(2026, 3, 10, 10, 0),
+        )
+
+        // SecurityException on initial registration cleans up newly created PendingIntent token.
+        gateway.nextSetException = SecurityException("Denied")
+        val secResult = backend.scheduleSingleAlarmDetailed(spec)
+        assertFalse(secResult.scheduled)
+        assertEquals(HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION, secResult.errorCategory)
+        assertFalse(backend.hasPendingAlarm("com.example.fittrack"))
+        assertTrue(gateway.tokensBySlot.isEmpty())
+        assertTrue(gateway.activeAlarmsBySlot.isEmpty())
+        assertTrue(gateway.createdTokens.single().cancelled)
+        assertEquals(listOf("create:42003", "set:42003", "cancel:42003"), gateway.eventLog)
+
+        // RuntimeException on initial registration also leaves zero leaked tokens.
+        gateway.eventLog.clear()
+        gateway.nextSetException = IllegalStateException("Alarm limit reached")
+        val rtResult = backend.scheduleSingleAlarmDetailed(spec)
+        assertFalse(rtResult.scheduled)
+        assertEquals(HydrationDiagnosticErrorCategory.ALARM_SCHEDULE_FAILED, rtResult.errorCategory)
+        assertFalse(backend.hasPendingAlarm("com.example.fittrack"))
+        assertTrue(gateway.tokensBySlot.isEmpty())
+        assertTrue(gateway.activeAlarmsBySlot.isEmpty())
+        assertTrue(gateway.createdTokens.all { it.cancelled })
+    }
+
+    @Test
+    fun androidBackend_preservesPriorAlarmOnFailureAndRetiresObsoleteOnlyAfterSuccess() {
+        val gateway = FakePlatformAlarmGateway()
+        val backend = AndroidHydrationAlarmBackend(gateway, sdkInt = Build.VERSION_CODES.TIRAMISU)
+        val initialTime = epochMs(2026, 3, 10, 10, 0)
+        val replacementTime = epochMs(2026, 3, 10, 9, 30)
+
+        val initialSpec = HydrationReminderScheduler.buildAlarmIntentSpec(
+            packageName = "com.example.fittrack",
+            ownerUserId = ownerId,
+            scheduleRevision = 2L,
+            triggerKind = HydrationTriggerKind.REGULAR,
+            plannedTriggerEpochMs = initialTime,
+        )
+        val replacementSpec = HydrationReminderScheduler.buildAlarmIntentSpec(
+            packageName = "com.example.fittrack",
+            ownerUserId = ownerId,
+            scheduleRevision = 3L,
+            triggerKind = HydrationTriggerKind.REGULAR,
+            plannedTriggerEpochMs = replacementTime,
+        )
+
+        // Initial schedule uses primary slot (42003) with zero cancellations.
+        assertTrue(backend.scheduleSingleAlarmDetailed(initialSpec).scheduled)
+        assertTrue(backend.hasPendingAlarm("com.example.fittrack"))
+        assertEquals(listOf("create:42003", "set:42003"), gateway.eventLog)
+        assertEquals(setOf(42003), gateway.activeAlarmsBySlot.keys)
+
+        // Failed replacement uses alternate slot (42007), cleans up 42007 only, and leaves 42003 intact.
+        gateway.eventLog.clear()
+        gateway.nextSetException = SecurityException("Denied")
+        val failedReplacement = backend.scheduleSingleAlarmDetailed(replacementSpec)
+        assertFalse(failedReplacement.scheduled)
+        assertEquals(HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION, failedReplacement.errorCategory)
+        assertTrue(backend.hasPendingAlarm("com.example.fittrack"))
+        assertEquals(setOf(42003), gateway.activeAlarmsBySlot.keys)
+        assertEquals(setOf(42003), gateway.tokensBySlot.keys)
+        assertEquals(initialTime, gateway.activeAlarmsBySlot[42003]?.first)
+        assertEquals(2L, gateway.activeAlarmsBySlot[42003]?.second?.spec?.scheduleRevision)
+        assertEquals(listOf("create:42007", "set:42007", "cancel:42007"), gateway.eventLog)
+
+        // Successful replacement registers 42007 first, then retires obsolete 42003 once (no duplicate alarms).
+        gateway.eventLog.clear()
+        assertTrue(backend.scheduleSingleAlarmDetailed(replacementSpec).scheduled)
+        assertTrue(backend.hasPendingAlarm("com.example.fittrack"))
+        assertEquals(setOf(42007), gateway.activeAlarmsBySlot.keys)
+        assertEquals(setOf(42007), gateway.tokensBySlot.keys)
+        assertEquals(replacementTime, gateway.activeAlarmsBySlot[42007]?.first)
+        assertEquals(3L, gateway.activeAlarmsBySlot[42007]?.second?.spec?.scheduleRevision)
+        assertEquals(listOf("create:42007", "set:42007", "cancel:42003"), gateway.eventLog)
+
+        // Explicit cancel clears whichever active slot holds the alarm.
+        assertTrue(backend.cancelPendingAlarm("com.example.fittrack"))
+        assertFalse(backend.hasPendingAlarm("com.example.fittrack"))
+        assertTrue(gateway.activeAlarmsBySlot.isEmpty())
+        assertTrue(gateway.tokensBySlot.isEmpty())
     }
 }
