@@ -14,7 +14,6 @@ import 'package:fittrack/features/profile/presentation/profile_onboarding_page.d
 import 'package:fittrack/features/steps/data/method_channel_step_notification_service.dart';
 import 'package:fittrack/features/steps/presentation/daily_steps_page.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -30,11 +29,7 @@ const _ownerA = '123e4567-e89b-42d3-a456-426614174001';
 const _ownerB = '123e4567-e89b-42d3-a456-426614174002';
 
 class _DelayedRestoreAuthRepository extends FakeAuthRepository {
-  _DelayedRestoreAuthRepository({
-    required this.restoreCompleter,
-    super.initialStatus,
-    super.initialUserId,
-  });
+  _DelayedRestoreAuthRepository({required this.restoreCompleter});
 
   final Completer<AuthSession> restoreCompleter;
 

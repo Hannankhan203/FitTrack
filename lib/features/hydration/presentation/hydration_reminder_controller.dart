@@ -24,14 +24,11 @@ enum HydrationReminderControllerStatus {
 /// daily hydration progress/goal updates.
 class HydrationReminderController extends ChangeNotifier {
   HydrationReminderController({
-    required HydrationReminderRepository reminderRepository,
-    HydrationEntryRepository? entryRepository,
-    HydrationGoalRepository? goalRepository,
+    required this._reminderRepository,
+    this._entryRepository,
+    this._goalRepository,
     DateTime Function()? now,
-  }) : _reminderRepository = reminderRepository,
-       _entryRepository = entryRepository,
-       _goalRepository = goalRepository,
-       _now = now ?? DateTime.now;
+  }) : _now = now ?? DateTime.now;
 
   final HydrationReminderRepository _reminderRepository;
   final HydrationEntryRepository? _entryRepository;
@@ -63,7 +60,7 @@ class HydrationReminderController extends ChangeNotifier {
   int _openHydrationPageCount = 0;
 
   int _ownerGeneration = 0;
-  Future<void> _operationQueue = Future<void>.value();
+  Future<void>? _operationQueue;
   Future<void>? _inFlightOwnerSync;
   String? _inFlightOwnerTarget;
   bool _hasInFlightOwnerTarget = false;
@@ -972,7 +969,9 @@ class HydrationReminderController extends ChangeNotifier {
     Future<void>? current;
     while (!identical(current, _operationQueue)) {
       current = _operationQueue;
-      await current;
+      if (current != null) {
+        await current;
+      }
     }
   }
 
@@ -1189,8 +1188,20 @@ class HydrationReminderController extends ChangeNotifier {
   }
 
   void _enqueue(Future<void> Function() task) {
-    _operationQueue = _operationQueue.then((_) => task()).catchError((_) {
-      // Reminder controller background failures must stay sanitized and non-fatal.
+    final previous = _operationQueue;
+    late final Future<void> queued;
+    queued =
+        (previous == null
+                ? Future<void>.sync(task)
+                : previous.then((_) => task()))
+            .catchError((_) {
+              // Reminder controller background failures must stay sanitized and non-fatal.
+            });
+    _operationQueue = queued;
+    queued.whenComplete(() {
+      if (identical(_operationQueue, queued)) {
+        _operationQueue = null;
+      }
     });
   }
 

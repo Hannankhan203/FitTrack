@@ -82,7 +82,7 @@ class MethodChannelHydrationReminderService
       );
       if (raw is String) {
         final clean = raw.trim();
-        return clean.isEmpty ? null : clean;
+        return clean == destinationHydration ? clean : null;
       }
       return null;
     } on MissingPluginException {

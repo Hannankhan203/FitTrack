@@ -453,8 +453,8 @@ class HydrationReminderPlannerTest {
     fun timezoneAndClockChange_recalculatesInNewZoneWithoutPastOrDuplicateSlots() {
         val settings = normalSettings(startHour = 8, endHour = 21, intervalMinutes = 60)
 
-        // Instant: 2026-03-10 04:30 UTC = 2026-03-09 23:30 EDT (outside NY window) = 2026-03-10 13:30 JST (inside Tokyo window).
-        val instantMs = epochMs(2026, 3, 10, 4, 30, zone = utcZone)
+        // Instant: 2026-03-10 03:30 UTC = 2026-03-09 23:30 EDT (outside NY window) = 2026-03-10 12:30 JST (inside Tokyo window).
+        val instantMs = epochMs(2026, 3, 10, 3, 30, zone = utcZone)
 
         val nyPlan = HydrationReminderPlanner.plan(
             HydrationReminderPlanInput(
@@ -478,7 +478,7 @@ class HydrationReminderPlannerTest {
         )
         assertEquals("2026-03-10", tokyoPlan.currentLocalDateKey)
         assertTrue(tokyoPlan.isInsideActiveWindow)
-        assertEquals(epochMs(2026, 3, 10, 14, 0, zone = tokyoZone), tokyoPlan.nextTriggerEpochMs)
+        assertEquals(epochMs(2026, 3, 10, 13, 0, zone = tokyoZone), tokyoPlan.nextTriggerEpochMs)
 
         // Manual backward clock jump from 15:15 back to 11:15 plans 12:00 deterministically.
         val backwardJumpPlan = HydrationReminderPlanner.plan(
@@ -683,7 +683,7 @@ class HydrationReminderPlannerTest {
         assertEquals(HydrationTriggerKind.REGULAR, snoozeFires.nextPlan.nextTriggerKind)
         assertEquals(epochMs(2026, 3, 10, 16, 0, zone = newYorkZone), snoozeFires.nextPlan.nextTriggerEpochMs)
 
-        // Snooze extending past end of active window (20:45 + 30m -> 21:15) is rejected and keeps tomorrow 08:00.
+        // Snooze extending past end of active window (20:45 + 30m -> 21:15) is rejected and preserves remaining inclusive 21:00 slot.
         val rejectedEnd = HydrationReminderPlanner.computeSnooze(
             HydrationSnoozeRequest(
                 activeOwnerUserId = ownerId,
@@ -697,8 +697,26 @@ class HydrationReminderPlannerTest {
         val rejectedDecision = rejectedEnd as HydrationSnoozeDecision.Rejected
         assertEquals(HydrationSnoozeRejectionReason.OUTSIDE_ACTIVE_WINDOW, rejectedDecision.reason)
         assertEquals(
-            epochMs(2026, 3, 11, 8, 0, zone = newYorkZone),
+            epochMs(2026, 3, 10, 21, 0, zone = newYorkZone),
             rejectedDecision.nextPlan.nextTriggerEpochMs,
+        )
+
+        // Snooze at exactly 21:00 extends past the inclusive boundary -> rejected, schedules tomorrow 08:00.
+        val rejectedAtWindowEnd = HydrationReminderPlanner.computeSnooze(
+            HydrationSnoozeRequest(
+                activeOwnerUserId = ownerId,
+                settings = settings,
+                nowEpochMs = epochMs(2026, 3, 10, 21, 0, zone = newYorkZone),
+                duration = HydrationSnoozeDuration.MINUTES_15,
+                timeZone = newYorkZone,
+            ),
+        )
+        assertTrue(rejectedAtWindowEnd is HydrationSnoozeDecision.Rejected)
+        val rejectedAtEndDecision = rejectedAtWindowEnd as HydrationSnoozeDecision.Rejected
+        assertEquals(HydrationSnoozeRejectionReason.OUTSIDE_ACTIVE_WINDOW, rejectedAtEndDecision.reason)
+        assertEquals(
+            epochMs(2026, 3, 11, 8, 0, zone = newYorkZone),
+            rejectedAtEndDecision.nextPlan.nextTriggerEpochMs,
         )
 
         // Snooze when daily goal reached is rejected.

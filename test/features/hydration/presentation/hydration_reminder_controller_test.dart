@@ -414,13 +414,14 @@ void main() {
 
     test('unconfigured goal syncs targetMl: null, never substitutes 0 ml, and does not pause reminders', () async {
       final now = DateTime(2026, 12, 30, 12, 0);
-      final reminderRepo = FakeHydrationReminderRepository()
-        ..now = () => now
-        ..preservedSettingsByOwner[_ownerA] = HydrationReminderSettings(
-          enabled: true,
-          intervalMinutes: 60,
-          pauseWhenDailyGoalReached: true,
-        );
+      final reminderRepo = FakeHydrationReminderRepository();
+      reminderRepo.now = () => now;
+      reminderRepo.preservedSettingsByOwner[_ownerA] =
+          HydrationReminderSettings(
+            enabled: true,
+            intervalMinutes: 60,
+            pauseWhenDailyGoalReached: true,
+          );
       final hydrationRepo = FakeHydrationRepository(); // goal is null
       hydrationRepo.records.add(
         HydrationEntry(
@@ -684,6 +685,133 @@ void main() {
         unsupportedController.status,
         HydrationReminderControllerStatus.unavailable,
       );
+    });
+
+    test('disposing controller while async activation or sync is pending does not throw or notify', () async {
+      final activateGate =
+          Completer<HydrationReminderResult<HydrationReminderSchedulingState>>();
+      final reminderRepo = FakeHydrationReminderRepository()
+        ..activateGate = activateGate;
+      final controller = HydrationReminderController(
+        reminderRepository: reminderRepo,
+        now: () => DateTime(2026, 12, 30, 10, 0),
+      );
+      var notificationsAfterDispose = 0;
+      var disposed = false;
+      controller.addListener(() {
+        if (disposed) notificationsAfterDispose++;
+      });
+
+      final pendingSync = controller.syncOwner(_ownerA, syncProgress: false);
+      disposed = true;
+      controller.dispose();
+
+      activateGate.complete(
+        HydrationReminderSuccess<HydrationReminderSchedulingState>(
+          reminderRepo.buildState(owner: _ownerA),
+        ),
+      );
+      await pendingSync;
+      expect(notificationsAfterDispose, 0);
+    });
+
+    test('midnight rollover with failed intake read clears yesterday pause and records null unknown intake', () async {
+      var fakeNow = DateTime(2026, 12, 30, 16, 0);
+      final reminderRepo = FakeHydrationReminderRepository();
+      reminderRepo.now = () => fakeNow;
+      reminderRepo.preservedSettingsByOwner[_ownerA] =
+          HydrationReminderSettings(
+            enabled: true,
+            intervalMinutes: 60,
+            pauseWhenDailyGoalReached: true,
+          );
+      final hydrationRepo = FakeHydrationRepository()
+        ..goal = HydrationGoal(
+          userId: _ownerA,
+          targetMl: 1500,
+          createdAt: hydrationUiNow,
+          updatedAt: hydrationUiNow,
+        );
+      hydrationRepo.records.add(
+        HydrationEntry(
+          id: '123e4567-e89b-42d3-a456-426614174099',
+          userId: _ownerA,
+          amountMl: 1600,
+          consumedDate: fakeNow,
+          consumedAt: fakeNow,
+          createdAt: fakeNow,
+          updatedAt: fakeNow,
+        ),
+      );
+
+      final controller = HydrationReminderController(
+        reminderRepository: reminderRepo,
+        entryRepository: hydrationRepo.entryRepository,
+        goalRepository: hydrationRepo.goalRepository,
+        now: () => fakeNow,
+      );
+      addTearDown(controller.dispose);
+
+      await controller.syncOwner(_ownerA);
+      expect(controller.hydrationSnapshot?.dateKey, '2026-12-30');
+      expect(controller.hydrationSnapshot?.consumedMl, 1600);
+      expect(controller.isDailyGoalPaused, isTrue);
+
+      // Advance past local midnight and simulate transient intake read failure.
+      fakeNow = DateTime(2026, 12, 31, 8, 5);
+      hydrationRepo.readEntriesFailure = HydrationFailureKind.unavailable;
+      await controller.handleAppResumed();
+
+      expect(controller.hydrationSnapshot?.consumedMl, isNull);
+      expect(controller.hydrationSnapshot?.dateKey, isNull);
+      expect(controller.hydrationSnapshot?.targetMl, 1500);
+      expect(controller.isDailyGoalPaused, isFalse);
+      expect(controller.syncedDateKey, isNull);
+    });
+
+    test('syncOwner completes across zones and recovers queue after failure', () async {
+      final reminderRepo = FakeHydrationReminderRepository()
+        ..preservedSettingsByOwner[_ownerA] = HydrationReminderSettings(
+          enabled: true,
+          intervalMinutes: 60,
+        )
+        ..preservedSettingsByOwner[_ownerB] = HydrationReminderSettings(
+          enabled: true,
+          intervalMinutes: 120,
+        );
+      final hydrationRepo = FakeHydrationRepository();
+      // Construct in the outer zone, then await syncOwner() in a child zone.
+      final controller = HydrationReminderController(
+        reminderRepository: reminderRepo,
+        entryRepository: hydrationRepo.entryRepository,
+        goalRepository: hydrationRepo.goalRepository,
+        now: () => DateTime(2026, 12, 30, 10, 0),
+      );
+      addTearDown(controller.dispose);
+
+      await runZoned(() async {
+        // 1) Initial sync completes cleanly across zones.
+        await controller.syncOwner(_ownerA);
+        expect(controller.status, HydrationReminderControllerStatus.ready);
+        expect(controller.activeOwnerUserId, _ownerA);
+
+        // 2) Failed activation does not poison the operation queue.
+        reminderRepo.activateFailure = HydrationReminderFailureKind.storageError;
+        await controller.syncOwner(_ownerB, syncProgress: false);
+        expect(controller.status, HydrationReminderControllerStatus.error);
+        expect(
+          controller.lastErrorKind,
+          HydrationReminderFailureKind.storageError,
+        );
+
+        // 3) Subsequent sync completes and switches owner cleanly.
+        reminderRepo.activateFailure = null;
+        await controller.syncOwner(_ownerB, syncProgress: false);
+        expect(controller.status, HydrationReminderControllerStatus.ready);
+        expect(controller.activeOwnerUserId, _ownerB);
+        expect(controller.settings.intervalMinutes, 120);
+        await controller.waitForPendingOperations();
+      });
     });
   });
 }

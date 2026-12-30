@@ -39,16 +39,24 @@ internal class HydrationSystemEventCoordinator(
         val nowMs = clockMs()
         val timeZone = timeZoneProvider()
 
-        // If the user adjusted the device clock backward past a previously fired
-        // slot, clear lastFiredSlot so upcoming regular slots are not suppressed.
-        if ((action == Intent.ACTION_TIME_CHANGED || action == Intent.ACTION_TIMEZONE_CHANGED) &&
-            activeState.lastFiredSlotEpochMs != null &&
-            activeState.lastFiredSlotEpochMs > nowMs
-        ) {
-            store.updateScheduleRuntimeState(
-                ownerUserId = activeOwner,
-                clearLastFiredSlot = true,
-            )
+        // If the user adjusted the device clock backward or changed timezone,
+        // clear future lastFiredSlot and stale snooze timestamps so upcoming
+        // regular slots are not suppressed across hours.
+        if (action == Intent.ACTION_TIME_CHANGED || action == Intent.ACTION_TIMEZONE_CHANGED) {
+            val clearLastFired = activeState.lastFiredSlotEpochMs != null &&
+                activeState.lastFiredSlotEpochMs > nowMs
+            val snoozeUntil = activeState.snoozeUntilEpochMs
+            val clearSnooze = snoozeUntil != null && (
+                action == Intent.ACTION_TIMEZONE_CHANGED ||
+                    snoozeUntil > nowMs + HydrationSnoozeDuration.MINUTES_60.durationMs
+                )
+            if (clearLastFired || clearSnooze) {
+                store.updateScheduleRuntimeState(
+                    ownerUserId = activeOwner,
+                    clearSnooze = clearSnooze,
+                    clearLastFiredSlot = clearLastFired,
+                )
+            }
         }
 
         val sync = scheduler.syncSchedule(

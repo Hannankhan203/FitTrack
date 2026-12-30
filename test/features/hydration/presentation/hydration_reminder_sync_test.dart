@@ -20,6 +20,13 @@ import '../support/fake_hydration_repository.dart';
 import 'hydration_reminder_controller_test.dart';
 
 void main() {
+  Future<void> pumpFrames(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump();
+  }
+
   group('HydrationReminderScope UI mutation sync', () {
     late FakeHydrationRepository hydrationRepo;
     late FakeHydrationReminderRepository reminderRepo;
@@ -50,6 +57,10 @@ void main() {
         controller: reminderController,
         child: MaterialApp(
           theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
           home: HydrationPage(
             entryRepository: hydrationRepo.entryRepository,
             goalRepository: hydrationRepo.goalRepository,
@@ -58,6 +69,23 @@ void main() {
         ),
       ),
     );
+
+    Finder entryMenuButton(String entryId) => find.descendant(
+      of: find.descendant(
+        of: find.byKey(Key('hydration_entry_$entryId')),
+        matching: find.byType(PopupMenuButton<String>),
+      ),
+      matching: find.byType(IconButton),
+    );
+
+    Future<void> dismissActiveSnackBar(WidgetTester tester) async {
+      // AppTheme.light uses SnackBarBehavior.floating, which can overlap the
+      // bottom-most entry menu button in the default 800x600 test viewport.
+      ScaffoldMessenger.of(
+        tester.element(find.byType(HydrationPage)),
+      ).hideCurrentSnackBar();
+      await pumpFrames(tester);
+    }
 
     testWidgets(
       'HydrationPage intake create, edit, and delete sync progress and goal pause/resume',
@@ -74,7 +102,8 @@ void main() {
         expect(reminderController.isDailyGoalPaused, isFalse);
 
         await tester.pumpWidget(wrapHydrationPage());
-        await tester.pumpAndSettle();
+        await pumpFrames(tester);
+        expect(find.byKey(const Key('hydration_loading')), findsNothing);
 
         // 1) Log 750 ml -> reaches 700 ml goal and pauses today's reminders.
         final preset750 = find.byKey(const Key('hydration_preset_750'));
@@ -83,41 +112,52 @@ void main() {
         final addButton = find.byKey(const Key('hydration_add_entry'));
         await tester.ensureVisible(addButton);
         await tester.tap(addButton);
-        await tester.pumpAndSettle();
+        await pumpFrames(tester);
         await reminderController.waitForPendingOperations();
+        await tester.pump();
 
         expect(reminderController.hydrationSnapshot?.consumedMl, 750);
         expect(reminderController.hydrationSnapshot?.targetMl, 700);
         expect(reminderController.isDailyGoalPaused, isTrue);
 
         // 2) Edit entry down to 400 ml -> drops below goal and resumes reminders.
-        final manageEntry = find.byTooltip('Manage 750 ml entry');
+        await dismissActiveSnackBar(tester);
+        final createdEntry = hydrationRepo.records.single;
+        final manageEntry = entryMenuButton(createdEntry.id);
+        expect(manageEntry, findsOneWidget);
         await tester.ensureVisible(manageEntry);
+        await pumpFrames(tester);
         await tester.tap(manageEntry);
-        await tester.pumpAndSettle();
+        await pumpFrames(tester);
         await tester.tap(find.text('Edit amount'));
-        await tester.pumpAndSettle();
+        await pumpFrames(tester);
         await tester.enterText(
           find.byKey(const Key('hydration_dialog_amount')),
           '400',
         );
         await tester.tap(find.byKey(const Key('hydration_dialog_save')));
-        await tester.pumpAndSettle();
+        await pumpFrames(tester);
         await reminderController.waitForPendingOperations();
+        await tester.pump();
 
         expect(reminderController.hydrationSnapshot?.consumedMl, 400);
         expect(reminderController.isDailyGoalPaused, isFalse);
 
         // 3) Delete entry -> syncs 0 ml explicitly.
-        final manageUpdated = find.byTooltip('Manage 400 ml entry');
+        await dismissActiveSnackBar(tester);
+        final updatedEntry = hydrationRepo.records.single;
+        final manageUpdated = entryMenuButton(updatedEntry.id);
+        expect(manageUpdated, findsOneWidget);
         await tester.ensureVisible(manageUpdated);
+        await pumpFrames(tester);
         await tester.tap(manageUpdated);
-        await tester.pumpAndSettle();
+        await pumpFrames(tester);
         await tester.tap(find.text('Delete').last);
-        await tester.pumpAndSettle();
+        await pumpFrames(tester);
         await tester.tap(find.text('Delete').last);
-        await tester.pumpAndSettle();
+        await pumpFrames(tester);
         await reminderController.waitForPendingOperations();
+        await tester.pump();
 
         expect(reminderController.hydrationSnapshot?.consumedMl, 0);
         expect(reminderController.hydrationSnapshot?.dateKey, isNotNull);
@@ -314,14 +354,12 @@ void main() {
           ),
         );
 
-        final reminderRepo = FakeHydrationReminderRepository()
-          ..now = () => fakeClock
-          ..preservedSettingsByOwner[hydrationUiOwner] =
-              HydrationReminderSettings(enabled: true, intervalMinutes: 60)
-          ..preservedSettingsByOwner[ownerB] = HydrationReminderSettings(
-            enabled: true,
-            intervalMinutes: 180,
-          );
+        final reminderRepo = FakeHydrationReminderRepository();
+        reminderRepo.now = () => fakeClock;
+        reminderRepo.preservedSettingsByOwner[hydrationUiOwner] =
+            HydrationReminderSettings(enabled: true, intervalMinutes: 60);
+        reminderRepo.preservedSettingsByOwner[ownerB] =
+            HydrationReminderSettings(enabled: true, intervalMinutes: 180);
 
         final controller = HydrationReminderController(
           reminderRepository: reminderRepo,
@@ -373,7 +411,10 @@ void main() {
 
         // Sign out clears active owner without prompting permission.
         authRepo.emitSession(AuthSessionStatus.unauthenticated);
-        await tester.pumpAndSettle();
+        // LoginPage runs a repeating AmbientMotionHost ticker unless reduced
+        // motion is enabled, so settle with bounded frames instead of
+        // pumpAndSettle().
+        await pumpFrames(tester);
         await controller.waitForPendingOperations();
 
         expect(controller.activeOwnerUserId, isNull);

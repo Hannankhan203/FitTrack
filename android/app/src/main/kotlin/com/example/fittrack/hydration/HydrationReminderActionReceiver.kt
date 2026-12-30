@@ -80,13 +80,12 @@ internal class HydrationSnoozeActionCoordinator(
                 outcome = HydrationSnoozeActionOutcome.REJECTED_MALFORMED,
             )
 
-        // Dismiss only the hydration notification (42001); never open MainActivity.
-        notificationManager.cancel()
-
         val activeState = store.readActiveState()
         val activeOwner = activeState.activeOwnerUserId
         val settings = activeState.settings
         if (!activeState.isSchemaSupported || !activeState.hasActiveOwner || activeOwner == null || settings == null) {
+            // Dismiss only the hydration notification (42001); never open MainActivity.
+            notificationManager.cancel()
             scheduler.cancelPendingAlarmOnly()
             return HydrationSnoozeActionResult(
                 handled = true,
@@ -107,6 +106,9 @@ internal class HydrationSnoozeActionCoordinator(
                 scheduleSyncStatus = sync.status,
             )
         }
+
+        // Dismiss only the hydration notification (42001); never open MainActivity.
+        notificationManager.cancel()
 
         if (!settings.enabled) {
             scheduler.cancelPendingAlarmOnly()

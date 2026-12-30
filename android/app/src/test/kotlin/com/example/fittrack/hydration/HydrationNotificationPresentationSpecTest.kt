@@ -123,7 +123,9 @@ class HydrationNotificationPresentationSpecTest {
         assertNull(staleFromYesterday.consumedMl)
         assertEquals(2500, staleFromYesterday.targetMl)
         assertFalse(staleFromYesterday.contentText.contains("1,800"))
-        assertFalse(staleFromYesterday.contentText.contains("0 ml"))
+        assertFalse(
+            Regex("""(?<![\d,])0\s*(?:ml|/)""").containsMatchIn(staleFromYesterday.contentText),
+        )
         assertEquals("Daily goal: 2,500 ml · Tap to log water", staleFromYesterday.contentText)
         assertFalse(staleFromYesterday.compactSpec.showProgressBar)
         assertEquals("—", staleFromYesterday.expandedSpec.loggedValue)

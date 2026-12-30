@@ -273,7 +273,10 @@ class HydrationReceiversTest {
         assertFalse(shown.hasFreshIntake)
         assertNull(shown.consumedMl)
         assertFalse(shown.contentText.contains("2,400"))
-        assertFalse(shown.contentText.contains("0 ml"))
+        assertFalse(
+            Regex("""(?<![\d,])0\s*(?:ml|/)""").containsMatchIn(shown.contentText),
+        )
+        assertEquals("Daily goal: 2,500 ml · Tap to log water", shown.contentText)
     }
 
     @Test
@@ -311,7 +314,7 @@ class HydrationReceiversTest {
         assertEquals(HydrationTriggerKind.SNOOZE, fx.alarmBackend.activeAlarm?.triggerKind)
         assertEquals(epochMs(2026, 3, 10, 14, 45), fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
 
-        // Snooze at 20:45 + 60m crosses 21:00 boundary -> rejected, schedules tomorrow 08:00 regular slot.
+        // Snooze at 20:45 + 60m crosses 21:00 boundary -> rejected, preserves remaining inclusive 21:00 slot.
         fx.setNow(epochMs(2026, 3, 10, 20, 45))
         val boundaryRejected = fx.actionCoordinator.handleAction(
             HydrationSnoozeActionPayload(
@@ -323,9 +326,24 @@ class HydrationReceiversTest {
         )
         assertEquals(HydrationSnoozeActionOutcome.REJECTED_OUTSIDE_ACTIVE_WINDOW, boundaryRejected.outcome)
         assertEquals(HydrationTriggerKind.REGULAR, fx.alarmBackend.activeAlarm?.triggerKind)
+        assertEquals(epochMs(2026, 3, 10, 21, 0), fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+
+        // Snooze at exactly 21:00 extends past the inclusive boundary -> rejected, schedules tomorrow 08:00.
+        fx.setNow(epochMs(2026, 3, 10, 21, 0))
+        val atEndRejected = fx.actionCoordinator.handleAction(
+            HydrationSnoozeActionPayload(
+                action = HydrationNotificationManager.ACTION_SNOOZE_HYDRATION,
+                snoozeMinutes = 15,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+            ),
+        )
+        assertEquals(HydrationSnoozeActionOutcome.REJECTED_OUTSIDE_ACTIVE_WINDOW, atEndRejected.outcome)
+        assertEquals(HydrationTriggerKind.REGULAR, fx.alarmBackend.activeAlarm?.triggerKind)
         assertEquals(epochMs(2026, 3, 11, 8, 0), fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
 
-        // Owner mismatch rejected cleanly.
+        // Owner mismatch rejected cleanly without dismissing active owner's notification.
+        val cancelCountBeforeMismatch = fx.notificationBackend.cancelCount
         val ownerMismatch = fx.actionCoordinator.handleAction(
             HydrationSnoozeActionPayload(
                 action = HydrationNotificationManager.ACTION_SNOOZE_HYDRATION,
@@ -335,6 +353,7 @@ class HydrationReceiversTest {
             ),
         )
         assertEquals(HydrationSnoozeActionOutcome.REJECTED_OWNER_MISMATCH, ownerMismatch.outcome)
+        assertEquals(cancelCountBeforeMismatch, fx.notificationBackend.cancelCount)
 
         // Goal already completed -> snooze rejected and schedule moves to tomorrow morning.
         fx.setNow(epochMs(2026, 3, 10, 15, 0))
@@ -365,6 +384,59 @@ class HydrationReceiversTest {
     }
 
     @Test
+    fun alarmCoordinator_unconfiguredGoalNeverPausesAndConfiguredGoalResumesWhenGoalRaisedOrDayRolls() {
+        val fx = fixture(epochMs(2026, 3, 10, 11, 0))
+        fx.store.activateOwner(ownerA)
+        val rev = fx.store.saveOwnerSettings(ownerA, true, 8 * 60, 21 * 60, 60, true).value!!.scheduleRevision
+
+        // Unconfigured goal (targetMl == null) must deliver and never pause.
+        fx.store.updateHydrationSnapshot(ownerA, "2026-03-10", 4000, null)
+        val noGoal = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = epochMs(2026, 3, 10, 11, 0),
+            ),
+        )
+        assertTrue(noGoal.deliveredNotification)
+        assertEquals(HydrationTriggerOutcome.DELIVER, noGoal.outcome)
+        assertEquals(epochMs(2026, 3, 10, 12, 0), fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+
+        // Goal configured at 2500 ml with 4000 ml consumed pauses until next morning.
+        fx.setNow(epochMs(2026, 3, 10, 12, 0))
+        fx.store.updateHydrationSnapshot(ownerA, "2026-03-10", 4000, 2500)
+        val paused = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = epochMs(2026, 3, 10, 12, 0),
+            ),
+        )
+        assertFalse(paused.deliveredNotification)
+        assertEquals(HydrationTriggerOutcome.SUPPRESS_GOAL_REACHED, paused.outcome)
+        assertEquals(epochMs(2026, 3, 11, 8, 0), fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+
+        // Raising the goal above consumedMl resumes delivery on the next slot.
+        fx.store.updateHydrationSnapshot(ownerA, "2026-03-10", 4000, 4500)
+        val resumed = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = epochMs(2026, 3, 10, 12, 0),
+            ),
+        )
+        assertTrue(resumed.deliveredNotification)
+        assertEquals(HydrationTriggerOutcome.DELIVER, resumed.outcome)
+        assertEquals(epochMs(2026, 3, 10, 13, 0), fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+    }
+
+    @Test
     fun systemCoordinator_reschedulesOnBootPackageReplacedTimeAndTimezoneChangesWithoutBursts() {
         val fx = fixture(epochMs(2026, 3, 10, 13, 20))
         fx.store.activateOwner(ownerA)
@@ -384,22 +456,30 @@ class HydrationReceiversTest {
         val replaced = fx.systemCoordinator.handleAction(Intent.ACTION_MY_PACKAGE_REPLACED)
         assertEquals(HydrationScheduleSyncStatus.SCHEDULED, replaced.scheduleSyncStatus)
 
-        // Simulate fired slot at 14:00, then backward clock adjustment to 11:10 -> clears future lastFiredSlot and plans 12:00.
+        // Simulate fired slot at 14:00 and snooze at 14:30, then backward clock adjustment to 11:10 ->
+        // clears both future lastFiredSlot and oversized snoozeUntilEpochMs, planning 12:00.
         fx.store.updateScheduleRuntimeState(
             ownerUserId = ownerA,
+            snoozeUntilEpochMs = epochMs(2026, 3, 10, 14, 30),
             lastFiredSlotEpochMs = epochMs(2026, 3, 10, 14, 0),
         )
         fx.setNow(epochMs(2026, 3, 10, 11, 10))
         val timeSet = fx.systemCoordinator.handleAction(Intent.ACTION_TIME_CHANGED)
         assertEquals(HydrationScheduleSyncStatus.SCHEDULED, timeSet.scheduleSyncStatus)
         assertNull(fx.store.readActiveState().lastFiredSlotEpochMs)
+        assertNull(fx.store.readActiveState().snoozeUntilEpochMs)
         assertEquals(epochMs(2026, 3, 10, 12, 0), fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
 
-        // Timezone switch to Asia/Tokyo recalculates using new zone.
+        // Timezone switch to Asia/Tokyo clears active snooze and recalculates using new zone.
+        fx.store.updateScheduleRuntimeState(
+            ownerUserId = ownerA,
+            snoozeUntilEpochMs = epochMs(2026, 3, 10, 15, 50, zone = tokyoZone),
+        )
         fx.setZone(tokyoZone)
         fx.setNow(epochMs(2026, 3, 10, 15, 25, zone = tokyoZone))
         val tzChanged = fx.systemCoordinator.handleAction(Intent.ACTION_TIMEZONE_CHANGED)
         assertEquals(HydrationScheduleSyncStatus.SCHEDULED, tzChanged.scheduleSyncStatus)
+        assertNull(fx.store.readActiveState().snoozeUntilEpochMs)
         assertEquals(
             epochMs(2026, 3, 10, 16, 0, zone = tokyoZone),
             fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs,

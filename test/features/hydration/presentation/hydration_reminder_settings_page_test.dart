@@ -10,7 +10,6 @@ import 'package:fittrack/features/hydration/presentation/hydration_reminder_cont
 import 'package:fittrack/features/hydration/presentation/hydration_reminder_scope.dart';
 import 'package:fittrack/features/hydration/presentation/hydration_reminder_settings_page.dart';
 import 'package:fittrack/features/hydration/presentation/hydration_repository_scope.dart';
-import 'package:fittrack/features/settings/data/appearance_preference_repository.dart';
 import 'package:fittrack/features/settings/domain/appearance_preference.dart';
 import 'package:fittrack/features/settings/presentation/appearance_controller.dart';
 import 'package:fittrack/features/settings/presentation/appearance_controller_scope.dart';
@@ -474,6 +473,7 @@ void main() {
             find.descendant(
               of: find.byKey(const Key('hydration_permission_status')),
               matching: find.text(entry.expectedTitle),
+              matchRoot: true,
             ),
             findsOneWidget,
           );
@@ -570,8 +570,8 @@ void main() {
 
         // Verify entry from SettingsPage without altering SettingsPage dividers.
         final appearance = AppearanceController(
-          LocalAppearancePreferenceRepository(
-            InMemoryAppearanceStore(AppearancePreference.system),
+          FakeAppearancePreferenceRepository(
+            stored: AppearancePreference.system,
           ),
         );
         final notifications = NotificationPreferencesController(

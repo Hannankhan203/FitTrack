@@ -230,6 +230,79 @@ class HydrationReminderChannelHandler internal constructor(
             return
         }
 
+        val hasSnapshotArgs = args.containsKey(ARG_DATE_KEY) ||
+            args.containsKey(ARG_CONSUMED_ML) ||
+            args.containsKey(ARG_TARGET_ML)
+        var parsedDateKey: String? = null
+        var parsedConsumedMl: Int? = null
+        var parsedTargetMl: Int? = null
+
+        if (hasSnapshotArgs) {
+            val rawDateObj = args[ARG_DATE_KEY]
+            val rawDate = rawDateObj as? String
+            if (rawDateObj != null && rawDate == null) {
+                result.error(ERROR_INVALID_ARGUMENTS, "dateKey must be a String or null.", null)
+                return
+            }
+            if (rawDate != null) {
+                parsedDateKey = HydrationIdentifiers.normalizeIsoDate(rawDate)
+                if (parsedDateKey == null) {
+                    result.error(ERROR_INVALID_ARGUMENTS, "dateKey must be a valid yyyy-MM-dd date.", null)
+                    return
+                }
+            }
+            val rawConsumedObj = args[ARG_CONSUMED_ML]
+            if (rawConsumedObj != null) {
+                val consumedValue = asInt(rawConsumedObj) ?: run {
+                    result.error(ERROR_INVALID_ARGUMENTS, "consumedMl must be an Int.", null)
+                    return
+                }
+                if (consumedValue < 0 || consumedValue > HydrationDailySnapshot.MAX_CONSUMED_ML) {
+                    result.error(ERROR_INVALID_ARGUMENTS, "consumedMl is out of valid bounds.", null)
+                    return
+                }
+                parsedConsumedMl = consumedValue
+            }
+            val rawTargetObj = args[ARG_TARGET_ML]
+            if (rawTargetObj != null) {
+                val targetValue = asInt(rawTargetObj) ?: run {
+                    result.error(ERROR_INVALID_ARGUMENTS, "targetMl must be an Int.", null)
+                    return
+                }
+                if (targetValue !in HydrationDailySnapshot.MIN_GOAL_ML..HydrationDailySnapshot.MAX_GOAL_ML) {
+                    result.error(ERROR_INVALID_ARGUMENTS, "targetMl is out of valid bounds.", null)
+                    return
+                }
+                parsedTargetMl = targetValue
+            }
+            if (parsedConsumedMl != null && parsedDateKey == null) {
+                result.error(
+                    ERROR_INVALID_ARGUMENTS,
+                    "dateKey is required when consumedMl is provided.",
+                    null,
+                )
+                return
+            }
+        }
+
+        val previousState = store.readActiveState()
+        if (!previousState.isSchemaSupported) {
+            result.error(
+                ERROR_STORAGE_ERROR,
+                "Unsupported hydration reminder store schema.",
+                null,
+            )
+            return
+        }
+
+        if (previousState.activeOwnerUserId != ownerUserId) {
+            scheduler.cancelPendingAlarmOnly()
+            notificationManager.cancel()
+            synchronized(destinationLock) {
+                pendingDestination = null
+            }
+        }
+
         val activateResult = store.activateOwner(ownerUserId)
         if (!activateResult.succeeded) {
             result.error(
@@ -257,39 +330,12 @@ class HydrationReminderChannelHandler internal constructor(
             return
         }
 
-        if (args.containsKey(ARG_DATE_KEY) ||
-            args.containsKey(ARG_CONSUMED_ML) ||
-            args.containsKey(ARG_TARGET_ML)
-        ) {
-            val rawDateObj = args[ARG_DATE_KEY]
-            val rawDate = rawDateObj as? String
-            if (rawDateObj != null && rawDate == null) {
-                result.error(ERROR_INVALID_ARGUMENTS, "dateKey must be a String or null.", null)
-                return
-            }
-            val rawConsumedObj = args[ARG_CONSUMED_ML]
-            val rawConsumed = if (rawConsumedObj != null) {
-                asInt(rawConsumedObj) ?: run {
-                    result.error(ERROR_INVALID_ARGUMENTS, "consumedMl must be an Int.", null)
-                    return
-                }
-            } else {
-                null
-            }
-            val rawTargetObj = args[ARG_TARGET_ML]
-            val rawTarget = if (rawTargetObj != null) {
-                asInt(rawTargetObj) ?: run {
-                    result.error(ERROR_INVALID_ARGUMENTS, "targetMl must be an Int.", null)
-                    return
-                }
-            } else {
-                null
-            }
+        if (hasSnapshotArgs) {
             val snapshotResult = store.updateHydrationSnapshot(
                 ownerUserId = ownerUserId,
-                dateKey = rawDate,
-                consumedMl = rawConsumed,
-                targetMl = rawTarget,
+                dateKey = parsedDateKey,
+                consumedMl = parsedConsumedMl,
+                targetMl = parsedTargetMl,
                 capturedAtEpochMs = clockMs(),
             )
             if (!snapshotResult.succeeded) {
@@ -315,6 +361,9 @@ class HydrationReminderChannelHandler internal constructor(
             nowEpochMs = clockMs(),
             timeZone = timeZoneProvider(),
         )
+        if (syncResult.plan?.isDailyGoalPaused == true) {
+            notificationManager.cancel()
+        }
         if (syncResult.status == HydrationScheduleSyncStatus.SCHEDULE_FAILED) {
             result.error(
                 ERROR_SCHEDULING_FAILED,
@@ -357,10 +406,11 @@ class HydrationReminderChannelHandler internal constructor(
             return
         }
 
+        var persistFailureStatus: HydrationStoreStatus? = null
         if (targetOwner != null && activeState.isSchemaSupported) {
             val existingResult = store.readOwnerSettings(targetOwner)
             val existing = existingResult.value ?: HydrationReminderSettings.defaults()
-            store.saveOwnerSettings(
+            val saveResult = store.saveOwnerSettings(
                 ownerUserId = targetOwner,
                 enabled = false,
                 startMinuteOfDay = existing.startMinuteOfDay,
@@ -368,10 +418,21 @@ class HydrationReminderChannelHandler internal constructor(
                 intervalMinutes = existing.intervalMinutes,
                 pauseWhenDailyGoalReached = existing.pauseWhenDailyGoalReached,
             )
+            if (!saveResult.succeeded) {
+                persistFailureStatus = saveResult.status
+            }
         }
 
         scheduler.cancelPendingAlarmOnly()
         notificationManager.cancel()
+        if (persistFailureStatus != null) {
+            result.error(
+                ERROR_STORAGE_ERROR,
+                "Unable to persist disabled hydration reminder settings (${persistFailureStatus.id}).",
+                mapOf("storeStatus" to persistFailureStatus.id),
+            )
+            return
+        }
         result.success(buildSchedulingStateMap(scheduleStatusOverride = HydrationScheduleSyncStatus.CANCELLED.id))
     }
 
