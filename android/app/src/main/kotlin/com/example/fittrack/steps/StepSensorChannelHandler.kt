@@ -49,6 +49,7 @@ class StepSensorChannelHandler(
     fun attach(messenger: BinaryMessenger) {
         detach()
         isAttached = true
+        runtime.invalidateDisplayProjection()
         methodChannel = MethodChannel(messenger, METHOD_CHANNEL_NAME).also {
             it.setMethodCallHandler(this)
         }

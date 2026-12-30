@@ -151,6 +151,7 @@ internal class StepNotificationUpdateCoordinator(
         title: String,
         body: String,
         restoreIfDismissed: Boolean = false,
+        shouldProceed: (() -> Boolean)? = null,
     ): StepNotificationUpdateResult {
         val osNotificationsEnabled = areNotificationsEnabled()
         if (!osNotificationsEnabled || !isNotificationAllowed()) {
@@ -193,11 +194,28 @@ internal class StepNotificationUpdateCoordinator(
             )
         }
 
+        if (shouldProceed != null && !shouldProceed()) {
+            return StepNotificationUpdateResult(
+                posted = false,
+                deduplicated = false,
+                notificationsEnabled = osNotificationsEnabled,
+                scheduled = false,
+            )
+        }
+
         val nextContent = StepNotificationContent(title = title, body = body)
         var didPost = false
         var handleToCancel: Any? = null
 
         val result = synchronized(lock) {
+            if (shouldProceed != null && !shouldProceed()) {
+                return@synchronized StepNotificationUpdateResult(
+                    posted = false,
+                    deduplicated = false,
+                    notificationsEnabled = true,
+                    scheduled = false,
+                )
+            }
             val currentPending = pendingUpdate
             if (currentPending != null) {
                 if (lastRendered == nextContent && !restoreIfDismissed) {
@@ -233,6 +251,15 @@ internal class StepNotificationUpdateCoordinator(
                         scheduled = false,
                     )
                 }
+            }
+
+            if (shouldProceed != null && !shouldProceed()) {
+                return@synchronized StepNotificationUpdateResult(
+                    posted = false,
+                    deduplicated = false,
+                    notificationsEnabled = true,
+                    scheduled = false,
+                )
             }
 
             val nowMs = elapsedRealtimeMs()
@@ -274,6 +301,7 @@ internal class StepNotificationUpdateCoordinator(
                     expectedCancelEpoch = cancelEpoch,
                     expectedDismissalEpoch = dismissalEpoch,
                     coalesceGeneration = targetGeneration,
+                    shouldProceed = shouldProceed,
                 )
                 renderSequence++
                 if (pendingHandle == null) {
@@ -472,6 +500,9 @@ internal class StepNotificationUpdateCoordinator(
             ) {
                 return@synchronized
             }
+            if (update.shouldProceed != null && !update.shouldProceed.invoke()) {
+                return@synchronized
+            }
             if (lastRendered == update.content) {
                 val missing = update.restoreIfDismissed && !isNotificationCurrentlyPosted()
                 if (!missing) {
@@ -501,6 +532,7 @@ internal class StepNotificationUpdateCoordinator(
         val expectedCancelEpoch: Long,
         val expectedDismissalEpoch: Long,
         val coalesceGeneration: Long,
+        val shouldProceed: (() -> Boolean)? = null,
     )
 }
 
@@ -677,10 +709,12 @@ class StepNotificationManager(
         title: String = DEFAULT_TITLE,
         body: String = FALLBACK_BODY,
         restoreIfDismissed: Boolean = false,
+        shouldProceed: (() -> Boolean)? = null,
     ): StepNotificationUpdateResult = updateCoordinator.showOrUpdate(
         title = title,
         body = body,
         restoreIfDismissed = restoreIfDismissed,
+        shouldProceed = shouldProceed,
     )
 
     /**

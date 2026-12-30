@@ -134,6 +134,7 @@ internal data class StepProjectionResult(
 internal class StepDisplayProjectionTracker(
     private val timeZoneProvider: () -> TimeZone = { TimeZone.getDefault() },
 ) {
+    @Volatile
     private var projectionGeneration: Long = 0L
     private var activeProjection: ProjectionState? = null
 
@@ -554,13 +555,20 @@ internal class StepDetachedProjectionDispatcher(
     private val runtimeLock: Any,
     private val projectionTracker: StepDisplayProjectionTracker,
     private val isStillEligibleLocked: (ProjectedNotificationUpdate) -> Boolean,
-    private val showOrUpdateNotification: (StepNotificationContent) -> StepNotificationUpdateResult,
+    private val isStillEligibleLockFree: (ProjectedNotificationUpdate) -> Boolean = { update ->
+        projectionTracker.isGenerationCurrent(update.projectionGeneration)
+    },
+    private val showOrUpdateNotification: (
+        StepNotificationContent,
+        shouldProceed: () -> Boolean,
+    ) -> StepNotificationUpdateResult,
     private val recordAcceptedNotificationLocked: (ProjectedNotificationUpdate, StepNotificationUpdateResult) -> Unit,
 ) {
     /**
      * Dispatches [update] outside [runtimeLock], re-checking ownership, session
-     * epoch, projection generation, and detached state both before and after
-     * invoking [showOrUpdateNotification].
+     * epoch, projection generation, and detached state before, during
+     * (lock-free inside the notification coordinator), and after invoking
+     * [showOrUpdateNotification].
      */
     fun dispatch(update: ProjectedNotificationUpdate): Boolean {
         val eligibleBefore = synchronized(runtimeLock) {
@@ -571,8 +579,9 @@ internal class StepDetachedProjectionDispatcher(
             return false
         }
 
+        val stillValid: () -> Boolean = { isStillEligibleLockFree(update) }
         val result = try {
-            showOrUpdateNotification(update.content)
+            showOrUpdateNotification(update.content, stillValid)
         } catch (_: SecurityException) {
             return false
         } catch (_: RuntimeException) {

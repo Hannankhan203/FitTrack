@@ -1,5 +1,6 @@
 package com.example.fittrack.steps
 
+import android.app.Notification
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -7,6 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.io.IOException
 import java.util.GregorianCalendar
 import java.util.TimeZone
 
@@ -66,10 +68,15 @@ class StepDisplayProjectionTest {
 
     private class InMemorySpoolFileOperations : SpoolFileOperations {
         private val files = HashMap<String, ByteArray>()
+        var failNextWrite: Boolean = false
 
         override fun readBytes(file: File): ByteArray? = files[file.path]?.copyOf()
 
         override fun writeAtomic(targetFile: File, content: ByteArray) {
+            if (failNextWrite) {
+                failNextWrite = false
+                throw IOException("Simulated spool write failure")
+            }
             files[targetFile.path] = content.copyOf()
         }
     }
@@ -79,19 +86,25 @@ class StepDisplayProjectionTest {
         val scheduler: FakeScheduler = FakeScheduler(),
     ) {
         val lock = Any()
+        val spoolFileOps = InMemorySpoolFileOperations()
         val spool = NativeStepReadingSpool(
             spoolDirectory = File("test_spool_dir"),
-            fileOps = InMemorySpoolFileOperations(),
+            fileOps = spoolFileOps,
             timeZoneProvider = { timeZone },
         )
         val projectionTracker = StepDisplayProjectionTracker(timeZoneProvider = { timeZone })
         val confirmedTracker = StepConfirmedNotificationTracker()
 
+        @Volatile
         var isTrackingEnabled: Boolean = true
+        @Volatile
         var isServiceRunning: Boolean = true
+        @Volatile
         var servicePhase: BackgroundServiceStartPhase = BackgroundServiceStartPhase.READY
         var sensorOwnership: SensorOwnership = SensorOwnership.BACKGROUND_SERVICE
+        @Volatile
         var activeOwnerUserId: String? = OWNER_A
+        @Volatile
         var liveReadingSink: ((NativeStepReading) -> Unit)? = null
         var notificationsEnabled: Boolean = true
         var notificationPermissionAllowed: Boolean = true
@@ -102,6 +115,8 @@ class StepDisplayProjectionTest {
         val postedNotifications = mutableListOf<StepNotificationContent>()
         var lockHeldDuringNotifyCheck: Boolean = false
         var onBeforeShowOrUpdate: (() -> Unit)? = null
+        var throwOnNextPost: RuntimeException? = null
+        var isNotificationChannelAttached: Boolean = true
 
         lateinit var restoreCoordinator: StepNotificationRestoreCoordinator
             private set
@@ -113,10 +128,15 @@ class StepDisplayProjectionTest {
             areNotificationsEnabled = { notificationsEnabled },
             isNotificationAllowed = { notificationsEnabled && notificationPermissionAllowed },
             isTrackingEligible = {
-                synchronized(lock) { isBackgroundEligibleLocked() }
+                synchronized(lock) { isBackgroundEligibleLocked() || isNotificationChannelAttached }
             },
             isNotificationCurrentlyPosted = { notificationCurrentlyPosted },
             postNotification = { title, body ->
+                val toThrow = throwOnNextPost
+                if (toThrow != null) {
+                    throwOnNextPost = null
+                    throw toThrow
+                }
                 notificationCurrentlyPosted = true
                 postedNotifications.add(StepNotificationContent(title = title, body = body))
             },
@@ -136,7 +156,17 @@ class StepDisplayProjectionTest {
                     confirmedTracker.sessionEpoch == update.sessionEpoch &&
                     projectionTracker.isGenerationCurrent(update.projectionGeneration)
             },
-            showOrUpdateNotification = { content ->
+            isStillEligibleLockFree = { update ->
+                liveReadingSink == null &&
+                    isServiceRunning &&
+                    isTrackingEnabled &&
+                    activeOwnerUserId == update.ownerUserId &&
+                    (servicePhase == BackgroundServiceStartPhase.READY ||
+                        servicePhase == BackgroundServiceStartPhase.STARTING) &&
+                    confirmedTracker.sessionEpoch == update.sessionEpoch &&
+                    projectionTracker.isGenerationCurrent(update.projectionGeneration)
+            },
+            showOrUpdateNotification = { content, shouldProceed ->
                 if (Thread.holdsLock(lock)) {
                     lockHeldDuringNotifyCheck = true
                 }
@@ -144,6 +174,7 @@ class StepDisplayProjectionTest {
                 updateCoordinator.showOrUpdate(
                     title = content.title,
                     body = content.body,
+                    shouldProceed = shouldProceed,
                 )
             },
             recordAcceptedNotificationLocked = { update, result ->
@@ -206,11 +237,17 @@ class StepDisplayProjectionTest {
         }
 
         fun seed(seed: StepDisplayProjectionSeed): StepProjectionSeedStatus {
-            val hadPrior: Boolean
-            val status: StepProjectionSeedStatus
-            synchronized(lock) {
+            var hadPrior = false
+            val status = synchronized(lock) {
+                val normalizedOwner = NativeStepReadingSpool.normalizeOwnerUuid(seed.ownerUserId)
+                if (normalizedOwner != null &&
+                    activeOwnerUserId == normalizedOwner &&
+                    !isBackgroundEligibleLocked()
+                ) {
+                    return@synchronized StepProjectionSeedStatus.STALE_SESSION
+                }
                 hadPrior = projectionTracker.hasActiveProjection()
-                status = projectionTracker.seed(
+                projectionTracker.seed(
                     seed = seed,
                     activeOwnerUserId = activeOwnerUserId,
                     isTrackingEnabled = isTrackingEnabled,
@@ -238,8 +275,11 @@ class StepDisplayProjectionTest {
                         isTrackingEnabled &&
                         owner != null
                     ) {
-                        spool.append(owner, reading)
-                        projectionResult = if (isBackgroundEligibleLocked()) {
+                        val appended = spool.append(owner, reading)
+                        projectionResult = if (appended.succeeded &&
+                            appended.entry != null &&
+                            isBackgroundEligibleLocked()
+                        ) {
                             projectionTracker.projectReading(
                                 activeOwnerUserId = owner,
                                 currentSessionEpoch = confirmedTracker.sessionEpoch,
@@ -259,6 +299,36 @@ class StepDisplayProjectionTest {
                 dispatcher.dispatch(projectionResult.update)
             }
             return projectionResult
+        }
+
+        fun handleBufferedFallback(reading: NativeStepReading): Boolean {
+            var appendedOk = false
+            var projectedUpdate: ProjectedNotificationUpdate? = null
+            synchronized(lock) {
+                val owner = activeOwnerUserId
+                if (sensorOwnership == SensorOwnership.BACKGROUND_SERVICE &&
+                    isTrackingEnabled &&
+                    owner != null
+                ) {
+                    val appended = spool.append(owner, reading)
+                    appendedOk = appended.succeeded && appended.entry != null
+                    if (appendedOk &&
+                        liveReadingSink == null &&
+                        isBackgroundEligibleLocked()
+                    ) {
+                        projectedUpdate = projectionTracker.projectReading(
+                            activeOwnerUserId = owner,
+                            currentSessionEpoch = confirmedTracker.sessionEpoch,
+                            reading = reading,
+                        ).update
+                    }
+                }
+            }
+            val update = projectedUpdate
+            if (update != null) {
+                dispatcher.dispatch(update)
+            }
+            return appendedOk
         }
 
         fun reconnectFlutter() {
@@ -1109,6 +1179,8 @@ class StepDisplayProjectionTest {
                 h.dartPushConfirmedNotification(dartContent.title, dartContent.body)
             }
             h.handleReading(counterReading(510.0, epochMs(2026, 12, 29, 10, 0, 1), 11_000L))
+            assertEquals(1, h.postedNotifications.size)
+            assertEquals(dartContent.body, h.postedNotifications.single().body)
             assertEquals(dartContent.body, h.confirmedTracker.lastConfirmedContent?.body)
         }
     }
@@ -1288,6 +1360,308 @@ class StepDisplayProjectionTest {
         assertEquals("invalid_measurement", StepProjectionSeedStatus.INVALID_MEASUREMENT.id)
         assertEquals("invalid_counter_baseline", StepProjectionSeedStatus.INVALID_COUNTER_BASELINE.id)
     }
+
+    @Test
+    fun spoolAppendFailureSkipsProjectionWithoutUpdatingNotification() {
+        val harness = ProjectionHarness()
+        assertEquals(
+            StepProjectionSeedStatus.ACCEPTED,
+            harness.seed(
+                StepDisplayProjectionSeed(
+                    ownerUserId = OWNER_A,
+                    sessionEpoch = harness.confirmedTracker.sessionEpoch,
+                    activeLocalDate = "2026-12-29",
+                    baseAccumulatedSteps = 500,
+                    baseCounterValue = 1_000.0,
+                    baseElapsedRealtimeMs = 10_000L,
+                    sensorMode = StepProjectionSensorMode.STEP_COUNTER,
+                ),
+            ),
+        )
+
+        harness.spoolFileOps.failNextWrite = true
+        val failedResult = harness.handleReading(
+            counterReading(1_015.0, epochMs(2026, 12, 29, 10, 0), 15_000L),
+        )
+
+        assertNull(failedResult)
+        assertEquals(500, harness.projectionTracker.snapshot()?.lastProjectedSteps)
+        assertTrue(harness.postedNotifications.isEmpty())
+        assertTrue(harness.spool.drain(OWNER_A).entries.isEmpty())
+
+        // Subsequent reading whose spool append succeeds projects normally.
+        val recoveredResult = harness.handleReading(
+            counterReading(1_020.0, epochMs(2026, 12, 29, 10, 1), 20_000L),
+        )
+        assertEquals(StepProjectionOutcomeStatus.PROJECTED, recoveredResult?.status)
+        assertEquals(520, recoveredResult?.projectedSteps)
+        assertEquals(1, harness.postedNotifications.size)
+        assertEquals(1, harness.spool.drain(OWNER_A).entries.size)
+    }
+
+    @Test
+    fun inFlightDispatchAbortedByShouldProceedPreventsStalePostAndPreservesDartUpdate() {
+        // Subcase A: Dart posts a leading update and queues a trailing update while a
+        // detached projection is in flight -> stale detached dispatch must not post
+        // or cancel the newer queued Dart trailing update.
+        run {
+            val h = ProjectionHarness()
+            assertEquals(
+                StepProjectionSeedStatus.ACCEPTED,
+                h.seed(
+                    StepDisplayProjectionSeed(
+                        ownerUserId = OWNER_A,
+                        sessionEpoch = h.confirmedTracker.sessionEpoch,
+                        activeLocalDate = "2026-12-29",
+                        baseAccumulatedSteps = 1_000,
+                        baseCounterValue = 500.0,
+                        baseElapsedRealtimeMs = 10_000L,
+                        sensorMode = StepProjectionSensorMode.STEP_COUNTER,
+                    ),
+                ),
+            )
+            val dartFirst = StepNotificationContent(
+                title = StepNotificationManager.DEFAULT_TITLE,
+                body = "1,200 steps · Est. 0.86 km",
+            )
+            val dartSecond = StepNotificationContent(
+                title = StepNotificationManager.DEFAULT_TITLE,
+                body = "1,205 steps · Est. 0.87 km",
+            )
+            h.onBeforeShowOrUpdate = {
+                h.onBeforeShowOrUpdate = null
+                h.reconnectFlutter()
+                h.dartPushConfirmedNotification(dartFirst.title, dartFirst.body)
+                h.scheduler.advanceBy(100L)
+                h.dartPushConfirmedNotification(dartSecond.title, dartSecond.body)
+            }
+
+            h.handleReading(counterReading(510.0, epochMs(2026, 12, 29, 10, 0, 1), 11_000L))
+            assertEquals(1, h.postedNotifications.size)
+            assertEquals(dartFirst.body, h.postedNotifications.single().body)
+            assertEquals(1, h.scheduler.activeTaskCount)
+
+            h.scheduler.advanceBy(400L)
+            assertEquals(2, h.postedNotifications.size)
+            assertEquals(dartSecond.body, h.postedNotifications.last().body)
+            assertEquals(dartSecond.body, h.confirmedTracker.lastConfirmedContent?.body)
+        }
+
+        // Subcase B: Service stops / session epoch bumps between eligibleBefore and
+        // showOrUpdate -> shouldProceed aborts without posting even while channel is attached.
+        run {
+            val h = ProjectionHarness()
+            assertEquals(
+                StepProjectionSeedStatus.ACCEPTED,
+                h.seed(
+                    StepDisplayProjectionSeed(
+                        ownerUserId = OWNER_A,
+                        sessionEpoch = h.confirmedTracker.sessionEpoch,
+                        activeLocalDate = "2026-12-29",
+                        baseAccumulatedSteps = 1_000,
+                        baseCounterValue = 500.0,
+                        baseElapsedRealtimeMs = 10_000L,
+                        sensorMode = StepProjectionSensorMode.STEP_COUNTER,
+                    ),
+                ),
+            )
+            h.onBeforeShowOrUpdate = {
+                h.onBeforeShowOrUpdate = null
+                h.isServiceRunning = false
+                h.servicePhase = BackgroundServiceStartPhase.STOPPED
+                h.confirmedTracker.bumpSessionEpoch()
+            }
+
+            h.handleReading(counterReading(510.0, epochMs(2026, 12, 29, 10, 0, 1), 11_000L))
+            assertTrue(h.postedNotifications.isEmpty())
+            assertNull(h.confirmedTracker.lastConfirmedContent)
+        }
+    }
+
+    @Test
+    fun queuedTrailingProjectedUpdateAbortedInFlushWhenShouldProceedTurnsFalse() {
+        val harness = ProjectionHarness()
+        assertEquals(
+            StepProjectionSeedStatus.ACCEPTED,
+            harness.seed(
+                StepDisplayProjectionSeed(
+                    ownerUserId = OWNER_A,
+                    sessionEpoch = harness.confirmedTracker.sessionEpoch,
+                    activeLocalDate = "2026-12-29",
+                    baseAccumulatedSteps = 1_000,
+                    baseCounterValue = 500.0,
+                    baseElapsedRealtimeMs = 10_000L,
+                    sensorMode = StepProjectionSensorMode.STEP_COUNTER,
+                ),
+            ),
+        )
+
+        // Leading update posts immediately.
+        harness.handleReading(counterReading(510.0, epochMs(2026, 12, 29, 10, 0, 1), 11_000L))
+        assertEquals(1, harness.postedNotifications.size)
+
+        // Second update within 500 ms window is queued with shouldProceed guard.
+        harness.scheduler.advanceBy(100L)
+        harness.handleReading(counterReading(520.0, epochMs(2026, 12, 29, 10, 0, 2), 12_000L))
+        assertEquals(1, harness.scheduler.activeTaskCount)
+
+        // Simulate concurrent invalidation (without calling clearPendingUpdates).
+        synchronized(harness.lock) {
+            harness.projectionTracker.invalidate()
+        }
+
+        // Trailing flush fires, sees shouldProceed == false, and aborts without posting.
+        harness.scheduler.advanceBy(500L)
+        assertEquals(1, harness.postedNotifications.size)
+        assertEquals(0, harness.scheduler.activeTaskCount)
+    }
+
+    @Test
+    fun notificationContentNormalizeAndPresentationSpecHandleBlankAndTrimmedInputs() {
+        val bothBlank = StepNotificationContent.normalize(title = "   ", body = null)
+        assertEquals(StepNotificationManager.DEFAULT_TITLE, bothBlank.title)
+        assertEquals(StepNotificationManager.FALLBACK_BODY, bothBlank.body)
+
+        val blankTitleOnly = StepNotificationContent.normalize(title = "", body = "  500 steps today  ")
+        assertEquals(StepNotificationManager.DEFAULT_TITLE, blankTitleOnly.title)
+        assertEquals("500 steps today", blankTitleOnly.body)
+
+        val blankBodyOnly = StepNotificationContent.normalize(title = "  FitTrack  ", body = "   ")
+        assertEquals("FitTrack", blankBodyOnly.title)
+        assertEquals(StepNotificationManager.FALLBACK_BODY, blankBodyOnly.body)
+
+        val spec = StepNotificationManager.buildPresentationSpec(
+            title = "  FitTrack step tracking active  ",
+            body = "  5,420 steps · Est. 3.90 km · ~140 kcal  ",
+        )
+        assertEquals("FitTrack step tracking active", spec.title)
+        assertEquals("5,420 steps · Est. 3.90 km · ~140 kcal", spec.contentText)
+        assertEquals("5,420 steps · Est. 3.90 km · ~140 kcal", spec.bigText)
+        assertTrue(spec.ongoing)
+        assertTrue(spec.onlyAlertOnce)
+        assertFalse(spec.autoCancel)
+        assertEquals(Notification.CATEGORY_STATUS, spec.category)
+        assertEquals(Notification.VISIBILITY_PRIVATE, spec.visibility)
+        assertEquals(StepNotificationManager.DEFAULT_TITLE, spec.publicTitle)
+        assertEquals(StepNotificationManager.PUBLIC_BODY, spec.publicBody)
+        assertEquals(Notification.VISIBILITY_PUBLIC, spec.publicVisibility)
+    }
+
+    @Test
+    fun spoolRemainsIntactWhenShowOrUpdateThrowsSecurityOrRuntimeException() {
+        val harness = ProjectionHarness()
+        assertEquals(
+            StepProjectionSeedStatus.ACCEPTED,
+            harness.seed(
+                StepDisplayProjectionSeed(
+                    ownerUserId = OWNER_A,
+                    sessionEpoch = harness.confirmedTracker.sessionEpoch,
+                    activeLocalDate = "2026-12-29",
+                    baseAccumulatedSteps = 300,
+                    baseCounterValue = 1_000.0,
+                    baseElapsedRealtimeMs = 10_000L,
+                    sensorMode = StepProjectionSensorMode.STEP_COUNTER,
+                ),
+            ),
+        )
+
+        harness.throwOnNextPost = SecurityException("POST_NOTIFICATIONS denied")
+        val secResult = harness.handleReading(
+            counterReading(1_010.0, epochMs(2026, 12, 29, 10, 0, 1), 11_000L),
+        )
+        assertEquals(StepProjectionOutcomeStatus.PROJECTED, secResult?.status)
+        assertTrue(harness.postedNotifications.isEmpty())
+
+        harness.throwOnNextPost = RuntimeException("NotificationManager failure")
+        val rtResult = harness.handleReading(
+            counterReading(1_020.0, epochMs(2026, 12, 29, 10, 0, 2), 12_000L),
+        )
+        assertEquals(StepProjectionOutcomeStatus.PROJECTED, rtResult?.status)
+        assertTrue(harness.postedNotifications.isEmpty())
+
+        val drained = harness.spool.drain(OWNER_A)
+        assertTrue(drained.succeeded)
+        assertEquals(2, drained.entries.size)
+        assertEquals(1_010.0, drained.entries[0].rawValue, 0.0)
+        assertEquals(1_020.0, drained.entries[1].rawValue, 0.0)
+    }
+
+    @Test
+    fun inFlightBufferedFallbackProjectsWhenDetachedAndSkipsWhenSpoolFailsOrAttached() {
+        val harness = ProjectionHarness()
+        assertEquals(
+            StepProjectionSeedStatus.ACCEPTED,
+            harness.seed(
+                StepDisplayProjectionSeed(
+                    ownerUserId = OWNER_A,
+                    sessionEpoch = harness.confirmedTracker.sessionEpoch,
+                    activeLocalDate = "2026-12-29",
+                    baseAccumulatedSteps = 700,
+                    baseCounterValue = 2_000.0,
+                    baseElapsedRealtimeMs = 10_000L,
+                    sensorMode = StepProjectionSensorMode.STEP_COUNTER,
+                ),
+            ),
+        )
+
+        // Spool write fails -> no projection, no notification.
+        harness.spoolFileOps.failNextWrite = true
+        assertFalse(
+            harness.handleBufferedFallback(
+                counterReading(2_005.0, epochMs(2026, 12, 29, 10, 0, 1), 11_000L),
+            ),
+        )
+        assertTrue(harness.postedNotifications.isEmpty())
+
+        // Detached + spool succeeds -> projects and posts notification.
+        assertTrue(
+            harness.handleBufferedFallback(
+                counterReading(2_015.0, epochMs(2026, 12, 29, 10, 0, 2), 12_000L),
+            ),
+        )
+        assertEquals(1, harness.postedNotifications.size)
+        assertEquals("715 steps · Est. 0.51 km", harness.postedNotifications.single().body)
+
+        // Attached liveReadingSink -> spools without projecting.
+        harness.liveReadingSink = { _ -> }
+        assertTrue(
+            harness.handleBufferedFallback(
+                counterReading(2_030.0, epochMs(2026, 12, 29, 10, 0, 3), 13_000L),
+            ),
+        )
+        assertEquals(1, harness.postedNotifications.size)
+        assertEquals(2, harness.spool.drain(OWNER_A).entries.size)
+    }
+
+    @Test
+    fun seedDisplayProjectionGuardRejectsStoppedOrFailedServicePhase() {
+        val harness = ProjectionHarness()
+        val seed = StepDisplayProjectionSeed(
+            ownerUserId = OWNER_A,
+            sessionEpoch = harness.confirmedTracker.sessionEpoch,
+            activeLocalDate = "2026-12-29",
+            baseAccumulatedSteps = 400,
+            baseCounterValue = 1_000.0,
+            baseElapsedRealtimeMs = 10_000L,
+            sensorMode = StepProjectionSensorMode.STEP_COUNTER,
+        )
+
+        harness.servicePhase = BackgroundServiceStartPhase.STOPPED
+        harness.isServiceRunning = false
+        assertEquals(StepProjectionSeedStatus.STALE_SESSION, harness.seed(seed))
+        assertNull(harness.projectionTracker.snapshot())
+
+        harness.servicePhase = BackgroundServiceStartPhase.FAILED
+        harness.isServiceRunning = false
+        assertEquals(StepProjectionSeedStatus.STALE_SESSION, harness.seed(seed))
+        assertNull(harness.projectionTracker.snapshot())
+
+        harness.servicePhase = BackgroundServiceStartPhase.READY
+        harness.isServiceRunning = true
+        assertEquals(StepProjectionSeedStatus.ACCEPTED, harness.seed(seed))
+        assertNotNull(harness.projectionTracker.snapshot())
+    }
+
 
     private fun counterReading(
         value: Double,
