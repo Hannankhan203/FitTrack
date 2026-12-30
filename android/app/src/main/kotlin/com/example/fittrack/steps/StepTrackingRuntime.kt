@@ -42,7 +42,7 @@ data class StepNotificationDisplaySnapshot(
          * percentage is strictly within `0..100`, remaining steps never go
          * negative, and unconfigured goals remain explicitly `null`.
          */
-        fun create(
+        internal fun create(
             stepCount: Int?,
             distanceText: String?,
             caloriesText: String?,

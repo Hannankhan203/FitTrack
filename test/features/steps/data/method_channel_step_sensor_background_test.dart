@@ -237,6 +237,64 @@ void main() {
       expect(failedAck.acknowledged, isFalse);
       expect(failedAck.status, BufferedReadingsAckStatus.error);
     });
+
+    test('startBackgroundTrackingWithSnapshot forwards structured displaySnapshot only when provided', () async {
+      final calls = <MethodCall>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(methodChannel, (MethodCall call) async {
+            calls.add(call);
+            return <String, Object?>{
+              'started': true,
+              'status': 'started',
+              'servicePhase': 'dispatched',
+              'isReady': false,
+              'sensorOwnership': 'foreground_activity',
+              'activeSensorType': 'step_counter',
+              'permissionStatus': 'granted',
+            };
+          });
+
+      final source = MethodChannelStepSensorSource(isAndroidOverride: true);
+      final snapshotMap = <String, Object?>{
+        'stepCount': 4200,
+        'distanceText': '3.02 km',
+        'caloriesText': '110 kcal',
+        'measurementUnit': 'metric',
+        'dailyGoal': 8000,
+        'progressPercent': 52,
+        'remainingSteps': 3800,
+        'goalReached': false,
+        'noGoalState': false,
+      };
+
+      final withSnapshot = await source.startBackgroundTrackingWithSnapshot(
+        ownerUserId: _ownerA,
+        trackingEnabled: true,
+        notificationTitle: 'FitTrack step tracking active',
+        notificationBody: '4,200 steps · Est. 3.02 km · ~110 kcal',
+        displaySnapshot: snapshotMap,
+      );
+      expect(withSnapshot.started, isTrue);
+
+      final withoutSnapshot = await source.startBackgroundTracking(
+        ownerUserId: _ownerA,
+        trackingEnabled: true,
+        notificationTitle: 'FitTrack step tracking active',
+        notificationBody: 'Listening for steps today',
+      );
+      expect(withoutSnapshot.started, isTrue);
+
+      expect(calls, hasLength(2));
+      final firstArgs = Map<Object?, Object?>.from(
+        calls[0].arguments! as Map<Object?, Object?>,
+      );
+      expect(firstArgs['displaySnapshot'], snapshotMap);
+
+      final secondArgs = Map<Object?, Object?>.from(
+        calls[1].arguments! as Map<Object?, Object?>,
+      );
+      expect(secondArgs.containsKey('displaySnapshot'), isFalse);
+    });
   });
 
   group('Point 6 model parsing — fail-closed invariants', () {

@@ -316,6 +316,7 @@ class StepSensorChannelHandler(
             trackingEnabled = true,
             title = title,
             body = body,
+            displaySnapshot = displaySnapshot,
             startGeneration = startGeneration,
         )
         val dispatchResult = StepTrackingForegroundService.dispatch(

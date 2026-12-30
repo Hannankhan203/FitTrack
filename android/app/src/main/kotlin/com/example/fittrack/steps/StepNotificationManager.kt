@@ -802,7 +802,7 @@ class StepNotificationManager(
                     .setCustomContentView(compactViews)
                     .setCustomBigContentView(expandedViews)
                 true
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 false
             }
         } else {

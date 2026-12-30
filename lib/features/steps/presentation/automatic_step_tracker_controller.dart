@@ -3227,12 +3227,23 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     required int startGeneration,
   }) async {
     final payload = _buildBackgroundNotificationPayload(_snapshot);
-    final result = await _sensorSource.startBackgroundTracking(
-      ownerUserId: owner,
-      trackingEnabled: true,
-      notificationTitle: payload.title,
-      notificationBody: payload.body,
-    );
+    final sensorSource = _sensorSource;
+    final dispatchedStructuredSnapshot =
+        sensorSource is StructuredBackgroundStartStepSensorSource;
+    final result = dispatchedStructuredSnapshot
+        ? await sensorSource.startBackgroundTrackingWithSnapshot(
+            ownerUserId: owner,
+            trackingEnabled: true,
+            notificationTitle: payload.title,
+            notificationBody: payload.body,
+            displaySnapshot: payload.displaySnapshot?.toChannelMap(),
+          )
+        : await sensorSource.startBackgroundTracking(
+            ownerUserId: owner,
+            trackingEnabled: true,
+            notificationTitle: payload.title,
+            notificationBody: payload.body,
+          );
     if (_disposed ||
         expectedGeneration != _ownerGeneration ||
         startGeneration != _backgroundStartGeneration ||
@@ -3280,6 +3291,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         startGeneration: startGeneration,
         activeSensor: result.activeSensor,
         payload: payload,
+        dispatchedDisplaySnapshot: dispatchedStructuredSnapshot,
         nativeIsListening: true,
         sessionEpoch: result.sessionEpoch,
       );
@@ -3319,6 +3331,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         startGeneration: startGeneration,
         activeSensor: readiness.state!.activeSensor,
         payload: payload,
+        dispatchedDisplaySnapshot: dispatchedStructuredSnapshot,
         nativeIsListening: readiness.state!.isListening,
         sessionEpoch: readiness.state!.sessionEpoch,
       );
@@ -3396,6 +3409,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     required int startGeneration,
     required StepSensorKind activeSensor,
     required StepNotificationPayload payload,
+    bool dispatchedDisplaySnapshot = false,
     required bool nativeIsListening,
     int? sessionEpoch,
     bool forceNotificationRefresh = false,
@@ -3419,19 +3433,34 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     _lastSeededDisplayProjection = null;
     _displayProjectionSyncGeneration++;
     final latestPayload = _buildBackgroundNotificationPayload(_snapshot);
-    final matchesDispatched =
-        latestPayload.title == payload.title &&
-        latestPayload.body == payload.body;
-    _lastConfirmedBackgroundNotification =
-        !forceNotificationRefresh &&
-            matchesDispatched &&
-            _snapshot.activeDate != null
+    final activeDate = _snapshot.activeDate;
+    final latestKey = activeDate != null
         ? _BackgroundNotificationSyncKey(
             ownerUserId: owner,
-            activeDateKey: formatStepsDate(_snapshot.activeDate!),
-            title: payload.title,
-            body: payload.body,
+            activeDateKey: formatStepsDate(activeDate),
+            title: latestPayload.title,
+            body: latestPayload.body,
+            displaySnapshot: latestPayload.displaySnapshot,
           )
+        : null;
+    final alreadyConfirmedLatest =
+        !forceNotificationRefresh &&
+        latestKey != null &&
+        _lastConfirmedBackgroundNotification == latestKey;
+    final supportsStructuredNotification =
+        _sensorSource is StructuredBackgroundNotificationStepSensorSource;
+    final matchesDispatched =
+        latestPayload.title == payload.title &&
+        latestPayload.body == payload.body &&
+        (!supportsStructuredNotification ||
+            (latestPayload.displaySnapshot == payload.displaySnapshot &&
+                (dispatchedDisplaySnapshot || payload.displaySnapshot == null)));
+    _lastConfirmedBackgroundNotification =
+        alreadyConfirmedLatest ||
+            (!forceNotificationRefresh &&
+                matchesDispatched &&
+                latestKey != null)
+        ? latestKey
         : null;
     _backgroundNotificationSyncGeneration++;
     if (_isDetached) {

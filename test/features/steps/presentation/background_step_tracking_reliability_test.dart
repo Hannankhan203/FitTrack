@@ -2266,6 +2266,17 @@ void main() {
         ],
       );
 
+      // A subsequent resume with the same confirmed notification emits no duplicate.
+      await f.controller.handleAppLifecycleState(AppLifecycleState.resumed);
+      await f.controller.waitForPendingBackgroundNotifications();
+      expect(
+        f.sensor.notificationUpdates.map((entry) => entry.$3).toList(),
+        <String>[
+          '12 steps · Est. 0.01 km',
+          '12 steps · Est. 0.01 km',
+        ],
+      );
+
       // Subsequent step increment also dispatches normally.
       f.sensor.emitLive(
         _counterReading(218, t0.add(const Duration(seconds: 4)), 5000),

@@ -16,7 +16,8 @@ class MethodChannelStepSensorSource
     implements
         VerifiedSpoolAckStepSensorSource,
         DisplayProjectionStepSensorSource,
-        StructuredBackgroundNotificationStepSensorSource {
+        StructuredBackgroundNotificationStepSensorSource,
+        StructuredBackgroundStartStepSensorSource {
   MethodChannelStepSensorSource({
     MethodChannel? methodChannel,
     EventChannel? eventChannel,
@@ -157,6 +158,20 @@ class MethodChannelStepSensorSource
     required bool trackingEnabled,
     String? notificationTitle,
     String? notificationBody,
+  }) => startBackgroundTrackingWithSnapshot(
+    ownerUserId: ownerUserId,
+    trackingEnabled: trackingEnabled,
+    notificationTitle: notificationTitle,
+    notificationBody: notificationBody,
+  );
+
+  @override
+  Future<BackgroundTrackingStartResult> startBackgroundTrackingWithSnapshot({
+    required String ownerUserId,
+    required bool trackingEnabled,
+    String? notificationTitle,
+    String? notificationBody,
+    Map<String, Object?>? displaySnapshot,
   }) async {
     final normalizedOwner = ownerUserId.trim();
     if (normalizedOwner.isEmpty) {
@@ -187,6 +202,7 @@ class MethodChannelStepSensorSource
         'title': notificationTitle.trim(),
       if (notificationBody != null && notificationBody.trim().isNotEmpty)
         'body': notificationBody.trim(),
+      'displaySnapshot': ?displaySnapshot,
     };
     try {
       final raw = await _methodChannel.invokeMethod<Object?>(
@@ -377,7 +393,7 @@ class MethodChannelStepSensorSource
           'ownerUserId': normalizedOwner,
           'title': cleanTitle,
           'body': cleanBody,
-          if (displaySnapshot != null) 'displaySnapshot': displaySnapshot,
+          'displaySnapshot': ?displaySnapshot,
         },
       );
       return BackgroundNotificationUpdateResult.fromChannelMap(raw);
@@ -584,7 +600,7 @@ class MethodChannelStepSensorSource
       'heightCm': payload.heightCm,
       'weightKg': payload.weightKg,
       'measurementUnit': normalizedUnit,
-      if (dailyGoal != null) 'dailyGoal': dailyGoal,
+      'dailyGoal': ?dailyGoal,
     };
     try {
       final raw = await _methodChannel.invokeMethod<Object?>(

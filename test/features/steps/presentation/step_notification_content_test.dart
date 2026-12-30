@@ -10,6 +10,7 @@ import 'package:fittrack/features/profile/domain/profile_values.dart';
 import 'package:fittrack/features/steps/data/automatic_step_sync_coordinator.dart';
 import 'package:fittrack/features/steps/data/local_step_checkpoint_store.dart';
 import 'package:fittrack/features/steps/data/local_step_tracking_preferences_store.dart';
+import 'package:fittrack/features/steps/domain/daily_step_checkpoint.dart';
 import 'package:fittrack/features/steps/domain/daily_step_record.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_repository.dart';
 import 'package:fittrack/features/steps/domain/step_goal.dart';
@@ -41,6 +42,7 @@ AutomaticStepTrackingSnapshot _snapshot({
   String? ownerUserId = _ownerA,
   int? todaySteps = 5420,
   bool isBackgroundTrackingActive = false,
+  StepSensorKind activeSensor = StepSensorKind.none,
 }) => AutomaticStepTrackingSnapshot(
   ownerUserId: ownerUserId,
   activeDate: DateTime.utc(2026, 12, 29),
@@ -51,6 +53,7 @@ AutomaticStepTrackingSnapshot _snapshot({
   isBackgroundTrackingActive: isBackgroundTrackingActive,
   permissionState: StepPermissionState.granted,
   status: StepTrackingStatus.listening,
+  activeSensor: activeSensor,
   todaySteps: todaySteps,
 );
 
@@ -259,7 +262,9 @@ class _FakeNotificationService implements StepNotificationService {
 }
 
 class _FakeSensorSource
-    implements StructuredBackgroundNotificationStepSensorSource {
+    implements
+        StructuredBackgroundNotificationStepSensorSource,
+        StructuredBackgroundStartStepSensorSource {
   final StreamController<StepSensorReading> _stream =
       StreamController<StepSensorReading>.broadcast();
 
@@ -284,6 +289,11 @@ class _FakeSensorSource
           Map<String, Object?>? displaySnapshot,
         })
       >[];
+
+  final List<Map<String, Object?>?> startedSnapshots =
+      <Map<String, Object?>?>[];
+
+  Completer<BackgroundTrackingStartResult>? nextStartCompleter;
 
   BackgroundTrackingState backgroundState =
       const BackgroundTrackingState.inactive();
@@ -329,7 +339,27 @@ class _FakeSensorSource
     required bool trackingEnabled,
     String? notificationTitle,
     String? notificationBody,
+  }) => startBackgroundTrackingWithSnapshot(
+    ownerUserId: ownerUserId,
+    trackingEnabled: trackingEnabled,
+    notificationTitle: notificationTitle,
+    notificationBody: notificationBody,
+  );
+
+  @override
+  Future<BackgroundTrackingStartResult> startBackgroundTrackingWithSnapshot({
+    required String ownerUserId,
+    required bool trackingEnabled,
+    String? notificationTitle,
+    String? notificationBody,
+    Map<String, Object?>? displaySnapshot,
   }) async {
+    startedSnapshots.add(displaySnapshot);
+    final pendingStart = nextStartCompleter;
+    if (pendingStart != null) {
+      nextStartCompleter = null;
+      return pendingStart.future;
+    }
     backgroundState = BackgroundTrackingState(
       isServiceRunning: true,
       isTrackingEnabled: trackingEnabled,
@@ -1336,7 +1366,10 @@ void main() {
 
     test('DisplayProjectionSeedPayload forwards valid dailyGoal and omits invalid values', () {
       final seed = buildDisplayProjectionSeedPayload(
-        snapshot: _snapshot(todaySteps: 3200),
+        snapshot: _snapshot(
+          todaySteps: 3200,
+          activeSensor: StepSensorKind.stepCounter,
+        ),
         checkpoint: null,
         sessionEpoch: 2,
         metrics: const StepNotificationMetricsContext(
@@ -1351,18 +1384,23 @@ void main() {
       expect(seed!.dailyGoal, 8000);
       expect(seed.toChannelMap()['dailyGoal'], 8000);
 
-      final noGoalSeed = buildDisplayProjectionSeedPayload(
-        snapshot: _snapshot(todaySteps: 3200),
-        checkpoint: null,
-        sessionEpoch: 2,
-        metrics: const StepNotificationMetricsContext(
-          ownerUserId: _ownerA,
-          dailyGoal: null,
-        ),
-      );
-      expect(noGoalSeed, isNotNull);
-      expect(noGoalSeed!.dailyGoal, isNull);
-      expect(noGoalSeed.toChannelMap().containsKey('dailyGoal'), isFalse);
+      for (final invalidGoal in <int?>[null, 0, -5, 100001]) {
+        final noGoalSeed = buildDisplayProjectionSeedPayload(
+          snapshot: _snapshot(
+            todaySteps: 3200,
+            activeSensor: StepSensorKind.stepCounter,
+          ),
+          checkpoint: null,
+          sessionEpoch: 2,
+          metrics: StepNotificationMetricsContext(
+            ownerUserId: _ownerA,
+            dailyGoal: invalidGoal,
+          ),
+        );
+        expect(noGoalSeed, isNotNull);
+        expect(noGoalSeed!.dailyGoal, isNull);
+        expect(noGoalSeed.toChannelMap().containsKey('dailyGoal'), isFalse);
+      }
     });
 
     test('resolves effective dynamic goal from history/fallback, syncs goal-only edits to foreground and background, and preserves goal on offline failure', () async {
@@ -1517,6 +1555,148 @@ void main() {
       // Owner switch clears prior goal immediately and rejects other owner's data.
       await metricsController.syncOwner(_ownerB);
       expect(metricsController.metrics.dailyGoal, isNull);
+    });
+
+    test('forwards displaySnapshot on startBackgroundTracking and resyncs if goal changes before ready confirmation', () async {
+      final profileRepos = FakeProfileRepositories(
+        existingProfile: _personalProfile(
+          owner: fakeStepsOwner,
+          heightCm: 175,
+          unit: MeasurementSystem.metric,
+        ),
+        existingFitnessProfile: _fitnessProfile(
+          owner: fakeStepsOwner,
+          currentWeightKg: 70,
+        ),
+      );
+      profileRepos.profile.ownerUserId = fakeStepsOwner;
+      profileRepos.fitness.ownerUserId = fakeStepsOwner;
+
+      final weightRecords = _FakeWeightRecordRepository(
+        latestResult: WeightSuccess<WeightRecord?>(
+          _weightRecord(70, owner: fakeStepsOwner),
+        ),
+      );
+      final weightRepos = WeightRepositories(
+        records: weightRecords,
+        goals: _FakeWeightGoalRepository(),
+        authenticatedUserId: () => fakeStepsOwner,
+      );
+
+      final stepsRepo = FakeDailyStepsRepository();
+      await stepsRepo.saveGoalHistory(
+        StepGoalHistoryDraft(
+          effectiveDate: DateTime.utc(2026, 12, 10),
+          dailyTarget: 8000,
+        ),
+      );
+
+      final metricsController = StepNotificationMetricsController(
+        profileRepositories: profileRepos.bundle,
+        weightRepositories: weightRepos,
+        dailyStepsRepository: stepsRepo,
+      );
+      final sensor = _FakeSensorSource();
+      final prefsStore = LocalStepTrackingPreferencesStore(store: _MemPrefsKv());
+      await prefsStore.setEnabled(ownerUserId: fakeStepsOwner, enabled: true);
+      final checkpointStore = LocalStepCheckpointStore(store: _MemCheckpointKv());
+      await checkpointStore.save(
+        DailyStepCheckpoint(
+          ownerUserId: fakeStepsOwner,
+          calendarDate: DateTime.utc(2026, 12, 29),
+          accumulatedSteps: 4000,
+          sensorKind: StepSensorKind.stepCounter,
+          updatedAt: DateTime.utc(2026, 12, 29, 9),
+          pendingSync: true,
+        ),
+      );
+
+      final startCompleter = Completer<BackgroundTrackingStartResult>();
+      sensor.nextStartCompleter = startCompleter;
+
+      final tracker = AutomaticStepTrackerController(
+        sensorSource: sensor,
+        preferencesStore: prefsStore,
+        syncCoordinator: AutomaticStepSyncCoordinator(
+          repository: stepsRepo,
+          checkpointStore: checkpointStore,
+        ),
+        metricsController: metricsController,
+        clock: () => DateTime(2026, 12, 29, 10),
+      );
+
+      addTearDown(metricsController.dispose);
+      addTearDown(tracker.dispose);
+      addTearDown(sensor.close);
+
+      await metricsController.syncOwner(fakeStepsOwner);
+
+      final syncFuture = tracker.syncWithAuthSession(
+        status: AuthSessionStatus.authenticated,
+        userId: fakeStepsOwner,
+        generation: 1,
+      );
+
+      // Wait until startBackgroundTrackingWithSnapshot has dispatched with the initial 8,000 goal.
+      for (var i = 0; i < 20 && sensor.startedSnapshots.isEmpty; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(sensor.startedSnapshots, isNotEmpty);
+      expect(sensor.startedSnapshots.last?['dailyGoal'], 8000);
+      expect(sensor.startedSnapshots.last?['progressPercent'], 50);
+
+      // Update goal while startBackgroundTracking is still waiting for native readiness.
+      await stepsRepo.saveGoalHistory(
+        StepGoalHistoryDraft(
+          effectiveDate: DateTime.utc(2026, 12, 29),
+          dailyTarget: 10000,
+        ),
+      );
+      await metricsController.refreshForOwner(fakeStepsOwner, force: true);
+
+      sensor.backgroundState = const BackgroundTrackingState(
+        isServiceRunning: true,
+        isTrackingEnabled: true,
+        isListening: true,
+        activeOwnerUserId: fakeStepsOwner,
+        sensorOwnership: StepSensorOwnership.backgroundService,
+        activeSensor: StepSensorKind.stepCounter,
+        hasBufferedReadings: false,
+        bufferedReadingCount: 0,
+        lastBufferedSequence: 0,
+        lastAcknowledgedSequence: 0,
+        servicePhase: BackgroundServiceStartPhase.ready,
+        isReady: true,
+      );
+      startCompleter.complete(
+        const BackgroundTrackingStartResult(
+          started: true,
+          status: BackgroundTrackingStartStatus.started,
+          sensorOwnership: StepSensorOwnership.backgroundService,
+          activeSensor: StepSensorKind.stepCounter,
+          permissionState: StepPermissionState.granted,
+          servicePhase: BackgroundServiceStartPhase.ready,
+          isReady: true,
+        ),
+      );
+
+      await syncFuture;
+      await tracker.waitForPendingBackgroundNotifications();
+
+      // Readiness must detect that displaySnapshot.dailyGoal changed (8000 -> 10000)
+      // even though step count, title, and body remained unchanged.
+      expect(sensor.structuredBackgroundUpdates, isNotEmpty);
+      expect(
+        sensor.structuredBackgroundUpdates.last.displaySnapshot?['dailyGoal'],
+        10000,
+      );
+      expect(
+        sensor
+            .structuredBackgroundUpdates
+            .last
+            .displaySnapshot?['progressPercent'],
+        40,
+      );
     });
   });
 }

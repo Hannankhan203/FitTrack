@@ -100,3 +100,16 @@ abstract interface class StructuredBackgroundNotificationStepSensorSource
   });
 }
 
+/// Optional extension for [StepSensorSource] implementations that forward a
+/// structured privacy-safe display snapshot when starting background tracking.
+abstract interface class StructuredBackgroundStartStepSensorSource
+    implements StepSensorSource {
+  Future<BackgroundTrackingStartResult> startBackgroundTrackingWithSnapshot({
+    required String ownerUserId,
+    required bool trackingEnabled,
+    String? notificationTitle,
+    String? notificationBody,
+    Map<String, Object?>? displaySnapshot,
+  });
+}
+

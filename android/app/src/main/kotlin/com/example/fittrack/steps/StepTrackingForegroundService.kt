@@ -364,6 +364,7 @@ class StepTrackingForegroundService : Service() {
             StepTrackingRuntime.sanitizeNotificationContent(
                 title = intent.getStringExtra(EXTRA_NOTIFICATION_TITLE),
                 body = intent.getStringExtra(EXTRA_NOTIFICATION_BODY),
+                displaySnapshot = readDisplaySnapshotExtra(intent),
             )
         }
 
@@ -578,6 +579,7 @@ class StepTrackingForegroundService : Service() {
             ownerUserId = ownerUserId,
             title = intent.getStringExtra(EXTRA_NOTIFICATION_TITLE),
             body = intent.getStringExtra(EXTRA_NOTIFICATION_BODY),
+            displaySnapshot = readDisplaySnapshotExtra(intent),
         )
         if (result.status != BackgroundNotificationUpdateStatus.OK) {
             Log.w(TAG, "Rejected notification update: ${result.status.id}")
@@ -783,6 +785,57 @@ class StepTrackingForegroundService : Service() {
         const val EXTRA_NOTIFICATION_BODY = "extra_notification_body"
         const val EXTRA_RESTORED_FROM_BOOT = "extra_restored_from_boot"
         const val EXTRA_START_GENERATION = "extra_start_generation"
+        const val EXTRA_SNAPSHOT_PRESENT = "extra_snapshot_present"
+        const val EXTRA_SNAPSHOT_STEP_COUNT = "extra_snapshot_step_count"
+        const val EXTRA_SNAPSHOT_DISTANCE_TEXT = "extra_snapshot_distance_text"
+        const val EXTRA_SNAPSHOT_CALORIES_TEXT = "extra_snapshot_calories_text"
+        const val EXTRA_SNAPSHOT_MEASUREMENT_UNIT = "extra_snapshot_measurement_unit"
+        const val EXTRA_SNAPSHOT_DAILY_GOAL = "extra_snapshot_daily_goal"
+
+        internal fun putDisplaySnapshotExtras(
+            intent: Intent,
+            displaySnapshot: StepNotificationDisplaySnapshot?,
+        ) {
+            if (displaySnapshot == null) {
+                return
+            }
+            intent.putExtra(EXTRA_SNAPSHOT_PRESENT, true)
+            displaySnapshot.stepCount?.let { intent.putExtra(EXTRA_SNAPSHOT_STEP_COUNT, it) }
+            displaySnapshot.distanceText?.let { intent.putExtra(EXTRA_SNAPSHOT_DISTANCE_TEXT, it) }
+            displaySnapshot.caloriesText?.let { intent.putExtra(EXTRA_SNAPSHOT_CALORIES_TEXT, it) }
+            intent.putExtra(EXTRA_SNAPSHOT_MEASUREMENT_UNIT, displaySnapshot.measurementUnit)
+            if (!displaySnapshot.noGoalState && displaySnapshot.dailyGoal != null) {
+                intent.putExtra(EXTRA_SNAPSHOT_DAILY_GOAL, displaySnapshot.dailyGoal)
+            }
+        }
+
+        internal fun readDisplaySnapshotExtra(intent: Intent?): StepNotificationDisplaySnapshot? {
+            if (intent == null || !intent.getBooleanExtra(EXTRA_SNAPSHOT_PRESENT, false)) {
+                return null
+            }
+            val stepCount = if (intent.hasExtra(EXTRA_SNAPSHOT_STEP_COUNT)) {
+                intent.getIntExtra(EXTRA_SNAPSHOT_STEP_COUNT, -1).takeIf { it >= 0 }
+            } else {
+                null
+            }
+            val distanceText = intent.getStringExtra(EXTRA_SNAPSHOT_DISTANCE_TEXT)
+            val caloriesText = intent.getStringExtra(EXTRA_SNAPSHOT_CALORIES_TEXT)
+            val unit = StepMeasurementUnit.fromId(
+                intent.getStringExtra(EXTRA_SNAPSHOT_MEASUREMENT_UNIT),
+            ) ?: StepMeasurementUnit.METRIC
+            val dailyGoal = if (intent.hasExtra(EXTRA_SNAPSHOT_DAILY_GOAL)) {
+                intent.getIntExtra(EXTRA_SNAPSHOT_DAILY_GOAL, 0).takeIf { it > 0 }
+            } else {
+                null
+            }
+            return StepNotificationDisplaySnapshot.create(
+                stepCount = stepCount,
+                distanceText = distanceText,
+                caloriesText = caloriesText,
+                measurementUnit = unit,
+                dailyGoal = dailyGoal,
+            )
+        }
 
         fun createStartIntent(
             context: Context,
@@ -790,6 +843,7 @@ class StepTrackingForegroundService : Service() {
             trackingEnabled: Boolean,
             title: String? = null,
             body: String? = null,
+            displaySnapshot: StepNotificationDisplaySnapshot? = null,
             restoredFromBoot: Boolean = false,
             startGeneration: Long = 0L,
         ): Intent = Intent(context.applicationContext, StepTrackingForegroundService::class.java).apply {
@@ -801,6 +855,9 @@ class StepTrackingForegroundService : Service() {
             }
             if (!body.isNullOrBlank()) {
                 putExtra(EXTRA_NOTIFICATION_BODY, body)
+            }
+            if (!restoredFromBoot) {
+                putDisplaySnapshotExtras(this, displaySnapshot)
             }
             if (restoredFromBoot) {
                 putExtra(EXTRA_RESTORED_FROM_BOOT, true)
@@ -827,6 +884,7 @@ class StepTrackingForegroundService : Service() {
             ownerUserId: String? = null,
             title: String,
             body: String,
+            displaySnapshot: StepNotificationDisplaySnapshot? = null,
         ): Intent = Intent(context.applicationContext, StepTrackingForegroundService::class.java).apply {
             action = ACTION_UPDATE_NOTIFICATION
             if (!ownerUserId.isNullOrBlank()) {
@@ -834,6 +892,7 @@ class StepTrackingForegroundService : Service() {
             }
             putExtra(EXTRA_NOTIFICATION_TITLE, title)
             putExtra(EXTRA_NOTIFICATION_BODY, body)
+            putDisplaySnapshotExtras(this, displaySnapshot)
         }
 
         /**
