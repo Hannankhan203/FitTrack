@@ -1,6 +1,7 @@
 package com.example.fittrack
 
 import android.content.Intent
+import com.example.fittrack.hydration.HydrationReminderChannelHandler
 import com.example.fittrack.steps.StepConnectivityChannelHandler
 import com.example.fittrack.steps.StepNotificationChannelHandler
 import com.example.fittrack.steps.StepSensorChannelHandler
@@ -12,6 +13,7 @@ class MainActivity : FlutterActivity() {
     private var stepSensorChannelHandler: StepSensorChannelHandler? = null
     private var stepNotificationChannelHandler: StepNotificationChannelHandler? = null
     private var stepConnectivityChannelHandler: StepConnectivityChannelHandler? = null
+    private var hydrationReminderChannelHandler: HydrationReminderChannelHandler? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -36,9 +38,16 @@ class MainActivity : FlutterActivity() {
         val connectivityHandler = StepConnectivityChannelHandler(activity = this)
         connectivityHandler.attach(flutterEngine.dartExecutor.binaryMessenger)
         stepConnectivityChannelHandler = connectivityHandler
+
+        val hydrationHandler = HydrationReminderChannelHandler(activity = this)
+        hydrationHandler.attach(flutterEngine.dartExecutor.binaryMessenger)
+        hydrationHandler.handleLaunchIntent(intent)
+        hydrationReminderChannelHandler = hydrationHandler
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        hydrationReminderChannelHandler?.detach()
+        hydrationReminderChannelHandler = null
         stepConnectivityChannelHandler?.detach()
         stepConnectivityChannelHandler = null
         stepNotificationChannelHandler?.detach()
@@ -52,6 +61,7 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         stepNotificationChannelHandler?.handleNewIntent(intent)
+        hydrationReminderChannelHandler?.handleNewIntent(intent)
     }
 
     override fun onResume() {
@@ -79,7 +89,16 @@ class MainActivity : FlutterActivity() {
                 grantResults = grantResults,
             ) ?: false
         }
-        if (!sensorHandled && !notificationHandled) {
+        val hydrationHandled = if (sensorHandled || notificationHandled) {
+            false
+        } else {
+            hydrationReminderChannelHandler?.onRequestPermissionsResult(
+                requestCode = requestCode,
+                permissions = permissions,
+                grantResults = grantResults,
+            ) ?: false
+        }
+        if (!sensorHandled && !notificationHandled && !hydrationHandled) {
             super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         }
     }

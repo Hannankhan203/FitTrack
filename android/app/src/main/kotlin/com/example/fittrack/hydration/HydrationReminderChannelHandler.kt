@@ -1,0 +1,626 @@
+package com.example.fittrack.hydration
+
+import android.app.Activity
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import java.util.TimeZone
+
+/**
+ * Flutter MethodChannel bridge (`com.example.fittrack/hydration_reminder`) for
+ * FitTrack Smart Hydration Reminders.
+ *
+ * Uses [HydrationReminderStore], [HydrationReminderPlanner],
+ * [HydrationReminderScheduler], and [HydrationNotificationManager] as the
+ * native source of truth, completely independent of step-tracking channels
+ * and foreground services.
+ */
+class HydrationReminderChannelHandler internal constructor(
+    private val activity: Activity,
+    private val store: HydrationReminderStore,
+    private val notificationManager: HydrationNotificationManager,
+    private val permissionHelper: HydrationNotificationPermissionHelper,
+    private val scheduler: HydrationReminderScheduler,
+    private val clockMs: () -> Long = { System.currentTimeMillis() },
+    private val timeZoneProvider: () -> TimeZone = { TimeZone.getDefault() },
+) : MethodChannel.MethodCallHandler {
+
+    constructor(activity: Activity) : this(
+        activity = activity,
+        store = HydrationReminderStore(activity.applicationContext),
+        notificationManager = HydrationNotificationManager(activity.applicationContext),
+        permissionHelper = HydrationNotificationPermissionHelper(activity.applicationContext),
+        scheduler = HydrationReminderScheduler(activity.applicationContext),
+    )
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val destinationLock = Any()
+    private var methodChannel: MethodChannel? = null
+    private var pendingDestination: String? = null
+
+    @Volatile
+    private var isAttached: Boolean = false
+
+    fun attach(messenger: BinaryMessenger) {
+        detach()
+        isAttached = true
+        methodChannel = MethodChannel(messenger, METHOD_CHANNEL_NAME).also {
+            it.setMethodCallHandler(this)
+        }
+    }
+
+    fun detach() {
+        isAttached = false
+        permissionHelper.cancelPendingRequest()
+        methodChannel?.setMethodCallHandler(null)
+        methodChannel = null
+    }
+
+    /**
+     * Records a hydration notification destination on cold start without
+     * touching FitTrack's step notification extras or actions.
+     */
+    fun handleLaunchIntent(intent: Intent?): Boolean {
+        val destination = consumeSupportedDestinationFromIntent(intent) ?: return false
+        synchronized(destinationLock) {
+            pendingDestination = destination
+        }
+        return true
+    }
+
+    /**
+     * Handles warm-start hydration notification taps arriving via
+     * `MainActivity.onNewIntent`, forwarding immediately when attached and
+     * preserving `pendingDestination` until Flutter consumes it.
+     */
+    fun handleNewIntent(intent: Intent?): Boolean {
+        val destination = consumeSupportedDestinationFromIntent(intent) ?: return false
+        synchronized(destinationLock) {
+            pendingDestination = destination
+        }
+        val channel = methodChannel
+        if (isAttached && channel != null) {
+            mainHandler.post {
+                val activeChannel = methodChannel
+                if (!isAttached || activeChannel == null) {
+                    return@post
+                }
+                activeChannel.invokeMethod(
+                    METHOD_ON_OPEN_DESTINATION,
+                    destination,
+                    object : MethodChannel.Result {
+                        override fun success(result: Any?) {
+                            synchronized(destinationLock) {
+                                if (pendingDestination == destination) {
+                                    pendingDestination = null
+                                }
+                            }
+                        }
+
+                        override fun error(
+                            errorCode: String,
+                            errorMessage: String?,
+                            errorDetails: Any?,
+                        ) {
+                            // Keep pendingDestination for fallback consumption.
+                        }
+
+                        override fun notImplemented() {
+                            // Dart listener not registered yet; keep pendingDestination.
+                        }
+                    },
+                )
+            }
+        }
+        return true
+    }
+
+    fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ): Boolean = permissionHelper.onRequestPermissionsResult(
+        activity = activity,
+        requestCode = requestCode,
+        permissions = permissions,
+        grantResults = grantResults,
+    )
+
+    override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            METHOD_CHECK_PERMISSION -> {
+                result.success(permissionHelper.checkPermission(activity).toChannelMap())
+            }
+            METHOD_REQUEST_PERMISSION -> {
+                permissionHelper.requestPermission(activity) { snapshot ->
+                    mainHandler.post {
+                        if (isAttached) {
+                            result.success(snapshot.toChannelMap())
+                        }
+                    }
+                }
+            }
+            METHOD_OPEN_NOTIFICATION_SETTINGS -> {
+                result.success(permissionHelper.openNotificationSettings(activity))
+            }
+            METHOD_SAVE_AND_ACTIVATE_SETTINGS -> {
+                handleSaveAndActivateSettings(call, result)
+            }
+            METHOD_DISABLE_AND_CANCEL -> {
+                handleDisableAndCancel(call, result)
+            }
+            METHOD_SYNC_HYDRATION_SNAPSHOT -> {
+                handleSyncHydrationSnapshot(call, result)
+            }
+            METHOD_CLEAR_ACTIVE_OWNER -> {
+                handleClearActiveOwner(result)
+            }
+            METHOD_GET_SCHEDULING_STATE -> {
+                result.success(buildSchedulingStateMap())
+            }
+            METHOD_CONSUME_PENDING_DESTINATION -> {
+                val consumed = synchronized(destinationLock) {
+                    val value = pendingDestination
+                    pendingDestination = null
+                    value
+                }
+                result.success(consumed)
+            }
+            else -> result.notImplemented()
+        }
+    }
+
+    private fun handleSaveAndActivateSettings(call: MethodCall, result: MethodChannel.Result) {
+        val args = call.arguments as? Map<*, *>
+        if (args == null) {
+            result.error(
+                ERROR_INVALID_ARGUMENTS,
+                "Expected a map containing hydration reminder settings.",
+                null,
+            )
+            return
+        }
+
+        val ownerUserId = HydrationIdentifiers.normalizeOwnerUuid(args[ARG_OWNER_USER_ID] as? String)
+        if (ownerUserId == null) {
+            result.error(
+                ERROR_INVALID_OWNER,
+                "ownerUserId must be a valid UUID.",
+                null,
+            )
+            return
+        }
+
+        val enabled = args[ARG_ENABLED] as? Boolean
+        val startMinute = asInt(args[ARG_START_MINUTE_OF_DAY])
+        val endMinute = asInt(args[ARG_END_MINUTE_OF_DAY])
+        val intervalMinutes = asInt(args[ARG_INTERVAL_MINUTES])
+        val pauseWhenGoalReached = args[ARG_PAUSE_WHEN_DAILY_GOAL_REACHED] as? Boolean
+
+        if (enabled == null || startMinute == null || endMinute == null ||
+            intervalMinutes == null || pauseWhenGoalReached == null
+        ) {
+            result.error(
+                ERROR_INVALID_ARGUMENTS,
+                "Missing or malformed reminder settings fields.",
+                null,
+            )
+            return
+        }
+
+        val validation = HydrationReminderSettings.validate(
+            enabled = enabled,
+            startMinuteOfDay = startMinute,
+            endMinuteOfDay = endMinute,
+            intervalMinutes = intervalMinutes,
+            pauseWhenDailyGoalReached = pauseWhenGoalReached,
+        )
+        if (validation is HydrationSettingsValidationResult.Invalid) {
+            result.error(
+                ERROR_INVALID_SETTINGS,
+                validation.message,
+                mapOf("validationError" to validation.error.id),
+            )
+            return
+        }
+
+        val activateResult = store.activateOwner(ownerUserId)
+        if (!activateResult.succeeded) {
+            result.error(
+                ERROR_STORAGE_ERROR,
+                "Unable to activate owner hydration reminder state (${activateResult.status.id}).",
+                mapOf("storeStatus" to activateResult.status.id),
+            )
+            return
+        }
+
+        val saveResult = store.saveOwnerSettings(
+            ownerUserId = ownerUserId,
+            enabled = enabled,
+            startMinuteOfDay = startMinute,
+            endMinuteOfDay = endMinute,
+            intervalMinutes = intervalMinutes,
+            pauseWhenDailyGoalReached = pauseWhenGoalReached,
+        )
+        if (!saveResult.succeeded) {
+            result.error(
+                ERROR_STORAGE_ERROR,
+                "Unable to persist hydration reminder settings (${saveResult.status.id}).",
+                mapOf("storeStatus" to saveResult.status.id),
+            )
+            return
+        }
+
+        if (args.containsKey(ARG_DATE_KEY) ||
+            args.containsKey(ARG_CONSUMED_ML) ||
+            args.containsKey(ARG_TARGET_ML)
+        ) {
+            val rawDateObj = args[ARG_DATE_KEY]
+            val rawDate = rawDateObj as? String
+            if (rawDateObj != null && rawDate == null) {
+                result.error(ERROR_INVALID_ARGUMENTS, "dateKey must be a String or null.", null)
+                return
+            }
+            val rawConsumedObj = args[ARG_CONSUMED_ML]
+            val rawConsumed = if (rawConsumedObj != null) {
+                asInt(rawConsumedObj) ?: run {
+                    result.error(ERROR_INVALID_ARGUMENTS, "consumedMl must be an Int.", null)
+                    return
+                }
+            } else {
+                null
+            }
+            val rawTargetObj = args[ARG_TARGET_ML]
+            val rawTarget = if (rawTargetObj != null) {
+                asInt(rawTargetObj) ?: run {
+                    result.error(ERROR_INVALID_ARGUMENTS, "targetMl must be an Int.", null)
+                    return
+                }
+            } else {
+                null
+            }
+            val snapshotResult = store.updateHydrationSnapshot(
+                ownerUserId = ownerUserId,
+                dateKey = rawDate,
+                consumedMl = rawConsumed,
+                targetMl = rawTarget,
+                capturedAtEpochMs = clockMs(),
+            )
+            if (!snapshotResult.succeeded) {
+                result.error(
+                    ERROR_INVALID_ARGUMENTS,
+                    "Unable to persist hydration snapshot (${snapshotResult.status.id}).",
+                    mapOf("storeStatus" to snapshotResult.status.id),
+                )
+                return
+            }
+        }
+
+        if (!enabled) {
+            scheduler.cancelPendingAlarmOnly()
+            notificationManager.cancel()
+            result.success(buildSchedulingStateMap())
+            return
+        }
+
+        notificationManager.ensureChannel()
+
+        val syncResult = scheduler.syncSchedule(
+            nowEpochMs = clockMs(),
+            timeZone = timeZoneProvider(),
+        )
+        if (syncResult.status == HydrationScheduleSyncStatus.SCHEDULE_FAILED) {
+            result.error(
+                ERROR_SCHEDULING_FAILED,
+                syncResult.message ?: "Unable to schedule hydration reminder alarm.",
+                buildSchedulingStateMap(scheduleStatusOverride = syncResult.status.id),
+            )
+            return
+        }
+
+        result.success(buildSchedulingStateMap(scheduleStatusOverride = syncResult.status.id))
+    }
+
+    private fun handleDisableAndCancel(call: MethodCall, result: MethodChannel.Result) {
+        val args = call.arguments as? Map<*, *>
+        val requestedOwner = HydrationIdentifiers.normalizeOwnerUuid(args?.get(ARG_OWNER_USER_ID) as? String)
+        val activeState = store.readActiveState()
+        val targetOwner = requestedOwner ?: activeState.activeOwnerUserId
+
+        if (args?.containsKey(ARG_OWNER_USER_ID) == true &&
+            args[ARG_OWNER_USER_ID] != null &&
+            requestedOwner == null
+        ) {
+            result.error(
+                ERROR_INVALID_OWNER,
+                "ownerUserId must be a valid UUID.",
+                null,
+            )
+            return
+        }
+
+        if (targetOwner != null &&
+            activeState.activeOwnerUserId != null &&
+            targetOwner != activeState.activeOwnerUserId
+        ) {
+            result.error(
+                ERROR_OWNER_MISMATCH,
+                "Cannot disable reminders for an inactive owner.",
+                null,
+            )
+            return
+        }
+
+        if (targetOwner != null && activeState.isSchemaSupported) {
+            val existingResult = store.readOwnerSettings(targetOwner)
+            val existing = existingResult.value ?: HydrationReminderSettings.defaults()
+            store.saveOwnerSettings(
+                ownerUserId = targetOwner,
+                enabled = false,
+                startMinuteOfDay = existing.startMinuteOfDay,
+                endMinuteOfDay = existing.endMinuteOfDay,
+                intervalMinutes = existing.intervalMinutes,
+                pauseWhenDailyGoalReached = existing.pauseWhenDailyGoalReached,
+            )
+        }
+
+        scheduler.cancelPendingAlarmOnly()
+        notificationManager.cancel()
+        result.success(buildSchedulingStateMap(scheduleStatusOverride = HydrationScheduleSyncStatus.CANCELLED.id))
+    }
+
+    private fun handleSyncHydrationSnapshot(call: MethodCall, result: MethodChannel.Result) {
+        val args = call.arguments as? Map<*, *>
+        if (args == null) {
+            result.error(
+                ERROR_INVALID_ARGUMENTS,
+                "Expected a map containing 'ownerUserId' and hydration snapshot values.",
+                null,
+            )
+            return
+        }
+
+        val ownerUserId = HydrationIdentifiers.normalizeOwnerUuid(args[ARG_OWNER_USER_ID] as? String)
+        if (ownerUserId == null) {
+            result.error(
+                ERROR_INVALID_OWNER,
+                "ownerUserId must be a valid UUID.",
+                null,
+            )
+            return
+        }
+
+        val activeState = store.readActiveState()
+        if (!activeState.isSchemaSupported) {
+            result.error(
+                ERROR_STORAGE_ERROR,
+                "Unsupported hydration reminder store schema.",
+                null,
+            )
+            return
+        }
+        if (activeState.activeOwnerUserId == null) {
+            val activate = store.activateOwner(ownerUserId)
+            if (!activate.succeeded) {
+                result.error(
+                    ERROR_STORAGE_ERROR,
+                    "Unable to activate owner hydration snapshot.",
+                    null,
+                )
+                return
+            }
+        } else if (activeState.activeOwnerUserId != ownerUserId) {
+            result.error(
+                ERROR_OWNER_MISMATCH,
+                "Hydration snapshot owner does not match the active user.",
+                null,
+            )
+            return
+        }
+
+        val dateKey = args[ARG_DATE_KEY] as? String
+        if (args[ARG_DATE_KEY] != null && dateKey == null) {
+            result.error(ERROR_INVALID_ARGUMENTS, "dateKey must be a String or null.", null)
+            return
+        }
+        val consumedMl = if (args[ARG_CONSUMED_ML] != null) {
+            asInt(args[ARG_CONSUMED_ML]) ?: run {
+                result.error(ERROR_INVALID_ARGUMENTS, "consumedMl must be an Int.", null)
+                return
+            }
+        } else {
+            null
+        }
+        val targetMl = if (args[ARG_TARGET_ML] != null) {
+            asInt(args[ARG_TARGET_ML]) ?: run {
+                result.error(ERROR_INVALID_ARGUMENTS, "targetMl must be an Int.", null)
+                return
+            }
+        } else {
+            null
+        }
+
+        val snapshotResult = store.updateHydrationSnapshot(
+            ownerUserId = ownerUserId,
+            dateKey = dateKey,
+            consumedMl = consumedMl,
+            targetMl = targetMl,
+            capturedAtEpochMs = clockMs(),
+        )
+        if (!snapshotResult.succeeded) {
+            result.error(
+                if (snapshotResult.status == HydrationStoreStatus.OWNER_MISMATCH) {
+                    ERROR_OWNER_MISMATCH
+                } else {
+                    ERROR_INVALID_ARGUMENTS
+                },
+                "Unable to sync hydration snapshot (${snapshotResult.status.id}).",
+                mapOf("storeStatus" to snapshotResult.status.id),
+            )
+            return
+        }
+
+        val syncResult = scheduler.syncSchedule(
+            nowEpochMs = clockMs(),
+            timeZone = timeZoneProvider(),
+        )
+        if (syncResult.plan?.isDailyGoalPaused == true) {
+            notificationManager.cancel()
+        }
+        if (syncResult.status == HydrationScheduleSyncStatus.SCHEDULE_FAILED) {
+            result.error(
+                ERROR_SCHEDULING_FAILED,
+                syncResult.message ?: "Unable to reschedule hydration reminder after snapshot update.",
+                buildSchedulingStateMap(scheduleStatusOverride = syncResult.status.id),
+            )
+            return
+        }
+
+        result.success(buildSchedulingStateMap(scheduleStatusOverride = syncResult.status.id))
+    }
+
+    private fun handleClearActiveOwner(result: MethodChannel.Result) {
+        scheduler.cancelPendingAlarmOnly()
+        notificationManager.cancel()
+        synchronized(destinationLock) {
+            pendingDestination = null
+        }
+        val signOutResult = store.signOut()
+        if (!signOutResult.succeeded) {
+            result.error(
+                ERROR_STORAGE_ERROR,
+                "Unable to clear active hydration reminder owner (${signOutResult.status.id}).",
+                mapOf("storeStatus" to signOutResult.status.id),
+            )
+            return
+        }
+        result.success(buildSchedulingStateMap(scheduleStatusOverride = HydrationScheduleSyncStatus.CANCELLED.id))
+    }
+
+    private fun buildSchedulingStateMap(
+        scheduleStatusOverride: String? = null,
+    ): Map<String, Any?> {
+        val activeState = store.readActiveState()
+        val settings = activeState.settings
+        val ownerId = activeState.activeOwnerUserId
+        val plan = if (activeState.hasActiveOwner && ownerId != null && settings != null) {
+            HydrationReminderPlanner.plan(
+                HydrationReminderPlanInput(
+                    activeOwnerUserId = ownerId,
+                    settings = settings,
+                    nowEpochMs = clockMs(),
+                    timeZone = timeZoneProvider(),
+                    hydrationSnapshot = activeState.hydrationSnapshot,
+                    snoozeUntilEpochMs = activeState.snoozeUntilEpochMs,
+                ),
+            )
+        } else {
+            null
+        }
+
+        val permission = permissionHelper.checkPermission(activity).toChannelMap()
+        val settingsMap = settings?.let {
+            mapOf(
+                "enabled" to it.enabled,
+                "startMinuteOfDay" to it.startMinuteOfDay,
+                "endMinuteOfDay" to it.endMinuteOfDay,
+                "intervalMinutes" to it.intervalMinutes,
+                "pauseWhenDailyGoalReached" to it.pauseWhenDailyGoalReached,
+                "scheduleRevision" to it.scheduleRevision,
+            )
+        }
+        val snapshotMap = activeState.hydrationSnapshot?.let {
+            mapOf(
+                "dateKey" to it.dateKey,
+                "consumedMl" to it.consumedMl,
+                "targetMl" to it.targetMl,
+                "capturedAtEpochMs" to it.capturedAtEpochMs,
+            )
+        }
+
+        return mapOf(
+            "isSchemaSupported" to activeState.isSchemaSupported,
+            "hasActiveOwner" to activeState.hasActiveOwner,
+            "activeOwnerUserId" to ownerId,
+            "settings" to settingsMap,
+            "hydrationSnapshot" to snapshotMap,
+            "snoozeUntilEpochMs" to activeState.snoozeUntilEpochMs,
+            "lastFiredSlotEpochMs" to activeState.lastFiredSlotEpochMs,
+            "nextPlannedTriggerEpochMs" to activeState.nextPlannedTriggerEpochMs,
+            "permission" to permission,
+            "scheduleStatus" to (scheduleStatusOverride ?: if (plan?.shouldScheduleAlarm == true) {
+                HydrationScheduleSyncStatus.SCHEDULED.id
+            } else {
+                HydrationScheduleSyncStatus.CANCELLED.id
+            }),
+            "planStatus" to plan?.status?.id,
+            "planReason" to plan?.reason?.id,
+            "shouldScheduleAlarm" to (plan?.shouldScheduleAlarm == true),
+            "nextTriggerEpochMs" to plan?.nextTriggerEpochMs,
+            "nextTriggerKind" to plan?.nextTriggerKind?.id,
+            "isInsideActiveWindow" to (plan?.isInsideActiveWindow == true),
+            "isDailyGoalPaused" to (plan?.isDailyGoalPaused == true),
+        )
+    }
+
+    private fun consumeSupportedDestinationFromIntent(intent: Intent?): String? {
+        if (intent == null) {
+            return null
+        }
+        val matchesAction = intent.action == HydrationNotificationManager.ACTION_OPEN_HYDRATION
+        val rawDestination = intent.getStringExtra(
+            HydrationNotificationManager.EXTRA_HYDRATION_DESTINATION,
+        )?.trim()
+        if (!matchesAction && rawDestination == null) {
+            return null
+        }
+        intent.removeExtra(HydrationNotificationManager.EXTRA_HYDRATION_DESTINATION)
+        if (matchesAction) {
+            intent.action = null
+        }
+        return rawDestination?.takeIf {
+            it == HydrationNotificationManager.DESTINATION_HYDRATION
+        }
+    }
+
+    private fun asInt(raw: Any?): Int? = when (raw) {
+        is Int -> raw
+        is Long -> raw.toInt().takeIf { it.toLong() == raw }
+        else -> null
+    }
+
+    companion object {
+        const val METHOD_CHANNEL_NAME = "com.example.fittrack/hydration_reminder"
+
+        const val METHOD_CHECK_PERMISSION = "checkPermission"
+        const val METHOD_REQUEST_PERMISSION = "requestPermission"
+        const val METHOD_OPEN_NOTIFICATION_SETTINGS = "openNotificationSettings"
+        const val METHOD_SAVE_AND_ACTIVATE_SETTINGS = "saveAndActivateSettings"
+        const val METHOD_DISABLE_AND_CANCEL = "disableAndCancel"
+        const val METHOD_SYNC_HYDRATION_SNAPSHOT = "syncHydrationSnapshot"
+        const val METHOD_CLEAR_ACTIVE_OWNER = "clearActiveOwner"
+        const val METHOD_GET_SCHEDULING_STATE = "getSchedulingState"
+        const val METHOD_CONSUME_PENDING_DESTINATION = "consumePendingDestination"
+        const val METHOD_ON_OPEN_DESTINATION = "onOpenDestination"
+
+        const val ARG_OWNER_USER_ID = "ownerUserId"
+        const val ARG_ENABLED = "enabled"
+        const val ARG_START_MINUTE_OF_DAY = "startMinuteOfDay"
+        const val ARG_END_MINUTE_OF_DAY = "endMinuteOfDay"
+        const val ARG_INTERVAL_MINUTES = "intervalMinutes"
+        const val ARG_PAUSE_WHEN_DAILY_GOAL_REACHED = "pauseWhenDailyGoalReached"
+        const val ARG_DATE_KEY = "dateKey"
+        const val ARG_CONSUMED_ML = "consumedMl"
+        const val ARG_TARGET_ML = "targetMl"
+
+        const val ERROR_INVALID_ARGUMENTS = "invalid_arguments"
+        const val ERROR_INVALID_OWNER = "invalid_owner"
+        const val ERROR_OWNER_MISMATCH = "owner_mismatch"
+        const val ERROR_INVALID_SETTINGS = "invalid_settings"
+        const val ERROR_SCHEDULING_FAILED = "scheduling_failed"
+        const val ERROR_STORAGE_ERROR = "storage_error"
+    }
+}

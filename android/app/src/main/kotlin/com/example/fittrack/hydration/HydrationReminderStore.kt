@@ -471,6 +471,7 @@ class HydrationReminderStore internal constructor(
         snoozeUntilEpochMs: Long? = null,
         clearSnooze: Boolean = false,
         lastFiredSlotEpochMs: Long? = null,
+        clearLastFiredSlot: Boolean = false,
         nextPlannedTriggerEpochMs: Long? = null,
         clearNextPlannedTrigger: Boolean = false,
     ): HydrationStoreResult<HydrationReminderActiveState> {
@@ -500,7 +501,9 @@ class HydrationReminderStore internal constructor(
                     editor.putLong(KEY_SNOOZE_UNTIL_EPOCH_MS, snoozeUntilEpochMs)
                 }
 
-                if (lastFiredSlotEpochMs != null && lastFiredSlotEpochMs > 0L) {
+                if (clearLastFiredSlot) {
+                    editor.remove(KEY_LAST_FIRED_SLOT_EPOCH_MS)
+                } else if (lastFiredSlotEpochMs != null && lastFiredSlotEpochMs > 0L) {
                     editor.putLong(KEY_LAST_FIRED_SLOT_EPOCH_MS, lastFiredSlotEpochMs)
                 }
 

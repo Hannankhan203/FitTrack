@@ -1,0 +1,103 @@
+package com.example.fittrack.hydration
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import java.util.TimeZone
+
+data class HydrationSystemEventResult(
+    val handled: Boolean,
+    val action: String?,
+    val scheduleSyncStatus: HydrationScheduleSyncStatus? = null,
+)
+
+internal class HydrationSystemEventCoordinator(
+    private val store: HydrationReminderStore,
+    private val scheduler: HydrationReminderScheduler,
+    private val clockMs: () -> Long = { System.currentTimeMillis() },
+    private val timeZoneProvider: () -> TimeZone = { TimeZone.getDefault() },
+) {
+    fun handleAction(action: String?): HydrationSystemEventResult {
+        if (action == null || action !in SUPPORTED_ACTIONS) {
+            return HydrationSystemEventResult(
+                handled = false,
+                action = action,
+            )
+        }
+
+        val activeState = store.readActiveState()
+        val activeOwner = activeState.activeOwnerUserId
+        if (!activeState.isSchemaSupported || !activeState.hasActiveOwner || activeOwner == null) {
+            scheduler.cancelPendingAlarmOnly()
+            return HydrationSystemEventResult(
+                handled = true,
+                action = action,
+                scheduleSyncStatus = HydrationScheduleSyncStatus.CANCELLED,
+            )
+        }
+
+        val nowMs = clockMs()
+        val timeZone = timeZoneProvider()
+
+        // If the user adjusted the device clock backward past a previously fired
+        // slot, clear lastFiredSlot so upcoming regular slots are not suppressed.
+        if ((action == Intent.ACTION_TIME_CHANGED || action == Intent.ACTION_TIMEZONE_CHANGED) &&
+            activeState.lastFiredSlotEpochMs != null &&
+            activeState.lastFiredSlotEpochMs > nowMs
+        ) {
+            store.updateScheduleRuntimeState(
+                ownerUserId = activeOwner,
+                clearLastFiredSlot = true,
+            )
+        }
+
+        val sync = scheduler.syncSchedule(
+            nowEpochMs = nowMs,
+            timeZone = timeZone,
+        )
+        return HydrationSystemEventResult(
+            handled = true,
+            action = action,
+            scheduleSyncStatus = sync.status,
+        )
+    }
+
+    companion object {
+        val SUPPORTED_ACTIONS: Set<String> = setOf(
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+        )
+    }
+}
+
+/**
+ * Restores single-next-alarm hydration reminder scheduling across device boot,
+ * app updates, manual clock adjustments, and timezone changes without bursting
+ * missed reminders or interfering with FitTrack's step foreground service.
+ */
+class HydrationReminderSystemReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context?, intent: Intent?) {
+        if (context == null || intent == null) {
+            return
+        }
+        val action = intent.action ?: return
+        if (action !in HydrationSystemEventCoordinator.SUPPORTED_ACTIONS) {
+            return
+        }
+
+        val appContext = context.applicationContext
+        try {
+            val store = HydrationReminderStore(appContext)
+            val scheduler = HydrationReminderScheduler(appContext, store)
+            val coordinator = HydrationSystemEventCoordinator(
+                store = store,
+                scheduler = scheduler,
+            )
+            coordinator.handleAction(action)
+        } catch (_: RuntimeException) {
+            // Keep receiver resilient; schedule will reconcile on next launch or event.
+        }
+    }
+}

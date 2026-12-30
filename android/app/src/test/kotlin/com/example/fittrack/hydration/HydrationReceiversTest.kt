@@ -1,0 +1,381 @@
+package com.example.fittrack.hydration
+
+import android.content.Intent
+import android.os.Build
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Calendar
+import java.util.GregorianCalendar
+import java.util.Locale
+import java.util.TimeZone
+
+class HydrationReceiversTest {
+
+    private class TestStorage : HydrationPreferenceStorage {
+        private val map = linkedMapOf<String, Any>()
+        override fun getAllKeys(): Set<String> = map.keys.toSet()
+        override fun contains(key: String): Boolean = map.containsKey(key)
+        override fun getInt(key: String): Int? = map[key] as? Int
+        override fun getLong(key: String): Long? = (map[key] as? Long) ?: (map[key] as? Int)?.toLong()
+        override fun getBoolean(key: String): Boolean? = map[key] as? Boolean
+        override fun getString(key: String): String? = map[key] as? String
+        override fun edit(block: (HydrationPreferenceEditor) -> Unit): Boolean {
+            val copy = linkedMapOf<String, Any>().apply { putAll(map) }
+            block(object : HydrationPreferenceEditor {
+                override fun putInt(key: String, value: Int) { copy[key] = value }
+                override fun putLong(key: String, value: Long) { copy[key] = value }
+                override fun putBoolean(key: String, value: Boolean) { copy[key] = value }
+                override fun putString(key: String, value: String) { copy[key] = value }
+                override fun remove(key: String) { copy.remove(key) }
+                override fun clear() { copy.clear() }
+            })
+            map.clear()
+            map.putAll(copy)
+            return true
+        }
+    }
+
+    private class FakeAlarmBackend : HydrationAlarmBackend {
+        var activeAlarm: HydrationAlarmIntentSpec? = null
+        val scheduledHistory = mutableListOf<HydrationAlarmIntentSpec>()
+        override fun scheduleSingleAlarm(spec: HydrationAlarmIntentSpec): Boolean {
+            activeAlarm = spec
+            scheduledHistory.add(spec)
+            return true
+        }
+
+        override fun cancelPendingAlarm(packageName: String): Boolean {
+            activeAlarm = null
+            return true
+        }
+    }
+
+    private class FakeNotificationBackend : HydrationNotificationBackend {
+        var permissionAllowed = true
+        var postCount = 0
+        var cancelCount = 0
+        var lastPresentation: HydrationNotificationPresentationSpec? = null
+        override fun ensureChannel() = Unit
+        override fun areNotificationsEnabled(): Boolean = permissionAllowed
+        override fun isChannelEnabled(): Boolean = permissionAllowed
+        override fun isPermissionAllowed(): Boolean = permissionAllowed
+        override fun postHydrationNotification(
+            notificationId: Int,
+            ownerUserId: String,
+            scheduleRevision: Long,
+            presentation: HydrationNotificationPresentationSpec,
+        ): HydrationBackendPostOutcome {
+            postCount++
+            lastPresentation = presentation
+            return HydrationBackendPostOutcome(true, HydrationBackendPostMode.DECORATED_CUSTOM_VIEW)
+        }
+
+        override fun cancelHydrationNotification(notificationId: Int): Boolean {
+            cancelCount++
+            return true
+        }
+    }
+
+    private val ownerA = "11111111-2222-3333-4444-555555555555"
+    private val ownerB = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+    private val nyZone = TimeZone.getTimeZone("America/New_York")
+    private val tokyoZone = TimeZone.getTimeZone("Asia/Tokyo")
+
+    private fun epochMs(
+        year: Int,
+        month: Int,
+        day: Int,
+        hour: Int,
+        minute: Int,
+        zone: TimeZone = nyZone,
+    ): Long = GregorianCalendar(zone, Locale.ROOT).apply {
+        clear()
+        set(year, month - 1, day, hour, minute, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    private fun fixture(
+        initialNowMs: Long,
+        initialZone: TimeZone = nyZone,
+    ): Fixture {
+        var nowMs = initialNowMs
+        var zone = initialZone
+        val store = HydrationReminderStore(TestStorage(), clockMs = { nowMs })
+        val alarmBackend = FakeAlarmBackend()
+        val notificationBackend = FakeNotificationBackend()
+        val scheduler = HydrationReminderScheduler(
+            packageName = "com.example.fittrack",
+            store = store,
+            alarmBackend = alarmBackend,
+            clockMs = { nowMs },
+            timeZoneProvider = { zone },
+            sdkInt = Build.VERSION_CODES.TIRAMISU,
+        )
+        val notificationManager = HydrationNotificationManager(notificationBackend)
+        val alarmCoordinator = HydrationAlarmDeliveryCoordinator(
+            store = store,
+            scheduler = scheduler,
+            notificationManager = notificationManager,
+            clockMs = { nowMs },
+            timeZoneProvider = { zone },
+        )
+        val actionCoordinator = HydrationSnoozeActionCoordinator(
+            store = store,
+            scheduler = scheduler,
+            notificationManager = notificationManager,
+            clockMs = { nowMs },
+            timeZoneProvider = { zone },
+        )
+        val systemCoordinator = HydrationSystemEventCoordinator(
+            store = store,
+            scheduler = scheduler,
+            clockMs = { nowMs },
+            timeZoneProvider = { zone },
+        )
+        return Fixture(
+            store = store,
+            alarmBackend = alarmBackend,
+            notificationBackend = notificationBackend,
+            scheduler = scheduler,
+            alarmCoordinator = alarmCoordinator,
+            actionCoordinator = actionCoordinator,
+            systemCoordinator = systemCoordinator,
+            setNow = { nowMs = it },
+            setZone = { zone = it },
+        )
+    }
+
+    private data class Fixture(
+        val store: HydrationReminderStore,
+        val alarmBackend: FakeAlarmBackend,
+        val notificationBackend: FakeNotificationBackend,
+        val scheduler: HydrationReminderScheduler,
+        val alarmCoordinator: HydrationAlarmDeliveryCoordinator,
+        val actionCoordinator: HydrationSnoozeActionCoordinator,
+        val systemCoordinator: HydrationSystemEventCoordinator,
+        val setNow: (Long) -> Unit,
+        val setZone: (TimeZone) -> Unit,
+    )
+
+    @Test
+    fun alarmCoordinator_deliversAndChainsSingleNextAlarmAndRejectsStaleRevision() {
+        val fx = fixture(epochMs(2026, 3, 10, 10, 0))
+        fx.store.activateOwner(ownerA)
+        val saved = fx.store.saveOwnerSettings(ownerA, true, 8 * 60, 21 * 60, 60, true)
+        val revision = saved.value!!.scheduleRevision
+
+        // Stale revision 1 is rejected while current revision is 2.
+        val stale = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = 1L,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = epochMs(2026, 3, 10, 10, 0),
+            ),
+        )
+        assertFalse(stale.deliveredNotification)
+        assertEquals(HydrationTriggerOutcome.SUPPRESS_STALE_REVISION, stale.outcome)
+        assertEquals(0, fx.notificationBackend.postCount)
+
+        // Matching revision delivers once and schedules 11:00 next.
+        val valid = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = revision,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = epochMs(2026, 3, 10, 10, 0),
+            ),
+        )
+        assertTrue(valid.deliveredNotification)
+        assertEquals(HydrationTriggerOutcome.DELIVER, valid.outcome)
+        assertEquals(1, fx.notificationBackend.postCount)
+        assertEquals(epochMs(2026, 3, 10, 11, 0), fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+    }
+
+    @Test
+    fun alarmCoordinator_suppressesWhenGoalCompletedOrPermissionDeniedOrSignedOut() {
+        val fx = fixture(epochMs(2026, 3, 10, 12, 0))
+        fx.store.activateOwner(ownerA)
+        val rev = fx.store.saveOwnerSettings(ownerA, true, 8 * 60, 21 * 60, 60, true).value!!.scheduleRevision
+        fx.store.updateHydrationSnapshot(ownerA, "2026-03-10", 2500, 2500)
+
+        // Goal completed -> suppressed until tomorrow 08:00.
+        val goalSuppressed = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = epochMs(2026, 3, 10, 12, 0),
+            ),
+        )
+        assertFalse(goalSuppressed.deliveredNotification)
+        assertEquals(HydrationTriggerOutcome.SUPPRESS_GOAL_REACHED, goalSuppressed.outcome)
+        assertEquals(epochMs(2026, 3, 11, 8, 0), fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+
+        // Lower intake, but deny Android notification permission -> does not post, chains next 13:00 slot.
+        fx.store.updateHydrationSnapshot(ownerA, "2026-03-10", 1500, 2500)
+        fx.notificationBackend.permissionAllowed = false
+        val permDenied = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = epochMs(2026, 3, 10, 12, 0),
+            ),
+        )
+        assertFalse(permDenied.deliveredNotification)
+        assertTrue(permDenied.permissionDenied)
+        assertEquals(0, fx.notificationBackend.postCount)
+        assertEquals(epochMs(2026, 3, 10, 13, 0), fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+
+        // Signed out -> cancels alarm and does not post.
+        fx.notificationBackend.permissionAllowed = true
+        fx.store.signOut()
+        val signedOut = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = epochMs(2026, 3, 10, 13, 0),
+            ),
+        )
+        assertFalse(signedOut.deliveredNotification)
+        assertEquals(HydrationTriggerOutcome.SUPPRESS_NO_ACTIVE_OWNER, signedOut.outcome)
+        assertNull(fx.alarmBackend.activeAlarm)
+    }
+
+    @Test
+    fun alarmCoordinator_neverDisplaysYesterdayIntakeWhenSnapshotIsStale() {
+        val fx = fixture(epochMs(2026, 3, 10, 9, 0))
+        fx.store.activateOwner(ownerA)
+        val rev = fx.store.saveOwnerSettings(ownerA, true, 8 * 60, 21 * 60, 60, true).value!!.scheduleRevision
+        fx.store.updateHydrationSnapshot(ownerA, "2026-03-09", 2400, 2500)
+
+        val result = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = epochMs(2026, 3, 10, 9, 0),
+            ),
+        )
+        assertTrue(result.deliveredNotification)
+        val shown = fx.notificationBackend.lastPresentation!!
+        assertFalse(shown.hasFreshIntake)
+        assertNull(shown.consumedMl)
+        assertFalse(shown.contentText.contains("2,400"))
+        assertFalse(shown.contentText.contains("0 ml"))
+    }
+
+    @Test
+    fun snoozeActionCoordinator_validatesSnoozeWindowBoundariesOwnerAndMalformedActions() {
+        val fx = fixture(epochMs(2026, 3, 10, 14, 15))
+        fx.store.activateOwner(ownerA)
+        val rev = fx.store.saveOwnerSettings(ownerA, true, 8 * 60, 21 * 60, 60, true).value!!.scheduleRevision
+
+        // Malformed action/minutes rejected without cancelling or scheduling.
+        val malformed = fx.actionCoordinator.handleAction(
+            HydrationSnoozeActionPayload(
+                action = HydrationNotificationManager.ACTION_SNOOZE_HYDRATION,
+                snoozeMinutes = 45,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+            ),
+        )
+        assertFalse(malformed.handled)
+        assertEquals(HydrationSnoozeActionOutcome.REJECTED_MALFORMED, malformed.outcome)
+        assertEquals(0, fx.notificationBackend.cancelCount)
+
+        // Valid 30m snooze dismisses notification 42001 and schedules 14:45 snooze alarm.
+        val accepted = fx.actionCoordinator.handleAction(
+            HydrationSnoozeActionPayload(
+                action = HydrationNotificationManager.ACTION_SNOOZE_HYDRATION,
+                snoozeMinutes = 30,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+            ),
+        )
+        assertTrue(accepted.handled)
+        assertEquals(HydrationSnoozeActionOutcome.ACCEPTED, accepted.outcome)
+        assertEquals(1, fx.notificationBackend.cancelCount)
+        assertEquals(epochMs(2026, 3, 10, 14, 45), accepted.snoozeUntilEpochMs)
+        assertEquals(HydrationTriggerKind.SNOOZE, fx.alarmBackend.activeAlarm?.triggerKind)
+        assertEquals(epochMs(2026, 3, 10, 14, 45), fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+
+        // Snooze at 20:45 + 60m crosses 21:00 boundary -> rejected, schedules tomorrow 08:00 regular slot.
+        fx.setNow(epochMs(2026, 3, 10, 20, 45))
+        val boundaryRejected = fx.actionCoordinator.handleAction(
+            HydrationSnoozeActionPayload(
+                action = HydrationNotificationManager.ACTION_SNOOZE_HYDRATION,
+                snoozeMinutes = 60,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+            ),
+        )
+        assertEquals(HydrationSnoozeActionOutcome.REJECTED_OUTSIDE_ACTIVE_WINDOW, boundaryRejected.outcome)
+        assertEquals(HydrationTriggerKind.REGULAR, fx.alarmBackend.activeAlarm?.triggerKind)
+        assertEquals(epochMs(2026, 3, 11, 8, 0), fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+
+        // Owner mismatch rejected cleanly.
+        val ownerMismatch = fx.actionCoordinator.handleAction(
+            HydrationSnoozeActionPayload(
+                action = HydrationNotificationManager.ACTION_SNOOZE_HYDRATION,
+                snoozeMinutes = 15,
+                ownerUserId = ownerB,
+                scheduleRevision = rev,
+            ),
+        )
+        assertEquals(HydrationSnoozeActionOutcome.REJECTED_OWNER_MISMATCH, ownerMismatch.outcome)
+    }
+
+    @Test
+    fun systemCoordinator_reschedulesOnBootPackageReplacedTimeAndTimezoneChangesWithoutBursts() {
+        val fx = fixture(epochMs(2026, 3, 10, 13, 20))
+        fx.store.activateOwner(ownerA)
+        fx.store.saveOwnerSettings(ownerA, true, 8 * 60, 21 * 60, 60, true)
+
+        // Unsupported action ignored.
+        assertFalse(fx.systemCoordinator.handleAction("android.intent.action.BATTERY_LOW").handled)
+
+        // BOOT_COMPLETED plans single next slot (14:00) without posting any burst notifications.
+        val boot = fx.systemCoordinator.handleAction(Intent.ACTION_BOOT_COMPLETED)
+        assertTrue(boot.handled)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, boot.scheduleSyncStatus)
+        assertEquals(epochMs(2026, 3, 10, 14, 0), fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+        assertEquals(0, fx.notificationBackend.postCount)
+
+        // MY_PACKAGE_REPLACED recalculates cleanly.
+        val replaced = fx.systemCoordinator.handleAction(Intent.ACTION_MY_PACKAGE_REPLACED)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, replaced.scheduleSyncStatus)
+
+        // Simulate fired slot at 14:00, then backward clock adjustment to 11:10 -> clears future lastFiredSlot and plans 12:00.
+        fx.store.updateScheduleRuntimeState(
+            ownerUserId = ownerA,
+            lastFiredSlotEpochMs = epochMs(2026, 3, 10, 14, 0),
+        )
+        fx.setNow(epochMs(2026, 3, 10, 11, 10))
+        val timeSet = fx.systemCoordinator.handleAction(Intent.ACTION_TIME_CHANGED)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, timeSet.scheduleSyncStatus)
+        assertNull(fx.store.readActiveState().lastFiredSlotEpochMs)
+        assertEquals(epochMs(2026, 3, 10, 12, 0), fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+
+        // Timezone switch to Asia/Tokyo recalculates using new zone.
+        fx.setZone(tokyoZone)
+        fx.setNow(epochMs(2026, 3, 10, 15, 25, zone = tokyoZone))
+        val tzChanged = fx.systemCoordinator.handleAction(Intent.ACTION_TIMEZONE_CHANGED)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, tzChanged.scheduleSyncStatus)
+        assertEquals(
+            epochMs(2026, 3, 10, 16, 0, zone = tokyoZone),
+            fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs,
+        )
+    }
+}
