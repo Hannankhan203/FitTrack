@@ -34,11 +34,12 @@ void main() {
     setUp(() {
       hydrationRepo = FakeHydrationRepository();
       reminderRepo = FakeHydrationReminderRepository()
-        ..preservedSettingsByOwner[hydrationUiOwner] = HydrationReminderSettings(
-          enabled: true,
-          intervalMinutes: 60,
-          pauseWhenDailyGoalReached: true,
-        );
+        ..preservedSettingsByOwner[hydrationUiOwner] =
+            HydrationReminderSettings(
+              enabled: true,
+              intervalMinutes: 60,
+              pauseWhenDailyGoalReached: true,
+            );
       reminderController = HydrationReminderController(
         reminderRepository: reminderRepo,
         entryRepository: hydrationRepo.entryRepository,
@@ -80,9 +81,8 @@ void main() {
     Future<void> dismissActiveSnackBar(WidgetTester tester) async {
       // AppTheme.light uses SnackBarBehavior.floating, which can overlap the
       // bottom-most entry menu button in the default 800x600 test viewport.
-      ScaffoldMessenger.of(
-        tester.element(find.byType(HydrationPage)),
-      ).hideCurrentSnackBar();
+      ScaffoldMessenger.of(tester.element(find.byType(HydrationPage)))
+          .hideCurrentSnackBar();
       await pumpFrames(tester);
     }
 
@@ -375,7 +375,8 @@ void main() {
             hydrationGoalRepository: hydrationRepo.goalRepository,
             hydrationReminderRepository: reminderRepo,
             hydrationReminderController: controller,
-            appearancePreferenceRepository: FakeAppearancePreferenceRepository(),
+            appearancePreferenceRepository:
+                FakeAppearancePreferenceRepository(),
           ),
         );
         await tester.pumpAndSettle();
@@ -388,7 +389,9 @@ void main() {
 
         // Simulate local midnight rollover and app resume.
         fakeClock = DateTime(2026, 12, 31, 8, 5);
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
         await tester.pump();
         await controller.waitForPendingOperations();
 

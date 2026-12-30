@@ -90,6 +90,7 @@ import '../domain/activity_history.dart';
 import '../domain/calendar_timeline_series.dart';
 import '../domain/progress_analytics_range.dart';
 import '../domain/goal_completion_analytics.dart';
+import '../domain/tracking_schedule.dart';
 import '../domain/weekly_progress_analytics.dart';
 import 'progress_activity_history_section.dart';
 import 'progress_goal_completion_section.dart';
@@ -1372,16 +1373,6 @@ class _ProgressPageState extends State<ProgressPage>
     setState(() {});
   }
 
-  TrackingScheduleCategory _scheduleCategoryFor(
-    WeeklyConsistencyRowKind kind,
-  ) => switch (kind) {
-    WeeklyConsistencyRowKind.training => TrackingScheduleCategory.training,
-    WeeklyConsistencyRowKind.nutrition => TrackingScheduleCategory.nutrition,
-    WeeklyConsistencyRowKind.steps => TrackingScheduleCategory.steps,
-    WeeklyConsistencyRowKind.hydration => TrackingScheduleCategory.hydration,
-    WeeklyConsistencyRowKind.weight => TrackingScheduleCategory.weight,
-  };
-
   WeeklyProgressAnalytics? _scheduleAwareWeeklyAnalytics() {
     final base = _weeklyAnalytics;
     if (base == null) return null;
@@ -1401,8 +1392,12 @@ class _ProgressPageState extends State<ProgressPage>
       today: stepsCalendarDate(_currentTime()),
       scheduleResolver: history == null
           ? null
-          : (kind, date) =>
-                history.resolveForDate(_scheduleCategoryFor(kind), date),
+          : (kind, date) => kind == WeeklyConsistencyRowKind.training
+                ? history.resolveForDate(
+                    TrackingScheduleCategory.training,
+                    date,
+                  )
+                : const UnconfiguredTrackingSchedule(),
     );
   }
 

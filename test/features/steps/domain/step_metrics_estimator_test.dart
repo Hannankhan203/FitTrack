@@ -8,21 +8,24 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('StepMetricsEstimator — distance calculations', () {
-    test('calculates distance from valid profile height in metric and imperial', () {
-      final estimate = StepMetricsEstimator.estimate(
-        steps: 10000,
-        heightCm: 175,
-        weightKg: 70,
-      );
+    test(
+      'calculates distance from valid profile height in metric and imperial',
+      () {
+        final estimate = StepMetricsEstimator.estimate(
+          steps: 10000,
+          heightCm: 175,
+          weightKg: 70,
+        );
 
-      final distance = estimate.distance as StepDistanceAvailable;
-      expect(distance.basis, StepDistanceBasis.profileHeight);
-      expect(distance.usedAverageStrideFallback, isFalse);
-      expect(distance.stepLengthMeters, closeTo(175 * 0.00414, 1e-12));
-      expect(distance.distanceMeters, closeTo(7245, 1e-9));
-      expect(distance.distanceKm, closeTo(7.245, 1e-12));
-      expect(distance.distanceMiles, closeTo(7.245 / 1.609344, 1e-12));
-    });
+        final distance = estimate.distance as StepDistanceAvailable;
+        expect(distance.basis, StepDistanceBasis.profileHeight);
+        expect(distance.usedAverageStrideFallback, isFalse);
+        expect(distance.stepLengthMeters, closeTo(175 * 0.00414, 1e-12));
+        expect(distance.distanceMeters, closeTo(7245, 1e-9));
+        expect(distance.distanceKm, closeTo(7.245, 1e-12));
+        expect(distance.distanceMiles, closeTo(7.245 / 1.609344, 1e-12));
+      },
+    );
 
     test('uses average-stride fallback when height is missing', () {
       final estimate = StepMetricsEstimator.estimate(
@@ -62,40 +65,43 @@ void main() {
       );
     });
 
-    test('returns zero distance for zero steps and keeps missing steps distinct', () {
-      final zeroEstimate = StepMetricsEstimator.estimate(
-        steps: 0,
-        heightCm: 170,
-        weightKg: null,
-      );
-      final missingEstimate = StepMetricsEstimator.estimate(
-        steps: null,
-        heightCm: 170,
-        weightKg: 70,
-      );
+    test(
+      'returns zero distance for zero steps and keeps missing steps distinct',
+      () {
+        final zeroEstimate = StepMetricsEstimator.estimate(
+          steps: 0,
+          heightCm: 170,
+          weightKg: null,
+        );
+        final missingEstimate = StepMetricsEstimator.estimate(
+          steps: null,
+          heightCm: 170,
+          weightKg: 70,
+        );
 
-      final zeroDistance = zeroEstimate.distance as StepDistanceAvailable;
-      expect(zeroDistance.distanceMeters, 0);
-      expect(zeroDistance.distanceKm, 0);
-      expect(zeroDistance.distanceMiles, 0);
+        final zeroDistance = zeroEstimate.distance as StepDistanceAvailable;
+        expect(zeroDistance.distanceMeters, 0);
+        expect(zeroDistance.distanceKm, 0);
+        expect(zeroDistance.distanceMiles, 0);
 
-      expect(
-        missingEstimate.distance,
-        isA<StepDistanceUnavailable>().having(
-          (r) => r.reason,
-          'reason',
-          StepMetricUnavailableReason.missingSteps,
-        ),
-      );
-      expect(
-        missingEstimate.activeCalories,
-        isA<StepActiveCaloriesUnavailable>().having(
-          (r) => r.reason,
-          'reason',
-          StepMetricUnavailableReason.missingSteps,
-        ),
-      );
-    });
+        expect(
+          missingEstimate.distance,
+          isA<StepDistanceUnavailable>().having(
+            (r) => r.reason,
+            'reason',
+            StepMetricUnavailableReason.missingSteps,
+          ),
+        );
+        expect(
+          missingEstimate.activeCalories,
+          isA<StepActiveCaloriesUnavailable>().having(
+            (r) => r.reason,
+            'reason',
+            StepMetricUnavailableReason.missingSteps,
+          ),
+        );
+      },
+    );
 
     test('handles very large valid step counts with finite values', () {
       final estimate = StepMetricsEstimator.estimate(
@@ -142,12 +148,10 @@ void main() {
         weightKg: 90,
       );
 
-      final lightKcal =
-          (lighter.activeCalories as StepActiveCaloriesAvailable)
-              .activeCaloriesKcal;
-      final heavyKcal =
-          (heavier.activeCalories as StepActiveCaloriesAvailable)
-              .activeCaloriesKcal;
+      final lightKcal = (lighter.activeCalories as StepActiveCaloriesAvailable)
+          .activeCaloriesKcal;
+      final heavyKcal = (heavier.activeCalories as StepActiveCaloriesAvailable)
+          .activeCaloriesKcal;
       expect(heavyKcal / lightKcal, closeTo(1.5, 1e-12));
     });
 
@@ -296,17 +300,20 @@ void main() {
   });
 
   group('step_formatters — distance and active calorie helpers', () {
-    test('formats metric and imperial distances with appropriate precision', () {
-      expect(formatWalkingDistanceKm(0), '0 km');
-      expect(formatWalkingDistanceMiles(0), '0 mi');
-      expect(formatWalkingDistanceKm(4.824), '4.82 km');
-      expect(formatWalkingDistanceMiles(2.994), '2.99 mi');
-      expect(formatWalkingDistanceKm(9.996), '10.0 km');
-      expect(formatWalkingDistanceKm(12.36), '12.4 km');
-      expect(formatWalkingDistanceMiles(1234.54), '1,234.5 mi');
-      expect(formatWalkingDistanceKm(double.nan), unavailableStepMetricLabel);
-      expect(formatWalkingDistanceMiles(-1), unavailableStepMetricLabel);
-    });
+    test(
+      'formats metric and imperial distances with appropriate precision',
+      () {
+        expect(formatWalkingDistanceKm(0), '0 km');
+        expect(formatWalkingDistanceMiles(0), '0 mi');
+        expect(formatWalkingDistanceKm(4.824), '4.82 km');
+        expect(formatWalkingDistanceMiles(2.994), '2.99 mi');
+        expect(formatWalkingDistanceKm(9.996), '10.0 km');
+        expect(formatWalkingDistanceKm(12.36), '12.4 km');
+        expect(formatWalkingDistanceMiles(1234.54), '1,234.5 mi');
+        expect(formatWalkingDistanceKm(double.nan), unavailableStepMetricLabel);
+        expect(formatWalkingDistanceMiles(-1), unavailableStepMetricLabel);
+      },
+    );
 
     test('applies decimal half-up rounding consistently at boundaries', () {
       // Exact literal and IEEE-754 computed 7.245 both round half up.
@@ -341,31 +348,31 @@ void main() {
       );
     });
 
-    test('formats whole kcal active calories and explicit unavailable labels', () {
-      expect(formatActiveCaloriesKcal(0), '0 kcal');
-      expect(formatActiveCaloriesKcal(251.6), '252 kcal');
-      expect(formatActiveCaloriesKcal(1240.2), '1,240 kcal');
-      expect(
-        formatActiveCaloriesKcal(double.infinity),
-        unavailableStepMetricLabel,
-      );
-      expect(
-        formatActiveCaloriesKcal(-10),
-        unavailableStepMetricLabel,
-      );
-      expect(
-        formatUnavailableStepMetric(
-          reason: StepMetricUnavailableReason.missingSteps,
-        ),
-        'Not recorded',
-      );
-      expect(
-        formatUnavailableStepMetric(
-          reason: StepMetricUnavailableReason.missingWeight,
-        ),
-        'Add weight to estimate',
-      );
-    });
+    test(
+      'formats whole kcal active calories and explicit unavailable labels',
+      () {
+        expect(formatActiveCaloriesKcal(0), '0 kcal');
+        expect(formatActiveCaloriesKcal(251.6), '252 kcal');
+        expect(formatActiveCaloriesKcal(1240.2), '1,240 kcal');
+        expect(
+          formatActiveCaloriesKcal(double.infinity),
+          unavailableStepMetricLabel,
+        );
+        expect(formatActiveCaloriesKcal(-10), unavailableStepMetricLabel);
+        expect(
+          formatUnavailableStepMetric(
+            reason: StepMetricUnavailableReason.missingSteps,
+          ),
+          'Not recorded',
+        );
+        expect(
+          formatUnavailableStepMetric(
+            reason: StepMetricUnavailableReason.missingWeight,
+          ),
+          'Add weight to estimate',
+        );
+      },
+    );
 
     test('formats sealed results and stride estimate notes', () {
       final profileEstimate = StepMetricsEstimator.estimate(

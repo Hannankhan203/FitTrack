@@ -101,7 +101,8 @@ StepNotificationPayload buildStepNotificationPayload(
       ? metrics
       : const StepNotificationMetricsContext.empty();
   final validatedGoal = _validatedDailyGoal(effectiveMetrics.dailyGoal);
-  final hasValidWeight = _tryValidateWeightKg(effectiveMetrics.weightKg) != null;
+  final hasValidWeight =
+      _tryValidateWeightKg(effectiveMetrics.weightKg) != null;
 
   final estimate = StepMetricsEstimator.estimate(
     steps: validSteps,
@@ -262,8 +263,7 @@ DisplayProjectionSeedPayload? buildDisplayProjectionSeedPayload({
   }
 
   final metricsOwner = normalizeStepNotificationOwner(metrics?.ownerUserId);
-  final effectiveMetrics =
-      metrics != null && metricsOwner == owner
+  final effectiveMetrics = metrics != null && metricsOwner == owner
       ? metrics
       : const StepNotificationMetricsContext.empty();
 
@@ -435,7 +435,9 @@ class StepNotificationMetricsController extends ChangeNotifier {
     required String owner,
     required int generation,
   }) async {
-    if (_disposed || generation != _requestGeneration || _currentOwner != owner) {
+    if (_disposed ||
+        generation != _requestGeneration ||
+        _currentOwner != owner) {
       return;
     }
 
@@ -534,7 +536,8 @@ class StepNotificationMetricsController extends ChangeNotifier {
       return (null, false);
     }
 
-    Future<({int? goal, bool transientFailure})> readEffectiveDailyGoal() async {
+    Future<({int? goal, bool transientFailure})>
+    readEffectiveDailyGoal() async {
       final repo = _dailyStepsRepository;
       if (repo == null) return (goal: null, transientFailure: false);
       final now = DateTime.now();
@@ -549,8 +552,9 @@ class StepNotificationMetricsController extends ChangeNotifier {
               _currentOwner != owner) {
             return (goal: null, transientFailure: true);
           }
-          if (historyResult
-              case DailyStepsSuccess<List<StepGoalHistoryEntry>>(:final value)) {
+          if (historyResult case DailyStepsSuccess<List<StepGoalHistoryEntry>>(
+            :final value,
+          )) {
             StepGoalHistoryEntry? effective;
             final todayKey = stepsCalendarDate(localToday);
             for (final entry in value) {
@@ -623,7 +627,9 @@ class StepNotificationMetricsController extends ChangeNotifier {
       readEffectiveDailyGoal(),
     ]);
 
-    if (_disposed || generation != _requestGeneration || _currentOwner != owner) {
+    if (_disposed ||
+        generation != _requestGeneration ||
+        _currentOwner != owner) {
       return;
     }
 
@@ -634,8 +640,9 @@ class StepNotificationMetricsController extends ChangeNotifier {
     final priorGoal = _sameOwner(_metrics.ownerUserId, owner)
         ? _metrics.dailyGoal
         : null;
-    final effectiveDailyGoal =
-        goalRead.transientFailure ? priorGoal : goalRead.goal;
+    final effectiveDailyGoal = goalRead.transientFailure
+        ? priorGoal
+        : goalRead.goal;
 
     final nextWeightKg = weightBlocked
         ? null

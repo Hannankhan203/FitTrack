@@ -31,6 +31,7 @@ class _MemCheckpointKv implements StepCheckpointKeyValueStore {
     values[key] = value;
     return true;
   }
+
   @override
   Future<bool> remove(String key) async {
     values.remove(key);
@@ -47,6 +48,7 @@ class _MemQueueKv implements StepSyncQueueKeyValueStore {
     values[key] = value;
     return true;
   }
+
   @override
   Future<bool> remove(String key) async {
     values.remove(key);
@@ -63,6 +65,7 @@ class _MemPrefsKv implements StepTrackingPreferenceKeyValueStore {
     values[key] = value;
     return true;
   }
+
   @override
   Future<bool> remove(String key) async {
     values.remove(key);
@@ -79,6 +82,7 @@ class _MemActivityKv implements StepActivityKeyValueStore {
     values[key] = value;
     return true;
   }
+
   @override
   Future<bool> remove(String key) async {
     values.remove(key);
@@ -316,7 +320,10 @@ void main() {
     expect(recovered, isNotNull);
     expect(recovered!.hourlySteps[9], 42);
     expect(recovered.totalTrackedSteps, 42);
-    expect(recovered.estimatedWalkingDuration.inSeconds, inInclusiveRange(28, 29));
+    expect(
+      recovered.estimatedWalkingDuration.inSeconds,
+      inInclusiveRange(28, 29),
+    );
 
     // Replaying the exact same buffered readingId must never double-count.
     sensor.addBuffered(_ownerA, compactedEntry);
@@ -335,7 +342,9 @@ void main() {
       calendarDate: now,
     );
     expect(
-      (persisted as StepActivityStoreSuccess<DailyStepActivity?>).value?.hourlySteps[9],
+      (persisted as StepActivityStoreSuccess<DailyStepActivity?>)
+          .value
+          ?.hourlySteps[9],
       42,
     );
 

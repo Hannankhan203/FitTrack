@@ -333,157 +333,174 @@ void main() {
     expect(result.syncedRecord?.stepCount, 30);
     expect(repository.savedDrafts.single.source, StepRecordingSource.device);
 
-    final persisted =
-        (await checkpointStore.load(ownerUserId: _ownerA)
-                as StepCheckpointStoreSuccess<DailyStepCheckpoint?>)
-            .value;
+    final persisted = (await checkpointStore.load(
+      ownerUserId: _ownerA,
+    ) as StepCheckpointStoreSuccess<DailyStepCheckpoint?>).value;
     expect(persisted?.lastSyncedSteps, 30);
     expect(persisted?.lastSyncedRecordId, result.syncedRecord?.id);
     expect(persisted?.lastSyncedUpdatedAt, result.syncedRecord?.updatedAt);
     expect(persisted?.pendingSync, isFalse);
   });
 
-  test('skips network writes for initial zero anchor and unchanged totals', () async {
-    await coordinator.attachOwner(_ownerA);
+  test(
+    'skips network writes for initial zero anchor and unchanged totals',
+    () async {
+      await coordinator.attachOwner(_ownerA);
 
-    final zeroAnchor = await coordinator.recordAutomaticUpdate(
-      ownerUserId: _ownerA,
-      accumulatorState: _accState(date: today, steps: 0, lastCounter: 5000),
-    );
-    expect(zeroAnchor.outcome, StepSyncOutcome.skippedUnchanged);
-    expect(repository.saveForDateCallCount, 0);
+      final zeroAnchor = await coordinator.recordAutomaticUpdate(
+        ownerUserId: _ownerA,
+        accumulatorState: _accState(date: today, steps: 0, lastCounter: 5000),
+      );
+      expect(zeroAnchor.outcome, StepSyncOutcome.skippedUnchanged);
+      expect(repository.saveForDateCallCount, 0);
 
-    final firstSync = await coordinator.recordAutomaticUpdate(
-      ownerUserId: _ownerA,
-      accumulatorState: _accState(date: today, steps: 25, lastCounter: 5025),
-    );
-    expect(firstSync.outcome, StepSyncOutcome.synced);
-    expect(repository.saveForDateCallCount, 1);
+      final firstSync = await coordinator.recordAutomaticUpdate(
+        ownerUserId: _ownerA,
+        accumulatorState: _accState(date: today, steps: 25, lastCounter: 5025),
+      );
+      expect(firstSync.outcome, StepSyncOutcome.synced);
+      expect(repository.saveForDateCallCount, 1);
 
-    final unchanged = await coordinator.recordAutomaticUpdate(
-      ownerUserId: _ownerA,
-      accumulatorState: _accState(date: today, steps: 25, lastCounter: 5025),
-    );
-    expect(unchanged.outcome, StepSyncOutcome.skippedUnchanged);
-    expect(repository.saveForDateCallCount, 1);
-  });
+      final unchanged = await coordinator.recordAutomaticUpdate(
+        ownerUserId: _ownerA,
+        accumulatorState: _accState(date: today, steps: 25, lastCounter: 5025),
+      );
+      expect(unchanged.outcome, StepSyncOutcome.skippedUnchanged);
+      expect(repository.saveForDateCallCount, 1);
+    },
+  );
 
-  test('defers below step threshold and syncs once threshold is reached', () async {
-    await coordinator.attachOwner(_ownerA);
+  test(
+    'defers below step threshold and syncs once threshold is reached',
+    () async {
+      await coordinator.attachOwner(_ownerA);
 
-    final deferred = await coordinator.recordAutomaticUpdate(
-      ownerUserId: _ownerA,
-      accumulatorState: _accState(date: today, steps: 10, lastCounter: 1010),
-    );
-    expect(deferred.outcome, StepSyncOutcome.deferredLocalOnly);
-    expect(deferred.checkpoint?.pendingSync, isTrue);
-    expect(repository.saveForDateCallCount, 0);
-    expect(timers, hasLength(1));
+      final deferred = await coordinator.recordAutomaticUpdate(
+        ownerUserId: _ownerA,
+        accumulatorState: _accState(date: today, steps: 10, lastCounter: 1010),
+      );
+      expect(deferred.outcome, StepSyncOutcome.deferredLocalOnly);
+      expect(deferred.checkpoint?.pendingSync, isTrue);
+      expect(repository.saveForDateCallCount, 0);
+      expect(timers, hasLength(1));
 
-    final thresholdReached = await coordinator.recordAutomaticUpdate(
-      ownerUserId: _ownerA,
-      accumulatorState: _accState(date: today, steps: 25, lastCounter: 1025),
-    );
-    expect(thresholdReached.outcome, StepSyncOutcome.synced);
-    expect(repository.saveForDateCallCount, 1);
-    expect(timers.single.isActive, isFalse);
-  });
+      final thresholdReached = await coordinator.recordAutomaticUpdate(
+        ownerUserId: _ownerA,
+        accumulatorState: _accState(date: today, steps: 25, lastCounter: 1025),
+      );
+      expect(thresholdReached.outcome, StepSyncOutcome.synced);
+      expect(repository.saveForDateCallCount, 1);
+      expect(timers.single.isActive, isFalse);
+    },
+  );
 
-  test('debounces sub-threshold dirty checkpoints and syncs when timer fires', () async {
-    await coordinator.attachOwner(_ownerA);
+  test(
+    'debounces sub-threshold dirty checkpoints and syncs when timer fires',
+    () async {
+      await coordinator.attachOwner(_ownerA);
 
-    final deferred = await coordinator.recordAutomaticUpdate(
-      ownerUserId: _ownerA,
-      accumulatorState: _accState(date: today, steps: 12, lastCounter: 1012),
-    );
-    expect(deferred.outcome, StepSyncOutcome.deferredLocalOnly);
-    expect(repository.saveForDateCallCount, 0);
-    expect(timers, hasLength(1));
-    expect(timers.single.duration, const Duration(seconds: 30));
+      final deferred = await coordinator.recordAutomaticUpdate(
+        ownerUserId: _ownerA,
+        accumulatorState: _accState(date: today, steps: 12, lastCounter: 1012),
+      );
+      expect(deferred.outcome, StepSyncOutcome.deferredLocalOnly);
+      expect(repository.saveForDateCallCount, 0);
+      expect(timers, hasLength(1));
+      expect(timers.single.duration, const Duration(seconds: 30));
 
-    fakeNow = fakeNow.add(const Duration(seconds: 30));
-    timers.single.fire();
-    await Future<void>.delayed(Duration.zero);
+      fakeNow = fakeNow.add(const Duration(seconds: 30));
+      timers.single.fire();
+      await Future<void>.delayed(Duration.zero);
 
-    expect(repository.saveForDateCallCount, 1);
-    expect(asyncResults, hasLength(1));
-    expect(asyncResults.single.outcome, StepSyncOutcome.synced);
-    expect(asyncResults.single.syncedRecord?.stepCount, 12);
-    expect(coordinator.currentCheckpoint?.pendingSync, isFalse);
-  });
+      expect(repository.saveForDateCallCount, 1);
+      expect(asyncResults, hasLength(1));
+      expect(asyncResults.single.outcome, StepSyncOutcome.synced);
+      expect(asyncResults.single.syncedRecord?.stepCount, 12);
+      expect(coordinator.currentCheckpoint?.pendingSync, isFalse);
+    },
+  );
 
-  test('explicit flush immediately synchronizes pending sub-threshold checkpoint', () async {
-    await coordinator.attachOwner(_ownerA);
+  test(
+    'explicit flush immediately synchronizes pending sub-threshold checkpoint',
+    () async {
+      await coordinator.attachOwner(_ownerA);
 
-    await coordinator.recordAutomaticUpdate(
-      ownerUserId: _ownerA,
-      accumulatorState: _accState(date: today, steps: 8, lastCounter: 1008),
-    );
-    expect(repository.saveForDateCallCount, 0);
+      await coordinator.recordAutomaticUpdate(
+        ownerUserId: _ownerA,
+        accumulatorState: _accState(date: today, steps: 8, lastCounter: 1008),
+      );
+      expect(repository.saveForDateCallCount, 0);
 
-    final flushed = await coordinator.flush(ownerUserId: _ownerA);
-    expect(flushed.outcome, StepSyncOutcome.synced);
-    expect(flushed.syncedRecord?.stepCount, 8);
-    expect(repository.saveForDateCallCount, 1);
-  });
+      final flushed = await coordinator.flush(ownerUserId: _ownerA);
+      expect(flushed.outcome, StepSyncOutcome.synced);
+      expect(flushed.syncedRecord?.stepCount, 8);
+      expect(repository.saveForDateCallCount, 1);
+    },
+  );
 
-  test('serializes concurrent writes so only one remote write is in flight', () async {
-    await coordinator.attachOwner(_ownerA);
+  test(
+    'serializes concurrent writes so only one remote write is in flight',
+    () async {
+      await coordinator.attachOwner(_ownerA);
 
-    final firstBlocker = Completer<void>();
-    final firstEntered = Completer<void>();
-    repository.saveBlocker = firstBlocker;
-    repository.onSaveEntered = () {
-      if (!firstEntered.isCompleted) firstEntered.complete();
-    };
+      final firstBlocker = Completer<void>();
+      final firstEntered = Completer<void>();
+      repository.saveBlocker = firstBlocker;
+      repository.onSaveEntered = () {
+        if (!firstEntered.isCompleted) firstEntered.complete();
+      };
 
-    final sync1 = coordinator.recordAutomaticUpdate(
-      ownerUserId: _ownerA,
-      accumulatorState: _accState(date: today, steps: 30, lastCounter: 1030),
-    );
-    await firstEntered.future;
-    expect(coordinator.hasSyncInFlight, isTrue);
+      final sync1 = coordinator.recordAutomaticUpdate(
+        ownerUserId: _ownerA,
+        accumulatorState: _accState(date: today, steps: 30, lastCounter: 1030),
+      );
+      await firstEntered.future;
+      expect(coordinator.hasSyncInFlight, isTrue);
 
-    // Second update arrives while first write is in flight.
-    final sync2 = coordinator.recordAutomaticUpdate(
-      ownerUserId: _ownerA,
-      accumulatorState: _accState(date: today, steps: 65, lastCounter: 1065),
-    );
-    await Future<void>.delayed(Duration.zero);
-    expect(repository.maxConcurrentSaveCalls, 1);
-    expect(repository.saveForDateCallCount, 1);
+      // Second update arrives while first write is in flight.
+      final sync2 = coordinator.recordAutomaticUpdate(
+        ownerUserId: _ownerA,
+        accumulatorState: _accState(date: today, steps: 65, lastCounter: 1065),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(repository.maxConcurrentSaveCalls, 1);
+      expect(repository.saveForDateCallCount, 1);
 
-    // Release first write; follow-up write runs sequentially afterward.
-    repository.saveBlocker = null;
-    firstBlocker.complete();
+      // Release first write; follow-up write runs sequentially afterward.
+      repository.saveBlocker = null;
+      firstBlocker.complete();
 
-    final results = await Future.wait([sync1, sync2]);
-    expect(results[0].outcome, StepSyncOutcome.synced);
-    expect(results[1].outcome, StepSyncOutcome.synced);
-    expect(repository.maxConcurrentSaveCalls, 1);
-    expect(repository.saveForDateCallCount, 2);
-    expect(coordinator.currentCheckpoint?.lastSyncedSteps, 65);
-    expect(coordinator.currentCheckpoint?.pendingSync, isFalse);
-  });
+      final results = await Future.wait([sync1, sync2]);
+      expect(results[0].outcome, StepSyncOutcome.synced);
+      expect(results[1].outcome, StepSyncOutcome.synced);
+      expect(repository.maxConcurrentSaveCalls, 1);
+      expect(repository.saveForDateCallCount, 2);
+      expect(coordinator.currentCheckpoint?.lastSyncedSteps, 65);
+      expect(coordinator.currentCheckpoint?.pendingSync, isFalse);
+    },
+  );
 
-  test('keeps failed write pending locally and succeeds on subsequent retry', () async {
-    await coordinator.attachOwner(_ownerA);
-    repository.nextSaveFailure = DailyStepsFailureKind.unavailable;
+  test(
+    'keeps failed write pending locally and succeeds on subsequent retry',
+    () async {
+      await coordinator.attachOwner(_ownerA);
+      repository.nextSaveFailure = DailyStepsFailureKind.unavailable;
 
-    final failed = await coordinator.recordAutomaticUpdate(
-      ownerUserId: _ownerA,
-      accumulatorState: _accState(date: today, steps: 40, lastCounter: 1040),
-    );
-    expect(failed.outcome, StepSyncOutcome.failed);
-    expect(failed.failureKind, DailyStepsFailureKind.unavailable);
-    expect(failed.checkpoint?.pendingSync, isTrue);
-    expect(failed.checkpoint?.lastSyncedSteps, isNull);
+      final failed = await coordinator.recordAutomaticUpdate(
+        ownerUserId: _ownerA,
+        accumulatorState: _accState(date: today, steps: 40, lastCounter: 1040),
+      );
+      expect(failed.outcome, StepSyncOutcome.failed);
+      expect(failed.failureKind, DailyStepsFailureKind.unavailable);
+      expect(failed.checkpoint?.pendingSync, isTrue);
+      expect(failed.checkpoint?.lastSyncedSteps, isNull);
 
-    final retry = await coordinator.flush(ownerUserId: _ownerA);
-    expect(retry.outcome, StepSyncOutcome.synced);
-    expect(retry.syncedRecord?.stepCount, 40);
-    expect(retry.checkpoint?.pendingSync, isFalse);
-  });
+      final retry = await coordinator.flush(ownerUserId: _ownerA);
+      expect(retry.outcome, StepSyncOutcome.synced);
+      expect(retry.syncedRecord?.stepCount, 40);
+      expect(retry.checkpoint?.pendingSync, isFalse);
+    },
+  );
 
   test('recovers safely from an optimistic concurrency conflict on a device record', () async {
     await coordinator.attachOwner(_ownerA);
@@ -503,7 +520,9 @@ void main() {
       id: recordId,
       steps: 120,
       source: StepRecordingSource.device,
-      updatedAt: initial.syncedRecord!.updatedAt.add(const Duration(minutes: 2)),
+      updatedAt: initial.syncedRecord!.updatedAt.add(
+        const Duration(minutes: 2),
+      ),
     );
 
     // Local automatic checkpoint has progressed to 160 steps -> triggers conflict,
@@ -515,200 +534,224 @@ void main() {
     expect(resolved.outcome, StepSyncOutcome.synced);
     expect(resolved.syncedRecord?.stepCount, 160);
     expect(resolved.syncedRecord?.id, recordId);
-    expect(repository.saveForDateCallCount, 3); // 1 initial + 1 conflict + 1 retry
-  });
-
-  test('newer remote manual edit wins over larger stale automatic checkpoint', () async {
-    await coordinator.attachOwner(_ownerA);
-
-    // Initial automatic sync at 4,000 steps.
-    final initial = await coordinator.recordAutomaticUpdate(
-      ownerUserId: _ownerA,
-      accumulatorState: _accState(date: today, steps: 4000, lastCounter: 9000),
-    );
-    expect(initial.outcome, StepSyncOutcome.synced);
-
-    // User manually corrects today's total downward to 3,200 steps.
-    final manualRecord = repository.seedRemote(
-      owner: _ownerA,
-      date: today,
-      id: initial.syncedRecord!.id,
-      steps: 3200,
-      source: StepRecordingSource.manual,
-      updatedAt: initial.syncedRecord!.updatedAt.add(const Duration(minutes: 3)),
-    );
-
-    // Stale automatic update tries to push 4,050 -> conflicts -> manual edit MUST win!
-    final reconciled = await coordinator.recordAutomaticUpdate(
-      ownerUserId: _ownerA,
-      accumulatorState: _accState(date: today, steps: 4050, lastCounter: 9050),
-    );
-    expect(reconciled.outcome, StepSyncOutcome.reconciledManualAuthoritative);
-    expect(reconciled.requiresAccumulatorReanchor, isTrue);
-    expect(reconciled.checkpoint?.accumulatedSteps, 3200);
-    expect(reconciled.checkpoint?.lastCounterValue, isNull);
-    expect(reconciled.checkpoint?.lastSyncedSteps, 3200);
-    expect(reconciled.checkpoint?.isManualBaseline, isTrue);
-
-    // Remote manual record must NOT have been overwritten.
-    final remoteNow =
-        (await repository.getForDate(today) as DailyStepsSuccess<DailyStepRecord?>)
-            .value;
-    expect(remoteNow?.stepCount, 3200);
-    expect(remoteNow?.source, StepRecordingSource.manual);
-    expect(remoteNow?.updatedAt, manualRecord.updatedAt);
+    expect(
+      repository.saveForDateCallCount,
+      3,
+    ); // 1 initial + 1 conflict + 1 retry
   });
 
   test(
-    'manual correction re-anchors baseline and subsequent walking adds only new sensor deltas',
+    'newer remote manual edit wins over larger stale automatic checkpoint',
     () async {
       await coordinator.attachOwner(_ownerA);
-      final accumulator = DailyStepAccumulator();
-      final baseTime = DateTime(today.year, today.month, today.day, 10, 0);
 
-      // 1. Accumulate 4,000 automatic steps and sync.
-      accumulator.processReading(
-        StepSensorReading(
-          sensorKind: StepSensorKind.stepCounter,
-          rawValue: 10000,
-          timestamp: baseTime,
-          elapsedRealtimeMs: 100000,
-        ),
-      );
-      final auto4000 = accumulator.processReading(
-        StepSensorReading(
-          sensorKind: StepSensorKind.stepCounter,
-          rawValue: 14000,
-          timestamp: baseTime.add(const Duration(minutes: 30)),
-          elapsedRealtimeMs: 1900000,
-        ),
-      );
-      final synced4000 = await coordinator.recordAutomaticUpdate(
+      // Initial automatic sync at 4,000 steps.
+      final initial = await coordinator.recordAutomaticUpdate(
         ownerUserId: _ownerA,
-        accumulatorState: auto4000.state!,
+        accumulatorState: _accState(
+          date: today,
+          steps: 4000,
+          lastCounter: 9000,
+        ),
       );
-      expect(synced4000.syncedRecord?.stepCount, 4000);
+      expect(initial.outcome, StepSyncOutcome.synced);
 
-      // 2. User manually corrects today's steps to 3,500.
+      // User manually corrects today's total downward to 3,200 steps.
       final manualRecord = repository.seedRemote(
         owner: _ownerA,
         date: today,
-        id: synced4000.syncedRecord!.id,
-        steps: 3500,
+        id: initial.syncedRecord!.id,
+        steps: 3200,
         source: StepRecordingSource.manual,
-        updatedAt: synced4000.syncedRecord!.updatedAt.add(
-          const Duration(minutes: 1),
+        updatedAt: initial.syncedRecord!.updatedAt.add(
+          const Duration(minutes: 3),
         ),
       );
-      final manualReanchor = await coordinator.reanchorFromManualMutation(
-        StepManualSavedMutation(manualRecord),
-      );
-      expect(manualReanchor.outcome, StepSyncOutcome.reconciledManualAuthoritative);
-      expect(manualReanchor.checkpoint?.accumulatedSteps, 3500);
-      expect(manualReanchor.checkpoint?.lastCounterValue, isNull);
 
-      // Re-anchor Prompt 1 accumulator from checkpoint.
-      accumulator.restoreState(manualReanchor.checkpoint!.toAccumulatorState());
-
-      // 3. First sensor reading after manual correction establishes fresh anchor (+0).
-      final anchorReading = accumulator.processReading(
-        StepSensorReading(
-          sensorKind: StepSensorKind.stepCounter,
-          rawValue: 14010,
-          timestamp: baseTime.add(const Duration(minutes: 35)),
-          elapsedRealtimeMs: 2200000,
-        ),
-      );
-      expect(anchorReading.outcome, StepAccumulationOutcome.baselineAnchored);
-      expect(anchorReading.state!.accumulatedSteps, 3500);
-      final anchorSync = await coordinator.recordAutomaticUpdate(
+      // Stale automatic update tries to push 4,050 -> conflicts -> manual edit MUST win!
+      final reconciled = await coordinator.recordAutomaticUpdate(
         ownerUserId: _ownerA,
-        accumulatorState: anchorReading.state!,
-      );
-      expect(anchorSync.outcome, StepSyncOutcome.skippedUnchanged);
-
-      // 4. User walks 100 new steps -> total becomes 3,600 (NOT 7,500 or 4,100).
-      final walk100 = accumulator.processReading(
-        StepSensorReading(
-          sensorKind: StepSensorKind.stepCounter,
-          rawValue: 14110,
-          timestamp: baseTime.add(const Duration(minutes: 37)),
-          elapsedRealtimeMs: 2320000,
+        accumulatorState: _accState(
+          date: today,
+          steps: 4050,
+          lastCounter: 9050,
         ),
       );
-      expect(walk100.state!.accumulatedSteps, 3600);
+      expect(reconciled.outcome, StepSyncOutcome.reconciledManualAuthoritative);
+      expect(reconciled.requiresAccumulatorReanchor, isTrue);
+      expect(reconciled.checkpoint?.accumulatedSteps, 3200);
+      expect(reconciled.checkpoint?.lastCounterValue, isNull);
+      expect(reconciled.checkpoint?.lastSyncedSteps, 3200);
+      expect(reconciled.checkpoint?.isManualBaseline, isTrue);
 
-      final synced3600 = await coordinator.recordAutomaticUpdate(
-        ownerUserId: _ownerA,
-        accumulatorState: walk100.state!,
-      );
-      expect(synced3600.outcome, StepSyncOutcome.synced);
-      expect(synced3600.syncedRecord?.stepCount, 3600);
-      expect(synced3600.syncedRecord?.source, StepRecordingSource.device);
+      // Remote manual record must NOT have been overwritten.
+      final remoteNow = (await repository.getForDate(
+        today,
+      ) as DailyStepsSuccess<DailyStepRecord?>).value;
+      expect(remoteNow?.stepCount, 3200);
+      expect(remoteNow?.source, StepRecordingSource.manual);
+      expect(remoteNow?.updatedAt, manualRecord.updatedAt);
     },
   );
 
-  test('manual deletion resets baseline to zero and never resurrects stale steps', () async {
+  test('manual correction re-anchors baseline and subsequent walking adds only new sensor deltas', () async {
     await coordinator.attachOwner(_ownerA);
+    final accumulator = DailyStepAccumulator();
+    final baseTime = DateTime(today.year, today.month, today.day, 10, 0);
 
-    final synced = await coordinator.recordAutomaticUpdate(
+    // 1. Accumulate 4,000 automatic steps and sync.
+    accumulator.processReading(
+      StepSensorReading(
+        sensorKind: StepSensorKind.stepCounter,
+        rawValue: 10000,
+        timestamp: baseTime,
+        elapsedRealtimeMs: 100000,
+      ),
+    );
+    final auto4000 = accumulator.processReading(
+      StepSensorReading(
+        sensorKind: StepSensorKind.stepCounter,
+        rawValue: 14000,
+        timestamp: baseTime.add(const Duration(minutes: 30)),
+        elapsedRealtimeMs: 1900000,
+      ),
+    );
+    final synced4000 = await coordinator.recordAutomaticUpdate(
       ownerUserId: _ownerA,
-      accumulatorState: _accState(date: today, steps: 2200, lastCounter: 8200),
+      accumulatorState: auto4000.state!,
     );
-    expect(synced.outcome, StepSyncOutcome.synced);
+    expect(synced4000.syncedRecord?.stepCount, 4000);
 
-    // Local manual delete via coordinator API.
-    repository.deleteRemote(owner: _ownerA, date: today);
-    final deleted = await coordinator.reanchorFromManualMutation(
-      StepManualDeletedMutation(ownerUserId: _ownerA, calendarDate: today),
+    // 2. User manually corrects today's steps to 3,500.
+    final manualRecord = repository.seedRemote(
+      owner: _ownerA,
+      date: today,
+      id: synced4000.syncedRecord!.id,
+      steps: 3500,
+      source: StepRecordingSource.manual,
+      updatedAt: synced4000.syncedRecord!.updatedAt.add(
+        const Duration(minutes: 1),
+      ),
     );
-    expect(deleted.outcome, StepSyncOutcome.reconciledManualDeletion);
-    expect(deleted.requiresAccumulatorReanchor, isTrue);
-    expect(deleted.checkpoint?.accumulatedSteps, 0);
-    expect(deleted.checkpoint?.lastCounterValue, isNull);
-    expect(deleted.checkpoint?.lastSyncedRecordId, isNull);
-    expect(deleted.checkpoint?.pendingSync, isFalse);
-
-    // Reloading checkpoint after simulated app restart must NOT resurrect 2,200.
-    final reloaded =
-        (await checkpointStore.load(ownerUserId: _ownerA)
-                as StepCheckpointStoreSuccess<DailyStepCheckpoint?>)
-            .value;
-    expect(reloaded?.accumulatedSteps, 0);
-    expect(reloaded?.pendingSync, isFalse);
-
-    // Flushing immediately does not resurrect the deleted remote row.
-    final flushAfterDelete = await coordinator.flush(ownerUserId: _ownerA);
-    expect(flushAfterDelete.outcome, StepSyncOutcome.skippedUnchanged);
-    expect(
-      (await repository.getForDate(today) as DailyStepsSuccess<DailyStepRecord?>)
-          .value,
-      isNull,
-    );
-
-    // Also test remote deletion detected via DailyStepsFailureKind.notFound:
-    final syncedAgain = await coordinator.recordAutomaticUpdate(
-      ownerUserId: _ownerA,
-      accumulatorState: _accState(date: today, steps: 50, lastCounter: 8350),
-    );
-    expect(syncedAgain.outcome, StepSyncOutcome.synced);
-    repository.deleteRemote(owner: _ownerA, date: today);
-
-    final remoteDeleteDetected = await coordinator.recordAutomaticUpdate(
-      ownerUserId: _ownerA,
-      accumulatorState: _accState(date: today, steps: 90, lastCounter: 8390),
+    final manualReanchor = await coordinator.reanchorFromManualMutation(
+      StepManualSavedMutation(manualRecord),
     );
     expect(
-      remoteDeleteDetected.outcome,
-      StepSyncOutcome.reconciledRemoteDeletion,
+      manualReanchor.outcome,
+      StepSyncOutcome.reconciledManualAuthoritative,
     );
-    expect(remoteDeleteDetected.checkpoint?.accumulatedSteps, 0);
-    expect(
-      (await repository.getForDate(today) as DailyStepsSuccess<DailyStepRecord?>)
-          .value,
-      isNull,
+    expect(manualReanchor.checkpoint?.accumulatedSteps, 3500);
+    expect(manualReanchor.checkpoint?.lastCounterValue, isNull);
+
+    // Re-anchor Prompt 1 accumulator from checkpoint.
+    accumulator.restoreState(manualReanchor.checkpoint!.toAccumulatorState());
+
+    // 3. First sensor reading after manual correction establishes fresh anchor (+0).
+    final anchorReading = accumulator.processReading(
+      StepSensorReading(
+        sensorKind: StepSensorKind.stepCounter,
+        rawValue: 14010,
+        timestamp: baseTime.add(const Duration(minutes: 35)),
+        elapsedRealtimeMs: 2200000,
+      ),
     );
+    expect(anchorReading.outcome, StepAccumulationOutcome.baselineAnchored);
+    expect(anchorReading.state!.accumulatedSteps, 3500);
+    final anchorSync = await coordinator.recordAutomaticUpdate(
+      ownerUserId: _ownerA,
+      accumulatorState: anchorReading.state!,
+    );
+    expect(anchorSync.outcome, StepSyncOutcome.skippedUnchanged);
+
+    // 4. User walks 100 new steps -> total becomes 3,600 (NOT 7,500 or 4,100).
+    final walk100 = accumulator.processReading(
+      StepSensorReading(
+        sensorKind: StepSensorKind.stepCounter,
+        rawValue: 14110,
+        timestamp: baseTime.add(const Duration(minutes: 37)),
+        elapsedRealtimeMs: 2320000,
+      ),
+    );
+    expect(walk100.state!.accumulatedSteps, 3600);
+
+    final synced3600 = await coordinator.recordAutomaticUpdate(
+      ownerUserId: _ownerA,
+      accumulatorState: walk100.state!,
+    );
+    expect(synced3600.outcome, StepSyncOutcome.synced);
+    expect(synced3600.syncedRecord?.stepCount, 3600);
+    expect(synced3600.syncedRecord?.source, StepRecordingSource.device);
   });
+
+  test(
+    'manual deletion resets baseline to zero and never resurrects stale steps',
+    () async {
+      await coordinator.attachOwner(_ownerA);
+
+      final synced = await coordinator.recordAutomaticUpdate(
+        ownerUserId: _ownerA,
+        accumulatorState: _accState(
+          date: today,
+          steps: 2200,
+          lastCounter: 8200,
+        ),
+      );
+      expect(synced.outcome, StepSyncOutcome.synced);
+
+      // Local manual delete via coordinator API.
+      repository.deleteRemote(owner: _ownerA, date: today);
+      final deleted = await coordinator.reanchorFromManualMutation(
+        StepManualDeletedMutation(ownerUserId: _ownerA, calendarDate: today),
+      );
+      expect(deleted.outcome, StepSyncOutcome.reconciledManualDeletion);
+      expect(deleted.requiresAccumulatorReanchor, isTrue);
+      expect(deleted.checkpoint?.accumulatedSteps, 0);
+      expect(deleted.checkpoint?.lastCounterValue, isNull);
+      expect(deleted.checkpoint?.lastSyncedRecordId, isNull);
+      expect(deleted.checkpoint?.pendingSync, isFalse);
+
+      // Reloading checkpoint after simulated app restart must NOT resurrect 2,200.
+      final reloaded = (await checkpointStore.load(
+        ownerUserId: _ownerA,
+      ) as StepCheckpointStoreSuccess<DailyStepCheckpoint?>).value;
+      expect(reloaded?.accumulatedSteps, 0);
+      expect(reloaded?.pendingSync, isFalse);
+
+      // Flushing immediately does not resurrect the deleted remote row.
+      final flushAfterDelete = await coordinator.flush(ownerUserId: _ownerA);
+      expect(flushAfterDelete.outcome, StepSyncOutcome.skippedUnchanged);
+      expect(
+        (await repository.getForDate(
+          today,
+        ) as DailyStepsSuccess<DailyStepRecord?>).value,
+        isNull,
+      );
+
+      // Also test remote deletion detected via DailyStepsFailureKind.notFound:
+      final syncedAgain = await coordinator.recordAutomaticUpdate(
+        ownerUserId: _ownerA,
+        accumulatorState: _accState(date: today, steps: 50, lastCounter: 8350),
+      );
+      expect(syncedAgain.outcome, StepSyncOutcome.synced);
+      repository.deleteRemote(owner: _ownerA, date: today);
+
+      final remoteDeleteDetected = await coordinator.recordAutomaticUpdate(
+        ownerUserId: _ownerA,
+        accumulatorState: _accState(date: today, steps: 90, lastCounter: 8390),
+      );
+      expect(
+        remoteDeleteDetected.outcome,
+        StepSyncOutcome.reconciledRemoteDeletion,
+      );
+      expect(remoteDeleteDetected.checkpoint?.accumulatedSteps, 0);
+      expect(
+        (await repository.getForDate(
+          today,
+        ) as DailyStepsSuccess<DailyStepRecord?>).value,
+        isNull,
+      );
+    },
+  );
 
   test('account switching prevents cross-user writes and preserves User A checkpoint', () async {
     await coordinator.attachOwner(_ownerA);
@@ -743,10 +786,9 @@ void main() {
     expect(syncedB.outcome, StepSyncOutcome.synced);
     expect(syncedB.syncedRecord?.ownerUserId, _ownerB);
 
-    final savedA =
-        (await checkpointStore.load(ownerUserId: _ownerA)
-                as StepCheckpointStoreSuccess<DailyStepCheckpoint?>)
-            .value;
+    final savedA = (await checkpointStore.load(
+      ownerUserId: _ownerA,
+    ) as StepCheckpointStoreSuccess<DailyStepCheckpoint?>).value;
     expect(savedA?.ownerUserId, _ownerA);
     expect(savedA?.accumulatedSteps, 15);
   });
@@ -815,9 +857,9 @@ void main() {
     expect(coordinator.currentCheckpoint?.lastCounterValue, isNull);
 
     // Verify remote repository state was not overwritten by the stale automatic write.
-    final remoteAfter =
-        (await repository.getForDate(today) as DailyStepsSuccess<DailyStepRecord?>)
-            .value;
+    final remoteAfter = (await repository.getForDate(
+      today,
+    ) as DailyStepsSuccess<DailyStepRecord?>).value;
     expect(remoteAfter?.id, manualRecord.id);
     expect(remoteAfter?.stepCount, 1450);
     expect(remoteAfter?.source, StepRecordingSource.manual);
@@ -855,7 +897,9 @@ void main() {
       id: recordId,
       steps: 1200,
       source: StepRecordingSource.manual,
-      updatedAt: initial.syncedRecord!.updatedAt.add(const Duration(minutes: 2)),
+      updatedAt: initial.syncedRecord!.updatedAt.add(
+        const Duration(minutes: 2),
+      ),
     );
     final manualResult = await coordinator.reanchorFromManualMutation(
       StepManualSavedMutation(manualRecord),
@@ -871,14 +915,17 @@ void main() {
     expect(autoResult.requiresAccumulatorReanchor, isTrue);
     expect(coordinator.currentCheckpoint?.accumulatedSteps, 1200);
     expect(coordinator.currentCheckpoint?.lastSyncedSteps, 1200);
-    expect(coordinator.currentCheckpoint?.lastSyncedUpdatedAt, manualRecord.updatedAt);
+    expect(
+      coordinator.currentCheckpoint?.lastSyncedUpdatedAt,
+      manualRecord.updatedAt,
+    );
     expect(coordinator.currentCheckpoint?.isManualBaseline, isTrue);
     expect(coordinator.currentCheckpoint?.lastCounterValue, isNull);
     expect(coordinator.currentCheckpoint?.pendingSync, isFalse);
 
-    final remoteAfter =
-        (await repository.getForDate(today) as DailyStepsSuccess<DailyStepRecord?>)
-            .value;
+    final remoteAfter = (await repository.getForDate(
+      today,
+    ) as DailyStepsSuccess<DailyStepRecord?>).value;
     expect(remoteAfter?.id, recordId);
     expect(remoteAfter?.stepCount, 1200);
     expect(remoteAfter?.source, StepRecordingSource.manual);
@@ -929,44 +976,49 @@ void main() {
     expect(coordinator.currentCheckpoint?.lastCounterValue, isNull);
     expect(coordinator.currentCheckpoint?.pendingSync, isFalse);
 
-    final remoteAfter =
-        (await repository.getForDate(today) as DailyStepsSuccess<DailyStepRecord?>)
-            .value;
+    final remoteAfter = (await repository.getForDate(
+      today,
+    ) as DailyStepsSuccess<DailyStepRecord?>).value;
     expect(remoteAfter, isNull);
   });
 
-  test('adopts higher remote device record on conflict without duplicating steps', () async {
-    await coordinator.attachOwner(_ownerA);
+  test(
+    'adopts higher remote device record on conflict without duplicating steps',
+    () async {
+      await coordinator.attachOwner(_ownerA);
 
-    final initial = await coordinator.recordAutomaticUpdate(
-      ownerUserId: _ownerA,
-      accumulatorState: _accState(date: today, steps: 100, lastCounter: 4100),
-    );
-    expect(initial.outcome, StepSyncOutcome.synced);
+      final initial = await coordinator.recordAutomaticUpdate(
+        ownerUserId: _ownerA,
+        accumulatorState: _accState(date: today, steps: 100, lastCounter: 4100),
+      );
+      expect(initial.outcome, StepSyncOutcome.synced);
 
-    // Another device synced a higher automatic device total (500 steps).
-    final remoteHigher = repository.seedRemote(
-      owner: _ownerA,
-      date: today,
-      id: initial.syncedRecord!.id,
-      steps: 500,
-      source: StepRecordingSource.device,
-      updatedAt: initial.syncedRecord!.updatedAt.add(const Duration(minutes: 4)),
-    );
+      // Another device synced a higher automatic device total (500 steps).
+      final remoteHigher = repository.seedRemote(
+        owner: _ownerA,
+        date: today,
+        id: initial.syncedRecord!.id,
+        steps: 500,
+        source: StepRecordingSource.device,
+        updatedAt: initial.syncedRecord!.updatedAt.add(
+          const Duration(minutes: 4),
+        ),
+      );
 
-    final result = await coordinator.recordAutomaticUpdate(
-      ownerUserId: _ownerA,
-      accumulatorState: _accState(date: today, steps: 200, lastCounter: 4200),
-    );
+      final result = await coordinator.recordAutomaticUpdate(
+        ownerUserId: _ownerA,
+        accumulatorState: _accState(date: today, steps: 200, lastCounter: 4200),
+      );
 
-    expect(result.outcome, StepSyncOutcome.reconciledRemoteDevice);
-    expect(result.requiresAccumulatorReanchor, isTrue);
-    expect(result.checkpoint?.accumulatedSteps, 500);
-    expect(result.checkpoint?.lastCounterValue, isNull);
-    expect(result.checkpoint?.lastSyncedSteps, 500);
-    expect(result.checkpoint?.lastSyncedUpdatedAt, remoteHigher.updatedAt);
-    expect(result.checkpoint?.pendingSync, isFalse);
-  });
+      expect(result.outcome, StepSyncOutcome.reconciledRemoteDevice);
+      expect(result.requiresAccumulatorReanchor, isTrue);
+      expect(result.checkpoint?.accumulatedSteps, 500);
+      expect(result.checkpoint?.lastCounterValue, isNull);
+      expect(result.checkpoint?.lastSyncedSteps, 500);
+      expect(result.checkpoint?.lastSyncedUpdatedAt, remoteHigher.updatedAt);
+      expect(result.checkpoint?.pendingSync, isFalse);
+    },
+  );
 
   test('reports localSaveFailed honestly without calling remote repository when local persistence fails', () async {
     await coordinator.attachOwner(_ownerA);
@@ -1005,10 +1057,9 @@ void main() {
     expect(paused.checkpoint?.lastElapsedRealtimeMs, isNull);
     expect(repository.saveForDateCallCount, 0);
 
-    final reloaded =
-        (await checkpointStore.load(ownerUserId: _ownerA)
-                as StepCheckpointStoreSuccess<DailyStepCheckpoint?>)
-            .value;
+    final reloaded = (await checkpointStore.load(
+      ownerUserId: _ownerA,
+    ) as StepCheckpointStoreSuccess<DailyStepCheckpoint?>).value;
     expect(reloaded?.accumulatedSteps, 14);
     expect(reloaded?.lastCounterValue, isNull);
   });
@@ -1054,10 +1105,9 @@ void main() {
     expect(blocked.checkpoint?.pendingSync, isTrue);
     expect(repository.saveForDateCallCount, 0);
 
-    final persistedWhileBlocked =
-        (await checkpointStore.load(ownerUserId: _ownerA)
-                as StepCheckpointStoreSuccess<DailyStepCheckpoint?>)
-            .value;
+    final persistedWhileBlocked = (await checkpointStore.load(
+      ownerUserId: _ownerA,
+    ) as StepCheckpointStoreSuccess<DailyStepCheckpoint?>).value;
     expect(persistedWhileBlocked?.calendarDate, stepsCalendarDate(yesterday));
     expect(persistedWhileBlocked?.accumulatedSteps, 42);
     expect(persistedWhileBlocked?.pendingSync, isTrue);
@@ -1131,7 +1181,10 @@ void main() {
         accumulatorState: _accState(date: day2, steps: 2400, lastCounter: 3600),
       );
       expect(day2Result.outcome, StepSyncOutcome.failed);
-      expect(queuedCoordinator.currentCheckpoint?.calendarDate, stepsCalendarDate(day2));
+      expect(
+        queuedCoordinator.currentCheckpoint?.calendarDate,
+        stepsCalendarDate(day2),
+      );
       expect(queuedCoordinator.currentCheckpoint?.accumulatedSteps, 2400);
       expect(queuedCoordinator.pendingBatchCount, 2);
 
@@ -1156,7 +1209,10 @@ void main() {
       final flushed = await queuedCoordinator.flush(ownerUserId: _ownerA);
       expect(flushed.outcome, StepSyncOutcome.synced);
       expect(queuedCoordinator.pendingBatches, isEmpty);
-      expect(queuedCoordinator.currentCheckpoint?.calendarDate, stepsCalendarDate(day3));
+      expect(
+        queuedCoordinator.currentCheckpoint?.calendarDate,
+        stepsCalendarDate(day3),
+      );
       expect(queuedCoordinator.currentCheckpoint?.pendingSync, isFalse);
       expect(queuedCoordinator.currentCheckpoint?.lastSyncedSteps, 3600);
 
@@ -1181,7 +1237,13 @@ void main() {
         sensorKind: StepSensorKind.stepCounter,
         lastCounterValue: 5420,
         lastElapsedRealtimeMs: 120000,
-        lastEventTimestamp: DateTime.utc(day1.year, day1.month, day1.day, 23, 50),
+        lastEventTimestamp: DateTime.utc(
+          day1.year,
+          day1.month,
+          day1.day,
+          23,
+          50,
+        ),
         updatedAt: DateTime.utc(day1.year, day1.month, day1.day, 23, 50),
         pendingSync: true,
       );
@@ -1203,7 +1265,10 @@ void main() {
         accumulatorState: _accState(date: today, steps: 50, lastCounter: 5470),
       );
       expect(directBlocked.outcome, StepSyncOutcome.pendingPriorDaySync);
-      expect(queuedCoordinator.currentCheckpoint?.calendarDate, stepsCalendarDate(day1));
+      expect(
+        queuedCoordinator.currentCheckpoint?.calendarDate,
+        stepsCalendarDate(day1),
+      );
       expect(repository.saveForDateCallCount, 0);
     });
 
@@ -1230,7 +1295,11 @@ void main() {
       // Seed an initial synced baseline of 1,190 so 1,200->1,230 delta stays below threshold 100.
       final seed = await coordinatorHighThreshold.recordAutomaticUpdate(
         ownerUserId: _ownerA,
-        accumulatorState: _accState(date: today, steps: 1190, lastCounter: 1190),
+        accumulatorState: _accState(
+          date: today,
+          steps: 1190,
+          lastCounter: 1190,
+        ),
         forceFlush: true,
       );
       expect(seed.outcome, StepSyncOutcome.synced);
@@ -1245,7 +1314,11 @@ void main() {
       // Start uploading 1,200 explicitly.
       final upload1200 = coordinatorHighThreshold.recordAutomaticUpdate(
         ownerUserId: _ownerA,
-        accumulatorState: _accState(date: today, steps: 1200, lastCounter: 1200),
+        accumulatorState: _accState(
+          date: today,
+          steps: 1200,
+          lastCounter: 1200,
+        ),
         forceFlush: true,
       );
       await entered.future;
@@ -1254,7 +1327,11 @@ void main() {
       fakeNow = fakeNow.add(const Duration(seconds: 2));
       final growth1230 = await coordinatorHighThreshold.recordAutomaticUpdate(
         ownerUserId: _ownerA,
-        accumulatorState: _accState(date: today, steps: 1230, lastCounter: 1230),
+        accumulatorState: _accState(
+          date: today,
+          steps: 1230,
+          lastCounter: 1230,
+        ),
       );
       expect(growth1230.outcome, StepSyncOutcome.deferredLocalOnly);
 
@@ -1271,12 +1348,17 @@ void main() {
       expect(remaining.lastSyncedSteps, 1200);
       expect(remaining.lastSyncedRecordId, isNotNull);
       expect(remaining.lastSyncedUpdatedAt, isNotNull);
-      expect(coordinatorHighThreshold.currentCheckpoint?.accumulatedSteps, 1230);
+      expect(
+        coordinatorHighThreshold.currentCheckpoint?.accumulatedSteps,
+        1230,
+      );
       expect(coordinatorHighThreshold.currentCheckpoint?.lastSyncedSteps, 1200);
       expect(coordinatorHighThreshold.currentCheckpoint?.pendingSync, isTrue);
 
       // Follow-up flush uploads 1,230 and empties the durable queue.
-      final followUp = await coordinatorHighThreshold.flush(ownerUserId: _ownerA);
+      final followUp = await coordinatorHighThreshold.flush(
+        ownerUserId: _ownerA,
+      );
       expect(followUp.outcome, StepSyncOutcome.synced);
       expect(followUp.syncedRecord?.stepCount, 1230);
       expect(coordinatorHighThreshold.pendingBatches, isEmpty);
@@ -1383,7 +1465,11 @@ void main() {
         source: StepRecordingSource.healthIntegration,
       );
 
-      for (final entry in <(DateTime, int)>[(day1, 3000), (day2, 4000), (day3, 1500)]) {
+      for (final entry in <(DateTime, int)>[
+        (day1, 3000),
+        (day2, 4000),
+        (day3, 1500),
+      ]) {
         await queueStore.enqueueOrCoalesce(
           batch: PendingStepSyncBatch(
             batchId: PendingStepSyncBatch.buildBatchId(
@@ -1405,31 +1491,31 @@ void main() {
       expect(result.failureKind, DailyStepsFailureKind.conflict);
 
       // Day 1 manual record remained 500 and stale queued batch was removed.
-      final remoteDay1 =
-          (await repository.getForDate(day1)
-                  as DailyStepsSuccess<DailyStepRecord?>)
-              .value;
+      final remoteDay1 = (await repository.getForDate(
+        day1,
+      ) as DailyStepsSuccess<DailyStepRecord?>).value;
       expect(remoteDay1?.stepCount, 500);
       expect(remoteDay1?.source, StepRecordingSource.manual);
 
       // Day 2 health_integration record remained untouched and its batch stays recoverable.
-      final remoteDay2 =
-          (await repository.getForDate(day2)
-                  as DailyStepsSuccess<DailyStepRecord?>)
-              .value;
+      final remoteDay2 = (await repository.getForDate(
+        day2,
+      ) as DailyStepsSuccess<DailyStepRecord?>).value;
       expect(remoteDay2?.stepCount, 600);
       expect(remoteDay2?.source, StepRecordingSource.healthIntegration);
 
       // Day 3 still synced cleanly despite Day 2's health_integration conflict.
-      final remoteDay3 =
-          (await repository.getForDate(day3)
-                  as DailyStepsSuccess<DailyStepRecord?>)
-              .value;
+      final remoteDay3 = (await repository.getForDate(
+        day3,
+      ) as DailyStepsSuccess<DailyStepRecord?>).value;
       expect(remoteDay3?.stepCount, 1500);
       expect(remoteDay3?.source, StepRecordingSource.device);
 
       expect(queuedCoordinator.pendingBatches.length, 1);
-      expect(queuedCoordinator.pendingBatches.single.calendarDate, stepsCalendarDate(day2));
+      expect(
+        queuedCoordinator.pendingBatches.single.calendarDate,
+        stepsCalendarDate(day2),
+      );
       expect(
         queuedCoordinator.pendingBatches.single.lastFailureKind,
         DailyStepsFailureKind.conflict,
@@ -1467,17 +1553,27 @@ void main() {
       final saveReconcile = await queuedCoordinator.reanchorFromManualMutation(
         StepManualSavedMutation(manualDay1),
       );
-      expect(saveReconcile.outcome, StepSyncOutcome.reconciledManualAuthoritative);
+      expect(
+        saveReconcile.outcome,
+        StepSyncOutcome.reconciledManualAuthoritative,
+      );
       expect(queuedCoordinator.hasPendingBatchForDate(day1), isFalse);
-      expect(queuedCoordinator.currentCheckpoint?.calendarDate, stepsCalendarDate(day3));
+      expect(
+        queuedCoordinator.currentCheckpoint?.calendarDate,
+        stepsCalendarDate(day3),
+      );
       expect(queuedCoordinator.currentCheckpoint?.accumulatedSteps, 750);
 
-      final deleteReconcile = await queuedCoordinator.reanchorFromManualMutation(
-        StepManualDeletedMutation(ownerUserId: _ownerA, calendarDate: day2),
-      );
+      final deleteReconcile = await queuedCoordinator
+          .reanchorFromManualMutation(
+            StepManualDeletedMutation(ownerUserId: _ownerA, calendarDate: day2),
+          );
       expect(deleteReconcile.outcome, StepSyncOutcome.reconciledManualDeletion);
       expect(queuedCoordinator.hasPendingBatchForDate(day2), isFalse);
-      expect(queuedCoordinator.currentCheckpoint?.calendarDate, stepsCalendarDate(day3));
+      expect(
+        queuedCoordinator.currentCheckpoint?.calendarDate,
+        stepsCalendarDate(day3),
+      );
       expect(queuedCoordinator.currentCheckpoint?.accumulatedSteps, 750);
     });
 
@@ -1494,10 +1590,9 @@ void main() {
       // Sign out Owner A -> in-memory queue cleared, durable queue preserved on disk.
       await queuedCoordinator.detachOwner(flushPending: false);
       expect(queuedCoordinator.pendingBatches, isEmpty);
-      final persistedForA =
-          (await queueStore.load(ownerUserId: _ownerA)
-                  as StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>)
-              .value;
+      final persistedForA = (await queueStore.load(
+        ownerUserId: _ownerA,
+      ) as StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>).value;
       expect(persistedForA.single.targetStepCount, 1400);
 
       // Sign in Owner B -> sees empty queue and cannot sync Owner A's data.

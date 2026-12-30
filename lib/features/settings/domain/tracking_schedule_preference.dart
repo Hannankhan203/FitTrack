@@ -3,8 +3,11 @@ import 'package:flutter/foundation.dart';
 import '../../progress/domain/tracking_schedule.dart';
 import '../../steps/domain/daily_steps_values.dart';
 
-/// Independently configurable tracking categories aligned with FitTrack's
-/// Progress domains.
+/// Tracking schedule categories aligned with FitTrack's Progress domains.
+///
+/// Only [training] is currently user-configurable and writable. [nutrition],
+/// [steps], [hydration], and [weight] are retained solely so existing stored
+/// historical rows continue to decode cleanly without breaking Training history.
 enum TrackingScheduleCategory {
   training(
     storageKey: 'training',
@@ -34,9 +37,18 @@ enum TrackingScheduleCategory {
     required this.description,
   });
 
+  /// Categories that can currently be configured as user-defined weekly
+  /// schedules in Settings and written to persistence.
+  static const List<TrackingScheduleCategory> configurableCategories = [
+    TrackingScheduleCategory.training,
+  ];
+
   final String storageKey;
   final String label;
   final String description;
+
+  /// Whether this category accepts new user-configured schedule writes.
+  bool get isConfigurable => this == TrackingScheduleCategory.training;
 
   static TrackingScheduleCategory fromStorageKey(Object? value) {
     if (value is! String) {

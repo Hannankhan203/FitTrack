@@ -595,10 +595,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(
-          tester.widgetList<Divider>(find.byType(Divider)),
-          hasLength(3),
-        );
+        expect(tester.widgetList<Divider>(find.byType(Divider)), hasLength(3));
         await tester.ensureVisible(
           find.byKey(const Key('settings_hydration_reminders')),
         );

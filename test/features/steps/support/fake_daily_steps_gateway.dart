@@ -211,19 +211,20 @@ class FakeDailyStepsGateway implements DailyStepGoalHistoryGateway {
     String? through,
   }) async {
     _before(ownerId);
-    final rows = goalHistory.values
-        .where((row) => row['owner_user_id'] == ownerId)
-        .where((row) {
-          if (through == null) return true;
-          final date = row['effective_date'] as String;
-          return date.compareTo(through) <= 0;
-        })
-        .toList()
-      ..sort(
-        (a, b) => (a['effective_date'] as String).compareTo(
-          b['effective_date'] as String,
-        ),
-      );
+    final rows =
+        goalHistory.values
+            .where((row) => row['owner_user_id'] == ownerId)
+            .where((row) {
+              if (through == null) return true;
+              final date = row['effective_date'] as String;
+              return date.compareTo(through) <= 0;
+            })
+            .toList()
+          ..sort(
+            (a, b) => (a['effective_date'] as String).compareTo(
+              b['effective_date'] as String,
+            ),
+          );
     _after();
     return rows.map(Map.of).toList();
   }
@@ -243,7 +244,8 @@ class FakeDailyStepsGateway implements DailyStepGoalHistoryGateway {
         )
         .map((entry) => entry.key)
         .firstOrNull;
-    final id = existingKey ?? '123e4567-e89b-42d3-a456-426614174${500 + sequence++}';
+    final id =
+        existingKey ?? '123e4567-e89b-42d3-a456-426614174${500 + sequence++}';
     final prior = existingKey == null ? null : goalHistory[existingKey];
     final row = _persist(
       ownerId,

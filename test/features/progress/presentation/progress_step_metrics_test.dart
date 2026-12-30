@@ -216,9 +216,8 @@ Future<void> _pumpProgress(
       child: MaterialApp(
         theme: AppTheme.dark,
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
           child: child!,
         ),
         home: Scaffold(body: page),
@@ -264,14 +263,16 @@ void main() {
           ..records[formatStepsDate(_fixedToday)] = _record(0, 6000, 1)
           ..records[formatStepsDate(
             _fixedToday.subtract(const Duration(days: 1)),
-          )] = _record(1, 4000, 2);
+          )] = _record(
+            1,
+            4000,
+            2,
+          );
         final profileRepos = FakeProfileRepositories(
           existingProfile: _personalProfile(heightCm: 170),
           existingFitnessProfile: _fitnessProfile(currentWeightKg: 70),
         );
-        final weightRecords = _FakeWeightRecords(
-          records: [_weightRecord(80)],
-        );
+        final weightRecords = _FakeWeightRecords(records: [_weightRecord(80)]);
         final weightRepos = _weightRepos(
           weightRecords,
           currentUserId: () => authRepo.currentUserId,
@@ -295,15 +296,16 @@ void main() {
           _textOf(tester, 'progress_steps_estimated_calories'),
           '282 kcal',
         );
-        expect(find.byKey(const Key('progress_steps_stride_note')), findsNothing);
+        expect(
+          find.byKey(const Key('progress_steps_stride_note')),
+          findsNothing,
+        );
         expect(
           _textOf(tester, 'progress_steps_estimate_note'),
           'Estimates use your current profile measurements.',
         );
         expect(
-          find.bySemanticsLabel(
-            'Estimated total walking distance: 7.04 km',
-          ),
+          find.bySemanticsLabel('Estimated total walking distance: 7.04 km'),
           findsOneWidget,
         );
         expect(
@@ -493,7 +495,11 @@ void main() {
         ..records[formatStepsDate(_fixedToday)] = _record(0, 10000, 1)
         ..records[formatStepsDate(
           _fixedToday.subtract(const Duration(days: 10)),
-        )] = _record(10, 10000, 2);
+        )] = _record(
+          10,
+          10000,
+          2,
+        );
       final profileRepos = FakeProfileRepositories(
         existingProfile: _personalProfile(heightCm: 170),
         existingFitnessProfile: _fitnessProfile(currentWeightKg: 80),
@@ -607,101 +613,89 @@ void main() {
     },
   );
 
-  testWidgets(
-    'clears stale estimates on account switch and sign-out',
-    (tester) async {
-      final authRepo = FakeAuthRepository(
-        initialStatus: AuthSessionStatus.authenticated,
-        initialUserId: _ownerA,
+  testWidgets('clears stale estimates on account switch and sign-out', (
+    tester,
+  ) async {
+    final authRepo = FakeAuthRepository(
+      initialStatus: AuthSessionStatus.authenticated,
+      initialUserId: _ownerA,
+    );
+    final session = AuthSessionController(authRepo);
+    await session.start();
+    try {
+      final stepsRepo = FakeDailyStepsRepository()
+        ..records[formatStepsDate(_fixedToday)] = _record(
+          0,
+          10000,
+          1,
+          owner: _ownerA,
+        );
+      final profileRepos = FakeProfileRepositories(
+        existingProfile: _personalProfile(owner: _ownerA, heightCm: 170),
+        existingFitnessProfile: _fitnessProfile(
+          owner: _ownerA,
+          currentWeightKg: 80,
+        ),
       );
-      final session = AuthSessionController(authRepo);
-      await session.start();
-      try {
-        final stepsRepo = FakeDailyStepsRepository()
-          ..records[formatStepsDate(_fixedToday)] = _record(
-            0,
-            10000,
-            1,
-            owner: _ownerA,
-          );
-        final profileRepos = FakeProfileRepositories(
-          existingProfile: _personalProfile(owner: _ownerA, heightCm: 170),
-          existingFitnessProfile: _fitnessProfile(
-            owner: _ownerA,
-            currentWeightKg: 80,
-          ),
-        );
-        final weightRecords = _FakeWeightRecords(
-          records: [_weightRecord(80, owner: _ownerA)],
-        );
-        final weightRepos = _weightRepos(
-          weightRecords,
-          currentUserId: () => authRepo.currentUserId,
-        );
+      final weightRecords = _FakeWeightRecords(
+        records: [_weightRecord(80, owner: _ownerA)],
+      );
+      final weightRepos = _weightRepos(
+        weightRecords,
+        currentUserId: () => authRepo.currentUserId,
+      );
 
-        await _pumpProgress(
-          tester,
-          stepsRepo: stepsRepo,
-          profileRepos: profileRepos,
-          weightRepos: weightRepos,
-          authRepo: authRepo,
-          sessionController: session,
-        );
-        await _scrollToStepsSection(tester);
-        expect(_textOf(tester, 'progress_steps_estimated_distance'), '7.04 km');
-        expect(
-          _textOf(tester, 'progress_steps_estimated_calories'),
-          '282 kcal',
-        );
+      await _pumpProgress(
+        tester,
+        stepsRepo: stepsRepo,
+        profileRepos: profileRepos,
+        weightRepos: weightRepos,
+        authRepo: authRepo,
+        sessionController: session,
+      );
+      await _scrollToStepsSection(tester);
+      expect(_textOf(tester, 'progress_steps_estimated_distance'), '7.04 km');
+      expect(_textOf(tester, 'progress_steps_estimated_calories'), '282 kcal');
 
-        // Switch to owner B with completely different steps, height, weight, and unit.
-        stepsRepo.records
-          ..clear()
-          ..[formatStepsDate(_fixedToday)] = _record(
-            0,
-            5000,
-            2,
-            owner: _ownerB,
-          );
-        profileRepos.profile
-          ..ownerUserId = _ownerB
-          ..existingProfile = _personalProfile(
-            owner: _ownerB,
-            heightCm: 180,
-            unit: MeasurementSystem.imperial,
-          );
-        profileRepos.fitness
-          ..ownerUserId = _ownerB
-          ..existingProfile = _fitnessProfile(
-            owner: _ownerB,
-            currentWeightKg: 65,
-          );
-        weightRecords.records = [_weightRecord(65, owner: _ownerB)];
-        authRepo.emitSession(AuthSessionStatus.authenticated, userId: _ownerB);
-        await tester.pumpAndSettle();
-        await _scrollToStepsSection(tester);
-
-        // 5,000 * 0.7452 = 3.726 km -> 2.32 mi; 65 * 3.726 * 0.50 = 121 kcal.
-        expect(_textOf(tester, 'progress_steps_estimated_distance'), '2.32 mi');
-        expect(
-          _textOf(tester, 'progress_steps_estimated_calories'),
-          '121 kcal',
+      // Switch to owner B with completely different steps, height, weight, and unit.
+      stepsRepo.records
+        ..clear()
+        ..[formatStepsDate(_fixedToday)] = _record(0, 5000, 2, owner: _ownerB);
+      profileRepos.profile
+        ..ownerUserId = _ownerB
+        ..existingProfile = _personalProfile(
+          owner: _ownerB,
+          heightCm: 180,
+          unit: MeasurementSystem.imperial,
         );
-        expect(find.text('7.04 km'), findsNothing);
-        expect(find.text('282 kcal'), findsNothing);
+      profileRepos.fitness
+        ..ownerUserId = _ownerB
+        ..existingProfile = _fitnessProfile(
+          owner: _ownerB,
+          currentWeightKg: 65,
+        );
+      weightRecords.records = [_weightRecord(65, owner: _ownerB)];
+      authRepo.emitSession(AuthSessionStatus.authenticated, userId: _ownerB);
+      await tester.pumpAndSettle();
+      await _scrollToStepsSection(tester);
 
-        // Sign out clears estimates completely.
-        authRepo.emitSession(AuthSessionStatus.unauthenticated, userId: null);
-        await tester.pumpAndSettle();
-        expect(find.byKey(const Key('progress_steps_estimates')), findsNothing);
-        expect(find.text('2.32 mi'), findsNothing);
-      } finally {
-        await tester.pumpWidget(const SizedBox.shrink());
-        session.dispose();
-        await authRepo.changes.close();
-      }
-    },
-  );
+      // 5,000 * 0.7452 = 3.726 km -> 2.32 mi; 65 * 3.726 * 0.50 = 121 kcal.
+      expect(_textOf(tester, 'progress_steps_estimated_distance'), '2.32 mi');
+      expect(_textOf(tester, 'progress_steps_estimated_calories'), '121 kcal');
+      expect(find.text('7.04 km'), findsNothing);
+      expect(find.text('282 kcal'), findsNothing);
+
+      // Sign out clears estimates completely.
+      authRepo.emitSession(AuthSessionStatus.unauthenticated, userId: null);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('progress_steps_estimates')), findsNothing);
+      expect(find.text('2.32 mi'), findsNothing);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      session.dispose();
+      await authRepo.changes.close();
+    }
+  });
 
   testWidgets(
     'stacks cleanly on narrow 320px viewport at 2.0x text scale without overflow',

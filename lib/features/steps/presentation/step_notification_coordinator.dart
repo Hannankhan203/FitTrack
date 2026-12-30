@@ -200,7 +200,10 @@ class StepNotificationCoordinator extends ChangeNotifier {
     if (_disposed) return;
     final controller = _metricsController;
     if (controller == null) return;
-    await controller.refreshForOwner(_tracker.snapshot.ownerUserId, force: true);
+    await controller.refreshForOwner(
+      _tracker.snapshot.ownerUserId,
+      force: true,
+    );
   }
 
   /// Waits until all currently queued notification operations finish.

@@ -199,14 +199,15 @@ class FakeDailyStepsRepository implements StepGoalHistoryRepository {
     final normalizedThrough = through == null
         ? null
         : stepsCalendarDate(through);
-    final entries = goalHistory.values
-        .where(
-          (entry) =>
-              normalizedThrough == null ||
-              !entry.effectiveDate.isAfter(normalizedThrough),
-        )
-        .toList()
-      ..sort((a, b) => a.effectiveDate.compareTo(b.effectiveDate));
+    final entries =
+        goalHistory.values
+            .where(
+              (entry) =>
+                  normalizedThrough == null ||
+                  !entry.effectiveDate.isAfter(normalizedThrough),
+            )
+            .toList()
+          ..sort((a, b) => a.effectiveDate.compareTo(b.effectiveDate));
     return DailyStepsSuccess(List<StepGoalHistoryEntry>.unmodifiable(entries));
   }
 

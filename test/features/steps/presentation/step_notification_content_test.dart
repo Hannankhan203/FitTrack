@@ -510,21 +510,24 @@ class _FakeSensorSource
 
 void main() {
   group('buildStepNotificationPayload — formatting and calculation parity', () {
-    test('formats three-metric notification matching Dashboard formulas and units', () {
-      final payload = buildStepNotificationPayload(
-        _snapshot(todaySteps: 5420),
-        metrics: const StepNotificationMetricsContext(
-          ownerUserId: _ownerA,
-          heightCm: null,
-          weightKg: 71.75,
-          measurementUnit: MeasurementSystem.metric,
-        ),
-      );
+    test(
+      'formats three-metric notification matching Dashboard formulas and units',
+      () {
+        final payload = buildStepNotificationPayload(
+          _snapshot(todaySteps: 5420),
+          metrics: const StepNotificationMetricsContext(
+            ownerUserId: _ownerA,
+            heightCm: null,
+            weightKg: 71.75,
+            measurementUnit: MeasurementSystem.metric,
+          ),
+        );
 
-      expect(payload.title, StepNotificationPayload.defaultTitle);
-      expect(payload.body, '5,420 steps · Est. 3.90 km · ~140 kcal');
-      expect(payload.stepCount, 5420);
-    });
+        expect(payload.title, StepNotificationPayload.defaultTitle);
+        expect(payload.body, '5,420 steps · Est. 3.90 km · ~140 kcal');
+        expect(payload.stepCount, 5420);
+      },
+    );
 
     test('matches StepMetricsEstimator and step_formatters across height, fallback, and units', () {
       const steps = 10000;
@@ -783,7 +786,8 @@ void main() {
         fitnessProfile: FakeFitnessProfileRepository(
           _fitnessProfile(owner: _ownerA, currentWeightKg: 88),
         )..ownerUserId = _ownerA,
-        fitnessTargets: FakeFitnessTargetsRepository(null)..ownerUserId = _ownerA,
+        fitnessTargets: FakeFitnessTargetsRepository(null)
+          ..ownerUserId = _ownerA,
       );
       final weightRecords = _FakeWeightRecordRepository(
         latestResult: WeightSuccess<WeightRecord?>(_weightRecord(74)),
@@ -851,406 +855,79 @@ void main() {
     });
   });
 
-  group('Foreground & background notification synchronization with metrics', () {
-    test('produces identical foreground and background payloads and updates without step changes on height, weight, unit edits, and sign-out', () async {
-      final profileRepos = FakeProfileRepositories(
-        existingProfile: _personalProfile(
-          owner: _ownerA,
-          heightCm: 175,
-          unit: MeasurementSystem.metric,
-        ),
-        existingFitnessProfile: _fitnessProfile(
-          owner: _ownerA,
-          currentWeightKg: 80,
-        ),
-      );
-      profileRepos.profile.ownerUserId = _ownerA;
-      profileRepos.fitness.ownerUserId = _ownerA;
-
-      final weightRecords = _FakeWeightRecordRepository(
-        latestResult: WeightSuccess<WeightRecord?>(_weightRecord(70)),
-      );
-      String? activeAuthOwner = _ownerA;
-      final weightRepos = WeightRepositories(
-        records: weightRecords,
-        goals: _FakeWeightGoalRepository(),
-        authenticatedUserId: () => activeAuthOwner,
-      );
-
-      final metricsController = StepNotificationMetricsController(
-        profileRepositories: profileRepos.bundle,
-        weightRepositories: weightRepos,
-      );
-      final stepsRepo = FakeDailyStepsRepository();
-      final sensor = _FakeSensorSource();
-      final prefsStore = LocalStepTrackingPreferencesStore(store: _MemPrefsKv());
-      await prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true);
-      final checkpointStore = LocalStepCheckpointStore(store: _MemCheckpointKv());
-      final notificationService = _FakeNotificationService();
-
-      final tracker = AutomaticStepTrackerController(
-        sensorSource: sensor,
-        preferencesStore: prefsStore,
-        syncCoordinator: AutomaticStepSyncCoordinator(
-          repository: stepsRepo,
-          checkpointStore: checkpointStore,
-        ),
-        metricsController: metricsController,
-        clock: () => DateTime(2026, 12, 29, 10),
-      );
-      final coordinator = StepNotificationCoordinator(
-        tracker: tracker,
-        notificationService: notificationService,
-        metricsController: metricsController,
-      );
-
-      addTearDown(metricsController.dispose);
-      addTearDown(coordinator.dispose);
-      addTearDown(tracker.dispose);
-      addTearDown(sensor.close);
-
-      await tracker.syncWithAuthSession(
-        status: AuthSessionStatus.authenticated,
-        userId: _ownerA,
-        generation: 1,
-      );
-      await metricsController.waitForPendingLoads();
-      await tracker.notifyManualSaveSucceeded(
-        DailyStepRecord(
-          id: '123e4567-e89b-42d3-a456-426614174901',
-          ownerUserId: _ownerA,
-          calendarDate: DateTime.utc(2026, 12, 29),
-          stepCount: 10000,
-          source: StepRecordingSource.manual,
-          createdAt: DateTime.utc(2026, 12, 29, 10),
-          updatedAt: DateTime.utc(2026, 12, 29, 10),
-        ),
-      );
-      await coordinator.waitForPendingUpdates();
-      await tracker.waitForPendingBackgroundNotifications();
-
-      const initialExpectedBody = '10,000 steps · Est. 7.25 km · ~254 kcal';
-      expect(notificationService.shownPayloads.last.body, initialExpectedBody);
-      expect(
-        sensor.backgroundNotificationUpdates.last.body,
-        initialExpectedBody,
-      );
-
-      // 1. Weight change updates both foreground & background without changing steps.
-      weightRecords.latestResult = WeightSuccess<WeightRecord?>(
-        _weightRecord(80),
-      );
-      await coordinator.refreshMetrics();
-      await coordinator.waitForPendingUpdates();
-      await tracker.waitForPendingBackgroundNotifications();
-
-      const weightUpdatedBody = '10,000 steps · Est. 7.25 km · ~290 kcal';
-      expect(notificationService.shownPayloads.last.body, weightUpdatedBody);
-      expect(
-        sensor.backgroundNotificationUpdates.last.body,
-        weightUpdatedBody,
-      );
-
-      // 2. Height change updates both foreground & background without changing steps.
-      profileRepos.profile.existingProfile = _personalProfile(
-        owner: _ownerA,
-        heightCm: 180,
-        unit: MeasurementSystem.metric,
-      );
-      await coordinator.refreshMetrics();
-      await coordinator.waitForPendingUpdates();
-      await tracker.waitForPendingBackgroundNotifications();
-
-      const heightUpdatedBody = '10,000 steps · Est. 7.45 km · ~298 kcal';
-      expect(notificationService.shownPayloads.last.body, heightUpdatedBody);
-      expect(
-        sensor.backgroundNotificationUpdates.last.body,
-        heightUpdatedBody,
-      );
-
-      // 3. Measurement preference change (metric -> imperial) updates both without changing steps.
-      profileRepos.profile.existingProfile = _personalProfile(
-        owner: _ownerA,
-        heightCm: 180,
-        unit: MeasurementSystem.imperial,
-      );
-      await coordinator.refreshMetrics();
-      await coordinator.waitForPendingUpdates();
-      await tracker.waitForPendingBackgroundNotifications();
-
-      const unitUpdatedBody = '10,000 steps · Est. 4.63 mi · ~298 kcal';
-      expect(notificationService.shownPayloads.last.body, unitUpdatedBody);
-      expect(
-        sensor.backgroundNotificationUpdates.last.body,
-        unitUpdatedBody,
-      );
-
-      // 4. Deleting weight record and fitness weight omits calories cleanly.
-      weightRecords.latestResult = const WeightSuccess<WeightRecord?>(null);
-      profileRepos.fitness.existingProfile = _fitnessProfile(
-        owner: _ownerA,
-        currentWeightKg: null,
-      );
-      await coordinator.refreshMetrics();
-      await coordinator.waitForPendingUpdates();
-      await tracker.waitForPendingBackgroundNotifications();
-
-      const noCaloriesBody = '10,000 steps · Est. 4.63 mi';
-      expect(notificationService.shownPayloads.last.body, noCaloriesBody);
-      expect(
-        sensor.backgroundNotificationUpdates.last.body,
-        noCaloriesBody,
-      );
-
-      // 5. Sign out clears cached metrics and cancels notification; owner B cannot see owner A metrics.
-      activeAuthOwner = null;
-      await tracker.syncWithAuthSession(
-        status: AuthSessionStatus.unauthenticated,
-        userId: null,
-        generation: 2,
-      );
-      await coordinator.waitForPendingUpdates();
-      expect(metricsController.currentOwner, isNull);
-      expect(
-        metricsController.metrics,
-        const StepNotificationMetricsContext.empty(),
-      );
-      expect(notificationService.cancelCalls, greaterThanOrEqualTo(1));
-
-      activeAuthOwner = _ownerB;
-      profileRepos.profile.ownerUserId = _ownerB;
-      profileRepos.fitness.ownerUserId = _ownerB;
-      profileRepos.profile.existingProfile = _personalProfile(
-        owner: _ownerB,
-        heightCm: 165,
-        unit: MeasurementSystem.metric,
-      );
-      profileRepos.fitness.existingProfile = _fitnessProfile(
-        owner: _ownerB,
-        currentWeightKg: 60,
-      );
-      await prefsStore.setEnabled(ownerUserId: _ownerB, enabled: true);
-
-      await tracker.syncWithAuthSession(
-        status: AuthSessionStatus.authenticated,
-        userId: _ownerB,
-        generation: 3,
-      );
-      await metricsController.waitForPendingLoads();
-      await tracker.notifyManualSaveSucceeded(
-        DailyStepRecord(
-          id: '123e4567-e89b-42d3-a456-426614174902',
-          ownerUserId: _ownerB,
-          calendarDate: DateTime.utc(2026, 12, 29),
-          stepCount: 5000,
-          source: StepRecordingSource.manual,
-          createdAt: DateTime.utc(2026, 12, 29, 10),
-          updatedAt: DateTime.utc(2026, 12, 29, 10),
-        ),
-      );
-      await coordinator.waitForPendingUpdates();
-      await tracker.waitForPendingBackgroundNotifications();
-
-      // 5000 * (165 * 0.00414) / 1000 = 3.4155 km -> 3.42 km; 60 * 3.4155 * 0.50 = 102.465 -> 102 kcal.
-      expect(
-        notificationService.shownPayloads.last.body,
-        '5,000 steps · Est. 3.42 km · ~102 kcal',
-      );
-      expect(
-        sensor.backgroundNotificationUpdates.last.body,
-        '5,000 steps · Est. 3.42 km · ~102 kcal',
-      );
-    });
-
-    test('live sensor increments and app resume refresh multi-metric foreground and background notifications', () async {
-      final profileRepos = FakeProfileRepositories(
-        existingProfile: _personalProfile(
-          owner: _ownerA,
-          heightCm: 175,
-          unit: MeasurementSystem.metric,
-        ),
-        existingFitnessProfile: _fitnessProfile(
-          owner: _ownerA,
-          currentWeightKg: 70,
-        ),
-      );
-      profileRepos.profile.ownerUserId = _ownerA;
-      profileRepos.fitness.ownerUserId = _ownerA;
-
-      final weightRecords = _FakeWeightRecordRepository(
-        latestResult: WeightSuccess<WeightRecord?>(_weightRecord(70)),
-      );
-      final weightRepos = WeightRepositories(
-        records: weightRecords,
-        goals: _FakeWeightGoalRepository(),
-        authenticatedUserId: () => _ownerA,
-      );
-
-      final metricsController = StepNotificationMetricsController(
-        profileRepositories: profileRepos.bundle,
-        weightRepositories: weightRepos,
-      );
-      final stepsRepo = FakeDailyStepsRepository();
-      final sensor = _FakeSensorSource();
-      final prefsStore = LocalStepTrackingPreferencesStore(store: _MemPrefsKv());
-      await prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true);
-      final checkpointStore = LocalStepCheckpointStore(store: _MemCheckpointKv());
-      final notificationService = _FakeNotificationService();
-
-      final tracker = AutomaticStepTrackerController(
-        sensorSource: sensor,
-        preferencesStore: prefsStore,
-        syncCoordinator: AutomaticStepSyncCoordinator(
-          repository: stepsRepo,
-          checkpointStore: checkpointStore,
-        ),
-        metricsController: metricsController,
-        clock: () => DateTime(2026, 12, 29, 10),
-      );
-      final coordinator = StepNotificationCoordinator(
-        tracker: tracker,
-        notificationService: notificationService,
-        metricsController: metricsController,
-      );
-
-      addTearDown(metricsController.dispose);
-      addTearDown(coordinator.dispose);
-      addTearDown(tracker.dispose);
-      addTearDown(sensor.close);
-
-      await tracker.syncWithAuthSession(
-        status: AuthSessionStatus.authenticated,
-        userId: _ownerA,
-        generation: 1,
-      );
-      await metricsController.waitForPendingLoads();
-
-      // Anchor hardware counter at 1,000 then advance by 5,420 steps.
-      sensor.emit(
-        StepSensorReading(
-          sensorKind: StepSensorKind.stepCounter,
-          rawValue: 1000,
-          timestamp: DateTime(2026, 12, 29, 10, 1),
-          elapsedRealtimeMs: 10000,
-        ),
-      );
-      sensor.emit(
-        StepSensorReading(
-          sensorKind: StepSensorKind.stepCounter,
-          rawValue: 6420,
-          timestamp: DateTime(2026, 12, 29, 10, 2),
-          elapsedRealtimeMs: 70000,
-        ),
-      );
-      await tracker.waitForPendingReadings();
-      await coordinator.waitForPendingUpdates();
-      await tracker.waitForPendingBackgroundNotifications();
-
-      // 5420 * (175 * 0.00414) / 1000 = 3.92679 km -> 3.93 km; 70 * 3.92679 * 0.50 = 137.43765 -> 137 kcal.
-      const walkedBody = '5,420 steps · Est. 3.93 km · ~137 kcal';
-      expect(notificationService.shownPayloads.last.body, walkedBody);
-      expect(sensor.backgroundNotificationUpdates.last.body, walkedBody);
-
-      // Simulate out-of-band profile/weight edit followed by app resume.
-      weightRecords.latestResult = WeightSuccess<WeightRecord?>(
-        _weightRecord(80),
-      );
-      await tracker.handleAppLifecycleState(AppLifecycleState.resumed);
-      await metricsController.waitForPendingLoads();
-      await coordinator.waitForPendingUpdates();
-      await tracker.waitForPendingBackgroundNotifications();
-
-      // 80 * 3.92679 * 0.50 = 157.0716 -> 157 kcal.
-      const resumedBody = '5,420 steps · Est. 3.93 km · ~157 kcal';
-      expect(notificationService.shownPayloads.last.body, resumedBody);
-      expect(sensor.backgroundNotificationUpdates.last.body, resumedBody);
-    });
-
-    testWidgets('StepNotificationCoordinatorScope.refreshMetricsIfPresent refreshes via scope and no-ops when unscoped', (tester) async {
-      late BuildContext unscopedContext;
-      await tester.pumpWidget(
-        Directionality(
-          textDirection: TextDirection.ltr,
-          child: Builder(
-            builder: (context) {
-              unscopedContext = context;
-              return const SizedBox.shrink();
-            },
+  group(
+    'Foreground & background notification synchronization with metrics',
+    () {
+      test('produces identical foreground and background payloads and updates without step changes on height, weight, unit edits, and sign-out', () async {
+        final profileRepos = FakeProfileRepositories(
+          existingProfile: _personalProfile(
+            owner: _ownerA,
+            heightCm: 175,
+            unit: MeasurementSystem.metric,
           ),
-        ),
-      );
-      // Isolated widget trees without scopes must not throw.
-      StepNotificationCoordinatorScope.refreshMetricsIfPresent(unscopedContext);
+          existingFitnessProfile: _fitnessProfile(
+            owner: _ownerA,
+            currentWeightKg: 80,
+          ),
+        );
+        profileRepos.profile.ownerUserId = _ownerA;
+        profileRepos.fitness.ownerUserId = _ownerA;
 
-      final profileRepos = FakeProfileRepositories(
-        existingProfile: _personalProfile(
-          owner: _ownerA,
-          heightCm: 175,
-          unit: MeasurementSystem.metric,
-        ),
-        existingFitnessProfile: _fitnessProfile(
-          owner: _ownerA,
-          currentWeightKg: 70,
-        ),
-      );
-      profileRepos.profile.ownerUserId = _ownerA;
-      profileRepos.fitness.ownerUserId = _ownerA;
+        final weightRecords = _FakeWeightRecordRepository(
+          latestResult: WeightSuccess<WeightRecord?>(_weightRecord(70)),
+        );
+        String? activeAuthOwner = _ownerA;
+        final weightRepos = WeightRepositories(
+          records: weightRecords,
+          goals: _FakeWeightGoalRepository(),
+          authenticatedUserId: () => activeAuthOwner,
+        );
 
-      final weightRecords = _FakeWeightRecordRepository(
-        latestResult: WeightSuccess<WeightRecord?>(_weightRecord(70)),
-      );
-      final weightRepos = WeightRepositories(
-        records: weightRecords,
-        goals: _FakeWeightGoalRepository(),
-        authenticatedUserId: () => _ownerA,
-      );
+        final metricsController = StepNotificationMetricsController(
+          profileRepositories: profileRepos.bundle,
+          weightRepositories: weightRepos,
+        );
+        final stepsRepo = FakeDailyStepsRepository();
+        final sensor = _FakeSensorSource();
+        final prefsStore = LocalStepTrackingPreferencesStore(
+          store: _MemPrefsKv(),
+        );
+        await prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true);
+        final checkpointStore = LocalStepCheckpointStore(
+          store: _MemCheckpointKv(),
+        );
+        final notificationService = _FakeNotificationService();
 
-      final metricsController = StepNotificationMetricsController(
-        profileRepositories: profileRepos.bundle,
-        weightRepositories: weightRepos,
-      );
-      final sensor = _FakeSensorSource();
-      final prefsStore = LocalStepTrackingPreferencesStore(store: _MemPrefsKv());
-      await pumpUntilComplete(
-        tester,
-        prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true),
-      );
-      final notificationService = _FakeNotificationService();
-      final tracker = AutomaticStepTrackerController(
-        sensorSource: sensor,
-        preferencesStore: prefsStore,
-        syncCoordinator: AutomaticStepSyncCoordinator(
-          repository: FakeDailyStepsRepository(),
-          checkpointStore: LocalStepCheckpointStore(store: _MemCheckpointKv()),
-        ),
-        metricsController: metricsController,
-        clock: () => DateTime(2026, 12, 29, 10),
-      );
-      final coordinator = StepNotificationCoordinator(
-        tracker: tracker,
-        notificationService: notificationService,
-        metricsController: metricsController,
-      );
+        final tracker = AutomaticStepTrackerController(
+          sensorSource: sensor,
+          preferencesStore: prefsStore,
+          syncCoordinator: AutomaticStepSyncCoordinator(
+            repository: stepsRepo,
+            checkpointStore: checkpointStore,
+          ),
+          metricsController: metricsController,
+          clock: () => DateTime(2026, 12, 29, 10),
+        );
+        final coordinator = StepNotificationCoordinator(
+          tracker: tracker,
+          notificationService: notificationService,
+          metricsController: metricsController,
+        );
 
-      addTearDown(metricsController.dispose);
-      addTearDown(coordinator.dispose);
-      addTearDown(tracker.dispose);
-      addTearDown(sensor.close);
+        addTearDown(metricsController.dispose);
+        addTearDown(coordinator.dispose);
+        addTearDown(tracker.dispose);
+        addTearDown(sensor.close);
 
-      await pumpUntilComplete(
-        tester,
-        tracker.syncWithAuthSession(
+        await tracker.syncWithAuthSession(
           status: AuthSessionStatus.authenticated,
           userId: _ownerA,
           generation: 1,
-        ),
-      );
-      await pumpUntilComplete(tester, metricsController.waitForPendingLoads());
-      await pumpUntilComplete(
-        tester,
-        tracker.notifyManualSaveSucceeded(
+        );
+        await metricsController.waitForPendingLoads();
+        await tracker.notifyManualSaveSucceeded(
           DailyStepRecord(
-            id: '123e4567-e89b-42d3-a456-426614174903',
+            id: '123e4567-e89b-42d3-a456-426614174901',
             ownerUserId: _ownerA,
             calendarDate: DateTime.utc(2026, 12, 29),
             stepCount: 10000,
@@ -1258,51 +935,403 @@ void main() {
             createdAt: DateTime.utc(2026, 12, 29, 10),
             updatedAt: DateTime.utc(2026, 12, 29, 10),
           ),
-        ),
-      );
-      await pumpUntilComplete(tester, coordinator.waitForPendingUpdates());
+        );
+        await coordinator.waitForPendingUpdates();
+        await tracker.waitForPendingBackgroundNotifications();
 
-      late BuildContext scopedContext;
-      await tester.pumpWidget(
-        Directionality(
-          textDirection: TextDirection.ltr,
-          child: AutomaticStepTrackerScope(
-            controller: tracker,
-            child: StepNotificationCoordinatorScope(
-              coordinator: coordinator,
+        const initialExpectedBody = '10,000 steps · Est. 7.25 km · ~254 kcal';
+        expect(
+          notificationService.shownPayloads.last.body,
+          initialExpectedBody,
+        );
+        expect(
+          sensor.backgroundNotificationUpdates.last.body,
+          initialExpectedBody,
+        );
+
+        // 1. Weight change updates both foreground & background without changing steps.
+        weightRecords.latestResult = WeightSuccess<WeightRecord?>(
+          _weightRecord(80),
+        );
+        await coordinator.refreshMetrics();
+        await coordinator.waitForPendingUpdates();
+        await tracker.waitForPendingBackgroundNotifications();
+
+        const weightUpdatedBody = '10,000 steps · Est. 7.25 km · ~290 kcal';
+        expect(notificationService.shownPayloads.last.body, weightUpdatedBody);
+        expect(
+          sensor.backgroundNotificationUpdates.last.body,
+          weightUpdatedBody,
+        );
+
+        // 2. Height change updates both foreground & background without changing steps.
+        profileRepos.profile.existingProfile = _personalProfile(
+          owner: _ownerA,
+          heightCm: 180,
+          unit: MeasurementSystem.metric,
+        );
+        await coordinator.refreshMetrics();
+        await coordinator.waitForPendingUpdates();
+        await tracker.waitForPendingBackgroundNotifications();
+
+        const heightUpdatedBody = '10,000 steps · Est. 7.45 km · ~298 kcal';
+        expect(notificationService.shownPayloads.last.body, heightUpdatedBody);
+        expect(
+          sensor.backgroundNotificationUpdates.last.body,
+          heightUpdatedBody,
+        );
+
+        // 3. Measurement preference change (metric -> imperial) updates both without changing steps.
+        profileRepos.profile.existingProfile = _personalProfile(
+          owner: _ownerA,
+          heightCm: 180,
+          unit: MeasurementSystem.imperial,
+        );
+        await coordinator.refreshMetrics();
+        await coordinator.waitForPendingUpdates();
+        await tracker.waitForPendingBackgroundNotifications();
+
+        const unitUpdatedBody = '10,000 steps · Est. 4.63 mi · ~298 kcal';
+        expect(notificationService.shownPayloads.last.body, unitUpdatedBody);
+        expect(sensor.backgroundNotificationUpdates.last.body, unitUpdatedBody);
+
+        // 4. Deleting weight record and fitness weight omits calories cleanly.
+        weightRecords.latestResult = const WeightSuccess<WeightRecord?>(null);
+        profileRepos.fitness.existingProfile = _fitnessProfile(
+          owner: _ownerA,
+          currentWeightKg: null,
+        );
+        await coordinator.refreshMetrics();
+        await coordinator.waitForPendingUpdates();
+        await tracker.waitForPendingBackgroundNotifications();
+
+        const noCaloriesBody = '10,000 steps · Est. 4.63 mi';
+        expect(notificationService.shownPayloads.last.body, noCaloriesBody);
+        expect(sensor.backgroundNotificationUpdates.last.body, noCaloriesBody);
+
+        // 5. Sign out clears cached metrics and cancels notification; owner B cannot see owner A metrics.
+        activeAuthOwner = null;
+        await tracker.syncWithAuthSession(
+          status: AuthSessionStatus.unauthenticated,
+          userId: null,
+          generation: 2,
+        );
+        await coordinator.waitForPendingUpdates();
+        expect(metricsController.currentOwner, isNull);
+        expect(
+          metricsController.metrics,
+          const StepNotificationMetricsContext.empty(),
+        );
+        expect(notificationService.cancelCalls, greaterThanOrEqualTo(1));
+
+        activeAuthOwner = _ownerB;
+        profileRepos.profile.ownerUserId = _ownerB;
+        profileRepos.fitness.ownerUserId = _ownerB;
+        profileRepos.profile.existingProfile = _personalProfile(
+          owner: _ownerB,
+          heightCm: 165,
+          unit: MeasurementSystem.metric,
+        );
+        profileRepos.fitness.existingProfile = _fitnessProfile(
+          owner: _ownerB,
+          currentWeightKg: 60,
+        );
+        await prefsStore.setEnabled(ownerUserId: _ownerB, enabled: true);
+
+        await tracker.syncWithAuthSession(
+          status: AuthSessionStatus.authenticated,
+          userId: _ownerB,
+          generation: 3,
+        );
+        await metricsController.waitForPendingLoads();
+        await tracker.notifyManualSaveSucceeded(
+          DailyStepRecord(
+            id: '123e4567-e89b-42d3-a456-426614174902',
+            ownerUserId: _ownerB,
+            calendarDate: DateTime.utc(2026, 12, 29),
+            stepCount: 5000,
+            source: StepRecordingSource.manual,
+            createdAt: DateTime.utc(2026, 12, 29, 10),
+            updatedAt: DateTime.utc(2026, 12, 29, 10),
+          ),
+        );
+        await coordinator.waitForPendingUpdates();
+        await tracker.waitForPendingBackgroundNotifications();
+
+        // 5000 * (165 * 0.00414) / 1000 = 3.4155 km -> 3.42 km; 60 * 3.4155 * 0.50 = 102.465 -> 102 kcal.
+        expect(
+          notificationService.shownPayloads.last.body,
+          '5,000 steps · Est. 3.42 km · ~102 kcal',
+        );
+        expect(
+          sensor.backgroundNotificationUpdates.last.body,
+          '5,000 steps · Est. 3.42 km · ~102 kcal',
+        );
+      });
+
+      test('live sensor increments and app resume refresh multi-metric foreground and background notifications', () async {
+        final profileRepos = FakeProfileRepositories(
+          existingProfile: _personalProfile(
+            owner: _ownerA,
+            heightCm: 175,
+            unit: MeasurementSystem.metric,
+          ),
+          existingFitnessProfile: _fitnessProfile(
+            owner: _ownerA,
+            currentWeightKg: 70,
+          ),
+        );
+        profileRepos.profile.ownerUserId = _ownerA;
+        profileRepos.fitness.ownerUserId = _ownerA;
+
+        final weightRecords = _FakeWeightRecordRepository(
+          latestResult: WeightSuccess<WeightRecord?>(_weightRecord(70)),
+        );
+        final weightRepos = WeightRepositories(
+          records: weightRecords,
+          goals: _FakeWeightGoalRepository(),
+          authenticatedUserId: () => _ownerA,
+        );
+
+        final metricsController = StepNotificationMetricsController(
+          profileRepositories: profileRepos.bundle,
+          weightRepositories: weightRepos,
+        );
+        final stepsRepo = FakeDailyStepsRepository();
+        final sensor = _FakeSensorSource();
+        final prefsStore = LocalStepTrackingPreferencesStore(
+          store: _MemPrefsKv(),
+        );
+        await prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true);
+        final checkpointStore = LocalStepCheckpointStore(
+          store: _MemCheckpointKv(),
+        );
+        final notificationService = _FakeNotificationService();
+
+        final tracker = AutomaticStepTrackerController(
+          sensorSource: sensor,
+          preferencesStore: prefsStore,
+          syncCoordinator: AutomaticStepSyncCoordinator(
+            repository: stepsRepo,
+            checkpointStore: checkpointStore,
+          ),
+          metricsController: metricsController,
+          clock: () => DateTime(2026, 12, 29, 10),
+        );
+        final coordinator = StepNotificationCoordinator(
+          tracker: tracker,
+          notificationService: notificationService,
+          metricsController: metricsController,
+        );
+
+        addTearDown(metricsController.dispose);
+        addTearDown(coordinator.dispose);
+        addTearDown(tracker.dispose);
+        addTearDown(sensor.close);
+
+        await tracker.syncWithAuthSession(
+          status: AuthSessionStatus.authenticated,
+          userId: _ownerA,
+          generation: 1,
+        );
+        await metricsController.waitForPendingLoads();
+
+        // Anchor hardware counter at 1,000 then advance by 5,420 steps.
+        sensor.emit(
+          StepSensorReading(
+            sensorKind: StepSensorKind.stepCounter,
+            rawValue: 1000,
+            timestamp: DateTime(2026, 12, 29, 10, 1),
+            elapsedRealtimeMs: 10000,
+          ),
+        );
+        sensor.emit(
+          StepSensorReading(
+            sensorKind: StepSensorKind.stepCounter,
+            rawValue: 6420,
+            timestamp: DateTime(2026, 12, 29, 10, 2),
+            elapsedRealtimeMs: 70000,
+          ),
+        );
+        await tracker.waitForPendingReadings();
+        await coordinator.waitForPendingUpdates();
+        await tracker.waitForPendingBackgroundNotifications();
+
+        // 5420 * (175 * 0.00414) / 1000 = 3.92679 km -> 3.93 km; 70 * 3.92679 * 0.50 = 137.43765 -> 137 kcal.
+        const walkedBody = '5,420 steps · Est. 3.93 km · ~137 kcal';
+        expect(notificationService.shownPayloads.last.body, walkedBody);
+        expect(sensor.backgroundNotificationUpdates.last.body, walkedBody);
+
+        // Simulate out-of-band profile/weight edit followed by app resume.
+        weightRecords.latestResult = WeightSuccess<WeightRecord?>(
+          _weightRecord(80),
+        );
+        await tracker.handleAppLifecycleState(AppLifecycleState.resumed);
+        await metricsController.waitForPendingLoads();
+        await coordinator.waitForPendingUpdates();
+        await tracker.waitForPendingBackgroundNotifications();
+
+        // 80 * 3.92679 * 0.50 = 157.0716 -> 157 kcal.
+        const resumedBody = '5,420 steps · Est. 3.93 km · ~157 kcal';
+        expect(notificationService.shownPayloads.last.body, resumedBody);
+        expect(sensor.backgroundNotificationUpdates.last.body, resumedBody);
+      });
+
+      testWidgets(
+        'StepNotificationCoordinatorScope.refreshMetricsIfPresent refreshes via scope and no-ops when unscoped',
+        (tester) async {
+          late BuildContext unscopedContext;
+          await tester.pumpWidget(
+            Directionality(
+              textDirection: TextDirection.ltr,
               child: Builder(
                 builder: (context) {
-                  scopedContext = context;
+                  unscopedContext = context;
                   return const SizedBox.shrink();
                 },
               ),
             ),
-          ),
-        ),
-      );
+          );
+          // Isolated widget trees without scopes must not throw.
+          StepNotificationCoordinatorScope.refreshMetricsIfPresent(
+            unscopedContext,
+          );
 
-      weightRecords.latestResult = WeightSuccess<WeightRecord?>(
-        _weightRecord(80),
-      );
-      StepNotificationCoordinatorScope.refreshMetricsIfPresent(scopedContext);
-      await tester.pump();
-      await pumpUntilComplete(tester, metricsController.waitForPendingLoads());
-      await pumpUntilComplete(tester, coordinator.waitForPendingUpdates());
-      await pumpUntilComplete(
-        tester,
-        tracker.waitForPendingBackgroundNotifications(),
-      );
+          final profileRepos = FakeProfileRepositories(
+            existingProfile: _personalProfile(
+              owner: _ownerA,
+              heightCm: 175,
+              unit: MeasurementSystem.metric,
+            ),
+            existingFitnessProfile: _fitnessProfile(
+              owner: _ownerA,
+              currentWeightKg: 70,
+            ),
+          );
+          profileRepos.profile.ownerUserId = _ownerA;
+          profileRepos.fitness.ownerUserId = _ownerA;
 
-      expect(
-        notificationService.shownPayloads.last.body,
-        '10,000 steps · Est. 7.25 km · ~290 kcal',
+          final weightRecords = _FakeWeightRecordRepository(
+            latestResult: WeightSuccess<WeightRecord?>(_weightRecord(70)),
+          );
+          final weightRepos = WeightRepositories(
+            records: weightRecords,
+            goals: _FakeWeightGoalRepository(),
+            authenticatedUserId: () => _ownerA,
+          );
+
+          final metricsController = StepNotificationMetricsController(
+            profileRepositories: profileRepos.bundle,
+            weightRepositories: weightRepos,
+          );
+          final sensor = _FakeSensorSource();
+          final prefsStore = LocalStepTrackingPreferencesStore(
+            store: _MemPrefsKv(),
+          );
+          await pumpUntilComplete(
+            tester,
+            prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true),
+          );
+          final notificationService = _FakeNotificationService();
+          final tracker = AutomaticStepTrackerController(
+            sensorSource: sensor,
+            preferencesStore: prefsStore,
+            syncCoordinator: AutomaticStepSyncCoordinator(
+              repository: FakeDailyStepsRepository(),
+              checkpointStore: LocalStepCheckpointStore(
+                store: _MemCheckpointKv(),
+              ),
+            ),
+            metricsController: metricsController,
+            clock: () => DateTime(2026, 12, 29, 10),
+          );
+          final coordinator = StepNotificationCoordinator(
+            tracker: tracker,
+            notificationService: notificationService,
+            metricsController: metricsController,
+          );
+
+          addTearDown(metricsController.dispose);
+          addTearDown(coordinator.dispose);
+          addTearDown(tracker.dispose);
+          addTearDown(sensor.close);
+
+          await pumpUntilComplete(
+            tester,
+            tracker.syncWithAuthSession(
+              status: AuthSessionStatus.authenticated,
+              userId: _ownerA,
+              generation: 1,
+            ),
+          );
+          await pumpUntilComplete(
+            tester,
+            metricsController.waitForPendingLoads(),
+          );
+          await pumpUntilComplete(
+            tester,
+            tracker.notifyManualSaveSucceeded(
+              DailyStepRecord(
+                id: '123e4567-e89b-42d3-a456-426614174903',
+                ownerUserId: _ownerA,
+                calendarDate: DateTime.utc(2026, 12, 29),
+                stepCount: 10000,
+                source: StepRecordingSource.manual,
+                createdAt: DateTime.utc(2026, 12, 29, 10),
+                updatedAt: DateTime.utc(2026, 12, 29, 10),
+              ),
+            ),
+          );
+          await pumpUntilComplete(tester, coordinator.waitForPendingUpdates());
+
+          late BuildContext scopedContext;
+          await tester.pumpWidget(
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: AutomaticStepTrackerScope(
+                controller: tracker,
+                child: StepNotificationCoordinatorScope(
+                  coordinator: coordinator,
+                  child: Builder(
+                    builder: (context) {
+                      scopedContext = context;
+                      return const SizedBox.shrink();
+                    },
+                  ),
+                ),
+              ),
+            ),
+          );
+
+          weightRecords.latestResult = WeightSuccess<WeightRecord?>(
+            _weightRecord(80),
+          );
+          StepNotificationCoordinatorScope.refreshMetricsIfPresent(
+            scopedContext,
+          );
+          await tester.pump();
+          await pumpUntilComplete(
+            tester,
+            metricsController.waitForPendingLoads(),
+          );
+          await pumpUntilComplete(tester, coordinator.waitForPendingUpdates());
+          await pumpUntilComplete(
+            tester,
+            tracker.waitForPendingBackgroundNotifications(),
+          );
+
+          expect(
+            notificationService.shownPayloads.last.body,
+            '10,000 steps · Est. 7.25 km · ~290 kcal',
+          );
+          expect(
+            sensor.backgroundNotificationUpdates.last.body,
+            '10,000 steps · Est. 7.25 km · ~290 kcal',
+          );
+        },
       );
-      expect(
-        sensor.backgroundNotificationUpdates.last.body,
-        '10,000 steps · Est. 7.25 km · ~290 kcal',
-      );
-    });
-  });
+    },
+  );
 
   group('StepNotificationDisplaySnapshot and dynamic goal parity', () {
     test('populates structured snapshot for configured goal, goal reached, and no-goal state', () {
@@ -1457,9 +1486,13 @@ void main() {
         dailyStepsRepository: stepsRepo,
       );
       final sensor = _FakeSensorSource();
-      final prefsStore = LocalStepTrackingPreferencesStore(store: _MemPrefsKv());
+      final prefsStore = LocalStepTrackingPreferencesStore(
+        store: _MemPrefsKv(),
+      );
       await prefsStore.setEnabled(ownerUserId: fakeStepsOwner, enabled: true);
-      final checkpointStore = LocalStepCheckpointStore(store: _MemCheckpointKv());
+      final checkpointStore = LocalStepCheckpointStore(
+        store: _MemCheckpointKv(),
+      );
       final notificationService = _FakeNotificationService();
 
       final tracker = AutomaticStepTrackerController(
@@ -1504,7 +1537,10 @@ void main() {
       await tracker.waitForPendingBackgroundNotifications();
 
       expect(metricsController.metrics.dailyGoal, 9000);
-      expect(notificationService.shownPayloads.last.displaySnapshot?.dailyGoal, 9000);
+      expect(
+        notificationService.shownPayloads.last.displaySnapshot?.dailyGoal,
+        9000,
+      );
       expect(
         notificationService.shownPayloads.last.displaySnapshot?.progressPercent,
         50,
@@ -1597,9 +1633,13 @@ void main() {
         dailyStepsRepository: stepsRepo,
       );
       final sensor = _FakeSensorSource();
-      final prefsStore = LocalStepTrackingPreferencesStore(store: _MemPrefsKv());
+      final prefsStore = LocalStepTrackingPreferencesStore(
+        store: _MemPrefsKv(),
+      );
       await prefsStore.setEnabled(ownerUserId: fakeStepsOwner, enabled: true);
-      final checkpointStore = LocalStepCheckpointStore(store: _MemCheckpointKv());
+      final checkpointStore = LocalStepCheckpointStore(
+        store: _MemCheckpointKv(),
+      );
       await checkpointStore.save(
         DailyStepCheckpoint(
           ownerUserId: fakeStepsOwner,

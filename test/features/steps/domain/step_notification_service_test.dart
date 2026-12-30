@@ -60,56 +60,60 @@ void main() {
   });
 
   group('StepNotificationPermissionResult', () {
-    test('parses valid granted, notRequired, denied, and permanentlyDenied maps', () {
-      final granted = StepNotificationPermissionResult.fromChannelMap(
-        const <String, Object>{
-          'status': 'granted',
-          'notificationsEnabled': true,
-          'runtimePermissionGranted': true,
-          'canShowNotification': true,
-        },
-      );
-      expect(granted.state, StepNotificationPermissionState.granted);
-      expect(granted.notificationsEnabled, isTrue);
-      expect(granted.runtimePermissionGranted, isTrue);
-      expect(granted.canShowNotification, isTrue);
+    test(
+      'parses valid granted, notRequired, denied, and permanentlyDenied maps',
+      () {
+        final granted = StepNotificationPermissionResult.fromChannelMap(
+          const <String, Object>{
+            'status': 'granted',
+            'notificationsEnabled': true,
+            'runtimePermissionGranted': true,
+            'canShowNotification': true,
+          },
+        );
+        expect(granted.state, StepNotificationPermissionState.granted);
+        expect(granted.notificationsEnabled, isTrue);
+        expect(granted.runtimePermissionGranted, isTrue);
+        expect(granted.canShowNotification, isTrue);
 
-      final notRequired = StepNotificationPermissionResult.fromChannelMap(
-        const <String, Object>{
-          'status': 'not_required',
-          'notificationsEnabled': true,
-          'runtimePermissionGranted': true,
-          'canShowNotification': true,
-        },
-      );
-      expect(notRequired.state, StepNotificationPermissionState.notRequired);
-      expect(notRequired.canShowNotification, isTrue);
+        final notRequired = StepNotificationPermissionResult.fromChannelMap(
+          const <String, Object>{
+            'status': 'not_required',
+            'notificationsEnabled': true,
+            'runtimePermissionGranted': true,
+            'canShowNotification': true,
+          },
+        );
+        expect(notRequired.state, StepNotificationPermissionState.notRequired);
+        expect(notRequired.canShowNotification, isTrue);
 
-      final denied = StepNotificationPermissionResult.fromChannelMap(
-        const <String, Object>{
-          'status': 'denied',
-          'notificationsEnabled': true,
-          'runtimePermissionGranted': false,
-          'canShowNotification': false,
-        },
-      );
-      expect(denied.state, StepNotificationPermissionState.denied);
-      expect(denied.canShowNotification, isFalse);
+        final denied = StepNotificationPermissionResult.fromChannelMap(
+          const <String, Object>{
+            'status': 'denied',
+            'notificationsEnabled': true,
+            'runtimePermissionGranted': false,
+            'canShowNotification': false,
+          },
+        );
+        expect(denied.state, StepNotificationPermissionState.denied);
+        expect(denied.canShowNotification, isFalse);
 
-      final permanentlyDenied = StepNotificationPermissionResult.fromChannelMap(
-        const <String, Object>{
-          'status': 'permanently_denied',
-          'notificationsEnabled': true,
-          'runtimePermissionGranted': false,
-          'canShowNotification': false,
-        },
-      );
-      expect(
-        permanentlyDenied.state,
-        StepNotificationPermissionState.permanentlyDenied,
-      );
-      expect(permanentlyDenied.canShowNotification, isFalse);
-    });
+        final permanentlyDenied =
+            StepNotificationPermissionResult.fromChannelMap(
+              const <String, Object>{
+                'status': 'permanently_denied',
+                'notificationsEnabled': true,
+                'runtimePermissionGranted': false,
+                'canShowNotification': false,
+              },
+            );
+        expect(
+          permanentlyDenied.state,
+          StepNotificationPermissionState.permanentlyDenied,
+        );
+        expect(permanentlyDenied.canShowNotification, isFalse);
+      },
+    );
 
     test('downgrades contradictory granted responses and fails closed on malformed maps', () {
       final contradictoryGranted =

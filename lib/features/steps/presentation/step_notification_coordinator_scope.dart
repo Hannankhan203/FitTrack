@@ -17,12 +17,9 @@ class StepNotificationCoordinatorScope
     super.key,
   }) : super(notifier: coordinator);
 
-  static StepNotificationCoordinator? maybeOf(BuildContext context) =>
-      context
-          .dependOnInheritedWidgetOfExactType<
-            StepNotificationCoordinatorScope
-          >()
-          ?.notifier;
+  static StepNotificationCoordinator? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<StepNotificationCoordinatorScope>()
+      ?.notifier;
 
   static StepNotificationCoordinator of(BuildContext context) =>
       maybeOf(context) ??

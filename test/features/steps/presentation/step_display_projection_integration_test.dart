@@ -329,13 +329,12 @@ class _ProjectionFakeSensorSource
   Future<bool> openAppSettings() async => true;
 
   @override
-  Future<StepSensorStartResult> startListening() async =>
-      StepSensorStartResult(
-        started: true,
-        status: StepTrackingStatus.listening,
-        activeSensor: StepSensorKind.stepCounter,
-        permissionState: StepPermissionState.granted,
-      );
+  Future<StepSensorStartResult> startListening() async => StepSensorStartResult(
+    started: true,
+    status: StepTrackingStatus.listening,
+    activeSensor: StepSensorKind.stepCounter,
+    permissionState: StepPermissionState.granted,
+  );
 
   @override
   Future<void> stopListening() async {}
@@ -737,9 +736,13 @@ void main() {
       );
       final stepsRepo = FakeDailyStepsRepository();
       final sensor = _ProjectionFakeSensorSource(nativeSessionEpoch: 3);
-      final prefsStore = LocalStepTrackingPreferencesStore(store: _MemPrefsKv());
+      final prefsStore = LocalStepTrackingPreferencesStore(
+        store: _MemPrefsKv(),
+      );
       await prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true);
-      final checkpointStore = LocalStepCheckpointStore(store: _MemCheckpointKv());
+      final checkpointStore = LocalStepCheckpointStore(
+        store: _MemCheckpointKv(),
+      );
       final notificationService = _FakeNotificationService();
 
       final tracker = AutomaticStepTrackerController(
@@ -875,7 +878,9 @@ void main() {
     });
 
     test('defers seeding until spool recovery finishes without double-counting buffered readings', () async {
-      final checkpointStore = LocalStepCheckpointStore(store: _MemCheckpointKv());
+      final checkpointStore = LocalStepCheckpointStore(
+        store: _MemCheckpointKv(),
+      );
       await checkpointStore.save(
         _checkpoint(
           accumulatedSteps: 1000,
@@ -885,7 +890,9 @@ void main() {
           lastEventTimestamp: DateTime(2026, 12, 29, 9, 50),
         ),
       );
-      final prefsStore = LocalStepTrackingPreferencesStore(store: _MemPrefsKv());
+      final prefsStore = LocalStepTrackingPreferencesStore(
+        store: _MemPrefsKv(),
+      );
       await prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true);
 
       final sensor = _ProjectionFakeSensorSource(nativeSessionEpoch: 2)
@@ -944,7 +951,9 @@ void main() {
     });
 
     test('retries once on staleSession with fresh sessionEpoch and recovers from transient seed errors', () async {
-      final prefsStore = LocalStepTrackingPreferencesStore(store: _MemPrefsKv());
+      final prefsStore = LocalStepTrackingPreferencesStore(
+        store: _MemPrefsKv(),
+      );
       await prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true);
       final sensor = _ProjectionFakeSensorSource(
         nativeSessionEpoch: 5,
@@ -1010,130 +1019,132 @@ void main() {
       await tracker.waitForPendingDisplayProjectionSeeds();
 
       expect(sensor.seededProjections.length, countBeforeStale + 2);
-      expect(
-        sensor.seededProjections[countBeforeStale].sessionEpoch,
-        5,
-      );
-      expect(
-        sensor.seededProjections[countBeforeStale + 1].sessionEpoch,
-        9,
-      );
+      expect(sensor.seededProjections[countBeforeStale].sessionEpoch, 5);
+      expect(sensor.seededProjections[countBeforeStale + 1].sessionEpoch, 9);
       expect(
         sensor.seededProjections[countBeforeStale + 1].baseAccumulatedSteps,
         750,
       );
     });
 
-    test('isolates owner switch and sign-out during delayed async metric loads', () async {
-      final delayedProfileRepo = _DelayedProfileRepository(_ownerA);
-      final completerA = Completer<ProfileDataResult<PersonalProfile?>>();
-      delayedProfileRepo.nextLoadCompleter = completerA;
+    test(
+      'isolates owner switch and sign-out during delayed async metric loads',
+      () async {
+        final delayedProfileRepo = _DelayedProfileRepository(_ownerA);
+        final completerA = Completer<ProfileDataResult<PersonalProfile?>>();
+        delayedProfileRepo.nextLoadCompleter = completerA;
 
-      final fakeRepos = FakeProfileRepositories(
-        existingFitnessProfile: _fitnessProfile(
-          owner: _ownerB,
-          currentWeightKg: 58,
-        ),
-      );
-      fakeRepos.fitness.ownerUserId = _ownerB;
+        final fakeRepos = FakeProfileRepositories(
+          existingFitnessProfile: _fitnessProfile(
+            owner: _ownerB,
+            currentWeightKg: 58,
+          ),
+        );
+        fakeRepos.fitness.ownerUserId = _ownerB;
 
-      final metricsController = StepNotificationMetricsController(
-        profileRepositories: ProfileDataRepositories(
-          profile: delayedProfileRepo,
-          fitnessProfile: fakeRepos.fitness,
-          fitnessTargets: fakeRepos.targets,
-        ),
-        weightRepositories: WeightRepositories(
-          records: _FakeWeightRecordRepository(),
-          goals: _FakeWeightGoalRepository(),
-          authenticatedUserId: () => _ownerB,
-        ),
-      );
-      final prefsStore = LocalStepTrackingPreferencesStore(store: _MemPrefsKv());
-      await prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true);
-      await prefsStore.setEnabled(ownerUserId: _ownerB, enabled: true);
+        final metricsController = StepNotificationMetricsController(
+          profileRepositories: ProfileDataRepositories(
+            profile: delayedProfileRepo,
+            fitnessProfile: fakeRepos.fitness,
+            fitnessTargets: fakeRepos.targets,
+          ),
+          weightRepositories: WeightRepositories(
+            records: _FakeWeightRecordRepository(),
+            goals: _FakeWeightGoalRepository(),
+            authenticatedUserId: () => _ownerB,
+          ),
+        );
+        final prefsStore = LocalStepTrackingPreferencesStore(
+          store: _MemPrefsKv(),
+        );
+        await prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true);
+        await prefsStore.setEnabled(ownerUserId: _ownerB, enabled: true);
 
-      final sensor = _ProjectionFakeSensorSource(nativeSessionEpoch: 1);
-      final tracker = AutomaticStepTrackerController(
-        sensorSource: sensor,
-        preferencesStore: prefsStore,
-        syncCoordinator: AutomaticStepSyncCoordinator(
-          repository: FakeDailyStepsRepository(),
-          checkpointStore: LocalStepCheckpointStore(store: _MemCheckpointKv()),
-        ),
-        metricsController: metricsController,
-        clock: () => DateTime(2026, 12, 29, 10),
-      );
-      addTearDown(metricsController.dispose);
-      addTearDown(tracker.dispose);
-      addTearDown(sensor.close);
+        final sensor = _ProjectionFakeSensorSource(nativeSessionEpoch: 1);
+        final tracker = AutomaticStepTrackerController(
+          sensorSource: sensor,
+          preferencesStore: prefsStore,
+          syncCoordinator: AutomaticStepSyncCoordinator(
+            repository: FakeDailyStepsRepository(),
+            checkpointStore: LocalStepCheckpointStore(
+              store: _MemCheckpointKv(),
+            ),
+          ),
+          metricsController: metricsController,
+          clock: () => DateTime(2026, 12, 29, 10),
+        );
+        addTearDown(metricsController.dispose);
+        addTearDown(tracker.dispose);
+        addTearDown(sensor.close);
 
-      final loadA = metricsController.syncOwner(_ownerA);
+        final loadA = metricsController.syncOwner(_ownerA);
 
-      // Switch to owner B before owner A's delayed profile completes.
-      delayedProfileRepo.ownerUserId = _ownerB;
-      delayedProfileRepo.result = ProfileDataSuccess<PersonalProfile?>(
-        _personalProfile(
-          owner: _ownerB,
-          heightCm: 162,
-          unit: MeasurementSystem.imperial,
-        ),
-      );
-      await tracker.syncWithAuthSession(
-        status: AuthSessionStatus.authenticated,
-        userId: _ownerB,
-        generation: 2,
-      );
-      await metricsController.syncOwner(_ownerB, forceRefresh: true);
+        // Switch to owner B before owner A's delayed profile completes.
+        delayedProfileRepo.ownerUserId = _ownerB;
+        delayedProfileRepo.result = ProfileDataSuccess<PersonalProfile?>(
+          _personalProfile(
+            owner: _ownerB,
+            heightCm: 162,
+            unit: MeasurementSystem.imperial,
+          ),
+        );
+        await tracker.syncWithAuthSession(
+          status: AuthSessionStatus.authenticated,
+          userId: _ownerB,
+          generation: 2,
+        );
+        await metricsController.syncOwner(_ownerB, forceRefresh: true);
 
-      completerA.complete(
-        ProfileDataSuccess<PersonalProfile?>(
-          _personalProfile(owner: _ownerA, heightCm: 195),
-        ),
-      );
-      await loadA;
+        completerA.complete(
+          ProfileDataSuccess<PersonalProfile?>(
+            _personalProfile(owner: _ownerA, heightCm: 195),
+          ),
+        );
+        await loadA;
 
-      await tracker.notifyManualSaveSucceeded(
-        DailyStepRecord(
-          id: _recordId1,
-          ownerUserId: _ownerB,
-          calendarDate: DateTime.utc(2026, 12, 29),
-          stepCount: 2200,
-          source: StepRecordingSource.manual,
-          createdAt: DateTime.utc(2026, 12, 29, 10),
-          updatedAt: DateTime.utc(2026, 12, 29, 10),
-        ),
-      );
-      await tracker.waitForPendingDisplayProjectionSeeds();
+        await tracker.notifyManualSaveSucceeded(
+          DailyStepRecord(
+            id: _recordId1,
+            ownerUserId: _ownerB,
+            calendarDate: DateTime.utc(2026, 12, 29),
+            stepCount: 2200,
+            source: StepRecordingSource.manual,
+            createdAt: DateTime.utc(2026, 12, 29, 10),
+            updatedAt: DateTime.utc(2026, 12, 29, 10),
+          ),
+        );
+        await tracker.waitForPendingDisplayProjectionSeeds();
 
-      expect(sensor.seededProjections.last.ownerUserId, _ownerB);
-      expect(sensor.seededProjections.last.heightCm, 162.0);
-      expect(sensor.seededProjections.last.weightKg, 58.0);
-      expect(sensor.seededProjections.last.measurementUnit, 'imperial');
+        expect(sensor.seededProjections.last.ownerUserId, _ownerB);
+        expect(sensor.seededProjections.last.heightCm, 162.0);
+        expect(sensor.seededProjections.last.weightKg, 58.0);
+        expect(sensor.seededProjections.last.measurementUnit, 'imperial');
 
-      // Sign-out during delayed profile load drops result and never seeds.
-      final signOutCompleter = Completer<ProfileDataResult<PersonalProfile?>>();
-      delayedProfileRepo.nextLoadCompleter = signOutCompleter;
-      final loadBeforeSignOut = metricsController.syncOwner(
-        _ownerB,
-        forceRefresh: true,
-      );
-      final seedsBeforeSignOut = sensor.seededProjections.length;
-      await tracker.syncWithAuthSession(
-        status: AuthSessionStatus.unauthenticated,
-        userId: null,
-        generation: 3,
-      );
-      signOutCompleter.complete(
-        ProfileDataSuccess<PersonalProfile?>(
-          _personalProfile(owner: _ownerB, heightCm: 199),
-        ),
-      );
-      await loadBeforeSignOut;
-      await tracker.waitForPendingDisplayProjectionSeeds();
+        // Sign-out during delayed profile load drops result and never seeds.
+        final signOutCompleter =
+            Completer<ProfileDataResult<PersonalProfile?>>();
+        delayedProfileRepo.nextLoadCompleter = signOutCompleter;
+        final loadBeforeSignOut = metricsController.syncOwner(
+          _ownerB,
+          forceRefresh: true,
+        );
+        final seedsBeforeSignOut = sensor.seededProjections.length;
+        await tracker.syncWithAuthSession(
+          status: AuthSessionStatus.unauthenticated,
+          userId: null,
+          generation: 3,
+        );
+        signOutCompleter.complete(
+          ProfileDataSuccess<PersonalProfile?>(
+            _personalProfile(owner: _ownerB, heightCm: 199),
+          ),
+        );
+        await loadBeforeSignOut;
+        await tracker.waitForPendingDisplayProjectionSeeds();
 
-      expect(metricsController.currentOwner, isNull);
-      expect(sensor.seededProjections.length, seedsBeforeSignOut);
-    });
+        expect(metricsController.currentOwner, isNull);
+        expect(sensor.seededProjections.length, seedsBeforeSignOut);
+      },
+    );
   });
 }

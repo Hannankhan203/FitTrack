@@ -455,14 +455,12 @@ final class _RecoveryHarness {
     _attachNewController();
   }
 
-  Future<void> signIn({
-    String owner = _ownerA,
-    int generation = 1,
-  }) => controller.syncWithAuthSession(
-    status: AuthSessionStatus.authenticated,
-    userId: owner,
-    generation: generation,
-  );
+  Future<void> signIn({String owner = _ownerA, int generation = 1}) =>
+      controller.syncWithAuthSession(
+        status: AuthSessionStatus.authenticated,
+        userId: owner,
+        generation: generation,
+      );
 
   Future<void> signOut({int generation = 2}) => controller.syncWithAuthSession(
     status: AuthSessionStatus.unauthenticated,
@@ -490,23 +488,20 @@ StepSensorReading _counter(int rawValue, DateTime ts, int elapsedMs) =>
       elapsedRealtimeMs: elapsedMs,
     );
 
-StepSensorReading _detectorBucket(
-  int eventCount,
-  DateTime ts,
-  int elapsedMs,
-) => StepSensorReading(
-  sensorKind: StepSensorKind.stepDetector,
-  rawValue: 1.0,
-  eventCount: eventCount,
-  timestamp: ts,
-  elapsedRealtimeMs: elapsedMs,
-);
+StepSensorReading _detectorBucket(int eventCount, DateTime ts, int elapsedMs) =>
+    StepSensorReading(
+      sensorKind: StepSensorKind.stepDetector,
+      rawValue: 1.0,
+      eventCount: eventCount,
+      timestamp: ts,
+      elapsedRealtimeMs: elapsedMs,
+    );
 
 void main() {
-  group('Durable native spool recovery — persistence before acknowledgement', () {
-    test(
-      'persists durable sync queue and checkpoint strictly before native ack while offline',
-      () async {
+  group(
+    'Durable native spool recovery — persistence before acknowledgement',
+    () {
+      test('persists durable sync queue and checkpoint strictly before native ack while offline', () async {
         final h = _RecoveryHarness(now: DateTime(2026, 12, 28, 12, 0));
         h.sensor.seedSpoolReading(
           ownerUserId: _ownerA,
@@ -539,12 +534,9 @@ void main() {
         expect(batches.single.calendarDate, DateTime.utc(2026, 12, 28));
         expect(batches.single.targetStepCount, 350);
         expect(h.sensor.spoolFor(_ownerA), isEmpty);
-      },
-    );
+      });
 
-    test(
-      'retains unacknowledged native readings on checkpoint write failure and redelivers cleanly on resume',
-      () async {
+      test('retains unacknowledged native readings on checkpoint write failure and redelivers cleanly on resume', () async {
         final h = _RecoveryHarness(now: DateTime(2026, 12, 28, 12, 0));
         h.sensor.seedSpoolReading(
           ownerUserId: _ownerA,
@@ -569,13 +561,13 @@ void main() {
         expect(h.sensor.ackHistory.single, (_ownerA, 2));
         expect(h.sensor.spoolFor(_ownerA), isEmpty);
         expect((await h.loadCheckpoint(_ownerA))!.accumulatedSteps, 220);
-        expect((await h.loadQueuedBatches(_ownerA)).single.targetStepCount, 220);
-      },
-    );
+        expect(
+          (await h.loadQueuedBatches(_ownerA)).single.targetStepCount,
+          220,
+        );
+      });
 
-    test(
-      'retains unacknowledged native readings on durable queue write failure and redelivers cleanly on resume',
-      () async {
+      test('retains unacknowledged native readings on durable queue write failure and redelivers cleanly on resume', () async {
         final h = _RecoveryHarness(now: DateTime(2026, 12, 28, 12, 0));
         h.sensor.seedSpoolReading(
           ownerUserId: _ownerA,
@@ -599,15 +591,18 @@ void main() {
 
         expect(h.sensor.spoolFor(_ownerA), isEmpty);
         expect((await h.loadCheckpoint(_ownerA))!.accumulatedSteps, 180);
-        expect((await h.loadQueuedBatches(_ownerA)).single.targetStepCount, 180);
-      },
-    );
-  });
+        expect(
+          (await h.loadQueuedBatches(_ownerA)).single.targetStepCount,
+          180,
+        );
+      });
+    },
+  );
 
-  group('Durable native spool recovery — crash & duplicate delivery safety', () {
-    test(
-      'prevents double-counting aggregated step_detector buckets across process crash before ack',
-      () async {
+  group(
+    'Durable native spool recovery — crash & duplicate delivery safety',
+    () {
+      test('prevents double-counting aggregated step_detector buckets across process crash before ack', () async {
         final h = _RecoveryHarness(
           now: DateTime(2026, 12, 28, 12, 0),
           capabilities: const StepSensorCapabilities(
@@ -649,12 +644,9 @@ void main() {
         expect(checkpoint.lastAppliedSpoolSequence, 2);
         expect((await h.loadQueuedBatches(_ownerA)).single.targetStepCount, 17);
         expect(h.sensor.spoolFor(_ownerA), isEmpty);
-      },
-    );
+      });
 
-    test(
-      'prevents double-counting step_counter readings across process crash before ack',
-      () async {
+      test('prevents double-counting step_counter readings across process crash before ack', () async {
         final h = _RecoveryHarness(now: DateTime(2026, 12, 28, 12, 0));
         h.sensor.seedSpoolReading(
           ownerUserId: _ownerA,
@@ -680,16 +672,19 @@ void main() {
         await h.signIn(owner: _ownerA, generation: 2);
 
         expect((await h.loadCheckpoint(_ownerA))!.accumulatedSteps, 550);
-        expect((await h.loadQueuedBatches(_ownerA)).single.targetStepCount, 550);
+        expect(
+          (await h.loadQueuedBatches(_ownerA)).single.targetStepCount,
+          550,
+        );
         expect(h.sensor.spoolFor(_ownerA), isEmpty);
-      },
-    );
-  });
+      });
+    },
+  );
 
-  group('Durable native spool recovery — owner isolation & account switching', () {
-    test(
-      'flushes previous owner spool locally without remote calls before switching to another owner',
-      () async {
+  group(
+    'Durable native spool recovery — owner isolation & account switching',
+    () {
+      test('flushes previous owner spool locally without remote calls before switching to another owner', () async {
         final h = _RecoveryHarness(
           now: DateTime(2026, 12, 28, 12, 0),
           enabledOwners: const <String>[_ownerA, _ownerB],
@@ -716,19 +711,19 @@ void main() {
         expect(h.stepsRepo.saveForDateCalls, 0);
         expect(h.sensor.spoolFor(_ownerA), isEmpty);
         expect((await h.loadCheckpoint(_ownerA))!.accumulatedSteps, 450);
-        expect((await h.loadQueuedBatches(_ownerA)).single.targetStepCount, 450);
+        expect(
+          (await h.loadQueuedBatches(_ownerA)).single.targetStepCount,
+          450,
+        );
 
         // Owner B has zero contamination from Owner A.
         expect(await h.loadCheckpoint(_ownerB), isNull);
         expect(await h.loadQueuedBatches(_ownerB), isEmpty);
         expect(h.controller.snapshot.ownerUserId, _ownerB);
         expect(h.controller.snapshot.todaySteps, isNull);
-      },
-    );
+      });
 
-    test(
-      'preserves previous owner native spool on handoff persistence failure and recovers when signing back in',
-      () async {
+      test('preserves previous owner native spool on handoff persistence failure and recovers when signing back in', () async {
         final h = _RecoveryHarness(
           now: DateTime(2026, 12, 28, 12, 0),
           enabledOwners: const <String>[_ownerA, _ownerB],
@@ -773,166 +768,160 @@ void main() {
 
         expect(h.sensor.spoolFor(_ownerA), isEmpty);
         expect((await h.loadCheckpoint(_ownerA))!.accumulatedSteps, 260);
-        expect((await h.loadQueuedBatches(_ownerA)).single.targetStepCount, 260);
-      },
-    );
-  });
+        expect(
+          (await h.loadQueuedBatches(_ownerA)).single.targetStepCount,
+          260,
+        );
+      });
+    },
+  );
 
   group('Durable native spool recovery — multi-day offline rollover', () {
-    test(
-      'combines prior-day checkpoint with multi-day offline spool into Prompt 2 durable queue without blocking tracking',
-      () async {
-        final day1 = DateTime(2026, 12, 26);
-        final day2 = DateTime(2026, 12, 27);
-        final day3 = DateTime(2026, 12, 28);
+    test('combines prior-day checkpoint with multi-day offline spool into Prompt 2 durable queue without blocking tracking', () async {
+      final day1 = DateTime(2026, 12, 26);
+      final day2 = DateTime(2026, 12, 27);
+      final day3 = DateTime(2026, 12, 28);
 
-        final h = _RecoveryHarness(now: DateTime(2026, 12, 28, 14, 0));
+      final h = _RecoveryHarness(now: DateTime(2026, 12, 28, 14, 0));
 
-        // Existing unsynchronized Day 1 checkpoint (400 steps, counter at 1400).
-        await h.checkpointStore.save(
-          DailyStepCheckpoint(
-            ownerUserId: _ownerA,
-            calendarDate: day1,
-            accumulatedSteps: 400,
-            sensorKind: StepSensorKind.stepCounter,
-            lastCounterValue: 1400,
-            lastEventTimestamp: DateTime(2026, 12, 26, 18, 0),
-            lastElapsedRealtimeMs: 100000,
-            updatedAt: DateTime(2026, 12, 26, 18, 0),
-            pendingSync: true,
-          ),
-        );
-
-        // Day 1 late evening: +300 more steps -> Day 1 total = 700.
-        h.sensor.seedSpoolReading(
+      // Existing unsynchronized Day 1 checkpoint (400 steps, counter at 1400).
+      await h.checkpointStore.save(
+        DailyStepCheckpoint(
           ownerUserId: _ownerA,
-          reading: _counter(1700, DateTime(2026, 12, 26, 22, 0), 14500000),
-        );
-        // Day 2 offline: anchor 2000 -> 2600 -> Day 2 total = 600.
-        h.sensor.seedSpoolReading(
-          ownerUserId: _ownerA,
-          reading: _counter(2000, DateTime(2026, 12, 27, 9, 0), 54100000),
-        );
-        h.sensor.seedSpoolReading(
-          ownerUserId: _ownerA,
-          reading: _counter(2600, DateTime(2026, 12, 27, 17, 0), 82900000),
-        );
-        // Day 3 offline: anchor 2900 -> 3350 -> Day 3 total = 450.
-        h.sensor.seedSpoolReading(
-          ownerUserId: _ownerA,
-          reading: _counter(2900, DateTime(2026, 12, 28, 9, 0), 140500000),
-        );
-        h.sensor.seedSpoolReading(
-          ownerUserId: _ownerA,
-          reading: _counter(3350, DateTime(2026, 12, 28, 13, 30), 156700000),
-        );
+          calendarDate: day1,
+          accumulatedSteps: 400,
+          sensorKind: StepSensorKind.stepCounter,
+          lastCounterValue: 1400,
+          lastEventTimestamp: DateTime(2026, 12, 26, 18, 0),
+          lastElapsedRealtimeMs: 100000,
+          updatedAt: DateTime(2026, 12, 26, 18, 0),
+          pendingSync: true,
+        ),
+      );
 
-        await h.signIn(owner: _ownerA, generation: 1);
+      // Day 1 late evening: +300 more steps -> Day 1 total = 700.
+      h.sensor.seedSpoolReading(
+        ownerUserId: _ownerA,
+        reading: _counter(1700, DateTime(2026, 12, 26, 22, 0), 14500000),
+      );
+      // Day 2 offline: anchor 2000 -> 2600 -> Day 2 total = 600.
+      h.sensor.seedSpoolReading(
+        ownerUserId: _ownerA,
+        reading: _counter(2000, DateTime(2026, 12, 27, 9, 0), 54100000),
+      );
+      h.sensor.seedSpoolReading(
+        ownerUserId: _ownerA,
+        reading: _counter(2600, DateTime(2026, 12, 27, 17, 0), 82900000),
+      );
+      // Day 3 offline: anchor 2900 -> 3350 -> Day 3 total = 450.
+      h.sensor.seedSpoolReading(
+        ownerUserId: _ownerA,
+        reading: _counter(2900, DateTime(2026, 12, 28, 9, 0), 140500000),
+      );
+      h.sensor.seedSpoolReading(
+        ownerUserId: _ownerA,
+        reading: _counter(3350, DateTime(2026, 12, 28, 13, 30), 156700000),
+      );
 
-        // All 3 calendar dates are durably queued in chronological order.
-        final batches = await h.loadQueuedBatches(_ownerA);
-        expect(batches, hasLength(3));
-        expect(batches[0].calendarDate, stepsCalendarDate(day1));
-        expect(batches[0].targetStepCount, 700);
-        expect(batches[1].calendarDate, stepsCalendarDate(day2));
-        expect(batches[1].targetStepCount, 600);
-        expect(batches[2].calendarDate, stepsCalendarDate(day3));
-        expect(batches[2].targetStepCount, 450);
+      await h.signIn(owner: _ownerA, generation: 1);
 
-        // Today (Day 3) is active, NOT rollover-blocked, and native spool is acked.
-        expect(h.controller.snapshot.isRolloverBlocked, isFalse);
-        expect(h.controller.snapshot.todaySteps, 450);
-        expect(h.controller.snapshot.activeDate, stepsCalendarDate(day3));
-        expect(h.sensor.spoolFor(_ownerA), isEmpty);
-        expect(h.sensor.ackHistory.single, (_ownerA, 5));
-      },
-    );
+      // All 3 calendar dates are durably queued in chronological order.
+      final batches = await h.loadQueuedBatches(_ownerA);
+      expect(batches, hasLength(3));
+      expect(batches[0].calendarDate, stepsCalendarDate(day1));
+      expect(batches[0].targetStepCount, 700);
+      expect(batches[1].calendarDate, stepsCalendarDate(day2));
+      expect(batches[1].targetStepCount, 600);
+      expect(batches[2].calendarDate, stepsCalendarDate(day3));
+      expect(batches[2].targetStepCount, 450);
+
+      // Today (Day 3) is active, NOT rollover-blocked, and native spool is acked.
+      expect(h.controller.snapshot.isRolloverBlocked, isFalse);
+      expect(h.controller.snapshot.todaySteps, 450);
+      expect(h.controller.snapshot.activeDate, stepsCalendarDate(day3));
+      expect(h.sensor.spoolFor(_ownerA), isEmpty);
+      expect(h.sensor.ackHistory.single, (_ownerA, 5));
+    });
   });
 
   group('Durable native spool recovery — Point 7 boot compatibility & corruption handling', () {
-    test(
-      'adopts Point 7 boot-restored service without duplicate start and recovers pre/post-reboot spool',
-      () async {
-        final h = _RecoveryHarness(now: DateTime(2026, 12, 28, 12, 0));
+    test('adopts Point 7 boot-restored service without duplicate start and recovers pre/post-reboot spool', () async {
+      final h = _RecoveryHarness(now: DateTime(2026, 12, 28, 12, 0));
 
-        // Pre-reboot counter readings: 5000 -> 5300 (+300 steps).
-        h.sensor.seedSpoolReading(
-          ownerUserId: _ownerA,
-          reading: _counter(5000, DateTime(2026, 12, 28, 8, 0), 600000),
-        );
-        h.sensor.seedSpoolReading(
-          ownerUserId: _ownerA,
-          reading: _counter(5300, DateTime(2026, 12, 28, 9, 0), 4200000),
-        );
-        // Post-reboot counter readings: elapsedRealtimeMs restarted, counter 100 -> 250 (+150 steps).
-        h.sensor.seedSpoolReading(
-          ownerUserId: _ownerA,
-          reading: StepSensorReading(
-            sensorKind: StepSensorKind.stepCounter,
-            rawValue: 100.0,
-            timestamp: DateTime(2026, 12, 28, 10, 0),
-            elapsedRealtimeMs: 15000,
-            isCounterReset: true,
-          ),
-        );
-        h.sensor.seedSpoolReading(
-          ownerUserId: _ownerA,
-          reading: _counter(250, DateTime(2026, 12, 28, 11, 0), 3615000),
-        );
+      // Pre-reboot counter readings: 5000 -> 5300 (+300 steps).
+      h.sensor.seedSpoolReading(
+        ownerUserId: _ownerA,
+        reading: _counter(5000, DateTime(2026, 12, 28, 8, 0), 600000),
+      );
+      h.sensor.seedSpoolReading(
+        ownerUserId: _ownerA,
+        reading: _counter(5300, DateTime(2026, 12, 28, 9, 0), 4200000),
+      );
+      // Post-reboot counter readings: elapsedRealtimeMs restarted, counter 100 -> 250 (+150 steps).
+      h.sensor.seedSpoolReading(
+        ownerUserId: _ownerA,
+        reading: StepSensorReading(
+          sensorKind: StepSensorKind.stepCounter,
+          rawValue: 100.0,
+          timestamp: DateTime(2026, 12, 28, 10, 0),
+          elapsedRealtimeMs: 15000,
+          isCounterReset: true,
+        ),
+      );
+      h.sensor.seedSpoolReading(
+        ownerUserId: _ownerA,
+        reading: _counter(250, DateTime(2026, 12, 28, 11, 0), 3615000),
+      );
 
-        // Native service was restored at boot for Owner A and is already READY.
-        h.sensor.backgroundState = const BackgroundTrackingState(
-          isServiceRunning: true,
-          isTrackingEnabled: true,
-          isListening: true,
-          activeOwnerUserId: _ownerA,
-          sensorOwnership: StepSensorOwnership.backgroundService,
-          activeSensor: StepSensorKind.stepCounter,
-          hasBufferedReadings: true,
-          bufferedReadingCount: 4,
-          lastBufferedSequence: 4,
-          lastAcknowledgedSequence: 0,
-          servicePhase: BackgroundServiceStartPhase.ready,
-          isReady: true,
-          restoredFromBoot: true,
-          bootRestorePending: false,
-          lastBootRestoreStatus: BootRestoreStatus.started,
-        );
+      // Native service was restored at boot for Owner A and is already READY.
+      h.sensor.backgroundState = const BackgroundTrackingState(
+        isServiceRunning: true,
+        isTrackingEnabled: true,
+        isListening: true,
+        activeOwnerUserId: _ownerA,
+        sensorOwnership: StepSensorOwnership.backgroundService,
+        activeSensor: StepSensorKind.stepCounter,
+        hasBufferedReadings: true,
+        bufferedReadingCount: 4,
+        lastBufferedSequence: 4,
+        lastAcknowledgedSequence: 0,
+        servicePhase: BackgroundServiceStartPhase.ready,
+        isReady: true,
+        restoredFromBoot: true,
+        bootRestorePending: false,
+        lastBootRestoreStatus: BootRestoreStatus.started,
+      );
 
-        await h.signIn(owner: _ownerA, generation: 1);
+      await h.signIn(owner: _ownerA, generation: 1);
 
-        // Adopted in place without dispatching a duplicate startBackgroundTracking.
-        expect(h.sensor.startBackgroundCalls, 0);
-        expect(h.controller.snapshot.isBackgroundTrackingActive, isTrue);
-        expect(h.controller.snapshot.todaySteps, 450);
-        expect((await h.loadCheckpoint(_ownerA))!.accumulatedSteps, 450);
-        expect((await h.loadQueuedBatches(_ownerA)).single.targetStepCount, 450);
-        expect(h.sensor.spoolFor(_ownerA), isEmpty);
-      },
-    );
+      // Adopted in place without dispatching a duplicate startBackgroundTracking.
+      expect(h.sensor.startBackgroundCalls, 0);
+      expect(h.controller.snapshot.isBackgroundTrackingActive, isTrue);
+      expect(h.controller.snapshot.todaySteps, 450);
+      expect((await h.loadCheckpoint(_ownerA))!.accumulatedSteps, 450);
+      expect((await h.loadQueuedBatches(_ownerA)).single.targetStepCount, 450);
+      expect(h.sensor.spoolFor(_ownerA), isEmpty);
+    });
 
-    test(
-      'surfaces safe error on corruptStorage drain without acknowledging or clearing native spool',
-      () async {
-        final h = _RecoveryHarness(now: DateTime(2026, 12, 28, 12, 0));
-        h.sensor.seedSpoolReading(
-          ownerUserId: _ownerA,
-          reading: _counter(1000, DateTime(2026, 12, 28, 10, 0), 10000),
-        );
-        h.sensor.forcedDrainFailureStatus =
-            BufferedReadingsDrainStatus.corruptStorage;
-        h.sensor.forcedDrainFailureMessage = 'Corrupt spool file preserved';
+    test('surfaces safe error on corruptStorage drain without acknowledging or clearing native spool', () async {
+      final h = _RecoveryHarness(now: DateTime(2026, 12, 28, 12, 0));
+      h.sensor.seedSpoolReading(
+        ownerUserId: _ownerA,
+        reading: _counter(1000, DateTime(2026, 12, 28, 10, 0), 10000),
+      );
+      h.sensor.forcedDrainFailureStatus =
+          BufferedReadingsDrainStatus.corruptStorage;
+      h.sensor.forcedDrainFailureMessage = 'Corrupt spool file preserved';
 
-        await h.signIn(owner: _ownerA, generation: 1);
+      await h.signIn(owner: _ownerA, generation: 1);
 
-        expect(h.sensor.ackCalls, 0);
-        expect(h.sensor.spoolFor(_ownerA), hasLength(1));
-        expect(h.controller.snapshot.errorMessage, isNotNull);
-        expect(
-          h.controller.snapshot.errorMessage!.toLowerCase(),
-          contains('preserved'),
-        );
-      },
-    );
+      expect(h.sensor.ackCalls, 0);
+      expect(h.sensor.spoolFor(_ownerA), hasLength(1));
+      expect(h.controller.snapshot.errorMessage, isNotNull);
+      expect(
+        h.controller.snapshot.errorMessage!.toLowerCase(),
+        contains('preserved'),
+      );
+    });
   });
 }

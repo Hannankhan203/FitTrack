@@ -359,8 +359,7 @@ class _HydrationReminderSettingsPageState
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _saveError =
-            'Could not save hydration reminder settings. Your previous saved settings remain active.';
+        _saveError = 'Could not save hydration reminder settings. Your previous saved settings remain active.';
         _saveSuccessMessage = null;
       });
       return;
@@ -371,11 +370,11 @@ class _HydrationReminderSettingsPageState
       case HydrationReminderSuccess<HydrationReminderSchedulingState>(
         :final value,
       ):
-        if (value.scheduleStatus == HydrationScheduleSyncStatus.scheduleFailed) {
+        if (value.scheduleStatus ==
+            HydrationScheduleSyncStatus.scheduleFailed) {
           setState(() {
             _isSubmitting = false;
-            _saveError =
-                'Reminder preferences could not be scheduled right now. Please try saving again.';
+            _saveError = 'Reminder preferences could not be scheduled right now. Please try saving again.';
             _saveSuccessMessage = null;
           });
           return;
@@ -438,12 +437,9 @@ class _HydrationReminderSettingsPageState
       HydrationReminderFailureKind.invalidSettings ||
       HydrationReminderFailureKind.invalidArguments =>
         'Please review your reminder time window and interval settings.',
-      HydrationReminderFailureKind.schedulingFailed =>
-        'Could not reconcile the next Android reminder alarm. Previous active scheduling may still apply—please retry.',
-      HydrationReminderFailureKind.storageError =>
-        'Could not save hydration reminder settings on this device. Previous saved settings were kept.',
-      HydrationReminderFailureKind.unexpected =>
-        'Unable to save hydration reminder settings right now. Previous saved settings were kept.',
+      HydrationReminderFailureKind.schedulingFailed => 'Could not reconcile the next Android reminder alarm. Previous active scheduling may still apply—please retry.',
+      HydrationReminderFailureKind.storageError => 'Could not save hydration reminder settings on this device. Previous saved settings were kept.',
+      HydrationReminderFailureKind.unexpected => 'Unable to save hydration reminder settings right now. Previous saved settings were kept.',
     };
   }
 
@@ -463,8 +459,7 @@ class _HydrationReminderSettingsPageState
     final hasUnsaved = _hasUnsavedChanges;
     final canEditControls =
         controller != null && !isUnsupported && isSignedIn && !isBusy;
-    final canSave =
-        canEditControls && validationError == null && hasUnsaved;
+    final canSave = canEditControls && validationError == null && hasUnsaved;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Hydration reminders')),
@@ -488,8 +483,7 @@ class _HydrationReminderSettingsPageState
                   children: [
                     SectionHeader(
                       title: 'Smart hydration reminders',
-                      subtitle:
-                          'Customize recurring Android alerts for drinking water. Separate from step-tracking notifications.',
+                      subtitle: 'Customize recurring Android alerts for drinking water. Separate from step-tracking notifications.',
                       leading: ExcludeSemantics(
                         child: SizedBox.square(
                           dimension: AppIconSizes.large,
@@ -514,8 +508,7 @@ class _HydrationReminderSettingsPageState
                       _StatusNoticeBanner(
                         key: const Key('hydration_reminder_unsupported_banner'),
                         icon: Icons.phonelink_erase_outlined,
-                        message:
-                            'Smart Hydration Reminders require Android system scheduling and notifications and are unavailable on this platform.',
+                        message: 'Smart Hydration Reminders require Android system scheduling and notifications and are unavailable on this platform.',
                         backgroundColor:
                             semantic?.warningContainer ??
                             colors.surfaceContainerHighest,
@@ -527,8 +520,7 @@ class _HydrationReminderSettingsPageState
                       _StatusNoticeBanner(
                         key: const Key('hydration_reminder_signed_out_banner'),
                         icon: Icons.person_off_outlined,
-                        message:
-                            'Sign in to configure hydration reminders for your account.',
+                        message: 'Sign in to configure hydration reminders for your account.',
                         backgroundColor: colors.surfaceContainerHighest,
                         foregroundColor: colors.onSurface,
                       ),
@@ -561,7 +553,8 @@ class _HydrationReminderSettingsPageState
                         onRefreshPermission: () =>
                             unawaited(controller.refreshPermission()),
                       ),
-                    if (controller != null) const SizedBox(height: AppSpacing.md),
+                    if (controller != null)
+                      const SizedBox(height: AppSpacing.md),
                     _ReminderConfigurationCard(
                       enabled: _draftEnabled,
                       startMinuteOfDay: _draftStartMinuteOfDay,
@@ -585,7 +578,8 @@ class _HydrationReminderSettingsPageState
                         _saveError = null;
                         _saveSuccessMessage = null;
                       }),
-                      onPickStartTime: () => unawaited(_pickTime(isStart: true)),
+                      onPickStartTime: () =>
+                          unawaited(_pickTime(isStart: true)),
                       onPickEndTime: () => unawaited(_pickTime(isStart: false)),
                       onIntervalSelected: (minutes) => setState(() {
                         _draftIntervalMinutes = minutes;
@@ -907,8 +901,7 @@ class _ReminderConfigurationCard extends StatelessWidget {
                   key: const Key('hydration_reminder_unsaved_indicator'),
                   decoration: BoxDecoration(
                     color:
-                        semantic?.warningContainer ??
-                        colors.secondaryContainer,
+                        semantic?.warningContainer ?? colors.secondaryContainer,
                     borderRadius: BorderRadius.circular(AppRadii.compact),
                   ),
                   child: Padding(
@@ -940,10 +933,7 @@ class _ReminderConfigurationCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
-          Text(
-            'Active time window',
-            style: theme.textTheme.titleSmall,
-          ),
+          Text('Active time window', style: theme.textTheme.titleSmall),
           const SizedBox(height: AppSpacing.xs),
           Text(
             'Choose when hydration reminders are allowed to sound. Overnight windows crossing midnight are supported.',
@@ -995,8 +985,7 @@ class _ReminderConfigurationCard extends StatelessWidget {
             _StatusNoticeBanner(
               key: const Key('hydration_reminder_window_error'),
               icon: Icons.error_outline,
-              message:
-                  'Start time and end time must be different. Choose a distinct start or end time to save.',
+              message: 'Start time and end time must be different. Choose a distinct start or end time to save.',
               backgroundColor: colors.errorContainer,
               foregroundColor: colors.onErrorContainer,
             ),
@@ -1021,10 +1010,7 @@ class _ReminderConfigurationCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: AppSpacing.md),
-          Text(
-            'Reminder interval',
-            style: theme.textTheme.titleSmall,
-          ),
+          Text('Reminder interval', style: theme.textTheme.titleSmall),
           const SizedBox(height: AppSpacing.xs),
           Wrap(
             spacing: AppSpacing.sm,
@@ -1249,10 +1235,7 @@ class _ScheduleStatusAndInfoCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'How reminders work',
-            style: theme.textTheme.titleMedium,
-          ),
+          Text('How reminders work', style: theme.textTheme.titleMedium),
           if (statusSummary != null) ...[
             const SizedBox(height: AppSpacing.sm),
             DecoratedBox(

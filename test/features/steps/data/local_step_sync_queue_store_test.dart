@@ -94,48 +94,62 @@ void main() {
   });
 
   group('PendingStepSyncBatch validation and identity', () {
-    test('roundtrips full serialization including retry and baseline metadata', () {
-      final original = _batch(
-        owner: _ownerA.toUpperCase(),
-        date: DateTime(2026, 12, 28, 15, 45),
-        targetSteps: 3450,
-        lastSyncedSteps: 3000,
-        lastSyncedRecordId: _recordId,
-        lastSyncedUpdatedAt: DateTime.utc(2026, 12, 28, 9, 30),
-        isManualBaseline: true,
-        manualBaselineUpdatedAt: DateTime.utc(2026, 12, 28, 9, 0),
-        attemptCount: 2,
-        firstQueuedAt: DateTime.utc(2026, 12, 28, 10, 0),
-        lastUpdatedAt: DateTime.utc(2026, 12, 28, 10, 15),
-        lastAttemptAt: DateTime.utc(2026, 12, 28, 10, 15),
-        nextRetryAt: DateTime.utc(2026, 12, 28, 10, 20),
-        lastFailureKind: DailyStepsFailureKind.unavailable,
-      );
+    test(
+      'roundtrips full serialization including retry and baseline metadata',
+      () {
+        final original = _batch(
+          owner: _ownerA.toUpperCase(),
+          date: DateTime(2026, 12, 28, 15, 45),
+          targetSteps: 3450,
+          lastSyncedSteps: 3000,
+          lastSyncedRecordId: _recordId,
+          lastSyncedUpdatedAt: DateTime.utc(2026, 12, 28, 9, 30),
+          isManualBaseline: true,
+          manualBaselineUpdatedAt: DateTime.utc(2026, 12, 28, 9, 0),
+          attemptCount: 2,
+          firstQueuedAt: DateTime.utc(2026, 12, 28, 10, 0),
+          lastUpdatedAt: DateTime.utc(2026, 12, 28, 10, 15),
+          lastAttemptAt: DateTime.utc(2026, 12, 28, 10, 15),
+          nextRetryAt: DateTime.utc(2026, 12, 28, 10, 20),
+          lastFailureKind: DailyStepsFailureKind.unavailable,
+        );
 
-      final decoded = PendingStepSyncBatch.fromJson(original.toJson());
-      expect(decoded, original);
-      expect(decoded.ownerUserId, _ownerA);
-      expect(decoded.calendarDate, DateTime.utc(2026, 12, 28));
-      expect(decoded.schemaVersion, PendingStepSyncBatch.currentSchemaVersion);
-    });
+        final decoded = PendingStepSyncBatch.fromJson(original.toJson());
+        expect(decoded, original);
+        expect(decoded.ownerUserId, _ownerA);
+        expect(decoded.calendarDate, DateTime.utc(2026, 12, 28));
+        expect(
+          decoded.schemaVersion,
+          PendingStepSyncBatch.currentSchemaVersion,
+        );
+      },
+    );
 
     test('rejects invalid owner UUIDs, negative counts, partial sync metadata, and bad schema versions', () {
       final validJson = _batch().toJson();
 
       expect(
-        () => PendingStepSyncBatch.fromJson({...validJson, 'schema_version': 99}),
+        () =>
+            PendingStepSyncBatch.fromJson({...validJson, 'schema_version': 99}),
         throwsA(isA<DailyStepsValidationException>()),
       );
       expect(
-        () => PendingStepSyncBatch.fromJson({...validJson, 'owner_user_id': 'bad-id'}),
+        () => PendingStepSyncBatch.fromJson({
+          ...validJson,
+          'owner_user_id': 'bad-id',
+        }),
         throwsA(isA<DailyStepsValidationException>()),
       );
       expect(
-        () => PendingStepSyncBatch.fromJson({...validJson, 'target_step_count': -1}),
+        () => PendingStepSyncBatch.fromJson({
+          ...validJson,
+          'target_step_count': -1,
+        }),
         throwsA(isA<DailyStepsValidationException>()),
       );
       expect(
-        () => PendingStepSyncBatch.fromJson({...validJson, 'attempt_count': -2}),
+        () =>
+            PendingStepSyncBatch.fromJson({...validJson, 'attempt_count': -2}),
         throwsA(isA<DailyStepsValidationException>()),
       );
       expect(
@@ -150,16 +164,28 @@ void main() {
       expect(
         () => PendingStepSyncBatch.fromJson({
           ...validJson,
-          'first_queued_at': DateTime.utc(2026, 12, 28, 12, 0).toIso8601String(),
-          'last_updated_at': DateTime.utc(2026, 12, 28, 11, 0).toIso8601String(),
+          'first_queued_at': DateTime.utc(
+            2026,
+            12,
+            28,
+            12,
+            0,
+          ).toIso8601String(),
+          'last_updated_at': DateTime.utc(
+            2026,
+            12,
+            28,
+            11,
+            0,
+          ).toIso8601String(),
         }),
         throwsA(isA<DailyStepsValidationException>()),
       );
       expect(
-        PendingStepSyncBatch.tryFromJson(
-          {...validJson, 'owner_user_id': _ownerB},
-          expectedOwnerUserId: _ownerA,
-        ),
+        PendingStepSyncBatch.tryFromJson({
+          ...validJson,
+          'owner_user_id': _ownerB,
+        }, expectedOwnerUserId: _ownerA),
         isNull,
       );
     });
@@ -215,75 +241,89 @@ void main() {
   });
 
   group('LocalStepSyncQueueStore persistence, ordering, coalescing, and isolation', () {
-    test('loads chronologically ascending and coalesces duplicate calendar dates', () async {
-      final day3 = _batch(date: DateTime(2026, 12, 30), targetSteps: 800);
-      final day1 = _batch(date: DateTime(2026, 12, 28), targetSteps: 1500);
-      final day2Initial = _batch(date: DateTime(2026, 12, 29), targetSteps: 600);
-      final day2Higher = _batch(
-        date: DateTime(2026, 12, 29),
-        targetSteps: 950,
-        firstQueuedAt: DateTime.utc(2026, 12, 29, 12, 0),
-      );
+    test(
+      'loads chronologically ascending and coalesces duplicate calendar dates',
+      () async {
+        final day3 = _batch(date: DateTime(2026, 12, 30), targetSteps: 800);
+        final day1 = _batch(date: DateTime(2026, 12, 28), targetSteps: 1500);
+        final day2Initial = _batch(
+          date: DateTime(2026, 12, 29),
+          targetSteps: 600,
+        );
+        final day2Higher = _batch(
+          date: DateTime(2026, 12, 29),
+          targetSteps: 950,
+          firstQueuedAt: DateTime.utc(2026, 12, 29, 12, 0),
+        );
 
-      expect(
-        await store.enqueueOrCoalesce(batch: day3),
-        isA<StepSyncQueueStoreSuccess<PendingStepSyncBatch>>(),
-      );
-      expect(
-        await store.enqueueOrCoalesce(batch: day1),
-        isA<StepSyncQueueStoreSuccess<PendingStepSyncBatch>>(),
-      );
-      expect(
-        await store.enqueueOrCoalesce(batch: day2Initial),
-        isA<StepSyncQueueStoreSuccess<PendingStepSyncBatch>>(),
-      );
-      final coalesced = await store.enqueueOrCoalesce(batch: day2Higher);
-      expect(
-        (coalesced as StepSyncQueueStoreSuccess<PendingStepSyncBatch>)
-            .value
-            .targetStepCount,
-        950,
-      );
+        expect(
+          await store.enqueueOrCoalesce(batch: day3),
+          isA<StepSyncQueueStoreSuccess<PendingStepSyncBatch>>(),
+        );
+        expect(
+          await store.enqueueOrCoalesce(batch: day1),
+          isA<StepSyncQueueStoreSuccess<PendingStepSyncBatch>>(),
+        );
+        expect(
+          await store.enqueueOrCoalesce(batch: day2Initial),
+          isA<StepSyncQueueStoreSuccess<PendingStepSyncBatch>>(),
+        );
+        final coalesced = await store.enqueueOrCoalesce(batch: day2Higher);
+        expect(
+          (coalesced as StepSyncQueueStoreSuccess<PendingStepSyncBatch>)
+              .value
+              .targetStepCount,
+          950,
+        );
 
-      final loaded =
-          (await store.load(ownerUserId: _ownerA)
-                  as StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>)
-              .value;
-      expect(loaded.map((b) => formatStepsDate(b.calendarDate)).toList(), [
-        '2026-12-28',
-        '2026-12-29',
-        '2026-12-30',
-      ]);
-      expect(loaded[1].targetStepCount, 950);
-      expect(loaded[1].batchId, '$_ownerA:2026-12-29:r2');
-    });
+        final loaded = (await store.load(
+          ownerUserId: _ownerA,
+        ) as StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>).value;
+        expect(loaded.map((b) => formatStepsDate(b.calendarDate)).toList(), [
+          '2026-12-28',
+          '2026-12-29',
+          '2026-12-30',
+        ]);
+        expect(loaded[1].targetStepCount, 950);
+        expect(loaded[1].batchId, '$_ownerA:2026-12-29:r2');
+      },
+    );
 
-    test('isolates queues across accounts and clears only the requested owner', () async {
-      kvStore.values['fittrack.appearance'] = 'dark';
-      await store.enqueueOrCoalesce(
-        batch: _batch(owner: _ownerA, date: DateTime(2026, 12, 28), targetSteps: 1111),
-      );
-      await store.enqueueOrCoalesce(
-        batch: _batch(owner: _ownerB, date: DateTime(2026, 12, 28), targetSteps: 2222),
-      );
+    test(
+      'isolates queues across accounts and clears only the requested owner',
+      () async {
+        kvStore.values['fittrack.appearance'] = 'dark';
+        await store.enqueueOrCoalesce(
+          batch: _batch(
+            owner: _ownerA,
+            date: DateTime(2026, 12, 28),
+            targetSteps: 1111,
+          ),
+        );
+        await store.enqueueOrCoalesce(
+          batch: _batch(
+            owner: _ownerB,
+            date: DateTime(2026, 12, 28),
+            targetSteps: 2222,
+          ),
+        );
 
-      final clearA = await store.clear(ownerUserId: _ownerA);
-      expect(clearA, isA<StepSyncQueueStoreSuccess<void>>());
+        final clearA = await store.clear(ownerUserId: _ownerA);
+        expect(clearA, isA<StepSyncQueueStoreSuccess<void>>());
 
-      final loadedA =
-          (await store.load(ownerUserId: _ownerA)
-                  as StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>)
-              .value;
-      final loadedB =
-          (await store.load(ownerUserId: _ownerB)
-                  as StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>)
-              .value;
+        final loadedA = (await store.load(
+          ownerUserId: _ownerA,
+        ) as StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>).value;
+        final loadedB = (await store.load(
+          ownerUserId: _ownerB,
+        ) as StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>).value;
 
-      expect(loadedA, isEmpty);
-      expect(loadedB.single.ownerUserId, _ownerB);
-      expect(loadedB.single.targetStepCount, 2222);
-      expect(kvStore.values['fittrack.appearance'], 'dark');
-    });
+        expect(loadedA, isEmpty);
+        expect(loadedB.single.ownerUserId, _ownerB);
+        expect(loadedB.single.targetStepCount, 2222);
+        expect(kvStore.values['fittrack.appearance'], 'dark');
+      },
+    );
 
     test('enforces capacity limit without silently truncating unsynchronized dates', () async {
       final boundedStore = LocalStepSyncQueueStore(
@@ -312,10 +352,9 @@ void main() {
         StepSyncQueueStoreFailureKind.capacityExceeded,
       );
 
-      final persisted =
-          (await boundedStore.load(ownerUserId: _ownerA)
-                  as StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>)
-              .value;
+      final persisted = (await boundedStore.load(
+        ownerUserId: _ownerA,
+      ) as StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>).value;
       expect(persisted.length, 2);
       expect(persisted[0].targetStepCount, 1000);
       expect(persisted[1].targetStepCount, 2400);
@@ -342,10 +381,7 @@ void main() {
       final originalRaw = jsonEncode(<String, Object?>{
         'schema_version': LocalStepSyncQueueStore.currentEnvelopeSchemaVersion,
         'owner_user_id': _ownerA,
-        'batches': <Object?>[
-          existingValidBatch.toJson(),
-          malformedBatchJson,
-        ],
+        'batches': <Object?>[existingValidBatch.toJson(), malformedBatchJson],
       });
       kvStore.values[keyA] = originalRaw;
 
@@ -420,7 +456,10 @@ void main() {
       );
       final unidentifiableCases = <Object?>[
         <String, Object?>{'corrupt': true},
-        <String, Object?>{...validBatch.toJson(), 'owner_user_id': 'not-a-uuid'},
+        <String, Object?>{
+          ...validBatch.toJson(),
+          'owner_user_id': 'not-a-uuid',
+        },
         'unexpected-string-entry',
         null,
       ];
@@ -589,7 +628,8 @@ void main() {
       kvStore.values[keyA] = wrongOwnerEnvelope;
       final wrongOwnerLoad = await store.load(ownerUserId: _ownerA);
       expect(
-        (wrongOwnerLoad as StepSyncQueueStoreFailure<List<PendingStepSyncBatch>>)
+        (wrongOwnerLoad
+                as StepSyncQueueStoreFailure<List<PendingStepSyncBatch>>)
             .kind,
         StepSyncQueueStoreFailureKind.corruptStorage,
       );
@@ -599,12 +639,9 @@ void main() {
     test('removeBatch honors expectedBatchId and failed writes never falsely report success', () async {
       final initial = _batch(date: DateTime(2026, 12, 28), targetSteps: 1200);
       await store.enqueueOrCoalesce(batch: initial);
-      final grown =
-          (await store.enqueueOrCoalesce(
-                    batch: _batch(date: DateTime(2026, 12, 28), targetSteps: 1230),
-                  )
-                  as StepSyncQueueStoreSuccess<PendingStepSyncBatch>)
-              .value;
+      final grown = (await store.enqueueOrCoalesce(
+        batch: _batch(date: DateTime(2026, 12, 28), targetSteps: 1230),
+      ) as StepSyncQueueStoreSuccess<PendingStepSyncBatch>).value;
 
       // Old batchId must NOT remove the newer revision.
       final staleRemove = await store.removeBatch(
@@ -642,7 +679,8 @@ void main() {
       kvStore.failRead = true;
       final readFail = await store.load(ownerUserId: _ownerA);
       expect(
-        (readFail as StepSyncQueueStoreFailure<List<PendingStepSyncBatch>>).kind,
+        (readFail as StepSyncQueueStoreFailure<List<PendingStepSyncBatch>>)
+            .kind,
         StepSyncQueueStoreFailureKind.storageUnavailable,
       );
 
@@ -677,9 +715,9 @@ void main() {
       );
 
       expect(
-        (await prefsStore.load(ownerUserId: _ownerA)
-                as StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>)
-            .value,
+        (await prefsStore.load(
+          ownerUserId: _ownerA,
+        ) as StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>).value,
         [batchA],
       );
 
@@ -688,15 +726,15 @@ void main() {
         isA<StepSyncQueueStoreSuccess<void>>(),
       );
       expect(
-        (await prefsStore.load(ownerUserId: _ownerA)
-                as StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>)
-            .value,
+        (await prefsStore.load(
+          ownerUserId: _ownerA,
+        ) as StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>).value,
         isEmpty,
       );
       expect(
-        (await prefsStore.load(ownerUserId: _ownerB)
-                as StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>)
-            .value,
+        (await prefsStore.load(
+          ownerUserId: _ownerB,
+        ) as StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>).value,
         [batchB],
       );
       final prefs = await SharedPreferences.getInstance();

@@ -202,8 +202,7 @@ class SettingsPage extends StatelessWidget {
                           key: const Key('settings_hydration_reminders'),
                           icon: Icons.notifications_active_outlined,
                           title: 'Smart hydration reminders',
-                          subtitle:
-                              'Recurring alerts, quiet hours, permission status, and goal pause',
+                          subtitle: 'Recurring alerts, quiet hours, permission status, and goal pause',
                           onTap: () => Navigator.of(context).push<void>(
                             MaterialPageRoute<void>(
                               builder: (_) =>

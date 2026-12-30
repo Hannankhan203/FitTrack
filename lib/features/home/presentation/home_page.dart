@@ -320,7 +320,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     } else if (baseRecord.source == StepRecordingSource.manual) {
       shouldOverlay =
           live.manualBaselineUpdatedAt != null &&
-          live.manualBaselineUpdatedAt!.isAtSameMomentAs(baseRecord.updatedAt) &&
+          live.manualBaselineUpdatedAt!.isAtSameMomentAs(
+            baseRecord.updatedAt,
+          ) &&
           live.todaySteps! != baseRecord.stepCount;
     } else if (baseRecord.source == StepRecordingSource.device) {
       shouldOverlay =
@@ -1006,8 +1008,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ) ??
             _fitnessProfileWeightKg,
       HomeDashboardUnavailable<HomeDashboardWeightSummary>(
-        reason:
-            HomeDashboardUnavailableReason.unauthenticated ||
+        reason: HomeDashboardUnavailableReason.unauthenticated ||
             HomeDashboardUnavailableReason.ownershipMismatch,
       ) =>
         null,

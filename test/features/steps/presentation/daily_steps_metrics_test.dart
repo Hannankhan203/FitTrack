@@ -179,9 +179,8 @@ class _FakeTracker extends ChangeNotifier
   Map<DateTime, int> get pendingLocalStepsByDate => const <DateTime, int>{};
 
   @override
-  Future<DailyStepActivity?> loadActivityForDate(
-    DateTime calendarDate,
-  ) async => null;
+  Future<DailyStepActivity?> loadActivityForDate(DateTime calendarDate) async =>
+      null;
 
   void emit(AutomaticStepTrackingSnapshot next) {
     _snapshot = next;
@@ -234,9 +233,8 @@ Widget _wrapPage({
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(
-          context,
-        ).copyWith(textScaler: TextScaler.linear(textScale)),
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(textScale)),
         child: child!,
       ),
       home: page,
@@ -268,7 +266,10 @@ void main() {
           _wrapPage(
             stepsRepo: stepsRepo,
             profileRepos: profileRepos,
-            weightRepos: _weightRepos(weightRecords, currentUserId: () => _ownerA),
+            weightRepos: _weightRepos(
+              weightRecords,
+              currentUserId: () => _ownerA,
+            ),
           ),
         );
         await tester.pumpAndSettle();
@@ -283,10 +284,7 @@ void main() {
           _textOf(tester, const Key('daily_steps_estimated_calories')),
           '197 kcal',
         );
-        expect(
-          _textOf(tester, const Key('daily_steps_estimate_note')),
-          'Est.',
-        );
+        expect(_textOf(tester, const Key('daily_steps_estimate_note')), 'Est.');
       },
     );
 
@@ -307,7 +305,10 @@ void main() {
           _wrapPage(
             stepsRepo: stepsRepo,
             profileRepos: profileRepos,
-            weightRepos: _weightRepos(weightRecords, currentUserId: () => _ownerA),
+            weightRepos: _weightRepos(
+              weightRecords,
+              currentUserId: () => _ownerA,
+            ),
           ),
         );
         await tester.pumpAndSettle();
@@ -345,7 +346,10 @@ void main() {
           _wrapPage(
             stepsRepo: stepsRepo,
             profileRepos: profileRepos,
-            weightRepos: _weightRepos(weightRecords, currentUserId: () => _ownerA),
+            weightRepos: _weightRepos(
+              weightRecords,
+              currentUserId: () => _ownerA,
+            ),
           ),
         );
         await tester.pumpAndSettle();
@@ -415,7 +419,10 @@ void main() {
           _textOf(tester, const Key('daily_steps_estimated_calories')),
           '—',
         );
-        expect(find.byKey(const Key('daily_steps_estimate_note')), findsNothing);
+        expect(
+          find.byKey(const Key('daily_steps_estimate_note')),
+          findsNothing,
+        );
       },
     );
 
@@ -485,7 +492,10 @@ void main() {
           _wrapPage(
             stepsRepo: stepsRepo,
             profileRepos: profileRepos,
-            weightRepos: _weightRepos(weightRecords, currentUserId: () => _ownerA),
+            weightRepos: _weightRepos(
+              weightRecords,
+              currentUserId: () => _ownerA,
+            ),
             tracker: tracker,
           ),
         );
@@ -602,14 +612,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Not recorded'), findsOneWidget);
-      expect(
-        _textOf(tester, const Key('daily_steps_estimated_distance')),
-        '—',
-      );
-      expect(
-        _textOf(tester, const Key('daily_steps_estimated_calories')),
-        '—',
-      );
+      expect(_textOf(tester, const Key('daily_steps_estimated_distance')), '—');
+      expect(_textOf(tester, const Key('daily_steps_estimated_calories')), '—');
     });
 
     testWidgets('clears previous account estimates on account switch', (

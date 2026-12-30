@@ -128,14 +128,14 @@ class _StepGoalFormPageState extends State<StepGoalFormPage> {
             if (!mounted) return;
             setState(() {
               _saving = false;
-              _error =
-                  'Your current goal saved, but goal history could not be updated. Retry saving when connected.';
+              _error = 'Your current goal saved, but goal history could not be updated. Retry saving when connected.';
             });
             return;
           }
           if (!mounted) return;
-          if (historyResult
-              case DailyStepsFailure<StepGoalHistoryEntry>(:final kind)) {
+          if (historyResult case DailyStepsFailure<StepGoalHistoryEntry>(
+            :final kind,
+          )) {
             setState(() {
               _saving = false;
               _error =

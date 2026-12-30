@@ -137,10 +137,9 @@ class LocalStepSyncQueueStore implements StepSyncQueueStore {
         canonicalOwner: canonicalOwner,
         key: key,
       );
-      if (existing
-          case StepSyncQueueStoreFailure<List<PendingStepSyncBatch>>(
-            :final kind,
-          )) {
+      if (existing case StepSyncQueueStoreFailure<List<PendingStepSyncBatch>>(
+        :final kind,
+      )) {
         return StepSyncQueueStoreFailure(kind);
       }
       return _writeUnlocked(
@@ -174,7 +173,9 @@ class LocalStepSyncQueueStore implements StepSyncQueueStore {
       switch (loaded) {
         case StepSyncQueueStoreFailure<List<PendingStepSyncBatch>>(:final kind):
           return StepSyncQueueStoreFailure(kind);
-        case StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>(:final value):
+        case StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>(
+          :final value,
+        ):
           final byDate = <DateTime, PendingStepSyncBatch>{
             for (final existing in value) existing.calendarDate: existing,
           };
@@ -242,7 +243,9 @@ class LocalStepSyncQueueStore implements StepSyncQueueStore {
       switch (loaded) {
         case StepSyncQueueStoreFailure<List<PendingStepSyncBatch>>(:final kind):
           return StepSyncQueueStoreFailure(kind);
-        case StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>(:final value):
+        case StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>(
+          :final value,
+        ):
           final byDate = <DateTime, PendingStepSyncBatch>{
             for (final existing in value) existing.calendarDate: existing,
           };
@@ -320,7 +323,9 @@ class LocalStepSyncQueueStore implements StepSyncQueueStore {
       switch (loaded) {
         case StepSyncQueueStoreFailure<List<PendingStepSyncBatch>>(:final kind):
           return StepSyncQueueStoreFailure(kind);
-        case StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>(:final value):
+        case StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>(
+          :final value,
+        ):
           final byDate = <DateTime, PendingStepSyncBatch>{
             for (final existing in value) existing.calendarDate: existing,
           };

@@ -227,7 +227,8 @@ class AutomaticStepSyncCoordinator {
   bool get isWaitingForAuthSession =>
       !_authSessionConfirmedForRetry &&
       _pendingBatches.any(
-        (batch) => batch.lastFailureKind == DailyStepsFailureKind.unauthenticated,
+        (batch) =>
+            batch.lastFailureKind == DailyStepsFailureKind.unauthenticated,
       );
 
   /// True when one or more queued batches are blocked by a permission or
@@ -355,7 +356,8 @@ class AutomaticStepSyncCoordinator {
         }
       case StepCheckpointStoreFailure<DailyStepCheckpoint?>(:final kind):
         _recordDiagnostic(
-          category: StepSyncDiagnosticCategory.localCheckpointPersistenceFailure,
+          category:
+              StepSyncDiagnosticCategory.localCheckpointPersistenceFailure,
           code: 'checkpoint_load_${kind.name}',
         );
     }
@@ -1409,10 +1411,7 @@ class AutomaticStepSyncCoordinator {
 
     if (snapshot.lastSyncedSteps != null &&
         snapshot.lastSyncedSteps == snapshot.accumulatedSteps) {
-      final clean = snapshot.copyWith(
-        pendingSync: false,
-        updatedAt: _clock(),
-      );
+      final clean = snapshot.copyWith(pendingSync: false, updatedAt: _clock());
       final persisted = await _persistIfStillValid(
         ownerUserId: ownerUserId,
         generation: generation,
@@ -1558,8 +1557,7 @@ class AutomaticStepSyncCoordinator {
       );
     }
 
-    final remote =
-        (fetchResult as DailyStepsSuccess<DailyStepRecord?>).value;
+    final remote = (fetchResult as DailyStepsSuccess<DailyStepRecord?>).value;
 
     if (remote == null) {
       if (snapshot.lastSyncedRecordId != null) {
@@ -1764,26 +1762,27 @@ class AutomaticStepSyncCoordinator {
         latest.calendarDate == record.calendarDate &&
         latest.accumulatedSteps != record.stepCount;
 
-    final updated = (latest != null && latest.calendarDate == record.calendarDate
-            ? latest
-            : DailyStepCheckpoint(
-                ownerUserId: ownerUserId,
-                calendarDate: record.calendarDate,
-                accumulatedSteps: record.stepCount,
-                sensorKind: latest?.sensorKind ?? StepSensorKind.none,
-                updatedAt: _clock(),
-                pendingSync: false,
-              ))
-        .copyWith(
-          updatedAt: _clock(),
-          lastSyncedSteps: record.stepCount,
-          lastSyncedRecordId: record.id,
-          lastSyncedUpdatedAt: record.updatedAt,
-          pendingSync: stillDirty,
-          isManualBaseline: preserveManualFlag
-              ? (latest?.isManualBaseline ?? true)
-              : false,
-        );
+    final updated =
+        (latest != null && latest.calendarDate == record.calendarDate
+                ? latest
+                : DailyStepCheckpoint(
+                    ownerUserId: ownerUserId,
+                    calendarDate: record.calendarDate,
+                    accumulatedSteps: record.stepCount,
+                    sensorKind: latest?.sensorKind ?? StepSensorKind.none,
+                    updatedAt: _clock(),
+                    pendingSync: false,
+                  ))
+            .copyWith(
+              updatedAt: _clock(),
+              lastSyncedSteps: record.stepCount,
+              lastSyncedRecordId: record.id,
+              lastSyncedUpdatedAt: record.updatedAt,
+              pendingSync: stillDirty,
+              isManualBaseline: preserveManualFlag
+                  ? (latest?.isManualBaseline ?? true)
+                  : false,
+            );
 
     final persisted = await _persistIfStillValid(
       ownerUserId: ownerUserId,
@@ -2014,7 +2013,9 @@ class AutomaticStepSyncCoordinator {
     final delay = remaining.isNegative ? Duration.zero : remaining;
     _debounceTimer = _timerFactory(delay, () {
       _debounceTimer = null;
-      unawaited(_onDebounceFired(ownerUserId: ownerUserId, generation: generation));
+      unawaited(
+        _onDebounceFired(ownerUserId: ownerUserId, generation: generation),
+      );
     });
   }
 

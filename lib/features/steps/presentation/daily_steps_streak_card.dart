@@ -176,7 +176,9 @@ class DailyStepsStreakCard extends StatelessWidget {
                     value: progressFraction,
                     minHeight: 6,
                     backgroundColor: colors.surfaceContainerHighest,
-                    color: streak.todayCompleted ? achievedColor : colors.primary,
+                    color: streak.todayCompleted
+                        ? achievedColor
+                        : colors.primary,
                   ),
                 ),
               ],

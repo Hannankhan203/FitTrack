@@ -21,8 +21,7 @@ const _ownerA = fakeStepsOwner;
 const _ownerB = '123e4567-e89b-42d3-a456-426614174022';
 
 class _MemCheckpointKv implements StepCheckpointKeyValueStore {
-  _MemCheckpointKv({List<String>? eventLog})
-    : events = eventLog ?? <String>[];
+  _MemCheckpointKv({List<String>? eventLog}) : events = eventLog ?? <String>[];
 
   final Map<String, String> values = <String, String>{};
   final List<String> events;
@@ -105,7 +104,8 @@ class _FakeBgStepSensorSource implements StepSensorSource {
       bool hasPendingPriorDayBlock,
       String? lastKnownStepDate,
     })
-  > syncBootRestoreHistory =
+  >
+  syncBootRestoreHistory =
       <
         ({
           String ownerUserId,
@@ -602,14 +602,12 @@ final class _Fixture {
   late final AutomaticStepSyncCoordinator sync;
   late final AutomaticStepTrackerController controller;
 
-  Future<void> signIn({
-    String owner = _ownerA,
-    int generation = 1,
-  }) => controller.syncWithAuthSession(
-    status: AuthSessionStatus.authenticated,
-    userId: owner,
-    generation: generation,
-  );
+  Future<void> signIn({String owner = _ownerA, int generation = 1}) =>
+      controller.syncWithAuthSession(
+        status: AuthSessionStatus.authenticated,
+        userId: owner,
+        generation: generation,
+      );
 }
 
 void main() {
@@ -656,25 +654,28 @@ void main() {
       expect(f.controller.snapshot.errorMessage, isNotNull);
     });
 
-    test('fails fast on asynchronous service failure without waiting for timeout', () async {
-      final f = _Fixture(
-        pollInterval: const Duration(milliseconds: 5),
-        readinessTimeout: const Duration(milliseconds: 500),
-      );
-      var polls = 0;
-      f.sensor.onGetBackgroundState = () async {
-        polls++;
-        if (polls == 1) return _dispatchedState(_ownerA);
-        return _failedState(_ownerA, status: 'registration_failed');
-      };
+    test(
+      'fails fast on asynchronous service failure without waiting for timeout',
+      () async {
+        final f = _Fixture(
+          pollInterval: const Duration(milliseconds: 5),
+          readinessTimeout: const Duration(milliseconds: 500),
+        );
+        var polls = 0;
+        f.sensor.onGetBackgroundState = () async {
+          polls++;
+          if (polls == 1) return _dispatchedState(_ownerA);
+          return _failedState(_ownerA, status: 'registration_failed');
+        };
 
-      await f.signIn(owner: _ownerA);
+        await f.signIn(owner: _ownerA);
 
-      expect(polls, lessThanOrEqualTo(3));
-      expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
-      expect(f.controller.snapshot.isListening, isTrue);
-      expect(f.controller.snapshot.errorMessage, isNotNull);
-    });
+        expect(polls, lessThanOrEqualTo(3));
+        expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
+        expect(f.controller.snapshot.isListening, isTrue);
+        expect(f.controller.snapshot.errorMessage, isNotNull);
+      },
+    );
 
     test('readiness timeout keeps foreground listening alive and never falsely sets active', () async {
       final f = _Fixture(
@@ -754,24 +755,27 @@ void main() {
       expect(f.sensor.stopBackgroundOwners, contains(_ownerA));
     });
 
-    test('disposal while readiness polling is in progress exits without throwing', () async {
-      final f = _Fixture();
-      final pollGate = Completer<void>();
-      final entered = Completer<void>();
-      f.sensor.onGetBackgroundState = () async {
-        if (!entered.isCompleted) entered.complete();
-        await pollGate.future;
-        return _readyState(owner: _ownerA);
-      };
+    test(
+      'disposal while readiness polling is in progress exits without throwing',
+      () async {
+        final f = _Fixture();
+        final pollGate = Completer<void>();
+        final entered = Completer<void>();
+        f.sensor.onGetBackgroundState = () async {
+          if (!entered.isCompleted) entered.complete();
+          await pollGate.future;
+          return _readyState(owner: _ownerA);
+        };
 
-      final signInFuture = f.signIn(owner: _ownerA);
-      await entered.future;
-      f.controller.dispose();
-      pollGate.complete();
-      await signInFuture;
+        final signInFuture = f.signIn(owner: _ownerA);
+        await entered.future;
+        f.controller.dispose();
+        pollGate.complete();
+        await signInFuture;
 
-      expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
-    });
+        expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
+      },
+    );
 
     test('duplicate already_running ready start does not register another foreground listener', () async {
       final f = _Fixture();
@@ -828,57 +832,63 @@ void main() {
       expect(f.controller.snapshot.isBackgroundTrackingActive, isTrue);
     });
 
-    test('revoking permission while polling aborts and stops tracking', () async {
-      final f = _Fixture();
-      var polls = 0;
-      f.sensor.onGetBackgroundState = () async {
-        polls++;
-        if (polls == 1) return _dispatchedState(_ownerA);
-        return _failedState(_ownerA, status: 'permission_denied');
-      };
+    test(
+      'revoking permission while polling aborts and stops tracking',
+      () async {
+        final f = _Fixture();
+        var polls = 0;
+        f.sensor.onGetBackgroundState = () async {
+          polls++;
+          if (polls == 1) return _dispatchedState(_ownerA);
+          return _failedState(_ownerA, status: 'permission_denied');
+        };
 
-      await f.signIn(owner: _ownerA);
+        await f.signIn(owner: _ownerA);
 
-      expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
-      expect(f.controller.snapshot.isListening, isFalse);
-      expect(
-        f.controller.snapshot.permissionState,
-        StepPermissionState.denied,
-      );
-    });
+        expect(f.controller.snapshot.isBackgroundTrackingActive, isFalse);
+        expect(f.controller.snapshot.isListening, isFalse);
+        expect(
+          f.controller.snapshot.permissionState,
+          StepPermissionState.denied,
+        );
+      },
+    );
   });
 
   group('Lifecycle and sensor ownership transitions', () {
-    test('inactive transient keeps tracking and accepts live step readings', () async {
-      final f = _Fixture();
-      f.sensor.backgroundState = _readyState(owner: _ownerA);
-      f.sensor.onStartBackground = (_, _, _, _) async =>
-          const BackgroundTrackingStartResult(
-            started: true,
-            status: BackgroundTrackingStartStatus.alreadyRunning,
-            sensorOwnership: StepSensorOwnership.backgroundService,
-            activeSensor: StepSensorKind.stepCounter,
-            permissionState: StepPermissionState.granted,
-            servicePhase: BackgroundServiceStartPhase.ready,
-            isReady: true,
-          );
-      await f.signIn(owner: _ownerA);
+    test(
+      'inactive transient keeps tracking and accepts live step readings',
+      () async {
+        final f = _Fixture();
+        f.sensor.backgroundState = _readyState(owner: _ownerA);
+        f.sensor.onStartBackground = (_, _, _, _) async =>
+            const BackgroundTrackingStartResult(
+              started: true,
+              status: BackgroundTrackingStartStatus.alreadyRunning,
+              sensorOwnership: StepSensorOwnership.backgroundService,
+              activeSensor: StepSensorKind.stepCounter,
+              permissionState: StepPermissionState.granted,
+              servicePhase: BackgroundServiceStartPhase.ready,
+              isReady: true,
+            );
+        await f.signIn(owner: _ownerA);
 
-      await f.controller.handleAppLifecycleState(AppLifecycleState.inactive);
-      final t0 = f.currentNow;
-      f.sensor.emitLive(_counterReading(1000, t0, 1000));
-      f.sensor.emitLive(
-        _counterReading(1042, t0.add(const Duration(seconds: 10)), 11000),
-      );
-      await f.controller.waitForPendingReadings();
+        await f.controller.handleAppLifecycleState(AppLifecycleState.inactive);
+        final t0 = f.currentNow;
+        f.sensor.emitLive(_counterReading(1000, t0, 1000));
+        f.sensor.emitLive(
+          _counterReading(1042, t0.add(const Duration(seconds: 10)), 11000),
+        );
+        await f.controller.waitForPendingReadings();
 
-      expect(f.controller.snapshot.todaySteps, 42);
-      expect(f.sensor.stopListeningCalls, 0);
+        expect(f.controller.snapshot.todaySteps, 42);
+        expect(f.sensor.stopListeningCalls, 0);
 
-      await f.controller.handleAppLifecycleState(AppLifecycleState.resumed);
-      expect(f.controller.snapshot.isForeground, isTrue);
-      expect(f.controller.snapshot.todaySteps, 42);
-    });
+        await f.controller.handleAppLifecycleState(AppLifecycleState.resumed);
+        expect(f.controller.snapshot.isForeground, isTrue);
+        expect(f.controller.snapshot.todaySteps, 42);
+      },
+    );
 
     test('paused, hidden, and detached retain active background service without resetting baseline', () async {
       final f = _Fixture();
@@ -1005,85 +1015,91 @@ void main() {
       expect(lastWriteIndex, lessThan(ackIndex));
     });
 
-    test('checkpoint persistence failure retains unacknowledged buffered entries', () async {
-      final f = _Fixture();
-      f.checkpointKv.failWrite = true;
-      final t0 = f.currentNow;
-      f.sensor.backgroundState = _readyState(
-        owner: _ownerA,
-        hasBuffered: true,
-        bufferedCount: 1,
-        lastBufferedSeq: 1,
-      );
-      f.sensor.nextDrainResult = BufferedReadingsDrainResult(
-        status: BufferedReadingsDrainStatus.ok,
-        ownerUserId: _ownerA,
-        lastBufferedSequence: 1,
-        lastAcknowledgedSequence: 0,
-        readings: <BufferedStepReading>[
-          _buffered(1, _ownerA, _counterReading(1000, t0, 1000)),
-        ],
-      );
+    test(
+      'checkpoint persistence failure retains unacknowledged buffered entries',
+      () async {
+        final f = _Fixture();
+        f.checkpointKv.failWrite = true;
+        final t0 = f.currentNow;
+        f.sensor.backgroundState = _readyState(
+          owner: _ownerA,
+          hasBuffered: true,
+          bufferedCount: 1,
+          lastBufferedSeq: 1,
+        );
+        f.sensor.nextDrainResult = BufferedReadingsDrainResult(
+          status: BufferedReadingsDrainStatus.ok,
+          ownerUserId: _ownerA,
+          lastBufferedSequence: 1,
+          lastAcknowledgedSequence: 0,
+          readings: <BufferedStepReading>[
+            _buffered(1, _ownerA, _counterReading(1000, t0, 1000)),
+          ],
+        );
 
-      final observedErrors = <String>[];
-      f.controller.addListener(() {
-        final msg = f.controller.snapshot.errorMessage;
-        if (msg != null) observedErrors.add(msg);
-      });
+        final observedErrors = <String>[];
+        f.controller.addListener(() {
+          final msg = f.controller.snapshot.errorMessage;
+          if (msg != null) observedErrors.add(msg);
+        });
 
-      await f.signIn(owner: _ownerA);
+        await f.signIn(owner: _ownerA);
 
-      expect(f.sensor.ackCalls, 0);
-      expect(
-        observedErrors,
-        contains('Could not save step progress locally.'),
-      );
-    });
+        expect(f.sensor.ackCalls, 0);
+        expect(
+          observedErrors,
+          contains('Could not save step progress locally.'),
+        );
+      },
+    );
 
-    test('ack failure retry does not inflate step count on subsequent recovery', () async {
-      final f = _Fixture();
-      final t0 = f.currentNow;
-      f.sensor.throwOnAck = true;
-      f.sensor.backgroundState = _readyState(
-        owner: _ownerA,
-        hasBuffered: true,
-        bufferedCount: 2,
-        lastBufferedSeq: 2,
-      );
-      f.sensor.nextDrainResult = BufferedReadingsDrainResult(
-        status: BufferedReadingsDrainStatus.ok,
-        ownerUserId: _ownerA,
-        lastBufferedSequence: 2,
-        lastAcknowledgedSequence: 0,
-        readings: <BufferedStepReading>[
-          _buffered(1, _ownerA, _counterReading(1000, t0, 1000)),
-          _buffered(
-            2,
-            _ownerA,
-            _counterReading(1025, t0.add(const Duration(seconds: 5)), 6000),
-          ),
-        ],
-      );
-      f.sensor.onStartBackground = (_, _, _, _) async =>
-          const BackgroundTrackingStartResult(
-            started: true,
-            status: BackgroundTrackingStartStatus.alreadyRunning,
-            sensorOwnership: StepSensorOwnership.backgroundService,
-            activeSensor: StepSensorKind.stepCounter,
-            permissionState: StepPermissionState.granted,
-            servicePhase: BackgroundServiceStartPhase.ready,
-            isReady: true,
-          );
+    test(
+      'ack failure retry does not inflate step count on subsequent recovery',
+      () async {
+        final f = _Fixture();
+        final t0 = f.currentNow;
+        f.sensor.throwOnAck = true;
+        f.sensor.backgroundState = _readyState(
+          owner: _ownerA,
+          hasBuffered: true,
+          bufferedCount: 2,
+          lastBufferedSeq: 2,
+        );
+        f.sensor.nextDrainResult = BufferedReadingsDrainResult(
+          status: BufferedReadingsDrainStatus.ok,
+          ownerUserId: _ownerA,
+          lastBufferedSequence: 2,
+          lastAcknowledgedSequence: 0,
+          readings: <BufferedStepReading>[
+            _buffered(1, _ownerA, _counterReading(1000, t0, 1000)),
+            _buffered(
+              2,
+              _ownerA,
+              _counterReading(1025, t0.add(const Duration(seconds: 5)), 6000),
+            ),
+          ],
+        );
+        f.sensor.onStartBackground = (_, _, _, _) async =>
+            const BackgroundTrackingStartResult(
+              started: true,
+              status: BackgroundTrackingStartStatus.alreadyRunning,
+              sensorOwnership: StepSensorOwnership.backgroundService,
+              activeSensor: StepSensorKind.stepCounter,
+              permissionState: StepPermissionState.granted,
+              servicePhase: BackgroundServiceStartPhase.ready,
+              isReady: true,
+            );
 
-      await f.signIn(owner: _ownerA);
-      expect(f.controller.snapshot.todaySteps, 25);
+        await f.signIn(owner: _ownerA);
+        expect(f.controller.snapshot.todaySteps, 25);
 
-      f.sensor.throwOnAck = false;
-      await f.controller.refreshCapabilities();
+        f.sensor.throwOnAck = false;
+        await f.controller.refreshCapabilities();
 
-      expect(f.controller.snapshot.todaySteps, 25);
-      expect(f.sensor.ackHistory.last, (_ownerA, 2));
-    });
+        expect(f.controller.snapshot.todaySteps, 25);
+        expect(f.sensor.ackHistory.last, (_ownerA, 2));
+      },
+    );
 
     test('rejects batch with invalid detector value, duplicate sequence, or wrong owner without acknowledging', () async {
       final f = _Fixture();
@@ -1203,7 +1219,7 @@ void main() {
       await f.signIn(owner: _ownerA);
 
       expect(f.controller.snapshot.todaySteps, 2500);
-      expect(f.sensor.ackHistory, <(String, int)>[( _ownerA, 2)]);
+      expect(f.sensor.ackHistory, <(String, int)>[(_ownerA, 2)]);
     });
 
     test('pending prior-day checkpoint blocks rollover on sign-in without acknowledging buffered readings', () async {
@@ -1358,42 +1374,45 @@ void main() {
       expect(f.sensor.ackCalls, 0);
     });
 
-    test('coalesces concurrent recovery requests on resume and refresh', () async {
-      final f = _Fixture();
-      final drainEntered = Completer<void>();
-      final drainGate = Completer<BufferedReadingsDrainResult>();
-      f.sensor.backgroundState = _readyState(
-        owner: _ownerA,
-        hasBuffered: true,
-        bufferedCount: 1,
-        lastBufferedSeq: 1,
-      );
-      f.sensor.onDrainBuffered = (_) {
-        if (!drainEntered.isCompleted) drainEntered.complete();
-        return drainGate.future;
-      };
+    test(
+      'coalesces concurrent recovery requests on resume and refresh',
+      () async {
+        final f = _Fixture();
+        final drainEntered = Completer<void>();
+        final drainGate = Completer<BufferedReadingsDrainResult>();
+        f.sensor.backgroundState = _readyState(
+          owner: _ownerA,
+          hasBuffered: true,
+          bufferedCount: 1,
+          lastBufferedSeq: 1,
+        );
+        f.sensor.onDrainBuffered = (_) {
+          if (!drainEntered.isCompleted) drainEntered.complete();
+          return drainGate.future;
+        };
 
-      final first = f.signIn(owner: _ownerA);
-      await drainEntered.future;
-      final second = f.controller.refreshCapabilities();
-      await Future<void>.delayed(const Duration(milliseconds: 5));
+        final first = f.signIn(owner: _ownerA);
+        await drainEntered.future;
+        final second = f.controller.refreshCapabilities();
+        await Future<void>.delayed(const Duration(milliseconds: 5));
 
-      drainGate.complete(
-        BufferedReadingsDrainResult(
-          status: BufferedReadingsDrainStatus.ok,
-          ownerUserId: _ownerA,
-          lastBufferedSequence: 1,
-          lastAcknowledgedSequence: 0,
-          readings: <BufferedStepReading>[
-            _buffered(1, _ownerA, _detectorReading(f.currentNow, 1000)),
-          ],
-        ),
-      );
-      await Future.wait(<Future<void>>[first, second]);
+        drainGate.complete(
+          BufferedReadingsDrainResult(
+            status: BufferedReadingsDrainStatus.ok,
+            ownerUserId: _ownerA,
+            lastBufferedSequence: 1,
+            lastAcknowledgedSequence: 0,
+            readings: <BufferedStepReading>[
+              _buffered(1, _ownerA, _detectorReading(f.currentNow, 1000)),
+            ],
+          ),
+        );
+        await Future.wait(<Future<void>>[first, second]);
 
-      expect(f.sensor.drainCalls, 1);
-      expect(f.controller.snapshot.todaySteps, 1);
-    });
+        expect(f.sensor.drainCalls, 1);
+        expect(f.controller.snapshot.todaySteps, 1);
+      },
+    );
   });
 
   group('Account isolation and notification coordination', () {
@@ -1500,10 +1519,7 @@ void main() {
       expect(f.controller.snapshot.isBackgroundTrackingActive, isTrue);
       expect(f.controller.snapshot.todaySteps, 250);
       expect(f.sensor.updateNotificationCalls, greaterThanOrEqualTo(1));
-      expect(
-        f.sensor.notificationUpdates.last.$3,
-        '250 steps · Est. 0.18 km',
-      );
+      expect(f.sensor.notificationUpdates.last.$3, '250 steps · Est. 0.18 km');
       expect(f.sensor.syncBootRestoreCalls, greaterThanOrEqualTo(1));
       expect(f.sensor.syncBootRestoreHistory.last.ownerUserId, _ownerA);
       expect(f.sensor.syncBootRestoreHistory.last.trackingEnabled, isTrue);
@@ -1731,28 +1747,31 @@ void main() {
       );
     });
 
-    test('disable clears boot-restore eligibility while dispose does not clear it', () async {
-      final f = _Fixture();
-      f.sensor.backgroundState = _readyState(
-        owner: _ownerA,
-        restoredFromBoot: true,
-      );
-      await f.signIn(owner: _ownerA);
-      final clearsBeforeDispose = f.sensor.clearBootRestoreCalls;
+    test(
+      'disable clears boot-restore eligibility while dispose does not clear it',
+      () async {
+        final f = _Fixture();
+        f.sensor.backgroundState = _readyState(
+          owner: _ownerA,
+          restoredFromBoot: true,
+        );
+        await f.signIn(owner: _ownerA);
+        final clearsBeforeDispose = f.sensor.clearBootRestoreCalls;
 
-      f.controller.dispose();
-      await Future<void>.delayed(Duration.zero);
-      expect(f.sensor.clearBootRestoreCalls, clearsBeforeDispose);
+        f.controller.dispose();
+        await Future<void>.delayed(Duration.zero);
+        expect(f.sensor.clearBootRestoreCalls, clearsBeforeDispose);
 
-      final f2 = _Fixture();
-      f2.sensor.backgroundState = _readyState(
-        owner: _ownerA,
-        restoredFromBoot: true,
-      );
-      await f2.signIn(owner: _ownerA);
-      await f2.controller.disable();
-      expect(f2.sensor.clearBootRestoreTargets, contains(_ownerA));
-    });
+        final f2 = _Fixture();
+        f2.sensor.backgroundState = _readyState(
+          owner: _ownerA,
+          restoredFromBoot: true,
+        );
+        await f2.signIn(owner: _ownerA);
+        await f2.controller.disable();
+        expect(f2.sensor.clearBootRestoreTargets, contains(_ownerA));
+      },
+    );
 
     test('account switch during cold-start reconciliation ignores stale response and protects new owner', () async {
       final f = _Fixture(initialEnabled: false);
@@ -1784,24 +1803,27 @@ void main() {
       expect(f.sensor.ackCalls, 0);
     });
 
-    test('disposal during cold-start reconciliation exits without throwing', () async {
-      final f = _Fixture();
-      final entered = Completer<void>();
-      final gate = Completer<BackgroundTrackingState>();
-      f.sensor.onGetBackgroundState = () async {
-        if (!entered.isCompleted) entered.complete();
-        return gate.future;
-      };
+    test(
+      'disposal during cold-start reconciliation exits without throwing',
+      () async {
+        final f = _Fixture();
+        final entered = Completer<void>();
+        final gate = Completer<BackgroundTrackingState>();
+        f.sensor.onGetBackgroundState = () async {
+          if (!entered.isCompleted) entered.complete();
+          return gate.future;
+        };
 
-      final signInFuture = f.signIn(owner: _ownerA);
-      await entered.future;
-      f.controller.dispose();
-      gate.complete(_readyState(owner: _ownerA, restoredFromBoot: true));
-      await signInFuture;
+        final signInFuture = f.signIn(owner: _ownerA);
+        await entered.future;
+        f.controller.dispose();
+        gate.complete(_readyState(owner: _ownerA, restoredFromBoot: true));
+        await signInFuture;
 
-      expect(f.sensor.drainCalls, 0);
-      expect(f.sensor.clearBootRestoreCalls, 0);
-    });
+        expect(f.sensor.drainCalls, 0);
+        expect(f.sensor.clearBootRestoreCalls, 0);
+      },
+    );
 
     test('boot-restore sync and clear channel failures do not disable active tracking', () async {
       final f = _Fixture();
@@ -1809,13 +1831,12 @@ void main() {
         owner: _ownerA,
         restoredFromBoot: true,
       );
-      f.sensor.onSyncBootRestore =
-          ({
-            required ownerUserId,
-            required trackingEnabled,
-            required hasPendingPriorDayBlock,
-            lastKnownStepDate,
-          }) async => throw StateError('sync unavailable');
+      f.sensor.onSyncBootRestore = ({
+        required ownerUserId,
+        required trackingEnabled,
+        required hasPendingPriorDayBlock,
+        lastKnownStepDate,
+      }) async => throw StateError('sync unavailable');
       f.sensor.onClearBootRestore = (_) async =>
           throw StateError('clear unavailable');
 
@@ -2132,31 +2153,28 @@ void main() {
       var maxConcurrentCalls = 0;
       var callIndex = 0;
 
-      f.sensor.onUpdateBackgroundNotification = ({
-        required ownerUserId,
-        required title,
-        required body,
-      }) async {
-        callIndex++;
-        inFlightCalls++;
-        if (inFlightCalls > maxConcurrentCalls) {
-          maxConcurrentCalls = inFlightCalls;
-        }
-        try {
-          if (callIndex == 1) {
-            if (!firstEntered.isCompleted) firstEntered.complete();
-            return await firstGate.future;
-          }
-          return const BackgroundNotificationUpdateResult(
-            updated: true,
-            deduplicated: false,
-            notificationsEnabled: true,
-            status: BackgroundNotificationUpdateStatus.ok,
-          );
-        } finally {
-          inFlightCalls--;
-        }
-      };
+      f.sensor.onUpdateBackgroundNotification =
+          ({required ownerUserId, required title, required body}) async {
+            callIndex++;
+            inFlightCalls++;
+            if (inFlightCalls > maxConcurrentCalls) {
+              maxConcurrentCalls = inFlightCalls;
+            }
+            try {
+              if (callIndex == 1) {
+                if (!firstEntered.isCompleted) firstEntered.complete();
+                return await firstGate.future;
+              }
+              return const BackgroundNotificationUpdateResult(
+                updated: true,
+                deduplicated: false,
+                notificationsEnabled: true,
+                status: BackgroundNotificationUpdateStatus.ok,
+              );
+            } finally {
+              inFlightCalls--;
+            }
+          };
 
       f.sensor.notificationUpdates.clear();
       // First step delta starts the single-flight dispatch.
@@ -2197,10 +2215,7 @@ void main() {
       expect(maxConcurrentCalls, 1);
       expect(
         f.sensor.notificationUpdates.map((entry) => entry.$3).toList(),
-        <String>[
-          '10 steps · Est. 0.01 km',
-          '40 steps · Est. 0.03 km',
-        ],
+        <String>['10 steps · Est. 0.01 km', '40 steps · Est. 0.03 km'],
       );
     });
 
@@ -2225,21 +2240,18 @@ void main() {
       await f.controller.waitForPendingBackgroundNotifications();
 
       var failNextUpdate = true;
-      f.sensor.onUpdateBackgroundNotification = ({
-        required ownerUserId,
-        required title,
-        required body,
-      }) async {
-        if (failNextUpdate) {
-          return const BackgroundNotificationUpdateResult.notActive();
-        }
-        return const BackgroundNotificationUpdateResult(
-          updated: true,
-          deduplicated: false,
-          notificationsEnabled: true,
-          status: BackgroundNotificationUpdateStatus.ok,
-        );
-      };
+      f.sensor.onUpdateBackgroundNotification =
+          ({required ownerUserId, required title, required body}) async {
+            if (failNextUpdate) {
+              return const BackgroundNotificationUpdateResult.notActive();
+            }
+            return const BackgroundNotificationUpdateResult(
+              updated: true,
+              deduplicated: false,
+              notificationsEnabled: true,
+              status: BackgroundNotificationUpdateStatus.ok,
+            );
+          };
 
       f.sensor.notificationUpdates.clear();
 
@@ -2260,10 +2272,7 @@ void main() {
       await f.controller.waitForPendingBackgroundNotifications();
       expect(
         f.sensor.notificationUpdates.map((entry) => entry.$3).toList(),
-        <String>[
-          '12 steps · Est. 0.01 km',
-          '12 steps · Est. 0.01 km',
-        ],
+        <String>['12 steps · Est. 0.01 km', '12 steps · Est. 0.01 km'],
       );
 
       // A subsequent resume with the same confirmed notification emits no duplicate.
@@ -2271,10 +2280,7 @@ void main() {
       await f.controller.waitForPendingBackgroundNotifications();
       expect(
         f.sensor.notificationUpdates.map((entry) => entry.$3).toList(),
-        <String>[
-          '12 steps · Est. 0.01 km',
-          '12 steps · Est. 0.01 km',
-        ],
+        <String>['12 steps · Est. 0.01 km', '12 steps · Est. 0.01 km'],
       );
 
       // Subsequent step increment also dispatches normally.
@@ -2283,10 +2289,7 @@ void main() {
       );
       await f.controller.waitForPendingReadings();
       await f.controller.waitForPendingBackgroundNotifications();
-      expect(
-        f.sensor.notificationUpdates.last.$3,
-        '18 steps · Est. 0.01 km',
-      );
+      expect(f.sensor.notificationUpdates.last.$3, '18 steps · Est. 0.01 km');
     });
 
     test('steps arriving during readiness polling trigger a background notification refresh with the latest count', () async {

@@ -9,69 +9,75 @@ const _ownerB = '123e4567-e89b-42d3-a456-426614174022';
 
 void main() {
   group('DailyStepActivityEstimator', () {
-    test('56 detector steps across 30 seconds estimate ~30 seconds of walking', () {
-      DailyStepActivity? activity;
-      final start = DateTime(2026, 12, 28, 9, 0, 0);
-      const totalSpanMs = 30000;
-      const stepCount = 56;
+    test(
+      '56 detector steps across 30 seconds estimate ~30 seconds of walking',
+      () {
+        DailyStepActivity? activity;
+        final start = DateTime(2026, 12, 28, 9, 0, 0);
+        const totalSpanMs = 30000;
+        const stepCount = 56;
 
-      for (var i = 0; i < stepCount; i++) {
-        final offsetMs = ((i * totalSpanMs) / (stepCount - 1)).round();
-        final timestamp = start.add(Duration(milliseconds: offsetMs));
-        activity = DailyStepActivityEstimator.applyAcceptedDelta(
-          current: activity,
-          ownerUserId: _ownerA,
-          addedSteps: 1,
-          sensorKind: StepSensorKind.stepDetector,
-          eventTimestamp: timestamp,
-          elapsedRealtimeMs: 10000 + offsetMs,
-          updatedAt: timestamp,
+        for (var i = 0; i < stepCount; i++) {
+          final offsetMs = ((i * totalSpanMs) / (stepCount - 1)).round();
+          final timestamp = start.add(Duration(milliseconds: offsetMs));
+          activity = DailyStepActivityEstimator.applyAcceptedDelta(
+            current: activity,
+            ownerUserId: _ownerA,
+            addedSteps: 1,
+            sensorKind: StepSensorKind.stepDetector,
+            eventTimestamp: timestamp,
+            elapsedRealtimeMs: 10000 + offsetMs,
+            updatedAt: timestamp,
+          );
+        }
+
+        expect(activity, isNotNull);
+        expect(activity!.totalTrackedSteps, 56);
+        expect(activity.hourlySteps[9], 56);
+        expect(activity.source, DailyStepActivitySource.sensorDetector);
+        expect(activity.completeness, DailyStepActivityCompleteness.complete);
+        expect(
+          activity.estimatedWalkingDuration.inSeconds,
+          inInclusiveRange(29, 32),
         );
-      }
+        expect(
+          formatEstimatedWalkingDuration(activity.estimatedWalkingDuration),
+          '30s',
+        );
+      },
+    );
 
-      expect(activity, isNotNull);
-      expect(activity!.totalTrackedSteps, 56);
-      expect(activity.hourlySteps[9], 56);
-      expect(activity.source, DailyStepActivitySource.sensorDetector);
-      expect(activity.completeness, DailyStepActivityCompleteness.complete);
-      expect(
-        activity.estimatedWalkingDuration.inSeconds,
-        inInclusiveRange(29, 32),
-      );
-      expect(
-        formatEstimatedWalkingDuration(activity.estimatedWalkingDuration),
-        '30s',
-      );
-    });
+    test(
+      '238 counter steps across 2 minutes estimate 2 minutes of walking',
+      () {
+        final t0 = DateTime(2026, 12, 28, 10, 0, 0);
+        final t1 = t0.add(const Duration(minutes: 2));
 
-    test('238 counter steps across 2 minutes estimate 2 minutes of walking', () {
-      final t0 = DateTime(2026, 12, 28, 10, 0, 0);
-      final t1 = t0.add(const Duration(minutes: 2));
+        final activity = DailyStepActivityEstimator.applyAcceptedDelta(
+          current: null,
+          ownerUserId: _ownerA,
+          addedSteps: 238,
+          sensorKind: StepSensorKind.stepCounter,
+          eventTimestamp: t1,
+          elapsedRealtimeMs: 130000,
+          previousEventTimestamp: t0,
+          previousElapsedRealtimeMs: 10000,
+          previousSensorKind: StepSensorKind.stepCounter,
+          updatedAt: t1,
+        );
 
-      final activity = DailyStepActivityEstimator.applyAcceptedDelta(
-        current: null,
-        ownerUserId: _ownerA,
-        addedSteps: 238,
-        sensorKind: StepSensorKind.stepCounter,
-        eventTimestamp: t1,
-        elapsedRealtimeMs: 130000,
-        previousEventTimestamp: t0,
-        previousElapsedRealtimeMs: 10000,
-        previousSensorKind: StepSensorKind.stepCounter,
-        updatedAt: t1,
-      );
-
-      expect(activity, isNotNull);
-      expect(activity!.totalTrackedSteps, 238);
-      expect(activity.hourlySteps[10], 238);
-      expect(activity.source, DailyStepActivitySource.sensorCounter);
-      expect(activity.completeness, DailyStepActivityCompleteness.complete);
-      expect(activity.estimatedActiveDurationMs, 120000);
-      expect(
-        formatEstimatedWalkingDuration(activity.estimatedWalkingDuration),
-        '2m',
-      );
-    });
+        expect(activity, isNotNull);
+        expect(activity!.totalTrackedSteps, 238);
+        expect(activity.hourlySteps[10], 238);
+        expect(activity.source, DailyStepActivitySource.sensorCounter);
+        expect(activity.completeness, DailyStepActivityCompleteness.complete);
+        expect(activity.estimatedActiveDurationMs, 120000);
+        expect(
+          formatEstimatedWalkingDuration(activity.estimatedWalkingDuration),
+          '2m',
+        );
+      },
+    );
 
     test('excludes 20-minute inactive gap between two walking bouts', () {
       DailyStepActivity? activity;
@@ -91,7 +97,9 @@ void main() {
       }
 
       // 20-minute inactive gap before bout 2.
-      final bout2Start = bout1Start.add(const Duration(minutes: 20, seconds: 15));
+      final bout2Start = bout1Start.add(
+        const Duration(minutes: 20, seconds: 15),
+      );
       for (var i = 0; i < 30; i++) {
         final offsetMs = i * 500; // 14.5s active span
         final ts = bout2Start.add(Duration(milliseconds: offsetMs));
@@ -110,7 +118,10 @@ void main() {
       expect(activity!.totalTrackedSteps, 60);
       expect(activity.hourlySteps[8], 60);
       // Two ~15.1s bouts (~30s total), never including the 20-minute gap.
-      expect(activity.estimatedWalkingDuration.inSeconds, inInclusiveRange(29, 32));
+      expect(
+        activity.estimatedWalkingDuration.inSeconds,
+        inInclusiveRange(29, 32),
+      );
     });
 
     test('clamps long counter inactivity gaps using conservative cadence', () {
@@ -234,49 +245,52 @@ void main() {
       expect(empty.peakHourlySteps, 0);
     });
 
-    test('JSON round-trips cleanly and rejects foreign owner or bad version', () {
-      final t0 = DateTime.utc(2026, 12, 28, 15, 30);
-      final hours = List<int>.filled(24, 0)..[15] = 320;
-      final activity = DailyStepActivity(
-        ownerUserId: _ownerA,
-        calendarDate: DateTime(2026, 12, 28),
-        hourlySteps: hours,
-        estimatedActiveDurationMs: 185000,
-        source: DailyStepActivitySource.mixed,
-        completeness: DailyStepActivityCompleteness.approximate,
-        lastEventTimestamp: t0,
-        lastElapsedRealtimeMs: 99999,
-        lastSensorKind: StepSensorKind.stepCounter,
-        boutOpen: false,
-        updatedAt: t0,
-      );
+    test(
+      'JSON round-trips cleanly and rejects foreign owner or bad version',
+      () {
+        final t0 = DateTime.utc(2026, 12, 28, 15, 30);
+        final hours = List<int>.filled(24, 0)..[15] = 320;
+        final activity = DailyStepActivity(
+          ownerUserId: _ownerA,
+          calendarDate: DateTime(2026, 12, 28),
+          hourlySteps: hours,
+          estimatedActiveDurationMs: 185000,
+          source: DailyStepActivitySource.mixed,
+          completeness: DailyStepActivityCompleteness.approximate,
+          lastEventTimestamp: t0,
+          lastElapsedRealtimeMs: 99999,
+          lastSensorKind: StepSensorKind.stepCounter,
+          boutOpen: false,
+          updatedAt: t0,
+        );
 
-      final json = activity.toJson();
-      final decoded = DailyStepActivity.tryFromJson(
-        json,
-        expectedOwnerUserId: _ownerA,
-      );
-      expect(decoded, equals(activity));
+        final json = activity.toJson();
+        final decoded = DailyStepActivity.tryFromJson(
+          json,
+          expectedOwnerUserId: _ownerA,
+        );
+        expect(decoded, equals(activity));
 
-      expect(
-        DailyStepActivity.tryFromJson(json, expectedOwnerUserId: _ownerB),
-        isNull,
-      );
-      expect(
-        DailyStepActivity.tryFromJson(
-          {...json, 'schema_version': 99},
-          expectedOwnerUserId: _ownerA,
-        ),
-        isNull,
-      );
-      expect(
-        DailyStepActivity.tryFromJson(
-          {...json, 'hourly_steps': [1, 2, 3]},
-          expectedOwnerUserId: _ownerA,
-        ),
-        isNull,
-      );
-    });
+        expect(
+          DailyStepActivity.tryFromJson(json, expectedOwnerUserId: _ownerB),
+          isNull,
+        );
+        expect(
+          DailyStepActivity.tryFromJson({
+            ...json,
+            'schema_version': 99,
+          }, expectedOwnerUserId: _ownerA),
+          isNull,
+        );
+        expect(
+          DailyStepActivity.tryFromJson({
+            ...json,
+            'hourly_steps': [1, 2, 3],
+          }, expectedOwnerUserId: _ownerA),
+          isNull,
+        );
+      },
+    );
   });
 
   group('Activity formatters', () {
@@ -284,7 +298,10 @@ void main() {
       expect(formatEstimatedWalkingDuration(null), '—');
       expect(formatEstimatedWalkingDuration(const Duration(seconds: -1)), '—');
       expect(formatEstimatedWalkingDuration(Duration.zero), '0 min');
-      expect(formatEstimatedWalkingDuration(const Duration(seconds: 30)), '30s');
+      expect(
+        formatEstimatedWalkingDuration(const Duration(seconds: 30)),
+        '30s',
+      );
       expect(formatEstimatedWalkingDuration(const Duration(minutes: 2)), '2m');
       expect(
         formatEstimatedWalkingDuration(const Duration(minutes: 2, seconds: 15)),

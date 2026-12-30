@@ -21,8 +21,7 @@ final class StepConnectivityRestoredEvent {
   int get hashCode => occurredAt.hashCode;
 
   @override
-  String toString() =>
-      'StepConnectivityRestoredEvent(occurredAt: $occurredAt)';
+  String toString() => 'StepConnectivityRestoredEvent(occurredAt: $occurredAt)';
 }
 
 /// Platform abstraction for lightweight usable-network restoration signals

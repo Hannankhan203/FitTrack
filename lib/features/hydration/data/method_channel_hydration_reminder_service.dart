@@ -15,8 +15,7 @@ class MethodChannelHydrationReminderService
   MethodChannelHydrationReminderService({
     MethodChannel? methodChannel,
     this._isAndroidOverride,
-  }) : _methodChannel =
-           methodChannel ?? const MethodChannel(methodChannelName);
+  }) : _methodChannel = methodChannel ?? const MethodChannel(methodChannelName);
 
   static const String methodChannelName =
       'com.example.fittrack/hydration_reminder';
@@ -27,8 +26,7 @@ class MethodChannelHydrationReminderService
       'openNotificationSettings';
   static const String methodActivateOwner = 'activateOwner';
   static const String methodGetSchedulingState = 'getSchedulingState';
-  static const String methodSaveAndActivateSettings =
-      'saveAndActivateSettings';
+  static const String methodSaveAndActivateSettings = 'saveAndActivateSettings';
   static const String methodDisableAndCancel = 'disableAndCancel';
   static const String methodSyncHydrationSnapshot = 'syncHydrationSnapshot';
   static const String methodClearActiveOwner = 'clearActiveOwner';
@@ -262,7 +260,8 @@ class MethodChannelHydrationReminderService
         final parsed = HydrationNotificationPermissionSnapshot.fromChannelMap(
           raw,
         );
-        if (parsed.status == HydrationNotificationPermissionStatus.unavailable) {
+        if (parsed.status ==
+            HydrationNotificationPermissionStatus.unavailable) {
           return const HydrationReminderFailure<
             HydrationNotificationPermissionSnapshot
           >(HydrationReminderFailureKind.unexpected);
@@ -289,10 +288,7 @@ class MethodChannelHydrationReminderService
   Future<HydrationReminderResult<HydrationReminderSchedulingState>>
   _invokeStateMethod(String method, {Map<String, Object?>? arguments}) async {
     try {
-      final raw = await _methodChannel.invokeMethod<Object?>(
-        method,
-        arguments,
-      );
+      final raw = await _methodChannel.invokeMethod<Object?>(method, arguments);
       if (raw is Map<Object?, Object?>) {
         final parsed = HydrationReminderSchedulingState.fromChannelMap(raw);
         if (parsed == null) {
@@ -414,10 +410,9 @@ class UnavailableHydrationReminderRepository
     required String ownerUserId,
     required HydrationReminderSettings settings,
     HydrationDailySnapshot? snapshot,
-  }) async =>
-      const HydrationReminderFailure<HydrationReminderSchedulingState>(
-        HydrationReminderFailureKind.unsupportedPlatform,
-      );
+  }) async => const HydrationReminderFailure<HydrationReminderSchedulingState>(
+    HydrationReminderFailureKind.unsupportedPlatform,
+  );
 
   @override
   void setDestinationHandler(void Function(String destination)? handler) {}
@@ -427,8 +422,7 @@ class UnavailableHydrationReminderRepository
   syncHydrationSnapshot({
     required String ownerUserId,
     required HydrationDailySnapshot snapshot,
-  }) async =>
-      const HydrationReminderFailure<HydrationReminderSchedulingState>(
-        HydrationReminderFailureKind.unsupportedPlatform,
-      );
+  }) async => const HydrationReminderFailure<HydrationReminderSchedulingState>(
+    HydrationReminderFailureKind.unsupportedPlatform,
+  );
 }

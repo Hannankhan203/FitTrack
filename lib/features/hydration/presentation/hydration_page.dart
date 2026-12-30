@@ -404,8 +404,7 @@ class _HydrationPageState extends State<HydrationPage> {
   void _syncRemindersAfterTodayMutation({DateTime? affectedDate}) {
     final today = _today;
     final todayDate = hydrationCalendarDate(today);
-    final selectedIsToday =
-        hydrationCalendarDate(_selectedDate) == todayDate;
+    final selectedIsToday = hydrationCalendarDate(_selectedDate) == todayDate;
     final targetIsToday = affectedDate == null
         ? selectedIsToday
         : hydrationCalendarDate(affectedDate) == todayDate;
@@ -424,8 +423,7 @@ class _HydrationPageState extends State<HydrationPage> {
 
   void _syncRemindersAfterGoalChange(HydrationGoal savedGoal) {
     final todayDate = hydrationCalendarDate(_today);
-    final selectedIsToday =
-        hydrationCalendarDate(_selectedDate) == todayDate;
+    final selectedIsToday = hydrationCalendarDate(_selectedDate) == todayDate;
     final canProvideLoadedTotal = selectedIsToday && _loadError == null;
     HydrationReminderScope.syncProgressIfPresent(
       context,

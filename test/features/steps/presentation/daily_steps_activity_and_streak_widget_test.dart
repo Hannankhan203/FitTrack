@@ -53,138 +53,181 @@ DailyStepActivity _sampleActivity() {
 
 void main() {
   group('DailyStepsHourlyActivityCard', () {
-    testWidgets('renders 12 AM–11 PM chart, Estimated Walking Time, and updates readout on navigation', (tester) async {
-      await tester.pumpWidget(
-        _wrap(child: DailyStepsHourlyActivityCard(activity: _sampleActivity())),
-      );
-
-      expect(find.text('Estimated Walking Time'), findsOneWidget);
-      expect(find.text('2m 15s'), findsOneWidget);
-      expect(find.text('12 AM'), findsOneWidget);
-      expect(find.text('11 PM'), findsOneWidget);
-      // Starts focused on the peak hour (9 AM · 1,250 steps).
-      expect(find.text('9 AM · 1,250 steps'), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('daily_steps_hourly_prev')));
-      await tester.pump();
-      expect(find.text('8 AM · 420 steps'), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('daily_steps_hourly_next')));
-      await tester.pump();
-      expect(find.text('9 AM · 1,250 steps'), findsOneWidget);
-    });
-
-    testWidgets('shows honest unavailable state for manual entries without fabricating bars', (tester) async {
-      await tester.pumpWidget(
-        _wrap(
-          child: const DailyStepsHourlyActivityCard(
-            activity: null,
-            isManualEntry: true,
-            hasDailySteps: true,
-          ),
-        ),
-      );
-
-      expect(find.byKey(const Key('daily_steps_hourly_unavailable')), findsOneWidget);
-      expect(find.text('Hourly activity unavailable for manual entry.'), findsOneWidget);
-      expect(find.byKey(const Key('daily_steps_hourly_chart_canvas')), findsNothing);
-    });
-
-    testWidgets('renders cleanly at 320px width, 1.6x text scale, in light and dark themes', (tester) async {
-      tester.view.physicalSize = const Size(320, 640);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      for (final theme in [AppTheme.light, AppTheme.dark]) {
+    testWidgets(
+      'renders 12 AM–11 PM chart, Estimated Walking Time, and updates readout on navigation',
+      (tester) async {
         await tester.pumpWidget(
           _wrap(
-            theme: theme,
-            width: 320,
-            height: 640,
-            textScale: 1.6,
             child: DailyStepsHourlyActivityCard(activity: _sampleActivity()),
           ),
         );
-        expect(tester.takeException(), isNull);
+
         expect(find.text('Estimated Walking Time'), findsOneWidget);
-      }
-    });
+        expect(find.text('2m 15s'), findsOneWidget);
+        expect(find.text('12 AM'), findsOneWidget);
+        expect(find.text('11 PM'), findsOneWidget);
+        // Starts focused on the peak hour (9 AM · 1,250 steps).
+        expect(find.text('9 AM · 1,250 steps'), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('daily_steps_hourly_prev')));
+        await tester.pump();
+        expect(find.text('8 AM · 420 steps'), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('daily_steps_hourly_next')));
+        await tester.pump();
+        expect(find.text('9 AM · 1,250 steps'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'shows honest unavailable state for manual entries without fabricating bars',
+      (tester) async {
+        await tester.pumpWidget(
+          _wrap(
+            child: const DailyStepsHourlyActivityCard(
+              activity: null,
+              isManualEntry: true,
+              hasDailySteps: true,
+            ),
+          ),
+        );
+
+        expect(
+          find.byKey(const Key('daily_steps_hourly_unavailable')),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Hourly activity unavailable for manual entry.'),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('daily_steps_hourly_chart_canvas')),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
+      'renders cleanly at 320px width, 1.6x text scale, in light and dark themes',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          await tester.pumpWidget(
+            _wrap(
+              theme: theme,
+              width: 320,
+              height: 640,
+              textScale: 1.6,
+              child: DailyStepsHourlyActivityCard(activity: _sampleActivity()),
+            ),
+          );
+          expect(tester.takeException(), isNull);
+          expect(find.text('Estimated Walking Time'), findsOneWidget);
+        }
+      },
+    );
   });
 
   group('DailyStepsStreakCard', () {
-    testWidgets('renders dynamic goal, active streak, and completedToday states', (tester) async {
-      await tester.pumpWidget(
-        _wrap(
-          child: const DailyStepsStreakCard(
-            streak: StepGoalStreakResult(
-              status: StepGoalStreakStatus.completedToday,
-              currentStreak: 12,
-              longestStreak: 18,
-              todaySteps: 8400,
-              todayGoal: 8000,
-              todayCompleted: true,
-              yesterdayCompleted: true,
-              isPartial: false,
-              hasApproximateGoalBoundary: false,
+    testWidgets(
+      'renders dynamic goal, active streak, and completedToday states',
+      (tester) async {
+        await tester.pumpWidget(
+          _wrap(
+            child: const DailyStepsStreakCard(
+              streak: StepGoalStreakResult(
+                status: StepGoalStreakStatus.completedToday,
+                currentStreak: 12,
+                longestStreak: 18,
+                todaySteps: 8400,
+                todayGoal: 8000,
+                todayCompleted: true,
+                yesterdayCompleted: true,
+                isPartial: false,
+                hasApproximateGoalBoundary: false,
+              ),
             ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Today’s goal completed'), findsOneWidget);
-      expect(find.text('12 days'), findsOneWidget);
-      expect(find.text('18 days'), findsOneWidget);
-      expect(find.text('8,400 / 8,000 steps'), findsOneWidget);
-      expect(find.byKey(const Key('daily_steps_streak_progress_bar')), findsOneWidget);
-    });
+        expect(find.text('Today’s goal completed'), findsOneWidget);
+        expect(find.text('12 days'), findsOneWidget);
+        expect(find.text('18 days'), findsOneWidget);
+        expect(find.text('8,400 / 8,000 steps'), findsOneWidget);
+        expect(
+          find.byKey(const Key('daily_steps_streak_progress_bar')),
+          findsOneWidget,
+        );
+      },
+    );
 
-    testWidgets('renders noGoal, broken, and approximate boundary note accurately', (tester) async {
-      await tester.pumpWidget(
-        _wrap(
-          child: const DailyStepsStreakCard(
-            streak: StepGoalStreakResult(
-              status: StepGoalStreakStatus.noGoal,
-              currentStreak: null,
-              longestStreak: null,
-              todaySteps: 4000,
-              todayGoal: null,
-              todayCompleted: false,
-              yesterdayCompleted: false,
-              isPartial: false,
-              hasApproximateGoalBoundary: false,
+    testWidgets(
+      'renders noGoal, broken, and approximate boundary note accurately',
+      (tester) async {
+        await tester.pumpWidget(
+          _wrap(
+            child: const DailyStepsStreakCard(
+              streak: StepGoalStreakResult(
+                status: StepGoalStreakStatus.noGoal,
+                currentStreak: null,
+                longestStreak: null,
+                todaySteps: 4000,
+                todayGoal: null,
+                todayCompleted: false,
+                yesterdayCompleted: false,
+                isPartial: false,
+                hasApproximateGoalBoundary: false,
+              ),
             ),
           ),
-        ),
-      );
-      expect(find.text('Set a daily step goal to track streaks'), findsOneWidget);
-      expect(find.byKey(const Key('daily_steps_current_streak')), findsNothing);
+        );
+        expect(
+          find.text('Set a daily step goal to track streaks'),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('daily_steps_current_streak')),
+          findsNothing,
+        );
 
-      await tester.pumpWidget(
-        _wrap(
-          child: const DailyStepsStreakCard(
-            streak: StepGoalStreakResult(
-              status: StepGoalStreakStatus.broken,
-              currentStreak: 0,
-              longestStreak: 5,
-              todaySteps: 1200,
-              todayGoal: 9500,
-              todayCompleted: false,
-              yesterdayCompleted: false,
-              isPartial: false,
-              hasApproximateGoalBoundary: true,
+        await tester.pumpWidget(
+          _wrap(
+            child: const DailyStepsStreakCard(
+              streak: StepGoalStreakResult(
+                status: StepGoalStreakStatus.broken,
+                currentStreak: 0,
+                longestStreak: 5,
+                todaySteps: 1200,
+                todayGoal: 9500,
+                todayCompleted: false,
+                yesterdayCompleted: false,
+                isPartial: false,
+                hasApproximateGoalBoundary: true,
+              ),
             ),
           ),
-        ),
-      );
-      expect(find.text('Streak paused — start a new run today'), findsOneWidget);
-      expect(find.text('0 days'), findsOneWidget);
-      expect(find.text('5 days'), findsOneWidget);
-      expect(find.text('1,200 / 9,500 steps · 8,300 left'), findsOneWidget);
-      expect(find.byKey(const Key('daily_steps_streak_boundary_note')), findsOneWidget);
-    });
+        );
+        expect(
+          find.text('Streak paused — start a new run today'),
+          findsOneWidget,
+        );
+        expect(find.text('0 days'), findsOneWidget);
+        expect(find.text('5 days'), findsOneWidget);
+        expect(find.text('1,200 / 9,500 steps · 8,300 left'), findsOneWidget);
+        expect(
+          find.byKey(const Key('daily_steps_streak_boundary_note')),
+          findsOneWidget,
+        );
+      },
+    );
 
-    testWidgets('renders cleanly at 320px width, 1.6x text scale, dark theme', (tester) async {
+    testWidgets('renders cleanly at 320px width, 1.6x text scale, dark theme', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(320, 640);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);

@@ -308,7 +308,10 @@ abstract final class StepGoalStreakCalculator {
     return best;
   }
 
-  static int _trailingRun(Set<DateTime> completedDates, {required DateTime anchor}) {
+  static int _trailingRun(
+    Set<DateTime> completedDates, {
+    required DateTime anchor,
+  }) {
     var run = 0;
     var cursor = anchor;
     while (completedDates.contains(cursor)) {

@@ -383,20 +383,14 @@ void main() {
       tracker.emit(_activeSnapshot(ownerUserId: ownerA, todaySteps: 1234));
       await coordinator.waitForPendingUpdates();
       expect(service.shownPayloads, hasLength(3));
-      expect(
-        service.shownPayloads.last.body,
-        '1,234 steps · Est. 0.89 km',
-      );
+      expect(service.shownPayloads.last.body, '1,234 steps · Est. 0.89 km');
       expect(service.shownPayloads.last.stepCount, 1234);
 
       // Manual correction.
       tracker.emit(_activeSnapshot(ownerUserId: ownerA, todaySteps: 5000));
       await coordinator.waitForPendingUpdates();
       expect(service.shownPayloads, hasLength(4));
-      expect(
-        service.shownPayloads.last.body,
-        '5,000 steps · Est. 3.60 km',
-      );
+      expect(service.shownPayloads.last.body, '5,000 steps · Est. 3.60 km');
       expect(service.shownPayloads.last.stepCount, 5000);
 
       // Manual delete clears count -> fallback, never fabricated 0.
@@ -418,39 +412,42 @@ void main() {
   });
 
   group('StepNotificationCoordinator — permission caching and refresh', () {
-    test('caches permission across step updates and never auto-requests', () async {
-      final service = _FakeNotificationService();
-      final tracker = _FakeTracker(
-        _activeSnapshot(ownerUserId: ownerA, todaySteps: 100),
-      );
-      final coordinator = StepNotificationCoordinator(
-        tracker: tracker,
-        notificationService: service,
-      );
-      addTearDown(coordinator.dispose);
-      addTearDown(tracker.dispose);
+    test(
+      'caches permission across step updates and never auto-requests',
+      () async {
+        final service = _FakeNotificationService();
+        final tracker = _FakeTracker(
+          _activeSnapshot(ownerUserId: ownerA, todaySteps: 100),
+        );
+        final coordinator = StepNotificationCoordinator(
+          tracker: tracker,
+          notificationService: service,
+        );
+        addTearDown(coordinator.dispose);
+        addTearDown(tracker.dispose);
 
-      await coordinator.waitForPendingUpdates();
-      expect(service.checkCalls, 1);
-      expect(service.requestCalls, 0);
+        await coordinator.waitForPendingUpdates();
+        expect(service.checkCalls, 1);
+        expect(service.requestCalls, 0);
 
-      tracker.emit(_activeSnapshot(ownerUserId: ownerA, todaySteps: 150));
-      await coordinator.waitForPendingUpdates();
-      tracker.emit(_activeSnapshot(ownerUserId: ownerA, todaySteps: 200));
-      await coordinator.waitForPendingUpdates();
+        tracker.emit(_activeSnapshot(ownerUserId: ownerA, todaySteps: 150));
+        await coordinator.waitForPendingUpdates();
+        tracker.emit(_activeSnapshot(ownerUserId: ownerA, todaySteps: 200));
+        await coordinator.waitForPendingUpdates();
 
-      expect(service.checkCalls, 1);
-      expect(service.shownPayloads, hasLength(3));
-      expect(
-        service.shownPayloads.map((payload) => payload.body).toList(),
-        const <String>[
-          '100 steps · Est. 0.07 km',
-          '150 steps · Est. 0.11 km',
-          '200 steps · Est. 0.14 km',
-        ],
-      );
-      expect(service.requestCalls, 0);
-    });
+        expect(service.checkCalls, 1);
+        expect(service.shownPayloads, hasLength(3));
+        expect(
+          service.shownPayloads.map((payload) => payload.body).toList(),
+          const <String>[
+            '100 steps · Est. 0.07 km',
+            '150 steps · Est. 0.11 km',
+            '200 steps · Est. 0.14 km',
+          ],
+        );
+        expect(service.requestCalls, 0);
+      },
+    );
 
     test('handles denied, permanentlyDenied, and unavailable states and refreshes explicitly', () async {
       final service = _FakeNotificationService(
@@ -559,30 +556,33 @@ void main() {
   });
 
   group('StepNotificationCoordinator — account isolation & async ordering', () {
-    test('A -> null cancels immediately and clears cached render state', () async {
-      final service = _FakeNotificationService();
-      final tracker = _FakeTracker(
-        _activeSnapshot(ownerUserId: ownerA, todaySteps: 600),
-      );
-      final coordinator = StepNotificationCoordinator(
-        tracker: tracker,
-        notificationService: service,
-      );
-      addTearDown(coordinator.dispose);
-      addTearDown(tracker.dispose);
+    test(
+      'A -> null cancels immediately and clears cached render state',
+      () async {
+        final service = _FakeNotificationService();
+        final tracker = _FakeTracker(
+          _activeSnapshot(ownerUserId: ownerA, todaySteps: 600),
+        );
+        final coordinator = StepNotificationCoordinator(
+          tracker: tracker,
+          notificationService: service,
+        );
+        addTearDown(coordinator.dispose);
+        addTearDown(tracker.dispose);
 
-      await coordinator.waitForPendingUpdates();
-      expect(service.shownPayloads, hasLength(1));
+        await coordinator.waitForPendingUpdates();
+        expect(service.shownPayloads, hasLength(1));
 
-      tracker.emit(const AutomaticStepTrackingSnapshot(initialized: true));
-      await coordinator.waitForPendingUpdates();
-      expect(service.cancelCalls, 1);
+        tracker.emit(const AutomaticStepTrackingSnapshot(initialized: true));
+        await coordinator.waitForPendingUpdates();
+        expect(service.cancelCalls, 1);
 
-      // Repeated signed-out snapshots do not cancel repeatedly.
-      tracker.emit(const AutomaticStepTrackingSnapshot(initialized: true));
-      await coordinator.waitForPendingUpdates();
-      expect(service.cancelCalls, 1);
-    });
+        // Repeated signed-out snapshots do not cancel repeatedly.
+        tracker.emit(const AutomaticStepTrackingSnapshot(initialized: true));
+        await coordinator.waitForPendingUpdates();
+        expect(service.cancelCalls, 1);
+      },
+    );
 
     test('A -> B cancels A before evaluating/rendering B and suppresses A count while B loads', () async {
       final service = _FakeNotificationService();
@@ -636,56 +636,59 @@ void main() {
       ]);
     });
 
-    test('stale permission check started for A cannot post after switching to B', () async {
-      final checkCompleterA = Completer<StepNotificationPermissionResult>();
-      var checkCount = 0;
-      final service = _FakeNotificationService()
-        ..onCheckPermission = () {
-          checkCount++;
-          if (checkCount == 1) return checkCompleterA.future;
-          return Future<StepNotificationPermissionResult>.value(
-            const StepNotificationPermissionResult(
-              state: StepNotificationPermissionState.granted,
-              notificationsEnabled: true,
-              runtimePermissionGranted: true,
-              canShowNotification: true,
-            ),
-          );
-        };
+    test(
+      'stale permission check started for A cannot post after switching to B',
+      () async {
+        final checkCompleterA = Completer<StepNotificationPermissionResult>();
+        var checkCount = 0;
+        final service = _FakeNotificationService()
+          ..onCheckPermission = () {
+            checkCount++;
+            if (checkCount == 1) return checkCompleterA.future;
+            return Future<StepNotificationPermissionResult>.value(
+              const StepNotificationPermissionResult(
+                state: StepNotificationPermissionState.granted,
+                notificationsEnabled: true,
+                runtimePermissionGranted: true,
+                canShowNotification: true,
+              ),
+            );
+          };
 
-      final tracker = _FakeTracker(
-        _activeSnapshot(ownerUserId: ownerA, todaySteps: 777),
-      );
-      final coordinator = StepNotificationCoordinator(
-        tracker: tracker,
-        notificationService: service,
-      );
-      addTearDown(coordinator.dispose);
-      addTearDown(tracker.dispose);
+        final tracker = _FakeTracker(
+          _activeSnapshot(ownerUserId: ownerA, todaySteps: 777),
+        );
+        final coordinator = StepNotificationCoordinator(
+          tracker: tracker,
+          notificationService: service,
+        );
+        addTearDown(coordinator.dispose);
+        addTearDown(tracker.dispose);
 
-      // Let A's permission check start and block on checkCompleterA.
-      await Future<void>.delayed(Duration.zero);
-      expect(checkCount, 1);
+        // Let A's permission check start and block on checkCompleterA.
+        await Future<void>.delayed(Duration.zero);
+        expect(checkCount, 1);
 
-      // Switch to B before A's check completes.
-      tracker.emit(_activeSnapshot(ownerUserId: ownerB, todaySteps: 12));
+        // Switch to B before A's check completes.
+        tracker.emit(_activeSnapshot(ownerUserId: ownerB, todaySteps: 12));
 
-      checkCompleterA.complete(
-        const StepNotificationPermissionResult(
-          state: StepNotificationPermissionState.granted,
-          notificationsEnabled: true,
-          runtimePermissionGranted: true,
-          canShowNotification: true,
-        ),
-      );
-      await coordinator.waitForPendingUpdates();
+        checkCompleterA.complete(
+          const StepNotificationPermissionResult(
+            state: StepNotificationPermissionState.granted,
+            notificationsEnabled: true,
+            runtimePermissionGranted: true,
+            canShowNotification: true,
+          ),
+        );
+        await coordinator.waitForPendingUpdates();
 
-      // A's stale check is discarded and B performs its own check before posting.
-      expect(checkCount, 2);
-      expect(service.shownPayloads, hasLength(1));
-      expect(service.shownPayloads.single.body, '12 steps · Est. 0.01 km');
-      expect(service.shownPayloads.single.stepCount, 12);
-    });
+        // A's stale check is discarded and B performs its own check before posting.
+        expect(checkCount, 2);
+        expect(service.shownPayloads, hasLength(1));
+        expect(service.shownPayloads.single.body, '12 steps · Est. 0.01 km');
+        expect(service.shownPayloads.single.stepCount, 12);
+      },
+    );
 
     test('delayed showOrUpdate for old count is cancelled and replaced cleanly on owner switch', () async {
       final showACompleter = Completer<StepNotificationUpdateResult>();
@@ -805,10 +808,53 @@ void main() {
       expect(service.cancelCalls, 1);
     });
 
-    test('dispose removes tracker listener and prevents subsequent operations', () async {
+    test(
+      'dispose removes tracker listener and prevents subsequent operations',
+      () async {
+        final service = _FakeNotificationService();
+        final tracker = _FakeTracker(
+          _activeSnapshot(ownerUserId: ownerA, todaySteps: 200),
+        );
+        final coordinator = StepNotificationCoordinator(
+          tracker: tracker,
+          notificationService: service,
+        );
+        addTearDown(tracker.dispose);
+
+        await coordinator.waitForPendingUpdates();
+        expect(tracker.listenerCount, 1);
+        expect(service.shownPayloads, hasLength(1));
+
+        coordinator.dispose();
+        await coordinator.waitForPendingUpdates();
+        expect(coordinator.isDisposed, isTrue);
+        expect(tracker.listenerCount, 0);
+
+        final checksAfterDispose = service.checkCalls;
+        final showsAfterDispose = service.shownPayloads.length;
+        final cancelsAfterDispose = service.cancelCalls;
+
+        tracker.emit(_activeSnapshot(ownerUserId: ownerA, todaySteps: 999));
+        final refreshed = await coordinator.refreshPermission();
+        await coordinator.waitForPendingUpdates();
+
+        expect(refreshed, const StepNotificationPermissionResult.unavailable());
+        expect(service.checkCalls, checksAfterDispose);
+        expect(service.shownPayloads.length, showsAfterDispose);
+        expect(service.cancelCalls, cancelsAfterDispose);
+      },
+    );
+
+    test('dispose during in-flight showOrUpdate cancels only after it settles and never duplicates', () async {
+      final showCompleter = Completer<StepNotificationUpdateResult>();
       final service = _FakeNotificationService();
+      service.onShowOrUpdate = (_) async {
+        final result = await showCompleter.future;
+        service.events.add('show-done');
+        return result;
+      };
       final tracker = _FakeTracker(
-        _activeSnapshot(ownerUserId: ownerA, todaySteps: 200),
+        _activeSnapshot(ownerUserId: ownerA, todaySteps: 100),
       );
       final coordinator = StepNotificationCoordinator(
         tracker: tracker,
@@ -816,153 +862,107 @@ void main() {
       );
       addTearDown(tracker.dispose);
 
-      await coordinator.waitForPendingUpdates();
+      await Future<void>.delayed(Duration.zero);
+      expect(service.events, const <String>[
+        'check',
+        'show:100 steps · Est. 0.07 km',
+      ]);
       expect(tracker.listenerCount, 1);
-      expect(service.shownPayloads, hasLength(1));
 
+      // Dispose synchronously while showOrUpdate is still in flight.
       coordinator.dispose();
-      await coordinator.waitForPendingUpdates();
       expect(coordinator.isDisposed, isTrue);
       expect(tracker.listenerCount, 0);
+      expect(service.cancelCalls, 0);
 
-      final checksAfterDispose = service.checkCalls;
-      final showsAfterDispose = service.shownPayloads.length;
-      final cancelsAfterDispose = service.cancelCalls;
-
-      tracker.emit(_activeSnapshot(ownerUserId: ownerA, todaySteps: 999));
+      // Post-disposal events and API calls must not schedule any new work.
+      tracker.emit(_activeSnapshot(ownerUserId: ownerA, todaySteps: 250));
       final refreshed = await coordinator.refreshPermission();
+      final requested = await coordinator.requestPermission();
+      expect(refreshed, const StepNotificationPermissionResult.unavailable());
+      expect(requested, const StepNotificationPermissionResult.unavailable());
+
+      // Cancellation remains queued until the in-flight showOrUpdate settles.
+      await Future<void>.delayed(Duration.zero);
+      expect(service.cancelCalls, 0);
+
+      showCompleter.complete(
+        const StepNotificationUpdateResult(
+          shown: true,
+          deduplicated: false,
+          notificationsEnabled: true,
+          permissionState: StepNotificationPermissionState.granted,
+        ),
+      );
       await coordinator.waitForPendingUpdates();
 
-      expect(refreshed, const StepNotificationPermissionResult.unavailable());
-      expect(service.checkCalls, checksAfterDispose);
-      expect(service.shownPayloads.length, showsAfterDispose);
-      expect(service.cancelCalls, cancelsAfterDispose);
+      expect(service.events, const <String>[
+        'check',
+        'show:100 steps · Est. 0.07 km',
+        'show-done',
+        'cancel',
+      ]);
+      expect(service.shownPayloads, hasLength(1));
+      expect(service.checkCalls, 1);
+      expect(service.requestCalls, 0);
+      expect(service.cancelCalls, 1);
+
+      // Repeated disposal does not issue a duplicate cancellation.
+      coordinator.dispose();
+      await coordinator.waitForPendingUpdates();
+      expect(service.cancelCalls, 1);
     });
 
-    test(
-      'dispose during in-flight showOrUpdate cancels only after it settles and never duplicates',
-      () async {
-        final showCompleter = Completer<StepNotificationUpdateResult>();
-        final service = _FakeNotificationService();
-        service.onShowOrUpdate = (_) async {
-          final result = await showCompleter.future;
-          service.events.add('show-done');
-          return result;
-        };
-        final tracker = _FakeTracker(
-          _activeSnapshot(ownerUserId: ownerA, todaySteps: 100),
-        );
-        final coordinator = StepNotificationCoordinator(
-          tracker: tracker,
-          notificationService: service,
-        );
-        addTearDown(tracker.dispose);
+    test('dispose suppresses queued snapshot updates behind in-flight showOrUpdate and swallows cancel errors', () async {
+      final showCompleter = Completer<StepNotificationUpdateResult>();
+      final service = _FakeNotificationService()..throwOnCancel = true;
+      service.onShowOrUpdate = (_) => showCompleter.future;
+      final tracker = _FakeTracker(
+        _activeSnapshot(ownerUserId: ownerA, todaySteps: 100),
+      );
+      final coordinator = StepNotificationCoordinator(
+        tracker: tracker,
+        notificationService: service,
+      );
+      addTearDown(tracker.dispose);
 
-        await Future<void>.delayed(Duration.zero);
-        expect(service.events, const <String>[
-          'check',
-          'show:100 steps · Est. 0.07 km',
-        ]);
-        expect(tracker.listenerCount, 1);
+      await Future<void>.delayed(Duration.zero);
+      expect(service.events, const <String>[
+        'check',
+        'show:100 steps · Est. 0.07 km',
+      ]);
 
-        // Dispose synchronously while showOrUpdate is still in flight.
-        coordinator.dispose();
-        expect(coordinator.isDisposed, isTrue);
-        expect(tracker.listenerCount, 0);
-        expect(service.cancelCalls, 0);
+      // Queue another update behind the in-flight showOrUpdate, then dispose.
+      tracker.emit(_activeSnapshot(ownerUserId: ownerA, todaySteps: 200));
+      coordinator.dispose();
+      expect(coordinator.isDisposed, isTrue);
+      expect(tracker.listenerCount, 0);
+      expect(service.cancelCalls, 0);
 
-        // Post-disposal events and API calls must not schedule any new work.
-        tracker.emit(_activeSnapshot(ownerUserId: ownerA, todaySteps: 250));
-        final refreshed = await coordinator.refreshPermission();
-        final requested = await coordinator.requestPermission();
-        expect(refreshed, const StepNotificationPermissionResult.unavailable());
-        expect(requested, const StepNotificationPermissionResult.unavailable());
+      showCompleter.complete(
+        const StepNotificationUpdateResult(
+          shown: true,
+          deduplicated: false,
+          notificationsEnabled: true,
+          permissionState: StepNotificationPermissionState.granted,
+        ),
+      );
+      await expectLater(coordinator.waitForPendingUpdates(), completes);
 
-        // Cancellation remains queued until the in-flight showOrUpdate settles.
-        await Future<void>.delayed(Duration.zero);
-        expect(service.cancelCalls, 0);
+      expect(service.events, const <String>[
+        'check',
+        'show:100 steps · Est. 0.07 km',
+        'cancel',
+      ]);
+      expect(service.shownPayloads, hasLength(1));
+      expect(service.cancelCalls, 1);
 
-        showCompleter.complete(
-          const StepNotificationUpdateResult(
-            shown: true,
-            deduplicated: false,
-            notificationsEnabled: true,
-            permissionState: StepNotificationPermissionState.granted,
-          ),
-        );
-        await coordinator.waitForPendingUpdates();
-
-        expect(service.events, const <String>[
-          'check',
-          'show:100 steps · Est. 0.07 km',
-          'show-done',
-          'cancel',
-        ]);
-        expect(service.shownPayloads, hasLength(1));
-        expect(service.checkCalls, 1);
-        expect(service.requestCalls, 0);
-        expect(service.cancelCalls, 1);
-
-        // Repeated disposal does not issue a duplicate cancellation.
-        coordinator.dispose();
-        await coordinator.waitForPendingUpdates();
-        expect(service.cancelCalls, 1);
-      },
-    );
-
-    test(
-      'dispose suppresses queued snapshot updates behind in-flight showOrUpdate and swallows cancel errors',
-      () async {
-        final showCompleter = Completer<StepNotificationUpdateResult>();
-        final service = _FakeNotificationService()..throwOnCancel = true;
-        service.onShowOrUpdate = (_) => showCompleter.future;
-        final tracker = _FakeTracker(
-          _activeSnapshot(ownerUserId: ownerA, todaySteps: 100),
-        );
-        final coordinator = StepNotificationCoordinator(
-          tracker: tracker,
-          notificationService: service,
-        );
-        addTearDown(tracker.dispose);
-
-        await Future<void>.delayed(Duration.zero);
-        expect(service.events, const <String>[
-          'check',
-          'show:100 steps · Est. 0.07 km',
-        ]);
-
-        // Queue another update behind the in-flight showOrUpdate, then dispose.
-        tracker.emit(_activeSnapshot(ownerUserId: ownerA, todaySteps: 200));
-        coordinator.dispose();
-        expect(coordinator.isDisposed, isTrue);
-        expect(tracker.listenerCount, 0);
-        expect(service.cancelCalls, 0);
-
-        showCompleter.complete(
-          const StepNotificationUpdateResult(
-            shown: true,
-            deduplicated: false,
-            notificationsEnabled: true,
-            permissionState: StepNotificationPermissionState.granted,
-          ),
-        );
-        await expectLater(coordinator.waitForPendingUpdates(), completes);
-
-        expect(service.events, const <String>[
-          'check',
-          'show:100 steps · Est. 0.07 km',
-          'cancel',
-        ]);
-        expect(service.shownPayloads, hasLength(1));
-        expect(service.cancelCalls, 1);
-
-        // Repeated disposal and tracker emissions remain no-ops.
-        coordinator.dispose();
-        tracker.emit(_activeSnapshot(ownerUserId: ownerA, todaySteps: 300));
-        await coordinator.waitForPendingUpdates();
-        expect(service.shownPayloads, hasLength(1));
-        expect(service.cancelCalls, 1);
-      },
-    );
+      // Repeated disposal and tracker emissions remain no-ops.
+      coordinator.dispose();
+      tracker.emit(_activeSnapshot(ownerUserId: ownerA, todaySteps: 300));
+      await coordinator.waitForPendingUpdates();
+      expect(service.shownPayloads, hasLength(1));
+      expect(service.cancelCalls, 1);
+    });
   });
 }

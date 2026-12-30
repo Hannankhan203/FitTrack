@@ -309,7 +309,10 @@ class _DailyStepsPageState extends State<DailyStepsPage>
     setState(() {});
   }
 
-  int? _resolveDisplayedSteps(DateTime today, AutomaticStepTrackingSnapshot? live) {
+  int? _resolveDisplayedSteps(
+    DateTime today,
+    AutomaticStepTrackingSnapshot? live,
+  ) {
     final record = _record;
     if (live == null ||
         live.ownerUserId == null ||
@@ -815,9 +818,8 @@ class _DailyStepsPageState extends State<DailyStepsPage>
     final today = _today;
     final currentOwner = _resolveOwner();
     final ownerMatches = _sameOwner(_knownOwner, currentOwner);
-    final showSignedOut = !ownerMatches &&
-        _sessionController != null &&
-        currentOwner == null;
+    final showSignedOut =
+        !ownerMatches && _sessionController != null && currentOwner == null;
     final showLoading = _loading || (!ownerMatches && !showSignedOut);
     final effectiveError = showSignedOut
         ? _failureMessage(DailyStepsFailureKind.unauthenticated)
@@ -851,9 +853,7 @@ class _DailyStepsPageState extends State<DailyStepsPage>
               : null);
     final streakResult = StepGoalStreakCalculator.calculate(
       records: ownerMatches ? _streakRecords : const <DailyStepRecord>[],
-      goalHistory: ownerMatches
-          ? _goalHistory
-          : const <StepGoalHistoryEntry>[],
+      goalHistory: ownerMatches ? _goalHistory : const <StepGoalHistoryEntry>[],
       currentGoal: effectiveGoal,
       todayOverride: todayCarrier,
       liveTodaySteps: displayedSteps,
@@ -1011,7 +1011,8 @@ class _DailyStepsPageState extends State<DailyStepsPage>
                             DailyStepsHourlyActivityCard(
                               activity: displayedActivity,
                               isManualEntry:
-                                  _record?.source == StepRecordingSource.manual &&
+                                  _record?.source ==
+                                      StepRecordingSource.manual &&
                                   (displayedActivity == null ||
                                       !displayedActivity.hasHourlyBreakdown),
                               hasDailySteps:
@@ -1387,8 +1388,7 @@ class _WalkingMetricsSection extends StatelessWidget {
     final strideNote = formatStrideEstimateNote(distance);
     final isCaloriesPrompt = switch (calories) {
       StepActiveCaloriesUnavailable(
-        reason:
-            StepMetricUnavailableReason.missingWeight ||
+        reason: StepMetricUnavailableReason.missingWeight ||
             StepMetricUnavailableReason.invalidWeight,
       ) =>
         true,
@@ -1406,8 +1406,7 @@ class _WalkingMetricsSection extends StatelessWidget {
       StepActiveCaloriesAvailable() =>
         'Estimated active walking calories: $caloriesValueText',
       StepActiveCaloriesUnavailable(
-        reason:
-            StepMetricUnavailableReason.missingWeight ||
+        reason: StepMetricUnavailableReason.missingWeight ||
             StepMetricUnavailableReason.invalidWeight,
       ) =>
         'Estimated active walking calories unavailable. Add weight to estimate.',
@@ -1728,22 +1727,22 @@ class _AutomaticTrackingCard extends StatelessWidget {
           ? 'Saved on device · Offline (${snapshot.pendingSyncBatchCount} days pending)'
           : 'Saved on device · Offline',
     StepSyncDisplayStatus.retryScheduled => 'Saved on device · Retry scheduled',
-    StepSyncDisplayStatus.actionRequired => switch (snapshot
-        .syncActionRequiredReason) {
-      StepSyncActionReason.authentication =>
-        'Action required · Sign in again to sync steps',
-      StepSyncActionReason.permissionOrOwnership =>
-        'Action required · Account check needed to sync',
-      StepSyncActionReason.authoritativeConflict =>
-        'Action required · Sync conflict kept safely on device',
-      StepSyncActionReason.storageIssue =>
-        'Action required · Local step storage needs attention',
-      StepSyncActionReason.invalidData =>
-        'Action required · Some saved steps need review',
-      StepSyncActionReason.rolloverBlocked =>
-        'Action required · Sync previous steps to continue',
-      null => 'Action required · Step sync needs attention',
-    },
+    StepSyncDisplayStatus.actionRequired =>
+      switch (snapshot.syncActionRequiredReason) {
+        StepSyncActionReason.authentication =>
+          'Action required · Sign in again to sync steps',
+        StepSyncActionReason.permissionOrOwnership =>
+          'Action required · Account check needed to sync',
+        StepSyncActionReason.authoritativeConflict =>
+          'Action required · Sync conflict kept safely on device',
+        StepSyncActionReason.storageIssue =>
+          'Action required · Local step storage needs attention',
+        StepSyncActionReason.invalidData =>
+          'Action required · Some saved steps need review',
+        StepSyncActionReason.rolloverBlocked =>
+          'Action required · Sync previous steps to continue',
+        null => 'Action required · Step sync needs attention',
+      },
   };
 
   IconData _syncStatusIcon() => switch (snapshot.syncStatus) {
@@ -1755,18 +1754,17 @@ class _AutomaticTrackingCard extends StatelessWidget {
     StepSyncDisplayStatus.actionRequired => Icons.info_outline_rounded,
   };
 
-  Color _syncStatusColor(
-    ColorScheme colors,
-    AppSemanticColors? semantic,
-  ) => switch (snapshot.syncStatus) {
-    StepSyncDisplayStatus.synced =>
-      semantic?.success ?? colors.onSurfaceVariant,
-    StepSyncDisplayStatus.syncing => colors.primary,
-    StepSyncDisplayStatus.pending ||
-    StepSyncDisplayStatus.offline ||
-    StepSyncDisplayStatus.retryScheduled => colors.onSurfaceVariant,
-    StepSyncDisplayStatus.actionRequired => semantic?.warning ?? colors.error,
-  };
+  Color _syncStatusColor(ColorScheme colors, AppSemanticColors? semantic) =>
+      switch (snapshot.syncStatus) {
+        StepSyncDisplayStatus.synced =>
+          semantic?.success ?? colors.onSurfaceVariant,
+        StepSyncDisplayStatus.syncing => colors.primary,
+        StepSyncDisplayStatus.pending ||
+        StepSyncDisplayStatus.offline ||
+        StepSyncDisplayStatus.retryScheduled => colors.onSurfaceVariant,
+        StepSyncDisplayStatus.actionRequired =>
+          semantic?.warning ?? colors.error,
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -1808,9 +1806,7 @@ class _AutomaticTrackingCard extends StatelessWidget {
             _statusLabel(),
             key: const Key('automatic_steps_status'),
             style: theme.textTheme.titleSmall?.copyWith(
-              color: snapshot.isListening
-                  ? colors.primary
-                  : colors.onSurface,
+              color: snapshot.isListening ? colors.primary : colors.onSurface,
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
@@ -1828,11 +1824,7 @@ class _AutomaticTrackingCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 ExcludeSemantics(
-                  child: Icon(
-                    _syncStatusIcon(),
-                    size: 16,
-                    color: syncColor,
-                  ),
+                  child: Icon(_syncStatusIcon(), size: 16, color: syncColor),
                 ),
                 const SizedBox(width: AppSpacing.xs),
                 Expanded(

@@ -63,6 +63,11 @@ class SupabaseTrackingScheduleRepository
         TrackingScheduleFailureKind.unauthenticated,
       );
     }
+    if (!category.isConfigurable) {
+      return const TrackingScheduleFailure(
+        TrackingScheduleFailureKind.invalidData,
+      );
+    }
     final DateTime normalizedDate;
     final Map<String, dynamic> payload;
     try {

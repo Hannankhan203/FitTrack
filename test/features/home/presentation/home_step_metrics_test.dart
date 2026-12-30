@@ -212,9 +212,8 @@ Widget _wrapHome({
             theme: AppTheme.light,
             darkTheme: AppTheme.dark,
             builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(
-                context,
-              ).copyWith(textScaler: TextScaler.linear(textScale)),
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(textScale)),
               child: child!,
             ),
             home: page,
@@ -331,48 +330,49 @@ void main() {
       );
     });
 
-    testWidgets('formats imperial units and falls back to FitnessProfile weight', (
-      tester,
-    ) async {
-      final stepsRepo = FakeDailyStepsRepository()
-        ..records[formatStepsDate(_today())] = _stepRecord(8000);
-      final profileRepos = FakeProfileRepositories(
-        existingProfile: _personalProfile(
-          heightCm: 170,
-          unit: MeasurementSystem.imperial,
-        ),
-        existingFitnessProfile: _fitnessProfile(currentWeightKg: 70),
-      );
-      profileRepos.profile.ownerUserId = _ownerA;
-      profileRepos.fitness.ownerUserId = _ownerA;
-      final weightRepos = WeightRepositories(
-        records: _FakeWeightRecords(latest: null),
-        goals: _FakeWeightGoals(),
-        authenticatedUserId: () => _ownerA,
-      );
-      final dashboardRepo = HomeDashboardRepository(
-        currentUserId: () => _ownerA,
-        steps: stepsRepo,
-        weight: weightRepos,
-        clock: _today,
-      );
-      addTearDown(dashboardRepo.dispose);
+    testWidgets(
+      'formats imperial units and falls back to FitnessProfile weight',
+      (tester) async {
+        final stepsRepo = FakeDailyStepsRepository()
+          ..records[formatStepsDate(_today())] = _stepRecord(8000);
+        final profileRepos = FakeProfileRepositories(
+          existingProfile: _personalProfile(
+            heightCm: 170,
+            unit: MeasurementSystem.imperial,
+          ),
+          existingFitnessProfile: _fitnessProfile(currentWeightKg: 70),
+        );
+        profileRepos.profile.ownerUserId = _ownerA;
+        profileRepos.fitness.ownerUserId = _ownerA;
+        final weightRepos = WeightRepositories(
+          records: _FakeWeightRecords(latest: null),
+          goals: _FakeWeightGoals(),
+          authenticatedUserId: () => _ownerA,
+        );
+        final dashboardRepo = HomeDashboardRepository(
+          currentUserId: () => _ownerA,
+          steps: stepsRepo,
+          weight: weightRepos,
+          clock: _today,
+        );
+        addTearDown(dashboardRepo.dispose);
 
-      await tester.pumpWidget(
-        _wrapHome(
-          dashboardRepo: dashboardRepo,
-          stepsRepo: stepsRepo,
-          profileRepos: profileRepos,
-          weightRepos: weightRepos,
-        ),
-      );
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          _wrapHome(
+            dashboardRepo: dashboardRepo,
+            stepsRepo: stepsRepo,
+            profileRepos: profileRepos,
+            weightRepos: weightRepos,
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      expect(
-        _textOf(tester, const Key('home_overview_steps_estimate')),
-        'Est. 3.50 mi · ~197 kcal',
-      );
-    });
+        expect(
+          _textOf(tester, const Key('home_overview_steps_estimate')),
+          'Est. 3.50 mi · ~197 kcal',
+        );
+      },
+    );
 
     testWidgets(
       'shows zero estimates for recorded zero and hides line for unrecorded day',
@@ -758,7 +758,10 @@ void main() {
       await tester.pump(Duration.zero);
 
       expect(find.text('Est. 5.63 km · ~197 kcal'), findsNothing);
-      expect(find.byKey(const Key('home_overview_steps_estimate')), findsNothing);
+      expect(
+        find.byKey(const Key('home_overview_steps_estimate')),
+        findsNothing,
+      );
     });
 
     testWidgets(

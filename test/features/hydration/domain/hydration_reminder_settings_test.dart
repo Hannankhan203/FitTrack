@@ -13,9 +13,7 @@ void main() {
       expect(normalizeHydrationReminderOwner(null), isNull);
       expect(normalizeHydrationReminderOwner('not-a-uuid'), isNull);
       expect(
-        normalizeHydrationReminderOwner(
-          '123e4567-e89b-42d3-a456-42661417400z',
-        ),
+        normalizeHydrationReminderOwner('123e4567-e89b-42d3-a456-42661417400z'),
         isNull,
       );
     });
@@ -36,10 +34,12 @@ void main() {
 
   group('HydrationReminderIntervalPreset', () {
     test('supports exactly 30, 60, 120, and 180 minute presets', () {
-      expect(
-        HydrationReminderIntervalPreset.supportedMinutes,
-        const <int>{30, 60, 120, 180},
-      );
+      expect(HydrationReminderIntervalPreset.supportedMinutes, const <int>{
+        30,
+        60,
+        120,
+        180,
+      });
       expect(HydrationReminderIntervalPreset.isSupported(30), isTrue);
       expect(HydrationReminderIntervalPreset.isSupported(60), isTrue);
       expect(HydrationReminderIntervalPreset.isSupported(120), isTrue);
@@ -153,7 +153,10 @@ void main() {
         consumedMl: 1200,
         targetMl: 2500,
       );
-      final payload = settings.toSaveChannelMap(_ownerMixed, snapshot: snapshot);
+      final payload = settings.toSaveChannelMap(
+        _ownerMixed,
+        snapshot: snapshot,
+      );
       expect(payload, <String, Object?>{
         'ownerUserId': _ownerCanonical,
         'enabled': true,
@@ -166,14 +169,16 @@ void main() {
         'targetMl': 2500,
       });
 
-      final parsed = HydrationReminderSettings.fromChannelMap(<Object?, Object?>{
-        'enabled': true,
-        'startMinuteOfDay': 540,
-        'endMinuteOfDay': 1260,
-        'intervalMinutes': 180,
-        'pauseWhenDailyGoalReached': true,
-        'scheduleRevision': 4,
-      });
+      final parsed = HydrationReminderSettings.fromChannelMap(
+        <Object?, Object?>{
+          'enabled': true,
+          'startMinuteOfDay': 540,
+          'endMinuteOfDay': 1260,
+          'intervalMinutes': 180,
+          'pauseWhenDailyGoalReached': true,
+          'scheduleRevision': 4,
+        },
+      );
       expect(parsed, settings);
 
       expect(
@@ -254,34 +259,37 @@ void main() {
       expect(parsedNoGoal?.isGoalReachedForDate('2026-12-30'), isFalse);
     });
 
-    test('never accepts 0 ml as a daily goal or substitute for a missing goal', () {
-      expect(
-        () => HydrationDailySnapshot(
-          dateKey: '2026-12-30',
-          consumedMl: 500,
-          targetMl: 0,
-        ),
-        throwsA(
-          isA<HydrationReminderValidationException>().having(
-            (e) => e.error,
-            'error',
-            HydrationReminderValidationError.invalidSnapshot,
+    test(
+      'never accepts 0 ml as a daily goal or substitute for a missing goal',
+      () {
+        expect(
+          () => HydrationDailySnapshot(
+            dateKey: '2026-12-30',
+            consumedMl: 500,
+            targetMl: 0,
           ),
-        ),
-      );
-      expect(
-        () => HydrationDailySnapshot.unknownIntake(targetMl: 0),
-        throwsA(isA<HydrationReminderValidationException>()),
-      );
-      expect(
-        HydrationDailySnapshot.fromChannelMap(const <Object?, Object?>{
-          'dateKey': '2026-12-30',
-          'consumedMl': 500,
-          'targetMl': 0,
-        }),
-        isNull,
-      );
-    });
+          throwsA(
+            isA<HydrationReminderValidationException>().having(
+              (e) => e.error,
+              'error',
+              HydrationReminderValidationError.invalidSnapshot,
+            ),
+          ),
+        );
+        expect(
+          () => HydrationDailySnapshot.unknownIntake(targetMl: 0),
+          throwsA(isA<HydrationReminderValidationException>()),
+        );
+        expect(
+          HydrationDailySnapshot.fromChannelMap(const <Object?, Object?>{
+            'dateKey': '2026-12-30',
+            'consumedMl': 500,
+            'targetMl': 0,
+          }),
+          isNull,
+        );
+      },
+    );
   });
 
   group('HydrationNotificationPermissionSnapshot', () {
@@ -308,10 +316,7 @@ void main() {
               'canShowNotification': true,
             },
           );
-      expect(
-        channelMuted.status,
-        HydrationNotificationPermissionStatus.denied,
-      );
+      expect(channelMuted.status, HydrationNotificationPermissionStatus.denied);
       expect(channelMuted.canShowNotification, isFalse);
 
       final malformed = HydrationNotificationPermissionSnapshot.fromChannelMap(
@@ -325,87 +330,96 @@ void main() {
       expect(malformed.uiState, HydrationPermissionUiState.unavailable);
     });
 
-    test('classifies all 7 notification permission and channel UI states cleanly', () {
-      const notRequested = HydrationNotificationPermissionSnapshot(
-        status: HydrationNotificationPermissionStatus.denied,
-        notificationsEnabled: true,
-        channelEnabled: true,
-        runtimePermissionGranted: false,
-        canShowNotification: false,
-        hasRequestedPermission: false,
-      );
-      expect(notRequested.uiState, HydrationPermissionUiState.notYetRequested);
+    test(
+      'classifies all 7 notification permission and channel UI states cleanly',
+      () {
+        const notRequested = HydrationNotificationPermissionSnapshot(
+          status: HydrationNotificationPermissionStatus.denied,
+          notificationsEnabled: true,
+          channelEnabled: true,
+          runtimePermissionGranted: false,
+          canShowNotification: false,
+          hasRequestedPermission: false,
+        );
+        expect(
+          notRequested.uiState,
+          HydrationPermissionUiState.notYetRequested,
+        );
 
-      const denied = HydrationNotificationPermissionSnapshot(
-        status: HydrationNotificationPermissionStatus.denied,
-        notificationsEnabled: true,
-        channelEnabled: true,
-        runtimePermissionGranted: false,
-        canShowNotification: false,
-        hasRequestedPermission: true,
-      );
-      expect(denied.uiState, HydrationPermissionUiState.denied);
+        const denied = HydrationNotificationPermissionSnapshot(
+          status: HydrationNotificationPermissionStatus.denied,
+          notificationsEnabled: true,
+          channelEnabled: true,
+          runtimePermissionGranted: false,
+          canShowNotification: false,
+          hasRequestedPermission: true,
+        );
+        expect(denied.uiState, HydrationPermissionUiState.denied);
 
-      const permanentlyDenied = HydrationNotificationPermissionSnapshot(
-        status: HydrationNotificationPermissionStatus.permanentlyDenied,
-        notificationsEnabled: true,
-        channelEnabled: true,
-        runtimePermissionGranted: false,
-        canShowNotification: false,
-        hasRequestedPermission: true,
-      );
-      expect(
-        permanentlyDenied.uiState,
-        HydrationPermissionUiState.permanentlyDenied,
-      );
+        const permanentlyDenied = HydrationNotificationPermissionSnapshot(
+          status: HydrationNotificationPermissionStatus.permanentlyDenied,
+          notificationsEnabled: true,
+          channelEnabled: true,
+          runtimePermissionGranted: false,
+          canShowNotification: false,
+          hasRequestedPermission: true,
+        );
+        expect(
+          permanentlyDenied.uiState,
+          HydrationPermissionUiState.permanentlyDenied,
+        );
 
-      const notificationsDisabled = HydrationNotificationPermissionSnapshot(
-        status: HydrationNotificationPermissionStatus.denied,
-        notificationsEnabled: false,
-        channelEnabled: true,
-        runtimePermissionGranted: true,
-        canShowNotification: false,
-      );
-      expect(
-        notificationsDisabled.uiState,
-        HydrationPermissionUiState.notificationsDisabled,
-      );
+        const notificationsDisabled = HydrationNotificationPermissionSnapshot(
+          status: HydrationNotificationPermissionStatus.denied,
+          notificationsEnabled: false,
+          channelEnabled: true,
+          runtimePermissionGranted: true,
+          canShowNotification: false,
+        );
+        expect(
+          notificationsDisabled.uiState,
+          HydrationPermissionUiState.notificationsDisabled,
+        );
 
-      const channelBlocked = HydrationNotificationPermissionSnapshot(
-        status: HydrationNotificationPermissionStatus.denied,
-        notificationsEnabled: true,
-        channelEnabled: false,
-        runtimePermissionGranted: true,
-        canShowNotification: false,
-      );
-      expect(channelBlocked.uiState, HydrationPermissionUiState.channelBlocked);
+        const channelBlocked = HydrationNotificationPermissionSnapshot(
+          status: HydrationNotificationPermissionStatus.denied,
+          notificationsEnabled: true,
+          channelEnabled: false,
+          runtimePermissionGranted: true,
+          canShowNotification: false,
+        );
+        expect(
+          channelBlocked.uiState,
+          HydrationPermissionUiState.channelBlocked,
+        );
 
-      const notRequired = HydrationNotificationPermissionSnapshot(
-        status: HydrationNotificationPermissionStatus.notRequired,
-        notificationsEnabled: true,
-        channelEnabled: true,
-        runtimePermissionGranted: true,
-        canShowNotification: true,
-      );
-      expect(notRequired.uiState, HydrationPermissionUiState.granted);
+        const notRequired = HydrationNotificationPermissionSnapshot(
+          status: HydrationNotificationPermissionStatus.notRequired,
+          notificationsEnabled: true,
+          channelEnabled: true,
+          runtimePermissionGranted: true,
+          canShowNotification: true,
+        );
+        expect(notRequired.uiState, HydrationPermissionUiState.granted);
 
-      final parsedUnrequested =
-          HydrationNotificationPermissionSnapshot.fromChannelMap(
-            const <Object?, Object?>{
-              'status': 'denied',
-              'notificationsEnabled': true,
-              'channelEnabled': true,
-              'runtimePermissionGranted': false,
-              'canShowNotification': false,
-              'hasRequestedPermission': false,
-            },
-          );
-      expect(parsedUnrequested.hasRequestedPermission, isFalse);
-      expect(
-        parsedUnrequested.uiState,
-        HydrationPermissionUiState.notYetRequested,
-      );
-    });
+        final parsedUnrequested =
+            HydrationNotificationPermissionSnapshot.fromChannelMap(
+              const <Object?, Object?>{
+                'status': 'denied',
+                'notificationsEnabled': true,
+                'channelEnabled': true,
+                'runtimePermissionGranted': false,
+                'canShowNotification': false,
+                'hasRequestedPermission': false,
+              },
+            );
+        expect(parsedUnrequested.hasRequestedPermission, isFalse);
+        expect(
+          parsedUnrequested.uiState,
+          HydrationPermissionUiState.notYetRequested,
+        );
+      },
+    );
   });
 
   group('HydrationReminderSchedulingState', () {
@@ -465,9 +479,9 @@ void main() {
       expect(state.isDailyGoalPaused, isFalse);
 
       expect(
-        HydrationReminderSchedulingState.fromChannelMap(const <Object?, Object?>{
-          'isSchemaSupported': true,
-        }),
+        HydrationReminderSchedulingState.fromChannelMap(
+          const <Object?, Object?>{'isSchemaSupported': true},
+        ),
         isNull,
       );
     });

@@ -2639,19 +2639,20 @@ void main() {
 
     expect(
       migration030,
-      contains('daily_target integer not null check (daily_target between 1 and 100000)'),
+      contains(
+        'daily_target integer not null check (daily_target between 1 and 100000)',
+      ),
     );
-    expect(
-      migration030,
-      contains('unique (owner_user_id, effective_date)'),
-    );
+    expect(migration030, contains('unique (owner_user_id, effective_date)'));
     expect(
       migration030,
       contains('index if not exists daily_step_goal_history_owner_date_idx'),
     );
     expect(
       migration030,
-      contains('create or replace function public.fittrack_validate_daily_step_goal_history_date()'),
+      contains(
+        'create or replace function public.fittrack_validate_daily_step_goal_history_date()',
+      ),
     );
     expect(
       migration030,
@@ -2673,7 +2674,9 @@ void main() {
     );
     expect(
       migration030,
-      contains('alter table public.daily_step_goal_history enable row level security'),
+      contains(
+        'alter table public.daily_step_goal_history enable row level security',
+      ),
     );
     expect(
       migration030,

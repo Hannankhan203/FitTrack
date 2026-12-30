@@ -146,4 +146,3 @@ String formatLocalHourLabel(int hour) {
   if (normalized == 12) return '12 PM';
   return '${normalized - 12} PM';
 }
-

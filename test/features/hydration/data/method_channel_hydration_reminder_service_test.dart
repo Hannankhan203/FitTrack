@@ -75,169 +75,181 @@ void main() {
   });
 
   group('MethodChannelHydrationReminderService — channel contract', () {
-    test('uses dedicated hydration reminder channel and serializes operations', () async {
-      expect(
-        MethodChannelHydrationReminderService.methodChannelName,
-        'com.example.fittrack/hydration_reminder',
-      );
+    test(
+      'uses dedicated hydration reminder channel and serializes operations',
+      () async {
+        expect(
+          MethodChannelHydrationReminderService.methodChannelName,
+          'com.example.fittrack/hydration_reminder',
+        );
 
-      final calls = <MethodCall>[];
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, (call) async {
-            calls.add(call);
-            return switch (call.method) {
-              'checkPermission' => _permissionMap(),
-              'requestPermission' => _permissionMap(status: 'not_required'),
-              'openNotificationSettings' => true,
-              'activateOwner' => _stateMap(owner: _ownerA),
-              'getSchedulingState' => _stateMap(owner: _ownerA),
-              'saveAndActivateSettings' => _stateMap(
-                owner: _ownerA,
-                intervalMinutes: 120,
+        final calls = <MethodCall>[];
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (call) async {
+              calls.add(call);
+              return switch (call.method) {
+                'checkPermission' => _permissionMap(),
+                'requestPermission' => _permissionMap(status: 'not_required'),
+                'openNotificationSettings' => true,
+                'activateOwner' => _stateMap(owner: _ownerA),
+                'getSchedulingState' => _stateMap(owner: _ownerA),
+                'saveAndActivateSettings' => _stateMap(
+                  owner: _ownerA,
+                  intervalMinutes: 120,
+                ),
+                'disableAndCancel' => _stateMap(
+                  owner: _ownerA,
+                  enabled: false,
+                  scheduleStatus: 'cancelled',
+                  planStatus: 'suppressed',
+                  planReason: 'reminders_disabled',
+                  shouldScheduleAlarm: false,
+                  nextTriggerEpochMs: null,
+                  nextTriggerKind: null,
+                ),
+                'syncHydrationSnapshot' => _stateMap(
+                  owner: _ownerA,
+                  isDailyGoalPaused: true,
+                  planStatus: 'suppressed',
+                  planReason: 'next_day_after_goal_reached',
+                  snapshot: const <String, Object?>{
+                    'dateKey': '2026-12-30',
+                    'consumedMl': 2500,
+                    'targetMl': 2500,
+                    'capturedAtEpochMs': 1700000000000,
+                  },
+                ),
+                'clearActiveOwner' => _stateMap(
+                  owner: null,
+                  scheduleStatus: 'cancelled',
+                  planStatus: 'suppressed',
+                  planReason: 'no_active_owner',
+                  shouldScheduleAlarm: false,
+                  nextTriggerEpochMs: null,
+                  nextTriggerKind: null,
+                ),
+                'consumePendingDestination' => 'hydration',
+                _ => null,
+              };
+            });
+
+        final service = MethodChannelHydrationReminderService(
+          isAndroidOverride: true,
+        );
+
+        final perm = await service.checkPermission();
+        expect(
+          perm,
+          isA<
+                HydrationReminderSuccess<
+                  HydrationNotificationPermissionSnapshot
+                >
+              >()
+              .having((r) => r.value.canShowNotification, 'canShow', isTrue),
+        );
+
+        final activated = await service.activateOwner(_ownerAMixed);
+        expect(
+          activated,
+          isA<HydrationReminderSuccess<HydrationReminderSchedulingState>>()
+              .having((r) => r.value.activeOwnerUserId, 'owner', _ownerA),
+        );
+
+        await service.getSchedulingState();
+
+        final saved = await service.saveAndActivateSettings(
+          ownerUserId: _ownerAMixed,
+          settings: HydrationReminderSettings(
+            enabled: true,
+            intervalMinutes: 120,
+          ),
+          snapshot: HydrationDailySnapshot(
+            dateKey: '2026-12-30',
+            consumedMl: 750,
+            targetMl: 2500,
+          ),
+        );
+        expect(
+          saved,
+          isA<HydrationReminderSuccess<HydrationReminderSchedulingState>>()
+              .having(
+                (r) => r.value.settings?.intervalMinutes,
+                'interval',
+                120,
               ),
-              'disableAndCancel' => _stateMap(
-                owner: _ownerA,
-                enabled: false,
-                scheduleStatus: 'cancelled',
-                planStatus: 'suppressed',
-                planReason: 'reminders_disabled',
-                shouldScheduleAlarm: false,
-                nextTriggerEpochMs: null,
-                nextTriggerKind: null,
+        );
+
+        final synced = await service.syncHydrationSnapshot(
+          ownerUserId: _ownerAMixed,
+          snapshot: HydrationDailySnapshot(
+            dateKey: '2026-12-30',
+            consumedMl: 2500,
+            targetMl: 2500,
+          ),
+        );
+        expect(
+          synced,
+          isA<HydrationReminderSuccess<HydrationReminderSchedulingState>>()
+              .having((r) => r.value.isDailyGoalPaused, 'paused', isTrue),
+        );
+
+        await service.disableAndCancel(ownerUserId: _ownerAMixed);
+        await service.clearActiveOwner();
+        expect(await service.consumePendingDestination(), 'hydration');
+
+        final opened = await service.openNotificationSettings();
+        expect(
+          opened,
+          isA<HydrationReminderSuccess<bool>>().having(
+            (r) => r.value,
+            'opened',
+            isTrue,
+          ),
+        );
+
+        // requestPermission must not be invoked unless explicitly called.
+        expect(calls.where((c) => c.method == 'requestPermission'), isEmpty);
+
+        final req = await service.requestPermission();
+        expect(
+          req,
+          isA<
+                HydrationReminderSuccess<
+                  HydrationNotificationPermissionSnapshot
+                >
+              >()
+              .having(
+                (r) => r.value.status,
+                'status',
+                HydrationNotificationPermissionStatus.notRequired,
               ),
-              'syncHydrationSnapshot' => _stateMap(
-                owner: _ownerA,
-                isDailyGoalPaused: true,
-                planStatus: 'suppressed',
-                planReason: 'next_day_after_goal_reached',
-                snapshot: const <String, Object?>{
-                  'dateKey': '2026-12-30',
-                  'consumedMl': 2500,
-                  'targetMl': 2500,
-                  'capturedAtEpochMs': 1700000000000,
-                },
-              ),
-              'clearActiveOwner' => _stateMap(
-                owner: null,
-                scheduleStatus: 'cancelled',
-                planStatus: 'suppressed',
-                planReason: 'no_active_owner',
-                shouldScheduleAlarm: false,
-                nextTriggerEpochMs: null,
-                nextTriggerKind: null,
-              ),
-              'consumePendingDestination' => 'hydration',
-              _ => null,
-            };
-          });
+        );
 
-      final service = MethodChannelHydrationReminderService(
-        isAndroidOverride: true,
-      );
-
-      final perm = await service.checkPermission();
-      expect(
-        perm,
-        isA<HydrationReminderSuccess<HydrationNotificationPermissionSnapshot>>()
-            .having((r) => r.value.canShowNotification, 'canShow', isTrue),
-      );
-
-      final activated = await service.activateOwner(_ownerAMixed);
-      expect(
-        activated,
-        isA<HydrationReminderSuccess<HydrationReminderSchedulingState>>()
-            .having((r) => r.value.activeOwnerUserId, 'owner', _ownerA),
-      );
-
-      await service.getSchedulingState();
-
-      final saved = await service.saveAndActivateSettings(
-        ownerUserId: _ownerAMixed,
-        settings: HydrationReminderSettings(
-          enabled: true,
-          intervalMinutes: 120,
-        ),
-        snapshot: HydrationDailySnapshot(
-          dateKey: '2026-12-30',
-          consumedMl: 750,
-          targetMl: 2500,
-        ),
-      );
-      expect(
-        saved,
-        isA<HydrationReminderSuccess<HydrationReminderSchedulingState>>()
-            .having((r) => r.value.settings?.intervalMinutes, 'interval', 120),
-      );
-
-      final synced = await service.syncHydrationSnapshot(
-        ownerUserId: _ownerAMixed,
-        snapshot: HydrationDailySnapshot(
-          dateKey: '2026-12-30',
-          consumedMl: 2500,
-          targetMl: 2500,
-        ),
-      );
-      expect(
-        synced,
-        isA<HydrationReminderSuccess<HydrationReminderSchedulingState>>()
-            .having((r) => r.value.isDailyGoalPaused, 'paused', isTrue),
-      );
-
-      await service.disableAndCancel(ownerUserId: _ownerAMixed);
-      await service.clearActiveOwner();
-      expect(await service.consumePendingDestination(), 'hydration');
-
-      final opened = await service.openNotificationSettings();
-      expect(
-        opened,
-        isA<HydrationReminderSuccess<bool>>().having(
-          (r) => r.value,
-          'opened',
-          isTrue,
-        ),
-      );
-
-      // requestPermission must not be invoked unless explicitly called.
-      expect(
-        calls.where((c) => c.method == 'requestPermission'),
-        isEmpty,
-      );
-
-      final req = await service.requestPermission();
-      expect(
-        req,
-        isA<HydrationReminderSuccess<HydrationNotificationPermissionSnapshot>>()
-            .having(
-              (r) => r.value.status,
-              'status',
-              HydrationNotificationPermissionStatus.notRequired,
-            ),
-      );
-
-      expect(calls[1].method, 'activateOwner');
-      expect(calls[1].arguments, const <String, Object?>{
-        'ownerUserId': _ownerA,
-      });
-      expect(calls[3].method, 'saveAndActivateSettings');
-      expect(calls[3].arguments, const <String, Object?>{
-        'ownerUserId': _ownerA,
-        'enabled': true,
-        'startMinuteOfDay': 480,
-        'endMinuteOfDay': 1260,
-        'intervalMinutes': 120,
-        'pauseWhenDailyGoalReached': true,
-        'dateKey': '2026-12-30',
-        'consumedMl': 750,
-        'targetMl': 2500,
-      });
-      expect(calls[4].method, 'syncHydrationSnapshot');
-      expect(calls[4].arguments, const <String, Object?>{
-        'ownerUserId': _ownerA,
-        'dateKey': '2026-12-30',
-        'consumedMl': 2500,
-        'targetMl': 2500,
-      });
-    });
+        expect(calls[1].method, 'activateOwner');
+        expect(calls[1].arguments, const <String, Object?>{
+          'ownerUserId': _ownerA,
+        });
+        expect(calls[3].method, 'saveAndActivateSettings');
+        expect(calls[3].arguments, const <String, Object?>{
+          'ownerUserId': _ownerA,
+          'enabled': true,
+          'startMinuteOfDay': 480,
+          'endMinuteOfDay': 1260,
+          'intervalMinutes': 120,
+          'pauseWhenDailyGoalReached': true,
+          'dateKey': '2026-12-30',
+          'consumedMl': 750,
+          'targetMl': 2500,
+        });
+        expect(calls[4].method, 'syncHydrationSnapshot');
+        expect(calls[4].arguments, const <String, Object?>{
+          'ownerUserId': _ownerA,
+          'dateKey': '2026-12-30',
+          'consumedMl': 2500,
+          'targetMl': 2500,
+        });
+      },
+    );
 
     test('maps platform exceptions, validation errors, and scheduling_failed details', () async {
       final service = MethodChannelHydrationReminderService(
@@ -381,72 +393,82 @@ void main() {
       expect(await service.consumePendingDestination(), isNull);
     });
 
-    test('returns unsupportedPlatform on non-Android without invoking channel', () async {
-      var called = false;
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, (_) async {
-            called = true;
-            return null;
-          });
+    test(
+      'returns unsupportedPlatform on non-Android without invoking channel',
+      () async {
+        var called = false;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (_) async {
+              called = true;
+              return null;
+            });
 
-      final service = MethodChannelHydrationReminderService(
-        isAndroidOverride: false,
-      );
-      expect(service.isSupported, isFalse);
-      expect(
-        await service.checkPermission(),
-        isA<HydrationReminderFailure<HydrationNotificationPermissionSnapshot>>()
-            .having(
-              (f) => f.kind,
-              'kind',
-              HydrationReminderFailureKind.unsupportedPlatform,
-            ),
-      );
-      expect(
-        await service.activateOwner(_ownerA),
-        isA<HydrationReminderFailure<HydrationReminderSchedulingState>>()
-            .having(
-              (f) => f.kind,
-              'kind',
-              HydrationReminderFailureKind.unsupportedPlatform,
-            ),
-      );
-      expect(await service.consumePendingDestination(), isNull);
-      expect(called, isFalse);
+        final service = MethodChannelHydrationReminderService(
+          isAndroidOverride: false,
+        );
+        expect(service.isSupported, isFalse);
+        expect(
+          await service.checkPermission(),
+          isA<
+                HydrationReminderFailure<
+                  HydrationNotificationPermissionSnapshot
+                >
+              >()
+              .having(
+                (f) => f.kind,
+                'kind',
+                HydrationReminderFailureKind.unsupportedPlatform,
+              ),
+        );
+        expect(
+          await service.activateOwner(_ownerA),
+          isA<HydrationReminderFailure<HydrationReminderSchedulingState>>()
+              .having(
+                (f) => f.kind,
+                'kind',
+                HydrationReminderFailureKind.unsupportedPlatform,
+              ),
+        );
+        expect(await service.consumePendingDestination(), isNull);
+        expect(called, isFalse);
 
-      const unavailable = UnavailableHydrationReminderRepository();
-      expect(unavailable.isSupported, isFalse);
-      expect(
-        await unavailable.getSchedulingState(),
-        isA<HydrationReminderFailure<HydrationReminderSchedulingState>>()
-            .having(
-              (f) => f.kind,
-              'kind',
-              HydrationReminderFailureKind.unsupportedPlatform,
-            ),
-      );
-    });
+        const unavailable = UnavailableHydrationReminderRepository();
+        expect(unavailable.isSupported, isFalse);
+        expect(
+          await unavailable.getSchedulingState(),
+          isA<HydrationReminderFailure<HydrationReminderSchedulingState>>()
+              .having(
+                (f) => f.kind,
+                'kind',
+                HydrationReminderFailureKind.unsupportedPlatform,
+              ),
+        );
+      },
+    );
 
-    test('forwards incoming warm-start onOpenDestination method calls', () async {
-      final service = MethodChannelHydrationReminderService(
-        isAndroidOverride: true,
-      );
-      final received = <String>[];
-      service.setDestinationHandler(received.add);
+    test(
+      'forwards incoming warm-start onOpenDestination method calls',
+      () async {
+        final service = MethodChannelHydrationReminderService(
+          isAndroidOverride: true,
+        );
+        final received = <String>[];
+        service.setDestinationHandler(received.add);
 
-      const codec = StandardMethodCodec();
-      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .handlePlatformMessage(
-            MethodChannelHydrationReminderService.methodChannelName,
-            codec.encodeMethodCall(
-              const MethodCall('onOpenDestination', ' hydration '),
-            ),
-            (_) {},
-          );
+        const codec = StandardMethodCodec();
+        await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .handlePlatformMessage(
+              MethodChannelHydrationReminderService.methodChannelName,
+              codec.encodeMethodCall(
+                const MethodCall('onOpenDestination', ' hydration '),
+              ),
+              (_) {},
+            );
 
-      expect(received, const <String>['hydration']);
-      service.setDestinationHandler(null);
-    });
+        expect(received, const <String>['hydration']);
+        service.setDestinationHandler(null);
+      },
+    );
 
     test('serializes unconfigured goal (targetMl: null) and unknown intake without substituting 0 ml', () async {
       final recordedArgs = <Object?>[];
@@ -492,7 +514,11 @@ void main() {
       expect(
         noGoalResult,
         isA<HydrationReminderSuccess<HydrationReminderSchedulingState>>()
-            .having((r) => r.value.hydrationSnapshot?.targetMl, 'targetMl', isNull)
+            .having(
+              (r) => r.value.hydrationSnapshot?.targetMl,
+              'targetMl',
+              isNull,
+            )
             .having((r) => r.value.isDailyGoalPaused, 'paused', isFalse),
       );
 

@@ -469,12 +469,17 @@ void main() {
   testWidgets(
     'renders retained workout metrics and frequency chart without deprecated widgets',
     (tester) async {
+      final fixedNow = DateTime(2026, 12, 2, 14);
       final repository = _Analytics([_record(exercise)]);
       await tester.pumpWidget(
         _reducedMotionApp(
           MaterialApp(
             home: Scaffold(
-              body: ProgressPage(repository: repository, exercises: exercises),
+              body: ProgressPage(
+                clock: () => fixedNow,
+                repository: repository,
+                exercises: exercises,
+              ),
             ),
           ),
         ),

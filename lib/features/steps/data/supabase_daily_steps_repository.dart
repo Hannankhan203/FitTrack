@@ -347,7 +347,9 @@ class SupabaseDailyStepsRepository implements StepGoalHistoryRepository {
         entries.add(entry);
       }
       entries.sort((a, b) => a.effectiveDate.compareTo(b.effectiveDate));
-      return DailyStepsSuccess(List<StepGoalHistoryEntry>.unmodifiable(entries));
+      return DailyStepsSuccess(
+        List<StepGoalHistoryEntry>.unmodifiable(entries),
+      );
     } on DailyStepsValidationException {
       return _failure(DailyStepsFailureKind.invalidData);
     }

@@ -135,8 +135,12 @@ final class StepSensorCapabilities {
           other.preferredSensor == preferredSensor;
 
   @override
-  int get hashCode =>
-      Object.hash(isSupported, hasStepCounter, hasStepDetector, preferredSensor);
+  int get hashCode => Object.hash(
+    isSupported,
+    hasStepCounter,
+    hasStepDetector,
+    preferredSensor,
+  );
 }
 
 /// Structured response from starting native step sensor listening.
@@ -715,7 +719,8 @@ final class BootRestoreSyncResult {
     return BootRestoreSyncResult(
       succeeded: ok,
       status: status,
-      eligible: payload['eligible'] == true && status == BootRestoreSyncStatus.ok,
+      eligible:
+          payload['eligible'] == true && status == BootRestoreSyncStatus.ok,
     );
   }
 
@@ -787,7 +792,8 @@ final class BackgroundTrackingStartResult {
     final status = BackgroundTrackingStartStatus.fromId(payload['status']);
     final started = payload['started'] == true && status.isActive;
     final phase = BackgroundServiceStartPhase.fromId(payload['servicePhase']);
-    final isReady = started &&
+    final isReady =
+        started &&
         payload['isReady'] == true &&
         phase == BackgroundServiceStartPhase.ready;
     final sessionEpoch = _asPositiveInt(payload['sessionEpoch']);
@@ -1059,7 +1065,9 @@ final class BackgroundTrackingState {
         rawSpoolFailureMessage == null) {
       lastSpoolFailureMessage = null;
     } else if (rawSpoolFailureMessage is String) {
-      lastSpoolFailureMessage = _boundedDiagnosticString(rawSpoolFailureMessage);
+      lastSpoolFailureMessage = _boundedDiagnosticString(
+        rawSpoolFailureMessage,
+      );
     } else {
       return null;
     }
@@ -1207,9 +1215,8 @@ final class BufferedReadingsDrainResult {
       );
     }
     final status = BufferedReadingsDrainStatus.fromId(payload['status']);
-    final returnedOwner = _optionalNonBlankString(
-      payload['ownerUserId'],
-    )?.toLowerCase();
+    final returnedOwner = _optionalNonBlankString(payload['ownerUserId'])
+        ?.toLowerCase();
     final rawMessage = payload['message'];
     final message = rawMessage is String
         ? _boundedDiagnosticString(rawMessage)
@@ -1231,7 +1238,9 @@ final class BufferedReadingsDrainResult {
     final rawList = payload['readings'];
     final lastBuffered = _asNonNegativeInt(payload['lastBufferedSequence']);
     final lastAcked = _asNonNegativeInt(payload['lastAcknowledgedSequence']);
-    if (rawList is! List<Object?> || lastBuffered == null || lastAcked == null) {
+    if (rawList is! List<Object?> ||
+        lastBuffered == null ||
+        lastAcked == null) {
       return BufferedReadingsDrainResult.empty(
         status: BufferedReadingsDrainStatus.error,
         ownerUserId: normalizedExpected,

@@ -20,7 +20,11 @@ DailyStepRecord _record(DateTime date, int steps, {int suffix = 100}) {
   );
 }
 
-StepGoalHistoryEntry _history(DateTime effectiveDate, int target, {int suffix = 500}) {
+StepGoalHistoryEntry _history(
+  DateTime effectiveDate,
+  int target, {
+  int suffix = 500,
+}) {
   final idSuffix = suffix.toString().padLeft(3, '0');
   return StepGoalHistoryEntry(
     id: '123e4567-e89b-42d3-a456-426614174$idSuffix',
@@ -106,26 +110,29 @@ void main() {
     expect(result.todayCompleted, isFalse);
   });
 
-  test('missing a day breaks current streak while preserving longest streak', () {
-    final history = [_history(DateTime(2026, 12, 1), 5000)];
-    final result = StepGoalStreakCalculator.calculate(
-      records: [
-        _record(DateTime(2026, 12, 20), 6000, suffix: 110),
-        _record(DateTime(2026, 12, 21), 5500, suffix: 111),
-        _record(DateTime(2026, 12, 22), 5100, suffix: 112),
-        _record(DateTime(2026, 12, 23), 5200, suffix: 113),
-        // Dec 24..27 missed or below target.
-        _record(yesterday, 4900, suffix: 114),
-      ],
-      goalHistory: history,
-      currentGoal: _goal(5000),
-      todayOverride: today,
-      liveTodaySteps: 1000,
-    );
-    expect(result.status, StepGoalStreakStatus.broken);
-    expect(result.currentStreak, 0);
-    expect(result.longestStreak, 4);
-  });
+  test(
+    'missing a day breaks current streak while preserving longest streak',
+    () {
+      final history = [_history(DateTime(2026, 12, 1), 5000)];
+      final result = StepGoalStreakCalculator.calculate(
+        records: [
+          _record(DateTime(2026, 12, 20), 6000, suffix: 110),
+          _record(DateTime(2026, 12, 21), 5500, suffix: 111),
+          _record(DateTime(2026, 12, 22), 5100, suffix: 112),
+          _record(DateTime(2026, 12, 23), 5200, suffix: 113),
+          // Dec 24..27 missed or below target.
+          _record(yesterday, 4900, suffix: 114),
+        ],
+        goalHistory: history,
+        currentGoal: _goal(5000),
+        todayOverride: today,
+        liveTodaySteps: 1000,
+      );
+      expect(result.status, StepGoalStreakStatus.broken);
+      expect(result.currentStreak, 0);
+      expect(result.longestStreak, 4);
+    },
+  );
 
   test('evaluates past dates against effective goal in force on each date', () {
     final history = [
@@ -140,7 +147,8 @@ void main() {
       goalHistory: history,
       currentGoal: _goal(10000),
       todayOverride: today,
-      liveTodaySteps: 8500, // Below today's 10,000 goal, yet past 7,000 days stay valid.
+      liveTodaySteps:
+          8500, // Below today's 10,000 goal, yet past 7,000 days stay valid.
     );
     expect(result.status, StepGoalStreakStatus.inProgressWithActiveStreak);
     expect(result.currentStreak, 2);
@@ -218,22 +226,25 @@ void main() {
     expect(partial.isPartial, isTrue);
   });
 
-  test('applies conservative backfill when current goal lacks history entries', () {
-    final result = StepGoalStreakCalculator.calculate(
-      records: [
-        _record(twoDaysAgo, 20000, suffix: 140),
-        _record(yesterday, 20000, suffix: 141),
-      ],
-      goalHistory: const [],
-      currentGoal: _goal(8000),
-      todayOverride: today,
-      liveTodaySteps: 8500,
-    );
-    expect(result.hasApproximateGoalBoundary, isTrue);
-    expect(result.todayCompleted, isTrue);
-    // Past days must NOT be retroactively awarded without recorded history.
-    expect(result.yesterdayCompleted, isFalse);
-    expect(result.currentStreak, 1);
-    expect(result.longestStreak, 1);
-  });
+  test(
+    'applies conservative backfill when current goal lacks history entries',
+    () {
+      final result = StepGoalStreakCalculator.calculate(
+        records: [
+          _record(twoDaysAgo, 20000, suffix: 140),
+          _record(yesterday, 20000, suffix: 141),
+        ],
+        goalHistory: const [],
+        currentGoal: _goal(8000),
+        todayOverride: today,
+        liveTodaySteps: 8500,
+      );
+      expect(result.hasApproximateGoalBoundary, isTrue);
+      expect(result.todayCompleted, isTrue);
+      // Past days must NOT be retroactively awarded without recorded history.
+      expect(result.yesterdayCompleted, isFalse);
+      expect(result.currentStreak, 1);
+      expect(result.longestStreak, 1);
+    },
+  );
 }

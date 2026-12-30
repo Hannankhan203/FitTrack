@@ -43,9 +43,7 @@ class DailyStepsHourlyActivityCard extends StatelessWidget {
       DailyStepActivityCompleteness.partial =>
         'Partial — includes manual adjustments.',
       DailyStepActivityCompleteness.unavailable || null =>
-        isManualEntry
-            ? 'Manual entries do not include hourly timestamps.'
-            : 'Hourly breakdown appears after automatic sensor steps are recorded.',
+        isManualEntry ? 'Manual entries do not include hourly timestamps.' : 'Hourly breakdown appears after automatic sensor steps are recorded.',
     };
 
     return AppCard(
@@ -265,7 +263,10 @@ class _DailyStepsHourlyBarChartState extends State<DailyStepsHourlyBarChart> {
                         (activeHour - 1 + DailyStepActivity.hoursInDay) %
                         DailyStepActivity.hoursInDay;
                   }),
-                  icon: const Icon(Icons.chevron_left, size: AppIconSizes.small),
+                  icon: const Icon(
+                    Icons.chevron_left,
+                    size: AppIconSizes.small,
+                  ),
                 ),
                 IconButton(
                   key: const Key('daily_steps_hourly_next'),
@@ -275,7 +276,10 @@ class _DailyStepsHourlyBarChartState extends State<DailyStepsHourlyBarChart> {
                     _selectedHour =
                         (activeHour + 1) % DailyStepActivity.hoursInDay;
                   }),
-                  icon: const Icon(Icons.chevron_right, size: AppIconSizes.small),
+                  icon: const Icon(
+                    Icons.chevron_right,
+                    size: AppIconSizes.small,
+                  ),
                 ),
               ],
             ),
@@ -291,10 +295,15 @@ class _DailyStepsHourlyBarChartState extends State<DailyStepsHourlyBarChart> {
               return GestureDetector(
                 key: const Key('daily_steps_hourly_chart_canvas'),
                 behavior: HitTestBehavior.opaque,
-                onTapDown: (details) =>
-                    _selectHourFromLocalPosition(details.localPosition, chartWidth),
+                onTapDown: (details) => _selectHourFromLocalPosition(
+                  details.localPosition,
+                  chartWidth,
+                ),
                 onHorizontalDragUpdate: (details) =>
-                    _selectHourFromLocalPosition(details.localPosition, chartWidth),
+                    _selectHourFromLocalPosition(
+                      details.localPosition,
+                      chartWidth,
+                    ),
                 child: SizedBox(
                   height: widget.chartHeight,
                   width: double.infinity,
@@ -305,7 +314,9 @@ class _DailyStepsHourlyBarChartState extends State<DailyStepsHourlyBarChart> {
                       selectedHour: activeHour,
                       barColor: colors.primary,
                       selectedBarColor: colors.tertiary,
-                      zeroBarColor: colors.outlineVariant.withValues(alpha: 0.45),
+                      zeroBarColor: colors.outlineVariant.withValues(
+                        alpha: 0.45,
+                      ),
                       gridColor: colors.outlineVariant.withValues(alpha: 0.35),
                     ),
                   ),
@@ -468,13 +479,21 @@ class _HourlyStepBarChartPainter extends CustomPainter {
       ..strokeWidth = 1.0;
 
     // Subtle horizontal grid lines at 0%, 50%, 100%
-    canvas.drawLine(Offset(0, topPadding), Offset(size.width, topPadding), gridPaint);
+    canvas.drawLine(
+      Offset(0, topPadding),
+      Offset(size.width, topPadding),
+      gridPaint,
+    );
     canvas.drawLine(
       Offset(0, topPadding + plotHeight / 2),
       Offset(size.width, topPadding + plotHeight / 2),
       gridPaint,
     );
-    canvas.drawLine(Offset(0, baselineY), Offset(size.width, baselineY), gridPaint);
+    canvas.drawLine(
+      Offset(0, baselineY),
+      Offset(size.width, baselineY),
+      gridPaint,
+    );
 
     final count = DailyStepActivity.hoursInDay;
     final slotWidth = size.width / count;
@@ -494,7 +513,9 @@ class _HourlyStepBarChartPainter extends CustomPainter {
           topRight: barRadius,
         );
         final paint = Paint()
-          ..color = isSelected ? selectedBarColor.withValues(alpha: 0.7) : zeroBarColor;
+          ..color = isSelected
+              ? selectedBarColor.withValues(alpha: 0.7)
+              : zeroBarColor;
         canvas.drawRRect(zeroRect, paint);
         continue;
       }
@@ -507,7 +528,9 @@ class _HourlyStepBarChartPainter extends CustomPainter {
         topRight: barRadius,
       );
       final paint = Paint()
-        ..color = isSelected ? selectedBarColor : barColor.withValues(alpha: 0.85);
+        ..color = isSelected
+            ? selectedBarColor
+            : barColor.withValues(alpha: 0.85);
       canvas.drawRRect(rect, paint);
     }
   }

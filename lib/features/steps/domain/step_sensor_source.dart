@@ -112,4 +112,3 @@ abstract interface class StructuredBackgroundStartStepSensorSource
     Map<String, Object?>? displaySnapshot,
   });
 }
-

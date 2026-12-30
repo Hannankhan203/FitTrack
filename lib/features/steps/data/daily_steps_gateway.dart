@@ -218,10 +218,10 @@ class SupabaseDailyStepsGateway implements DailyStepGoalHistoryGateway {
     _requireUser(ownerId);
     final row = await _client
         .from('daily_step_goal_history')
-        .upsert(
-          {...values, 'owner_user_id': ownerId},
-          onConflict: 'owner_user_id,effective_date',
-        )
+        .upsert({
+          ...values,
+          'owner_user_id': ownerId,
+        }, onConflict: 'owner_user_id,effective_date')
         .select()
         .single();
     return Map<String, dynamic>.from(row);

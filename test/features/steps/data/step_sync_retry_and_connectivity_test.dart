@@ -207,7 +207,8 @@ class _FakeStepsRepo implements DailyStepsRepository {
     required DateTime through,
     DateTime? beforeDate,
     int limit = 30,
-  }) async => const DailyStepsSuccess<List<DailyStepRecord>>(<DailyStepRecord>[]);
+  }) async =>
+      const DailyStepsSuccess<List<DailyStepRecord>>(<DailyStepRecord>[]);
 
   @override
   Future<DailyStepsResult<DailyStepRecord>> create(
@@ -395,8 +396,10 @@ void main() {
         final expectedDelay = expectedDelays[i];
         final attemptNumber = i + 1;
 
-        final persisted = (await _loadPersistedQueue(queueStore, _ownerA))
-            .single;
+        final persisted = (await _loadPersistedQueue(
+          queueStore,
+          _ownerA,
+        )).single;
         expect(persisted.attemptCount, attemptNumber);
         expect(persisted.lastAttemptAt, fakeNow);
         expect(persisted.nextRetryAt, fakeNow.add(expectedDelay));
@@ -740,8 +743,10 @@ void main() {
         );
         expect(coordinator.blockedState?.failureKind, kind);
 
-        final persisted = (await _loadPersistedQueue(queueStore, _ownerA))
-            .single;
+        final persisted = (await _loadPersistedQueue(
+          queueStore,
+          _ownerA,
+        )).single;
         expect(persisted.nextRetryAt, isNull);
         expect(persisted.lastFailureKind, kind);
 
@@ -801,10 +806,9 @@ void main() {
       expect(pass1.failureKind, DailyStepsFailureKind.invalidData);
 
       // Day 2 synced cleanly despite Day 1 failing with invalidData!
-      final remoteDay2 =
-          (await repository.getForDate(day2)
-                  as DailyStepsSuccess<DailyStepRecord?>)
-              .value;
+      final remoteDay2 = (await repository.getForDate(
+        day2,
+      ) as DailyStepsSuccess<DailyStepRecord?>).value;
       expect(remoteDay2?.stepCount, 2500);
 
       // Day 1 is preserved in durable storage with diagnosable blocked state,
@@ -813,7 +817,10 @@ void main() {
       expect(persisted, hasLength(1));
       expect(persisted.single.calendarDate, stepsCalendarDate(day1));
       expect(persisted.single.targetStepCount, 1500);
-      expect(persisted.single.lastFailureKind, DailyStepsFailureKind.invalidData);
+      expect(
+        persisted.single.lastFailureKind,
+        DailyStepsFailureKind.invalidData,
+      );
       expect(persisted.single.nextRetryAt, isNull);
       expect(coordinator.hasScheduledRetry, isFalse);
       expect(coordinator.hasPermanentInvalidDataBlock, isTrue);
@@ -841,7 +848,11 @@ void main() {
         source: StepRecordingSource.healthIntegration,
       );
 
-      for (final entry in <(DateTime, int)>[(day1, 3000), (day2, 4000), (day3, 1800)]) {
+      for (final entry in <(DateTime, int)>[
+        (day1, 3000),
+        (day2, 4000),
+        (day3, 1800),
+      ]) {
         await queueStore.enqueueOrCoalesce(
           batch: PendingStepSyncBatch(
             batchId: PendingStepSyncBatch.buildBatchId(
@@ -865,21 +876,21 @@ void main() {
       // Manual Day 1 preserved at 400 and removed from queue; health_integration
       // Day 2 preserved at 700 with conflict metadata and NO retry timer; Day 3 synced.
       expect(
-        (await repository.getForDate(day1) as DailyStepsSuccess<DailyStepRecord?>)
-            .value
-            ?.stepCount,
+        (await repository.getForDate(
+          day1,
+        ) as DailyStepsSuccess<DailyStepRecord?>).value?.stepCount,
         400,
       );
       expect(
-        (await repository.getForDate(day2) as DailyStepsSuccess<DailyStepRecord?>)
-            .value
-            ?.stepCount,
+        (await repository.getForDate(
+          day2,
+        ) as DailyStepsSuccess<DailyStepRecord?>).value?.stepCount,
         700,
       );
       expect(
-        (await repository.getForDate(day3) as DailyStepsSuccess<DailyStepRecord?>)
-            .value
-            ?.stepCount,
+        (await repository.getForDate(
+          day3,
+        ) as DailyStepsSuccess<DailyStepRecord?>).value?.stepCount,
         1800,
       );
       expect(coordinator.pendingBatches, hasLength(1));

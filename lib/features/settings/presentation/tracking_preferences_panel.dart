@@ -11,8 +11,7 @@ import '../domain/tracking_schedule_preference.dart';
 import 'tracking_preferences_controller.dart';
 import 'tracking_preferences_controller_scope.dart';
 
-/// Settings panel for configuring effective-dated personal tracking schedules
-/// across all five Progress categories independently.
+/// Settings panel for configuring an effective-dated weekly Training schedule.
 class TrackingPreferencesPanel extends StatelessWidget {
   const TrackingPreferencesPanel({super.key});
 
@@ -83,7 +82,7 @@ class TrackingPreferencesPanel extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                'Choose your preferred weekly tracking frequency for each category. Leave any category unset if you prefer not to follow a schedule.',
+                'Choose your preferred weekly training schedule for strength workouts and cardio sessions. Leave it unset if you prefer not to follow a schedule.',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: colors.onSurfaceVariant,
                 ),
@@ -147,12 +146,13 @@ class TrackingPreferencesPanel extends StatelessWidget {
                 const SizedBox(height: AppSpacing.md),
                 for (
                   var i = 0;
-                  i < TrackingScheduleCategory.values.length;
+                  i < TrackingScheduleCategory.configurableCategories.length;
                   i++
                 ) ...[
                   if (i > 0) const SizedBox(height: AppSpacing.md),
                   _TrackingCategoryCard(
-                    category: TrackingScheduleCategory.values[i],
+                    category:
+                        TrackingScheduleCategory.configurableCategories[i],
                     controller: controller,
                   ),
                 ],
@@ -173,14 +173,6 @@ class _TrackingCategoryCard extends StatelessWidget {
 
   final TrackingScheduleCategory category;
   final TrackingPreferencesController controller;
-
-  IconData _iconFor(TrackingScheduleCategory category) => switch (category) {
-    TrackingScheduleCategory.training => Icons.fitness_center_outlined,
-    TrackingScheduleCategory.nutrition => Icons.restaurant_outlined,
-    TrackingScheduleCategory.steps => Icons.directions_walk_rounded,
-    TrackingScheduleCategory.hydration => Icons.water_drop_outlined,
-    TrackingScheduleCategory.weight => Icons.monitor_weight_outlined,
-  };
 
   @override
   Widget build(BuildContext context) {
@@ -218,7 +210,7 @@ class _TrackingCategoryCard extends StatelessWidget {
               children: [
                 ExcludeSemantics(
                   child: Icon(
-                    _iconFor(category),
+                    Icons.fitness_center_outlined,
                     size: AppIconSizes.standard,
                     color: colors.primary,
                   ),

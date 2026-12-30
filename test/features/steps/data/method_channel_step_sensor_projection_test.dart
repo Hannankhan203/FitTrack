@@ -120,32 +120,35 @@ void main() {
       expect(args['measurementUnit'], 'metric');
     });
 
-    test('allows STEP_COUNTER with missing counter/elapsed baseline (both null)', () async {
-      final calls = <MethodCall>[];
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(methodChannel, (MethodCall call) async {
-            calls.add(call);
-            return <String, Object?>{
-              'seeded': true,
-              'status': 'accepted',
-              'sessionEpoch': 5,
-            };
-          });
+    test(
+      'allows STEP_COUNTER with missing counter/elapsed baseline (both null)',
+      () async {
+        final calls = <MethodCall>[];
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(methodChannel, (MethodCall call) async {
+              calls.add(call);
+              return <String, Object?>{
+                'seeded': true,
+                'status': 'accepted',
+                'sessionEpoch': 5,
+              };
+            });
 
-      final source = MethodChannelStepSensorSource(isAndroidOverride: true);
-      final result = await source.seedDisplayProjection(
-        _validCounterPayload(
-          sessionEpoch: 5,
-          baseCounterValue: null,
-          baseElapsedRealtimeMs: null,
-        ),
-      );
+        final source = MethodChannelStepSensorSource(isAndroidOverride: true);
+        final result = await source.seedDisplayProjection(
+          _validCounterPayload(
+            sessionEpoch: 5,
+            baseCounterValue: null,
+            baseElapsedRealtimeMs: null,
+          ),
+        );
 
-      expect(result.seeded, isTrue);
-      final args = calls.single.arguments as Map<Object?, Object?>;
-      expect(args['baseCounterValue'], isNull);
-      expect(args['baseElapsedRealtimeMs'], isNull);
-    });
+        expect(result.seeded, isTrue);
+        final args = calls.single.arguments as Map<Object?, Object?>;
+        expect(args['baseCounterValue'], isNull);
+        expect(args['baseElapsedRealtimeMs'], isNull);
+      },
+    );
 
     test('rejects invalid payloads client-side without invoking the method channel', () async {
       var invocations = 0;
@@ -285,7 +288,9 @@ void main() {
     });
 
     test('handles non-Android unsupported, MissingPluginException, PlatformException, and stale_session epoch', () async {
-      final nonAndroid = MethodChannelStepSensorSource(isAndroidOverride: false);
+      final nonAndroid = MethodChannelStepSensorSource(
+        isAndroidOverride: false,
+      );
       expect(
         (await nonAndroid.seedDisplayProjection(_validCounterPayload())).status,
         DisplayProjectionSeedStatus.unsupported,

@@ -92,9 +92,8 @@ Future<void> _pumpAppShell(
                     child: MaterialApp(
                       theme: AppTheme.light,
                       builder: (context, child) => MediaQuery(
-                        data: MediaQuery.of(
-                          context,
-                        ).copyWith(disableAnimations: true),
+                        data: MediaQuery.of(context)
+                            .copyWith(disableAnimations: true),
                         child: child!,
                       ),
                       home: const AppShell(),

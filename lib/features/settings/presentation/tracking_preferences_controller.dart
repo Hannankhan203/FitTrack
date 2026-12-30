@@ -241,7 +241,7 @@ class TrackingPreferencesController extends ChangeNotifier {
     TrackingScheduleCategory category,
     TrackingScheduleKind kind,
   ) {
-    if (_disposed || isSaving(category)) return;
+    if (_disposed || !category.isConfigurable || isSaving(category)) return;
     final current = draftFor(category);
     if (current.kind == kind) return;
     _categoryErrors.remove(category);
@@ -251,7 +251,7 @@ class TrackingPreferencesController extends ChangeNotifier {
   }
 
   void setDaysPerWeek(TrackingScheduleCategory category, int days) {
-    if (_disposed || isSaving(category)) return;
+    if (_disposed || !category.isConfigurable || isSaving(category)) return;
     if (days < 1 || days > 7) {
       _categoryErrors[category] = 'Choose between 1 and 7 days per week.';
       notifyListeners();
@@ -265,7 +265,7 @@ class TrackingPreferencesController extends ChangeNotifier {
   }
 
   void toggleWeekday(TrackingScheduleCategory category, int isoWeekday) {
-    if (_disposed || isSaving(category)) return;
+    if (_disposed || !category.isConfigurable || isSaving(category)) return;
     if (isoWeekday < DateTime.monday || isoWeekday > DateTime.sunday) return;
     final current = draftFor(category);
     final updated = Set<int>.of(current.weekdays);
@@ -282,7 +282,12 @@ class TrackingPreferencesController extends ChangeNotifier {
   }
 
   Future<bool> saveCategory(TrackingScheduleCategory category) async {
-    if (_disposed || !_initialized || isSaving(category)) return false;
+    if (_disposed ||
+        !category.isConfigurable ||
+        !_initialized ||
+        isSaving(category)) {
+      return false;
+    }
     final owner = _repository.currentUserId;
     if (owner == null || !_sameOwner(_activeOwnerId, owner)) {
       _resetForOwner(owner);
@@ -332,7 +337,12 @@ class TrackingPreferencesController extends ChangeNotifier {
   }
 
   Future<bool> clearCategory(TrackingScheduleCategory category) async {
-    if (_disposed || !_initialized || isSaving(category)) return false;
+    if (_disposed ||
+        !category.isConfigurable ||
+        !_initialized ||
+        isSaving(category)) {
+      return false;
+    }
     final owner = _repository.currentUserId;
     if (owner == null || !_sameOwner(_activeOwnerId, owner)) {
       _resetForOwner(owner);
@@ -373,7 +383,7 @@ class TrackingPreferencesController extends ChangeNotifier {
 
   void _syncDraftsFromHistory() {
     _drafts.clear();
-    for (final category in TrackingScheduleCategory.values) {
+    for (final category in TrackingScheduleCategory.configurableCategories) {
       _drafts[category] = TrackingCategoryDraft.fromSchedule(
         latestSavedScheduleFor(category),
       );

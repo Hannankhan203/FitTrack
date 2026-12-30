@@ -706,11 +706,19 @@ void main() {
       );
       sensor.seedSpool(
         ownerUserId: _ownerA,
-        reading: _counter(1700, fakeNow.subtract(const Duration(hours: 2)), 40000000),
+        reading: _counter(
+          1700,
+          fakeNow.subtract(const Duration(hours: 2)),
+          40000000,
+        ),
       );
       sensor.seedSpool(
         ownerUserId: _ownerA,
-        reading: _counter(1950, fakeNow.subtract(const Duration(hours: 1)), 43600000),
+        reading: _counter(
+          1950,
+          fakeNow.subtract(const Duration(hours: 1)),
+          43600000,
+        ),
       );
       sensor.backgroundState = const BackgroundTrackingState(
         isServiceRunning: true,
@@ -762,20 +770,26 @@ void main() {
         repository.savedDrafts
             .map((d) => '${formatStepsDate(d.calendarDate)}:${d.stepCount}')
             .toList(),
-        ['${formatStepsDate(yesterday)}:500', '${formatStepsDate(fakeNow)}:350'],
+        [
+          '${formatStepsDate(yesterday)}:500',
+          '${formatStepsDate(fakeNow)}:350',
+        ],
       );
     });
   });
 
   group('MethodChannelStepConnectivitySource', () {
-    test('degrades safely on non-Android platforms without touching channels', () async {
-      final source = MethodChannelStepConnectivitySource(
-        isAndroidOverride: false,
-      );
-      expect(await source.isUsableNetworkAvailable(), isFalse);
-      final events = await source.onConnectivityRestored.toList();
-      expect(events, isEmpty);
-    });
+    test(
+      'degrades safely on non-Android platforms without touching channels',
+      () async {
+        final source = MethodChannelStepConnectivitySource(
+          isAndroidOverride: false,
+        );
+        expect(await source.isUsableNetworkAvailable(), isFalse);
+        final events = await source.onConnectivityRestored.toList();
+        expect(events, isEmpty);
+      },
+    );
 
     test('parses restored events, ignores malformed payloads, and handles MissingPluginException gracefully', () async {
       const methodChannelName =

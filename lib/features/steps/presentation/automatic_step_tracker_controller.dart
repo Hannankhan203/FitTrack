@@ -299,7 +299,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     if (_disposed || opGeneration != _ownerGeneration || _ownerId != owner) {
       return null;
     }
-    if (loaded case StepActivityStoreSuccess<DailyStepActivity?>(:final value)) {
+    if (loaded case StepActivityStoreSuccess<DailyStepActivity?>(
+      :final value,
+    )) {
       if (value != null &&
           value.ownerUserId.toLowerCase() == owner.toLowerCase()) {
         _activityCacheByDate[normalizedDate] = value;
@@ -331,7 +333,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     if (_disposed || opGeneration != _ownerGeneration || _ownerId != owner) {
       return;
     }
-    if (loaded case StepActivityStoreSuccess<DailyStepActivity?>(:final value)) {
+    if (loaded case StepActivityStoreSuccess<DailyStepActivity?>(
+      :final value,
+    )) {
       if (value != null &&
           value.ownerUserId.toLowerCase() == owner.toLowerCase()) {
         _activityCacheByDate[today] = value;
@@ -405,6 +409,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     }
     _currentActivity = priorCurrentActivity;
   }
+
   DisplayProjectionSeedPayload? _lastSeededDisplayProjection;
   DisplayProjectionSeedPayload? _pendingDisplayProjectionSeed;
   DisplayProjectionSeedPayload? _inFlightDisplayProjectionSeed;
@@ -442,6 +447,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     if (_disposed) return;
     _syncBackgroundNotificationIfActive(_snapshot);
   }
+
   bool? _isNetworkAvailable;
   String? _nativeSpoolFailureStatus;
   final StepSyncDiagnosticsBuffer _spoolDiagnostics =
@@ -584,7 +590,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
 
     _ownerId = normalizedOwner;
     _boundAuthGeneration = generation;
-    unawaited(_metricsController?.refreshForOwner(normalizedOwner, force: true));
+    unawaited(
+      _metricsController?.refreshForOwner(normalizedOwner, force: true),
+    );
     final today = _todayCarrier;
     _updateSnapshot(
       AutomaticStepTrackingSnapshot(
@@ -642,8 +650,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         case StepTrackingPreferenceFailure<bool>():
           enabled = false;
           prefLoadFailed = true;
-          loadError =
-              'Automatic tracking preference could not be loaded. Manual tracking still works.';
+          loadError = 'Automatic tracking preference could not be loaded. Manual tracking still works.';
       }
 
       // 2. Attach coordinator and load owner-scoped checkpoint BEFORE restoring
@@ -659,8 +666,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           restoredCheckpoint = value;
         case StepCheckpointStoreFailure<DailyStepCheckpoint?>():
           restoredCheckpoint = null;
-          loadError ??=
-              'Local step tracking progress could not be restored. Manual tracking still works.';
+          loadError ??= 'Local step tracking progress could not be restored. Manual tracking still works.';
       }
 
       // 3. Query device capabilities and actual OS permission status before
@@ -899,7 +905,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
             expectedGeneration: opGeneration,
           );
         }
-      } else if (!enabled || !capabilities.isSupported || !permission.isAllowed) {
+      } else if (!enabled ||
+          !capabilities.isSupported ||
+          !permission.isAllowed) {
         await _clearBackgroundOwnerSafely(
           ownerUserId: normalizedOwner,
           expectedGeneration: opGeneration,
@@ -1549,8 +1557,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
           permissionState: StepPermissionState.unknown,
           activeSensor: StepSensorKind.none,
           status: StepTrackingStatus.unsupported,
-          errorMessage:
-              'This device does not support automatic step tracking. Manual entry remains available.',
+          errorMessage: 'This device does not support automatic step tracking. Manual entry remains available.',
         ),
       );
       return;
@@ -1640,10 +1647,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     final opGeneration = _ownerGeneration;
     final fgGeneration = expectedForegroundGeneration ?? _foregroundGeneration;
     if (_snapshot.initialized && !_isDetached) {
-      _ensureConnectivitySubscription(
-        owner: owner,
-        opGeneration: opGeneration,
-      );
+      _ensureConnectivitySubscription(owner: owner, opGeneration: opGeneration);
     }
     if (_connectivitySource != null) {
       final available = await _safeIsUsableNetworkAvailable();
@@ -1957,7 +1961,8 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       if (pending != null) {
         await pending;
       }
-    } while (pending != null && !identical(pending, _inFlightConnectivityDrain));
+    } while (pending != null &&
+        !identical(pending, _inFlightConnectivityDrain));
   }
 
   /// Called ONLY after [DailyStepsRepository] successfully saves or updates a
@@ -1994,8 +1999,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       if (result.outcome == StepSyncOutcome.localSaveFailed) {
         _updateSnapshot(
           _copySnapshot(
-            errorMessage:
-                'Manual count saved, but the queued step batch could not be updated locally.',
+            errorMessage: 'Manual count saved, but the queued step batch could not be updated locally.',
           ),
         );
         return;
@@ -2026,8 +2030,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       if (result.outcome == StepSyncOutcome.localSaveFailed) {
         _updateSnapshot(
           _copySnapshot(
-            errorMessage:
-                'Manual count saved, but the pending prior-day checkpoint could not be updated locally.',
+            errorMessage: 'Manual count saved, but the pending prior-day checkpoint could not be updated locally.',
           ),
         );
         return;
@@ -2135,7 +2138,10 @@ class AutomaticStepTrackerController extends ChangeNotifier {
 
     final opGeneration = _ownerGeneration;
     final result = await _syncCoordinator.reanchorFromManualMutation(
-      StepManualDeletedMutation(ownerUserId: owner, calendarDate: normalizedDate),
+      StepManualDeletedMutation(
+        ownerUserId: owner,
+        calendarDate: normalizedDate,
+      ),
     );
     if (_disposed || opGeneration != _ownerGeneration) return;
 
@@ -2143,8 +2149,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       if (result.outcome == StepSyncOutcome.localSaveFailed) {
         _updateSnapshot(
           _copySnapshot(
-            errorMessage:
-                'Record deleted, but the queued step batch could not be cleared locally.',
+            errorMessage: 'Record deleted, but the queued step batch could not be cleared locally.',
           ),
         );
         return;
@@ -2175,8 +2180,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       if (result.outcome == StepSyncOutcome.localSaveFailed) {
         _updateSnapshot(
           _copySnapshot(
-            errorMessage:
-                'Record deleted, but the pending prior-day checkpoint could not be cleared locally.',
+            errorMessage: 'Record deleted, but the pending prior-day checkpoint could not be cleared locally.',
           ),
         );
         return;
@@ -2378,8 +2382,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         _copySnapshot(
           isListening: false,
           status: StepTrackingStatus.error,
-          errorMessage:
-              'Step sensor is temporarily unavailable. Manual entry remains available.',
+          errorMessage: 'Step sensor is temporarily unavailable. Manual entry remains available.',
         ),
       );
     } finally {
@@ -2525,8 +2528,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       reading: reading,
       previousAccumulatorState: previousAccumulatorState,
     );
-    final updatedActivityForDate =
-        accumulation.addedSteps > 0 ? _activityCacheByDate[readingDate] : null;
+    final updatedActivityForDate = accumulation.addedSteps > 0
+        ? _activityCacheByDate[readingDate]
+        : null;
 
     final syncResult = await _syncCoordinator.recordAutomaticUpdate(
       ownerUserId: owner,
@@ -2587,9 +2591,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
             listening: false,
           ),
           activeSensor: _snapshot.activeSensor,
-          errorMessage: preserved != null
-              ? _pendingRolloverMessage(preserved)
-              : 'Automatic tracking is paused until previous steps finish syncing.',
+          errorMessage: preserved != null ? _pendingRolloverMessage(preserved) : 'Automatic tracking is paused until previous steps finish syncing.',
         ),
       );
       if (_snapshot.isEnabled &&
@@ -2658,8 +2660,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
             isListening: nativeState.isListening,
             isBackgroundTrackingActive: true,
             status: StepTrackingStatus.error,
-            errorMessage:
-                'Live step display was interrupted while background tracking stays active. Reopen FitTrack or log steps manually.',
+            errorMessage: 'Live step display was interrupted while background tracking stays active. Reopen FitTrack or log steps manually.',
           ),
         );
         return;
@@ -2674,8 +2675,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         isListening: false,
         isBackgroundTrackingActive: false,
         status: StepTrackingStatus.error,
-        errorMessage:
-            'Step sensor stream was interrupted. Retry or continue logging steps manually.',
+        errorMessage: 'Step sensor stream was interrupted. Retry or continue logging steps manually.',
       ),
     );
   }
@@ -2959,8 +2959,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       }
     } else if (!_snapshot.isRolloverBlocked &&
         activeCheckpoint == null &&
-        (_snapshot.hasPendingSync !=
-                _syncCoordinator.hasPendingQueuedBatches ||
+        (_snapshot.hasPendingSync != _syncCoordinator.hasPendingQueuedBatches ||
             _snapshot.syncBlockedState != _syncCoordinator.blockedState ||
             _snapshot.nextSyncRetryAt !=
                 _syncCoordinator.nextScheduledRetryAt)) {
@@ -3131,7 +3130,10 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   Future<({StepSensorCapabilities capabilities, bool failed})>
   _safeGetCapabilitiesWithStatus() async {
     try {
-      return (capabilities: await _sensorSource.getCapabilities(), failed: false);
+      return (
+        capabilities: await _sensorSource.getCapabilities(),
+        failed: false,
+      );
     } on Object {
       return (
         capabilities: const StepSensorCapabilities.unsupported(),
@@ -3361,7 +3363,8 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         expectedGeneration: expectedGeneration,
         startGeneration: startGeneration,
         status: failureStatus,
-        permissionState: failureStatus ==
+        permissionState:
+            failureStatus ==
                 BackgroundTrackingStartStatus.permissionPermanentlyDenied
             ? StepPermissionState.permanentlyDenied
             : StepPermissionState.denied,
@@ -3454,7 +3457,8 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         latestPayload.body == payload.body &&
         (!supportsStructuredNotification ||
             (latestPayload.displaySnapshot == payload.displaySnapshot &&
-                (dispatchedDisplaySnapshot || payload.displaySnapshot == null)));
+                (dispatchedDisplaySnapshot ||
+                    payload.displaySnapshot == null)));
     _lastConfirmedBackgroundNotification =
         alreadyConfirmedLatest ||
             (!forceNotificationRefresh &&
@@ -3628,19 +3632,14 @@ class AutomaticStepTrackerController extends ChangeNotifier {
 
   String _backgroundStartErrorMessage(BackgroundTrackingStartStatus status) {
     return switch (status) {
-      BackgroundTrackingStartStatus.startNotAllowed =>
-        'Background step tracking could not start right now. Keep FitTrack open to continue tracking.',
-      BackgroundTrackingStartStatus.securityException =>
-        'Android blocked background step tracking startup. Check app permissions and try again.',
+      BackgroundTrackingStartStatus.startNotAllowed => 'Background step tracking could not start right now. Keep FitTrack open to continue tracking.',
+      BackgroundTrackingStartStatus.securityException => 'Android blocked background step tracking startup. Check app permissions and try again.',
       BackgroundTrackingStartStatus.permissionDenied ||
-      BackgroundTrackingStartStatus.permissionPermanentlyDenied =>
-        'Physical activity permission is required for background step tracking.',
-      BackgroundTrackingStartStatus.registrationFailed =>
-        'Background step sensor could not be registered. Manual entry remains available.',
+      BackgroundTrackingStartStatus.permissionPermanentlyDenied => 'Physical activity permission is required for background step tracking.',
+      BackgroundTrackingStartStatus.registrationFailed => 'Background step sensor could not be registered. Manual entry remains available.',
       BackgroundTrackingStartStatus.invalidOwner =>
         'Sign in again to enable background step tracking.',
-      _ =>
-        'Background step tracking is temporarily unavailable. Foreground tracking and manual entry remain available.',
+      _ => 'Background step tracking is temporarily unavailable. Foreground tracking and manual entry remain available.',
     };
   }
 
@@ -3658,14 +3657,15 @@ class AutomaticStepTrackerController extends ChangeNotifier {
 
     _displayProjectionDeferCount++;
     var recoveredAny = false;
-    final future = _runBufferedReadingRecovery(
-      owner: owner,
-      opGeneration: opGeneration,
-      expectedForegroundGeneration: expectedForegroundGeneration,
-      prefetchedState: prefetchedState,
-    ).then((completed) {
-      recoveredAny = completed;
-    });
+    final future =
+        _runBufferedReadingRecovery(
+          owner: owner,
+          opGeneration: opGeneration,
+          expectedForegroundGeneration: expectedForegroundGeneration,
+          prefetchedState: prefetchedState,
+        ).then((completed) {
+          recoveredAny = completed;
+        });
     _inFlightRecovery = future;
     try {
       await future;
@@ -3706,7 +3706,8 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       return false;
     }
 
-    final nativeState = prefetchedState ?? await _safeGetBackgroundTrackingState();
+    final nativeState =
+        prefetchedState ?? await _safeGetBackgroundTrackingState();
     if (_disposed || opGeneration != _ownerGeneration || _ownerId != owner) {
       return false;
     }
@@ -3768,8 +3769,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       );
       _updateSnapshot(
         _copySnapshot(
-          errorMessage:
-              'Saved offline step readings could not be read safely and were preserved for protection. Manual entry remains available.',
+          errorMessage: 'Saved offline step readings could not be read safely and were preserved for protection. Manual entry remains available.',
         ),
       );
       return false;
@@ -3781,8 +3781,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
       );
       _updateSnapshot(
         _copySnapshot(
-          errorMessage:
-              'Device storage was temporarily unavailable while recovering offline step readings.',
+          errorMessage: 'Device storage was temporarily unavailable while recovering offline step readings.',
         ),
       );
       return false;
@@ -3798,7 +3797,8 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         );
         _updateSnapshot(
           _copySnapshot(
-            errorMessage: _snapshot.errorMessage ??
+            errorMessage:
+                _snapshot.errorMessage ??
                 _spoolFailureUserMessage(nativeState.lastSpoolFailureStatus!),
           ),
         );
@@ -3841,7 +3841,10 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         readings: drainResult.readings,
       );
     });
-    _eventQueue = replayFuture.catchError((Object error, StackTrace stackTrace) {
+    _eventQueue = replayFuture.catchError((
+      Object error,
+      StackTrace stackTrace,
+    ) {
       if (kDebugMode) {
         FlutterError.reportError(
           FlutterErrorDetails(
@@ -3882,8 +3885,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         );
         _updateSnapshot(
           _copySnapshot(
-            errorMessage:
-                'Saved offline step readings could not be updated safely and were preserved for protection.',
+            errorMessage: 'Saved offline step readings could not be updated safely and were preserved for protection.',
           ),
         );
       } else if (ackResult.status ==
@@ -3894,8 +3896,7 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         );
         _updateSnapshot(
           _copySnapshot(
-            errorMessage:
-                'Device storage was temporarily unavailable while confirming recovered step readings.',
+            errorMessage: 'Device storage was temporarily unavailable while confirming recovered step readings.',
           ),
         );
       } else if (ackResult.status ==
@@ -3973,7 +3974,10 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         isDetachingOwner: true,
       );
     });
-    _eventQueue = replayFuture.catchError((Object error, StackTrace stackTrace) {
+    _eventQueue = replayFuture.catchError((
+      Object error,
+      StackTrace stackTrace,
+    ) {
       if (kDebugMode) {
         FlutterError.reportError(
           FlutterErrorDetails(
@@ -4115,14 +4119,12 @@ class AutomaticStepTrackerController extends ChangeNotifier {
     return true;
   }
 
-  String _spoolFailureUserMessage(String failureStatus) => switch (failureStatus) {
-    'corrupt_storage' || 'unsupported_schema' =>
-      'Saved offline step readings could not be read safely and were preserved for protection. Manual entry remains available.',
-    'storage_exhausted' =>
-      'Device storage for offline step readings is full. Open FitTrack regularly to save pending activity.',
-    _ =>
-      'Device storage was temporarily unavailable while saving offline step readings.',
-  };
+  String _spoolFailureUserMessage(String failureStatus) =>
+      switch (failureStatus) {
+        'corrupt_storage' || 'unsupported_schema' => 'Saved offline step readings could not be read safely and were preserved for protection. Manual entry remains available.',
+        'storage_exhausted' => 'Device storage for offline step readings is full. Open FitTrack regularly to save pending activity.',
+        _ => 'Device storage was temporarily unavailable while saving offline step readings.',
+      };
 
   Future<({int sequence, String? lastReadingId})?>
   _applyValidatedBufferedReadings({
@@ -4267,10 +4269,9 @@ class AutomaticStepTrackerController extends ChangeNotifier {
         previousAccumulatorState: previousAccumulatorState,
         firstEventTimestamp: entry.firstTimestamp,
       );
-      final updatedActivityForDate =
-          accumulation.addedSteps > 0
-              ? _activityCacheByDate[readingDate]
-              : null;
+      final updatedActivityForDate = accumulation.addedSteps > 0
+          ? _activityCacheByDate[readingDate]
+          : null;
 
       final syncResult = await _syncCoordinator.recordAutomaticUpdate(
         ownerUserId: owner,

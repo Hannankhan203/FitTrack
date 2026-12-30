@@ -382,9 +382,13 @@ abstract final class DailyStepActivityEstimator {
 
     final localEventTime = eventTimestamp.toLocal();
     final eventDate = stepsCalendarDate(localEventTime);
-    final hourIndex = localEventTime.hour.clamp(0, DailyStepActivity.hoursInDay - 1);
+    final hourIndex = localEventTime.hour.clamp(
+      0,
+      DailyStepActivity.hoursInDay - 1,
+    );
 
-    final sameDayCurrent = current != null &&
+    final sameDayCurrent =
+        current != null &&
             current.ownerUserId.toLowerCase() ==
                 ownerUserId.trim().toLowerCase() &&
             current.calendarDate == eventDate
@@ -407,7 +411,11 @@ abstract final class DailyStepActivityEstimator {
     final effectivePrevSensor =
         sameDayCurrent?.lastSensorKind ?? previousSensorKind;
 
-    final (:addedDurationMs, :isApproximate, :boutOpen) = _estimateAddedDuration(
+    final (
+      :addedDurationMs,
+      :isApproximate,
+      :boutOpen,
+    ) = _estimateAddedDuration(
       addedSteps: addedSteps,
       sensorKind: sensorKind,
       eventTimestampUtc: eventTimestamp.toUtc(),
@@ -438,10 +446,9 @@ abstract final class DailyStepActivityEstimator {
       source: nextSource,
       completeness: nextCompleteness,
       lastEventTimestamp: eventTimestamp.toUtc(),
-      lastElapsedRealtimeMs:
-          elapsedRealtimeMs != null && elapsedRealtimeMs >= 0
-              ? elapsedRealtimeMs
-              : sameDayCurrent?.lastElapsedRealtimeMs,
+      lastElapsedRealtimeMs: elapsedRealtimeMs != null && elapsedRealtimeMs >= 0
+          ? elapsedRealtimeMs
+          : sameDayCurrent?.lastElapsedRealtimeMs,
       lastSensorKind: sensorKind,
       boutOpen: boutOpen,
       updatedAt: updatedAt.toUtc(),
@@ -491,8 +498,9 @@ abstract final class DailyStepActivityEstimator {
             .difference(firstEventTimestampUtc)
             .inMilliseconds;
         final maxPlausibleSpanMs = maxGapMs * addedSteps;
-        final effectiveSpanMs =
-            spanMs > 0 && spanMs <= maxPlausibleSpanMs ? spanMs : fallbackMs;
+        final effectiveSpanMs = spanMs > 0 && spanMs <= maxPlausibleSpanMs
+            ? spanMs
+            : fallbackMs;
         final isBucketApproximate = spanMs > maxPlausibleSpanMs;
 
         final gapFromPreviousMs = _positiveGapMs(
@@ -511,7 +519,10 @@ abstract final class DailyStepActivityEstimator {
             ? gapFromPreviousMs + effectiveSpanMs
             : effectiveSpanMs + (isBucketApproximate ? 0 : firstStepDurationMs);
         return (
-          addedDurationMs: durationMs.clamp(0, DailyStepActivity.maxDailyDurationMs),
+          addedDurationMs: durationMs.clamp(
+            0,
+            DailyStepActivity.maxDailyDurationMs,
+          ),
           isApproximate: isBucketApproximate,
           boutOpen: true,
         );
@@ -537,11 +548,7 @@ abstract final class DailyStepActivityEstimator {
         );
       }
 
-      return (
-        addedDurationMs: fallbackMs,
-        isApproximate: true,
-        boutOpen: true,
-      );
+      return (addedDurationMs: fallbackMs, isApproximate: true, boutOpen: true);
     }
 
     // StepSensorKind.stepCounter
@@ -555,13 +562,13 @@ abstract final class DailyStepActivityEstimator {
 
     final observedDeltaMs =
         sameLocalDayPrev && previousSensorKind == StepSensorKind.stepCounter
-            ? _positiveGapMs(
-                currentEventUtc: eventTimestampUtc,
-                previousEventUtc: previousEventTimestampUtc,
-                currentElapsedMs: elapsedRealtimeMs,
-                previousElapsedMs: previousElapsedRealtimeMs,
-              )
-            : null;
+        ? _positiveGapMs(
+            currentEventUtc: eventTimestampUtc,
+            previousEventUtc: previousEventTimestampUtc,
+            currentElapsedMs: elapsedRealtimeMs,
+            previousElapsedMs: previousElapsedRealtimeMs,
+          )
+        : null;
 
     if (observedDeltaMs != null && observedDeltaMs > 0) {
       final stepsPerSecond = addedSteps / (observedDeltaMs / 1000.0);
@@ -578,8 +585,9 @@ abstract final class DailyStepActivityEstimator {
       }
       if (stepsPerSecond < minPlausibleStepsPerSecond) {
         // Reading spans an inactive gap: never credit the whole elapsed gap.
-        final conservativeMs =
-            fallbackMs < observedDeltaMs ? fallbackMs : observedDeltaMs;
+        final conservativeMs = fallbackMs < observedDeltaMs
+            ? fallbackMs
+            : observedDeltaMs;
         return (
           addedDurationMs: conservativeMs,
           isApproximate: true,
@@ -590,11 +598,7 @@ abstract final class DailyStepActivityEstimator {
 
     // Missing interval, sensor mode change, or bursty batched delivery: use
     // conservative cadence estimate rather than inventing or zeroing duration.
-    return (
-      addedDurationMs: fallbackMs,
-      isApproximate: true,
-      boutOpen: false,
-    );
+    return (addedDurationMs: fallbackMs, isApproximate: true, boutOpen: false);
   }
 
   static int? _positiveGapMs({
@@ -613,7 +617,9 @@ abstract final class DailyStepActivityEstimator {
       }
     }
     if (previousEventUtc == null) return null;
-    final wallDelta = currentEventUtc.difference(previousEventUtc).inMilliseconds;
+    final wallDelta = currentEventUtc
+        .difference(previousEventUtc)
+        .inMilliseconds;
     return wallDelta >= 0 ? wallDelta : null;
   }
 

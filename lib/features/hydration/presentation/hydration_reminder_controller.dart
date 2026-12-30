@@ -504,9 +504,8 @@ class HydrationReminderController extends ChangeNotifier {
 
   /// Persists and activates validated [nextSettings] for the current signed-in
   /// owner, reconciling the Android single-next-alarm schedule immediately.
-  Future<HydrationReminderResult<HydrationReminderSchedulingState>> saveSettings(
-    HydrationReminderSettings nextSettings,
-  ) {
+  Future<HydrationReminderResult<HydrationReminderSchedulingState>>
+  saveSettings(HydrationReminderSettings nextSettings) {
     if (_disposed) {
       return Future<
         HydrationReminderResult<HydrationReminderSchedulingState>
@@ -755,10 +754,11 @@ class HydrationReminderController extends ChangeNotifier {
           completer.complete(result);
           return;
         }
-        if (result
-            case HydrationReminderSuccess<
-              HydrationNotificationPermissionSnapshot
-            >(:final value)) {
+        if (result case HydrationReminderSuccess<
+          HydrationNotificationPermissionSnapshot
+        >(
+          :final value,
+        )) {
           if (_permission != value) {
             _permission = value;
             _notifySafely();
@@ -814,10 +814,11 @@ class HydrationReminderController extends ChangeNotifier {
           completer.complete(result);
           return;
         }
-        if (result
-            case HydrationReminderSuccess<
-              HydrationNotificationPermissionSnapshot
-            >(:final value)) {
+        if (result case HydrationReminderSuccess<
+          HydrationNotificationPermissionSnapshot
+        >(
+          :final value,
+        )) {
           _permission = value;
           if (owner != null &&
               _activeOwnerUserId == owner &&
@@ -1134,7 +1135,10 @@ class HydrationReminderController extends ChangeNotifier {
             return;
           }
           if (schedulingState != null) {
-            _applySchedulingState(schedulingState, expectedOwner: expectedOwner);
+            _applySchedulingState(
+              schedulingState,
+              expectedOwner: expectedOwner,
+            );
           } else if (!intakeReadSucceeded) {
             _hydrationSnapshot = snapshot;
           }
@@ -1353,8 +1357,7 @@ class HydrationReminderController extends ChangeNotifier {
       HydrationReminderFailureKind.invalidSettings ||
       HydrationReminderFailureKind.invalidArguments =>
         'Check your hydration reminder window and interval settings.',
-      HydrationReminderFailureKind.schedulingFailed =>
-        'Reminder settings were saved, but the next Android reminder alarm could not be scheduled.',
+      HydrationReminderFailureKind.schedulingFailed => 'Reminder settings were saved, but the next Android reminder alarm could not be scheduled.',
       HydrationReminderFailureKind.storageError =>
         'Unable to read or save local hydration reminder settings.',
       HydrationReminderFailureKind.unexpected =>

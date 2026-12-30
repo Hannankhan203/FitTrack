@@ -99,9 +99,7 @@ final class StepSyncBlockedState {
 /// - Attempt 6+: 15 minutes maximum
 @immutable
 final class StepSyncRetryPolicy {
-  const StepSyncRetryPolicy({
-    this.backoffSchedule = defaultBackoffSchedule,
-  });
+  const StepSyncRetryPolicy({this.backoffSchedule = defaultBackoffSchedule});
 
   static const List<Duration> defaultBackoffSchedule = <Duration>[
     Duration(seconds: 5),

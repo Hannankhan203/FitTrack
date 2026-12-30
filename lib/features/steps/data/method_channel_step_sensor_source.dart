@@ -554,7 +554,9 @@ class MethodChannelStepSensorSource
     }
     if (payload.heightCm != null) {
       final h = payload.heightCm!;
-      if (!h.isFinite || h < _minProjectionHeightCm || h > _maxProjectionHeightCm) {
+      if (!h.isFinite ||
+          h < _minProjectionHeightCm ||
+          h > _maxProjectionHeightCm) {
         return const DisplayProjectionSeedResult.error(
           status: DisplayProjectionSeedStatus.invalidMeasurement,
         );

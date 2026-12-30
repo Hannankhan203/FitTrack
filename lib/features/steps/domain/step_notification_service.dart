@@ -174,12 +174,10 @@ final class StepNotificationDisplaySnapshot {
     int? dailyGoal,
   }) {
     final validSteps = stepCount != null && stepCount >= 0 ? stepCount : null;
-    final validGoal =
-        dailyGoal != null && dailyGoal >= 1 && dailyGoal <= 100000
+    final validGoal = dailyGoal != null && dailyGoal >= 1 && dailyGoal <= 100000
         ? dailyGoal
         : null;
-    final normalizedUnit =
-        measurementUnit.trim().toLowerCase() == 'imperial'
+    final normalizedUnit = measurementUnit.trim().toLowerCase() == 'imperial'
         ? 'imperial'
         : 'metric';
     final cleanDistance = distanceText?.trim();
