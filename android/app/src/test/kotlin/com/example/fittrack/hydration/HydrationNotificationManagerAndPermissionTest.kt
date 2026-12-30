@@ -243,6 +243,12 @@ class HydrationNotificationManagerAndPermissionTest {
         val unrequested = helper.checkPermission(activity = null)
         assertEquals(HydrationNotificationPermissionHelper.STATUS_DENIED, unrequested.status)
         assertFalse(unrequested.canShowNotification)
+        assertFalse(unrequested.hasRequestedPermission)
+
+        gateway.markPermissionRequested()
+        val deniedAfterRequest = helper.checkPermission(activity = null)
+        assertEquals(HydrationNotificationPermissionHelper.STATUS_DENIED, deniedAfterRequest.status)
+        assertTrue(deniedAfterRequest.hasRequestedPermission)
 
         // Granted at runtime, but user disabled channel -> cannot show notification.
         gateway.granted = true

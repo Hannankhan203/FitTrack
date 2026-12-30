@@ -589,6 +589,18 @@ enum HydrationNotificationPermissionStatus {
   }
 }
 
+/// User-facing notification permission and Android channel availability state
+/// for Smart Hydration Reminders.
+enum HydrationPermissionUiState {
+  granted,
+  notYetRequested,
+  denied,
+  permanentlyDenied,
+  notificationsDisabled,
+  channelBlocked,
+  unavailable,
+}
+
 /// Typed permission snapshot returned by Android `HydrationNotificationPermissionHelper`.
 @immutable
 final class HydrationNotificationPermissionSnapshot {
@@ -598,6 +610,7 @@ final class HydrationNotificationPermissionSnapshot {
     required this.channelEnabled,
     required this.runtimePermissionGranted,
     required this.canShowNotification,
+    this.hasRequestedPermission,
     this.errorCode,
   });
 
@@ -606,14 +619,38 @@ final class HydrationNotificationPermissionSnapshot {
       notificationsEnabled = false,
       channelEnabled = false,
       runtimePermissionGranted = false,
-      canShowNotification = false;
+      canShowNotification = false,
+      hasRequestedPermission = null;
 
   final HydrationNotificationPermissionStatus status;
   final bool notificationsEnabled;
   final bool channelEnabled;
   final bool runtimePermissionGranted;
   final bool canShowNotification;
+  final bool? hasRequestedPermission;
   final String? errorCode;
+
+  HydrationPermissionUiState get uiState {
+    if (status == HydrationNotificationPermissionStatus.unavailable) {
+      return HydrationPermissionUiState.unavailable;
+    }
+    if (!notificationsEnabled) {
+      return HydrationPermissionUiState.notificationsDisabled;
+    }
+    if (!channelEnabled) {
+      return HydrationPermissionUiState.channelBlocked;
+    }
+    if (canShowNotification) {
+      return HydrationPermissionUiState.granted;
+    }
+    if (status == HydrationNotificationPermissionStatus.permanentlyDenied) {
+      return HydrationPermissionUiState.permanentlyDenied;
+    }
+    if (hasRequestedPermission == false) {
+      return HydrationPermissionUiState.notYetRequested;
+    }
+    return HydrationPermissionUiState.denied;
+  }
 
   /// Parses the native permission snapshot map.
   ///
@@ -630,6 +667,7 @@ final class HydrationNotificationPermissionSnapshot {
     final channelEnabled = map['channelEnabled'];
     final runtimePermissionGranted = map['runtimePermissionGranted'];
     final canShowFlag = map['canShowNotification'];
+    final rawHasRequested = map['hasRequestedPermission'];
 
     if (parsedStatus == HydrationNotificationPermissionStatus.unavailable ||
         notificationsEnabled is! bool ||
@@ -656,6 +694,7 @@ final class HydrationNotificationPermissionSnapshot {
       channelEnabled: channelEnabled,
       runtimePermissionGranted: runtimePermissionGranted,
       canShowNotification: effectiveCanShow,
+      hasRequestedPermission: rawHasRequested is bool ? rawHasRequested : null,
     );
   }
 
@@ -668,6 +707,7 @@ final class HydrationNotificationPermissionSnapshot {
           other.channelEnabled == channelEnabled &&
           other.runtimePermissionGranted == runtimePermissionGranted &&
           other.canShowNotification == canShowNotification &&
+          other.hasRequestedPermission == hasRequestedPermission &&
           other.errorCode == errorCode;
 
   @override
@@ -677,6 +717,7 @@ final class HydrationNotificationPermissionSnapshot {
     channelEnabled,
     runtimePermissionGranted,
     canShowNotification,
+    hasRequestedPermission,
     errorCode,
   );
 }

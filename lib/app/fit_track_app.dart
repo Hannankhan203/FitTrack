@@ -286,6 +286,7 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
     _stepNotificationCoordinator = _createStepNotificationCoordinator();
     _automaticStepTrackerController?.bindAuthController(_controller);
     _hydrationReminderController?.bindAuthController(_controller);
+    unawaited(_hydrationReminderController?.startDestinationListening());
     _handleAuthSessionChangedForMetrics();
     _appearanceController.load();
     _notificationPreferencesController.load();

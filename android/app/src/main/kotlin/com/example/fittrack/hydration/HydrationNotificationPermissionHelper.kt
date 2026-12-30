@@ -21,6 +21,7 @@ data class HydrationNotificationPermissionSnapshot(
     val channelEnabled: Boolean,
     val runtimePermissionGranted: Boolean,
     val canShowNotification: Boolean,
+    val hasRequestedPermission: Boolean = true,
 ) {
     fun toChannelMap(): Map<String, Any> = mapOf(
         "status" to status,
@@ -28,6 +29,7 @@ data class HydrationNotificationPermissionSnapshot(
         "channelEnabled" to channelEnabled,
         "runtimePermissionGranted" to runtimePermissionGranted,
         "canShowNotification" to canShowNotification,
+        "hasRequestedPermission" to hasRequestedPermission,
     )
 }
 
@@ -195,14 +197,16 @@ class HydrationNotificationPermissionHelper internal constructor(
                 channelEnabled = channelEnabled,
                 runtimePermissionGranted = true,
                 canShowNotification = effectiveOsEnabled,
+                hasRequestedPermission = true,
             )
         }
 
         val runtimeGranted = gateway.isPostNotificationsGranted()
+        val requestedBefore = gateway.hasRequestedPermissionBefore()
         val status = when {
             runtimeGranted && effectiveOsEnabled -> STATUS_GRANTED
             runtimeGranted -> STATUS_DENIED
-            !gateway.hasRequestedPermissionBefore() -> STATUS_DENIED
+            !requestedBefore -> STATUS_DENIED
             activity != null && !gateway.shouldShowRequestPermissionRationale(activity) ->
                 STATUS_PERMANENTLY_DENIED
             else -> STATUS_DENIED
@@ -214,6 +218,7 @@ class HydrationNotificationPermissionHelper internal constructor(
             channelEnabled = channelEnabled,
             runtimePermissionGranted = runtimeGranted,
             canShowNotification = runtimeGranted && effectiveOsEnabled,
+            hasRequestedPermission = requestedBefore || runtimeGranted,
         )
     }
 
@@ -287,6 +292,7 @@ class HydrationNotificationPermissionHelper internal constructor(
                 channelEnabled = channelEnabled,
                 runtimePermissionGranted = runtimeGranted,
                 canShowNotification = runtimeGranted && effectiveOsEnabled,
+                hasRequestedPermission = gateway.hasRequestedPermissionBefore() || runtimeGranted,
             )
         }
 

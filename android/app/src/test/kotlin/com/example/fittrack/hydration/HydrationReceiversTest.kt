@@ -335,6 +335,33 @@ class HydrationReceiversTest {
             ),
         )
         assertEquals(HydrationSnoozeActionOutcome.REJECTED_OWNER_MISMATCH, ownerMismatch.outcome)
+
+        // Goal already completed -> snooze rejected and schedule moves to tomorrow morning.
+        fx.setNow(epochMs(2026, 3, 10, 15, 0))
+        fx.store.updateHydrationSnapshot(ownerA, "2026-03-10", 2500, 2500)
+        val goalReached = fx.actionCoordinator.handleAction(
+            HydrationSnoozeActionPayload(
+                action = HydrationNotificationManager.ACTION_SNOOZE_HYDRATION,
+                snoozeMinutes = 15,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+            ),
+        )
+        assertEquals(HydrationSnoozeActionOutcome.REJECTED_GOAL_REACHED, goalReached.outcome)
+        assertEquals(epochMs(2026, 3, 11, 8, 0), fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+
+        // Signed out -> snooze rejected, cancels pending alarm without re-scheduling.
+        fx.store.signOut()
+        val signedOut = fx.actionCoordinator.handleAction(
+            HydrationSnoozeActionPayload(
+                action = HydrationNotificationManager.ACTION_SNOOZE_HYDRATION,
+                snoozeMinutes = 15,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+            ),
+        )
+        assertEquals(HydrationSnoozeActionOutcome.REJECTED_NO_ACTIVE_OWNER, signedOut.outcome)
+        assertNull(fx.alarmBackend.activeAlarm)
     }
 
     @Test

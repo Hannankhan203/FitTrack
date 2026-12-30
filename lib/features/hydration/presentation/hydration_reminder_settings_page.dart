@@ -1,0 +1,1385 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../../core/constants/app_spacing.dart';
+import '../../../core/theme/app_brand_colors.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_iconography.dart';
+import '../../../core/theme/app_semantic_colors.dart';
+import '../../../shared/widgets/app_action_button.dart';
+import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/section_header.dart';
+import '../domain/hydration_goal.dart';
+import '../domain/hydration_reminder_repository.dart';
+import '../domain/hydration_reminder_settings.dart';
+import '../domain/hydration_repository.dart';
+import 'hydration_reminder_controller.dart';
+import 'hydration_reminder_scope.dart';
+import 'hydration_repository_scope.dart';
+
+/// User-facing settings screen for FitTrack Smart Hydration Reminders.
+///
+/// Manages only hydration reminder configuration and Android notification
+/// status independently of step-tracking notifications and daily water goals.
+class HydrationReminderSettingsPage extends StatefulWidget {
+  const HydrationReminderSettingsPage({
+    this.controller,
+    this.goalRepository,
+    super.key,
+  });
+
+  final HydrationReminderController? controller;
+  final HydrationGoalRepository? goalRepository;
+
+  @override
+  State<HydrationReminderSettingsPage> createState() =>
+      _HydrationReminderSettingsPageState();
+}
+
+class _HydrationReminderSettingsPageState
+    extends State<HydrationReminderSettingsPage>
+    with WidgetsBindingObserver {
+  static const double _compactPaddingBreakpoint = 360;
+
+  HydrationReminderController? _controller;
+  HydrationGoalRepository? _goalRepository;
+  String? _draftOwnerUserId;
+  HydrationReminderSettings? _lastObservedSavedSettings;
+
+  late bool _draftEnabled;
+  late int _draftStartMinuteOfDay;
+  late int _draftEndMinuteOfDay;
+  late int _draftIntervalMinutes;
+  late bool _draftPauseWhenDailyGoalReached;
+
+  int? _loadedGoalMl;
+  bool _hasAttemptedGoalLoad = false;
+  int _goalLoadGeneration = 0;
+
+  bool _isSubmitting = false;
+  String? _saveError;
+  String? _saveSuccessMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    const defaults = HydrationReminderSettings.defaults();
+    _applyDraftFromSettings(defaults);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextController =
+        widget.controller ?? HydrationReminderScope.maybeOf(context);
+    final nextGoalRepo =
+        widget.goalRepository ?? HydrationRepositoryScope.goalsOf(context);
+    final controllerChanged = !identical(_controller, nextController);
+    if (controllerChanged) {
+      _controller?.removeListener(_handleControllerChanged);
+      _controller = nextController;
+      _controller?.addListener(_handleControllerChanged);
+      _syncFromController(forceDraftReset: true);
+    }
+    if (!identical(_goalRepository, nextGoalRepo)) {
+      _goalRepository = nextGoalRepo;
+      _hasAttemptedGoalLoad = false;
+    }
+    _maybeLoadGoalOnce();
+  }
+
+  @override
+  void didUpdateWidget(covariant HydrationReminderSettingsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.controller, widget.controller)) {
+      final nextController =
+          widget.controller ?? HydrationReminderScope.maybeOf(context);
+      _controller?.removeListener(_handleControllerChanged);
+      _controller = nextController;
+      _controller?.addListener(_handleControllerChanged);
+      _syncFromController(forceDraftReset: true);
+    }
+    if (!identical(oldWidget.goalRepository, widget.goalRepository)) {
+      _goalRepository =
+          widget.goalRepository ?? HydrationRepositoryScope.goalsOf(context);
+      _hasAttemptedGoalLoad = false;
+      _maybeLoadGoalOnce();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      final controller = _controller;
+      if (controller != null &&
+          controller.status != HydrationReminderControllerStatus.unavailable) {
+        unawaited(controller.refreshPermission());
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _controller?.removeListener(_handleControllerChanged);
+    super.dispose();
+  }
+
+  void _handleControllerChanged() {
+    if (!mounted) return;
+    final previousOwner = _draftOwnerUserId;
+    final ownerChanged = previousOwner != _controller?.activeOwnerUserId;
+    _syncFromController(forceDraftReset: ownerChanged);
+    if (ownerChanged) {
+      _hasAttemptedGoalLoad = false;
+      _maybeLoadGoalOnce();
+    }
+    setState(() {});
+  }
+
+  void _applyDraftFromSettings(HydrationReminderSettings settings) {
+    _draftEnabled = settings.enabled;
+    _draftStartMinuteOfDay = settings.startMinuteOfDay;
+    _draftEndMinuteOfDay = settings.endMinuteOfDay;
+    _draftIntervalMinutes = settings.intervalMinutes;
+    _draftPauseWhenDailyGoalReached = settings.pauseWhenDailyGoalReached;
+  }
+
+  void _syncFromController({bool forceDraftReset = false}) {
+    final controller = _controller;
+    if (controller == null) return;
+    final nextOwner = controller.activeOwnerUserId;
+    final saved = controller.settings;
+    final ownerChanged = _draftOwnerUserId != nextOwner;
+    if (forceDraftReset || ownerChanged) {
+      _draftOwnerUserId = nextOwner;
+      _lastObservedSavedSettings = saved;
+      _applyDraftFromSettings(saved);
+      _loadedGoalMl = null;
+      _saveError = null;
+      _saveSuccessMessage = null;
+      return;
+    }
+
+    final previousSaved = _lastObservedSavedSettings;
+    if (previousSaved != saved) {
+      final hadUnsavedBefore =
+          previousSaved != null && _differsFrom(previousSaved);
+      _lastObservedSavedSettings = saved;
+      if (!hadUnsavedBefore) {
+        _applyDraftFromSettings(saved);
+      }
+    }
+  }
+
+  void _maybeLoadGoalOnce() {
+    final controller = _controller;
+    final goalRepo = _goalRepository;
+    final owner = controller?.activeOwnerUserId;
+    if (_hasAttemptedGoalLoad ||
+        controller == null ||
+        goalRepo == null ||
+        owner == null) {
+      return;
+    }
+    if (controller.hydrationSnapshot?.validGoalMl != null) {
+      _hasAttemptedGoalLoad = true;
+      return;
+    }
+    _hasAttemptedGoalLoad = true;
+    final generation = ++_goalLoadGeneration;
+    unawaited(_loadGoal(goalRepo, owner, generation));
+  }
+
+  Future<void> _loadGoal(
+    HydrationGoalRepository goalRepo,
+    String expectedOwner,
+    int generation,
+  ) async {
+    try {
+      final result = await goalRepo.getCurrent();
+      if (!mounted ||
+          generation != _goalLoadGeneration ||
+          _controller?.activeOwnerUserId != expectedOwner) {
+        return;
+      }
+      if (result case HydrationSuccess<HydrationGoal?>(:final value)) {
+        final goalOwner = value?.userId.trim().toLowerCase();
+        if (value == null || goalOwner == expectedOwner) {
+          setState(() => _loadedGoalMl = value?.targetMl);
+        }
+      }
+    } on Object {
+      // Missing goal lookup falls back safely without inventing a default goal.
+    }
+  }
+
+  bool _differsFrom(HydrationReminderSettings saved) =>
+      _draftEnabled != saved.enabled ||
+      _draftStartMinuteOfDay != saved.startMinuteOfDay ||
+      _draftEndMinuteOfDay != saved.endMinuteOfDay ||
+      _draftIntervalMinutes != saved.intervalMinutes ||
+      _draftPauseWhenDailyGoalReached != saved.pauseWhenDailyGoalReached;
+
+  bool get _hasUnsavedChanges {
+    final controller = _controller;
+    if (controller == null) return false;
+    return _differsFrom(controller.settings);
+  }
+
+  HydrationReminderValidationError? get _validationError =>
+      HydrationReminderSettings.validateFields(
+        startMinuteOfDay: _draftStartMinuteOfDay,
+        endMinuteOfDay: _draftEndMinuteOfDay,
+        intervalMinutes: _draftIntervalMinutes,
+      );
+
+  bool get _isUnsupported {
+    final controller = _controller;
+    return controller == null ||
+        controller.status == HydrationReminderControllerStatus.unavailable;
+  }
+
+  int? get _effectiveGoalMl =>
+      _controller?.hydrationSnapshot?.validGoalMl ?? _loadedGoalMl;
+
+  Future<void> _openNotificationSettings() async {
+    final controller = _controller;
+    if (controller == null) return;
+    final result = await controller.openNotificationSettings();
+    if (!mounted) return;
+    final opened = switch (result) {
+      HydrationReminderSuccess<bool>(:final value) => value,
+      HydrationReminderFailure<bool>() => false,
+    };
+    if (!opened) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Unable to open Android notification settings on this device.',
+            ),
+          ),
+        );
+    }
+  }
+
+  Future<void> _pickTime({required bool isStart}) async {
+    final initialMinute = isStart
+        ? _draftStartMinuteOfDay
+        : _draftEndMinuteOfDay;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(
+        hour: initialMinute ~/ 60,
+        minute: initialMinute % 60,
+      ),
+    );
+    if (!mounted || picked == null) return;
+    final nextMinute = HydrationReminderSettings.minuteOfDay(
+      picked.hour,
+      picked.minute,
+    );
+    setState(() {
+      if (isStart) {
+        _draftStartMinuteOfDay = nextMinute;
+      } else {
+        _draftEndMinuteOfDay = nextMinute;
+      }
+      _saveError = null;
+      _saveSuccessMessage = null;
+    });
+  }
+
+  void _resetDraft() {
+    final controller = _controller;
+    if (controller == null || _isSubmitting || controller.isSaving) return;
+    setState(() {
+      _applyDraftFromSettings(controller.settings);
+      _saveError = null;
+      _saveSuccessMessage = null;
+    });
+  }
+
+  Future<void> _saveSettings() async {
+    final controller = _controller;
+    if (controller == null ||
+        _isSubmitting ||
+        controller.isSaving ||
+        _isUnsupported ||
+        controller.activeOwnerUserId == null) {
+      return;
+    }
+
+    final validationError = _validationError;
+    if (validationError != null) {
+      setState(() {
+        _saveError = HydrationReminderSettings.messageForValidationError(
+          validationError,
+        );
+        _saveSuccessMessage = null;
+      });
+      return;
+    }
+
+    final saved = controller.settings;
+    final nextSettings = HydrationReminderSettings(
+      enabled: _draftEnabled,
+      startMinuteOfDay: _draftStartMinuteOfDay,
+      endMinuteOfDay: _draftEndMinuteOfDay,
+      intervalMinutes: _draftIntervalMinutes,
+      pauseWhenDailyGoalReached: _draftPauseWhenDailyGoalReached,
+      scheduleRevision: saved.scheduleRevision,
+    );
+
+    final isDisableOnlyChange =
+        saved.enabled &&
+        !nextSettings.enabled &&
+        nextSettings.startMinuteOfDay == saved.startMinuteOfDay &&
+        nextSettings.endMinuteOfDay == saved.endMinuteOfDay &&
+        nextSettings.intervalMinutes == saved.intervalMinutes &&
+        nextSettings.pauseWhenDailyGoalReached ==
+            saved.pauseWhenDailyGoalReached;
+
+    setState(() {
+      _isSubmitting = true;
+      _saveError = null;
+      _saveSuccessMessage = null;
+    });
+
+    final HydrationReminderResult<HydrationReminderSchedulingState> result;
+    try {
+      result = isDisableOnlyChange
+          ? await controller.disableReminders()
+          : await controller.saveSettings(nextSettings);
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _saveError =
+            'Could not save hydration reminder settings. Your previous saved settings remain active.';
+        _saveSuccessMessage = null;
+      });
+      return;
+    }
+
+    if (!mounted) return;
+    switch (result) {
+      case HydrationReminderSuccess<HydrationReminderSchedulingState>(
+        :final value,
+      ):
+        if (value.scheduleStatus == HydrationScheduleSyncStatus.scheduleFailed) {
+          setState(() {
+            _isSubmitting = false;
+            _saveError =
+                'Reminder preferences could not be scheduled right now. Please try saving again.';
+            _saveSuccessMessage = null;
+          });
+          return;
+        }
+        final persisted = value.settings ?? controller.settings;
+        setState(() {
+          _isSubmitting = false;
+          _lastObservedSavedSettings = persisted;
+          _applyDraftFromSettings(persisted);
+          _saveError = null;
+          _saveSuccessMessage = _successMessageForState(
+            persisted: persisted,
+            state: value,
+          );
+        });
+      case HydrationReminderFailure<HydrationReminderSchedulingState>(
+        :final kind,
+        :final validationError,
+      ):
+        setState(() {
+          _isSubmitting = false;
+          _saveSuccessMessage = null;
+          _saveError = _failureMessage(kind, validationError: validationError);
+        });
+    }
+  }
+
+  String _successMessageForState({
+    required HydrationReminderSettings persisted,
+    required HydrationReminderSchedulingState state,
+  }) {
+    if (!persisted.enabled) {
+      return 'Hydration reminders turned off and pending alerts cancelled.';
+    }
+    if (state.isDailyGoalPaused) {
+      return 'Settings saved. Reminders are paused for the rest of today because your daily goal is met and will resume tomorrow.';
+    }
+    if (!state.permission.canShowNotification) {
+      return 'Settings saved. Allow notification access above so scheduled reminders can be displayed.';
+    }
+    return 'Hydration reminder settings saved and schedule updated.';
+  }
+
+  String _failureMessage(
+    HydrationReminderFailureKind kind, {
+    HydrationReminderValidationError? validationError,
+  }) {
+    if (validationError != null) {
+      return HydrationReminderSettings.messageForValidationError(
+        validationError,
+      );
+    }
+    return switch (kind) {
+      HydrationReminderFailureKind.unsupportedPlatform ||
+      HydrationReminderFailureKind.unavailable =>
+        'Hydration reminder scheduling is not supported on this device.',
+      HydrationReminderFailureKind.invalidOwner ||
+      HydrationReminderFailureKind.ownerMismatch =>
+        'Sign in again to update hydration reminders for your account.',
+      HydrationReminderFailureKind.invalidSettings ||
+      HydrationReminderFailureKind.invalidArguments =>
+        'Please review your reminder time window and interval settings.',
+      HydrationReminderFailureKind.schedulingFailed =>
+        'Could not reconcile the next Android reminder alarm. Previous active scheduling may still apply—please retry.',
+      HydrationReminderFailureKind.storageError =>
+        'Could not save hydration reminder settings on this device. Previous saved settings were kept.',
+      HydrationReminderFailureKind.unexpected =>
+        'Unable to save hydration reminder settings right now. Previous saved settings were kept.',
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    final theme = Theme.of(context);
+    final brand = context.brandColors;
+    final colors = theme.colorScheme;
+    final semantic = theme.extension<AppSemanticColors>();
+    final waterBlue = AppColors.dataBlueOf(theme.brightness);
+
+    final isSignedIn = controller?.activeOwnerUserId != null;
+    final isUnsupported = _isUnsupported;
+    final isBusy = _isSubmitting || (controller?.isSaving ?? false);
+    final validationError = _validationError;
+    final hasUnsaved = _hasUnsavedChanges;
+    final canEditControls =
+        controller != null && !isUnsupported && isSignedIn && !isBusy;
+    final canSave =
+        canEditControls && validationError == null && hasUnsaved;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Hydration reminders')),
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, viewport) => SingleChildScrollView(
+            key: const Key('hydration_reminder_settings_scroll'),
+            padding: EdgeInsets.symmetric(
+              horizontal: viewport.maxWidth < _compactPaddingBreakpoint
+                  ? AppSpacing.md
+                  : AppSpacing.lg,
+              vertical: AppSpacing.lg,
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppSizes.pageContentCompact,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SectionHeader(
+                      title: 'Smart hydration reminders',
+                      subtitle:
+                          'Customize recurring Android alerts for drinking water. Separate from step-tracking notifications.',
+                      leading: ExcludeSemantics(
+                        child: SizedBox.square(
+                          dimension: AppIconSizes.large,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: brand.surface,
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.compact,
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.notifications_active_outlined,
+                              size: AppIconSizes.standard,
+                              color: brand.electricLime,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    if (isUnsupported) ...[
+                      _StatusNoticeBanner(
+                        key: const Key('hydration_reminder_unsupported_banner'),
+                        icon: Icons.phonelink_erase_outlined,
+                        message:
+                            'Smart Hydration Reminders require Android system scheduling and notifications and are unavailable on this platform.',
+                        backgroundColor:
+                            semantic?.warningContainer ??
+                            colors.surfaceContainerHighest,
+                        foregroundColor:
+                            semantic?.onWarningContainer ?? colors.onSurface,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ] else if (!isSignedIn) ...[
+                      _StatusNoticeBanner(
+                        key: const Key('hydration_reminder_signed_out_banner'),
+                        icon: Icons.person_off_outlined,
+                        message:
+                            'Sign in to configure hydration reminders for your account.',
+                        backgroundColor: colors.surfaceContainerHighest,
+                        foregroundColor: colors.onSurface,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    if (controller != null &&
+                        controller.status ==
+                            HydrationReminderControllerStatus.error &&
+                        controller.errorMessage != null &&
+                        _saveError == null) ...[
+                      _StatusNoticeBanner(
+                        key: const Key('hydration_reminder_controller_error'),
+                        icon: Icons.error_outline,
+                        message: controller.errorMessage!,
+                        backgroundColor: colors.errorContainer,
+                        foregroundColor: colors.onErrorContainer,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    if (controller != null)
+                      _PermissionStatusCard(
+                        permission: controller.permission,
+                        isUnsupported: isUnsupported,
+                        isRequestingPermission:
+                            controller.isRequestingPermission,
+                        onRequestPermission: () =>
+                            unawaited(controller.requestPermission()),
+                        onOpenSettings: () =>
+                            unawaited(_openNotificationSettings()),
+                        onRefreshPermission: () =>
+                            unawaited(controller.refreshPermission()),
+                      ),
+                    if (controller != null) const SizedBox(height: AppSpacing.md),
+                    _ReminderConfigurationCard(
+                      enabled: _draftEnabled,
+                      startMinuteOfDay: _draftStartMinuteOfDay,
+                      endMinuteOfDay: _draftEndMinuteOfDay,
+                      intervalMinutes: _draftIntervalMinutes,
+                      pauseWhenDailyGoalReached:
+                          _draftPauseWhenDailyGoalReached,
+                      canEdit: canEditControls,
+                      canSave: canSave,
+                      isSaving: isBusy,
+                      hasUnsavedChanges: hasUnsaved,
+                      validationError: validationError,
+                      goalMl: _effectiveGoalMl,
+                      hasKnownIntake:
+                          controller?.hydrationSnapshot?.consumedMl != null,
+                      saveError: _saveError,
+                      saveSuccessMessage: _saveSuccessMessage,
+                      waterBlue: waterBlue,
+                      onEnabledChanged: (value) => setState(() {
+                        _draftEnabled = value;
+                        _saveError = null;
+                        _saveSuccessMessage = null;
+                      }),
+                      onPickStartTime: () => unawaited(_pickTime(isStart: true)),
+                      onPickEndTime: () => unawaited(_pickTime(isStart: false)),
+                      onIntervalSelected: (minutes) => setState(() {
+                        _draftIntervalMinutes = minutes;
+                        _saveError = null;
+                        _saveSuccessMessage = null;
+                      }),
+                      onPauseGoalChanged: (value) => setState(() {
+                        _draftPauseWhenDailyGoalReached = value;
+                        _saveError = null;
+                        _saveSuccessMessage = null;
+                      }),
+                      onReset: _resetDraft,
+                      onSave: () => unawaited(_saveSettings()),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    _ScheduleStatusAndInfoCard(
+                      controller: controller,
+                      isUnsupported: isUnsupported,
+                      isSignedIn: isSignedIn,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PermissionStatusCard extends StatelessWidget {
+  const _PermissionStatusCard({
+    required this.permission,
+    required this.isUnsupported,
+    required this.isRequestingPermission,
+    required this.onRequestPermission,
+    required this.onOpenSettings,
+    required this.onRefreshPermission,
+  });
+
+  final HydrationNotificationPermissionSnapshot permission;
+  final bool isUnsupported;
+  final bool isRequestingPermission;
+  final VoidCallback onRequestPermission;
+  final VoidCallback onOpenSettings;
+  final VoidCallback onRefreshPermission;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic = theme.extension<AppSemanticColors>();
+    final effectiveUiState = isUnsupported
+        ? HydrationPermissionUiState.unavailable
+        : permission.uiState;
+
+    final (
+      IconData icon,
+      Color badgeBg,
+      Color badgeFg,
+      String title,
+      String description,
+      bool showAllowButton,
+      bool showSettingsButton,
+    ) = switch (effectiveUiState) {
+      HydrationPermissionUiState.granted => (
+        Icons.check_circle_outline,
+        semantic?.successContainer ?? colors.primaryContainer,
+        semantic?.onSuccessContainer ?? colors.onPrimaryContainer,
+        'Notifications allowed',
+        permission.status == HydrationNotificationPermissionStatus.notRequired
+            ? 'FitTrack can display hydration reminders on this Android version without a separate runtime prompt.'
+            : 'FitTrack has permission and an active Android channel to display hydration reminders.',
+        false,
+        false,
+      ),
+      HydrationPermissionUiState.notYetRequested => (
+        Icons.notifications_none_outlined,
+        semantic?.infoContainer ?? colors.surfaceContainerHighest,
+        semantic?.onInfoContainer ?? colors.onSurface,
+        'Permission not yet requested',
+        'Android notification permission has not been requested yet. Reminders cannot be displayed until you allow notifications.',
+        true,
+        false,
+      ),
+      HydrationPermissionUiState.denied => (
+        Icons.notifications_off_outlined,
+        semantic?.warningContainer ?? colors.errorContainer,
+        semantic?.onWarningContainer ?? colors.onErrorContainer,
+        'Notification permission denied',
+        'Hydration reminders cannot be displayed while notification permission is denied. Allow notifications or adjust access in system settings.',
+        true,
+        true,
+      ),
+      HydrationPermissionUiState.permanentlyDenied => (
+        Icons.block_outlined,
+        colors.errorContainer,
+        colors.onErrorContainer,
+        'Permission blocked in system settings',
+        'Notification permission was permanently denied. Open Android notification settings to allow notifications before reminders can appear.',
+        false,
+        true,
+      ),
+      HydrationPermissionUiState.notificationsDisabled => (
+        Icons.notifications_paused_outlined,
+        colors.errorContainer,
+        colors.onErrorContainer,
+        'App notifications are turned off',
+        'All notifications for FitTrack are turned off in Android settings. Hydration reminders cannot appear until FitTrack notifications are enabled.',
+        false,
+        true,
+      ),
+      HydrationPermissionUiState.channelBlocked => (
+        Icons.tune_outlined,
+        colors.errorContainer,
+        colors.onErrorContainer,
+        'Hydration notification channel is blocked',
+        'The Hydration reminders notification channel is turned off in Android settings. Enable the channel so reminders can appear.',
+        false,
+        true,
+      ),
+      HydrationPermissionUiState.unavailable => (
+        Icons.info_outline,
+        colors.surfaceContainerHighest,
+        colors.onSurfaceVariant,
+        isUnsupported
+            ? 'Unsupported on this platform'
+            : 'Notification status unavailable',
+        isUnsupported
+            ? 'Android notification permission and channels are not available on this platform.'
+            : 'Unable to verify Android notification permission right now. Refresh status to check again.',
+        false,
+        false,
+      ),
+    };
+
+    return AppCard(
+      key: const Key('hydration_permission_card'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ExcludeSemantics(
+                child: SizedBox.square(
+                  dimension: AppIconSizes.large,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: badgeBg,
+                      borderRadius: BorderRadius.circular(AppRadii.compact),
+                    ),
+                    child: Icon(
+                      icon,
+                      size: AppIconSizes.standard,
+                      color: badgeFg,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Notification permission & channel',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      title,
+                      key: const Key('hydration_permission_status'),
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            description,
+            key: const Key('hydration_permission_description'),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          if (!isUnsupported) ...[
+            const SizedBox(height: AppSpacing.md),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: [
+                if (showAllowButton)
+                  AppActionButton(
+                    key: const Key('hydration_permission_allow_button'),
+                    label: isRequestingPermission
+                        ? 'Requesting…'
+                        : 'Allow notifications',
+                    leadingIcon: Icons.notifications_active_outlined,
+                    isLoading: isRequestingPermission,
+                    onPressed: onRequestPermission,
+                  ),
+                if (showSettingsButton)
+                  AppActionButton(
+                    key: const Key('hydration_permission_open_settings_button'),
+                    label: 'Open notification settings',
+                    leadingIcon: Icons.settings_outlined,
+                    variant: showAllowButton
+                        ? AppButtonVariant.secondary
+                        : AppButtonVariant.primary,
+                    onPressed: onOpenSettings,
+                  ),
+                AppActionButton(
+                  key: const Key('hydration_permission_refresh_button'),
+                  label: 'Refresh status',
+                  leadingIcon: Icons.refresh,
+                  variant: AppButtonVariant.text,
+                  onPressed: onRefreshPermission,
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ReminderConfigurationCard extends StatelessWidget {
+  const _ReminderConfigurationCard({
+    required this.enabled,
+    required this.startMinuteOfDay,
+    required this.endMinuteOfDay,
+    required this.intervalMinutes,
+    required this.pauseWhenDailyGoalReached,
+    required this.canEdit,
+    required this.canSave,
+    required this.isSaving,
+    required this.hasUnsavedChanges,
+    required this.validationError,
+    required this.goalMl,
+    required this.hasKnownIntake,
+    required this.saveError,
+    required this.saveSuccessMessage,
+    required this.waterBlue,
+    required this.onEnabledChanged,
+    required this.onPickStartTime,
+    required this.onPickEndTime,
+    required this.onIntervalSelected,
+    required this.onPauseGoalChanged,
+    required this.onReset,
+    required this.onSave,
+  });
+
+  final bool enabled;
+  final int startMinuteOfDay;
+  final int endMinuteOfDay;
+  final int intervalMinutes;
+  final bool pauseWhenDailyGoalReached;
+  final bool canEdit;
+  final bool canSave;
+  final bool isSaving;
+  final bool hasUnsavedChanges;
+  final HydrationReminderValidationError? validationError;
+  final int? goalMl;
+  final bool hasKnownIntake;
+  final String? saveError;
+  final String? saveSuccessMessage;
+  final Color waterBlue;
+  final ValueChanged<bool> onEnabledChanged;
+  final VoidCallback onPickStartTime;
+  final VoidCallback onPickEndTime;
+  final ValueChanged<int> onIntervalSelected;
+  final ValueChanged<bool> onPauseGoalChanged;
+  final VoidCallback onReset;
+  final VoidCallback onSave;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic = theme.extension<AppSemanticColors>();
+    final localizations = MaterialLocalizations.of(context);
+
+    final startTimeText = localizations.formatTimeOfDay(
+      TimeOfDay(hour: startMinuteOfDay ~/ 60, minute: startMinuteOfDay % 60),
+    );
+    final endTimeText = localizations.formatTimeOfDay(
+      TimeOfDay(hour: endMinuteOfDay ~/ 60, minute: endMinuteOfDay % 60),
+    );
+    final crossesMidnight = startMinuteOfDay > endMinuteOfDay;
+    final hasEqualTimes =
+        validationError == HydrationReminderValidationError.equalStartAndEnd;
+    final windowMinutes = !crossesMidnight
+        ? endMinuteOfDay - startMinuteOfDay
+        : (HydrationReminderSettings.minutesPerDay - startMinuteOfDay) +
+              endMinuteOfDay;
+
+    return AppCard(
+      key: const Key('hydration_reminder_config_card'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Reminder schedule',
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
+              if (hasUnsavedChanges)
+                DecoratedBox(
+                  key: const Key('hydration_reminder_unsaved_indicator'),
+                  decoration: BoxDecoration(
+                    color:
+                        semantic?.warningContainer ??
+                        colors.secondaryContainer,
+                    borderRadius: BorderRadius.circular(AppRadii.compact),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: AppSpacing.xs,
+                    ),
+                    child: Text(
+                      'Unsaved changes',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color:
+                            semantic?.onWarningContainer ??
+                            colors.onSecondaryContainer,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          SwitchListTile.adaptive(
+            key: const Key('hydration_reminder_enabled_switch'),
+            contentPadding: EdgeInsets.zero,
+            value: enabled,
+            onChanged: canEdit ? onEnabledChanged : null,
+            title: const Text('Enable hydration reminders'),
+            subtitle: const Text(
+              'Alerts repeat inside your chosen time window. Separate from step-tracking notifications.',
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'Active time window',
+            style: theme.textTheme.titleSmall,
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Choose when hydration reminders are allowed to sound. Overnight windows crossing midnight are supported.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final stackVertically = constraints.maxWidth < 340;
+              final startTile = _TimeWindowSelectorTile(
+                key: const Key('hydration_reminder_start_time'),
+                label: 'Start time',
+                valueText: startTimeText,
+                icon: Icons.wb_sunny_outlined,
+                accentColor: waterBlue,
+                onTap: canEdit ? onPickStartTime : null,
+              );
+              final endTile = _TimeWindowSelectorTile(
+                key: const Key('hydration_reminder_end_time'),
+                label: 'End time',
+                valueText: endTimeText,
+                icon: Icons.nights_stay_outlined,
+                accentColor: waterBlue,
+                onTap: canEdit ? onPickEndTime : null,
+              );
+              if (stackVertically) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    startTile,
+                    const SizedBox(height: AppSpacing.sm),
+                    endTile,
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: startTile),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(child: endTile),
+                ],
+              );
+            },
+          ),
+          if (hasEqualTimes) ...[
+            const SizedBox(height: AppSpacing.sm),
+            _StatusNoticeBanner(
+              key: const Key('hydration_reminder_window_error'),
+              icon: Icons.error_outline,
+              message:
+                  'Start time and end time must be different. Choose a distinct start or end time to save.',
+              backgroundColor: colors.errorContainer,
+              foregroundColor: colors.onErrorContainer,
+            ),
+          ] else if (crossesMidnight) ...[
+            const SizedBox(height: AppSpacing.sm),
+            _StatusNoticeBanner(
+              key: const Key('hydration_reminder_overnight_badge'),
+              icon: Icons.bedtime_outlined,
+              message:
+                  'Overnight window · Ends next morning (${_formatDuration(windowMinutes)} active window).',
+              backgroundColor:
+                  semantic?.infoContainer ?? colors.surfaceContainerHighest,
+              foregroundColor: semantic?.onInfoContainer ?? colors.onSurface,
+            ),
+          ] else ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Active window length: ${_formatDuration(windowMinutes)}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            'Reminder interval',
+            style: theme.textTheme.titleSmall,
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              for (final preset in HydrationReminderIntervalPreset.values)
+                ChoiceChip(
+                  key: Key('hydration_reminder_interval_${preset.minutes}'),
+                  label: Text(preset.label),
+                  selected: intervalMinutes == preset.minutes,
+                  onSelected: canEdit
+                      ? (_) => onIntervalSelected(preset.minutes)
+                      : null,
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          SwitchListTile.adaptive(
+            key: const Key('hydration_reminder_pause_goal_switch'),
+            contentPadding: EdgeInsets.zero,
+            value: pauseWhenDailyGoalReached,
+            onChanged: canEdit ? onPauseGoalChanged : null,
+            title: const Text('Pause after reaching daily goal'),
+            subtitle: const Text(
+              'Stops reminders for the rest of today once your goal is met and resumes automatically tomorrow.',
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          DecoratedBox(
+            key: const Key('hydration_reminder_goal_summary'),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(AppRadii.control),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.sm),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    goalMl != null
+                        ? 'Current daily hydration goal: ${_formatMl(goalMl!)} ml'
+                        : 'Current daily hydration goal: Not set',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  if (goalMl == null) ...[
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'No daily hydration goal is configured yet. Goal-based pausing has no effect until you set a daily goal on the Hydration screen.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ] else if (pauseWhenDailyGoalReached && !hasKnownIntake) ...[
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'Today\'s logged intake is not synced yet. Pausing applies once today\'s intake meets your goal.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          if (saveError != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            _StatusNoticeBanner(
+              key: const Key('hydration_reminder_save_error'),
+              icon: Icons.error_outline,
+              message: saveError!,
+              backgroundColor: colors.errorContainer,
+              foregroundColor: colors.onErrorContainer,
+            ),
+          ],
+          if (saveSuccessMessage != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            _StatusNoticeBanner(
+              key: const Key('hydration_reminder_save_success'),
+              icon: Icons.check_circle_outline,
+              message: saveSuccessMessage!,
+              backgroundColor:
+                  semantic?.successContainer ?? colors.primaryContainer,
+              foregroundColor:
+                  semantic?.onSuccessContainer ?? colors.onPrimaryContainer,
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            alignment: WrapAlignment.end,
+            children: [
+              if (hasUnsavedChanges)
+                AppActionButton(
+                  key: const Key('hydration_reminder_reset'),
+                  label: 'Reset changes',
+                  variant: AppButtonVariant.text,
+                  onPressed: isSaving ? null : onReset,
+                ),
+              AppActionButton(
+                key: const Key('hydration_reminder_save'),
+                label: isSaving ? 'Saving…' : 'Save reminder settings',
+                leadingIcon: Icons.save_outlined,
+                isLoading: isSaving,
+                onPressed: canSave ? onSave : null,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _formatDuration(int totalMinutes) {
+    final hours = totalMinutes ~/ 60;
+    final minutes = totalMinutes % 60;
+    if (hours == 0) return '${minutes}m';
+    if (minutes == 0) return '${hours}h';
+    return '${hours}h ${minutes}m';
+  }
+}
+
+class _TimeWindowSelectorTile extends StatelessWidget {
+  const _TimeWindowSelectorTile({
+    required this.label,
+    required this.valueText,
+    required this.icon,
+    required this.accentColor,
+    required this.onTap,
+    super.key,
+  });
+
+  final String label;
+  final String valueText;
+  final IconData icon;
+  final Color accentColor;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: onTap != null,
+      label: '$label: $valueText',
+      child: OutlinedButton(
+        onPressed: onTap,
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(
+            AppSizes.minimumTapTarget,
+            AppSizes.minimumTapTarget,
+          ),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadii.control),
+          ),
+        ),
+        child: ExcludeSemantics(
+          child: Row(
+            children: [
+              Icon(
+                icon,
+                size: AppIconSizes.standard,
+                color: onTap != null ? accentColor : colors.onSurfaceVariant,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    Text(
+                      valueText,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ScheduleStatusAndInfoCard extends StatelessWidget {
+  const _ScheduleStatusAndInfoCard({
+    required this.controller,
+    required this.isUnsupported,
+    required this.isSignedIn,
+  });
+
+  final HydrationReminderController? controller;
+  final bool isUnsupported;
+  final bool isSignedIn;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final statusSummary = _scheduleSummary(context);
+
+    return AppCard(
+      key: const Key('hydration_reminder_explanation_card'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'How reminders work',
+            style: theme.textTheme.titleMedium,
+          ),
+          if (statusSummary != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            DecoratedBox(
+              key: const Key('hydration_reminder_schedule_status'),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(AppRadii.control),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.sm),
+                child: Text(
+                  statusSummary,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurface,
+                  ),
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            '• Manual logging only: tapping a reminder opens FitTrack\'s Hydration screen so you can review or log water intake.\n'
+            '• Notification snooze: each Android reminder notification offers 15 min, 30 min, and 1 hour snooze actions directly from the notification shade.\n'
+            '• Android timing: battery optimization and Doze mode can slightly delay alarm delivery.\n'
+            '• Lockscreen privacy: lockscreen alerts avoid exposing personal intake totals unless unlocked.\n'
+            '• Goal-based pausing: works only when you have configured a daily hydration goal and today\'s intake is available.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+              height: 1.45,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String? _scheduleSummary(BuildContext context) {
+    final ctrl = controller;
+    if (ctrl == null || isUnsupported || !isSignedIn) return null;
+    if (!ctrl.settings.enabled) {
+      return 'Current status: Hydration reminders are turned off.';
+    }
+    if (ctrl.isDailyGoalPaused) {
+      return 'Current status: Paused for the rest of today because your daily goal is met. Reminders resume tomorrow.';
+    }
+    final nextEpochMs = ctrl.nextTriggerEpochMs;
+    if (nextEpochMs != null) {
+      final nextLocal = DateTime.fromMillisecondsSinceEpoch(nextEpochMs);
+      final localizations = MaterialLocalizations.of(context);
+      final timeText = localizations.formatTimeOfDay(
+        TimeOfDay.fromDateTime(nextLocal),
+      );
+      if (ctrl.nextTriggerKind == HydrationTriggerKind.snooze) {
+        return 'Current status: Snoozed. Next reminder is planned around $timeText.';
+      }
+      return 'Current status: Active. Next reminder is planned around $timeText.';
+    }
+    if (!ctrl.permission.canShowNotification) {
+      return 'Current status: Enabled, waiting for notification permission before alerts can appear.';
+    }
+    return 'Current status: Active (${ctrl.settings.intervalPreset.label}).';
+  }
+}
+
+class _StatusNoticeBanner extends StatelessWidget {
+  const _StatusNoticeBanner({
+    required this.icon,
+    required this.message,
+    required this.backgroundColor,
+    required this.foregroundColor,
+    super.key,
+  });
+
+  final IconData icon;
+  final String message;
+  final Color backgroundColor;
+  final Color foregroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: backgroundColor,
+          borderRadius: BorderRadius.circular(AppRadii.control),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ExcludeSemantics(
+                child: Icon(
+                  icon,
+                  size: AppIconSizes.standard,
+                  color: foregroundColor,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  message,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: foregroundColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _formatMl(int value) {
+  final digits = value.toString();
+  final buffer = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    final remaining = digits.length - i;
+    buffer.write(digits[i]);
+    if (remaining > 1 && remaining % 3 == 1) {
+      buffer.write(',');
+    }
+  }
+  return buffer.toString();
+}

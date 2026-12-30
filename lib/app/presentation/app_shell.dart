@@ -1,11 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_spacing.dart';
 import '../../core/theme/app_iconography.dart';
+import '../../features/auth/domain/auth_session.dart';
+import '../../features/auth/presentation/auth_repository_scope.dart';
 import '../../features/workouts/domain/exercise.dart';
 import '../../features/workouts/presentation/exercise_details_page.dart';
 import '../../features/home/presentation/home_page.dart';
 import '../../features/home/presentation/home_dashboard_repository_scope.dart';
+import '../../features/hydration/data/method_channel_hydration_reminder_service.dart';
+import '../../features/hydration/presentation/hydration_page.dart';
+import '../../features/hydration/presentation/hydration_reminder_controller.dart';
+import '../../features/hydration/presentation/hydration_reminder_scope.dart';
 import '../../features/nutrition/presentation/nutrition_page.dart';
 import '../../features/profile/presentation/profile_page.dart';
 import '../../features/progress/presentation/progress_page.dart';
@@ -30,8 +38,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   final List<int> _refreshVersions = List<int>.filled(5, 0);
   bool _wasBackgrounded = false;
   bool _dailyStepsRouteOpen = false;
+  bool _hydrationRouteOpen = false;
+  bool _hydrationNavigationScheduled = false;
   final MethodChannelStepNotificationService _notificationDestinationChannel =
       MethodChannelStepNotificationService();
+  HydrationReminderController? _hydrationController;
+  MethodChannelHydrationReminderService? _fallbackHydrationDestinationChannel;
 
   static const _destinations =
       <({String label, IconData icon, IconData selectedIcon})>[
@@ -75,7 +87,34 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextHydration = HydrationReminderScope.maybeOf(context);
+    if (!identical(_hydrationController, nextHydration)) {
+      _hydrationController?.removeListener(_handleHydrationControllerChanged);
+      _hydrationController = nextHydration;
+      if (nextHydration != null) {
+        _fallbackHydrationDestinationChannel?.setDestinationHandler(null);
+        nextHydration.addListener(_handleHydrationControllerChanged);
+        unawaited(nextHydration.startDestinationListening());
+      } else {
+        final channel = _fallbackHydrationDestinationChannel ??=
+            MethodChannelHydrationReminderService();
+        channel.setDestinationHandler(_handleFallbackHydrationDestination);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _consumeFallbackPendingHydrationDestination();
+        });
+      }
+    }
+    if (_hydrationController != null) {
+      _schedulePendingHydrationCheck();
+    }
+  }
+
+  @override
   void dispose() {
+    _hydrationController?.removeListener(_handleHydrationControllerChanged);
+    _fallbackHydrationDestinationChannel?.setDestinationHandler(null);
     _notificationDestinationChannel.setDestinationHandler(null);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -113,6 +152,98 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       );
     } finally {
       _dailyStepsRouteOpen = false;
+    }
+  }
+
+  void _handleHydrationControllerChanged() {
+    _schedulePendingHydrationCheck();
+  }
+
+  void _schedulePendingHydrationCheck() {
+    if (!mounted || _hydrationNavigationScheduled) return;
+    final controller = _hydrationController;
+    if (controller == null || controller.pendingDestination == null) return;
+    _hydrationNavigationScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _hydrationNavigationScheduled = false;
+      if (!mounted) return;
+      _tryOpenPendingHydrationFromController();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _tryOpenPendingHydrationFromController() {
+    final controller = _hydrationController;
+    if (!mounted || controller == null) return;
+    final auth = AuthRepositoryScope.maybeControllerOf(context);
+    if (auth != null &&
+        (auth.status != AuthSessionStatus.authenticated ||
+            auth.userId == null)) {
+      return;
+    }
+    if (_hydrationRouteOpen || controller.isHydrationPageOpen) {
+      controller.clearPendingDestination();
+      return;
+    }
+    final destination = controller.takePendingDestinationIfReady(
+      expectedOwnerUserId: auth?.userId,
+    );
+    if (destination !=
+        MethodChannelHydrationReminderService.destinationHydration) {
+      return;
+    }
+    unawaited(_openHydrationFromNotification());
+  }
+
+  Future<void> _consumeFallbackPendingHydrationDestination() async {
+    if (_hydrationController != null) return;
+    final channel = _fallbackHydrationDestinationChannel;
+    if (channel == null) return;
+    final destination = await channel.consumePendingDestination();
+    if (!mounted || _hydrationController != null || destination == null) {
+      return;
+    }
+    _handleFallbackHydrationDestination(destination);
+  }
+
+  void _handleFallbackHydrationDestination(String destination) {
+    if (!mounted || _hydrationController != null) return;
+    if (destination.trim() !=
+        MethodChannelHydrationReminderService.destinationHydration) {
+      return;
+    }
+    final auth = AuthRepositoryScope.maybeControllerOf(context);
+    if (auth != null &&
+        (auth.status != AuthSessionStatus.authenticated ||
+            auth.userId == null)) {
+      return;
+    }
+    if (_hydrationRouteOpen) return;
+    unawaited(_openHydrationFromNotification());
+  }
+
+  Future<void> _openHydrationFromNotification() async {
+    if (!mounted ||
+        _hydrationRouteOpen ||
+        (_hydrationController?.isHydrationPageOpen ?? false)) {
+      return;
+    }
+    final auth = AuthRepositoryScope.maybeControllerOf(context);
+    if (auth != null &&
+        (auth.status != AuthSessionStatus.authenticated ||
+            auth.userId == null)) {
+      return;
+    }
+    _hydrationRouteOpen = true;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: 'hydration'),
+          builder: (_) => const HydrationPage(),
+        ),
+      );
+    } finally {
+      _hydrationRouteOpen = false;
     }
   }
 

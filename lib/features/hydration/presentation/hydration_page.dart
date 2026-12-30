@@ -21,7 +21,9 @@ import '../domain/hydration_goal.dart';
 import '../domain/hydration_repository.dart';
 import '../domain/hydration_values.dart';
 import 'hydration_history_page.dart';
+import 'hydration_reminder_controller.dart';
 import 'hydration_reminder_scope.dart';
+import 'hydration_reminder_settings_page.dart';
 import 'hydration_repository_scope.dart';
 
 const _amountPresets = [150, 250, 350, 500, 750];
@@ -48,6 +50,7 @@ class _HydrationPageState extends State<HydrationPage> {
   late final TextEditingController _amountController = TextEditingController();
   HydrationEntryRepository? _entries;
   HydrationGoalRepository? _goals;
+  HydrationReminderController? _reminderController;
   late DateTime _selectedDate = widget.initialDate == null
       ? _today
       : DateTime(
@@ -101,11 +104,21 @@ class _HydrationPageState extends State<HydrationPage> {
         widget.entryRepository ?? HydrationRepositoryScope.entriesOf(context);
     _goals ??=
         widget.goalRepository ?? HydrationRepositoryScope.goalsOf(context);
+    final nextReminderController = context
+        .getInheritedWidgetOfExactType<HydrationReminderScope>()
+        ?.notifier;
+    if (!identical(_reminderController, nextReminderController)) {
+      _reminderController?.markHydrationPageClosed();
+      _reminderController = nextReminderController;
+      _reminderController?.markHydrationPageOpened();
+    }
     if (_request == 0) _load();
   }
 
   @override
   void dispose() {
+    _reminderController?.markHydrationPageClosed();
+    _reminderController = null;
     _amountController.dispose();
     super.dispose();
   }
@@ -470,6 +483,17 @@ class _HydrationPageState extends State<HydrationPage> {
       appBar: AppBar(
         title: const Text('Hydration'),
         actions: [
+          if (HydrationReminderScope.maybeOf(context) != null)
+            IconButton(
+              key: const Key('hydration_open_reminders'),
+              tooltip: 'Hydration reminders',
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => const HydrationReminderSettingsPage(),
+                ),
+              ),
+              icon: const Icon(Icons.notifications_active_outlined),
+            ),
           IconButton(
             key: const Key('hydration_open_history'),
             tooltip: 'Hydration history',

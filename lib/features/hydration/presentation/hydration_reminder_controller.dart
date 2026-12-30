@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../auth/domain/auth_session.dart';
 import '../../auth/domain/auth_session_controller.dart';
+import '../data/method_channel_hydration_reminder_service.dart';
 import '../domain/hydration_goal.dart';
 import '../domain/hydration_reminder_repository.dart';
 import '../domain/hydration_reminder_settings.dart';
@@ -57,6 +58,9 @@ class HydrationReminderController extends ChangeNotifier {
   bool _isRequestingPermission = false;
   bool _hasSettledSignedOut = false;
   bool _disposed = false;
+  bool _isDestinationListenerActive = false;
+  String? _pendingDestination;
+  int _openHydrationPageCount = 0;
 
   int _ownerGeneration = 0;
   Future<void> _operationQueue = Future<void>.value();
@@ -100,6 +104,8 @@ class HydrationReminderController extends ChangeNotifier {
       _isSaving ||
       _isSyncingProgress ||
       _isRequestingPermission;
+  String? get pendingDestination => _pendingDestination;
+  bool get isHydrationPageOpen => _openHydrationPageCount > 0;
   bool get isDisposed => _disposed;
 
   /// Binds this controller to [authController] so owner switches and sign-out
@@ -161,6 +167,7 @@ class HydrationReminderController extends ChangeNotifier {
       _resetOwnerScopedState(
         nextOwner: null,
         nextStatus: HydrationReminderControllerStatus.ready,
+        preservePendingDestination: false,
       );
 
       final generation = _ownerGeneration;
@@ -234,8 +241,10 @@ class HydrationReminderController extends ChangeNotifier {
       return Future<void>.value();
     }
 
+    final wasSignedOut = _hasSettledSignedOut;
+    final previousOwner = _activeOwnerUserId;
     _hasSettledSignedOut = false;
-    final ownerChanged = _activeOwnerUserId != nextOwner;
+    final ownerChanged = previousOwner != nextOwner;
     if (ownerChanged) {
       _ownerGeneration++;
       _inFlightResumeRefresh = null;
@@ -243,6 +252,7 @@ class HydrationReminderController extends ChangeNotifier {
       _resetOwnerScopedState(
         nextOwner: nextOwner,
         nextStatus: HydrationReminderControllerStatus.loading,
+        preservePendingDestination: previousOwner == null && !wasSignedOut,
       );
     } else if (_status == HydrationReminderControllerStatus.initial ||
         _schedulingState == null) {
@@ -870,7 +880,91 @@ class HydrationReminderController extends ChangeNotifier {
 
   void setDestinationHandler(void Function(String destination)? handler) {
     if (_disposed) return;
+    _isDestinationListenerActive = handler != null;
     _reminderRepository.setDestinationHandler(handler);
+  }
+
+  /// Registers a warm-start listener and checks once for any pending cold-start
+  /// hydration notification destination without prompting for permissions.
+  Future<void> startDestinationListening() async {
+    if (_disposed || _isDestinationListenerActive) return;
+    _isDestinationListenerActive = true;
+    _reminderRepository.setDestinationHandler(_handleNativeDestination);
+    try {
+      final initialDestination = await _reminderRepository
+          .consumePendingDestination();
+      if (_disposed) return;
+      if (initialDestination != null) {
+        _handleNativeDestination(initialDestination);
+      }
+    } on Object {
+      // Destination consumption failures must never disrupt app startup.
+    }
+  }
+
+  void _handleNativeDestination(String destination) {
+    if (_disposed) return;
+    final normalized = destination.trim();
+    if (normalized !=
+        MethodChannelHydrationReminderService.destinationHydration) {
+      return;
+    }
+    final auth = _authController;
+    if (auth != null &&
+        auth.status != AuthSessionStatus.initializing &&
+        auth.status != AuthSessionStatus.authenticated) {
+      _pendingDestination = null;
+      return;
+    }
+    if (auth == null && _hasSettledSignedOut && _activeOwnerUserId == null) {
+      _pendingDestination = null;
+      return;
+    }
+    if (_openHydrationPageCount > 0) {
+      return;
+    }
+    _pendingDestination = normalized;
+    _notifySafely();
+  }
+
+  /// Consumes and clears the buffered hydration notification destination only
+  /// when an active authenticated owner is available.
+  String? takePendingDestinationIfReady({String? expectedOwnerUserId}) {
+    if (_disposed) return null;
+    final destination = _pendingDestination;
+    if (destination == null) return null;
+    final auth = _authController;
+    if (auth != null && auth.status != AuthSessionStatus.authenticated) {
+      if (auth.status != AuthSessionStatus.initializing) {
+        _pendingDestination = null;
+      }
+      return null;
+    }
+    final activeOwner = _activeOwnerUserId;
+    if (activeOwner == null) return null;
+    if (expectedOwnerUserId != null &&
+        !_sameOwner(activeOwner, expectedOwnerUserId)) {
+      return null;
+    }
+    _pendingDestination = null;
+    return destination;
+  }
+
+  void clearPendingDestination() {
+    if (_pendingDestination == null) return;
+    _pendingDestination = null;
+    _notifySafely();
+  }
+
+  void markHydrationPageOpened() {
+    if (_disposed) return;
+    _openHydrationPageCount++;
+  }
+
+  void markHydrationPageClosed() {
+    if (_openHydrationPageCount > 0) {
+      _openHydrationPageCount--;
+    }
   }
 
   @visibleForTesting
@@ -1074,6 +1168,7 @@ class HydrationReminderController extends ChangeNotifier {
   void _resetOwnerScopedState({
     required String? nextOwner,
     required HydrationReminderControllerStatus nextStatus,
+    bool preservePendingDestination = false,
   }) {
     _activeOwnerUserId = nextOwner;
     _status = nextStatus;
@@ -1087,6 +1182,9 @@ class HydrationReminderController extends ChangeNotifier {
     _errorMessage = null;
     _isSaving = false;
     _isSyncingProgress = false;
+    if (!preservePendingDestination) {
+      _pendingDestination = null;
+    }
     _notifySafely();
   }
 
@@ -1258,6 +1356,9 @@ class HydrationReminderController extends ChangeNotifier {
     if (_disposed) return;
     _disposed = true;
     _ownerGeneration++;
+    _isDestinationListenerActive = false;
+    _pendingDestination = null;
+    _openHydrationPageCount = 0;
     _authController?.removeListener(_handleAuthSessionChanged);
     _authController = null;
     _reminderRepository.setDestinationHandler(null);

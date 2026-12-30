@@ -16,6 +16,8 @@ import '../../../shared/widgets/section_header.dart';
 import '../../auth/domain/auth_session.dart';
 import '../../auth/presentation/auth_repository_scope.dart';
 import '../../auth/presentation/change_password_page.dart';
+import '../../hydration/presentation/hydration_reminder_scope.dart';
+import '../../hydration/presentation/hydration_reminder_settings_page.dart';
 import '../../nutrition/presentation/food_repository_scope.dart';
 import '../../nutrition/presentation/nutrition_goals_page.dart';
 import '../../profile/presentation/fitness_goals_page.dart';
@@ -195,6 +197,25 @@ class SettingsPage extends StatelessWidget {
                     const AppearancePreferencePanel(),
                     const SizedBox(height: AppSpacing.md),
                     const NotificationPreferencesPanel(),
+                    if (HydrationReminderScope.maybeOf(context) != null) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      AppCard(
+                        padding: EdgeInsets.zero,
+                        child: SettingsNavigationTile(
+                          key: const Key('settings_hydration_reminders'),
+                          icon: Icons.notifications_active_outlined,
+                          title: 'Smart hydration reminders',
+                          subtitle:
+                              'Recurring alerts, quiet hours, permission status, and goal pause',
+                          onTap: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  const HydrationReminderSettingsPage(),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                     if (trackingPreferencesAvailable) ...[
                       const SizedBox(height: AppSpacing.lg),
                       const TrackingPreferencesPanel(),
