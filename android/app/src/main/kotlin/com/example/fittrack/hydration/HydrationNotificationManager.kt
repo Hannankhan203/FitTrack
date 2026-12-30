@@ -59,11 +59,30 @@ data class HydrationSnoozeActionIntentSpec(
     val scheduleRevision: Long,
 )
 
+enum class HydrationChannelState {
+    ENABLED,
+    DISABLED,
+    MISSING,
+    ERROR,
+}
+
+enum class HydrationNotificationAccessIssue(val errorCategory: String) {
+    APP_NOTIFICATIONS_DISABLED(HydrationDiagnosticErrorCategory.APP_NOTIFICATIONS_DISABLED),
+    CHANNEL_DISABLED(HydrationDiagnosticErrorCategory.CHANNEL_DISABLED),
+    CHANNEL_MISSING(HydrationDiagnosticErrorCategory.CHANNEL_MISSING),
+    CHANNEL_CHECK_FAILED(HydrationDiagnosticErrorCategory.CHANNEL_CHECK_FAILED),
+    POST_NOTIFICATIONS_DENIED(HydrationDiagnosticErrorCategory.POST_NOTIFICATIONS_DENIED);
+
+    val isChannelIssue: Boolean
+        get() = this == CHANNEL_DISABLED || this == CHANNEL_MISSING || this == CHANNEL_CHECK_FAILED
+}
+
 data class HydrationNotificationPostResult(
     val posted: Boolean,
     val permissionDenied: Boolean,
     val usedBigTextFallback: Boolean = false,
     val errorMessage: String? = null,
+    val errorCategory: String? = null,
 )
 
 internal enum class HydrationBackendPostMode {
@@ -77,13 +96,24 @@ internal data class HydrationBackendPostOutcome(
     val mode: HydrationBackendPostMode,
     val permissionDenied: Boolean = false,
     val errorMessage: String? = null,
+    val errorCategory: String? = null,
 )
 
 internal interface HydrationNotificationBackend {
     fun ensureChannel()
     fun areNotificationsEnabled(): Boolean
     fun isChannelEnabled(): Boolean
+    fun checkChannelState(): HydrationChannelState =
+        if (isChannelEnabled()) HydrationChannelState.ENABLED else HydrationChannelState.DISABLED
     fun isPermissionAllowed(): Boolean
+    fun checkAccessIssue(): HydrationNotificationAccessIssue? = when {
+        !areNotificationsEnabled() -> HydrationNotificationAccessIssue.APP_NOTIFICATIONS_DISABLED
+        checkChannelState() == HydrationChannelState.DISABLED -> HydrationNotificationAccessIssue.CHANNEL_DISABLED
+        checkChannelState() == HydrationChannelState.MISSING -> HydrationNotificationAccessIssue.CHANNEL_MISSING
+        checkChannelState() == HydrationChannelState.ERROR -> HydrationNotificationAccessIssue.CHANNEL_CHECK_FAILED
+        !isPermissionAllowed() -> HydrationNotificationAccessIssue.POST_NOTIFICATIONS_DENIED
+        else -> null
+    }
     fun postHydrationNotification(
         notificationId: Int,
         ownerUserId: String,
@@ -144,23 +174,35 @@ internal class AndroidHydrationNotificationBackend(
         }
     }
 
-    override fun isChannelEnabled(): Boolean {
+    override fun checkChannelState(): HydrationChannelState {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            return true
+            return HydrationChannelState.ENABLED
         }
-        val manager = notificationManager ?: return false
+        val manager = notificationManager ?: return HydrationChannelState.ERROR
         return try {
             val existing = manager.getNotificationChannel(HydrationNotificationManager.CHANNEL_ID)
-                ?: return true
-            existing.importance != NotificationManager.IMPORTANCE_NONE
+                ?: return HydrationChannelState.MISSING
+            if (existing.importance == NotificationManager.IMPORTANCE_NONE) {
+                HydrationChannelState.DISABLED
+            } else {
+                HydrationChannelState.ENABLED
+            }
         } catch (_: RuntimeException) {
-            true
+            HydrationChannelState.ERROR
         }
     }
 
-    override fun isPermissionAllowed(): Boolean {
-        if (!areNotificationsEnabled() || !isChannelEnabled()) {
-            return false
+    override fun isChannelEnabled(): Boolean = checkChannelState() == HydrationChannelState.ENABLED
+
+    override fun checkAccessIssue(): HydrationNotificationAccessIssue? {
+        if (!areNotificationsEnabled()) {
+            return HydrationNotificationAccessIssue.APP_NOTIFICATIONS_DISABLED
+        }
+        when (checkChannelState()) {
+            HydrationChannelState.DISABLED -> return HydrationNotificationAccessIssue.CHANNEL_DISABLED
+            HydrationChannelState.MISSING -> return HydrationNotificationAccessIssue.CHANNEL_MISSING
+            HydrationChannelState.ERROR -> return HydrationNotificationAccessIssue.CHANNEL_CHECK_FAILED
+            HydrationChannelState.ENABLED -> Unit
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = try {
@@ -170,11 +212,13 @@ internal class AndroidHydrationNotificationBackend(
                 false
             }
             if (!granted) {
-                return false
+                return HydrationNotificationAccessIssue.POST_NOTIFICATIONS_DENIED
             }
         }
-        return true
+        return null
     }
+
+    override fun isPermissionAllowed(): Boolean = checkAccessIssue() == null
 
     override fun postHydrationNotification(
         notificationId: Int,
@@ -186,6 +230,7 @@ internal class AndroidHydrationNotificationBackend(
             posted = false,
             mode = HydrationBackendPostMode.FAILED,
             errorMessage = "NotificationManager is unavailable.",
+            errorCategory = HydrationDiagnosticErrorCategory.NOTIFICATION_MANAGER_UNAVAILABLE,
         )
 
         ensureChannel()
@@ -204,12 +249,13 @@ internal class AndroidHydrationNotificationBackend(
                     posted = true,
                     mode = HydrationBackendPostMode.DECORATED_CUSTOM_VIEW,
                 )
-            } catch (error: SecurityException) {
+            } catch (_: SecurityException) {
                 return HydrationBackendPostOutcome(
                     posted = false,
                     mode = HydrationBackendPostMode.FAILED,
                     permissionDenied = true,
-                    errorMessage = error.message,
+                    errorMessage = "Notification permission denied.",
+                    errorCategory = HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION,
                 )
             } catch (_: RuntimeException) {
                 // Fall through cleanly to BigTextStyle fallback if custom views fail.
@@ -228,18 +274,20 @@ internal class AndroidHydrationNotificationBackend(
                 posted = true,
                 mode = HydrationBackendPostMode.BIG_TEXT_FALLBACK,
             )
-        } catch (error: SecurityException) {
+        } catch (_: SecurityException) {
             HydrationBackendPostOutcome(
                 posted = false,
                 mode = HydrationBackendPostMode.FAILED,
                 permissionDenied = true,
-                errorMessage = error.message,
+                errorMessage = "Notification permission denied.",
+                errorCategory = HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION,
             )
-        } catch (error: RuntimeException) {
+        } catch (_: RuntimeException) {
             HydrationBackendPostOutcome(
                 posted = false,
                 mode = HydrationBackendPostMode.FAILED,
-                errorMessage = error.message,
+                errorMessage = "Notification posting failed.",
+                errorCategory = HydrationDiagnosticErrorCategory.RUNTIME_EXCEPTION,
             )
         }
     }
@@ -538,7 +586,11 @@ class HydrationNotificationManager internal constructor(
 
     fun areNotificationsEnabled(): Boolean = backend.areNotificationsEnabled()
 
+    fun checkChannelState(): HydrationChannelState = backend.checkChannelState()
+
     fun isChannelEnabled(): Boolean = backend.isChannelEnabled()
+
+    fun checkAccessIssue(): HydrationNotificationAccessIssue? = backend.checkAccessIssue()
 
     fun isPermissionAllowed(): Boolean = backend.isPermissionAllowed()
 
@@ -547,11 +599,21 @@ class HydrationNotificationManager internal constructor(
         scheduleRevision: Long,
         presentation: HydrationNotificationPresentationSpec,
     ): HydrationNotificationPostResult {
-        if (!backend.isPermissionAllowed()) {
+        val initialIssue = backend.checkAccessIssue()
+        if (initialIssue == HydrationNotificationAccessIssue.CHANNEL_MISSING) {
+            backend.ensureChannel()
+        }
+        val issue = if (initialIssue == HydrationNotificationAccessIssue.CHANNEL_MISSING) {
+            backend.checkAccessIssue()
+        } else {
+            initialIssue
+        }
+        if (issue != null) {
             return HydrationNotificationPostResult(
                 posted = false,
                 permissionDenied = true,
                 errorMessage = "Hydration notifications are not permitted by Android.",
+                errorCategory = issue.errorCategory,
             )
         }
 
@@ -566,6 +628,7 @@ class HydrationNotificationManager internal constructor(
             permissionDenied = outcome.permissionDenied,
             usedBigTextFallback = outcome.mode == HydrationBackendPostMode.BIG_TEXT_FALLBACK,
             errorMessage = outcome.errorMessage,
+            errorCategory = outcome.errorCategory,
         )
     }
 

@@ -146,13 +146,86 @@ enum class HydrationStoreStatus(val id: String) {
     WRITE_FAILED("write_failed"),
 }
 
+enum class HydrationDeliveryOutcome(val id: String) {
+    ALARM_SCHEDULED("alarm_scheduled"),
+    ALARM_RECEIVED("alarm_received"),
+    SUPPRESSED_GOAL_REACHED("suppressed_goal_reached"),
+    SUPPRESSED_PERMISSION_DENIED("suppressed_permission_denied"),
+    SUPPRESSED_CHANNEL_DISABLED("suppressed_channel_disabled"),
+    NOTIFICATION_POSTED("notification_posted"),
+    NOTIFICATION_POST_FAILED("notification_post_failed"),
+    NEXT_ALARM_SCHEDULE_FAILED("next_alarm_schedule_failed");
+
+    companion object {
+        fun fromId(raw: String?): HydrationDeliveryOutcome? =
+            raw?.let { candidate -> entries.firstOrNull { it.id == candidate } }
+    }
+}
+
+/**
+ * Strict allowlist of sanitized diagnostic error categories.
+ *
+ * Raw exception messages are never persisted so potentially sensitive OS or
+ * account details cannot leak into local storage or platform channel payloads.
+ */
+object HydrationDiagnosticErrorCategory {
+    const val PERMISSION_DENIED = "permission_denied"
+    const val APP_NOTIFICATIONS_DISABLED = "app_notifications_disabled"
+    const val CHANNEL_DISABLED = "channel_disabled"
+    const val CHANNEL_MISSING = "channel_missing"
+    const val CHANNEL_CHECK_FAILED = "channel_check_failed"
+    const val POST_NOTIFICATIONS_DENIED = "post_notifications_denied"
+    const val SECURITY_EXCEPTION = "security_exception"
+    const val NOTIFICATION_MANAGER_UNAVAILABLE = "notification_manager_unavailable"
+    const val ALARM_MANAGER_UNAVAILABLE = "alarm_manager_unavailable"
+    const val PENDING_INTENT_FAILED = "pending_intent_failed"
+    const val ALARM_CANCEL_FAILED = "alarm_cancel_failed"
+    const val ALARM_SCHEDULE_FAILED = "alarm_schedule_failed"
+    const val ALARM_MISSING = "alarm_missing"
+    const val RECEIVER_RUNTIME_ERROR = "receiver_runtime_error"
+    const val SYSTEM_RECOVERY_ERROR = "system_recovery_error"
+    const val SNOOZE_RUNTIME_ERROR = "snooze_runtime_error"
+    const val RUNTIME_EXCEPTION = "runtime_exception"
+
+    private val ALLOWED_CATEGORIES: Set<String> = setOf(
+        PERMISSION_DENIED,
+        APP_NOTIFICATIONS_DISABLED,
+        CHANNEL_DISABLED,
+        CHANNEL_MISSING,
+        CHANNEL_CHECK_FAILED,
+        POST_NOTIFICATIONS_DENIED,
+        SECURITY_EXCEPTION,
+        NOTIFICATION_MANAGER_UNAVAILABLE,
+        ALARM_MANAGER_UNAVAILABLE,
+        PENDING_INTENT_FAILED,
+        ALARM_CANCEL_FAILED,
+        ALARM_SCHEDULE_FAILED,
+        ALARM_MISSING,
+        RECEIVER_RUNTIME_ERROR,
+        SYSTEM_RECOVERY_ERROR,
+        SNOOZE_RUNTIME_ERROR,
+        RUNTIME_EXCEPTION,
+    )
+
+    fun sanitize(raw: String?): String? =
+        raw?.takeIf { it in ALLOWED_CATEGORIES }
+}
+
 data class HydrationReminderActiveState(
     val activeOwnerUserId: String? = null,
     val settings: HydrationReminderSettings? = null,
     val hydrationSnapshot: HydrationDailySnapshot? = null,
     val snoozeUntilEpochMs: Long? = null,
     val lastFiredSlotEpochMs: Long? = null,
+    val lastAttemptedSlotEpochMs: Long? = null,
     val nextPlannedTriggerEpochMs: Long? = null,
+    val lastScheduledRevision: Long? = null,
+    val lastScheduledTriggerKind: String? = null,
+    val lastDeliveryOutcome: String? = null,
+    val lastAlarmReceivedEpochMs: Long? = null,
+    val lastAlarmPlannedEpochMs: Long? = null,
+    val lastNotificationPostedEpochMs: Long? = null,
+    val lastErrorCategory: String? = null,
     val isSchemaSupported: Boolean = true,
 ) {
     val hasActiveOwner: Boolean
@@ -340,9 +413,27 @@ class HydrationReminderStore internal constructor(
                     value = null,
                 )
             }
+            val hasExisting = hasPersistedOwnerSettingsLocked(normalizedOwner)
             val previous = readOwnerSettingsLocked(normalizedOwner)
-            val nextRevision = (previous.scheduleRevision + 1L)
-                .coerceAtLeast(HydrationReminderSettings.INITIAL_SCHEDULE_REVISION)
+            val scheduleFieldsChanged =
+                !hasExisting ||
+                    previous.enabled != enabled ||
+                    previous.startMinuteOfDay != startMinuteOfDay ||
+                    previous.endMinuteOfDay != endMinuteOfDay ||
+                    previous.intervalMinutes != intervalMinutes ||
+                    previous.pauseWhenDailyGoalReached != pauseWhenDailyGoalReached
+            val windowOrEnabledChanged =
+                !hasExisting ||
+                    previous.enabled != enabled ||
+                    previous.startMinuteOfDay != startMinuteOfDay ||
+                    previous.endMinuteOfDay != endMinuteOfDay ||
+                    previous.intervalMinutes != intervalMinutes
+            val nextRevision = if (scheduleFieldsChanged) {
+                (previous.scheduleRevision + 1L)
+                    .coerceAtLeast(HydrationReminderSettings.INITIAL_SCHEDULE_REVISION)
+            } else {
+                previous.scheduleRevision
+            }
             val updated = HydrationReminderSettings(
                 enabled = enabled,
                 startMinuteOfDay = startMinuteOfDay,
@@ -362,9 +453,164 @@ class HydrationReminderStore internal constructor(
                 if (shouldActivate) {
                     editor.putString(KEY_ACTIVE_OWNER_USER_ID, normalizedOwner)
                 }
-                if (isActiveOwner && !enabled) {
+                if (isActiveOwner) {
+                    if (scheduleFieldsChanged) {
+                        editor.remove(KEY_LAST_FIRED_SLOT_EPOCH_MS)
+                        editor.remove(KEY_LAST_ATTEMPTED_SLOT_EPOCH_MS)
+                    }
+                    if (windowOrEnabledChanged) {
+                        editor.remove(KEY_SNOOZE_UNTIL_EPOCH_MS)
+                    }
+                    if (!enabled) {
+                        editor.remove(KEY_SNOOZE_UNTIL_EPOCH_MS)
+                        editor.remove(KEY_NEXT_PLANNED_TRIGGER_EPOCH_MS)
+                        editor.remove(KEY_LAST_SCHEDULED_REVISION)
+                        editor.remove(KEY_LAST_SCHEDULED_TRIGGER_KIND)
+                    }
+                }
+            }
+            if (!committed) {
+                return@synchronized HydrationStoreResult(
+                    status = HydrationStoreStatus.WRITE_FAILED,
+                    value = previous,
+                )
+            }
+            HydrationStoreResult(HydrationStoreStatus.OK, updated)
+        }
+    }
+
+    /**
+     * Atomically activates [ownerUserId], persists validated reminder settings,
+     * and optionally updates the cached daily hydration snapshot in a single
+     * storage commit so a snapshot validation or write failure can never leave
+     * newly committed settings paired with an unreconciled alarm revision.
+     */
+    fun saveOwnerSettingsAndSnapshot(
+        ownerUserId: String?,
+        enabled: Boolean,
+        startMinuteOfDay: Int,
+        endMinuteOfDay: Int,
+        intervalMinutes: Int,
+        pauseWhenDailyGoalReached: Boolean,
+        updateSnapshot: Boolean,
+        dateKey: String? = null,
+        consumedMl: Int? = null,
+        targetMl: Int? = null,
+        capturedAtEpochMs: Long = clockMs(),
+    ): HydrationStoreResult<HydrationReminderSettings?> {
+        val normalizedOwner = HydrationIdentifiers.normalizeOwnerUuid(ownerUserId)
+            ?: return HydrationStoreResult(HydrationStoreStatus.INVALID_OWNER, null)
+
+        val preValidated = HydrationReminderSettings.validate(
+            enabled = enabled,
+            startMinuteOfDay = startMinuteOfDay,
+            endMinuteOfDay = endMinuteOfDay,
+            intervalMinutes = intervalMinutes,
+            pauseWhenDailyGoalReached = pauseWhenDailyGoalReached,
+        )
+        if (preValidated is HydrationSettingsValidationResult.Invalid) {
+            return HydrationStoreResult(HydrationStoreStatus.INVALID_SETTINGS, null)
+        }
+
+        var normalizedDate: String? = null
+        if (updateSnapshot) {
+            normalizedDate = if (dateKey != null) {
+                HydrationIdentifiers.normalizeIsoDate(dateKey)
+                    ?: return HydrationStoreResult(HydrationStoreStatus.INVALID_SNAPSHOT, null)
+            } else {
+                null
+            }
+            if (consumedMl != null && (consumedMl < 0 || consumedMl > HydrationDailySnapshot.MAX_CONSUMED_ML)) {
+                return HydrationStoreResult(HydrationStoreStatus.INVALID_SNAPSHOT, null)
+            }
+            if (targetMl != null && targetMl !in HydrationDailySnapshot.MIN_GOAL_ML..HydrationDailySnapshot.MAX_GOAL_ML) {
+                return HydrationStoreResult(HydrationStoreStatus.INVALID_SNAPSHOT, null)
+            }
+            if (consumedMl != null && normalizedDate == null) {
+                return HydrationStoreResult(HydrationStoreStatus.INVALID_SNAPSHOT, null)
+            }
+        }
+
+        val sanitizedCapturedAt = capturedAtEpochMs.coerceAtLeast(0L)
+
+        return synchronized(lock) {
+            if (!isSchemaSupportedLocked()) {
+                return@synchronized HydrationStoreResult(
+                    status = HydrationStoreStatus.UNSUPPORTED_SCHEMA,
+                    value = null,
+                )
+            }
+            val currentActiveOwner = readActiveOwnerLocked()
+            val ownerChanged = currentActiveOwner != normalizedOwner
+            val hasExisting = hasPersistedOwnerSettingsLocked(normalizedOwner)
+            val previous = readOwnerSettingsLocked(normalizedOwner)
+            val scheduleFieldsChanged =
+                !hasExisting ||
+                    previous.enabled != enabled ||
+                    previous.startMinuteOfDay != startMinuteOfDay ||
+                    previous.endMinuteOfDay != endMinuteOfDay ||
+                    previous.intervalMinutes != intervalMinutes ||
+                    previous.pauseWhenDailyGoalReached != pauseWhenDailyGoalReached
+            val windowOrEnabledChanged =
+                !hasExisting ||
+                    previous.enabled != enabled ||
+                    previous.startMinuteOfDay != startMinuteOfDay ||
+                    previous.endMinuteOfDay != endMinuteOfDay ||
+                    previous.intervalMinutes != intervalMinutes
+            val nextRevision = if (scheduleFieldsChanged) {
+                (previous.scheduleRevision + 1L)
+                    .coerceAtLeast(HydrationReminderSettings.INITIAL_SCHEDULE_REVISION)
+            } else {
+                previous.scheduleRevision
+            }
+            val updated = HydrationReminderSettings(
+                enabled = enabled,
+                startMinuteOfDay = startMinuteOfDay,
+                endMinuteOfDay = endMinuteOfDay,
+                intervalMinutes = intervalMinutes,
+                pauseWhenDailyGoalReached = pauseWhenDailyGoalReached,
+                scheduleRevision = nextRevision,
+            )
+
+            val committed = storage.edit { editor ->
+                editor.putInt(KEY_SCHEMA_VERSION, SCHEMA_VERSION)
+                if (ownerChanged) {
+                    clearTransientRuntimeKeys(editor)
+                }
+                editor.putString(KEY_ACTIVE_OWNER_USER_ID, normalizedOwner)
+                writeOwnerSettings(editor, normalizedOwner, updated)
+
+                if (updateSnapshot) {
+                    if (normalizedDate != null) {
+                        editor.putString(KEY_CACHED_DATE_KEY, normalizedDate)
+                    } else {
+                        editor.remove(KEY_CACHED_DATE_KEY)
+                    }
+                    if (consumedMl != null) {
+                        editor.putInt(KEY_CACHED_CONSUMED_ML, consumedMl)
+                    } else {
+                        editor.remove(KEY_CACHED_CONSUMED_ML)
+                    }
+                    if (targetMl != null) {
+                        editor.putInt(KEY_CACHED_TARGET_ML, targetMl)
+                    } else {
+                        editor.remove(KEY_CACHED_TARGET_ML)
+                    }
+                    editor.putLong(KEY_CACHE_UPDATED_AT_EPOCH_MS, sanitizedCapturedAt)
+                }
+
+                if (scheduleFieldsChanged) {
+                    editor.remove(KEY_LAST_FIRED_SLOT_EPOCH_MS)
+                    editor.remove(KEY_LAST_ATTEMPTED_SLOT_EPOCH_MS)
+                }
+                if (windowOrEnabledChanged) {
+                    editor.remove(KEY_SNOOZE_UNTIL_EPOCH_MS)
+                }
+                if (!enabled) {
                     editor.remove(KEY_SNOOZE_UNTIL_EPOCH_MS)
                     editor.remove(KEY_NEXT_PLANNED_TRIGGER_EPOCH_MS)
+                    editor.remove(KEY_LAST_SCHEDULED_REVISION)
+                    editor.remove(KEY_LAST_SCHEDULED_TRIGGER_KIND)
                 }
             }
             if (!committed) {
@@ -472,8 +718,13 @@ class HydrationReminderStore internal constructor(
         clearSnooze: Boolean = false,
         lastFiredSlotEpochMs: Long? = null,
         clearLastFiredSlot: Boolean = false,
+        lastAttemptedSlotEpochMs: Long? = null,
+        clearLastAttemptedSlot: Boolean = false,
         nextPlannedTriggerEpochMs: Long? = null,
         clearNextPlannedTrigger: Boolean = false,
+        lastScheduledRevision: Long? = null,
+        lastScheduledTriggerKind: String? = null,
+        clearLastScheduledMetadata: Boolean = false,
     ): HydrationStoreResult<HydrationReminderActiveState> {
         val normalizedOwner = HydrationIdentifiers.normalizeOwnerUuid(ownerUserId)
             ?: return HydrationStoreResult(HydrationStoreStatus.INVALID_OWNER, readActiveState())
@@ -507,10 +758,32 @@ class HydrationReminderStore internal constructor(
                     editor.putLong(KEY_LAST_FIRED_SLOT_EPOCH_MS, lastFiredSlotEpochMs)
                 }
 
+                if (clearLastAttemptedSlot) {
+                    editor.remove(KEY_LAST_ATTEMPTED_SLOT_EPOCH_MS)
+                } else if (lastAttemptedSlotEpochMs != null && lastAttemptedSlotEpochMs > 0L) {
+                    editor.putLong(KEY_LAST_ATTEMPTED_SLOT_EPOCH_MS, lastAttemptedSlotEpochMs)
+                }
+
                 if (clearNextPlannedTrigger) {
                     editor.remove(KEY_NEXT_PLANNED_TRIGGER_EPOCH_MS)
                 } else if (nextPlannedTriggerEpochMs != null && nextPlannedTriggerEpochMs > 0L) {
                     editor.putLong(KEY_NEXT_PLANNED_TRIGGER_EPOCH_MS, nextPlannedTriggerEpochMs)
+                }
+
+                if (clearLastScheduledMetadata) {
+                    editor.remove(KEY_LAST_SCHEDULED_REVISION)
+                    editor.remove(KEY_LAST_SCHEDULED_TRIGGER_KIND)
+                } else {
+                    if (lastScheduledRevision != null &&
+                        lastScheduledRevision >= HydrationReminderSettings.INITIAL_SCHEDULE_REVISION
+                    ) {
+                        editor.putLong(KEY_LAST_SCHEDULED_REVISION, lastScheduledRevision)
+                    }
+                    if (lastScheduledTriggerKind != null) {
+                        HydrationTriggerKind.fromId(lastScheduledTriggerKind)?.let { validKind ->
+                            editor.putString(KEY_LAST_SCHEDULED_TRIGGER_KIND, validKind.id)
+                        }
+                    }
                 }
             }
             if (!committed) {
@@ -520,6 +793,93 @@ class HydrationReminderStore internal constructor(
                 )
             }
             HydrationStoreResult(HydrationStoreStatus.OK, readActiveStateLocked())
+        }
+    }
+
+    /**
+     * Persists privacy-safe delivery diagnostics for the currently active owner.
+     *
+     * Never stores hydration intake totals, hydration targets, emails, names,
+     * tokens, or raw exception messages.
+     */
+    fun updateDeliveryDiagnostics(
+        ownerUserId: String?,
+        outcome: HydrationDeliveryOutcome? = null,
+        lastAlarmReceivedEpochMs: Long? = null,
+        lastAlarmPlannedEpochMs: Long? = null,
+        clearLastAlarmPlanned: Boolean = false,
+        lastNotificationPostedEpochMs: Long? = null,
+        errorCategory: String? = null,
+        clearErrorCategory: Boolean = false,
+    ): HydrationStoreResult<HydrationReminderActiveState> {
+        val normalizedOwner = HydrationIdentifiers.normalizeOwnerUuid(ownerUserId)
+            ?: return HydrationStoreResult(HydrationStoreStatus.INVALID_OWNER, readActiveState())
+        val sanitizedCategory = HydrationDiagnosticErrorCategory.sanitize(errorCategory)
+
+        return synchronized(lock) {
+            if (!isSchemaSupportedLocked()) {
+                return@synchronized HydrationStoreResult(
+                    status = HydrationStoreStatus.UNSUPPORTED_SCHEMA,
+                    value = HydrationReminderActiveState(isSchemaSupported = false),
+                )
+            }
+            val currentOwner = readActiveOwnerLocked()
+            if (currentOwner != normalizedOwner) {
+                return@synchronized HydrationStoreResult(
+                    status = HydrationStoreStatus.OWNER_MISMATCH,
+                    value = readActiveStateLocked(),
+                )
+            }
+
+            val committed = storage.edit { editor ->
+                editor.putInt(KEY_SCHEMA_VERSION, SCHEMA_VERSION)
+                if (outcome != null) {
+                    editor.putString(KEY_LAST_DELIVERY_OUTCOME, outcome.id)
+                }
+                if (lastAlarmReceivedEpochMs != null && lastAlarmReceivedEpochMs > 0L) {
+                    editor.putLong(KEY_LAST_ALARM_RECEIVED_EPOCH_MS, lastAlarmReceivedEpochMs)
+                }
+                if (clearLastAlarmPlanned) {
+                    editor.remove(KEY_LAST_ALARM_PLANNED_EPOCH_MS)
+                } else if (lastAlarmPlannedEpochMs != null && lastAlarmPlannedEpochMs > 0L) {
+                    editor.putLong(KEY_LAST_ALARM_PLANNED_EPOCH_MS, lastAlarmPlannedEpochMs)
+                }
+                if (lastNotificationPostedEpochMs != null && lastNotificationPostedEpochMs > 0L) {
+                    editor.putLong(KEY_LAST_NOTIFICATION_POSTED_EPOCH_MS, lastNotificationPostedEpochMs)
+                }
+                if (clearErrorCategory) {
+                    editor.remove(KEY_LAST_ERROR_CATEGORY)
+                } else if (sanitizedCategory != null) {
+                    editor.putString(KEY_LAST_ERROR_CATEGORY, sanitizedCategory)
+                }
+            }
+            if (!committed) {
+                return@synchronized HydrationStoreResult(
+                    status = HydrationStoreStatus.WRITE_FAILED,
+                    value = readActiveStateLocked(),
+                )
+            }
+            HydrationStoreResult(HydrationStoreStatus.OK, readActiveStateLocked())
+        }
+    }
+
+    /**
+     * Best-effort sanitized diagnostic write for unexpected receiver exceptions
+     * when the caller only knows the currently active owner (if any).
+     */
+    fun recordActiveOwnerErrorBestEffort(
+        outcome: HydrationDeliveryOutcome,
+        errorCategory: String,
+    ) {
+        val activeOwner = readActiveState().activeOwnerUserId ?: return
+        try {
+            updateDeliveryDiagnostics(
+                ownerUserId = activeOwner,
+                outcome = outcome,
+                errorCategory = errorCategory,
+            )
+        } catch (_: RuntimeException) {
+            // Diagnostics must never crash background receivers.
         }
     }
 
@@ -629,7 +989,22 @@ class HydrationReminderStore internal constructor(
         val snapshot = readHydrationSnapshotLocked()
         val snoozeUntil = storage.getLong(KEY_SNOOZE_UNTIL_EPOCH_MS)?.takeIf { it > 0L }
         val lastFired = storage.getLong(KEY_LAST_FIRED_SLOT_EPOCH_MS)?.takeIf { it > 0L }
+        val lastAttempted = storage.getLong(KEY_LAST_ATTEMPTED_SLOT_EPOCH_MS)?.takeIf { it > 0L }
         val nextPlanned = storage.getLong(KEY_NEXT_PLANNED_TRIGGER_EPOCH_MS)?.takeIf { it > 0L }
+        val lastScheduledRevision = storage.getLong(KEY_LAST_SCHEDULED_REVISION)
+            ?.takeIf { it >= HydrationReminderSettings.INITIAL_SCHEDULE_REVISION }
+        val lastScheduledTriggerKind = HydrationTriggerKind.fromId(
+            storage.getString(KEY_LAST_SCHEDULED_TRIGGER_KIND),
+        )?.id
+        val lastDeliveryOutcome = HydrationDeliveryOutcome.fromId(
+            storage.getString(KEY_LAST_DELIVERY_OUTCOME),
+        )?.id
+        val lastAlarmReceived = storage.getLong(KEY_LAST_ALARM_RECEIVED_EPOCH_MS)?.takeIf { it > 0L }
+        val lastAlarmPlanned = storage.getLong(KEY_LAST_ALARM_PLANNED_EPOCH_MS)?.takeIf { it > 0L }
+        val lastNotificationPosted = storage.getLong(KEY_LAST_NOTIFICATION_POSTED_EPOCH_MS)?.takeIf { it > 0L }
+        val lastErrorCategory = HydrationDiagnosticErrorCategory.sanitize(
+            storage.getString(KEY_LAST_ERROR_CATEGORY),
+        )
 
         return HydrationReminderActiveState(
             activeOwnerUserId = activeOwner,
@@ -637,9 +1012,26 @@ class HydrationReminderStore internal constructor(
             hydrationSnapshot = snapshot,
             snoozeUntilEpochMs = snoozeUntil,
             lastFiredSlotEpochMs = lastFired,
+            lastAttemptedSlotEpochMs = lastAttempted,
             nextPlannedTriggerEpochMs = nextPlanned,
+            lastScheduledRevision = lastScheduledRevision,
+            lastScheduledTriggerKind = lastScheduledTriggerKind,
+            lastDeliveryOutcome = lastDeliveryOutcome,
+            lastAlarmReceivedEpochMs = lastAlarmReceived,
+            lastAlarmPlannedEpochMs = lastAlarmPlanned,
+            lastNotificationPostedEpochMs = lastNotificationPosted,
+            lastErrorCategory = lastErrorCategory,
             isSchemaSupported = true,
         )
+    }
+
+    private fun hasPersistedOwnerSettingsLocked(normalizedOwner: String): Boolean {
+        val prefix = ownerPrefix(normalizedOwner)
+        return storage.contains(prefix + SUFFIX_ENABLED) &&
+            storage.contains(prefix + SUFFIX_START_MINUTE_OF_DAY) &&
+            storage.contains(prefix + SUFFIX_END_MINUTE_OF_DAY) &&
+            storage.contains(prefix + SUFFIX_INTERVAL_MINUTES) &&
+            storage.contains(prefix + SUFFIX_PAUSE_WHEN_GOAL_REACHED)
     }
 
     private fun readOwnerSettingsLocked(normalizedOwner: String): HydrationReminderSettings {
@@ -725,7 +1117,15 @@ class HydrationReminderStore internal constructor(
         editor.remove(KEY_CACHE_UPDATED_AT_EPOCH_MS)
         editor.remove(KEY_SNOOZE_UNTIL_EPOCH_MS)
         editor.remove(KEY_LAST_FIRED_SLOT_EPOCH_MS)
+        editor.remove(KEY_LAST_ATTEMPTED_SLOT_EPOCH_MS)
         editor.remove(KEY_NEXT_PLANNED_TRIGGER_EPOCH_MS)
+        editor.remove(KEY_LAST_SCHEDULED_REVISION)
+        editor.remove(KEY_LAST_SCHEDULED_TRIGGER_KIND)
+        editor.remove(KEY_LAST_DELIVERY_OUTCOME)
+        editor.remove(KEY_LAST_ALARM_RECEIVED_EPOCH_MS)
+        editor.remove(KEY_LAST_ALARM_PLANNED_EPOCH_MS)
+        editor.remove(KEY_LAST_NOTIFICATION_POSTED_EPOCH_MS)
+        editor.remove(KEY_LAST_ERROR_CATEGORY)
     }
 
     private fun ownerPrefix(normalizedOwner: String): String = "owner.$normalizedOwner."
@@ -743,7 +1143,15 @@ class HydrationReminderStore internal constructor(
         const val KEY_CACHE_UPDATED_AT_EPOCH_MS = "cache_updated_at_epoch_ms"
         const val KEY_SNOOZE_UNTIL_EPOCH_MS = "snooze_until_epoch_ms"
         const val KEY_LAST_FIRED_SLOT_EPOCH_MS = "last_fired_slot_epoch_ms"
+        const val KEY_LAST_ATTEMPTED_SLOT_EPOCH_MS = "last_attempted_slot_epoch_ms"
         const val KEY_NEXT_PLANNED_TRIGGER_EPOCH_MS = "next_planned_trigger_epoch_ms"
+        const val KEY_LAST_SCHEDULED_REVISION = "last_scheduled_revision"
+        const val KEY_LAST_SCHEDULED_TRIGGER_KIND = "last_scheduled_trigger_kind"
+        const val KEY_LAST_DELIVERY_OUTCOME = "last_delivery_outcome"
+        const val KEY_LAST_ALARM_RECEIVED_EPOCH_MS = "last_alarm_received_epoch_ms"
+        const val KEY_LAST_ALARM_PLANNED_EPOCH_MS = "last_alarm_planned_epoch_ms"
+        const val KEY_LAST_NOTIFICATION_POSTED_EPOCH_MS = "last_notification_posted_epoch_ms"
+        const val KEY_LAST_ERROR_CATEGORY = "last_error_category"
 
         const val SUFFIX_ENABLED = "enabled"
         const val SUFFIX_START_MINUTE_OF_DAY = "start_minute_of_day"

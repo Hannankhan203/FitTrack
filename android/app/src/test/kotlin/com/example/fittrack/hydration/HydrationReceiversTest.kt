@@ -41,11 +41,23 @@ class HydrationReceiversTest {
     private class FakeAlarmBackend : HydrationAlarmBackend {
         var activeAlarm: HydrationAlarmIntentSpec? = null
         val scheduledHistory = mutableListOf<HydrationAlarmIntentSpec>()
-        override fun scheduleSingleAlarm(spec: HydrationAlarmIntentSpec): Boolean {
+        var failNextSchedule: HydrationAlarmScheduleResult? = null
+
+        override fun scheduleSingleAlarm(spec: HydrationAlarmIntentSpec): Boolean =
+            scheduleSingleAlarmDetailed(spec).scheduled
+
+        override fun scheduleSingleAlarmDetailed(spec: HydrationAlarmIntentSpec): HydrationAlarmScheduleResult {
+            val failure = failNextSchedule
+            if (failure != null) {
+                failNextSchedule = null
+                return failure
+            }
             activeAlarm = spec
             scheduledHistory.add(spec)
-            return true
+            return HydrationAlarmScheduleResult(scheduled = true)
         }
+
+        override fun hasPendingAlarm(packageName: String): Boolean = activeAlarm != null
 
         override fun cancelPendingAlarm(packageName: String): Boolean {
             activeAlarm = null
@@ -55,19 +67,41 @@ class HydrationReceiversTest {
 
     private class FakeNotificationBackend : HydrationNotificationBackend {
         var permissionAllowed = true
+        var channelStateOverride: HydrationChannelState? = null
+        var accessIssueOverride: HydrationNotificationAccessIssue? = null
+        var failNextPostErrorCategory: String? = null
+        var failNextPostPermissionDenied = false
         var postCount = 0
         var cancelCount = 0
         var lastPresentation: HydrationNotificationPresentationSpec? = null
         override fun ensureChannel() = Unit
         override fun areNotificationsEnabled(): Boolean = permissionAllowed
-        override fun isChannelEnabled(): Boolean = permissionAllowed
-        override fun isPermissionAllowed(): Boolean = permissionAllowed
+        override fun isChannelEnabled(): Boolean =
+            (channelStateOverride ?: if (permissionAllowed) HydrationChannelState.ENABLED else HydrationChannelState.DISABLED) ==
+                HydrationChannelState.ENABLED
+        override fun checkChannelState(): HydrationChannelState =
+            channelStateOverride ?: if (permissionAllowed) HydrationChannelState.ENABLED else HydrationChannelState.DISABLED
+        override fun isPermissionAllowed(): Boolean = permissionAllowed && accessIssueOverride == null
+        override fun checkAccessIssue(): HydrationNotificationAccessIssue? =
+            accessIssueOverride ?: super.checkAccessIssue()
         override fun postHydrationNotification(
             notificationId: Int,
             ownerUserId: String,
             scheduleRevision: Long,
             presentation: HydrationNotificationPresentationSpec,
         ): HydrationBackendPostOutcome {
+            val errorCategory = failNextPostErrorCategory
+            if (errorCategory != null) {
+                val permDenied = failNextPostPermissionDenied
+                failNextPostErrorCategory = null
+                failNextPostPermissionDenied = false
+                return HydrationBackendPostOutcome(
+                    posted = false,
+                    mode = HydrationBackendPostMode.FAILED,
+                    permissionDenied = permDenied,
+                    errorCategory = errorCategory,
+                )
+            }
             postCount++
             lastPresentation = presentation
             return HydrationBackendPostOutcome(true, HydrationBackendPostMode.DECORATED_CUSTOM_VIEW)
@@ -484,5 +518,146 @@ class HydrationReceiversTest {
             epochMs(2026, 3, 10, 16, 0, zone = tokyoZone),
             fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs,
         )
+    }
+
+    @Test
+    fun alarmCoordinator_updatesLastFiredOnlyOnSuccessAndDeduplicatesFailedAttemptWithoutBlockingNextSlot() {
+        val slot0101 = epochMs(2026, 3, 10, 1, 1)
+        val slot0131 = epochMs(2026, 3, 10, 1, 31)
+        val fx = fixture(slot0101)
+        fx.store.activateOwner(ownerA)
+        val rev = fx.store.saveOwnerSettings(ownerA, true, 1, 0, 30, true).value!!.scheduleRevision
+
+        // Post fails at 01:01 -> must NOT mark lastFiredSlotEpochMs, must record lastAttemptedSlotEpochMs
+        // and preserve NOTIFICATION_POST_FAILED outcome even after chaining 01:31.
+        fx.notificationBackend.failNextPostErrorCategory = HydrationDiagnosticErrorCategory.RUNTIME_EXCEPTION
+        val failed = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot0101,
+            ),
+        )
+        assertFalse(failed.deliveredNotification)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, failed.scheduleSyncStatus)
+        val afterFail = fx.store.readActiveState()
+        assertNull(afterFail.lastFiredSlotEpochMs)
+        assertEquals(slot0101, afterFail.lastAttemptedSlotEpochMs)
+        assertEquals(slot0101, afterFail.lastAlarmReceivedEpochMs)
+        assertEquals(slot0101, afterFail.lastAlarmPlannedEpochMs)
+        assertNull(afterFail.lastNotificationPostedEpochMs)
+        assertEquals(HydrationDeliveryOutcome.NOTIFICATION_POST_FAILED.id, afterFail.lastDeliveryOutcome)
+        assertEquals(HydrationDiagnosticErrorCategory.RUNTIME_EXCEPTION, afterFail.lastErrorCategory)
+        assertEquals(slot0131, fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+
+        // Duplicate delivery for 01:01 at 01:05 is suppressed via lastAttemptedSlotEpochMs.
+        fx.setNow(epochMs(2026, 3, 10, 1, 5))
+        val dup = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot0101,
+            ),
+        )
+        assertFalse(dup.deliveredNotification)
+        assertEquals(HydrationTriggerOutcome.SUPPRESS_DUPLICATE_SLOT, dup.outcome)
+        assertEquals(0, fx.notificationBackend.postCount)
+
+        // Next regular slot 01:31 succeeds, sets lastFiredSlotEpochMs, clears lastAttemptedSlotEpochMs and error.
+        fx.setNow(slot0131)
+        val posted = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot0131,
+            ),
+        )
+        assertTrue(posted.deliveredNotification)
+        val afterPost = fx.store.readActiveState()
+        assertEquals(slot0131, afterPost.lastFiredSlotEpochMs)
+        assertNull(afterPost.lastAttemptedSlotEpochMs)
+        assertEquals(slot0131, afterPost.lastNotificationPostedEpochMs)
+        assertEquals(HydrationDeliveryOutcome.NOTIFICATION_POSTED.id, afterPost.lastDeliveryOutcome)
+        assertNull(afterPost.lastErrorCategory)
+    }
+
+    @Test
+    fun alarmCoordinator_recordsChannelDisabledLateDeliveryAndNextAlarmFailure() {
+        val slot0101 = epochMs(2026, 3, 10, 1, 1)
+        val late0114 = epochMs(2026, 3, 10, 1, 14)
+        val fx = fixture(late0114)
+        fx.store.activateOwner(ownerA)
+        val rev = fx.store.saveOwnerSettings(ownerA, true, 1, 0, 30, true).value!!.scheduleRevision
+
+        // Channel disabled -> SUPPRESSED_CHANNEL_DISABLED outcome recorded with sanitized category.
+        fx.notificationBackend.channelStateOverride = HydrationChannelState.DISABLED
+        val channelDisabled = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot0101,
+            ),
+        )
+        assertFalse(channelDisabled.deliveredNotification)
+        assertTrue(channelDisabled.permissionDenied)
+        assertEquals(
+            HydrationDeliveryOutcome.SUPPRESSED_CHANNEL_DISABLED.id,
+            fx.store.readActiveState().lastDeliveryOutcome,
+        )
+        assertEquals(
+            HydrationDiagnosticErrorCategory.CHANNEL_DISABLED,
+            fx.store.readActiveState().lastErrorCategory,
+        )
+
+        // Restore channel and simulate late 01:01 received at 01:14 on fresh slot, with next alarm registration failing.
+        fx.store.saveOwnerSettings(ownerA, true, 1, 0, 30, true)
+        fx.store.updateScheduleRuntimeState(ownerA, clearLastAttemptedSlot = true)
+        fx.notificationBackend.channelStateOverride = null
+        fx.alarmBackend.failNextSchedule = HydrationAlarmScheduleResult(
+            scheduled = false,
+            errorCategory = HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION,
+        )
+        val nextAlarmFail = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot0101,
+            ),
+        )
+        assertTrue(nextAlarmFail.deliveredNotification)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULE_FAILED, nextAlarmFail.scheduleSyncStatus)
+        assertNull(fx.alarmBackend.activeAlarm)
+        val afterFailure = fx.store.readActiveState()
+        assertEquals(slot0101, afterFailure.lastFiredSlotEpochMs)
+        assertEquals(late0114, afterFailure.lastNotificationPostedEpochMs)
+        assertEquals(HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED.id, afterFailure.lastDeliveryOutcome)
+        assertEquals(HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION, afterFailure.lastErrorCategory)
+    }
+
+    @Test
+    fun systemCoordinator_clearsFutureLastAttemptedSlotOnClockAdjustment() {
+        val fx = fixture(epochMs(2026, 3, 10, 14, 0))
+        fx.store.activateOwner(ownerA)
+        fx.store.saveOwnerSettings(ownerA, true, 8 * 60, 21 * 60, 60, true)
+        fx.store.updateScheduleRuntimeState(
+            ownerUserId = ownerA,
+            lastAttemptedSlotEpochMs = epochMs(2026, 3, 10, 14, 0),
+        )
+
+        fx.setNow(epochMs(2026, 3, 10, 11, 10))
+        val res = fx.systemCoordinator.handleAction(Intent.ACTION_TIME_CHANGED)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, res.scheduleSyncStatus)
+        assertNull(fx.store.readActiveState().lastAttemptedSlotEpochMs)
+        assertEquals(epochMs(2026, 3, 10, 12, 0), fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
     }
 }

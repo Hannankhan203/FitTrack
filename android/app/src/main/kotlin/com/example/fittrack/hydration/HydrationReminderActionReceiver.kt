@@ -200,8 +200,9 @@ class HydrationReminderActionReceiver : BroadcastReceiver() {
         }
 
         val appContext = context.applicationContext
+        var store: HydrationReminderStore? = null
         try {
-            val store = HydrationReminderStore(appContext)
+            store = HydrationReminderStore(appContext)
             val scheduler = HydrationReminderScheduler(appContext, store)
             val notificationManager = HydrationNotificationManager(appContext)
             val coordinator = HydrationSnoozeActionCoordinator(
@@ -211,7 +212,10 @@ class HydrationReminderActionReceiver : BroadcastReceiver() {
             )
             coordinator.handleAction(payload)
         } catch (_: RuntimeException) {
-            // Keep receiver resilient against transient OS or storage failures.
+            store?.recordActiveOwnerErrorBestEffort(
+                outcome = HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED,
+                errorCategory = HydrationDiagnosticErrorCategory.SNOOZE_RUNTIME_ERROR,
+            )
         }
     }
 }

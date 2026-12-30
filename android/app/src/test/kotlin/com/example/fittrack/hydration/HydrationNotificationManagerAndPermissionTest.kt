@@ -16,6 +16,7 @@ class HydrationNotificationManagerAndPermissionTest {
         var channelEnsureCount = 0
         var notificationsEnabled = true
         var channelEnabled = true
+        var channelStateOverride: HydrationChannelState? = null
         var runtimeGranted = true
         var simulateCustomViewFailure = false
         var simulateSecurityException = false
@@ -30,10 +31,14 @@ class HydrationNotificationManagerAndPermissionTest {
 
         override fun areNotificationsEnabled(): Boolean = notificationsEnabled
 
-        override fun isChannelEnabled(): Boolean = channelEnabled
+        override fun isChannelEnabled(): Boolean =
+            checkChannelState() == HydrationChannelState.ENABLED
+
+        override fun checkChannelState(): HydrationChannelState =
+            channelStateOverride ?: if (channelEnabled) HydrationChannelState.ENABLED else HydrationChannelState.DISABLED
 
         override fun isPermissionAllowed(): Boolean =
-            notificationsEnabled && channelEnabled && runtimeGranted
+            notificationsEnabled && isChannelEnabled() && runtimeGranted
 
         override fun postHydrationNotification(
             notificationId: Int,
@@ -47,6 +52,7 @@ class HydrationNotificationManagerAndPermissionTest {
                     mode = HydrationBackendPostMode.FAILED,
                     permissionDenied = true,
                     errorMessage = "POST_NOTIFICATIONS denied",
+                    errorCategory = HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION,
                 )
             }
             if (!nextPostSucceeds) {
@@ -54,6 +60,7 @@ class HydrationNotificationManagerAndPermissionTest {
                     posted = false,
                     mode = HydrationBackendPostMode.FAILED,
                     errorMessage = "OS error",
+                    errorCategory = HydrationDiagnosticErrorCategory.RUNTIME_EXCEPTION,
                 )
             }
             ensureChannel()
@@ -267,5 +274,72 @@ class HydrationNotificationManagerAndPermissionTest {
 
         assertTrue(helper.openNotificationSettings(activity = null))
         assertEquals(1, gateway.openSettingsCalledCount)
+    }
+
+    @Test
+    fun showReminder_distinguishesAccessIssuesAndSanitizesPostErrors() {
+        val backend = FakeNotificationBackend()
+        val manager = HydrationNotificationManager(backend)
+        val presentation = HydrationNotificationPresentationSpec.fromSnapshot(
+            todayDateKey = "2026-03-10",
+            snapshot = HydrationDailySnapshot(dateKey = "2026-03-10", consumedMl = 500, targetMl = 2500),
+        )
+        val owner = "11111111-2222-3333-4444-555555555555"
+
+        // CHANNEL_MISSING triggers ensureChannel() once and reports CHANNEL_MISSING if still absent.
+        backend.channelStateOverride = HydrationChannelState.MISSING
+        val missing = manager.showReminder(owner, 1L, presentation)
+        assertFalse(missing.posted)
+        assertTrue(missing.permissionDenied)
+        assertEquals(1, backend.channelEnsureCount)
+        assertEquals(HydrationDiagnosticErrorCategory.CHANNEL_MISSING, missing.errorCategory)
+
+        // CHANNEL_DISABLED does not recreate channel and reports CHANNEL_DISABLED.
+        backend.channelStateOverride = HydrationChannelState.DISABLED
+        val disabled = manager.showReminder(owner, 1L, presentation)
+        assertEquals(1, backend.channelEnsureCount)
+        assertEquals(HydrationDiagnosticErrorCategory.CHANNEL_DISABLED, disabled.errorCategory)
+
+        // CHANNEL_CHECK_FAILED fails closed.
+        backend.channelStateOverride = HydrationChannelState.ERROR
+        val checkFailed = manager.showReminder(owner, 1L, presentation)
+        assertEquals(HydrationDiagnosticErrorCategory.CHANNEL_CHECK_FAILED, checkFailed.errorCategory)
+
+        // APP_NOTIFICATIONS_DISABLED.
+        backend.channelStateOverride = HydrationChannelState.ENABLED
+        backend.notificationsEnabled = false
+        val appDisabled = manager.showReminder(owner, 1L, presentation)
+        assertEquals(HydrationDiagnosticErrorCategory.APP_NOTIFICATIONS_DISABLED, appDisabled.errorCategory)
+
+        // POST_NOTIFICATIONS_DENIED.
+        backend.notificationsEnabled = true
+        backend.runtimeGranted = false
+        val runtimeDenied = manager.showReminder(owner, 1L, presentation)
+        assertEquals(HydrationDiagnosticErrorCategory.POST_NOTIFICATIONS_DENIED, runtimeDenied.errorCategory)
+
+        // SecurityException during notify() reports sanitized SECURITY_EXCEPTION category.
+        backend.runtimeGranted = true
+        backend.simulateSecurityException = true
+        val securityFailure = manager.showReminder(owner, 1L, presentation)
+        assertFalse(securityFailure.posted)
+        assertTrue(securityFailure.permissionDenied)
+        assertEquals(HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION, securityFailure.errorCategory)
+    }
+
+    @Test
+    fun permissionHelper_failsClosedWhenChannelCheckErrorsOrIsMissing() {
+        val gateway = FakePermissionGateway(
+            apiLevel = Build.VERSION_CODES.TIRAMISU,
+            osNotificationsEnabled = true,
+            osChannelEnabled = false,
+            granted = true,
+            requestedBefore = true,
+        )
+        val helper = HydrationNotificationPermissionHelper(gateway)
+
+        assertEquals(HydrationChannelState.DISABLED, gateway.checkChannelState(HydrationNotificationManager.CHANNEL_ID))
+        val snapshot = helper.checkPermission(activity = null)
+        assertFalse(snapshot.channelEnabled)
+        assertFalse(snapshot.canShowNotification)
     }
 }

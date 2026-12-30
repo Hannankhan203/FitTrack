@@ -45,16 +45,19 @@ internal class HydrationSystemEventCoordinator(
         if (action == Intent.ACTION_TIME_CHANGED || action == Intent.ACTION_TIMEZONE_CHANGED) {
             val clearLastFired = activeState.lastFiredSlotEpochMs != null &&
                 activeState.lastFiredSlotEpochMs > nowMs
+            val clearLastAttempted = activeState.lastAttemptedSlotEpochMs != null &&
+                activeState.lastAttemptedSlotEpochMs > nowMs
             val snoozeUntil = activeState.snoozeUntilEpochMs
             val clearSnooze = snoozeUntil != null && (
                 action == Intent.ACTION_TIMEZONE_CHANGED ||
                     snoozeUntil > nowMs + HydrationSnoozeDuration.MINUTES_60.durationMs
                 )
-            if (clearLastFired || clearSnooze) {
+            if (clearLastFired || clearLastAttempted || clearSnooze) {
                 store.updateScheduleRuntimeState(
                     ownerUserId = activeOwner,
                     clearSnooze = clearSnooze,
                     clearLastFiredSlot = clearLastFired,
+                    clearLastAttemptedSlot = clearLastAttempted,
                 )
             }
         }
@@ -62,6 +65,7 @@ internal class HydrationSystemEventCoordinator(
         val sync = scheduler.syncSchedule(
             nowEpochMs = nowMs,
             timeZone = timeZone,
+            forceReschedule = true,
         )
         return HydrationSystemEventResult(
             handled = true,
@@ -96,8 +100,9 @@ class HydrationReminderSystemReceiver : BroadcastReceiver() {
         }
 
         val appContext = context.applicationContext
+        var store: HydrationReminderStore? = null
         try {
-            val store = HydrationReminderStore(appContext)
+            store = HydrationReminderStore(appContext)
             val scheduler = HydrationReminderScheduler(appContext, store)
             val coordinator = HydrationSystemEventCoordinator(
                 store = store,
@@ -105,7 +110,10 @@ class HydrationReminderSystemReceiver : BroadcastReceiver() {
             )
             coordinator.handleAction(action)
         } catch (_: RuntimeException) {
-            // Keep receiver resilient; schedule will reconcile on next launch or event.
+            store?.recordActiveOwnerErrorBestEffort(
+                outcome = HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED,
+                errorCategory = HydrationDiagnosticErrorCategory.SYSTEM_RECOVERY_ERROR,
+            )
         }
     }
 }

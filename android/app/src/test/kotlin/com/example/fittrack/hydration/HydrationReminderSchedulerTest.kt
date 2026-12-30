@@ -41,15 +41,28 @@ class HydrationReminderSchedulerTest {
         var cancelCallCount = 0
         var activeAlarm: HydrationAlarmIntentSpec? = null
         var failSchedule = false
+        var forceMissingPendingAlarm = false
+        var customScheduleResult: HydrationAlarmScheduleResult? = null
 
-        override fun scheduleSingleAlarm(spec: HydrationAlarmIntentSpec): Boolean {
+        override fun scheduleSingleAlarm(spec: HydrationAlarmIntentSpec): Boolean =
+            scheduleSingleAlarmDetailed(spec).scheduled
+
+        override fun scheduleSingleAlarmDetailed(spec: HydrationAlarmIntentSpec): HydrationAlarmScheduleResult {
+            customScheduleResult?.let { return it }
             if (failSchedule) {
-                return false
+                return HydrationAlarmScheduleResult(
+                    scheduled = false,
+                    errorCategory = HydrationDiagnosticErrorCategory.ALARM_SCHEDULE_FAILED,
+                )
             }
             activeAlarm = spec
             scheduledSpecs.add(spec)
-            return true
+            forceMissingPendingAlarm = false
+            return HydrationAlarmScheduleResult(scheduled = true)
         }
+
+        override fun hasPendingAlarm(packageName: String): Boolean =
+            !forceMissingPendingAlarm && activeAlarm != null
 
         override fun cancelPendingAlarm(packageName: String): Boolean {
             cancelCallCount++
@@ -140,5 +153,75 @@ class HydrationReminderSchedulerTest {
         assertNull(store.readActiveState().nextPlannedTriggerEpochMs)
         assertTrue(store.readActiveState().settings!!.enabled)
         assertEquals(30, store.readActiveState().settings!!.intervalMinutes)
+    }
+
+    @Test
+    fun syncSchedule_preservesExistingValidAlarmWithoutCancelRecreateAndReschedulesWhenMissing() {
+        val store = HydrationReminderStore(TestStorage())
+        val backend = FakeAlarmBackend()
+        val nowMs = epochMs(2026, 3, 10, 9, 15)
+        val scheduler = HydrationReminderScheduler(
+            packageName = "com.example.fittrack",
+            store = store,
+            alarmBackend = backend,
+            clockMs = { nowMs },
+            timeZoneProvider = { nyZone },
+            sdkInt = Build.VERSION_CODES.TIRAMISU,
+        )
+
+        store.activateOwner(ownerId)
+        store.saveOwnerSettings(ownerId, true, 8 * 60, 21 * 60, 60, true)
+
+        val first = scheduler.syncSchedule()
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, first.status)
+        assertEquals(1, backend.cancelCallCount)
+        assertEquals(1, backend.scheduledSpecs.size)
+        assertEquals(HydrationDeliveryOutcome.ALARM_SCHEDULED.id, store.readActiveState().lastDeliveryOutcome)
+
+        // Routine sync when the exact same alarm is already present must not cancel+recreate it.
+        val second = scheduler.syncSchedule()
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, second.status)
+        assertEquals(1, backend.cancelCallCount)
+        assertEquals(1, backend.scheduledSpecs.size)
+
+        // If the OS dropped the PendingIntent, sync detects it and re-registers.
+        backend.forceMissingPendingAlarm = true
+        val third = scheduler.syncSchedule()
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, third.status)
+        assertEquals(2, backend.cancelCallCount)
+        assertEquals(2, backend.scheduledSpecs.size)
+    }
+
+    @Test
+    fun syncSchedule_recordsSanitizedErrorCategoryOnScheduleFailure() {
+        val store = HydrationReminderStore(TestStorage())
+        val backend = FakeAlarmBackend().apply {
+            customScheduleResult = HydrationAlarmScheduleResult(
+                scheduled = false,
+                errorCategory = HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION,
+            )
+        }
+        val nowMs = epochMs(2026, 3, 10, 9, 15)
+        val scheduler = HydrationReminderScheduler(
+            packageName = "com.example.fittrack",
+            store = store,
+            alarmBackend = backend,
+            clockMs = { nowMs },
+            timeZoneProvider = { nyZone },
+            sdkInt = Build.VERSION_CODES.TIRAMISU,
+        )
+
+        store.activateOwner(ownerId)
+        store.saveOwnerSettings(ownerId, true, 8 * 60, 21 * 60, 30, true)
+
+        val result = scheduler.syncSchedule()
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULE_FAILED, result.status)
+        assertEquals(HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION, result.errorCategory)
+        val state = store.readActiveState()
+        assertNull(state.nextPlannedTriggerEpochMs)
+        assertNull(state.lastScheduledRevision)
+        assertNull(state.lastScheduledTriggerKind)
+        assertEquals(HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED.id, state.lastDeliveryOutcome)
+        assertEquals(HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION, state.lastErrorCategory)
     }
 }

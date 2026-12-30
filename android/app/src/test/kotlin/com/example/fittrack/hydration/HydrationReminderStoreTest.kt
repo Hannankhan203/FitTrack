@@ -313,4 +313,155 @@ class HydrationReminderStoreTest {
         val failedActivate = store.activateOwner(ownerB)
         assertEquals(HydrationStoreStatus.WRITE_FAILED, failedActivate.status)
     }
+
+    @Test
+    fun deliveryDiagnostics_sanitizeCategoriesClearOnSignOutAndSwitchAndStoreNoPersonalData() {
+        val storage = FakeHydrationPreferenceStorage()
+        val store = HydrationReminderStore(storage, clockMs = { 9_000_000L })
+
+        store.activateOwner(ownerA)
+        store.updateScheduleRuntimeState(
+            ownerUserId = ownerA,
+            lastAttemptedSlotEpochMs = 8_900_000L,
+            lastScheduledRevision = 2L,
+            lastScheduledTriggerKind = HydrationTriggerKind.REGULAR.id,
+        )
+        store.updateDeliveryDiagnostics(
+            ownerUserId = ownerA,
+            outcome = HydrationDeliveryOutcome.NOTIFICATION_POSTED,
+            lastAlarmReceivedEpochMs = 8_950_000L,
+            lastAlarmPlannedEpochMs = 8_900_000L,
+            lastNotificationPostedEpochMs = 8_950_100L,
+            errorCategory = "SecurityException: user@example.com token=secret123",
+        )
+
+        val stateA = store.readActiveState()
+        assertEquals(HydrationDeliveryOutcome.NOTIFICATION_POSTED.id, stateA.lastDeliveryOutcome)
+        assertEquals(8_950_000L, stateA.lastAlarmReceivedEpochMs)
+        assertEquals(8_900_000L, stateA.lastAlarmPlannedEpochMs)
+        assertEquals(8_950_100L, stateA.lastNotificationPostedEpochMs)
+        // Raw exception strings with personal data must be rejected by the allowlist.
+        assertNull(stateA.lastErrorCategory)
+        assertFalse(
+            storage.snapshotRawKeys().any { key ->
+                key.startsWith("last_") && storage.getString(key)?.contains("user@example.com") == true
+            },
+        )
+
+        // Switching owners clears all diagnostic and scheduled metadata fields.
+        val switchedB = store.activateOwner(ownerB)
+        assertTrue(switchedB.succeeded)
+        assertNull(switchedB.value.lastAttemptedSlotEpochMs)
+        assertNull(switchedB.value.lastScheduledRevision)
+        assertNull(switchedB.value.lastScheduledTriggerKind)
+        assertNull(switchedB.value.lastDeliveryOutcome)
+        assertNull(switchedB.value.lastAlarmReceivedEpochMs)
+        assertNull(switchedB.value.lastAlarmPlannedEpochMs)
+        assertNull(switchedB.value.lastNotificationPostedEpochMs)
+        assertNull(switchedB.value.lastErrorCategory)
+
+        // Signing out also clears all diagnostic fields.
+        store.updateDeliveryDiagnostics(
+            ownerUserId = ownerB,
+            outcome = HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED,
+            errorCategory = HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION,
+        )
+        assertEquals(
+            HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION,
+            store.readActiveState().lastErrorCategory,
+        )
+        val signedOut = store.signOut()
+        assertTrue(signedOut.succeeded)
+        assertNull(signedOut.value.lastDeliveryOutcome)
+        assertNull(signedOut.value.lastErrorCategory)
+    }
+
+    @Test
+    fun saveOwnerSettings_doesNotBumpRevisionWhenUnchangedAndClearsStaleSlotsWhenChanged() {
+        val storage = FakeHydrationPreferenceStorage()
+        val store = HydrationReminderStore(storage, clockMs = { 1_000_000L })
+
+        store.activateOwner(ownerA)
+        val initial = store.saveOwnerSettings(ownerA, true, 1, 0, 30, true)
+        assertEquals(2L, initial.value?.scheduleRevision)
+
+        store.updateScheduleRuntimeState(
+            ownerUserId = ownerA,
+            lastFiredSlotEpochMs = 900_000L,
+            lastAttemptedSlotEpochMs = 950_000L,
+            nextPlannedTriggerEpochMs = 1_500_000L,
+            lastScheduledRevision = 2L,
+            lastScheduledTriggerKind = HydrationTriggerKind.REGULAR.id,
+        )
+
+        // Saving identical settings preserves revision and slot timestamps.
+        val unchanged = store.saveOwnerSettings(ownerA, true, 1, 0, 30, true)
+        assertEquals(2L, unchanged.value?.scheduleRevision)
+        assertEquals(900_000L, store.readActiveState().lastFiredSlotEpochMs)
+        assertEquals(950_000L, store.readActiveState().lastAttemptedSlotEpochMs)
+
+        // Changing interval bumps revision and clears stale fired/attempted slots.
+        val changed = store.saveOwnerSettings(ownerA, true, 1, 0, 60, true)
+        assertEquals(3L, changed.value?.scheduleRevision)
+        assertNull(store.readActiveState().lastFiredSlotEpochMs)
+        assertNull(store.readActiveState().lastAttemptedSlotEpochMs)
+
+        // Disabling clears snooze, next trigger, and scheduled metadata.
+        store.updateScheduleRuntimeState(
+            ownerUserId = ownerA,
+            snoozeUntilEpochMs = 1_200_000L,
+            nextPlannedTriggerEpochMs = 1_600_000L,
+            lastScheduledRevision = 3L,
+            lastScheduledTriggerKind = HydrationTriggerKind.REGULAR.id,
+        )
+        val disabled = store.saveOwnerSettings(ownerA, false, 1, 0, 60, true)
+        assertEquals(4L, disabled.value?.scheduleRevision)
+        assertNull(store.readActiveState().snoozeUntilEpochMs)
+        assertNull(store.readActiveState().nextPlannedTriggerEpochMs)
+        assertNull(store.readActiveState().lastScheduledRevision)
+        assertNull(store.readActiveState().lastScheduledTriggerKind)
+    }
+
+    @Test
+    fun saveOwnerSettingsAndSnapshot_isAtomicOnInvalidSnapshot() {
+        val storage = FakeHydrationPreferenceStorage()
+        val store = HydrationReminderStore(storage, clockMs = { 2_000_000L })
+
+        // Invalid snapshot rejects before activating owner or committing settings.
+        val invalid = store.saveOwnerSettingsAndSnapshot(
+            ownerUserId = ownerA,
+            enabled = true,
+            startMinuteOfDay = 1,
+            endMinuteOfDay = 0,
+            intervalMinutes = 30,
+            pauseWhenDailyGoalReached = true,
+            updateSnapshot = true,
+            dateKey = null,
+            consumedMl = 500,
+            targetMl = 2500,
+        )
+        assertEquals(HydrationStoreStatus.INVALID_SNAPSHOT, invalid.status)
+        assertNull(store.readActiveState().activeOwnerUserId)
+        assertFalse(store.readOwnerSettings(ownerA).value!!.enabled)
+
+        // Valid atomic commit activates owner, saves settings, and stores snapshot together.
+        val valid = store.saveOwnerSettingsAndSnapshot(
+            ownerUserId = ownerA,
+            enabled = true,
+            startMinuteOfDay = 1,
+            endMinuteOfDay = 0,
+            intervalMinutes = 30,
+            pauseWhenDailyGoalReached = true,
+            updateSnapshot = true,
+            dateKey = "2026-03-10",
+            consumedMl = 500,
+            targetMl = 2500,
+        )
+        assertTrue(valid.succeeded)
+        val state = store.readActiveState()
+        assertEquals(ownerA, state.activeOwnerUserId)
+        assertTrue(state.settings!!.enabled)
+        assertEquals(500, state.hydrationSnapshot?.consumedMl)
+        assertEquals(2500, state.hydrationSnapshot?.targetMl)
+    }
 }

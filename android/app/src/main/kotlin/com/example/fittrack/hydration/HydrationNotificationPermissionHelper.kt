@@ -37,6 +37,8 @@ interface HydrationPermissionPlatformGateway {
     fun sdkInt(): Int
     fun areNotificationsEnabled(): Boolean
     fun isChannelEnabled(channelId: String): Boolean
+    fun checkChannelState(channelId: String): HydrationChannelState =
+        if (isChannelEnabled(channelId)) HydrationChannelState.ENABLED else HydrationChannelState.DISABLED
     fun isPostNotificationsGranted(): Boolean
     fun hasRequestedPermissionBefore(): Boolean
     fun markPermissionRequested()
@@ -71,16 +73,24 @@ class AndroidHydrationPermissionPlatformGateway(
         }
     }
 
-    override fun isChannelEnabled(channelId: String): Boolean {
+    override fun isChannelEnabled(channelId: String): Boolean =
+        checkChannelState(channelId) == HydrationChannelState.ENABLED
+
+    override fun checkChannelState(channelId: String): HydrationChannelState {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            return true
+            return HydrationChannelState.ENABLED
         }
-        val manager = notificationManager ?: return false
+        val manager = notificationManager ?: return HydrationChannelState.ERROR
         return try {
-            val channel = manager.getNotificationChannel(channelId) ?: return true
-            channel.importance != NotificationManager.IMPORTANCE_NONE
+            val channel = manager.getNotificationChannel(channelId)
+                ?: return HydrationChannelState.MISSING
+            if (channel.importance == NotificationManager.IMPORTANCE_NONE) {
+                HydrationChannelState.DISABLED
+            } else {
+                HydrationChannelState.ENABLED
+            }
         } catch (_: RuntimeException) {
-            true
+            HydrationChannelState.ERROR
         }
     }
 

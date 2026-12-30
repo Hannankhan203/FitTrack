@@ -766,4 +766,67 @@ class HydrationReminderPlannerTest {
         assertEquals(HydrationTriggerOutcome.SUPPRESS_DUPLICATE_SLOT, duplicateSlot.outcome)
         assertNotNull(duplicateSlot.nextPlan.nextTriggerEpochMs)
     }
+
+    @Test
+    fun almostFullDayWindow_1201To1200Interval30_generates48SlotsIncluding0101And0131AndHandlesLate0114Delivery() {
+        val settings = HydrationReminderSettings(
+            enabled = true,
+            startMinuteOfDay = 1,
+            endMinuteOfDay = 0,
+            intervalMinutes = 30,
+            pauseWhenDailyGoalReached = true,
+            scheduleRevision = 2L,
+        )
+        val slots = HydrationReminderPlanner.computeWindowSlotsEpochMs(
+            anchorDateKey = "2026-03-10",
+            settings = settings,
+            timeZone = newYorkZone,
+        )
+        val slot0001 = epochMs(2026, 3, 10, 0, 1, zone = newYorkZone)
+        val slot0031 = epochMs(2026, 3, 10, 0, 31, zone = newYorkZone)
+        val slot0101 = epochMs(2026, 3, 10, 1, 1, zone = newYorkZone)
+        val slot0131 = epochMs(2026, 3, 10, 1, 31, zone = newYorkZone)
+        val slot2331 = epochMs(2026, 3, 10, 23, 31, zone = newYorkZone)
+        val midnightEnd = epochMs(2026, 3, 11, 0, 0, zone = newYorkZone)
+
+        assertEquals(48, slots.size)
+        assertEquals(slot0001, slots.first())
+        assertEquals(slot2331, slots.last())
+        assertTrue(slot0101 in slots)
+        assertTrue(slot0131 in slots)
+        assertFalse(midnightEnd in slots)
+
+        // At 00:00 (end of window), next trigger is 00:01 (1-minute midnight gap).
+        val planAtMidnight = HydrationReminderPlanner.plan(
+            HydrationReminderPlanInput(
+                activeOwnerUserId = ownerId,
+                settings = settings,
+                nowEpochMs = midnightEnd,
+                timeZone = newYorkZone,
+            ),
+        )
+        assertTrue(planAtMidnight.shouldScheduleAlarm)
+        assertEquals(
+            epochMs(2026, 3, 11, 0, 1, zone = newYorkZone),
+            planAtMidnight.nextTriggerEpochMs,
+        )
+
+        // Late 01:01 alarm received at 01:14 after 00:31 fired still delivers and schedules 01:31.
+        val lateTrigger = HydrationReminderPlanner.evaluateTrigger(
+            HydrationTriggerEvaluationInput(
+                activeOwnerUserId = ownerId,
+                expectedOwnerUserId = ownerId,
+                settings = settings,
+                expectedScheduleRevision = 2L,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                nowEpochMs = epochMs(2026, 3, 10, 1, 14, zone = newYorkZone),
+                timeZone = newYorkZone,
+                lastFiredSlotEpochMs = slot0031,
+            ),
+        )
+        assertTrue(lateTrigger.shouldDeliverNotification)
+        assertEquals(HydrationTriggerOutcome.DELIVER, lateTrigger.outcome)
+        assertEquals(slot0101, lateTrigger.firedSlotEpochMs)
+        assertEquals(slot0131, lateTrigger.nextPlan.nextTriggerEpochMs)
+    }
 }

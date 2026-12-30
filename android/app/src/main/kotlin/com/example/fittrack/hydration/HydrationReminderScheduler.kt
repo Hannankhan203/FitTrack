@@ -29,10 +29,24 @@ data class HydrationScheduleSyncResult(
     val status: HydrationScheduleSyncStatus,
     val plan: HydrationReminderPlanDecision? = null,
     val message: String? = null,
+    val errorCategory: String? = null,
+)
+
+data class HydrationAlarmScheduleResult(
+    val scheduled: Boolean,
+    val errorCategory: String? = null,
 )
 
 interface HydrationAlarmBackend {
     fun scheduleSingleAlarm(spec: HydrationAlarmIntentSpec): Boolean
+    fun scheduleSingleAlarmDetailed(spec: HydrationAlarmIntentSpec): HydrationAlarmScheduleResult {
+        val scheduled = scheduleSingleAlarm(spec)
+        return HydrationAlarmScheduleResult(
+            scheduled = scheduled,
+            errorCategory = if (scheduled) null else HydrationDiagnosticErrorCategory.ALARM_SCHEDULE_FAILED,
+        )
+    }
+    fun hasPendingAlarm(packageName: String): Boolean
     fun cancelPendingAlarm(packageName: String): Boolean
 }
 
@@ -43,9 +57,20 @@ class AndroidHydrationAlarmBackend(
     private val alarmManager: AlarmManager? =
         appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
 
-    override fun scheduleSingleAlarm(spec: HydrationAlarmIntentSpec): Boolean {
-        val manager = alarmManager ?: return false
-        cancelPendingAlarm(spec.packageName)
+    override fun scheduleSingleAlarm(spec: HydrationAlarmIntentSpec): Boolean =
+        scheduleSingleAlarmDetailed(spec).scheduled
+
+    override fun scheduleSingleAlarmDetailed(spec: HydrationAlarmIntentSpec): HydrationAlarmScheduleResult {
+        val manager = alarmManager ?: return HydrationAlarmScheduleResult(
+            scheduled = false,
+            errorCategory = HydrationDiagnosticErrorCategory.ALARM_MANAGER_UNAVAILABLE,
+        )
+        if (!cancelPendingAlarm(spec.packageName)) {
+            return HydrationAlarmScheduleResult(
+                scheduled = false,
+                errorCategory = HydrationDiagnosticErrorCategory.ALARM_CANCEL_FAILED,
+            )
+        }
 
         val intent = Intent(appContext, HydrationReminderAlarmReceiver::class.java).apply {
             action = spec.action
@@ -66,7 +91,10 @@ class AndroidHydrationAlarmBackend(
                 spec.flags,
             )
         } catch (_: RuntimeException) {
-            return false
+            return HydrationAlarmScheduleResult(
+                scheduled = false,
+                errorCategory = HydrationDiagnosticErrorCategory.PENDING_INTENT_FAILED,
+            )
         }
 
         return try {
@@ -83,9 +111,29 @@ class AndroidHydrationAlarmBackend(
                     pendingIntent,
                 )
             }
-            true
+            HydrationAlarmScheduleResult(scheduled = true)
         } catch (_: SecurityException) {
-            false
+            HydrationAlarmScheduleResult(
+                scheduled = false,
+                errorCategory = HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION,
+            )
+        } catch (_: RuntimeException) {
+            HydrationAlarmScheduleResult(
+                scheduled = false,
+                errorCategory = HydrationDiagnosticErrorCategory.ALARM_SCHEDULE_FAILED,
+            )
+        }
+    }
+
+    override fun hasPendingAlarm(packageName: String): Boolean {
+        val noCreateFlags = noCreatePendingIntentFlags()
+        return try {
+            PendingIntent.getBroadcast(
+                appContext,
+                HydrationReminderScheduler.ALARM_INTENT_REQUEST_CODE,
+                buildAlarmLookupIntent(packageName),
+                noCreateFlags,
+            ) != null
         } catch (_: RuntimeException) {
             false
         }
@@ -93,20 +141,12 @@ class AndroidHydrationAlarmBackend(
 
     override fun cancelPendingAlarm(packageName: String): Boolean {
         val manager = alarmManager ?: return false
-        val intent = Intent(appContext, HydrationReminderAlarmReceiver::class.java).apply {
-            action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM
-            `package` = packageName
-        }
-        val noCreateFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE
-        } else {
-            PendingIntent.FLAG_NO_CREATE
-        }
+        val noCreateFlags = noCreatePendingIntentFlags()
         return try {
             val existing = PendingIntent.getBroadcast(
                 appContext,
                 HydrationReminderScheduler.ALARM_INTENT_REQUEST_CODE,
-                intent,
+                buildAlarmLookupIntent(packageName),
                 noCreateFlags,
             )
             if (existing != null) {
@@ -118,6 +158,19 @@ class AndroidHydrationAlarmBackend(
             false
         }
     }
+
+    private fun buildAlarmLookupIntent(packageName: String): Intent =
+        Intent(appContext, HydrationReminderAlarmReceiver::class.java).apply {
+            action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM
+            `package` = packageName
+        }
+
+    private fun noCreatePendingIntentFlags(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE
+        } else {
+            PendingIntent.FLAG_NO_CREATE
+        }
 }
 
 /**
@@ -147,9 +200,13 @@ class HydrationReminderScheduler internal constructor(
         alarmBackend = AndroidHydrationAlarmBackend(context),
     )
 
+    fun hasPendingAlarm(): Boolean = alarmBackend.hasPendingAlarm(packageName)
+
     fun syncSchedule(
         nowEpochMs: Long = clockMs(),
         timeZone: TimeZone = timeZoneProvider(),
+        forceReschedule: Boolean = false,
+        recordScheduledOutcome: Boolean = true,
     ): HydrationScheduleSyncResult {
         val activeState = store.readActiveState()
         val ownerId = activeState.activeOwnerUserId
@@ -172,15 +229,27 @@ class HydrationReminderScheduler internal constructor(
                 snoozeUntilEpochMs = activeState.snoozeUntilEpochMs,
             ),
         )
-        return applyPlan(ownerUserId = ownerId, plan = plan)
+        return applyPlan(
+            ownerUserId = ownerId,
+            plan = plan,
+            nowEpochMs = nowEpochMs,
+            forceReschedule = forceReschedule,
+            recordScheduledOutcome = recordScheduledOutcome,
+            activeStateSnapshot = activeState,
+        )
     }
 
     fun applyPlan(
         ownerUserId: String,
         plan: HydrationReminderPlanDecision,
+        nowEpochMs: Long = clockMs(),
+        forceReschedule: Boolean = false,
+        recordScheduledOutcome: Boolean = true,
+        activeStateSnapshot: HydrationReminderActiveState? = null,
     ): HydrationScheduleSyncResult {
-        // Cancel any previously pending alarm before evaluating replacement.
-        alarmBackend.cancelPendingAlarm(packageName)
+        val currentState = activeStateSnapshot ?: store.readActiveState()
+        val triggerMs = plan.nextTriggerEpochMs
+        val triggerKind = plan.nextTriggerKind
 
         if (plan.shouldClearSnooze) {
             store.updateScheduleRuntimeState(
@@ -189,18 +258,37 @@ class HydrationReminderScheduler internal constructor(
             )
         }
 
-        val triggerMs = plan.nextTriggerEpochMs
-        val triggerKind = plan.nextTriggerKind
         if (!plan.shouldScheduleAlarm || triggerMs == null || triggerKind == null) {
+            alarmBackend.cancelPendingAlarm(packageName)
             store.updateScheduleRuntimeState(
                 ownerUserId = ownerUserId,
                 clearNextPlannedTrigger = true,
+                clearLastScheduledMetadata = true,
             )
             return HydrationScheduleSyncResult(
                 status = HydrationScheduleSyncStatus.CANCELLED,
                 plan = plan,
             )
         }
+
+        val canPreserveExistingAlarm =
+            !forceReschedule &&
+                currentState.activeOwnerUserId == ownerUserId &&
+                currentState.nextPlannedTriggerEpochMs == triggerMs &&
+                triggerMs > nowEpochMs &&
+                currentState.lastScheduledRevision == plan.scheduleRevision &&
+                currentState.lastScheduledTriggerKind == triggerKind.id &&
+                alarmBackend.hasPendingAlarm(packageName)
+
+        if (canPreserveExistingAlarm) {
+            return HydrationScheduleSyncResult(
+                status = HydrationScheduleSyncStatus.SCHEDULED,
+                plan = plan,
+            )
+        }
+
+        // Cancel any previously pending alarm before scheduling a replacement.
+        alarmBackend.cancelPendingAlarm(packageName)
 
         val intentSpec = buildAlarmIntentSpec(
             packageName = packageName,
@@ -211,28 +299,53 @@ class HydrationReminderScheduler internal constructor(
             sdkInt = sdkInt,
         )
 
-        val scheduled = try {
-            alarmBackend.scheduleSingleAlarm(intentSpec)
+        val scheduleResult = try {
+            alarmBackend.scheduleSingleAlarmDetailed(intentSpec)
         } catch (_: RuntimeException) {
-            false
+            HydrationAlarmScheduleResult(
+                scheduled = false,
+                errorCategory = HydrationDiagnosticErrorCategory.ALARM_SCHEDULE_FAILED,
+            )
         }
 
-        if (!scheduled) {
+        if (!scheduleResult.scheduled) {
+            val errorCategory = HydrationDiagnosticErrorCategory.sanitize(scheduleResult.errorCategory)
+                ?: HydrationDiagnosticErrorCategory.ALARM_SCHEDULE_FAILED
             store.updateScheduleRuntimeState(
                 ownerUserId = ownerUserId,
                 clearNextPlannedTrigger = true,
+                clearLastScheduledMetadata = true,
             )
+            recordDiagnosticSafely {
+                store.updateDeliveryDiagnostics(
+                    ownerUserId = ownerUserId,
+                    outcome = HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED,
+                    errorCategory = errorCategory,
+                )
+            }
             return HydrationScheduleSyncResult(
                 status = HydrationScheduleSyncStatus.SCHEDULE_FAILED,
                 plan = plan,
                 message = "Android AlarmManager could not schedule the hydration reminder alarm.",
+                errorCategory = errorCategory,
             )
         }
 
         store.updateScheduleRuntimeState(
             ownerUserId = ownerUserId,
             nextPlannedTriggerEpochMs = triggerMs,
+            lastScheduledRevision = plan.scheduleRevision,
+            lastScheduledTriggerKind = triggerKind.id,
         )
+        if (recordScheduledOutcome) {
+            recordDiagnosticSafely {
+                store.updateDeliveryDiagnostics(
+                    ownerUserId = ownerUserId,
+                    outcome = HydrationDeliveryOutcome.ALARM_SCHEDULED,
+                    clearErrorCategory = true,
+                )
+            }
+        }
         return HydrationScheduleSyncResult(
             status = HydrationScheduleSyncStatus.SCHEDULED,
             plan = plan,
@@ -240,6 +353,14 @@ class HydrationReminderScheduler internal constructor(
     }
 
     fun cancelPendingAlarmOnly(): Boolean = alarmBackend.cancelPendingAlarm(packageName)
+
+    private inline fun recordDiagnosticSafely(block: () -> Unit) {
+        try {
+            block()
+        } catch (_: RuntimeException) {
+            // Diagnostics must never block or fail alarm scheduling.
+        }
+    }
 
     companion object {
         const val ALARM_INTENT_REQUEST_CODE = HydrationNotificationManager.ALARM_INTENT_REQUEST_CODE
