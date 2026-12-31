@@ -73,7 +73,15 @@ class AuthSessionController extends ChangeNotifier {
     final handled = reportCallbackError(error, flow: _pendingCallbackFlow);
     _cleanPendingCallbackUri();
     if (!handled) {
-      _apply(const AuthSession(AuthSessionStatus.unavailable));
+      final preserveIdentity =
+          (_session.status == AuthSessionStatus.authenticated ||
+              _session.status == AuthSessionStatus.unavailable) &&
+          _session.userId != null;
+      _apply(
+        preserveIdentity
+            ? AuthSession(AuthSessionStatus.unavailable, userId: _session.userId)
+            : const AuthSession(AuthSessionStatus.unavailable),
+      );
     }
   }
 

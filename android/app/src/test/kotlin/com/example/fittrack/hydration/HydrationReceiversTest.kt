@@ -1801,7 +1801,7 @@ class HydrationReceiversTest {
         val coordinator = HydrationAlarmDeliveryCoordinator(
             store = store,
             scheduler = scheduler,
-            notificationManager = HydrationNotificationManager(notificationBackend),
+            notificationManager = HydrationNotificationManager(notificationBackend, clockMs = { nowMs }),
             clockMs = { nowMs },
             timeZoneProvider = { nyZone },
         )

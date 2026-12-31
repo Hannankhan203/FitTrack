@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../app/presentation/app_shell.dart';
@@ -8,6 +10,7 @@ import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
 import '../../auth/domain/auth_session.dart';
 import '../../auth/domain/auth_session_controller.dart';
+import '../data/local_profile_completion_cache.dart';
 import '../domain/fitness_profile.dart';
 import '../domain/profile_data_repositories.dart';
 import '../domain/profile_data_result.dart';
@@ -19,18 +22,23 @@ class ProfileCompletionGate extends StatefulWidget {
   const ProfileCompletionGate({
     required this.repositories,
     required this.sessionController,
+    this.completionCache,
     super.key,
   });
 
   final ProfileDataRepositories? repositories;
   final AuthSessionController sessionController;
+  final LocalProfileCompletionCache? completionCache;
 
   @override
   State<ProfileCompletionGate> createState() => _ProfileCompletionGateState();
 }
 
 class _ProfileCompletionGateState extends State<ProfileCompletionGate> {
+  late final LocalProfileCompletionCache _completionCache =
+      widget.completionCache ?? LocalProfileCompletionCache();
   int _loadRevision = 0;
+  String? _loadedUserId;
   bool _loading = true;
   String? _error;
   PersonalProfile? _profile;
@@ -38,67 +46,173 @@ class _ProfileCompletionGateState extends State<ProfileCompletionGate> {
   bool _complete = false;
   bool _signingOut = false;
 
+  static bool _isTransientFailure(ProfileFailureKind kind) =>
+      kind == ProfileFailureKind.unavailable ||
+      kind == ProfileFailureKind.unexpected;
+
   @override
   void initState() {
     super.initState();
     _load();
   }
 
+  @override
+  void didUpdateWidget(covariant ProfileCompletionGate oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final nextUserId = widget.repositories?.profile.currentUserId;
+    if (nextUserId != _loadedUserId) {
+      _profile = null;
+      _fitness = null;
+      _complete = false;
+      _error = null;
+      _load();
+    }
+  }
+
   Future<void> _load() async {
     final revision = ++_loadRevision;
+    final repositories = widget.repositories;
+    final userId = repositories?.profile.currentUserId;
+    final startingSessionUserId = widget.sessionController.userId;
+    _loadedUserId = userId;
     setState(() {
       _loading = true;
       _error = null;
     });
-    final repositories = widget.repositories;
-    final userId = repositories?.profile.currentUserId;
     if (repositories == null ||
         userId == null ||
         repositories.fitnessProfile.currentUserId != userId) {
-      if (!mounted) return;
+      if (!mounted || revision != _loadRevision) return;
       setState(() {
         _loading = false;
+        _complete = false;
         _error = 'Your signed-in profile could not be verified. Please retry.';
       });
       return;
     }
+
+    var allowCachedFallback = false;
     try {
       final profileResult = await repositories.profile.loadCurrentProfile();
       final fitnessResult = await repositories.fitnessProfile
           .loadCurrentFitnessProfile();
       if (!mounted || revision != _loadRevision) return;
       if (repositories.profile.currentUserId != userId ||
-          repositories.fitnessProfile.currentUserId != userId) {
+          repositories.fitnessProfile.currentUserId != userId ||
+          widget.sessionController.userId != startingSessionUserId) {
         throw StateError('session_changed_during_profile_load');
       }
-      if (profileResult case ProfileDataSuccess<PersonalProfile?>(
-        :final value,
-      )) {
-        _profile = value;
-      } else {
-        throw StateError('profile_load_failed');
+
+      PersonalProfile? profile;
+      FitnessProfile? fitness;
+      var profileTransientFailure = false;
+      var fitnessTransientFailure = false;
+      var authoritativeFailure = false;
+
+      switch (profileResult) {
+        case ProfileDataSuccess<PersonalProfile?>(:final value):
+          profile = value;
+        case ProfileDataFailure<PersonalProfile?>(:final kind):
+          if (_isTransientFailure(kind)) {
+            profileTransientFailure = true;
+          } else {
+            authoritativeFailure = true;
+          }
       }
-      if (fitnessResult case ProfileDataSuccess<FitnessProfile?>(
-        :final value,
-      )) {
-        _fitness = value;
-      } else {
-        throw StateError('fitness_load_failed');
+
+      switch (fitnessResult) {
+        case ProfileDataSuccess<FitnessProfile?>(:final value):
+          fitness = value;
+        case ProfileDataFailure<FitnessProfile?>(:final kind):
+          if (_isTransientFailure(kind)) {
+            fitnessTransientFailure = true;
+          } else {
+            authoritativeFailure = true;
+          }
       }
-      if ((_profile != null && _profile!.userId != userId) ||
-          (_fitness != null && _fitness!.userId != userId)) {
+
+      if ((profile != null && profile.userId != userId) ||
+          (fitness != null && fitness.userId != userId)) {
         _profile = null;
         _fitness = null;
         throw StateError('profile_owner_mismatch');
       }
+
+      if (authoritativeFailure) {
+        throw StateError('profile_authoritative_failure');
+      }
+
+      if (profileTransientFailure || fitnessTransientFailure) {
+        allowCachedFallback = true;
+        throw StateError('profile_transient_failure');
+      }
+
+      _profile = profile;
+      _fitness = fitness;
+      final complete = profile != null && fitness != null;
+      await _completionCache.writeCompleted(userId, completed: complete);
+      if (!mounted || revision != _loadRevision) return;
+      if (repositories.profile.currentUserId != userId ||
+          repositories.fitnessProfile.currentUserId != userId ||
+          widget.sessionController.userId != startingSessionUserId) {
+        throw StateError('session_changed_during_profile_cache_write');
+      }
       setState(() {
         _loading = false;
-        _complete = _profile != null && _fitness != null;
+        _complete = complete;
+      });
+    } on StateError {
+      if (!mounted || revision != _loadRevision) return;
+      if (allowCachedFallback &&
+          widget.sessionController.status != AuthSessionStatus.unauthenticated &&
+          widget.sessionController.userId == startingSessionUserId) {
+        final cachedComplete = await _completionCache.readCompleted(userId);
+        if (!mounted || revision != _loadRevision) return;
+        if (cachedComplete &&
+            repositories.profile.currentUserId == userId &&
+            repositories.fitnessProfile.currentUserId == userId &&
+            widget.sessionController.status !=
+                AuthSessionStatus.unauthenticated &&
+            widget.sessionController.userId == startingSessionUserId) {
+          setState(() {
+            _loading = false;
+            _error = null;
+            _complete = true;
+          });
+          return;
+        }
+      }
+      setState(() {
+        _loading = false;
+        _complete = false;
+        _error =
+            'We could not load your profile. Check your connection and retry.';
       });
     } catch (_) {
       if (!mounted || revision != _loadRevision) return;
+      if (widget.sessionController.status != AuthSessionStatus.unauthenticated &&
+          widget.sessionController.userId == startingSessionUserId &&
+          repositories.profile.currentUserId == userId &&
+          repositories.fitnessProfile.currentUserId == userId) {
+        final cachedComplete = await _completionCache.readCompleted(userId);
+        if (!mounted || revision != _loadRevision) return;
+        if (cachedComplete &&
+            repositories.profile.currentUserId == userId &&
+            repositories.fitnessProfile.currentUserId == userId &&
+            widget.sessionController.status !=
+                AuthSessionStatus.unauthenticated &&
+            widget.sessionController.userId == startingSessionUserId) {
+          setState(() {
+            _loading = false;
+            _error = null;
+            _complete = true;
+          });
+          return;
+        }
+      }
       setState(() {
         _loading = false;
+        _complete = false;
         _error =
             'We could not load your profile. Check your connection and retry.';
       });
@@ -237,7 +351,14 @@ class _ProfileCompletionGateState extends State<ProfileCompletionGate> {
       initialProfile: _profile,
       initialFitnessProfile: _fitness,
       repositories: widget.repositories!,
-      onCompleted: () => setState(() => _complete = true),
+      onCompleted: () {
+        final owner = widget.repositories?.profile.currentUserId;
+        if (owner != null &&
+            widget.repositories?.fitnessProfile.currentUserId == owner) {
+          unawaited(_completionCache.writeCompleted(owner, completed: true));
+        }
+        setState(() => _complete = true);
+      },
       onReload: _load,
     );
   }

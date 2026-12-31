@@ -91,8 +91,7 @@ class HydrationReminderController extends ChangeNotifier {
       _schedulingState?.lastDeliveryOutcome;
   int? get lastAlarmReceivedEpochMs =>
       _schedulingState?.lastAlarmReceivedEpochMs;
-  int? get lastAlarmPlannedEpochMs =>
-      _schedulingState?.lastAlarmPlannedEpochMs;
+  int? get lastAlarmPlannedEpochMs => _schedulingState?.lastAlarmPlannedEpochMs;
   int? get lastNotificationPostedEpochMs =>
       _schedulingState?.lastNotificationPostedEpochMs;
   HydrationDiagnosticErrorCategory? get lastErrorCategory =>
@@ -459,10 +458,11 @@ class HydrationReminderController extends ChangeNotifier {
                     _activeOwnerUserId != owner) {
                   return;
                 }
-                if (activateResult
-                    case HydrationReminderSuccess<
-                      HydrationReminderSchedulingState
-                    >(value: final activatedValue)) {
+                if (activateResult case HydrationReminderSuccess<
+                  HydrationReminderSchedulingState
+                >(
+                  value: final activatedValue,
+                )) {
                   _applySchedulingState(activatedValue, expectedOwner: owner);
                   if (!activatedValue.isSchemaSupported) {
                     _status = HydrationReminderControllerStatus.unavailable;
@@ -478,11 +478,14 @@ class HydrationReminderController extends ChangeNotifier {
                   _lastErrorKind = null;
                   _lastValidationError = null;
                   _errorMessage = null;
-                } else if (activateResult
-                    case HydrationReminderFailure<
-                      HydrationReminderSchedulingState
-                    >(:final kind, :final schedulingState)) {
-                  if (kind == HydrationReminderFailureKind.unsupportedPlatform ||
+                } else if (activateResult case HydrationReminderFailure<
+                  HydrationReminderSchedulingState
+                >(
+                  :final kind,
+                  :final schedulingState,
+                )) {
+                  if (kind ==
+                          HydrationReminderFailureKind.unsupportedPlatform ||
                       kind == HydrationReminderFailureKind.unavailable) {
                     _schedulingState = null;
                     _permission =
@@ -682,9 +685,8 @@ class HydrationReminderController extends ChangeNotifier {
 
   /// Persists and activates validated [nextSettings] for the current signed-in
   /// owner, reconciling the Android single-next-alarm schedule immediately.
-  Future<HydrationReminderResult<HydrationReminderSchedulingState>> saveSettings(
-    HydrationReminderSettings nextSettings,
-  ) {
+  Future<HydrationReminderResult<HydrationReminderSchedulingState>>
+  saveSettings(HydrationReminderSettings nextSettings) {
     if (_disposed) {
       return Future<
         HydrationReminderResult<HydrationReminderSchedulingState>
@@ -1159,10 +1161,11 @@ class HydrationReminderController extends ChangeNotifier {
           completer.complete(result);
           return;
         }
-        if (result
-            case HydrationReminderSuccess<
-              HydrationNotificationPermissionSnapshot
-            >(:final value)) {
+        if (result case HydrationReminderSuccess<
+          HydrationNotificationPermissionSnapshot
+        >(
+          :final value,
+        )) {
           _permission = value;
           if (owner != null &&
               _activeOwnerUserId == owner &&
@@ -1519,7 +1522,10 @@ class HydrationReminderController extends ChangeNotifier {
             return;
           }
           if (schedulingState != null) {
-            _applySchedulingState(schedulingState, expectedOwner: expectedOwner);
+            _applySchedulingState(
+              schedulingState,
+              expectedOwner: expectedOwner,
+            );
           } else {
             if (!intakeReadSucceeded) {
               _hydrationSnapshot = snapshot;
@@ -1554,9 +1560,9 @@ class HydrationReminderController extends ChangeNotifier {
       return;
     }
     switch (permResult) {
-      case HydrationReminderSuccess<
-        HydrationNotificationPermissionSnapshot
-      >(:final value):
+      case HydrationReminderSuccess<HydrationNotificationPermissionSnapshot>(
+        :final value,
+      ):
         _permission = value;
       case HydrationReminderFailure<HydrationNotificationPermissionSnapshot>(
         :final kind,
@@ -1791,8 +1797,7 @@ class HydrationReminderController extends ChangeNotifier {
       HydrationReminderFailureKind.invalidSettings ||
       HydrationReminderFailureKind.invalidArguments =>
         'Check your hydration reminder window and interval settings.',
-      HydrationReminderFailureKind.schedulingFailed =>
-        'Reminder settings were saved, but the next Android reminder alarm could not be scheduled.',
+      HydrationReminderFailureKind.schedulingFailed => 'Reminder settings were saved, but the next Android reminder alarm could not be scheduled.',
       HydrationReminderFailureKind.storageError =>
         'Unable to read or save local hydration reminder settings.',
       HydrationReminderFailureKind.unexpected =>

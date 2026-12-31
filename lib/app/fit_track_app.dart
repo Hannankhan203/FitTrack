@@ -470,6 +470,7 @@ class _AuthGate extends StatefulWidget {
 class _AuthGateState extends State<_AuthGate> {
   AuthSessionController? _controller;
   AuthSessionStatus? _lastStatus;
+  String? _lastUserId;
   bool _popScheduled = false;
 
   @override
@@ -480,6 +481,7 @@ class _AuthGateState extends State<_AuthGate> {
       _controller?.removeListener(_handleAuthChange);
       _controller = nextController;
       _lastStatus = nextController?.status;
+      _lastUserId = nextController?.userId;
       _controller?.addListener(_handleAuthChange);
     }
   }
@@ -494,18 +496,32 @@ class _AuthGateState extends State<_AuthGate> {
     final controller = _controller;
     if (controller == null) return;
     final nextStatus = controller.status;
+    final nextUserId = controller.userId;
     final previousStatus = _lastStatus;
+    final previousUserId = _lastUserId;
     _lastStatus = nextStatus;
-    if (previousStatus == null || previousStatus == nextStatus) return;
-    final shouldPop = switch (nextStatus) {
-      AuthSessionStatus.passwordRecovery ||
-      AuthSessionStatus.recoveryUnavailable ||
-      AuthSessionStatus.unauthenticated ||
-      AuthSessionStatus.unavailable =>
-        previousStatus != AuthSessionStatus.initializing,
-      AuthSessionStatus.initializing ||
-      AuthSessionStatus.authenticated => false,
-    };
+    _lastUserId = nextUserId;
+    if (previousStatus == null) return;
+    final identityChanged =
+        previousUserId != null &&
+        nextUserId != null &&
+        previousUserId != nextUserId;
+    if (previousStatus == nextStatus && !identityChanged) return;
+    final preserveAuthenticatedOnUnavailable =
+        nextStatus == AuthSessionStatus.unavailable && nextUserId != null;
+    final shouldPop =
+        identityChanged ||
+        switch (nextStatus) {
+          AuthSessionStatus.passwordRecovery ||
+          AuthSessionStatus.recoveryUnavailable ||
+          AuthSessionStatus.unauthenticated =>
+            previousStatus != AuthSessionStatus.initializing,
+          AuthSessionStatus.unavailable =>
+            !preserveAuthenticatedOnUnavailable &&
+                previousStatus != AuthSessionStatus.initializing,
+          AuthSessionStatus.initializing ||
+          AuthSessionStatus.authenticated => false,
+        };
     if (shouldPop && !_popScheduled) {
       _popScheduled = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -523,24 +539,32 @@ class _AuthGateState extends State<_AuthGate> {
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {
-        final content = switch (controller.status) {
-          AuthSessionStatus.initializing => const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          ),
-          AuthSessionStatus.authenticated => _AuthenticatedWithCallbackBanner(
-            notice: controller.callbackNotice,
-            onDismissNotice: controller.clearCallbackNotice,
-            child: ProfileCompletionGate(
-              repositories: ProfileRepositoryScope.maybeOf(context),
-              sessionController: controller,
-            ),
-          ),
-          AuthSessionStatus.passwordRecovery => const PasswordUpdatePage(),
-          AuthSessionStatus.recoveryUnavailable =>
-            const PasswordRecoveryUnavailablePage(),
-          AuthSessionStatus.unauthenticated ||
-          AuthSessionStatus.unavailable => const LoginPage(),
-        };
+        final showAuthenticatedShell =
+            controller.status == AuthSessionStatus.authenticated ||
+            (controller.status == AuthSessionStatus.unavailable &&
+                controller.userId != null);
+        final content = showAuthenticatedShell
+            ? _AuthenticatedWithCallbackBanner(
+                notice: controller.callbackNotice,
+                onDismissNotice: controller.clearCallbackNotice,
+                child: ProfileCompletionGate(
+                  key: ValueKey('profile_gate_${controller.userId ?? ''}'),
+                  repositories: ProfileRepositoryScope.maybeOf(context),
+                  sessionController: controller,
+                ),
+              )
+            : switch (controller.status) {
+                AuthSessionStatus.initializing => const Scaffold(
+                  body: Center(child: CircularProgressIndicator()),
+                ),
+                AuthSessionStatus.passwordRecovery =>
+                  const PasswordUpdatePage(),
+                AuthSessionStatus.recoveryUnavailable =>
+                  const PasswordRecoveryUnavailablePage(),
+                AuthSessionStatus.unauthenticated ||
+                AuthSessionStatus.unavailable => const LoginPage(),
+                AuthSessionStatus.authenticated => const SizedBox.shrink(),
+              };
         return Stack(
           children: [
             content,
