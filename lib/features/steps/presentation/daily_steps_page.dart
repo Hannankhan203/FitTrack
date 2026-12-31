@@ -29,10 +29,16 @@ import '../../weight/domain/weight_record.dart';
 import '../../weight/domain/weight_repository.dart';
 import '../../weight/domain/weight_values.dart';
 import '../../weight/presentation/weight_repository_scope.dart';
+import '../data/local_daily_step_activity_store.dart';
+import '../data/local_step_checkpoint_store.dart';
+import '../data/local_step_sync_queue_store.dart';
 import '../domain/daily_step_activity.dart';
+import '../domain/daily_step_checkpoint.dart';
 import '../domain/daily_step_record.dart';
 import '../domain/daily_steps_repository.dart';
 import '../domain/daily_steps_values.dart';
+import '../domain/pending_step_sync_batch.dart';
+import '../domain/step_checkpoint_store.dart';
 import '../domain/step_goal.dart';
 import '../domain/step_goal_history_entry.dart';
 import '../domain/step_goal_progress.dart';
@@ -40,6 +46,7 @@ import '../domain/step_goal_streak.dart';
 import '../domain/step_metrics_estimator.dart';
 import '../domain/step_notification_service.dart';
 import '../domain/step_sync_diagnostics.dart';
+import '../domain/step_sync_queue_store.dart';
 import '../domain/step_tracking_models.dart';
 import 'automatic_step_tracker_controller.dart';
 import 'automatic_step_tracker_scope.dart';
@@ -58,6 +65,9 @@ class DailyStepsPage extends StatefulWidget {
     this.repository,
     this.trackingController,
     this.notificationCoordinator,
+    this.checkpointStore,
+    this.syncQueueStore,
+    this.activityStore,
     this.visible = true,
     super.key,
   });
@@ -65,6 +75,9 @@ class DailyStepsPage extends StatefulWidget {
   final DailyStepsRepository? repository;
   final AutomaticStepTrackerController? trackingController;
   final StepNotificationCoordinator? notificationCoordinator;
+  final StepCheckpointStore? checkpointStore;
+  final StepSyncQueueStore? syncQueueStore;
+  final LocalDailyStepActivityStore? activityStore;
   final bool visible;
 
   @override
@@ -90,11 +103,19 @@ class _DailyStepsPageState extends State<DailyStepsPage>
   double? _resolvedWeightKg;
   MeasurementSystem _measurementUnit = MeasurementSystem.metric;
   String? _knownOwner;
+  String? _dataOwner;
   DateTime? _loadedDate;
+  bool _isOfflineFallback = false;
+  int? _offlineLocalSteps;
+  DateTime? _offlineLocalUpdatedAt;
+  String? _offlineLocalSourceLabel;
   bool _loading = true;
   String? _error;
   int _request = 0;
   int _metricsRequest = 0;
+  StepCheckpointStore? _defaultCheckpointStore;
+  StepSyncQueueStore? _defaultSyncQueueStore;
+  LocalDailyStepActivityStore? _defaultActivityStore;
 
   DateTime? _renderedDate;
   double? _renderedSteps;
@@ -141,6 +162,12 @@ class _DailyStepsPageState extends State<DailyStepsPage>
     _resolvedWeightKg = null;
     _measurementUnit = MeasurementSystem.metric;
     _metricsOwner = null;
+    _dataOwner = null;
+    _loadedDate = null;
+    _isOfflineFallback = false;
+    _offlineLocalSteps = null;
+    _offlineLocalUpdatedAt = null;
+    _offlineLocalSourceLabel = null;
     _error = null;
     _clearMotionBaselines();
   }
@@ -311,19 +338,48 @@ class _DailyStepsPageState extends State<DailyStepsPage>
     setState(() {});
   }
 
+  bool _preferOfflineLocalOverRecord(DateTime today, DailyStepRecord record) =>
+      _isOfflineFallback &&
+      _loadedDate == today &&
+      _offlineLocalSteps != null &&
+      record.source == StepRecordingSource.device &&
+      _offlineLocalUpdatedAt != null &&
+      !_offlineLocalUpdatedAt!.isBefore(record.updatedAt);
+
   int? _resolveDisplayedSteps(
     DateTime today,
     AutomaticStepTrackingSnapshot? live,
   ) {
     final record = _record;
-    if (live == null ||
-        live.ownerUserId == null ||
-        (_knownOwner != null && !_sameOwner(live.ownerUserId, _knownOwner)) ||
-        live.activeDate != stepsCalendarDate(today) ||
-        live.todaySteps == null) {
-      return record?.stepCount;
+    final todayCarrier = stepsCalendarDate(today);
+    final liveMatchesToday =
+        live != null &&
+        live.ownerUserId != null &&
+        (_knownOwner != null && _sameOwner(live.ownerUserId, _knownOwner)) &&
+        live.activeDate == todayCarrier &&
+        live.todaySteps != null;
+    if (!liveMatchesToday) {
+      if (record != null) {
+        return _preferOfflineLocalOverRecord(today, record)
+            ? _offlineLocalSteps
+            : record.stepCount;
+      }
+      if (_isOfflineFallback && _loadedDate == today) {
+        return _offlineLocalSteps;
+      }
+      return null;
     }
     if (record == null) {
+      if (_isOfflineFallback &&
+          _loadedDate == today &&
+          _offlineLocalSteps != null) {
+        final liveIsNewer =
+            live.isEnabled &&
+            live.checkpointUpdatedAt != null &&
+            (_offlineLocalUpdatedAt == null ||
+                !live.checkpointUpdatedAt!.isBefore(_offlineLocalUpdatedAt!));
+        return liveIsNewer ? live.todaySteps : _offlineLocalSteps;
+      }
       return live.isEnabled &&
               live.todaySteps! > 0 &&
               (!live.isManualBaseline || live.lastSyncedUpdatedAt == null)
@@ -343,7 +399,11 @@ class _DailyStepsPageState extends State<DailyStepsPage>
           !live.checkpointUpdatedAt!.isBefore(record.updatedAt) &&
           (live.lastSyncedUpdatedAt == null ||
               !record.updatedAt.isAfter(live.lastSyncedUpdatedAt!));
-      return isFresh ? live.todaySteps : record.stepCount;
+      if (isFresh) return live.todaySteps;
+      if (_preferOfflineLocalOverRecord(today, record)) {
+        return _offlineLocalSteps;
+      }
+      return record.stepCount;
     }
     return record.stepCount;
   }
@@ -354,6 +414,11 @@ class _DailyStepsPageState extends State<DailyStepsPage>
   ) {
     final record = _record;
     if (record == null) {
+      if (_isOfflineFallback &&
+          _loadedDate == today &&
+          _offlineLocalSteps != null) {
+        return _offlineLocalSourceLabel ?? 'Saved on device · Offline';
+      }
       if (live != null &&
           live.ownerUserId != null &&
           (_knownOwner == null || _sameOwner(live.ownerUserId, _knownOwner)) &&
@@ -365,6 +430,9 @@ class _DailyStepsPageState extends State<DailyStepsPage>
         return 'Automatic device tracking';
       }
       return null;
+    }
+    if (_preferOfflineLocalOverRecord(today, record)) {
+      return _offlineLocalSourceLabel ?? 'Saved on device · Offline';
     }
     if (record.source == StepRecordingSource.manual) {
       final incrementedAfterManual =
@@ -609,6 +677,192 @@ class _DailyStepsPageState extends State<DailyStepsPage>
     });
   }
 
+  static bool _isTransientStepsFailure(DailyStepsFailureKind kind) =>
+      kind == DailyStepsFailureKind.unavailable ||
+      kind == DailyStepsFailureKind.unexpected;
+
+  StepCheckpointStore get _checkpointStore =>
+      widget.checkpointStore ??
+      (_defaultCheckpointStore ??= LocalStepCheckpointStore());
+
+  StepSyncQueueStore get _syncQueueStore =>
+      widget.syncQueueStore ??
+      (_defaultSyncQueueStore ??= LocalStepSyncQueueStore());
+
+  LocalDailyStepActivityStore get _activityStore =>
+      widget.activityStore ??
+      (_defaultActivityStore ??= LocalDailyStepActivityStore());
+
+  Future<
+    ({
+      int? localSteps,
+      DateTime? localUpdatedAt,
+      String? sourceLabel,
+      DailyStepActivity? activity,
+    })
+  >
+  _loadLocalOfflineFallback({
+    required String owner,
+    required DateTime todayCarrier,
+    required int request,
+  }) async {
+    Future<DailyStepCheckpoint?> readCheckpoint() async {
+      try {
+        final result = await _checkpointStore.load(ownerUserId: owner);
+        if (request != _request || !_sameOwner(_resolveOwner(), owner)) {
+          return null;
+        }
+        if (result case StepCheckpointStoreSuccess<DailyStepCheckpoint?>(
+          :final value,
+        )) {
+          if (value != null &&
+              _sameOwner(value.ownerUserId, owner) &&
+              value.calendarDate == todayCarrier) {
+            return value;
+          }
+        }
+      } on Object {
+        // Ignore unavailable/corrupt local checkpoint store during fallback.
+      }
+      return null;
+    }
+
+    Future<PendingStepSyncBatch?> readTodayBatch() async {
+      try {
+        final result = await _syncQueueStore.load(ownerUserId: owner);
+        if (request != _request || !_sameOwner(_resolveOwner(), owner)) {
+          return null;
+        }
+        if (result case StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>(
+          :final value,
+        )) {
+          for (final batch in value) {
+            if (_sameOwner(batch.ownerUserId, owner) &&
+                batch.calendarDate == todayCarrier) {
+              return batch;
+            }
+          }
+        }
+      } on Object {
+        // Ignore unavailable/corrupt local sync queue store during fallback.
+      }
+      return null;
+    }
+
+    Future<DailyStepActivity?> readTodayActivity() async {
+      try {
+        final tracker = _trackingController;
+        if (tracker != null && widget.activityStore == null) {
+          final tracked = await tracker.loadActivityForDate(todayCarrier);
+          if (request != _request || !_sameOwner(_resolveOwner(), owner)) {
+            return null;
+          }
+          if (tracked != null &&
+              _sameOwner(tracked.ownerUserId, owner) &&
+              tracked.calendarDate == todayCarrier) {
+            return tracked;
+          }
+        }
+      } on Object {
+        // Fall through to direct owner-scoped local activity store read.
+      }
+      try {
+        final result = await _activityStore.loadForDate(
+          ownerUserId: owner,
+          calendarDate: todayCarrier,
+        );
+        if (request != _request || !_sameOwner(_resolveOwner(), owner)) {
+          return null;
+        }
+        if (result case StepActivityStoreSuccess<DailyStepActivity?>(
+          :final value,
+        )) {
+          if (value != null &&
+              _sameOwner(value.ownerUserId, owner) &&
+              value.calendarDate == todayCarrier) {
+            return value;
+          }
+        }
+      } on Object {
+        // Ignore unavailable/corrupt local activity store during fallback.
+      }
+      return null;
+    }
+
+    final results = await Future.wait<Object?>([
+      readCheckpoint(),
+      readTodayBatch(),
+      readTodayActivity(),
+    ]);
+    if (!mounted ||
+        request != _request ||
+        !_sameOwner(_resolveOwner(), owner)) {
+      return (
+        localSteps: null,
+        localUpdatedAt: null,
+        sourceLabel: null,
+        activity: null,
+      );
+    }
+
+    final checkpoint = results[0] as DailyStepCheckpoint?;
+    final batch = results[1] as PendingStepSyncBatch?;
+    final activity = results[2] as DailyStepActivity?;
+
+    // Checkpoints and queued sync batches both hold cumulative daily step
+    // totals for the same calendar date (never deltas). Select the single
+    // freshest authoritative candidate instead of summing overlapping stores.
+    final usableCheckpoint =
+        checkpoint != null &&
+            (checkpoint.accumulatedSteps > 0 ||
+                checkpoint.pendingSync ||
+                checkpoint.lastSyncedSteps != null ||
+                checkpoint.isManualBaseline)
+        ? checkpoint
+        : null;
+
+    int? resolvedSteps;
+    DateTime? resolvedUpdatedAt;
+    String? sourceLabel;
+
+    if (usableCheckpoint != null && batch != null) {
+      final preferBatch =
+          batch.lastUpdatedAt.isAfter(usableCheckpoint.updatedAt) ||
+          (batch.lastUpdatedAt.isAtSameMomentAs(usableCheckpoint.updatedAt) &&
+              batch.targetStepCount >= usableCheckpoint.accumulatedSteps);
+      if (preferBatch) {
+        resolvedSteps = batch.targetStepCount;
+        resolvedUpdatedAt = batch.lastUpdatedAt;
+        sourceLabel = 'Saved on device · Pending sync';
+      } else {
+        resolvedSteps = usableCheckpoint.accumulatedSteps;
+        resolvedUpdatedAt = usableCheckpoint.updatedAt;
+        sourceLabel = usableCheckpoint.pendingSync
+            ? 'Saved on device · Pending sync'
+            : 'Saved on device · Offline';
+      }
+    } else if (batch != null) {
+      resolvedSteps = batch.targetStepCount;
+      resolvedUpdatedAt = batch.lastUpdatedAt;
+      sourceLabel = 'Saved on device · Pending sync';
+    } else if (usableCheckpoint != null) {
+      resolvedSteps = usableCheckpoint.accumulatedSteps;
+      resolvedUpdatedAt = usableCheckpoint.updatedAt;
+      sourceLabel = usableCheckpoint.pendingSync
+          ? 'Saved on device · Pending sync'
+          : 'Saved on device · Offline';
+    }
+
+    // DailyStepActivity is strictly a non-authoritative hourly breakdown and
+    // is never added onto or substituted for the cumulative daily step total.
+    return (
+      localSteps: resolvedSteps,
+      localUpdatedAt: resolvedUpdatedAt,
+      sourceLabel: sourceLabel,
+      activity: activity,
+    );
+  }
+
   Future<void> _load() async {
     final owner = _resolveOwner();
     if (!_sameOwner(_knownOwner, owner)) {
@@ -617,6 +871,7 @@ class _DailyStepsPageState extends State<DailyStepsPage>
     final request = ++_request;
     _knownOwner = owner;
     final today = _today;
+    final todayCarrier = stepsCalendarDate(today);
     final repository = _repository;
     if (repository == null) {
       _clearMotionBaselines();
@@ -625,6 +880,11 @@ class _DailyStepsPageState extends State<DailyStepsPage>
         _error = null;
         _record = null;
         _goal = null;
+        _dataOwner = null;
+        _isOfflineFallback = false;
+        _offlineLocalSteps = null;
+        _offlineLocalUpdatedAt = null;
+        _offlineLocalSourceLabel = null;
         _heightCm = null;
         _resolvedWeightKg = null;
         _measurementUnit = MeasurementSystem.metric;
@@ -639,6 +899,11 @@ class _DailyStepsPageState extends State<DailyStepsPage>
         _error = _failureMessage(DailyStepsFailureKind.unauthenticated);
         _record = null;
         _goal = null;
+        _dataOwner = null;
+        _isOfflineFallback = false;
+        _offlineLocalSteps = null;
+        _offlineLocalUpdatedAt = null;
+        _offlineLocalSourceLabel = null;
         _heightCm = null;
         _resolvedWeightKg = null;
         _measurementUnit = MeasurementSystem.metric;
@@ -651,46 +916,155 @@ class _DailyStepsPageState extends State<DailyStepsPage>
       _error = null;
     });
     final metricsFuture = _loadMetrics();
-    final List<Object> results;
+
+    DailyStepsResult<DailyStepRecord?>? recordResult;
+    DailyStepsResult<StepGoal?>? goalResult;
+    DailyStepsFailureKind? thrownFailure;
     try {
-      results = await Future.wait<Object>([
+      final results = await Future.wait<Object>([
         repository.getForDate(today),
         repository.getGoal(),
       ]);
+      recordResult = results[0] as DailyStepsResult<DailyStepRecord?>;
+      goalResult = results[1] as DailyStepsResult<StepGoal?>;
     } on Object {
-      await metricsFuture;
-      if (!mounted || request != _request) return;
-      if (!_sameOwner(_resolveOwner(), owner)) return;
-      _clearMotionBaselines();
-      setState(() {
-        _loading = false;
-        _error = _failureMessage(DailyStepsFailureKind.unexpected);
-      });
-      return;
+      thrownFailure = DailyStepsFailureKind.unexpected;
     }
+
     await metricsFuture;
     if (!mounted || request != _request) return;
     if (!_sameOwner(_resolveOwner(), owner)) return;
-    final recordResult = results[0] as DailyStepsResult<DailyStepRecord?>;
-    final goalResult = results[1] as DailyStepsResult<StepGoal?>;
-    if (recordResult case DailyStepsFailure<DailyStepRecord?>(:final kind)) {
+
+    final recordFailureKind = thrownFailure ??
+        (recordResult is DailyStepsFailure<DailyStepRecord?>
+            ? recordResult.kind
+            : null);
+    final goalFailureKind = thrownFailure ??
+        (goalResult is DailyStepsFailure<StepGoal?> ? goalResult.kind : null);
+
+    // Non-transient failures (unauthenticated, permissionDenied,
+    // ownershipMismatch, notFound, invalidData, conflict) fail closed.
+    if (recordFailureKind != null &&
+        !_isTransientStepsFailure(recordFailureKind)) {
       _clearMotionBaselines();
       setState(() {
         _loading = false;
-        _error = _failureMessage(kind);
+        _isOfflineFallback = false;
+        _offlineLocalSteps = null;
+        _offlineLocalUpdatedAt = null;
+        _offlineLocalSourceLabel = null;
+        _error = _failureMessage(recordFailureKind);
       });
       return;
     }
-    if (goalResult case DailyStepsFailure<StepGoal?>(:final kind)) {
+    if (goalFailureKind != null && !_isTransientStepsFailure(goalFailureKind)) {
       _clearMotionBaselines();
       setState(() {
         _loading = false;
-        _error = _failureMessage(kind);
+        _isOfflineFallback = false;
+        _offlineLocalSteps = null;
+        _offlineLocalUpdatedAt = null;
+        _offlineLocalSourceLabel = null;
+        _error = _failureMessage(goalFailureKind);
       });
       return;
     }
+
+    if (recordFailureKind != null || goalFailureKind != null) {
+      final failureKind = recordFailureKind ?? goalFailureKind!;
+      if (owner == null) {
+        _clearMotionBaselines();
+        setState(() {
+          _loading = false;
+          _isOfflineFallback = false;
+          _offlineLocalSteps = null;
+          _offlineLocalUpdatedAt = null;
+          _offlineLocalSourceLabel = null;
+          _error = _failureMessage(failureKind);
+        });
+        return;
+      }
+
+      final fallback = await _loadLocalOfflineFallback(
+        owner: owner,
+        todayCarrier: todayCarrier,
+        request: request,
+      );
+      if (!mounted || request != _request) return;
+      if (!_sameOwner(_resolveOwner(), owner)) return;
+
+      final hasPriorOwner = _sameOwner(_dataOwner, owner);
+      final hasPriorSameDay = hasPriorOwner && _loadedDate == today;
+      final preservedRecord = recordFailureKind == null
+          ? (recordResult as DailyStepsSuccess<DailyStepRecord?>).value
+          : (hasPriorSameDay ? _record : null);
+      final preservedGoal = goalFailureKind == null
+          ? (goalResult as DailyStepsSuccess<StepGoal?>).value
+          : (hasPriorOwner ? _goal : null);
+      final priorActivity =
+          hasPriorSameDay && _loadedActivity?.calendarDate == todayCarrier
+          ? _loadedActivity
+          : null;
+      final nextActivity = fallback.activity ?? priorActivity;
+      final nextLocalSteps = recordFailureKind != null
+          ? fallback.localSteps
+          : null;
+      final nextLocalUpdatedAt = recordFailureKind != null
+          ? fallback.localUpdatedAt
+          : null;
+      final nextLocalSourceLabel = recordFailureKind != null
+          ? fallback.sourceLabel
+          : null;
+      final hasUsableData =
+          recordFailureKind == null ||
+          goalFailureKind == null ||
+          preservedRecord != null ||
+          preservedGoal != null ||
+          nextLocalSteps != null ||
+          (nextActivity != null && nextActivity.hasHourlyBreakdown);
+
+      if (!hasUsableData) {
+        _clearMotionBaselines();
+        setState(() {
+          _loading = false;
+          _isOfflineFallback = false;
+          _offlineLocalSteps = null;
+          _offlineLocalUpdatedAt = null;
+          _offlineLocalSourceLabel = null;
+          _error = _failureMessage(failureKind);
+        });
+        return;
+      }
+
+      setState(() {
+        _record = preservedRecord;
+        _goal = preservedGoal;
+        _loadedActivity = nextActivity;
+        _dataOwner = owner;
+        _loadedDate = today;
+        _isOfflineFallback = true;
+        _offlineLocalSteps = nextLocalSteps;
+        _offlineLocalUpdatedAt = nextLocalUpdatedAt;
+        _offlineLocalSourceLabel = nextLocalSourceLabel;
+        _streakRecords = hasPriorSameDay
+            ? _streakRecords
+            : const <DailyStepRecord>[];
+        _goalHistory = hasPriorSameDay
+            ? _goalHistory
+            : const <StepGoalHistoryEntry>[];
+        _streakHistoryPartial = hasPriorSameDay
+            ? _streakHistoryPartial
+            : true;
+        _streakHistoryUnavailable = hasPriorSameDay
+            ? _streakHistoryUnavailable
+            : true;
+        _loading = false;
+        _error = null;
+      });
+      return;
+    }
+
     final goal = (goalResult as DailyStepsSuccess<StepGoal?>).value;
-    final todayCarrier = stepsCalendarDate(today);
     final activity = await _trackingController?.loadActivityForDate(
       todayCarrier,
     );
@@ -711,6 +1085,11 @@ class _DailyStepsPageState extends State<DailyStepsPage>
       _record = (recordResult as DailyStepsSuccess<DailyStepRecord?>).value;
       _goal = goal;
       _loadedActivity = activity;
+      _dataOwner = owner;
+      _isOfflineFallback = false;
+      _offlineLocalSteps = null;
+      _offlineLocalUpdatedAt = null;
+      _offlineLocalSourceLabel = null;
       _streakRecords = streakLoaded.records;
       _goalHistory = streakLoaded.goalHistory;
       _streakHistoryPartial = streakLoaded.isPartial;
@@ -994,6 +1373,16 @@ class _DailyStepsPageState extends State<DailyStepsPage>
                           else if (effectiveError != null)
                             _ErrorCard(message: effectiveError, onRetry: _load)
                           else ...[
+                            if (ownerMatches && _isOfflineFallback) ...[
+                              _OfflineBanner(
+                                message:
+                                    displayedSteps != null || _record != null
+                                    ? 'Offline · Showing saved on-device data for today.'
+                                    : 'Offline · Showing available local data.',
+                                onRetry: _load,
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                            ],
                             Builder(
                               builder: (context) {
                                 final today = _today;
@@ -1590,6 +1979,97 @@ class _WalkingMetricsSection extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+class _OfflineBanner extends StatelessWidget {
+  const _OfflineBanner({required this.message, required this.onRetry});
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic = theme.extension<AppSemanticColors>();
+    final accent = semantic?.warning ?? colors.onSurfaceVariant;
+    final textScale = (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(
+      1.0,
+      3.0,
+    );
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: DecoratedBox(
+        key: const Key('daily_steps_offline_banner'),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerHighest.withValues(alpha: 0.7),
+          borderRadius: BorderRadius.circular(AppRadii.control),
+          border: Border.all(
+            color: colors.outlineVariant.withValues(alpha: 0.8),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final stack = constraints.maxWidth < 300 || textScale >= 1.35;
+              final notice = Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ExcludeSemantics(
+                    child: Icon(
+                      Icons.cloud_off_outlined,
+                      size: AppIconSizes.standard,
+                      color: accent,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      message,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
+              );
+              final retry = AppActionButton(
+                key: const Key('retry_daily_steps'),
+                label: 'Retry',
+                variant: AppButtonVariant.text,
+                onPressed: onRetry,
+              );
+              if (stack) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    notice,
+                    const SizedBox(height: AppSpacing.xs),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: retry,
+                    ),
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(child: notice),
+                  const SizedBox(width: AppSpacing.sm),
+                  retry,
+                ],
+              );
+            },
+          ),
+        ),
+      ),
     );
   }
 }
