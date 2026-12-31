@@ -17,12 +17,18 @@ import 'package:fittrack/features/settings/presentation/settings_page.dart';
 import 'package:fittrack/shared/widgets/app_action_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../fakes/fake_appearance_preference_repository.dart';
 import '../../../fakes/fake_auth_repository.dart';
 import '../../../fakes/fake_profile_repositories.dart';
 
 void main() {
+  setUp(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
   group('AppTheme shell, navigation, and chip theme consistency', () {
     test('AppBar, NavigationBar, NavigationRail, and Chip themes stay aligned in light and dark modes', () {
       for (final theme in [AppTheme.light, AppTheme.dark]) {

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:fittrack/core/motion/ambient_ticker_controller.dart';
 import 'package:fittrack/core/motion/fit_track_motion.dart';
@@ -117,6 +118,11 @@ Future<void> _advanceWizardToSavedState(WidgetTester tester) async {
 }
 
 void main() {
+  setUp(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
   testWidgets(
     'ProfileOnboardingPage pairs Style E + Style C on wizard progress header, keeps form steps static, and transitions to Style E + Style B on completion',
     (tester) async {

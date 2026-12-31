@@ -149,9 +149,9 @@ void main() {
       final goalsRepo = _FakeWeightGoals();
 
       Widget buildApp() => FitTrackMotionScope(
-        reduceMotion: true,
+        config: const FitTrackMotionConfig(reducedMotion: true),
         child: MaterialApp(
-          theme: AppTheme.light(),
+          theme: AppTheme.light,
           home: AuthRepositoryScope(
             repository: authRepo,
             sessionController: authController,
@@ -239,9 +239,9 @@ void main() {
 
       await tester.pumpWidget(
         FitTrackMotionScope(
-          reduceMotion: true,
+          config: const FitTrackMotionConfig(reducedMotion: true),
           child: MaterialApp(
-            theme: AppTheme.light(),
+            theme: AppTheme.light,
             home: AuthRepositoryScope(
               repository: authRepo,
               sessionController: authController,

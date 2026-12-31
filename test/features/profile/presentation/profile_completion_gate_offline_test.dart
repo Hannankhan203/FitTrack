@@ -1,7 +1,10 @@
 import 'package:fittrack/app/fit_track_app.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
+import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
 import 'package:fittrack/features/auth/presentation/login_page.dart';
+import 'package:fittrack/features/nutrition/data/unavailable_food_repository.dart';
+import 'package:fittrack/features/nutrition/presentation/food_repository_scope.dart';
 import 'package:fittrack/features/profile/data/local_profile_completion_cache.dart';
 import 'package:fittrack/features/profile/domain/fitness_profile.dart';
 import 'package:fittrack/features/profile/domain/personal_profile.dart';
@@ -10,8 +13,12 @@ import 'package:fittrack/features/profile/domain/profile_data_result.dart';
 import 'package:fittrack/features/profile/domain/profile_values.dart';
 import 'package:fittrack/features/profile/presentation/profile_completion_gate.dart';
 import 'package:fittrack/features/profile/presentation/profile_onboarding_page.dart';
+import 'package:fittrack/features/profile/presentation/profile_repository_scope.dart';
+import 'package:fittrack/features/workouts/data/exercise_repository.dart';
+import 'package:fittrack/features/workouts/presentation/exercise_repository_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../fakes/fake_appearance_preference_repository.dart';
 import '../../../fakes/fake_auth_repository.dart';
@@ -63,6 +70,11 @@ Future<void> _pumpSettleSafe(WidgetTester tester) async {
 }
 
 void main() {
+  setUp(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
   group('LocalProfileCompletionCache', () {
     test('normalizes UUID casing and isolates owners', () async {
       final kv = _InMemoryKeyValueStore();
@@ -113,14 +125,33 @@ void main() {
           ..fitness.ownerUserId = _ownerA
           ..targets.ownerUserId = _ownerA;
 
-        await tester.pumpWidget(
-          MaterialApp(
-            home: ProfileCompletionGate(
-              repositories: onlineData.bundle,
-              sessionController: session,
-              completionCache: cache,
+        Widget buildGateApp({
+          Key? gateKey,
+          required ProfileDataRepositories repositories,
+        }) => FoodRepositoryScope(
+          repository: const UnavailableFoodRepository(),
+          child: ExerciseRepositoryScope(
+            repository: const LocalExerciseRepository(),
+            child: ProfileRepositoryScope(
+              repositories: repositories,
+              child: AuthRepositoryScope(
+                repository: auth,
+                sessionController: session,
+                child: MaterialApp(
+                  home: ProfileCompletionGate(
+                    key: gateKey,
+                    repositories: repositories,
+                    sessionController: session,
+                    completionCache: cache,
+                  ),
+                ),
+              ),
             ),
           ),
+        );
+
+        await tester.pumpWidget(
+          buildGateApp(repositories: onlineData.bundle),
         );
         await _pumpSettleSafe(tester);
         expect(find.byType(NavigationBar), findsOneWidget);
@@ -139,13 +170,9 @@ void main() {
           );
 
         await tester.pumpWidget(
-          MaterialApp(
-            home: ProfileCompletionGate(
-              key: const ValueKey('offline_restart'),
-              repositories: offlineData.bundle,
-              sessionController: session,
-              completionCache: cache,
-            ),
+          buildGateApp(
+            gateKey: const ValueKey('offline_restart'),
+            repositories: offlineData.bundle,
           ),
         );
         await _pumpSettleSafe(tester);

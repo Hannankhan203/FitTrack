@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:fittrack/app/fit_track_app.dart';
@@ -37,6 +38,11 @@ const _submitKey = Key('sign_up_submit');
 const _testSignupRedirectUri = 'https://fittrack-test.example/auth/callback';
 
 void main() {
+  setUp(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
   group('SignUpPage validation', () {
     testWidgets('requires a full name', (tester) async {
       await _pumpSignUp(tester, FakeAuthRepository());

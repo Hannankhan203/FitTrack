@@ -31,10 +31,16 @@ import 'package:fittrack/shared/widgets/app_card.dart';
 import 'package:fittrack/shared/widgets/feature_surface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _owner = '123e4567-e89b-42d3-a456-426614174000';
 
 void main() {
+  setUp(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
   group('NutritionProgressSection chart contrast and semantics', () {
     for (final entry in <(String, ThemeData)>[
       ('light', AppTheme.light),
@@ -445,6 +451,7 @@ void main() {
           expect(tester.takeException(), isNull);
 
           // Load error uses themed errorContainer and liveRegion semantics.
+          SharedPreferences.setMockInitialValues(<String, Object>{});
           final failingMeals = _FakeMeals()..failListHistory = true;
           await tester.pumpWidget(
             _wrap(

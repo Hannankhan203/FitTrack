@@ -165,9 +165,9 @@ void main() {
       final goalsRepo = _FakeHydrationGoals()..goal = _goal(_ownerA, targetMl: 2400);
 
       Widget buildApp() => FitTrackMotionScope(
-        reduceMotion: true,
+        config: const FitTrackMotionConfig(reducedMotion: true),
         child: MaterialApp(
-          theme: AppTheme.light(),
+          theme: AppTheme.light,
           home: AuthRepositoryScope(
             repository: authRepo,
             sessionController: authController,
@@ -184,7 +184,10 @@ void main() {
       // Online load populates caches.
       await tester.pumpWidget(buildApp());
       await tester.pumpAndSettle();
-      expect(find.text('600 ml'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('hydration_total'))).data,
+        '600 ml',
+      );
       expect(find.text('2400 ml'), findsOneWidget);
       expect(find.byKey(const Key('hydration_cached_banner')), findsNothing);
 
@@ -199,7 +202,10 @@ void main() {
 
       expect(find.byKey(const Key('hydration_cached_banner')), findsOneWidget);
       expect(find.text('Showing cached data'), findsOneWidget);
-      expect(find.text('600 ml'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('hydration_total'))).data,
+        '600 ml',
+      );
       expect(find.text('2400 ml'), findsOneWidget);
 
       // Yesterday does NOT reuse today's cached entries while offline.
@@ -274,9 +280,9 @@ void main() {
 
       await tester.pumpWidget(
         FitTrackMotionScope(
-          reduceMotion: true,
+          config: const FitTrackMotionConfig(reducedMotion: true),
           child: MaterialApp(
-            theme: AppTheme.light(),
+            theme: AppTheme.light,
             home: AuthRepositoryScope(
               repository: authRepo,
               sessionController: authController,
@@ -292,7 +298,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('hydration_cached_banner')), findsOneWidget);
-      expect(find.text('600 ml'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('hydration_total'))).data,
+        '600 ml',
+      );
 
       // Connectivity returns with updated intake and goal.
       entriesRepo
@@ -313,7 +322,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('hydration_cached_banner')), findsNothing);
-      expect(find.text('950 ml'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('hydration_total'))).data,
+        '950 ml',
+      );
       expect(find.text('2800 ml'), findsOneWidget);
     });
   });

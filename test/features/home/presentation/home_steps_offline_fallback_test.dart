@@ -1,11 +1,12 @@
 import 'dart:async';
 
 import 'package:fittrack/core/motion/fit_track_motion.dart';
+import 'package:fittrack/core/storage/owner_scoped_json_cache.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
-import 'package:fittrack/features/home/domain/home_dashboard.dart';
+import 'package:fittrack/features/home/data/local_home_daily_summary_cache.dart';
 import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
 import 'package:fittrack/features/home/presentation/home_page.dart';
 import 'package:fittrack/features/profile/domain/fitness_profile.dart';
@@ -18,6 +19,7 @@ import 'package:fittrack/features/steps/data/local_step_sync_queue_store.dart';
 import 'package:fittrack/features/steps/domain/daily_step_activity.dart';
 import 'package:fittrack/features/steps/domain/daily_step_checkpoint.dart';
 import 'package:fittrack/features/steps/domain/daily_step_record.dart';
+import 'package:fittrack/features/steps/domain/daily_steps_repository.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_values.dart';
 import 'package:fittrack/features/steps/domain/pending_step_sync_batch.dart';
 import 'package:fittrack/features/steps/domain/step_goal.dart';
@@ -43,6 +45,7 @@ DateTime _yesterday() => _today().subtract(const Duration(days: 1));
 
 class _MemKv
     implements
+        LocalJsonKeyValueStore,
         StepCheckpointKeyValueStore,
         StepSyncQueueKeyValueStore,
         StepActivityKeyValueStore {
@@ -76,37 +79,6 @@ class _FakeTracker extends ChangeNotifier
   void emit(AutomaticStepTrackingSnapshot next) {
     _snapshot = next;
     notifyListeners();
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _ThrowingHomeDashboardRepository implements HomeDashboardRepository {
-  _ThrowingHomeDashboardRepository({
-    required this.currentOwner,
-    this.authenticatedUserChanges,
-  });
-
-  final String? Function() currentOwner;
-  @override
-  final Stream<String?>? authenticatedUserChanges;
-
-  bool shouldThrow = true;
-  HomeDashboardLoadResult? nextResult;
-
-  @override
-  String? currentUserId() => currentOwner();
-
-  @override
-  Future<HomeDashboardLoadResult> loadDaily(DateTime selectedDate) async {
-    if (shouldThrow) {
-      throw StateError('Simulated offline failure');
-    }
-    return nextResult ??
-        const HomeDashboardLoadFailure(
-          HomeDashboardLoadFailureReason.unexpected,
-        );
   }
 
   @override
@@ -210,6 +182,10 @@ Widget _wrapHome({
   Widget child = Scaffold(
     body: HomePage(
       dashboardRepository: dashboardRepository,
+      dailySummaryCache: LocalHomeDailySummaryCache(
+        store: _MemKv(),
+        clock: clock ?? _today,
+      ),
       checkpointStore: checkpointStore,
       syncQueueStore: syncQueueStore,
       trackingController: tracker,
@@ -312,9 +288,11 @@ void main() {
           ),
         );
 
-        final throwingRepo = _ThrowingHomeDashboardRepository(
-          currentOwner: () => _ownerA,
+        final throwingRepo = HomeDashboardRepository(
+          currentUserId: () => _ownerA,
+          clock: () => throw StateError('Simulated offline failure'),
         );
+        addTearDown(throwingRepo.dispose);
 
         await tester.pumpWidget(
           _wrapHome(
@@ -639,12 +617,13 @@ void main() {
         final onlineTime = DateTime.utc(2026, 12, 31, 9);
 
         final profileRepos = FakeProfileRepositories(
-          existingProfile: const PersonalProfile(
+          existingProfile: PersonalProfile(
             userId: _ownerA,
+            fullName: 'Alex Morgan',
             preferredMeasurementUnit: MeasurementSystem.metric,
             heightCm: 170,
           ),
-          existingFitnessProfile: const FitnessProfile(
+          existingFitnessProfile: FitnessProfile(
             userId: _ownerA,
             preferredWeightUnit: WeightUnit.kg,
             currentWeightKg: 70,

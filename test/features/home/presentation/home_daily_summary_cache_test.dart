@@ -10,15 +10,20 @@ import 'package:fittrack/features/home/domain/home_dashboard.dart';
 import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
 import 'package:fittrack/features/home/presentation/home_page.dart';
 import 'package:fittrack/features/hydration/domain/hydration_goal.dart';
+import 'package:fittrack/features/hydration/domain/hydration_repository.dart';
 import 'package:fittrack/features/nutrition/domain/daily_nutrition_summary.dart';
+import 'package:fittrack/features/nutrition/domain/food_nutrition.dart';
 import 'package:fittrack/features/nutrition/domain/meal_entry.dart';
+import 'package:fittrack/features/nutrition/domain/meal_repository.dart';
 import 'package:fittrack/features/nutrition/domain/nutrition_goals.dart';
+import 'package:fittrack/features/nutrition/domain/nutrition_goals_repository.dart';
 import 'package:fittrack/features/profile/domain/fitness_targets.dart';
 import 'package:fittrack/features/steps/data/local_step_checkpoint_store.dart';
 import 'package:fittrack/features/steps/data/local_step_sync_queue_store.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_values.dart';
 import 'package:fittrack/features/weight/domain/weight_goal.dart';
 import 'package:fittrack/features/weight/domain/weight_record.dart';
+import 'package:fittrack/features/weight/domain/weight_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -50,30 +55,237 @@ class _MemKv
   }
 }
 
-class _FakeHomeDashboardRepository implements HomeDashboardRepository {
-  _FakeHomeDashboardRepository(this._owner);
+class _FakeMealRepo implements MealRepository {
+  _FakeMealRepo(this._owner, {required this._calories});
 
   final String? Function() _owner;
-  HomeDashboardLoadResult? nextResult;
-  bool shouldThrow = false;
+  final double Function() _calories;
 
   @override
-  String? currentUserId() => _owner();
+  String? get currentUserId => _owner();
 
   @override
-  Stream<String?>? get authenticatedUserChanges => null;
-
-  @override
-  Future<HomeDashboardLoadResult> loadDaily(DateTime selectedDate) async {
-    if (shouldThrow) throw StateError('Network unavailable');
-    return nextResult ??
-        const HomeDashboardLoadFailure(
-          HomeDashboardLoadFailureReason.unexpected,
-        );
+  Future<MealRepositoryResult<List<MealEntry>>> listForDate(
+    DateTime date, {
+    MealType? mealType,
+    int limit = 100,
+  }) async {
+    final owner = _owner();
+    if (owner == null) {
+      return const MealRepositoryFailure(
+        MealRepositoryFailureKind.unauthenticated,
+      );
+    }
+    final day = stepsCalendarDate(date);
+    final ts = DateTime.utc(day.year, day.month, day.day, 12, 0);
+    return MealRepositorySuccess([
+      MealEntry(
+        id: '123e4567-e89b-42d3-a456-426614174410',
+        ownerUserId: owner,
+        foodId: 'lunch-bowl',
+        foodName: 'Lunch Bowl',
+        mealType: MealType.lunch,
+        calendarDate: day,
+        quantityGrams: 100,
+        nutrition: FoodNutrition(
+          caloriesKcal: _calories(),
+          proteinG: 120,
+          carbohydratesG: 180,
+          fatG: 50,
+        ),
+        createdAt: ts,
+        updatedAt: ts,
+      ),
+    ]);
   }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeNutritionGoalsRepo implements NutritionGoalsRepository {
+  _FakeNutritionGoalsRepo(this._owner);
+
+  final String? Function() _owner;
+
+  @override
+  String? get currentUserId => _owner();
+
+  @override
+  Future<NutritionGoalsResult<NutritionGoals?>> loadCurrent() async {
+    final owner = _owner();
+    if (owner == null) {
+      return const NutritionGoalsFailure(
+        NutritionGoalsFailureKind.unauthenticated,
+      );
+    }
+    final ts = DateTime.utc(2026, 4, 6, 9, 0);
+    return NutritionGoalsSuccess(
+      NutritionGoals(
+        userId: owner,
+        dailyCaloriesKcal: 2100,
+        dailyProteinG: 140,
+        dailyCarbohydratesG: null,
+        dailyFatG: null,
+        createdAt: ts,
+        updatedAt: ts,
+      ),
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeHydrationEntryRepo implements HydrationEntryRepository {
+  _FakeHydrationEntryRepo(this._owner, {required this._consumedMl});
+
+  final String? Function() _owner;
+  final int Function() _consumedMl;
+
+  @override
+  Future<HydrationResult<int>> totalForDate(DateTime date) async {
+    if (_owner() == null) {
+      return const HydrationFailure(HydrationFailureKind.unauthenticated);
+    }
+    return HydrationSuccess(_consumedMl());
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeHydrationGoalRepo implements HydrationGoalRepository {
+  _FakeHydrationGoalRepo(this._owner);
+
+  final String? Function() _owner;
+
+  @override
+  Future<HydrationResult<HydrationGoal?>> getCurrent() async {
+    final owner = _owner();
+    if (owner == null) {
+      return const HydrationFailure(HydrationFailureKind.unauthenticated);
+    }
+    final ts = DateTime.utc(2026, 4, 6, 9, 0);
+    return HydrationSuccess(
+      HydrationGoal(
+        userId: owner,
+        targetMl: 2500,
+        createdAt: ts,
+        updatedAt: ts,
+      ),
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeWeightRecordRepo implements WeightRecordRepository {
+  _FakeWeightRecordRepo(
+    this._owner, {
+    required this._clock,
+    required this._weightKg,
+  });
+
+  final String? Function() _owner;
+  final DateTime Function() _clock;
+  final double Function() _weightKg;
+
+  @override
+  Future<WeightResult<WeightRecord?>> getLatest() async {
+    final owner = _owner();
+    if (owner == null) {
+      return const WeightFailure(WeightFailureKind.unauthenticated);
+    }
+    final day = stepsCalendarDate(_clock());
+    final ts = DateTime.utc(day.year, day.month, day.day, 9, 0);
+    return WeightSuccess(
+      WeightRecord(
+        id: '123e4567-e89b-42d3-a456-426614174111',
+        ownerUserId: owner,
+        weightKg: _weightKg(),
+        measuredOn: day,
+        createdAt: ts,
+        updatedAt: ts,
+      ),
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeWeightGoalRepo implements WeightGoalRepository {
+  _FakeWeightGoalRepo(this._owner, {required this._clock});
+
+  final String? Function() _owner;
+  final DateTime Function() _clock;
+
+  @override
+  Future<WeightResult<WeightGoal?>> getCurrent() async {
+    final owner = _owner();
+    if (owner == null) {
+      return const WeightFailure(WeightFailureKind.unauthenticated);
+    }
+    final day = stepsCalendarDate(_clock());
+    final ts = DateTime.utc(day.year, day.month, day.day, 9, 0);
+    return WeightSuccess(
+      WeightGoal(
+        id: '123e4567-e89b-42d3-a456-426614174222',
+        ownerUserId: owner,
+        targetWeightKg: 72.0,
+        goalCreatedOn: day,
+        createdAt: ts,
+        updatedAt: ts,
+      ),
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _HomeDashboardTestHarness {
+  _HomeDashboardTestHarness({
+    required String? Function() owner,
+    required DateTime Function() clock,
+    this.calories = 1650,
+    this.hydrationMl = 1800,
+    this.weightKg = 74.2,
+  }) {
+    repository = HomeDashboardRepository(
+      currentUserId: owner,
+      meals: _FakeMealRepo(owner, calories: () => calories),
+      nutritionGoals: _FakeNutritionGoalsRepo(owner),
+      hydrationEntries: _FakeHydrationEntryRepo(
+        owner,
+        consumedMl: () => hydrationMl,
+      ),
+      hydrationGoals: _FakeHydrationGoalRepo(owner),
+      weight: WeightRepositories(
+        records: _FakeWeightRecordRepo(
+          owner,
+          clock: clock,
+          weightKg: () => weightKg,
+        ),
+        goals: _FakeWeightGoalRepo(owner, clock: clock),
+        authenticatedUserId: owner,
+      ),
+      clock: () {
+        if (shouldThrow) {
+          throw StateError('Network unavailable');
+        }
+        return clock();
+      },
+    );
+  }
+
+  double calories;
+  int hydrationMl;
+  double weightKg;
+  bool shouldThrow = false;
+  late final HomeDashboardRepository repository;
 }
 
 HomeDashboardDailySummary _fullSummary({
@@ -197,9 +409,9 @@ Widget _wrapHome({
     clock: clock,
   );
   return FitTrackMotionScope(
-    reduceMotion: true,
+    config: const FitTrackMotionConfig(reducedMotion: true),
     child: MaterialApp(
-      theme: AppTheme.light(),
+      theme: AppTheme.light,
       home: authController == null
           ? Scaffold(body: home)
           : AuthRepositoryScope(
@@ -397,15 +609,18 @@ void main() {
       final authController = AuthSessionController(authRepo);
       await authController.start();
 
-      final repo = _FakeHomeDashboardRepository(() => authController.userId);
-      repo.nextResult = HomeDashboardLoaded(
-        _fullSummary(owner: _ownerA, date: now, hydrationMl: 1800, weightKg: 74.2),
+      final harness = _HomeDashboardTestHarness(
+        owner: () => authController.userId,
+        clock: () => now,
+        hydrationMl: 1800,
+        weightKg: 74.2,
       );
+      addTearDown(harness.repository.dispose);
 
       final cache = LocalHomeDailySummaryCache(store: kv, clock: () => now);
       await tester.pumpWidget(
         _wrapHome(
-          repo: repo,
+          repo: harness.repository,
           cache: cache,
           kv: kv,
           clock: () => now,
@@ -419,13 +634,13 @@ void main() {
       expect(find.text('1.80 L'), findsOneWidget);
 
       // Recreate HomePage completely (cold restart) while offline.
-      repo.shouldThrow = true;
+      harness.shouldThrow = true;
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
 
       await tester.pumpWidget(
         _wrapHome(
-          repo: repo,
+          repo: harness.repository,
           cache: LocalHomeDailySummaryCache(store: kv, clock: () => now),
           kv: kv,
           clock: () => now,
@@ -465,20 +680,18 @@ void main() {
           await authRepo.changes.close();
         });
 
-        final repo = _FakeHomeDashboardRepository(() => authController.userId);
-        repo.nextResult = HomeDashboardLoaded(
-          _fullSummary(
-            owner: _ownerA,
-            date: currentNow,
-            calories: 1650,
-            hydrationMl: 1800,
-            weightKg: 74.2,
-          ),
+        final harness = _HomeDashboardTestHarness(
+          owner: () => authController.userId,
+          clock: () => currentNow,
+          calories: 1650,
+          hydrationMl: 1800,
+          weightKg: 74.2,
         );
+        addTearDown(harness.repository.dispose);
 
         await tester.pumpWidget(
           _wrapHome(
-            repo: repo,
+            repo: harness.repository,
             cache: LocalHomeDailySummaryCache(store: kv, clock: () => currentNow),
             kv: kv,
             clock: () => currentNow,
@@ -489,12 +702,12 @@ void main() {
         expect(find.text('1,650 kcal'), findsOneWidget);
 
         // Cold restart offline shows cached data banner.
-        repo.shouldThrow = true;
+        harness.shouldThrow = true;
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpAndSettle();
         await tester.pumpWidget(
           _wrapHome(
-            repo: repo,
+            repo: harness.repository,
             cache: LocalHomeDailySummaryCache(store: kv, clock: () => currentNow),
             kv: kv,
             clock: () => currentNow,
@@ -517,16 +730,11 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('home_cached_banner')), findsOneWidget);
 
-        repo.shouldThrow = false;
-        repo.nextResult = HomeDashboardLoaded(
-          _fullSummary(
-            owner: _ownerA,
-            date: currentNow,
-            calories: 2050,
-            hydrationMl: 2200,
-            weightKg: 73.5,
-          ),
-        );
+        harness
+          ..shouldThrow = false
+          ..calories = 2050
+          ..hydrationMl = 2200
+          ..weightKg = 73.5;
         await tester.tap(find.byKey(const Key('home_cached_retry')));
         await tester.pumpAndSettle();
 
@@ -537,12 +745,12 @@ void main() {
 
         // Next calendar day offline must NOT reuse yesterday's cached summary.
         currentNow = DateTime(2026, 4, 7, 8, 0);
-        repo.shouldThrow = true;
+        harness.shouldThrow = true;
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpAndSettle();
         await tester.pumpWidget(
           _wrapHome(
-            repo: repo,
+            repo: harness.repository,
             cache: LocalHomeDailySummaryCache(store: kv, clock: () => currentNow),
             kv: kv,
             clock: () => currentNow,

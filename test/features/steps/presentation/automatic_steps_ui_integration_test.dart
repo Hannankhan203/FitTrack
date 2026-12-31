@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
+import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
+import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
 import 'package:fittrack/features/home/domain/home_dashboard_repository.dart';
 import 'package:fittrack/features/home/presentation/home_page.dart';
 import 'package:fittrack/features/steps/data/automatic_step_sync_coordinator.dart';
@@ -11,6 +13,7 @@ import 'package:fittrack/features/steps/data/local_step_tracking_preferences_sto
 import 'package:fittrack/features/steps/domain/daily_step_checkpoint.dart';
 import 'package:fittrack/features/steps/domain/daily_step_record.dart';
 import 'package:fittrack/features/steps/domain/daily_steps_repository.dart';
+import 'package:fittrack/features/steps/domain/daily_steps_values.dart';
 import 'package:fittrack/features/steps/domain/step_sensor_source.dart';
 import 'package:fittrack/features/steps/domain/step_tracking_models.dart';
 import 'package:fittrack/features/steps/presentation/automatic_step_tracker_controller.dart';
@@ -21,6 +24,7 @@ import 'package:fittrack/features/steps/presentation/step_record_details_page.da
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../fakes/fake_auth_repository.dart';
 import '../support/fake_daily_steps_repository.dart';
 import '../support/pump_until_complete.dart';
 
@@ -173,13 +177,25 @@ class _FakeSensorSource implements StepSensorSource {
 Widget _wrap({
   required Widget child,
   required AutomaticStepTrackerController controller,
-}) => FitTrackMotionScope(
-  config: const FitTrackMotionConfig(reducedMotion: true),
-  child: AutomaticStepTrackerScope(
+  AuthSessionController? sessionController,
+  FakeAuthRepository? authRepository,
+}) {
+  Widget wrapped = AutomaticStepTrackerScope(
     controller: controller,
     child: MaterialApp(theme: AppTheme.light, home: child),
-  ),
-);
+  );
+  if (sessionController != null) {
+    wrapped = AuthRepositoryScope(
+      repository: authRepository,
+      sessionController: sessionController,
+      child: wrapped,
+    );
+  }
+  return FitTrackMotionScope(
+    config: const FitTrackMotionConfig(reducedMotion: true),
+    child: wrapped,
+  );
+}
 
 DateTime _todayLocal() {
   final now = DateTime.now();
@@ -187,8 +203,10 @@ DateTime _todayLocal() {
 }
 
 final class _UiTestFixture {
-  _UiTestFixture() {
+  _UiTestFixture({DateTime? clockNow}) {
     today = _todayLocal();
+    final effectiveNow =
+        clockNow ?? DateTime(today.year, today.month, today.day, 12, 0);
     sensor = _FakeSensorSource();
     stepsRepo = FakeDailyStepsRepository();
     sync = AutomaticStepSyncCoordinator(
@@ -198,13 +216,13 @@ final class _UiTestFixture {
         stepThreshold: 25,
         debounceInterval: Duration(seconds: 30),
       ),
-      clock: () => DateTime(today.year, today.month, today.day, 12, 0),
+      clock: () => effectiveNow,
     );
     tracker = AutomaticStepTrackerController(
       sensorSource: sensor,
       preferencesStore: LocalStepTrackingPreferencesStore(store: _MemPrefsKv()),
       syncCoordinator: sync,
-      clock: () => DateTime(today.year, today.month, today.day, 12, 0),
+      clock: () => effectiveNow,
     );
     addTearDown(sensor.close);
     addTearDown(tracker.dispose);
@@ -215,6 +233,52 @@ final class _UiTestFixture {
   late final FakeDailyStepsRepository stepsRepo;
   late final AutomaticStepSyncCoordinator sync;
   late final AutomaticStepTrackerController tracker;
+}
+
+Future<void> _seedLiveSteps(
+  WidgetTester tester,
+  _UiTestFixture f, {
+  required String ownerUserId,
+  required int deltaSteps,
+  DateTime? timestamp,
+}) async {
+  await pumpUntilComplete(
+    tester,
+    f.tracker.syncWithAuthSession(
+      status: AuthSessionStatus.authenticated,
+      userId: ownerUserId,
+      generation: 1,
+    ),
+    description: 'seed live steps auth init',
+  );
+  await pumpUntilComplete(
+    tester,
+    f.tracker.enable(),
+    description: 'seed live steps tracker enable',
+  );
+  final t0 =
+      timestamp ?? DateTime(f.today.year, f.today.month, f.today.day, 12, 0);
+  f.sensor.emit(
+    StepSensorReading(
+      sensorKind: StepSensorKind.stepCounter,
+      rawValue: 1000,
+      timestamp: t0,
+      elapsedRealtimeMs: 1000,
+    ),
+  );
+  f.sensor.emit(
+    StepSensorReading(
+      sensorKind: StepSensorKind.stepCounter,
+      rawValue: 1000.0 + deltaSteps,
+      timestamp: t0.add(const Duration(seconds: 10)),
+      elapsedRealtimeMs: 11000,
+    ),
+  );
+  await pumpUntilComplete(
+    tester,
+    f.tracker.waitForPendingReadings(),
+    description: 'seed live steps readings 1000->${1000 + deltaSteps}',
+  );
 }
 
 void main() {
@@ -729,4 +793,263 @@ void main() {
       expect(localTracker.snapshot.isRolloverBlocked, isFalse);
     },
   );
+
+  group('DailyStepsPage live snapshot owner and date isolation', () {
+    testWidgets(
+      'unscoped DailyStepsPage displays valid live snapshot instead of Not recorded',
+      (tester) async {
+        final f = _UiTestFixture();
+        try {
+          await _seedLiveSteps(
+            tester,
+            f,
+            ownerUserId: _owner,
+            deltaSteps: 15,
+          );
+
+          await tester.pumpWidget(
+            _wrap(
+              controller: f.tracker,
+              child: DailyStepsPage(
+                repository: f.stepsRepo,
+                trackingController: f.tracker,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(f.tracker.snapshot.ownerUserId, _owner);
+          expect(f.tracker.snapshot.todaySteps, 15);
+          expect(find.byKey(const Key('daily_steps_count')), findsOneWidget);
+          expect(find.text('15'), findsOneWidget);
+          expect(find.text('Not recorded'), findsNothing);
+          expect(find.text('Automatic device tracking'), findsOneWidget);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          f.tracker.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'session-scoped DailyStepsPage with unresolved owner fails closed and hides live snapshot',
+      (tester) async {
+        final f = _UiTestFixture();
+        final authRepo = FakeAuthRepository(
+          initialStatus: AuthSessionStatus.unauthenticated,
+        );
+        final session = AuthSessionController(authRepo);
+        await session.start();
+        addTearDown(() async {
+          session.dispose();
+          await authRepo.changes.close();
+        });
+
+        try {
+          await _seedLiveSteps(
+            tester,
+            f,
+            ownerUserId: _owner,
+            deltaSteps: 15,
+          );
+
+          await tester.pumpWidget(
+            _wrap(
+              controller: f.tracker,
+              sessionController: session,
+              authRepository: authRepo,
+              child: DailyStepsPage(
+                repository: f.stepsRepo,
+                trackingController: f.tracker,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(f.tracker.snapshot.todaySteps, 15);
+          expect(find.byKey(const Key('daily_steps_error')), findsOneWidget);
+          expect(find.text('15'), findsNothing);
+          expect(find.text('Automatic device tracking'), findsNothing);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          f.tracker.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'session-scoped DailyStepsPage hides snapshot from another owner and displays matching owner',
+      (tester) async {
+        final f = _UiTestFixture();
+        final authRepo = FakeAuthRepository(
+          initialStatus: AuthSessionStatus.authenticated,
+          initialUserId: _owner,
+        );
+        final session = AuthSessionController(authRepo);
+        await session.start();
+        addTearDown(() async {
+          session.dispose();
+          await authRepo.changes.close();
+        });
+
+        try {
+          await _seedLiveSteps(
+            tester,
+            f,
+            ownerUserId: _otherOwner,
+            deltaSteps: 15,
+          );
+
+          await tester.pumpWidget(
+            _wrap(
+              controller: f.tracker,
+              sessionController: session,
+              authRepository: authRepo,
+              child: DailyStepsPage(
+                repository: f.stepsRepo,
+                trackingController: f.tracker,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(f.tracker.snapshot.ownerUserId, _otherOwner);
+          expect(f.tracker.snapshot.todaySteps, 15);
+          expect(find.byKey(const Key('daily_steps_count')), findsOneWidget);
+          expect(find.text('Not recorded'), findsOneWidget);
+          expect(find.text('15'), findsNothing);
+          expect(find.text('Automatic device tracking'), findsNothing);
+
+          // Switching tracker to the matching owner (different UUID casing) displays live steps.
+          await tester.runAsync(
+            () => f.tracker.syncWithAuthSession(
+              status: AuthSessionStatus.authenticated,
+              userId: _owner.toUpperCase(),
+              generation: 2,
+            ),
+          );
+          await tester.pumpAndSettle();
+          await pumpUntilComplete(
+            tester,
+            f.tracker.enable(),
+            description: 'enable tracker for matching owner',
+          );
+          final t0 = DateTime(f.today.year, f.today.month, f.today.day, 12, 1);
+          f.sensor.emit(
+            StepSensorReading(
+              sensorKind: StepSensorKind.stepCounter,
+              rawValue: 2000,
+              timestamp: t0,
+              elapsedRealtimeMs: 20000,
+            ),
+          );
+          f.sensor.emit(
+            StepSensorReading(
+              sensorKind: StepSensorKind.stepCounter,
+              rawValue: 2015,
+              timestamp: t0.add(const Duration(seconds: 5)),
+              elapsedRealtimeMs: 25000,
+            ),
+          );
+          await pumpUntilComplete(
+            tester,
+            f.tracker.waitForPendingReadings(),
+            description: 'matching owner readings 2000->2015',
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.text('15'), findsOneWidget);
+          expect(find.text('Not recorded'), findsNothing);
+          expect(find.text('Automatic device tracking'), findsOneWidget);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          f.tracker.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'DailyStepsPage rejects live snapshots with mismatched date or disabled state',
+      (tester) async {
+        final today = _todayLocal();
+        final yesterday = DateTime(today.year, today.month, today.day - 1);
+        final yesterdayNoon = DateTime(
+          yesterday.year,
+          yesterday.month,
+          yesterday.day,
+          12,
+          0,
+        );
+        final staleFixture = _UiTestFixture(clockNow: yesterdayNoon);
+        try {
+          await _seedLiveSteps(
+            tester,
+            staleFixture,
+            ownerUserId: _owner,
+            deltaSteps: 15,
+            timestamp: yesterdayNoon,
+          );
+
+          await tester.pumpWidget(
+            _wrap(
+              controller: staleFixture.tracker,
+              child: DailyStepsPage(
+                repository: staleFixture.stepsRepo,
+                trackingController: staleFixture.tracker,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(staleFixture.tracker.snapshot.ownerUserId, _owner);
+          expect(staleFixture.tracker.snapshot.todaySteps, 15);
+          expect(
+            staleFixture.tracker.snapshot.activeDate,
+            stepsCalendarDate(yesterday),
+          );
+          expect(find.byKey(const Key('daily_steps_count')), findsOneWidget);
+          expect(find.text('Not recorded'), findsOneWidget);
+          expect(find.text('15'), findsNothing);
+          expect(find.text('Automatic device tracking'), findsNothing);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          staleFixture.tracker.dispose();
+        }
+
+        // Disabled tracking snapshot is not rendered as active live steps.
+        final todayFixture = _UiTestFixture();
+        try {
+          await _seedLiveSteps(
+            tester,
+            todayFixture,
+            ownerUserId: _owner,
+            deltaSteps: 15,
+          );
+
+          await tester.pumpWidget(
+            _wrap(
+              controller: todayFixture.tracker,
+              child: DailyStepsPage(
+                repository: todayFixture.stepsRepo,
+                trackingController: todayFixture.tracker,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('15'), findsOneWidget);
+
+          await tester.runAsync(() => todayFixture.tracker.disable());
+          await tester.pumpAndSettle();
+
+          expect(todayFixture.tracker.snapshot.isEnabled, isFalse);
+          expect(find.text('Not recorded'), findsOneWidget);
+          expect(find.text('15'), findsNothing);
+          expect(find.text('Automatic device tracking'), findsNothing);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          todayFixture.tracker.dispose();
+        }
+      },
+    );
+  });
 }

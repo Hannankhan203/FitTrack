@@ -16,6 +16,7 @@ import 'package:fittrack/features/steps/presentation/daily_steps_page.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../fakes/fake_appearance_preference_repository.dart';
 import '../fakes/fake_auth_repository.dart';
@@ -73,6 +74,11 @@ void main() {
   const stepChannel = MethodChannel(
     MethodChannelStepNotificationService.methodChannelName,
   );
+
+  setUp(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
 
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger

@@ -15,6 +15,7 @@ import 'package:fittrack/features/weight/presentation/weight_management_page.dar
 import 'package:fittrack/features/weight/presentation/weight_repository_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../fakes/fake_profile_repositories.dart';
 
@@ -41,6 +42,11 @@ WeightGoal _goal(double kg, {String owner = _ownerA}) => WeightGoal(
 );
 
 void main() {
+  setUp(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
   group('Home weight dashboard', () {
     testWidgets(
       'shows actual latest weight in Daily overview without Quick actions or redundant Weight management card',

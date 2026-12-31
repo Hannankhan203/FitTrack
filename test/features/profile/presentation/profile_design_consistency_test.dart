@@ -17,6 +17,7 @@ import 'package:fittrack/shared/widgets/app_progress_indicator.dart';
 import 'package:fittrack/shared/widgets/section_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../fakes/fake_auth_repository.dart';
 import '../../../fakes/fake_profile_repositories.dart';
@@ -29,6 +30,11 @@ Future<void> _pumpSettleSafe(WidgetTester tester) async {
 }
 
 void main() {
+  setUp(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
   group('Profile, Onboarding, and Fitness Goals design consistency', () {
     testWidgets(
       'ProfileCompletionGate error uses AppCard, live-region errorContainer, AppActionButtons, and fits 320px at 2.0x in light and dark',

@@ -617,6 +617,7 @@ const _orderedMigrationFiles = <String>[
   '202612250028_tracking_schedules.sql',
   '202612260029_workout_template_delete_set_null.sql',
   '202612300030_daily_step_goal_history.sql',
+  '202612300031_restrict_tracking_schedule_inserts_to_training.sql',
 ];
 
 void main() {
@@ -636,7 +637,7 @@ void main() {
   };
 
   test('ordered source migrations and all application tables stay inventoried', () {
-    expect(migrationFiles, hasLength(30));
+    expect(migrationFiles, hasLength(31));
     expect(migrationByName.keys.toList(), _orderedMigrationFiles);
     expect(_tableColumns, hasLength(22));
     for (final table in _tableColumns.keys) {
@@ -2705,6 +2706,52 @@ void main() {
       contains('create policy daily_step_goal_history_deletion_freeze'),
     );
   });
+
+  test(
+    'migration 031 restricts tracking_schedule_preferences inserts to training while preserving history and controls',
+    () {
+      final migration031 =
+          migrationByName['202612300031_restrict_tracking_schedule_inserts_to_training.sql']!;
+
+      expect(
+        migration031,
+        contains(
+          'drop policy if exists tracking_schedule_preferences_owner_insert '
+          'on public.tracking_schedule_preferences;',
+        ),
+      );
+      expect(
+        migration031,
+        contains(
+          'create policy tracking_schedule_preferences_owner_insert '
+          'on public.tracking_schedule_preferences '
+          'for insert to authenticated '
+          "with check ( (select auth.uid()) = user_id and category = 'training' );",
+        ),
+      );
+
+      // Additive RLS-only tightening: preserves SELECT access, table shape,
+      // historical rows, immutability trigger, grants, and deletion freeze.
+      expect(
+        migration031,
+        isNot(contains('tracking_schedule_preferences_owner_select')),
+      );
+      expect(
+        migration031,
+        isNot(contains('tracking_schedule_preferences_deletion_freeze')),
+      );
+      expect(migration031, isNot(contains('for select')));
+      expect(migration031, isNot(contains('alter table')));
+      expect(migration031, isNot(contains('drop table')));
+      expect(migration031, isNot(contains('create table')));
+      expect(migration031, isNot(contains('delete from')));
+      expect(migration031, isNot(contains('update public.')));
+      expect(migration031, isNot(contains('drop trigger')));
+      expect(migration031, isNot(contains('create trigger')));
+      expect(migration031, isNot(contains('grant ')));
+      expect(migration031, isNot(contains('revoke ')));
+    },
+  );
 }
 
 String _normalizeSql(String sql) => sql

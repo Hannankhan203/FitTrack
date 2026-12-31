@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:fittrack/app/fit_track_app.dart';
 import 'package:fittrack/core/constants/app_spacing.dart';
@@ -43,6 +44,11 @@ Future<void> _pumpSettleSafe(WidgetTester tester) async {
 }
 
 void main() {
+  setUp(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
   group('Home Dashboard animations', () {
     testWidgets(
       'HomePage shares one 14-second AmbientMotionHost across Style E background, Style C header lines, and Daily Goals while scoping Style D featured workout rings to a local 3.2-second ambientPulse host in light and dark themes',

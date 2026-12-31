@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_iconography.dart';
@@ -30,6 +31,11 @@ import 'package:fittrack/shared/widgets/section_switcher.dart';
 const _owner = '123e4567-e89b-42d3-a456-426614174000';
 
 void main() {
+  setUp(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
   testWidgets('empty day and no goals have explicit zero and unset states', (
     tester,
   ) async {
@@ -1930,6 +1936,7 @@ void main() {
         );
 
         // Unavailable goals provide explicit unavailable calorie and macro summaries.
+        SharedPreferences.setMockInitialValues(<String, Object>{});
         final failedGoals = _Goals()..failLoad = true;
         await tester.pumpWidget(
           _app(meals: meals, goals: failedGoals, refreshVersion: 2),

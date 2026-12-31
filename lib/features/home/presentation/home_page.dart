@@ -1211,9 +1211,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           return;
         }
         setState(() {
-          if (reason == HomeDashboardLoadFailureReason.unauthenticated ||
-              reason == HomeDashboardLoadFailureReason.ownershipMismatch ||
-              reason == HomeDashboardLoadFailureReason.permissionDenied) {
+          if (reason == HomeDashboardLoadFailureReason.unauthenticated) {
             _summary = null;
             _stepsSummaryOwner = null;
             _stepsSummaryDate = null;

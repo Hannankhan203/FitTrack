@@ -142,10 +142,10 @@ class _HydrationPageState extends State<HydrationPage> {
         : null;
 
     final candidates = <String>[
-      if (explicit != null) explicit,
-      if (authOwner != null) authOwner,
-      if (entryOwner != null) entryOwner,
-      if (goalOwner != null) goalOwner,
+      ?explicit,
+      ?authOwner,
+      ?entryOwner,
+      ?goalOwner,
     ];
     if (candidates.isEmpty) return null;
     final first = candidates.first;

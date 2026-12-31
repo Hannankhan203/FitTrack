@@ -195,9 +195,9 @@ void main() {
         required NutritionGoalsRepository goals,
         required DateTime date,
       }) => FitTrackMotionScope(
-        reduceMotion: true,
+        config: const FitTrackMotionConfig(reducedMotion: true),
         child: MaterialApp(
-          theme: AppTheme.light(),
+          theme: AppTheme.light,
           home: Scaffold(
             body: DailyNutritionDashboardPage(
               date: date,

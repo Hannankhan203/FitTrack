@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:fittrack/app/fit_track_app.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
@@ -12,6 +13,11 @@ import '../../../fakes/fake_profile_repositories.dart';
 import '../../../fakes/fake_appearance_preference_repository.dart';
 
 void main() {
+  setUp(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
   test('unit conversions preserve the physical value to display precision', () {
     expect(centimetersFromFeetAndInches(5, 10), closeTo(177.8, 0.0001));
     expect(kilogramsFromPounds(150), closeTo(68.0388555, 0.000001));

@@ -348,6 +348,21 @@ class _DailyStepsPageState extends State<DailyStepsPage>
       _offlineLocalUpdatedAt != null &&
       !_offlineLocalUpdatedAt!.isBefore(record.updatedAt);
 
+  bool _liveSnapshotMatchesOwner(AutomaticStepTrackingSnapshot? live) {
+    final snapshotOwner = live?.ownerUserId;
+    if (snapshotOwner == null || snapshotOwner.trim().isEmpty) return false;
+    final knownOwner = _knownOwner;
+    if (knownOwner != null) {
+      return _sameOwner(snapshotOwner, knownOwner);
+    }
+    if (_sessionController != null) return false;
+    final recordOwner = _record?.ownerUserId;
+    if (recordOwner != null) {
+      return _sameOwner(snapshotOwner, recordOwner);
+    }
+    return true;
+  }
+
   int? _resolveDisplayedSteps(
     DateTime today,
     AutomaticStepTrackingSnapshot? live,
@@ -356,8 +371,7 @@ class _DailyStepsPageState extends State<DailyStepsPage>
     final todayCarrier = stepsCalendarDate(today);
     final liveMatchesToday =
         live != null &&
-        live.ownerUserId != null &&
-        (_knownOwner != null && _sameOwner(live.ownerUserId, _knownOwner)) &&
+        _liveSnapshotMatchesOwner(live) &&
         live.activeDate == todayCarrier &&
         live.todaySteps != null;
     if (!liveMatchesToday) {
@@ -422,8 +436,7 @@ class _DailyStepsPageState extends State<DailyStepsPage>
         return _offlineLocalSourceLabel ?? 'Saved on device · Offline';
       }
       if (live != null &&
-          live.ownerUserId != null &&
-          (_knownOwner == null || _sameOwner(live.ownerUserId, _knownOwner)) &&
+          _liveSnapshotMatchesOwner(live) &&
           live.activeDate == stepsCalendarDate(today) &&
           live.isEnabled &&
           live.todaySteps != null &&
@@ -439,8 +452,7 @@ class _DailyStepsPageState extends State<DailyStepsPage>
     if (record.source == StepRecordingSource.manual) {
       final incrementedAfterManual =
           live != null &&
-          live.ownerUserId != null &&
-          (_knownOwner == null || _sameOwner(live.ownerUserId, _knownOwner)) &&
+          _liveSnapshotMatchesOwner(live) &&
           live.activeDate == stepsCalendarDate(today) &&
           live.manualBaselineUpdatedAt != null &&
           live.manualBaselineUpdatedAt!.isAtSameMomentAs(record.updatedAt) &&

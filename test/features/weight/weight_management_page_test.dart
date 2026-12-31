@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/core/motion/fit_track_motion.dart';
+import 'package:fittrack/core/storage/owner_scoped_json_cache.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/shared/widgets/app_card.dart';
 import 'package:fittrack/shared/widgets/section_header.dart';
@@ -15,6 +16,7 @@ import 'package:fittrack/features/profile/domain/fitness_targets.dart';
 import 'package:fittrack/features/profile/domain/profile_data_result.dart';
 import 'package:fittrack/features/profile/domain/profile_values.dart';
 import 'package:fittrack/features/profile/presentation/profile_repository_scope.dart';
+import 'package:fittrack/features/weight/data/local_latest_weight_cache.dart';
 import 'package:fittrack/features/weight/domain/bmi_calculator.dart';
 import 'package:fittrack/features/weight/domain/weight_goal.dart';
 import 'package:fittrack/features/weight/domain/weight_record.dart';
@@ -1784,7 +1786,9 @@ void main() {
                   goals: goals,
                   authenticatedUserId: () => _owner,
                 ),
-                child: const WeightManagementPage(),
+                child: WeightManagementPage(
+                  cache: LocalLatestWeightCache(store: _MemKv()),
+                ),
               ),
             ),
           ),
@@ -1832,7 +1836,9 @@ void main() {
                   goals: _FakeGoals(),
                   authenticatedUserId: () => _owner,
                 ),
-                child: const WeightManagementPage(),
+                child: WeightManagementPage(
+                  cache: LocalLatestWeightCache(store: _MemKv()),
+                ),
               ),
             ),
           ),
@@ -2061,7 +2067,9 @@ void main() {
                   goals: _FakeGoals(),
                   authenticatedUserId: () => _owner,
                 ),
-                child: const WeightManagementPage(),
+                child: WeightManagementPage(
+                  cache: LocalLatestWeightCache(store: _MemKv()),
+                ),
               ),
             ),
           ),
@@ -2107,6 +2115,7 @@ void main() {
                   authenticatedUserId: () => _owner,
                 ),
                 child: WeightManagementPage(
+                  cache: LocalLatestWeightCache(store: _MemKv()),
                   initialFitnessProfile: _fitnessWithUnit(
                     WeightUnit.lb,
                     userId: '123e4567-e89b-42d3-a456-426614174999',
@@ -2235,6 +2244,7 @@ Future<void> _pumpPage(
             goals: goals,
             authenticatedUserId: () => records.activeOwner,
           ),
+          cache: LocalLatestWeightCache(store: _MemKv()),
         ),
       ),
     ),
@@ -2494,5 +2504,24 @@ class _FakeGoals implements WeightGoalRepository {
       updatedAt: _now.add(const Duration(minutes: 1)),
     );
     return WeightSuccess(goal!);
+  }
+}
+
+class _MemKv implements LocalJsonKeyValueStore {
+  final Map<String, String> values = <String, String>{};
+
+  @override
+  Future<String?> readString(String key) async => values[key];
+
+  @override
+  Future<bool> writeString(String key, String value) async {
+    values[key] = value;
+    return true;
+  }
+
+  @override
+  Future<bool> remove(String key) async {
+    values.remove(key);
+    return true;
   }
 }
