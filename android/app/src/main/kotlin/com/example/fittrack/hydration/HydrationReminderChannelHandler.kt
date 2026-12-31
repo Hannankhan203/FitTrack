@@ -713,6 +713,24 @@ class HydrationReminderChannelHandler internal constructor(
             shouldScheduleAlarm && !hasPendingAlarm -> HydrationDiagnosticErrorCategory.ALARM_MISSING
             else -> null
         }
+        val lastScheduleOutcome = HydrationDeliveryOutcome.fromId(activeState.lastScheduleOutcome)
+            ?.takeIf { it.isSchedulingOutcome }
+            ?.id
+        val lastScheduleErrorCategory = HydrationDiagnosticErrorCategory.sanitize(
+            activeState.lastScheduleErrorCategory,
+        )
+        val deliveryEventHistory: List<Map<String, Any?>> = activeState.deliveryEventHistory
+            .mapNotNull { it.sanitized() }
+            .sortedBy { it.eventEpochMs }
+            .takeLast(HydrationReminderStore.MAX_DELIVERY_EVENT_HISTORY)
+            .map { event ->
+                mapOf(
+                    "eventEpochMs" to event.eventEpochMs,
+                    "plannedSlotEpochMs" to event.plannedSlotEpochMs,
+                    "outcome" to event.outcome.id,
+                    "errorCategory" to HydrationDiagnosticErrorCategory.sanitize(event.errorCategory),
+                )
+            }
 
         return mapOf(
             "isSchemaSupported" to activeState.isSchemaSupported,
@@ -723,6 +741,7 @@ class HydrationReminderChannelHandler internal constructor(
             "snoozeUntilEpochMs" to activeState.snoozeUntilEpochMs,
             "lastFiredSlotEpochMs" to activeState.lastFiredSlotEpochMs,
             "lastAttemptedSlotEpochMs" to activeState.lastAttemptedSlotEpochMs,
+            "lastDeliveryAttemptEpochMs" to activeState.lastDeliveryAttemptEpochMs?.takeIf { it > 0L },
             "nextPlannedTriggerEpochMs" to activeState.nextPlannedTriggerEpochMs,
             "hasPendingAlarm" to hasPendingAlarm,
             "lastDeliveryOutcome" to activeState.lastDeliveryOutcome,
@@ -730,6 +749,10 @@ class HydrationReminderChannelHandler internal constructor(
             "lastAlarmPlannedEpochMs" to activeState.lastAlarmPlannedEpochMs,
             "lastNotificationPostedEpochMs" to activeState.lastNotificationPostedEpochMs,
             "lastErrorCategory" to resolvedErrorCategory,
+            "lastScheduleOutcome" to lastScheduleOutcome,
+            "lastScheduleErrorCategory" to lastScheduleErrorCategory,
+            "lastScheduleUpdatedEpochMs" to activeState.lastScheduleUpdatedEpochMs?.takeIf { it > 0L },
+            "deliveryEventHistory" to deliveryEventHistory,
             "permission" to permission,
             "scheduleStatus" to resolvedScheduleStatus,
             "planStatus" to plan?.status?.id,

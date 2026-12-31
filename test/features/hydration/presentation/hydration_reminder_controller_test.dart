@@ -578,22 +578,48 @@ void main() {
       );
       addTearDown(controller.dispose);
 
+      reminderRepo
+        ..lastDeliveryAttemptEpochMs = 1700000100000
+        ..lastDeliveryOutcome = HydrationDeliveryOutcome.notificationPosted
+        ..lastScheduleOutcome = HydrationDeliveryOutcome.alarmScheduled
+        ..lastScheduleUpdatedEpochMs = 1700000200000
+        ..deliveryEventHistory = const <HydrationDeliveryEvent>[
+          HydrationDeliveryEvent(
+            eventEpochMs: 1700000100000,
+            plannedSlotEpochMs: 1700000100000,
+            outcome: HydrationDeliveryOutcome.notificationPosted,
+          ),
+        ];
       await controller.syncOwner(_ownerA);
       expect(controller.settings.intervalMinutes, 30);
       expect(controller.isDailyGoalPaused, isTrue);
+      expect(controller.lastDeliveryOutcome, HydrationDeliveryOutcome.notificationPosted);
+      expect(controller.deliveryEventHistory, hasLength(1));
 
-      // Switch to ownerB -> clears ownerA transient intake/pause immediately.
+      // Switch to ownerB -> clears ownerA transient intake, pause, diagnostics, and delivery history immediately.
+      reminderRepo
+        ..lastDeliveryAttemptEpochMs = null
+        ..lastDeliveryOutcome = null
+        ..lastScheduleOutcome = null
+        ..lastScheduleUpdatedEpochMs = null
+        ..deliveryEventHistory = const <HydrationDeliveryEvent>[];
       await controller.syncOwner(_ownerB, syncProgress: false);
       expect(controller.activeOwnerUserId, _ownerB);
       expect(controller.settings.intervalMinutes, 180);
       expect(controller.isDailyGoalPaused, isFalse);
       expect(controller.hydrationSnapshot, isNull);
+      expect(controller.lastDeliveryAttemptEpochMs, isNull);
+      expect(controller.lastDeliveryOutcome, isNull);
+      expect(controller.lastScheduleOutcome, isNull);
+      expect(controller.lastScheduleUpdatedEpochMs, isNull);
+      expect(controller.deliveryEventHistory, isEmpty);
 
       // Sign out -> clears transient state and invokes clearActiveOwner while preserving owner settings.
       await controller.syncOwner(null);
       expect(controller.activeOwnerUserId, isNull);
       expect(controller.settings, const HydrationReminderSettings.defaults());
       expect(controller.hydrationSnapshot, isNull);
+      expect(controller.deliveryEventHistory, isEmpty);
       expect(reminderRepo.clearActiveOwnerCalls, 1);
 
       // Signing back into ownerA restores ownerA's 30-minute preference.
@@ -675,7 +701,20 @@ void main() {
 
       await controller.syncOwner(_ownerA, syncProgress: false);
 
-      reminderRepo.saveFailure = HydrationReminderFailureKind.schedulingFailed;
+      reminderRepo
+        ..saveFailure = HydrationReminderFailureKind.schedulingFailed
+        ..lastScheduleOutcome = HydrationDeliveryOutcome.nextAlarmScheduleFailed
+        ..lastScheduleErrorCategory =
+            HydrationDiagnosticErrorCategory.alarmScheduleFailed
+        ..lastScheduleUpdatedEpochMs = 1700003600000
+        ..deliveryEventHistory = const <HydrationDeliveryEvent>[
+          HydrationDeliveryEvent(
+            eventEpochMs: 1700003600000,
+            plannedSlotEpochMs: 1700003600000,
+            outcome: HydrationDeliveryOutcome.nextAlarmScheduleFailed,
+            errorCategory: HydrationDiagnosticErrorCategory.alarmScheduleFailed,
+          ),
+        ];
       final next = HydrationReminderSettings(
         enabled: true,
         intervalMinutes: 120,
@@ -698,8 +737,21 @@ void main() {
         controller.scheduleStatus,
         HydrationScheduleSyncStatus.scheduleFailed,
       );
+      expect(
+        controller.lastScheduleOutcome,
+        HydrationDeliveryOutcome.nextAlarmScheduleFailed,
+      );
+      expect(
+        controller.lastScheduleErrorCategory,
+        HydrationDiagnosticErrorCategory.alarmScheduleFailed,
+      );
+      expect(controller.lastScheduleUpdatedEpochMs, 1700003600000);
+      expect(controller.deliveryEventHistory, hasLength(1));
 
-      reminderRepo.saveFailure = null;
+      reminderRepo
+        ..saveFailure = null
+        ..lastScheduleOutcome = null
+        ..lastScheduleErrorCategory = null;
       final disabled = await controller.disableReminders();
       expect(
         disabled,

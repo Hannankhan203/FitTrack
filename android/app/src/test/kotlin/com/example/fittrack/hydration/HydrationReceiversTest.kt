@@ -22,6 +22,7 @@ class HydrationReceiversTest {
 
     private class TestStorage : HydrationPreferenceStorage {
         private val map = linkedMapOf<String, Any>()
+        fun putRaw(key: String, value: Any) { map[key] = value }
         override fun getAllKeys(): Set<String> = map.keys.toSet()
         override fun contains(key: String): Boolean = map.containsKey(key)
         override fun getInt(key: String): Int? = map[key] as? Int
@@ -48,6 +49,7 @@ class HydrationReceiversTest {
         var activeAlarm: HydrationAlarmIntentSpec? = null
         val scheduledHistory = mutableListOf<HydrationAlarmIntentSpec>()
         var failNextSchedule: HydrationAlarmScheduleResult? = null
+        var forceMissingPendingAlarm = false
 
         override fun scheduleSingleAlarm(spec: HydrationAlarmIntentSpec): Boolean =
             scheduleSingleAlarmDetailed(spec).scheduled
@@ -59,11 +61,13 @@ class HydrationReceiversTest {
                 return failure
             }
             activeAlarm = spec
+            forceMissingPendingAlarm = false
             scheduledHistory.add(spec)
             return HydrationAlarmScheduleResult(scheduled = true)
         }
 
-        override fun hasPendingAlarm(packageName: String): Boolean = activeAlarm != null
+        override fun hasPendingAlarm(packageName: String): Boolean =
+            !forceMissingPendingAlarm && activeAlarm != null
 
         override fun cancelPendingAlarm(packageName: String): Boolean {
             activeAlarm = null
@@ -77,6 +81,7 @@ class HydrationReceiversTest {
         var accessIssueOverride: HydrationNotificationAccessIssue? = null
         var failNextPostErrorCategory: String? = null
         var failNextPostPermissionDenied = false
+        var throwOnPost: RuntimeException? = null
         var postCount = 0
         var cancelCount = 0
         var lastPresentation: HydrationNotificationPresentationSpec? = null
@@ -96,6 +101,10 @@ class HydrationReceiversTest {
             scheduleRevision: Long,
             presentation: HydrationNotificationPresentationSpec,
         ): HydrationBackendPostOutcome {
+            throwOnPost?.let { err ->
+                throwOnPost = null
+                throw err
+            }
             val errorCategory = failNextPostErrorCategory
             if (errorCategory != null) {
                 val permDenied = failNextPostPermissionDenied
@@ -143,7 +152,8 @@ class HydrationReceiversTest {
     ): Fixture {
         var nowMs = initialNowMs
         var zone = initialZone
-        val store = HydrationReminderStore(TestStorage(), clockMs = { nowMs })
+        val storage = TestStorage()
+        val store = HydrationReminderStore(storage, clockMs = { nowMs })
         val alarmBackend = FakeAlarmBackend()
         val notificationBackend = FakeNotificationBackend()
         val scheduler = HydrationReminderScheduler(
@@ -176,6 +186,7 @@ class HydrationReceiversTest {
             timeZoneProvider = { zone },
         )
         return Fixture(
+            storage = storage,
             store = store,
             alarmBackend = alarmBackend,
             notificationBackend = notificationBackend,
@@ -189,6 +200,7 @@ class HydrationReceiversTest {
     }
 
     private data class Fixture(
+        val storage: TestStorage,
         val store: HydrationReminderStore,
         val alarmBackend: FakeAlarmBackend,
         val notificationBackend: FakeNotificationBackend,
@@ -1049,5 +1061,292 @@ class HydrationReceiversTest {
         assertEquals(slot1000, state.lastFiredSlotEpochMs)
         assertEquals(1, state.deliveryEventHistory.count { it.outcome == HydrationDeliveryOutcome.NOTIFICATION_POSTED })
         assertEquals(3, state.deliveryEventHistory.count { it.outcome == HydrationDeliveryOutcome.SUPPRESSED_DUPLICATE_SLOT })
+    }
+
+    @Test
+    fun payloadParsers_handleNullIntentsSafelyAndCoordinatorsRejectMalformedInputs() {
+        val nullAlarmPayload = HydrationAlarmPayload.fromIntent(null)
+        assertNull(nullAlarmPayload.action)
+        assertNull(nullAlarmPayload.ownerUserId)
+        assertNull(nullAlarmPayload.scheduleRevision)
+        assertNull(nullAlarmPayload.triggerKind)
+        assertNull(nullAlarmPayload.plannedTriggerEpochMs)
+
+        val nullSnoozePayload = HydrationSnoozeActionPayload.fromIntent(null)
+        assertNull(nullSnoozePayload.action)
+        assertNull(nullSnoozePayload.snoozeMinutes)
+        assertNull(nullSnoozePayload.ownerUserId)
+        assertNull(nullSnoozePayload.scheduleRevision)
+
+        val fx = fixture(epochMs(2026, 3, 10, 10, 0))
+        fx.store.activateOwner(ownerA)
+        val rev = fx.store.saveOwnerSettings(ownerA, true, 8 * 60, 21 * 60, 60, true).value!!.scheduleRevision
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, fx.scheduler.syncSchedule().status)
+        val scheduledSlot = fx.alarmBackend.activeAlarm!!.plannedTriggerEpochMs
+
+        // Null/wrong action alarm payloads are ignored cleanly with zero side effects.
+        val nullAlarmResult = fx.alarmCoordinator.handleAlarm(nullAlarmPayload)
+        assertFalse(nullAlarmResult.handled)
+        assertFalse(nullAlarmResult.deliveredNotification)
+        val wrongActionResult = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = "com.example.fittrack.OTHER_ACTION",
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = scheduledSlot,
+            ),
+        )
+        assertFalse(wrongActionResult.handled)
+        assertEquals(0, fx.notificationBackend.postCount)
+
+        // Missing owner or missing triggerKind is suppressed as stale revision while rescheduling active owner.
+        val missingOwner = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = null,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = scheduledSlot,
+            ),
+        )
+        assertTrue(missingOwner.handled)
+        assertFalse(missingOwner.deliveredNotification)
+        assertEquals(HydrationTriggerOutcome.SUPPRESS_STALE_REVISION, missingOwner.outcome)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, missingOwner.scheduleSyncStatus)
+
+        val missingKind = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = null,
+                plannedTriggerEpochMs = scheduledSlot,
+            ),
+        )
+        assertEquals(HydrationTriggerOutcome.SUPPRESS_STALE_REVISION, missingKind.outcome)
+
+        // Malformed owner UUID is suppressed as owner mismatch without altering valid owner's schedule.
+        val badUuidOwner = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = "not-a-valid-uuid",
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = scheduledSlot,
+            ),
+        )
+        assertEquals(HydrationTriggerOutcome.SUPPRESS_OWNER_MISMATCH, badUuidOwner.outcome)
+        assertEquals(scheduledSlot, fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+
+        // Null/wrong action and null minutes in snooze coordinator reject without dismissing or cancelling.
+        assertFalse(fx.actionCoordinator.handleAction(nullSnoozePayload).handled)
+        assertEquals(
+            HydrationSnoozeActionOutcome.REJECTED_MALFORMED,
+            fx.actionCoordinator.handleAction(
+                HydrationSnoozeActionPayload(
+                    action = HydrationNotificationManager.ACTION_SNOOZE_HYDRATION,
+                    snoozeMinutes = null,
+                    ownerUserId = ownerA,
+                    scheduleRevision = rev,
+                ),
+            ).outcome,
+        )
+        assertEquals(0, fx.notificationBackend.cancelCount)
+
+        // Stale revision on snooze dismisses notification but keeps active schedule intact.
+        val staleSnooze = fx.actionCoordinator.handleAction(
+            HydrationSnoozeActionPayload(
+                action = HydrationNotificationManager.ACTION_SNOOZE_HYDRATION,
+                snoozeMinutes = 15,
+                ownerUserId = ownerA,
+                scheduleRevision = null,
+            ),
+        )
+        assertTrue(staleSnooze.handled)
+        assertEquals(HydrationSnoozeActionOutcome.REJECTED_STALE_REVISION, staleSnooze.outcome)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, staleSnooze.scheduleSyncStatus)
+
+        // Disabled settings reject snooze with CANCELLED status and cancel pending alarm.
+        val disabledRev = fx.store.saveOwnerSettings(ownerA, false, 8 * 60, 21 * 60, 60, true).value!!.scheduleRevision
+        val disabledSnooze = fx.actionCoordinator.handleAction(
+            HydrationSnoozeActionPayload(
+                action = HydrationNotificationManager.ACTION_SNOOZE_HYDRATION,
+                snoozeMinutes = 15,
+                ownerUserId = ownerA,
+                scheduleRevision = disabledRev,
+            ),
+        )
+        assertTrue(disabledSnooze.handled)
+        assertEquals(HydrationSnoozeActionOutcome.REJECTED_DISABLED, disabledSnooze.outcome)
+        assertEquals(HydrationScheduleSyncStatus.CANCELLED, disabledSnooze.scheduleSyncStatus)
+        assertNull(fx.alarmBackend.activeAlarm)
+
+        // System receiver ignores null action and cancels when signed out or disabled.
+        assertFalse(fx.systemCoordinator.handleAction(null).handled)
+        val bootWhileDisabled = fx.systemCoordinator.handleAction(Intent.ACTION_BOOT_COMPLETED)
+        assertTrue(bootWhileDisabled.handled)
+        assertEquals(HydrationScheduleSyncStatus.CANCELLED, bootWhileDisabled.scheduleSyncStatus)
+        fx.store.signOut()
+        val bootSignedOut = fx.systemCoordinator.handleAction(Intent.ACTION_BOOT_COMPLETED)
+        assertTrue(bootSignedOut.handled)
+        assertEquals(HydrationScheduleSyncStatus.CANCELLED, bootSignedOut.scheduleSyncStatus)
+    }
+
+    @Test
+    fun alarmCoordinator_handlesNotificationThrowUnsupportedSchemaAndSnoozeTriggerDelivery() {
+        val tSnoozeTrigger = epochMs(2026, 3, 10, 10, 30)
+        val tThrowTrigger = epochMs(2026, 3, 10, 11, 0)
+        val fx = fixture(tSnoozeTrigger)
+        fx.store.activateOwner(ownerA)
+        val rev = fx.store.saveOwnerSettings(ownerA, true, 8 * 60, 21 * 60, 60, true).value!!.scheduleRevision
+        fx.store.updateScheduleRuntimeState(
+            ownerUserId = ownerA,
+            snoozeUntilEpochMs = tSnoozeTrigger,
+        )
+
+        // 1. Scheduled SNOOZE trigger fires cleanly, clears snooze, and chains next regular 11:00 slot.
+        val snoozeFired = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.SNOOZE,
+                plannedTriggerEpochMs = tSnoozeTrigger,
+            ),
+        )
+        assertTrue(snoozeFired.deliveredNotification)
+        assertEquals(HydrationTriggerOutcome.DELIVER, snoozeFired.outcome)
+        assertNull(fx.store.readActiveState().snoozeUntilEpochMs)
+        assertEquals(tSnoozeTrigger, fx.store.readActiveState().lastFiredSlotEpochMs)
+        assertEquals(tThrowTrigger, fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+
+        // 2. RuntimeException thrown directly by NotificationManager backend is caught cleanly,
+        // records NOTIFICATION_POST_FAILED + RUNTIME_EXCEPTION + attempted slot, and chains 12:00.
+        fx.setNow(tThrowTrigger)
+        fx.notificationBackend.throwOnPost = SecurityException("Binder crash during notify")
+        val throwResult = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = tThrowTrigger,
+            ),
+        )
+        assertFalse(throwResult.deliveredNotification)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, throwResult.scheduleSyncStatus)
+        val afterThrow = fx.store.readActiveState()
+        assertEquals(HydrationDeliveryOutcome.NOTIFICATION_POST_FAILED.id, afterThrow.lastDeliveryOutcome)
+        assertEquals(HydrationDiagnosticErrorCategory.RUNTIME_EXCEPTION, afterThrow.lastErrorCategory)
+        assertEquals(tThrowTrigger, afterThrow.lastAttemptedSlotEpochMs)
+        assertEquals(tSnoozeTrigger, afterThrow.lastFiredSlotEpochMs)
+        assertEquals(epochMs(2026, 3, 10, 12, 0), fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+
+        // 3. Unsupported storage schema cancels alarms safely across alarm, snooze, and system coordinators.
+        fx.storage.putRaw(HydrationReminderStore.KEY_SCHEMA_VERSION, 999)
+        val badSchemaAlarm = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = epochMs(2026, 3, 10, 12, 0),
+            ),
+        )
+        assertEquals(HydrationTriggerOutcome.SUPPRESS_NO_ACTIVE_OWNER, badSchemaAlarm.outcome)
+        assertNull(fx.alarmBackend.activeAlarm)
+        assertEquals(
+            HydrationSnoozeActionOutcome.REJECTED_NO_ACTIVE_OWNER,
+            fx.actionCoordinator.handleAction(
+                HydrationSnoozeActionPayload(
+                    action = HydrationNotificationManager.ACTION_SNOOZE_HYDRATION,
+                    snoozeMinutes = 15,
+                    ownerUserId = ownerA,
+                    scheduleRevision = rev,
+                ),
+            ).outcome,
+        )
+        assertEquals(
+            HydrationScheduleSyncStatus.CANCELLED,
+            fx.systemCoordinator.handleAction(Intent.ACTION_MY_PACKAGE_REPLACED).scheduleSyncStatus,
+        )
+    }
+
+    @Test
+    fun asyncDispatch_handlesPendingResultFinishExceptionAndDoubleErrorGracefully() {
+        val finishAttempts = AtomicInteger(0)
+        dispatchAlarmAsync(
+            pendingResult = HydrationPendingResult {
+                finishAttempts.incrementAndGet()
+                throw IllegalStateException("Already finished PendingResult")
+            },
+            executor = Executor { runnable -> runnable.run() },
+            work = { throw IllegalStateException("Worker failed") },
+            onRuntimeError = { throw IllegalStateException("Diagnostics storage failed") },
+        )
+        assertEquals(1, finishAttempts.get())
+    }
+
+    @Test
+    fun alarmCoordinator_endToEndFullDay1201To1200ChainAndMissingAlarmRecoveryAcrossMidnight() {
+        val slot2331 = epochMs(2026, 3, 10, 23, 31)
+        val late000030 = epochMs(2026, 3, 11, 0, 0) + 30_000L
+        val slot0001 = epochMs(2026, 3, 11, 0, 1)
+        val slot0031 = epochMs(2026, 3, 11, 0, 31)
+        val slot0101 = epochMs(2026, 3, 11, 1, 1)
+        val slot0131 = epochMs(2026, 3, 11, 1, 31)
+        val late0133 = epochMs(2026, 3, 11, 1, 33)
+        val slot0201 = epochMs(2026, 3, 11, 2, 1)
+
+        val fx = fixture(late000030)
+        fx.store.activateOwner(ownerA)
+        val rev = fx.store.saveOwnerSettings(ownerA, true, 1, 0, 30, true).value!!.scheduleRevision
+
+        // Late 23:31 firing at 00:00:30 delivers once and chains 00:01 seamlessly across midnight.
+        val late2331Res = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot2331,
+            ),
+        )
+        assertTrue(late2331Res.deliveredNotification)
+        assertEquals(slot2331, fx.store.readActiveState().lastFiredSlotEpochMs)
+        assertEquals(slot0001, fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+
+        // Subsequent 00:01, 00:31, 01:01, and late 01:31 (@ 01:33) slots all fire without gaps.
+        val sequence = listOf(
+            slot0001 to slot0001,
+            slot0031 to slot0031,
+            slot0101 to slot0101,
+            slot0131 to late0133,
+        )
+        for ((plannedSlot, fireTime) in sequence) {
+            fx.setNow(fireTime)
+            val res = fx.alarmCoordinator.handleAlarm(
+                HydrationAlarmPayload(
+                    action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                    ownerUserId = ownerA,
+                    scheduleRevision = rev,
+                    triggerKind = HydrationTriggerKind.REGULAR,
+                    plannedTriggerEpochMs = plannedSlot,
+                ),
+            )
+            assertTrue("Expected delivery for slot $plannedSlot", res.deliveredNotification)
+            assertEquals(plannedSlot, fx.store.readActiveState().lastFiredSlotEpochMs)
+        }
+        assertEquals(5, fx.notificationBackend.postCount)
+        assertEquals(slot0201, fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+
+        // Simulate OS dropping pending alarm token -> scheduler detects missing alarm and system recovery restores 02:01.
+        fx.alarmBackend.forceMissingPendingAlarm = true
+        assertFalse(fx.scheduler.hasPendingAlarm())
+        val recovered = fx.systemCoordinator.handleAction(Intent.ACTION_TIME_CHANGED)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, recovered.scheduleSyncStatus)
+        assertTrue(fx.scheduler.hasPendingAlarm())
+        assertEquals(slot0201, fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
     }
 }

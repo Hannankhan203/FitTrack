@@ -767,5 +767,141 @@ void main() {
             ),
       );
     });
+
+    test('decodes all five Phase 5 native fields on save success, nullable initial state, and scheduling_failed details', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            if (call.method == 'activateOwner') {
+              return <String, Object?>{
+                ..._stateMap(owner: _ownerA),
+                'lastDeliveryAttemptEpochMs': null,
+                'lastScheduleOutcome': null,
+                'lastScheduleErrorCategory': null,
+                'lastScheduleUpdatedEpochMs': null,
+                'deliveryEventHistory': const <Object?>[],
+              };
+            }
+            if (call.method == 'saveAndActivateSettings') {
+              final args = call.arguments as Map<Object?, Object?>;
+              if (args['intervalMinutes'] == 30) {
+                throw PlatformException(
+                  code: 'scheduling_failed',
+                  message: 'AlarmManager denied',
+                  details: <String, Object?>{
+                    ..._stateMap(
+                      owner: _ownerA,
+                      scheduleStatus: 'schedule_failed',
+                      shouldScheduleAlarm: true,
+                    ),
+                    'hasPendingAlarm': false,
+                    'lastDeliveryAttemptEpochMs': 1700001700000,
+                    'lastDeliveryOutcome': 'notification_posted',
+                    'lastScheduleOutcome': 'next_alarm_schedule_failed',
+                    'lastScheduleErrorCategory': 'security_exception',
+                    'lastScheduleUpdatedEpochMs': 1700003600000,
+                    'deliveryEventHistory': const <Object?>[
+                      <String, Object?>{
+                        'eventEpochMs': 1700001700000,
+                        'plannedSlotEpochMs': 1700001700000,
+                        'outcome': 'notification_posted',
+                        'errorCategory': null,
+                      },
+                      <String, Object?>{
+                        'eventEpochMs': 1700003600000,
+                        'plannedSlotEpochMs': 1700005400000,
+                        'outcome': 'next_alarm_schedule_failed',
+                        'errorCategory': 'security_exception',
+                      },
+                    ],
+                  },
+                );
+              }
+              return <String, Object?>{
+                ..._stateMap(owner: _ownerA, intervalMinutes: 60),
+                'hasPendingAlarm': true,
+                'lastDeliveryAttemptEpochMs': null,
+                'lastScheduleOutcome': 'alarm_scheduled',
+                'lastScheduleErrorCategory': null,
+                'lastScheduleUpdatedEpochMs': 1700003500000,
+                'deliveryEventHistory': const <Object?>[
+                  <String, Object?>{
+                    'eventEpochMs': 1700003500000,
+                    'plannedSlotEpochMs': 1700003600000,
+                    'outcome': 'alarm_scheduled',
+                    'errorCategory': null,
+                  },
+                ],
+              };
+            }
+            return _stateMap(owner: _ownerA);
+          });
+
+      final service = MethodChannelHydrationReminderService(
+        isAndroidOverride: true,
+      );
+
+      final activated = await service.activateOwner(_ownerA);
+      expect(
+        activated,
+        isA<HydrationReminderSuccess<HydrationReminderSchedulingState>>()
+            .having((r) => r.value.lastDeliveryAttemptEpochMs, 'attemptMs', isNull)
+            .having((r) => r.value.lastScheduleOutcome, 'scheduleOutcome', isNull)
+            .having((r) => r.value.lastScheduleErrorCategory, 'scheduleError', isNull)
+            .having((r) => r.value.lastScheduleUpdatedEpochMs, 'scheduleUpdated', isNull)
+            .having((r) => r.value.deliveryEventHistory, 'history', isEmpty),
+      );
+
+      final saved = await service.saveAndActivateSettings(
+        ownerUserId: _ownerA,
+        settings: HydrationReminderSettings(enabled: true, intervalMinutes: 60),
+      );
+      expect(
+        saved,
+        isA<HydrationReminderSuccess<HydrationReminderSchedulingState>>()
+            .having(
+              (r) => r.value.lastScheduleOutcome,
+              'scheduleOutcome',
+              HydrationDeliveryOutcome.alarmScheduled,
+            )
+            .having((r) => r.value.lastScheduleErrorCategory, 'scheduleError', isNull)
+            .having((r) => r.value.lastScheduleUpdatedEpochMs, 'scheduleUpdated', 1700003500000)
+            .having((r) => r.value.deliveryEventHistory.length, 'historyLen', 1),
+      );
+
+      final failedSave = await service.saveAndActivateSettings(
+        ownerUserId: _ownerA,
+        settings: HydrationReminderSettings(enabled: true, intervalMinutes: 30),
+      );
+      expect(
+        failedSave,
+        isA<HydrationReminderFailure<HydrationReminderSchedulingState>>()
+            .having((f) => f.kind, 'kind', HydrationReminderFailureKind.schedulingFailed)
+            .having(
+              (f) => f.schedulingState?.lastDeliveryAttemptEpochMs,
+              'lastDeliveryAttemptEpochMs',
+              1700001700000,
+            )
+            .having(
+              (f) => f.schedulingState?.lastScheduleOutcome,
+              'lastScheduleOutcome',
+              HydrationDeliveryOutcome.nextAlarmScheduleFailed,
+            )
+            .having(
+              (f) => f.schedulingState?.lastScheduleErrorCategory,
+              'lastScheduleErrorCategory',
+              HydrationDiagnosticErrorCategory.securityException,
+            )
+            .having(
+              (f) => f.schedulingState?.lastScheduleUpdatedEpochMs,
+              'lastScheduleUpdatedEpochMs',
+              1700003600000,
+            )
+            .having(
+              (f) => f.schedulingState?.deliveryEventHistory.length,
+              'deliveryEventHistory.length',
+              2,
+            ),
+      );
+    });
   });
 }

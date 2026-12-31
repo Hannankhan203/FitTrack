@@ -648,6 +648,7 @@ void main() {
       for (final category in HydrationDiagnosticErrorCategory.values) {
         expect(HydrationDiagnosticErrorCategory.fromId(category.id), category);
       }
+      expect(HydrationDiagnosticErrorCategory.values, hasLength(17));
     });
 
     test('parses separated schedule/delivery diagnostics and bounded deliveryEventHistory in chronological order', () {
@@ -677,50 +678,55 @@ void main() {
           },
       ];
 
-      final state = HydrationReminderSchedulingState.fromChannelMap(
-        <Object?, Object?>{
-          'isSchemaSupported': true,
-          'hasActiveOwner': true,
-          'activeOwnerUserId': _ownerCanonical,
-          'settings': const <String, Object?>{
-            'enabled': true,
-            'startMinuteOfDay': 480,
-            'endMinuteOfDay': 1260,
-            'intervalMinutes': 60,
-            'pauseWhenDailyGoalReached': true,
-            'scheduleRevision': 2,
-          },
-          'hydrationSnapshot': null,
-          'snoozeUntilEpochMs': null,
-          'lastFiredSlotEpochMs': 1700000000000,
-          'lastAttemptedSlotEpochMs': 1700000600000,
-          'lastDeliveryAttemptEpochMs': 1700000600500,
-          'nextPlannedTriggerEpochMs': null,
-          'hasPendingAlarm': false,
-          'lastDeliveryOutcome': 'suppressed_outside_active_window',
-          'lastScheduleOutcome': 'next_alarm_schedule_failed',
-          'lastErrorCategory': null,
-          'lastScheduleErrorCategory': 'alarm_manager_unavailable',
-          'lastScheduleUpdatedEpochMs': 1700000600900,
-          'deliveryEventHistory': rawHistory,
-          'permission': const <String, Object?>{
-            'status': 'granted',
-            'notificationsEnabled': true,
-            'channelEnabled': true,
-            'channelState': 'enabled',
-            'runtimePermissionGranted': true,
-            'canShowNotification': true,
-            'notificationManagerAvailable': true,
-          },
-          'scheduleStatus': 'schedule_failed',
-          'planStatus': 'scheduled_regular',
-          'planReason': 'regular_slot_in_window',
-          'shouldScheduleAlarm': true,
-          'nextTriggerEpochMs': 1700003600000,
-          'nextTriggerKind': 'regular',
-          'isInsideActiveWindow': true,
-          'isDailyGoalPaused': false,
+      Map<Object?, Object?> buildCompleteMap({
+        List<Object?>? historyOverride,
+        int? lastScheduleUpdatedEpochMs = 1700000600900,
+      }) => <Object?, Object?>{
+        'isSchemaSupported': true,
+        'hasActiveOwner': true,
+        'activeOwnerUserId': _ownerCanonical,
+        'settings': const <String, Object?>{
+          'enabled': true,
+          'startMinuteOfDay': 480,
+          'endMinuteOfDay': 1260,
+          'intervalMinutes': 60,
+          'pauseWhenDailyGoalReached': true,
+          'scheduleRevision': 2,
         },
+        'hydrationSnapshot': null,
+        'snoozeUntilEpochMs': null,
+        'lastFiredSlotEpochMs': 1700000000000,
+        'lastAttemptedSlotEpochMs': 1700000600000,
+        'lastDeliveryAttemptEpochMs': 1700000600500,
+        'nextPlannedTriggerEpochMs': null,
+        'hasPendingAlarm': false,
+        'lastDeliveryOutcome': 'suppressed_outside_active_window',
+        'lastScheduleOutcome': 'next_alarm_schedule_failed',
+        'lastErrorCategory': null,
+        'lastScheduleErrorCategory': 'alarm_manager_unavailable',
+        'lastScheduleUpdatedEpochMs': lastScheduleUpdatedEpochMs,
+        'deliveryEventHistory': historyOverride ?? rawHistory,
+        'permission': const <String, Object?>{
+          'status': 'granted',
+          'notificationsEnabled': true,
+          'channelEnabled': true,
+          'channelState': 'enabled',
+          'runtimePermissionGranted': true,
+          'canShowNotification': true,
+          'notificationManagerAvailable': true,
+        },
+        'scheduleStatus': 'schedule_failed',
+        'planStatus': 'scheduled_regular',
+        'planReason': 'regular_slot_in_window',
+        'shouldScheduleAlarm': true,
+        'nextTriggerEpochMs': 1700003600000,
+        'nextTriggerKind': 'regular',
+        'isInsideActiveWindow': true,
+        'isDailyGoalPaused': false,
+      };
+
+      final state = HydrationReminderSchedulingState.fromChannelMap(
+        buildCompleteMap(),
       );
 
       expect(state, isNotNull);
@@ -758,6 +764,35 @@ void main() {
       expect(
         () => state.deliveryEventHistory.add(latest),
         throwsUnsupportedError,
+      );
+
+      // Equality & hashCode respect both new fields and list contents.
+      final duplicate = HydrationReminderSchedulingState.fromChannelMap(
+        buildCompleteMap(),
+      );
+      final withEmptyHistory = HydrationReminderSchedulingState.fromChannelMap(
+        buildCompleteMap(historyOverride: const <Object?>[]),
+      );
+      final withDifferentUpdateMs = HydrationReminderSchedulingState.fromChannelMap(
+        buildCompleteMap(lastScheduleUpdatedEpochMs: 1700000600999),
+      );
+      expect(duplicate, state);
+      expect(duplicate.hashCode, state.hashCode);
+      expect(withEmptyHistory, isNotNull);
+      expect(withEmptyHistory!.deliveryEventHistory, isEmpty);
+      expect(withEmptyHistory, isNot(state));
+      expect(withDifferentUpdateMs, isNot(state));
+      expect(
+        const HydrationDeliveryEvent(
+          eventEpochMs: 1700001000000,
+          plannedSlotEpochMs: 1700000900000,
+          outcome: HydrationDeliveryOutcome.alarmScheduled,
+        ),
+        const HydrationDeliveryEvent(
+          eventEpochMs: 1700001000000,
+          plannedSlotEpochMs: 1700000900000,
+          outcome: HydrationDeliveryOutcome.alarmScheduled,
+        ),
       );
     });
   });
