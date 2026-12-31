@@ -24,8 +24,16 @@ import '../../profile/domain/profile_data_repositories.dart';
 import '../../profile/domain/profile_data_result.dart';
 import '../../profile/domain/profile_values.dart';
 import '../../profile/presentation/profile_repository_scope.dart';
+import '../../steps/data/local_step_checkpoint_store.dart';
+import '../../steps/data/local_step_sync_queue_store.dart';
+import '../../steps/domain/daily_step_checkpoint.dart';
 import '../../steps/domain/daily_step_record.dart';
+import '../../steps/domain/daily_steps_values.dart';
+import '../../steps/domain/pending_step_sync_batch.dart';
+import '../../steps/domain/step_checkpoint_store.dart';
+import '../../steps/domain/step_goal.dart';
 import '../../steps/domain/step_metrics_estimator.dart';
+import '../../steps/domain/step_sync_queue_store.dart';
 import '../../steps/presentation/automatic_step_tracker_controller.dart';
 import '../../steps/presentation/automatic_step_tracker_scope.dart';
 import '../../steps/presentation/daily_steps_page.dart';
@@ -45,6 +53,8 @@ class HomePage extends StatefulWidget {
     this.refreshVersion = 0,
     this.dashboardRepository,
     this.trackingController,
+    this.checkpointStore,
+    this.syncQueueStore,
     this.clock,
     this.timerFactory,
     this.onOpenWorkouts,
@@ -57,6 +67,8 @@ class HomePage extends StatefulWidget {
   final int refreshVersion;
   final HomeDashboardRepository? dashboardRepository;
   final AutomaticStepTrackerController? trackingController;
+  final StepCheckpointStore? checkpointStore;
+  final StepSyncQueueStore? syncQueueStore;
   final DateTime Function()? clock;
   final Timer Function(Duration, void Function())? timerFactory;
   final VoidCallback? onOpenWorkouts;
@@ -95,6 +107,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   DateTime? _lastDailyRequestDate;
   DateTime? _automaticBoundaryRefreshAt;
   DateTime? _automaticBoundaryRefreshDate;
+  StepCheckpointStore? _defaultCheckpointStore;
+  StepSyncQueueStore? _defaultSyncQueueStore;
+  String? _stepsSummaryOwner;
+  DateTime? _stepsSummaryDate;
+  bool _stepsRecordFromLocalFallback = false;
 
   static bool _sameOwner(String? left, String? right) {
     if (left == null && right == null) return true;
@@ -204,6 +221,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _repository = repository;
       _knownOwner = repository?.currentUserId();
       _summary = null;
+      _stepsSummaryOwner = null;
+      _stepsSummaryDate = null;
+      _stepsRecordFromLocalFallback = false;
       _weightUnit = WeightUnit.kg;
       _measurementUnit = MeasurementSystem.metric;
       _heightCm = null;
@@ -259,6 +279,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         );
         _profileMetricsRevision++;
         _summary = null;
+        _stepsSummaryOwner = null;
+        _stepsSummaryDate = null;
+        _stepsRecordFromLocalFallback = false;
         _weightUnit = WeightUnit.kg;
         _measurementUnit = MeasurementSystem.metric;
         _heightCm = null;
@@ -331,7 +354,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           live.todaySteps! != baseRecord.stepCount &&
           live.checkpointUpdatedAt != null &&
           !live.checkpointUpdatedAt!.isBefore(baseRecord.updatedAt) &&
-          (live.lastSyncedUpdatedAt == null ||
+          (_stepsRecordFromLocalFallback ||
+              live.lastSyncedUpdatedAt == null ||
               !baseRecord.updatedAt.isAfter(live.lastSyncedUpdatedAt!));
     }
 
@@ -407,6 +431,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       setState(() {
         if (unauthenticated) {
           _summary = null;
+          _stepsSummaryOwner = null;
+          _stepsSummaryDate = null;
+          _stepsRecordFromLocalFallback = false;
           _knownOwner = null;
           _loading = false;
         }
@@ -429,6 +456,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _profileMetricsRevision++;
     setState(() {
       _summary = null;
+      _stepsSummaryOwner = null;
+      _stepsSummaryDate = null;
+      _stepsRecordFromLocalFallback = false;
       _displayName = null;
       _weightUnit = WeightUnit.kg;
       _measurementUnit = MeasurementSystem.metric;
@@ -640,11 +670,312 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     setState(() => _displayName = name == null || name.isEmpty ? null : name);
   }
 
+  StepCheckpointStore get _checkpointStore =>
+      widget.checkpointStore ??
+      (_defaultCheckpointStore ??= LocalStepCheckpointStore());
+
+  StepSyncQueueStore get _syncQueueStore =>
+      widget.syncQueueStore ??
+      (_defaultSyncQueueStore ??= LocalStepSyncQueueStore());
+
+  static bool _isTransientStepsReason(HomeDashboardUnavailableReason reason) =>
+      reason == HomeDashboardUnavailableReason.unavailable ||
+      reason == HomeDashboardUnavailableReason.unexpected;
+
+  HomeDashboardAvailable<StepGoal?>? _extractPriorSameOwnerGoal(String owner) {
+    if (!_sameOwner(_stepsSummaryOwner, owner)) return null;
+    final priorSteps = _summary?.steps;
+    if (priorSteps is! HomeDashboardAvailable<HomeDashboardStepsSummary>) {
+      return null;
+    }
+    final priorGoal = priorSteps.value.goal;
+    if (priorGoal is! HomeDashboardAvailable<StepGoal?>) return null;
+    final goalValue = priorGoal.value;
+    if (goalValue != null && !_sameOwner(goalValue.userId, owner)) {
+      return null;
+    }
+    return priorGoal;
+  }
+
+  DailyStepRecord? _extractPriorSameDayStepRecord(
+    String owner,
+    DateTime todayCarrier,
+  ) {
+    if (!_sameOwner(_stepsSummaryOwner, owner) ||
+        _stepsSummaryDate != todayCarrier) {
+      return null;
+    }
+    final priorSteps = _summary?.steps;
+    if (priorSteps is! HomeDashboardAvailable<HomeDashboardStepsSummary>) {
+      return null;
+    }
+    final record = priorSteps.value.record;
+    if (record == null ||
+        !_sameOwner(record.ownerUserId, owner) ||
+        record.calendarDate != todayCarrier) {
+      return null;
+    }
+    return record;
+  }
+
+  Future<DailyStepRecord?> _loadLocalStepsRecord({
+    required String owner,
+    required DateTime todayCarrier,
+    required int revision,
+  }) async {
+    Future<DailyStepCheckpoint?> readCheckpoint() async {
+      try {
+        final result = await _checkpointStore.load(ownerUserId: owner);
+        if (revision != _loadRevision ||
+            !_sameOwner(_repository?.currentUserId(), owner)) {
+          return null;
+        }
+        if (result case StepCheckpointStoreSuccess<DailyStepCheckpoint?>(
+          :final value,
+        )) {
+          if (value != null &&
+              _sameOwner(value.ownerUserId, owner) &&
+              value.calendarDate == todayCarrier) {
+            return value;
+          }
+        }
+      } on Object {
+        // Ignore unavailable or corrupt local checkpoint storage during fallback.
+      }
+      return null;
+    }
+
+    Future<PendingStepSyncBatch?> readTodayBatch() async {
+      try {
+        final result = await _syncQueueStore.load(ownerUserId: owner);
+        if (revision != _loadRevision ||
+            !_sameOwner(_repository?.currentUserId(), owner)) {
+          return null;
+        }
+        if (result case StepSyncQueueStoreSuccess<List<PendingStepSyncBatch>>(
+          :final value,
+        )) {
+          for (final batch in value) {
+            if (_sameOwner(batch.ownerUserId, owner) &&
+                batch.calendarDate == todayCarrier) {
+              return batch;
+            }
+          }
+        }
+      } on Object {
+        // Ignore unavailable or corrupt local sync queue storage during fallback.
+      }
+      return null;
+    }
+
+    final results = await Future.wait<Object?>([
+      readCheckpoint(),
+      readTodayBatch(),
+    ]);
+    if (!mounted ||
+        revision != _loadRevision ||
+        !_sameOwner(_repository?.currentUserId(), owner) ||
+        !_sameOwner(_knownOwner, owner)) {
+      return null;
+    }
+
+    final checkpoint = results[0] as DailyStepCheckpoint?;
+    final batch = results[1] as PendingStepSyncBatch?;
+
+    // Checkpoints and queued sync batches both hold cumulative daily step
+    // totals for the same calendar date (never deltas). Select the single
+    // freshest authoritative candidate instead of summing overlapping stores.
+    final usableCheckpoint =
+        checkpoint != null &&
+            (checkpoint.accumulatedSteps > 0 ||
+                checkpoint.pendingSync ||
+                checkpoint.lastSyncedSteps != null ||
+                checkpoint.isManualBaseline)
+        ? checkpoint
+        : null;
+
+    final int resolvedSteps;
+    final DateTime resolvedUpdatedAt;
+    if (usableCheckpoint != null && batch != null) {
+      final preferBatch =
+          batch.lastUpdatedAt.isAfter(usableCheckpoint.updatedAt) ||
+          (batch.lastUpdatedAt.isAtSameMomentAs(usableCheckpoint.updatedAt) &&
+              batch.targetStepCount >= usableCheckpoint.accumulatedSteps);
+      if (preferBatch) {
+        resolvedSteps = batch.targetStepCount;
+        resolvedUpdatedAt = batch.lastUpdatedAt.toUtc();
+      } else {
+        resolvedSteps = usableCheckpoint.accumulatedSteps;
+        resolvedUpdatedAt = usableCheckpoint.updatedAt.toUtc();
+      }
+    } else if (batch != null) {
+      resolvedSteps = batch.targetStepCount;
+      resolvedUpdatedAt = batch.lastUpdatedAt.toUtc();
+    } else if (usableCheckpoint != null) {
+      resolvedSteps = usableCheckpoint.accumulatedSteps;
+      resolvedUpdatedAt = usableCheckpoint.updatedAt.toUtc();
+    } else {
+      return null;
+    }
+
+    try {
+      return DailyStepRecord(
+        id: '00000000-0000-4000-8000-000000000000',
+        ownerUserId: owner,
+        calendarDate: todayCarrier,
+        stepCount: resolvedSteps,
+        source: StepRecordingSource.device,
+        createdAt: resolvedUpdatedAt,
+        updatedAt: resolvedUpdatedAt,
+      );
+    } on DailyStepsValidationException {
+      return null;
+    }
+  }
+
+  Future<
+    ({
+      HomeDashboardAvailable<HomeDashboardStepsSummary> section,
+      bool usedLocal,
+    })?
+  >
+  _resolveStepsFallbackSection({
+    required String owner,
+    required DateTime todayCarrier,
+    required int revision,
+    required HomeDashboardUnavailableReason failureReason,
+  }) async {
+    final priorGoalSection = _extractPriorSameOwnerGoal(owner);
+    final priorRecord = _extractPriorSameDayStepRecord(owner, todayCarrier);
+    final localRecord = await _loadLocalStepsRecord(
+      owner: owner,
+      todayCarrier: todayCarrier,
+      revision: revision,
+    );
+    if (!mounted ||
+        revision != _loadRevision ||
+        !_sameOwner(_repository?.currentUserId(), owner) ||
+        !_sameOwner(_knownOwner, owner)) {
+      return null;
+    }
+
+    DailyStepRecord? nextRecord;
+    var usedLocal = false;
+    if (priorRecord != null) {
+      if (priorRecord.source != StepRecordingSource.device) {
+        nextRecord = priorRecord;
+      } else if (localRecord != null &&
+          !localRecord.updatedAt.isBefore(priorRecord.updatedAt)) {
+        nextRecord = localRecord;
+        usedLocal = true;
+      } else {
+        nextRecord = priorRecord;
+      }
+    } else if (localRecord != null) {
+      nextRecord = localRecord;
+      usedLocal = true;
+    }
+
+    final nextGoal =
+        priorGoalSection ?? HomeDashboardUnavailable<StepGoal?>(failureReason);
+    if (nextRecord == null && priorGoalSection == null) {
+      return null;
+    }
+    return (
+      section: HomeDashboardAvailable<HomeDashboardStepsSummary>(
+        HomeDashboardStepsSummary(record: nextRecord, goal: nextGoal),
+        partial: true,
+      ),
+      usedLocal: usedLocal,
+    );
+  }
+
+  static HomeDashboardDailySummary _replaceStepsSection(
+    HomeDashboardDailySummary base,
+    HomeDashboardSection<HomeDashboardStepsSummary> steps,
+  ) => HomeDashboardDailySummary(
+    date: base.date,
+    workouts: base.workouts,
+    nutrition: base.nutrition,
+    hydration: base.hydration,
+    steps: steps,
+    weight: base.weight,
+    fitnessTargets: base.fitnessTargets,
+  );
+
+  Future<void> _handleTransientLoadDailyFailure({
+    required HomeDashboardRepository repository,
+    required String? owner,
+    required DateTime todayCarrier,
+    required int revision,
+  }) async {
+    if (owner != null) {
+      final restored = await _resolveStepsFallbackSection(
+        owner: owner,
+        todayCarrier: todayCarrier,
+        revision: revision,
+        failureReason: HomeDashboardUnavailableReason.unavailable,
+      );
+      if (!mounted || revision != _loadRevision) return;
+      if (!_sameOwner(repository.currentUserId(), owner)) {
+        _checkAccountIdentity();
+        return;
+      }
+      if (restored != null) {
+        final priorSameDaySummary =
+            _summary != null &&
+                _sameOwner(_stepsSummaryOwner, owner) &&
+                _stepsSummaryDate == todayCarrier &&
+                _summary!.date == todayCarrier
+            ? _summary!
+            : null;
+        final nextSummary = priorSameDaySummary != null
+            ? _replaceStepsSection(priorSameDaySummary, restored.section)
+            : HomeDashboardDailySummary(
+                date: todayCarrier,
+                workouts: const HomeDashboardUnavailable(
+                  HomeDashboardUnavailableReason.unavailable,
+                ),
+                nutrition: const HomeDashboardUnavailable(
+                  HomeDashboardUnavailableReason.unavailable,
+                ),
+                hydration: const HomeDashboardUnavailable(
+                  HomeDashboardUnavailableReason.unavailable,
+                ),
+                steps: restored.section,
+                weight: const HomeDashboardUnavailable(
+                  HomeDashboardUnavailableReason.unavailable,
+                ),
+                fitnessTargets: const HomeDashboardUnavailable(
+                  HomeDashboardUnavailableReason.unavailable,
+                ),
+              );
+        setState(() {
+          _summary = nextSummary;
+          _stepsSummaryOwner = owner;
+          _stepsSummaryDate = todayCarrier;
+          _stepsRecordFromLocalFallback = restored.usedLocal;
+          _loading = false;
+          _loadError = priorSameDaySummary != null
+              ? 'Today’s dashboard could not be loaded. Try again.'
+              : null;
+        });
+        return;
+      }
+    }
+
+    setState(() {
+      _loading = false;
+      _loadError = 'Today’s dashboard could not be loaded. Try again.';
+    });
+  }
+
   Future<void> _loadDashboard() async {
     final repository = _repository;
     final revision = ++_loadRevision;
     final owner = repository?.currentUserId();
     final selectedDate = _now();
+    final todayCarrier = stepsCalendarDate(selectedDate);
     _lastDailyRequestDate = _calendarDay(selectedDate);
     setState(() {
       _loading = true;
@@ -654,6 +985,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _profileRevision++;
         _profileMetricsRevision++;
         _summary = null;
+        _stepsSummaryOwner = null;
+        _stepsSummaryDate = null;
+        _stepsRecordFromLocalFallback = false;
         _displayName = null;
         _weightUnit = WeightUnit.kg;
         _measurementUnit = MeasurementSystem.metric;
@@ -677,10 +1011,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       result = await repository.loadDaily(selectedDate);
     } on Object {
       if (!mounted || revision != _loadRevision) return;
-      setState(() {
-        _loading = false;
-        _loadError = 'Today’s dashboard could not be loaded. Try again.';
-      });
+      if (!_sameOwner(repository.currentUserId(), owner)) {
+        _checkAccountIdentity();
+        return;
+      }
+      await _handleTransientLoadDailyFailure(
+        repository: repository,
+        owner: owner,
+        todayCarrier: todayCarrier,
+        revision: revision,
+      );
       return;
     }
     if (!mounted || revision != _loadRevision) return;
@@ -690,13 +1030,78 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     switch (result) {
       case HomeDashboardLoaded(:final summary):
+        var nextSummary = summary;
+        var usedLocalFallback = false;
+        final stepsSection = summary.steps;
+        if (owner != null) {
+          switch (stepsSection) {
+            case HomeDashboardUnavailable<HomeDashboardStepsSummary>(
+              :final reason,
+            ):
+              if (_isTransientStepsReason(reason)) {
+                final restored = await _resolveStepsFallbackSection(
+                  owner: owner,
+                  todayCarrier: summary.date,
+                  revision: revision,
+                  failureReason: reason,
+                );
+                if (!mounted || revision != _loadRevision) return;
+                if (!_sameOwner(repository.currentUserId(), owner)) {
+                  _checkAccountIdentity();
+                  return;
+                }
+                if (restored != null) {
+                  nextSummary = _replaceStepsSection(summary, restored.section);
+                  usedLocalFallback = restored.usedLocal;
+                }
+              }
+            case HomeDashboardAvailable<HomeDashboardStepsSummary>(
+              :final value,
+            ):
+              final goalSection = value.goal;
+              if (goalSection is HomeDashboardUnavailable<StepGoal?> &&
+                  _isTransientStepsReason(goalSection.reason)) {
+                final priorGoalSection = _extractPriorSameOwnerGoal(owner);
+                if (priorGoalSection != null) {
+                  nextSummary = _replaceStepsSection(
+                    summary,
+                    HomeDashboardAvailable<HomeDashboardStepsSummary>(
+                      HomeDashboardStepsSummary(
+                        record: value.record,
+                        goal: priorGoalSection,
+                      ),
+                      partial: true,
+                    ),
+                  );
+                }
+              }
+          }
+        }
         setState(() {
-          _summary = summary;
+          _summary = nextSummary;
+          _stepsSummaryOwner = owner;
+          _stepsSummaryDate = nextSummary.date;
+          _stepsRecordFromLocalFallback = usedLocalFallback;
           _loading = false;
           _loadError = null;
         });
-      case HomeDashboardLoadFailure():
+      case HomeDashboardLoadFailure(:final reason):
+        if (reason == HomeDashboardLoadFailureReason.unexpected) {
+          await _handleTransientLoadDailyFailure(
+            repository: repository,
+            owner: owner,
+            todayCarrier: todayCarrier,
+            revision: revision,
+          );
+          return;
+        }
         setState(() {
+          if (reason == HomeDashboardLoadFailureReason.unauthenticated) {
+            _summary = null;
+            _stepsSummaryOwner = null;
+            _stepsSummaryDate = null;
+            _stepsRecordFromLocalFallback = false;
+          }
           _loading = false;
           _loadError = 'Today’s dashboard could not be loaded. Try again.';
         });
