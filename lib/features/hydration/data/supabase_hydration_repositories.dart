@@ -12,6 +12,8 @@ class SupabaseHydrationEntryRepository implements HydrationEntryRepository {
 
   String? get _owner => _validUser(_gateway.authenticatedUserId);
 
+  String? get currentUserId => _owner;
+
   @override
   Future<HydrationResult<HydrationEntry>> create(
     HydrationEntryDraft draft,
@@ -269,6 +271,8 @@ class SupabaseHydrationGoalRepository implements HydrationGoalRepository {
           ).hasMatch(_gateway.authenticatedUserId!)
       ? _gateway.authenticatedUserId
       : null;
+
+  String? get currentUserId => _owner;
 
   @override
   Future<HydrationResult<HydrationGoal?>> getCurrent() async {

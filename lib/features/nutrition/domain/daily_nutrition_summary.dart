@@ -76,6 +76,83 @@ final class DailyNutritionSummary {
   final int entryCount;
   final Map<MealType, int> mealCounts;
   final Map<MealType, double> mealCalories;
+
+  Map<String, Object?> toJson() => {
+    'date': formatStepsDate(date),
+    'calories_kcal': caloriesKcal,
+    'protein_g': proteinG,
+    'carbohydrates_g': carbohydratesG,
+    'fat_g': fatG,
+    'entry_count': entryCount,
+    'meal_counts': {
+      for (final type in MealType.values) type.id: mealCounts[type] ?? 0,
+    },
+    'meal_calories': {
+      for (final type in MealType.values) type.id: mealCalories[type] ?? 0.0,
+    },
+  };
+
+  factory DailyNutritionSummary.fromJson(Map<String, dynamic> json) {
+    final rawDate = json['date'];
+    if (rawDate is! String) {
+      throw const FormatException('Invalid nutrition summary date.');
+    }
+    final date = parseStepsDate(rawDate);
+
+    double reqDouble(String key) {
+      final value = json[key];
+      if (value is! num) throw FormatException('Invalid $key.');
+      final result = value.toDouble();
+      if (!result.isFinite || result < 0) {
+        throw FormatException('Invalid $key.');
+      }
+      return result;
+    }
+
+    int reqInt(String key) {
+      final value = json[key];
+      if (value is! int || value < 0) {
+        throw FormatException('Invalid $key.');
+      }
+      return value;
+    }
+
+    final rawCounts = json['meal_counts'];
+    final rawCalories = json['meal_calories'];
+    if (rawCounts is! Map || rawCalories is! Map) {
+      throw const FormatException('Invalid meal breakdown.');
+    }
+    final mealCounts = <MealType, int>{};
+    final mealCalories = <MealType, double>{};
+    var countSum = 0;
+    for (final type in MealType.values) {
+      final countVal = rawCounts[type.id];
+      final calVal = rawCalories[type.id];
+      if (countVal is! int || countVal < 0) {
+        throw const FormatException('Invalid meal count.');
+      }
+      if (calVal is! num || !calVal.toDouble().isFinite || calVal < 0) {
+        throw const FormatException('Invalid meal calories.');
+      }
+      mealCounts[type] = countVal;
+      mealCalories[type] = calVal.toDouble();
+      countSum += countVal;
+    }
+    final entryCount = reqInt('entry_count');
+    if (countSum != entryCount) {
+      throw const FormatException('Meal count total mismatch.');
+    }
+    return DailyNutritionSummary(
+      date: date,
+      caloriesKcal: reqDouble('calories_kcal'),
+      proteinG: reqDouble('protein_g'),
+      carbohydratesG: reqDouble('carbohydrates_g'),
+      fatG: reqDouble('fat_g'),
+      entryCount: entryCount,
+      mealCounts: mealCounts,
+      mealCalories: mealCalories,
+    );
+  }
 }
 
 /// Progress math shared by calories and each macro display.

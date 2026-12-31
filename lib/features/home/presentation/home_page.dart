@@ -10,6 +10,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/cached_data_banner.dart';
 
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 
@@ -41,6 +42,7 @@ import '../../steps/presentation/daily_steps_repository_scope.dart';
 import '../../weight/domain/weight_values.dart';
 import '../../weight/presentation/weight_management_page.dart';
 import '../../weight/presentation/weight_repository_scope.dart';
+import '../data/local_home_daily_summary_cache.dart';
 import '../domain/home_dashboard.dart';
 import '../domain/home_dashboard_repository.dart';
 import 'home_dashboard_content.dart';
@@ -55,6 +57,7 @@ class HomePage extends StatefulWidget {
     this.trackingController,
     this.checkpointStore,
     this.syncQueueStore,
+    this.dailySummaryCache,
     this.clock,
     this.timerFactory,
     this.onOpenWorkouts,
@@ -69,6 +72,7 @@ class HomePage extends StatefulWidget {
   final AutomaticStepTrackerController? trackingController;
   final StepCheckpointStore? checkpointStore;
   final StepSyncQueueStore? syncQueueStore;
+  final LocalHomeDailySummaryCache? dailySummaryCache;
   final DateTime Function()? clock;
   final Timer Function(Duration, void Function())? timerFactory;
   final VoidCallback? onOpenWorkouts;
@@ -109,9 +113,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   DateTime? _automaticBoundaryRefreshDate;
   StepCheckpointStore? _defaultCheckpointStore;
   StepSyncQueueStore? _defaultSyncQueueStore;
+  LocalHomeDailySummaryCache? _defaultDailySummaryCache;
   String? _stepsSummaryOwner;
   DateTime? _stepsSummaryDate;
   bool _stepsRecordFromLocalFallback = false;
+  DateTime? _homeSummaryCachedAt;
+  DateTime? _lastOnlineSummaryAt;
 
   static bool _sameOwner(String? left, String? right) {
     if (left == null && right == null) return true;
@@ -224,6 +231,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _stepsSummaryOwner = null;
       _stepsSummaryDate = null;
       _stepsRecordFromLocalFallback = false;
+      _homeSummaryCachedAt = null;
+      _lastOnlineSummaryAt = null;
       _weightUnit = WeightUnit.kg;
       _measurementUnit = MeasurementSystem.metric;
       _heightCm = null;
@@ -282,6 +291,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _stepsSummaryOwner = null;
         _stepsSummaryDate = null;
         _stepsRecordFromLocalFallback = false;
+        _homeSummaryCachedAt = null;
+        _lastOnlineSummaryAt = null;
         _weightUnit = WeightUnit.kg;
         _measurementUnit = MeasurementSystem.metric;
         _heightCm = null;
@@ -434,6 +445,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           _stepsSummaryOwner = null;
           _stepsSummaryDate = null;
           _stepsRecordFromLocalFallback = false;
+          _homeSummaryCachedAt = null;
+          _lastOnlineSummaryAt = null;
           _knownOwner = null;
           _loading = false;
         }
@@ -459,6 +472,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _stepsSummaryOwner = null;
       _stepsSummaryDate = null;
       _stepsRecordFromLocalFallback = false;
+      _homeSummaryCachedAt = null;
+      _lastOnlineSummaryAt = null;
       _displayName = null;
       _weightUnit = WeightUnit.kg;
       _measurementUnit = MeasurementSystem.metric;
@@ -677,6 +692,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   StepSyncQueueStore get _syncQueueStore =>
       widget.syncQueueStore ??
       (_defaultSyncQueueStore ??= LocalStepSyncQueueStore());
+
+  LocalHomeDailySummaryCache get _dailySummaryCache =>
+      widget.dailySummaryCache ??
+      (_defaultDailySummaryCache ??= LocalHomeDailySummaryCache(
+        clock: widget.clock,
+      ));
 
   static bool _isTransientStepsReason(HomeDashboardUnavailableReason reason) =>
       reason == HomeDashboardUnavailableReason.unavailable ||
@@ -921,15 +942,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _checkAccountIdentity();
         return;
       }
+
+      final priorSameDaySummary =
+          _summary != null &&
+              _sameOwner(_stepsSummaryOwner, owner) &&
+              _stepsSummaryDate == todayCarrier &&
+              _summary!.date == todayCarrier
+          ? _summary!
+          : null;
+
       if (restored != null) {
-        final priorSameDaySummary =
-            _summary != null &&
-                _sameOwner(_stepsSummaryOwner, owner) &&
-                _stepsSummaryDate == todayCarrier &&
-                _summary!.date == todayCarrier
-            ? _summary!
-            : null;
-        final nextSummary = priorSameDaySummary != null
+        var nextSummary = priorSameDaySummary != null
             ? _replaceStepsSection(priorSameDaySummary, restored.section)
             : HomeDashboardDailySummary(
                 date: todayCarrier,
@@ -950,15 +973,67 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   HomeDashboardUnavailableReason.unavailable,
                 ),
               );
+        DateTime? cachedAt = priorSameDaySummary != null
+            ? (_homeSummaryCachedAt ?? _lastOnlineSummaryAt)
+            : null;
+        if (LocalHomeDailySummaryCache.hasTransientNonStepsFailure(
+          nextSummary,
+        )) {
+          final restoredNonSteps = await _dailySummaryCache
+              .restoreTransientSections(owner, liveSummary: nextSummary);
+          if (!mounted || revision != _loadRevision) return;
+          if (!_sameOwner(repository.currentUserId(), owner)) {
+            _checkAccountIdentity();
+            return;
+          }
+          if (restoredNonSteps.usedCache) {
+            nextSummary = restoredNonSteps.summary;
+            cachedAt ??= restoredNonSteps.oldestCachedAt;
+          }
+        }
         setState(() {
           _summary = nextSummary;
           _stepsSummaryOwner = owner;
           _stepsSummaryDate = todayCarrier;
           _stepsRecordFromLocalFallback = restored.usedLocal;
+          _homeSummaryCachedAt = cachedAt;
           _loading = false;
           _loadError = priorSameDaySummary != null
               ? 'Today’s dashboard could not be loaded. Try again.'
               : null;
+        });
+        return;
+      }
+
+      final cachedOnly = await _dailySummaryCache.restoreForFullTransientFailure(
+        owner,
+        date: todayCarrier,
+        stepsSection: const HomeDashboardUnavailable(
+          HomeDashboardUnavailableReason.unavailable,
+        ),
+      );
+      if (!mounted || revision != _loadRevision) return;
+      if (!_sameOwner(repository.currentUserId(), owner)) {
+        _checkAccountIdentity();
+        return;
+      }
+      if (cachedOnly != null) {
+        setState(() {
+          _summary = cachedOnly.summary;
+          _stepsSummaryOwner = owner;
+          _stepsSummaryDate = todayCarrier;
+          _stepsRecordFromLocalFallback = false;
+          _homeSummaryCachedAt = cachedOnly.oldestCachedAt;
+          _loading = false;
+          _loadError = null;
+        });
+        return;
+      }
+      if (priorSameDaySummary != null) {
+        setState(() {
+          _homeSummaryCachedAt = _homeSummaryCachedAt ?? _lastOnlineSummaryAt;
+          _loading = false;
+          _loadError = 'Today’s dashboard could not be loaded. Try again.';
         });
         return;
       }
@@ -988,6 +1063,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _stepsSummaryOwner = null;
         _stepsSummaryDate = null;
         _stepsRecordFromLocalFallback = false;
+        _homeSummaryCachedAt = null;
+        _lastOnlineSummaryAt = null;
         _displayName = null;
         _weightUnit = WeightUnit.kg;
         _measurementUnit = MeasurementSystem.metric;
@@ -1077,11 +1154,41 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               }
           }
         }
+        DateTime? homeCachedAt;
+        final now = _now();
+        if (owner != null) {
+          if (LocalHomeDailySummaryCache.hasTransientNonStepsFailure(
+            nextSummary,
+          )) {
+            final cachedRestore = await _dailySummaryCache
+                .restoreTransientSections(owner, liveSummary: nextSummary);
+            if (!mounted || revision != _loadRevision) return;
+            if (!_sameOwner(repository.currentUserId(), owner)) {
+              _checkAccountIdentity();
+              return;
+            }
+            if (cachedRestore.usedCache) {
+              nextSummary = cachedRestore.summary;
+              homeCachedAt = cachedRestore.oldestCachedAt;
+            }
+          }
+          unawaited(
+            _dailySummaryCache.writeAvailableSections(
+              owner,
+              summary: summary,
+              cachedAt: now,
+            ),
+          );
+        }
         setState(() {
           _summary = nextSummary;
           _stepsSummaryOwner = owner;
           _stepsSummaryDate = nextSummary.date;
           _stepsRecordFromLocalFallback = usedLocalFallback;
+          _homeSummaryCachedAt = homeCachedAt;
+          if (homeCachedAt == null) {
+            _lastOnlineSummaryAt = now;
+          }
           _loading = false;
           _loadError = null;
         });
@@ -1096,11 +1203,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           return;
         }
         setState(() {
-          if (reason == HomeDashboardLoadFailureReason.unauthenticated) {
+          if (reason == HomeDashboardLoadFailureReason.unauthenticated ||
+              reason == HomeDashboardLoadFailureReason.ownershipMismatch ||
+              reason == HomeDashboardLoadFailureReason.permissionDenied) {
             _summary = null;
             _stepsSummaryOwner = null;
             _stepsSummaryDate = null;
             _stepsRecordFromLocalFallback = false;
+            _homeSummaryCachedAt = null;
+            _lastOnlineSummaryAt = null;
           }
           _loading = false;
           _loadError = 'Today’s dashboard could not be loaded. Try again.';
@@ -1374,6 +1485,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         semanticsLabel: 'Refreshing dashboard',
                       ),
                     ],
+                    if (!signedOut &&
+                        ownerMatches &&
+                        summary != null &&
+                        _homeSummaryCachedAt != null) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      CachedDataBanner(
+                        key: const Key('home_cached_banner'),
+                        cachedAt: _homeSummaryCachedAt!,
+                        retryKey: const Key('home_cached_retry'),
+                        onRetry: _loading ? null : _refreshOverview,
+                      ),
+                    ],
                     const SizedBox(height: AppSpacing.md),
                     if (effectiveLoading && summary == null)
                       const HomeDashboardLoadingContent(
@@ -1418,7 +1541,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           );
                         },
                       ),
-                    if (_loadError != null && summary != null) ...[
+                    if (_loadError != null &&
+                        summary != null &&
+                        _homeSummaryCachedAt == null) ...[
                       const SizedBox(height: AppSpacing.sm),
                       _DashboardInlineError(
                         message: _loadError!,

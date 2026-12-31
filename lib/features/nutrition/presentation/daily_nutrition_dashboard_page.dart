@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/motion/ambient_ticker_controller.dart';
 import '../../../core/motion/fit_track_motion.dart';
+import '../../../core/storage/owner_scoped_json_cache.dart';
 import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
@@ -12,6 +14,7 @@ import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
+import '../../../shared/widgets/cached_data_banner.dart';
 import '../../../shared/widgets/feature_surface.dart';
 import '../../../shared/widgets/fit_track_animated_progress.dart';
 
@@ -21,6 +24,7 @@ import 'package:fittrack/core/motion/fit_track_energy_pulse.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../progress/domain/goal_completion_analytics.dart';
 import '../../steps/domain/daily_steps_values.dart';
+import '../data/local_nutrition_cache.dart';
 import '../domain/daily_nutrition_summary.dart';
 import '../domain/meal_entry.dart';
 import '../domain/meal_repository.dart';
@@ -35,6 +39,7 @@ class DailyNutritionDashboardPage extends StatefulWidget {
     required this.mealRepository,
     required this.goalsRepository,
     required this.onViewMeals,
+    this.cache,
     this.refreshVersion = 0,
     this.sectionSwitcher,
     this.pageHeading,
@@ -47,6 +52,7 @@ class DailyNutritionDashboardPage extends StatefulWidget {
   final MealRepository? mealRepository;
   final NutritionGoalsRepository? goalsRepository;
   final VoidCallback onViewMeals;
+  final LocalNutritionCache? cache;
   final int refreshVersion;
   final Widget? sectionSwitcher;
   final Widget? pageHeading;
@@ -59,10 +65,26 @@ class DailyNutritionDashboardPage extends StatefulWidget {
 }
 
 class _NutritionDashboardData {
-  const _NutritionDashboardData(this.date, this.meals, this.goals);
+  const _NutritionDashboardData(
+    this.date,
+    this.meals,
+    this.goals, {
+    this.ownerUserId,
+    this.summary,
+    this.summaryFromCache = false,
+    this.summaryCachedAt,
+    this.goalsFromCache = false,
+    this.goalsCachedAt,
+  });
   final DateTime? date;
+  final String? ownerUserId;
   final MealRepositoryResult<List<MealEntry>>? meals;
   final NutritionGoalsResult<NutritionGoals?>? goals;
+  final DailyNutritionSummary? summary;
+  final bool summaryFromCache;
+  final DateTime? summaryCachedAt;
+  final bool goalsFromCache;
+  final DateTime? goalsCachedAt;
 }
 
 class _DailyNutritionDashboardPageState
@@ -75,12 +97,52 @@ class _DailyNutritionDashboardPageState
   late Future<_NutritionDashboardData> _data;
   _NutritionDashboardData? _lastData;
   NutritionGoalsResult<NutritionGoals?>? _lastGoalsResult;
+  LocalNutritionCache? _defaultCache;
+  String? _knownOwner;
 
-  DateTime _today() => stepsCalendarDate((widget.clock ?? DateTime.now)());
+  LocalNutritionCache get _cache =>
+      widget.cache ?? (_defaultCache ??= LocalNutritionCache(clock: _now));
+
+  DateTime _now() => (widget.clock ?? DateTime.now)();
+  DateTime _today() => stepsCalendarDate(_now());
+
+  String? _resolveOwner() {
+    final mealOwner = widget.mealRepository?.currentUserId;
+    final goalsOwner = widget.goalsRepository?.currentUserId;
+    if (mealOwner != null &&
+        goalsOwner != null &&
+        !OwnerScopedJsonCache.sameOwner(mealOwner, goalsOwner)) {
+      return null;
+    }
+    return mealOwner ?? goalsOwner;
+  }
+
+  static bool _isTransientMealsFailure(MealRepositoryFailureKind kind) =>
+      kind == MealRepositoryFailureKind.unavailable ||
+      kind == MealRepositoryFailureKind.unexpected;
+
+  static bool _isTransientGoalsFailure(NutritionGoalsFailureKind kind) =>
+      kind == NutritionGoalsFailureKind.unavailable ||
+      kind == NutritionGoalsFailureKind.unexpected;
+
+  static bool _isAuthoritativeMealResetFailure(
+    MealRepositoryFailureKind kind,
+  ) =>
+      kind == MealRepositoryFailureKind.unauthenticated ||
+      kind == MealRepositoryFailureKind.ownershipMismatch ||
+      kind == MealRepositoryFailureKind.permissionDenied;
+
+  static bool _isAuthoritativeGoalsResetFailure(
+    NutritionGoalsFailureKind kind,
+  ) =>
+      kind == NutritionGoalsFailureKind.unauthenticated ||
+      kind == NutritionGoalsFailureKind.ownershipMismatch ||
+      kind == NutritionGoalsFailureKind.permissionDenied;
 
   @override
   void initState() {
     super.initState();
+    _knownOwner = _resolveOwner();
     _data = _load(_date);
   }
 
@@ -92,7 +154,10 @@ class _DailyNutritionDashboardPageState
     final mealRepoChanged = oldWidget.mealRepository != widget.mealRepository;
     final goalsRepoChanged =
         oldWidget.goalsRepository != widget.goalsRepository;
-    if (mealRepoChanged || goalsRepoChanged) {
+    final nextOwner = _resolveOwner();
+    final ownerChanged = !OwnerScopedJsonCache.sameOwner(nextOwner, _knownOwner);
+    if (mealRepoChanged || goalsRepoChanged || ownerChanged) {
+      _knownOwner = nextOwner;
       _lastGoalsResult = null;
       _lastData = null;
       _hasLoadedOnce = false;
@@ -104,6 +169,7 @@ class _DailyNutritionDashboardPageState
       _data = _load(_date);
     } else if (mealRepoChanged ||
         goalsRepoChanged ||
+        ownerChanged ||
         oldWidget.refreshVersion != widget.refreshVersion) {
       _data = _load(_date);
     }
@@ -111,6 +177,9 @@ class _DailyNutritionDashboardPageState
 
   Future<_NutritionDashboardData> _load(DateTime date) async {
     final generation = ++_generation;
+    final owner = _resolveOwner();
+    _knownOwner = owner;
+
     Future<MealRepositoryResult<List<MealEntry>>> loadMealsSafe() async {
       try {
         return await _loadAllMeals(date);
@@ -146,10 +215,117 @@ class _DailyNutritionDashboardPageState
     if (!mounted || generation != _generation) {
       return const _NutritionDashboardData(null, null, null);
     }
+    final currentOwner = _resolveOwner();
+    if (!OwnerScopedJsonCache.sameOwner(currentOwner, owner)) {
+      _lastGoalsResult = null;
+      _lastData = null;
+      return const _NutritionDashboardData(
+        null,
+        MealRepositoryFailure(MealRepositoryFailureKind.ownershipMismatch),
+        NutritionGoalsFailure(NutritionGoalsFailureKind.ownershipMismatch),
+      );
+    }
+
+    final mealResult = results[0] as MealRepositoryResult<List<MealEntry>>;
+    var goalsResult = results[1] as NutritionGoalsResult<NutritionGoals?>;
+
+    DailyNutritionSummary? summary;
+    var summaryFromCache = false;
+    DateTime? summaryCachedAt;
+    if (mealResult is MealRepositorySuccess<List<MealEntry>>) {
+      final validOwner =
+          owner == null ||
+          mealResult.value.every(
+            (entry) =>
+                OwnerScopedJsonCache.sameOwner(entry.ownerUserId, owner),
+          );
+      if (validOwner) {
+        summary = DailyNutritionSummary.calculate(date, mealResult.value);
+        if (owner != null) {
+          unawaited(
+            _cache.writeDailySummary(
+              owner,
+              summary: summary,
+              cachedAt: _now(),
+            ),
+          );
+        }
+      }
+    } else {
+      final failureKind = (mealResult as MealRepositoryFailure<List<MealEntry>>)
+          .kind;
+      if (owner != null && _isTransientMealsFailure(failureKind)) {
+        final cached = await _cache.readDailySummary(owner, date: date);
+        if (!mounted || generation != _generation) {
+          return const _NutritionDashboardData(null, null, null);
+        }
+        if (!OwnerScopedJsonCache.sameOwner(_resolveOwner(), owner)) {
+          _lastGoalsResult = null;
+          _lastData = null;
+          return const _NutritionDashboardData(
+            null,
+            MealRepositoryFailure(MealRepositoryFailureKind.ownershipMismatch),
+            NutritionGoalsFailure(NutritionGoalsFailureKind.ownershipMismatch),
+          );
+        }
+        if (cached != null) {
+          summary = cached.value;
+          summaryFromCache = true;
+          summaryCachedAt = cached.cachedAt;
+        }
+      } else if (_isAuthoritativeMealResetFailure(failureKind)) {
+        _lastData = null;
+      }
+    }
+
+    var goalsFromCache = false;
+    DateTime? goalsCachedAt;
+    if (goalsResult is NutritionGoalsSuccess<NutritionGoals?>) {
+      final value = goalsResult.value;
+      if (owner != null &&
+          (value == null ||
+              OwnerScopedJsonCache.sameOwner(value.userId, owner))) {
+        unawaited(_cache.writeGoals(owner, goals: value, cachedAt: _now()));
+      }
+    } else {
+      final failureKind =
+          (goalsResult as NutritionGoalsFailure<NutritionGoals?>).kind;
+      if (owner != null && _isTransientGoalsFailure(failureKind)) {
+        final cachedGoals = await _cache.readGoals(owner);
+        if (!mounted || generation != _generation) {
+          return const _NutritionDashboardData(null, null, null);
+        }
+        if (!OwnerScopedJsonCache.sameOwner(_resolveOwner(), owner)) {
+          _lastGoalsResult = null;
+          _lastData = null;
+          return const _NutritionDashboardData(
+            null,
+            MealRepositoryFailure(MealRepositoryFailureKind.ownershipMismatch),
+            NutritionGoalsFailure(NutritionGoalsFailureKind.ownershipMismatch),
+          );
+        }
+        if (cachedGoals != null) {
+          goalsResult = NutritionGoalsSuccess<NutritionGoals?>(
+            cachedGoals.value,
+          );
+          goalsFromCache = true;
+          goalsCachedAt = cachedGoals.cachedAt;
+        }
+      } else if (_isAuthoritativeGoalsResetFailure(failureKind)) {
+        _lastGoalsResult = null;
+      }
+    }
+
     final resolved = _NutritionDashboardData(
       date,
-      results[0] as MealRepositoryResult<List<MealEntry>>,
-      results[1] as NutritionGoalsResult<NutritionGoals?>,
+      mealResult,
+      goalsResult,
+      ownerUserId: owner,
+      summary: summary,
+      summaryFromCache: summaryFromCache,
+      summaryCachedAt: summaryCachedAt,
+      goalsFromCache: goalsFromCache,
+      goalsCachedAt: goalsCachedAt,
     );
     _hasLoadedOnce = true;
     _lastGoalsResult = resolved.goals;
@@ -226,6 +402,8 @@ class _DailyNutritionDashboardPageState
         goalsRepository.currentUserId != saved.userId) {
       return;
     }
+    await _cache.writeGoals(saved.userId, goals: saved, cachedAt: _now());
+    if (!mounted) return;
     _refresh();
   }
 
@@ -240,13 +418,23 @@ class _DailyNutritionDashboardPageState
   Widget build(BuildContext context) => FutureBuilder<_NutritionDashboardData>(
     future: _data,
     builder: (context, snapshot) {
+      final currentOwner = _resolveOwner();
       final isLoading = snapshot.connectionState != ConnectionState.done;
       final rawData = isLoading ? _lastData : (snapshot.data ?? _lastData);
-      final data = rawData != null && rawData.date == _date ? rawData : null;
+      final data =
+          rawData != null &&
+              rawData.date == _date &&
+              OwnerScopedJsonCache.sameOwner(rawData.ownerUserId, currentOwner)
+          ? rawData
+          : null;
       final isInitialLoading = isLoading && data == null && !_hasLoadedOnce;
       final isDateSwitching = isLoading && data == null && _hasLoadedOnce;
       final isRefreshing = isLoading && data != null;
       final meals = data?.meals;
+      final cachedOrLiveSummary = data?.summary;
+      final mealFailedWithoutCache =
+          cachedOrLiveSummary == null &&
+          meals is MealRepositoryFailure<List<MealEntry>>;
       final goalsResult = data?.goals;
       final effectiveGoalsResult = isLoading
           ? _lastGoalsResult
@@ -254,7 +442,20 @@ class _DailyNutritionDashboardPageState
       final entries = meals is MealRepositorySuccess<List<MealEntry>>
           ? meals.value
           : const <MealEntry>[];
-      final summary = DailyNutritionSummary.calculate(_date, entries);
+      final summary =
+          cachedOrLiveSummary ??
+          DailyNutritionSummary.calculate(_date, entries);
+      final summaryFromCache = data?.summaryFromCache ?? false;
+      final goalsFromCache = data?.goalsFromCache ?? false;
+      final hasCachedData = summaryFromCache || goalsFromCache;
+      final cachedTimestamps = <DateTime>[
+        if (summaryFromCache && data?.summaryCachedAt != null)
+          data!.summaryCachedAt!,
+        if (goalsFromCache && data?.goalsCachedAt != null) data!.goalsCachedAt!,
+      ]..sort();
+      final bannerCachedAt = cachedTimestamps.isNotEmpty
+          ? cachedTimestamps.first
+          : _now();
       final goals = goalsResult is NutritionGoalsSuccess<NutritionGoals?>
           ? goalsResult.value
           : null;
@@ -406,7 +607,23 @@ class _DailyNutritionDashboardPageState
                     ),
                   ),
                 ],
-                if (meals is MealRepositoryFailure<List<MealEntry>>) ...[
+                if (hasCachedData) ...[
+                  _constrainDashboardWidth(
+                    CachedDataBanner(
+                      key: const Key('daily_nutrition_cached_banner'),
+                      cachedAt: bannerCachedAt,
+                      detail: summaryFromCache && goalsFromCache
+                          ? 'Nutrition summary and daily goals'
+                          : summaryFromCache
+                          ? 'Daily nutrition summary'
+                          : 'Saved daily nutrition goals',
+                      retryKey: const Key('daily_nutrition_cached_retry'),
+                      onRetry: isLoading ? null : _refresh,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                ],
+                if (mealFailedWithoutCache) ...[
                   _constrainDashboardWidth(
                     _errorCard(
                       context,
@@ -428,7 +645,7 @@ class _DailyNutritionDashboardPageState
                   ),
                   const SizedBox(height: AppSpacing.md),
                 ],
-                if (meals is MealRepositoryFailure<List<MealEntry>>)
+                if (mealFailedWithoutCache)
                   _constrainDashboardWidth(
                     const AppCard(
                       child: Text(

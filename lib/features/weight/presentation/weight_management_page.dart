@@ -1,18 +1,25 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/motion/ambient_ticker_controller.dart';
 import '../../../core/motion/fit_track_motion.dart';
+import '../../../core/storage/owner_scoped_json_cache.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
 import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
+import '../../../shared/widgets/cached_data_banner.dart';
 
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 
 import '../../../shared/widgets/section_header.dart';
+import '../../auth/domain/auth_session.dart';
+import '../../auth/domain/auth_session_controller.dart';
+import '../../auth/presentation/auth_repository_scope.dart';
 import '../../profile/domain/fitness_profile.dart';
 import '../../profile/domain/personal_profile.dart';
 import '../../profile/domain/profile_data_repositories.dart';
@@ -21,6 +28,7 @@ import '../../profile/domain/profile_values.dart';
 import '../../profile/presentation/profile_page.dart';
 import '../../profile/presentation/profile_repository_scope.dart';
 import '../../steps/presentation/step_notification_coordinator_scope.dart';
+import '../data/local_latest_weight_cache.dart';
 import '../domain/bmi_calculator.dart';
 import '../domain/bmi_interpretation.dart';
 import '../domain/weight_goal.dart';
@@ -39,6 +47,8 @@ const _weightPageSize = 5;
 class WeightManagementPage extends StatefulWidget {
   const WeightManagementPage({
     this.repositories,
+    this.cache,
+    this.clock,
     this.initialPersonalProfile,
     this.initialFitnessProfile,
     this.onOpenProfile,
@@ -47,6 +57,8 @@ class WeightManagementPage extends StatefulWidget {
   });
 
   final WeightRepositories? repositories;
+  final LocalLatestWeightCache? cache;
+  final DateTime Function()? clock;
 
   /// Optional already-loaded profile supplied by the caller to avoid an
   /// immediate redundant profile read on initial load.
@@ -68,6 +80,8 @@ class WeightManagementPage extends StatefulWidget {
 
 class _WeightManagementPageState extends State<WeightManagementPage> {
   WeightRepositories? _repositories;
+  AuthSessionController? _sessionController;
+  LocalLatestWeightCache? _defaultCache;
   List<WeightRecord> _records = const [];
   WeightGoal? _goal;
   PersonalProfile? _personalProfile;
@@ -77,6 +91,8 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
   bool _profileLoading = true;
   bool _loadingMore = false;
   bool _hasMore = false;
+  bool _latestWeightFromCache = false;
+  DateTime? _latestWeightCachedAt;
   final Set<String> _deletingIds = <String>{};
   String? _loadError;
   String? _goalError;
@@ -88,12 +104,32 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
   bool _useInitialFitnessProfile = true;
   int _request = 0;
 
+  LocalLatestWeightCache get _cache =>
+      widget.cache ?? (_defaultCache ??= LocalLatestWeightCache(clock: _now));
+
+  DateTime _now() => (widget.clock ?? DateTime.now)();
+
+  static bool _isTransientWeightFailure(WeightFailureKind kind) =>
+      kind == WeightFailureKind.unavailable ||
+      kind == WeightFailureKind.unexpected;
+
+  static bool _isAuthoritativeResetFailure(WeightFailureKind kind) =>
+      kind == WeightFailureKind.unauthenticated ||
+      kind == WeightFailureKind.ownershipMismatch ||
+      kind == WeightFailureKind.permissionDenied;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final repositories =
         widget.repositories ?? WeightRepositoryScope.maybeOf(context);
     final profileRepositories = ProfileRepositoryScope.maybeOf(context);
+    final nextSessionController = AuthRepositoryScope.maybeControllerOf(context);
+    if (!identical(_sessionController, nextSessionController)) {
+      _sessionController?.removeListener(_handleAuthSessionChanged);
+      _sessionController = nextSessionController;
+      _sessionController?.addListener(_handleAuthSessionChanged);
+    }
     final dependenciesChanged =
         !identical(_repositories, repositories) ||
         !identical(_profileRepositories, profileRepositories);
@@ -102,31 +138,91 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
     if (_request == 0 || dependenciesChanged) _load();
   }
 
+  @override
+  void didUpdateWidget(covariant WeightManagementPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final repositories =
+        widget.repositories ?? WeightRepositoryScope.maybeOf(context);
+    final profileRepositories = ProfileRepositoryScope.maybeOf(context);
+    if (!identical(_repositories, repositories) ||
+        !identical(_profileRepositories, profileRepositories)) {
+      _repositories = repositories;
+      _profileRepositories = profileRepositories;
+      _load();
+    }
+  }
+
+  void _handleAuthSessionChanged() {
+    if (!mounted) return;
+    final controller = _sessionController;
+    final signedOut = controller?.status == AuthSessionStatus.unauthenticated;
+    final currentOwner = _repositories?.currentUserId;
+    if (signedOut ||
+        (_ownerWasBound &&
+            !OwnerScopedJsonCache.sameOwner(currentOwner, _loadedOwner))) {
+      _request++;
+      setState(() {
+        _records = const [];
+        _goal = null;
+        _personalProfile = null;
+        _weightUnit = WeightUnit.kg;
+        _hasMore = false;
+        _latestWeightFromCache = false;
+        _latestWeightCachedAt = null;
+        _goalError = null;
+        _historyError = null;
+        _profileError = null;
+        _loadedOwner = signedOut ? null : currentOwner;
+        _loading = !signedOut;
+        _loadError = signedOut
+            ? 'Sign in again to access weight data.'
+            : null;
+      });
+      if (!signedOut && currentOwner != null) {
+        unawaited(_load());
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _sessionController?.removeListener(_handleAuthSessionChanged);
+    super.dispose();
+  }
+
   Future<void> _load() async {
     final token = ++_request;
     final repositories = _repositories;
-    final owner = repositories?.currentUserId;
+    final signedOut =
+        _sessionController?.status == AuthSessionStatus.unauthenticated;
+    final owner = signedOut ? null : repositories?.currentUserId;
     final profileRepositories =
         ProfileRepositoryScope.maybeOf(context) ?? _profileRepositories;
     _profileRepositories = profileRepositories;
-    if (_ownerWasBound && _loadedOwner != owner) {
+    if (_ownerWasBound && !OwnerScopedJsonCache.sameOwner(_loadedOwner, owner)) {
       _records = const [];
       _goal = null;
       _personalProfile = null;
       _weightUnit = WeightUnit.kg;
+      _hasMore = false;
+      _latestWeightFromCache = false;
+      _latestWeightCachedAt = null;
       _profileError = null;
       _goalError = null;
       _historyError = null;
     }
     _ownerWasBound = true;
     _loadedOwner = owner;
-    if (repositories == null) {
+    if (repositories == null || signedOut) {
       setState(() {
         _loading = false;
         _records = const [];
         _goal = null;
         _personalProfile = null;
         _weightUnit = WeightUnit.kg;
+        _hasMore = false;
+        _latestWeightFromCache = false;
+        _latestWeightCachedAt = null;
         _loadError = 'Weight management is unavailable for this session.';
       });
       return;
@@ -147,42 +243,49 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
         ? widget.initialFitnessProfile
         : null;
     _useInitialFitnessProfile = false;
-    final List<Object> values;
-    try {
-      values = await Future.wait<Object>([
-        repositories.records.listHistory(limit: _weightPageSize),
-        repositories.goals.getCurrent(),
-        _readPersonalProfile(
-          profileRepositories,
-          weightOwner: owner,
-          initialProfile: initialPersonalProfile,
-        ),
-        _readPreferredWeightUnit(
-          profileRepositories,
-          weightOwner: owner,
-          initialFitnessProfile: initialFitnessProfile,
-        ),
-      ]);
-    } on Object {
-      if (!mounted || token != _request) return;
-      setState(() {
-        _loading = false;
-        _profileLoading = false;
-        _loadError = _message(
-          WeightFailureKind.unexpected,
-          subject: 'weight history',
-        );
-      });
-      return;
+
+    Future<WeightResult<List<WeightRecord>>> loadHistorySafe() async {
+      try {
+        return await repositories.records.listHistory(limit: _weightPageSize);
+      } on Object {
+        return const WeightFailure(WeightFailureKind.unexpected);
+      }
     }
+
+    Future<WeightResult<WeightGoal?>> loadGoalSafe() async {
+      try {
+        return await repositories.goals.getCurrent();
+      } on Object {
+        return const WeightFailure(WeightFailureKind.unexpected);
+      }
+    }
+
+    final values = await Future.wait<Object>([
+      loadHistorySafe(),
+      loadGoalSafe(),
+      _readPersonalProfile(
+        profileRepositories,
+        weightOwner: owner,
+        initialProfile: initialPersonalProfile,
+      ),
+      _readPreferredWeightUnit(
+        profileRepositories,
+        weightOwner: owner,
+        initialFitnessProfile: initialFitnessProfile,
+      ),
+    ]);
     if (!mounted || token != _request) return;
-    if (repositories.currentUserId != owner) {
+    if (!OwnerScopedJsonCache.sameOwner(repositories.currentUserId, owner) ||
+        _sessionController?.status == AuthSessionStatus.unauthenticated) {
       setState(() {
         _loading = false;
         _records = const [];
         _goal = null;
         _personalProfile = null;
         _weightUnit = WeightUnit.kg;
+        _hasMore = false;
+        _latestWeightFromCache = false;
+        _latestWeightCachedAt = null;
         _loadError = 'Your account changed while weight data was loading.';
         _goalError = null;
         _historyError = null;
@@ -202,8 +305,12 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
     final goalRow = goal is WeightSuccess<WeightGoal?> ? goal.value : null;
     final ownershipMismatch =
         owner != null &&
-        (historyRows.any((record) => record.ownerUserId != owner) ||
-            (goalRow != null && goalRow.ownerUserId != owner));
+        (historyRows.any(
+              (record) =>
+                  !OwnerScopedJsonCache.sameOwner(record.ownerUserId, owner),
+            ) ||
+            (goalRow != null &&
+                !OwnerScopedJsonCache.sameOwner(goalRow.ownerUserId, owner)));
     if (ownershipMismatch) {
       setState(() {
         _loading = false;
@@ -211,6 +318,9 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
         _goal = null;
         _personalProfile = null;
         _weightUnit = WeightUnit.kg;
+        _hasMore = false;
+        _latestWeightFromCache = false;
+        _latestWeightCachedAt = null;
         _loadError = 'Weight data is unavailable for this account.';
         _goalError = null;
         _historyError = null;
@@ -227,16 +337,57 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
       _profileLoading = false;
     });
     if (history is WeightFailure<List<WeightRecord>>) {
+      CachedValue<WeightRecord?>? cachedLatest;
+      if (owner != null && _isTransientWeightFailure(history.kind)) {
+        cachedLatest = await _cache.read(owner);
+        if (!mounted || token != _request) return;
+        if (!OwnerScopedJsonCache.sameOwner(repositories.currentUserId, owner) ||
+            _sessionController?.status == AuthSessionStatus.unauthenticated) {
+          return;
+        }
+      }
+      if (cachedLatest != null) {
+        final cachedRecord = cachedLatest.value;
+        setState(() {
+          _records = cachedRecord == null
+              ? const []
+              : List.unmodifiable([cachedRecord]);
+          _hasMore = false;
+          _latestWeightFromCache = true;
+          _latestWeightCachedAt = cachedLatest!.cachedAt;
+          _goal = goalRow;
+          _goalError = goal is WeightFailure<WeightGoal?>
+              ? _message(goal.kind, subject: 'weight goal')
+              : null;
+          _loading = false;
+          _loadError = null;
+        });
+        return;
+      }
       setState(() {
+        if (_isAuthoritativeResetFailure(history.kind)) {
+          _records = const [];
+          _goal = null;
+          _hasMore = false;
+        }
+        _latestWeightFromCache = false;
+        _latestWeightCachedAt = null;
         _loading = false;
         _loadError = _message(history.kind, subject: 'weight history');
       });
       return;
     }
     final records = historyRows;
+    if (owner != null) {
+      unawaited(
+        _cache.write(owner, latest: records.firstOrNull, cachedAt: _now()),
+      );
+    }
     setState(() {
       _records = List.unmodifiable(records);
       _hasMore = records.length == _weightPageSize;
+      _latestWeightFromCache = false;
+      _latestWeightCachedAt = null;
       _goal = goalRow;
       _goalError = goal is WeightFailure<WeightGoal?>
           ? _message(goal.kind, subject: 'weight goal')
@@ -538,6 +689,11 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
         if (result.kind == WeightFailureKind.conflict) await _load();
         return;
       }
+      final owner = repositories.currentUserId;
+      if (owner != null && _records.firstOrNull?.id == record.id) {
+        await _cache.clear(owner);
+        if (!mounted) return;
+      }
       StepNotificationCoordinatorScope.refreshMetricsIfPresent(context);
       await _load();
       if (mounted) {
@@ -620,6 +776,17 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
                   else if (_loadError != null)
                     _ErrorCard(message: _loadError!, onRetry: _load)
                   else ...[
+                    if (_latestWeightFromCache &&
+                        _latestWeightCachedAt != null) ...[
+                      CachedDataBanner(
+                        key: const Key('weight_cached_banner'),
+                        cachedAt: _latestWeightCachedAt!,
+                        detail: 'Latest weight measurement',
+                        retryKey: const Key('weight_cached_retry'),
+                        onRetry: _loading ? null : _load,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
                     _overviewCard(context),
                     const SizedBox(height: AppSpacing.md),
                     _bmiCard(context),
@@ -1077,6 +1244,20 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
+        if (_latestWeightFromCache) ...[
+          AppCard(
+            color: theme.colorScheme.surfaceContainerLow,
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            child: Text(
+              'Showing your latest cached measurement only. Older weight history requires a connection.',
+              key: const Key('weight_cached_history_notice'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
         if (_records.isEmpty)
           AppCard(
             child: Column(

@@ -26,6 +26,16 @@ final class CardioActivityTypeAnalytics {
   final int durationSeconds;
   final CardioMetricTotal distance;
   final CardioMetricTotal calories;
+
+  Map<String, Object?> toJson() => {
+    'activity_type_id': activityType.id,
+    'activity_count': activityCount,
+    'duration_seconds': durationSeconds,
+    'distance_value': distance.value,
+    'distance_recorded_count': distance.recordedCount,
+    'calories_value': calories.value,
+    'calories_recorded_count': calories.recordedCount,
+  };
 }
 
 final class CardioAnalytics {
@@ -42,6 +52,16 @@ final class CardioAnalytics {
   final CardioMetricTotal distance;
   final CardioMetricTotal calories;
   final List<CardioActivityTypeAnalytics> byType;
+
+  Map<String, Object?> toJson() => {
+    'activity_count': activityCount,
+    'duration_seconds': durationSeconds,
+    'distance_value': distance.value,
+    'distance_recorded_count': distance.recordedCount,
+    'calories_value': calories.value,
+    'calories_recorded_count': calories.recordedCount,
+    'by_type': [for (final item in byType) item.toJson()],
+  };
 
   factory CardioAnalytics.fromJson(Map<String, dynamic> json) {
     int integer(Object? value) {

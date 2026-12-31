@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/motion/ambient_ticker_controller.dart';
 import '../../../core/motion/fit_track_motion.dart';
+import '../../../core/storage/owner_scoped_json_cache.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../../../core/theme/app_semantic_colors.dart';
@@ -10,12 +13,18 @@ import '../../../core/theme/app_typography.dart';
 import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
+import '../../../shared/widgets/cached_data_banner.dart';
 import '../../../shared/widgets/fit_track_animated_progress.dart';
 
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 
 import '../../../shared/widgets/section_header.dart';
+import '../../auth/domain/auth_session.dart';
+import '../../auth/domain/auth_session_controller.dart';
+import '../../auth/presentation/auth_repository_scope.dart';
 import '../../progress/domain/goal_completion_analytics.dart';
+import '../data/local_hydration_cache.dart';
+import '../data/supabase_hydration_repositories.dart';
 import '../domain/hydration_entry.dart';
 import '../domain/hydration_goal.dart';
 import '../domain/hydration_repository.dart';
@@ -32,6 +41,9 @@ class HydrationPage extends StatefulWidget {
   const HydrationPage({
     this.entryRepository,
     this.goalRepository,
+    this.cache,
+    this.ownerUserId,
+    this.clock,
     this.initialDate,
     this.visible = true,
     super.key,
@@ -39,6 +51,9 @@ class HydrationPage extends StatefulWidget {
 
   final HydrationEntryRepository? entryRepository;
   final HydrationGoalRepository? goalRepository;
+  final LocalHydrationCache? cache;
+  final String? Function()? ownerUserId;
+  final DateTime Function()? clock;
   final DateTime? initialDate;
   final bool visible;
 
@@ -51,6 +66,8 @@ class _HydrationPageState extends State<HydrationPage> {
   HydrationEntryRepository? _entries;
   HydrationGoalRepository? _goals;
   HydrationReminderController? _reminderController;
+  AuthSessionController? _sessionController;
+  LocalHydrationCache? _defaultCache;
   late DateTime _selectedDate = widget.initialDate == null
       ? _today
       : DateTime(
@@ -60,8 +77,13 @@ class _HydrationPageState extends State<HydrationPage> {
         );
   List<HydrationEntry> _dayEntries = const [];
   HydrationGoal? _goal;
+  String? _knownOwner;
   bool _loading = true;
   bool _savingEntry = false;
+  bool _entriesFromCache = false;
+  DateTime? _entriesCachedAt;
+  bool _goalFromCache = false;
+  DateTime? _goalCachedAt;
   String? _loadError;
   String? _entryError;
   String? _goalLoadError;
@@ -80,6 +102,11 @@ class _HydrationPageState extends State<HydrationPage> {
   double? _renderedExceededMl;
   Color? _renderedProgressColor;
 
+  LocalHydrationCache get _cache =>
+      widget.cache ?? (_defaultCache ??= LocalHydrationCache(clock: _now));
+
+  DateTime _now() => (widget.clock ?? DateTime.now)();
+
   void _clearMotionBaselines() {
     _renderedDate = null;
     _renderedGoalMl = null;
@@ -92,18 +119,70 @@ class _HydrationPageState extends State<HydrationPage> {
     _renderedProgressColor = null;
   }
 
-  static DateTime get _today {
-    final now = DateTime.now();
+  DateTime get _today {
+    final now = _now();
     return DateTime(now.year, now.month, now.day);
   }
+
+  String? _resolveOwner() {
+    final controller = _sessionController;
+    if (controller != null &&
+        controller.status == AuthSessionStatus.unauthenticated) {
+      return null;
+    }
+    final explicit = widget.ownerUserId?.call();
+    final authOwner = controller?.userId;
+    final entryRepo = _entries;
+    final entryOwner = entryRepo is SupabaseHydrationEntryRepository
+        ? entryRepo.currentUserId
+        : null;
+    final goalRepo = _goals;
+    final goalOwner = goalRepo is SupabaseHydrationGoalRepository
+        ? goalRepo.currentUserId
+        : null;
+
+    final candidates = <String>[
+      if (explicit != null) explicit,
+      if (authOwner != null) authOwner,
+      if (entryOwner != null) entryOwner,
+      if (goalOwner != null) goalOwner,
+    ];
+    if (candidates.isEmpty) return null;
+    final first = candidates.first;
+    for (final other in candidates.skip(1)) {
+      if (!OwnerScopedJsonCache.sameOwner(first, other)) return null;
+    }
+    return first;
+  }
+
+  static bool _isTransientFailure(HydrationFailureKind kind) =>
+      kind == HydrationFailureKind.unavailable ||
+      kind == HydrationFailureKind.unexpected;
+
+  static bool _isAuthoritativeResetFailure(HydrationFailureKind kind) =>
+      kind == HydrationFailureKind.unauthenticated ||
+      kind == HydrationFailureKind.ownershipMismatch ||
+      kind == HydrationFailureKind.permissionDenied;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _entries ??=
+    final nextEntries =
         widget.entryRepository ?? HydrationRepositoryScope.entriesOf(context);
-    _goals ??=
+    final nextGoals =
         widget.goalRepository ?? HydrationRepositoryScope.goalsOf(context);
+    final reposChanged =
+        !identical(_entries, nextEntries) || !identical(_goals, nextGoals);
+    _entries = nextEntries;
+    _goals = nextGoals;
+
+    final nextSessionController = AuthRepositoryScope.maybeControllerOf(context);
+    if (!identical(_sessionController, nextSessionController)) {
+      _sessionController?.removeListener(_handleAuthSessionChanged);
+      _sessionController = nextSessionController;
+      _sessionController?.addListener(_handleAuthSessionChanged);
+    }
+
     final nextReminderController = context
         .getInheritedWidgetOfExactType<HydrationReminderScope>()
         ?.notifier;
@@ -112,11 +191,56 @@ class _HydrationPageState extends State<HydrationPage> {
       _reminderController = nextReminderController;
       _reminderController?.markHydrationPageOpened();
     }
-    if (_request == 0) _load();
+    if (_request == 0 || reposChanged) _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant HydrationPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final nextEntries =
+        widget.entryRepository ?? HydrationRepositoryScope.entriesOf(context);
+    final nextGoals =
+        widget.goalRepository ?? HydrationRepositoryScope.goalsOf(context);
+    if (!identical(_entries, nextEntries) ||
+        !identical(_goals, nextGoals) ||
+        oldWidget.ownerUserId != widget.ownerUserId) {
+      _entries = nextEntries;
+      _goals = nextGoals;
+      _load();
+    }
+  }
+
+  void _handleAuthSessionChanged() {
+    if (!mounted) return;
+    final owner = _resolveOwner();
+    final signedOut =
+        _sessionController?.status == AuthSessionStatus.unauthenticated;
+    if (signedOut || !OwnerScopedJsonCache.sameOwner(owner, _knownOwner)) {
+      _request++;
+      _clearMotionBaselines();
+      setState(() {
+        _knownOwner = owner;
+        _dayEntries = const [];
+        _goal = null;
+        _entriesFromCache = false;
+        _entriesCachedAt = null;
+        _goalFromCache = false;
+        _goalCachedAt = null;
+        _goalLoadError = null;
+        _loadError = signedOut
+            ? 'Sign in again to manage hydration.'
+            : null;
+        _loading = !signedOut;
+      });
+      if (!signedOut && owner != null) {
+        unawaited(_load());
+      }
+    }
   }
 
   @override
   void dispose() {
+    _sessionController?.removeListener(_handleAuthSessionChanged);
     _reminderController?.markHydrationPageClosed();
     _reminderController = null;
     _amountController.dispose();
@@ -127,10 +251,26 @@ class _HydrationPageState extends State<HydrationPage> {
     final request = ++_request;
     final entries = _entries;
     final goals = _goals;
+    final owner = _resolveOwner();
+    if (!OwnerScopedJsonCache.sameOwner(owner, _knownOwner)) {
+      _clearMotionBaselines();
+      _dayEntries = const [];
+      _goal = null;
+      _entriesFromCache = false;
+      _entriesCachedAt = null;
+      _goalFromCache = false;
+      _goalCachedAt = null;
+      _goalLoadError = null;
+    }
+    _knownOwner = owner;
     if (entries == null || goals == null) {
       _clearMotionBaselines();
       setState(() {
         _loading = false;
+        _entriesFromCache = false;
+        _entriesCachedAt = null;
+        _goalFromCache = false;
+        _goalCachedAt = null;
         _loadError = 'Hydration is unavailable until you are signed in.';
       });
       return;
@@ -157,34 +297,134 @@ class _HydrationPageState extends State<HydrationPage> {
 
     final values = await Future.wait<Object>([loadEntries(), loadGoal()]);
     if (!mounted || request != _request) return;
-    final entryResult = values[0] as HydrationResult<List<HydrationEntry>>;
-    final goalResult = values[1] as HydrationResult<HydrationGoal?>;
-    if (entryResult is HydrationFailure<List<HydrationEntry>>) {
+    final currentOwner = _resolveOwner();
+    if (!OwnerScopedJsonCache.sameOwner(currentOwner, owner)) {
       _clearMotionBaselines();
       setState(() {
+        _knownOwner = currentOwner;
+        _dayEntries = const [];
+        _goal = null;
+        _entriesFromCache = false;
+        _entriesCachedAt = null;
+        _goalFromCache = false;
+        _goalCachedAt = null;
+        _goalLoadError = null;
         _loading = false;
-        _loadError = _message(entryResult.kind);
+        _loadError = 'Hydration is unavailable for the current account.';
       });
       return;
     }
-    final daily = (entryResult as HydrationSuccess<List<HydrationEntry>>).value;
-    final goal = goalResult is HydrationSuccess<HydrationGoal?>
-        ? goalResult.value
-        : null;
-    if (goalResult is HydrationFailure<HydrationGoal?>) {
-      _renderedGoalMl = null;
-      _renderedProgress = null;
-      _renderedAchievedPercent = null;
-      _renderedRemainingMl = null;
-      _renderedExceededMl = null;
-      _renderedProgressColor = null;
+
+    final todayCalendar = hydrationCalendarDate(_today);
+    final selectedIsToday =
+        hydrationCalendarDate(_selectedDate) == todayCalendar;
+    final entryResult = values[0] as HydrationResult<List<HydrationEntry>>;
+    final goalResult = values[1] as HydrationResult<HydrationGoal?>;
+
+    List<HydrationEntry> resolvedEntries;
+    bool entriesFromCache = false;
+    DateTime? entriesCachedAt;
+    if (entryResult is HydrationSuccess<List<HydrationEntry>>) {
+      resolvedEntries = entryResult.value;
+      if (owner != null && selectedIsToday) {
+        final validOwner = resolvedEntries.every(
+          (entry) =>
+              OwnerScopedJsonCache.sameOwner(entry.userId, owner) &&
+              entry.consumedDate == todayCalendar,
+        );
+        if (validOwner) {
+          unawaited(
+            _cache.writeTodayEntries(
+              owner,
+              todayDate: todayCalendar,
+              entries: resolvedEntries,
+              cachedAt: _now(),
+            ),
+          );
+        }
+      }
+    } else {
+      final failureKind = (entryResult as HydrationFailure<List<HydrationEntry>>)
+          .kind;
+      CachedValue<List<HydrationEntry>>? cachedToday;
+      if (owner != null &&
+          selectedIsToday &&
+          _isTransientFailure(failureKind)) {
+        cachedToday = await _cache.readTodayEntries(
+          owner,
+          todayDate: todayCalendar,
+        );
+        if (!mounted || request != _request) return;
+        if (!OwnerScopedJsonCache.sameOwner(_resolveOwner(), owner)) return;
+      }
+      if (cachedToday == null) {
+        _clearMotionBaselines();
+        setState(() {
+          if (_isAuthoritativeResetFailure(failureKind)) {
+            _dayEntries = const [];
+            _goal = null;
+            _goalLoadError = null;
+          }
+          _entriesFromCache = false;
+          _entriesCachedAt = null;
+          _goalFromCache = false;
+          _goalCachedAt = null;
+          _loading = false;
+          _loadError = _message(failureKind);
+        });
+        return;
+      }
+      resolvedEntries = cachedToday.value;
+      entriesFromCache = true;
+      entriesCachedAt = cachedToday.cachedAt;
     }
+
+    HydrationGoal? resolvedGoal;
+    String? goalLoadError;
+    bool goalFromCache = false;
+    DateTime? goalCachedAt;
+    if (goalResult is HydrationSuccess<HydrationGoal?>) {
+      resolvedGoal = goalResult.value;
+      if (owner != null &&
+          (resolvedGoal == null ||
+              OwnerScopedJsonCache.sameOwner(resolvedGoal.userId, owner))) {
+        unawaited(
+          _cache.writeGoal(owner, goal: resolvedGoal, cachedAt: _now()),
+        );
+      }
+    } else {
+      final goalFailureKind =
+          (goalResult as HydrationFailure<HydrationGoal?>).kind;
+      CachedValue<HydrationGoal?>? cachedGoal;
+      if (owner != null && _isTransientFailure(goalFailureKind)) {
+        cachedGoal = await _cache.readGoal(owner);
+        if (!mounted || request != _request) return;
+        if (!OwnerScopedJsonCache.sameOwner(_resolveOwner(), owner)) return;
+      }
+      if (cachedGoal != null) {
+        resolvedGoal = cachedGoal.value;
+        goalFromCache = true;
+        goalCachedAt = cachedGoal.cachedAt;
+      } else {
+        resolvedGoal = null;
+        goalLoadError = _message(goalFailureKind);
+        _renderedGoalMl = null;
+        _renderedProgress = null;
+        _renderedAchievedPercent = null;
+        _renderedRemainingMl = null;
+        _renderedExceededMl = null;
+        _renderedProgressColor = null;
+      }
+    }
+
     setState(() {
-      _dayEntries = List.unmodifiable(daily);
-      _goal = goal;
-      _goalLoadError = goalResult is HydrationFailure<HydrationGoal?>
-          ? _message(goalResult.kind)
-          : null;
+      _dayEntries = List.unmodifiable(resolvedEntries);
+      _goal = resolvedGoal;
+      _entriesFromCache = entriesFromCache;
+      _entriesCachedAt = entriesCachedAt;
+      _goalFromCache = goalFromCache;
+      _goalCachedAt = goalCachedAt;
+      _goalLoadError = goalLoadError;
       _loading = false;
       _loadError = null;
     });
@@ -248,6 +488,13 @@ class _HydrationPageState extends State<HydrationPage> {
       return;
     }
     _amountController.clear();
+    final owner = _resolveOwner();
+    if (owner != null &&
+        hydrationCalendarDate(_selectedDate) ==
+            hydrationCalendarDate(_today)) {
+      await _cache.clearTodayEntries(owner);
+      if (!mounted) return;
+    }
     await _load();
     if (!mounted) return;
     _syncRemindersAfterTodayMutation();
@@ -290,6 +537,13 @@ class _HydrationPageState extends State<HydrationPage> {
       return;
     }
     _pendingEditAmounts.remove(entry.id);
+    final owner = _resolveOwner();
+    if (owner != null &&
+        hydrationCalendarDate(entry.consumedDate) ==
+            hydrationCalendarDate(_today)) {
+      await _cache.clearTodayEntries(owner);
+      if (!mounted) return;
+    }
     await _load();
     if (!mounted) return;
     _syncRemindersAfterTodayMutation(affectedDate: entry.consumedDate);
@@ -348,6 +602,13 @@ class _HydrationPageState extends State<HydrationPage> {
       setState(() => _entryError = message);
       return;
     }
+    final owner = _resolveOwner();
+    if (owner != null &&
+        hydrationCalendarDate(entry.consumedDate) ==
+            hydrationCalendarDate(_today)) {
+      await _cache.clearTodayEntries(owner);
+      if (!mounted) return;
+    }
     await _load();
     if (!mounted) return;
     _syncRemindersAfterTodayMutation(affectedDate: entry.consumedDate);
@@ -393,6 +654,12 @@ class _HydrationPageState extends State<HydrationPage> {
     );
     if (saved == null || !mounted) return;
     _pendingGoalTarget = null;
+    final owner = _resolveOwner();
+    if (owner != null &&
+        OwnerScopedJsonCache.sameOwner(saved.userId, owner)) {
+      await _cache.writeGoal(owner, goal: saved, cachedAt: _now());
+      if (!mounted) return;
+    }
     await _load();
     if (!mounted) return;
     _syncRemindersAfterGoalChange(saved);
@@ -544,6 +811,10 @@ class _HydrationPageState extends State<HydrationPage> {
                     else if (_loadError != null)
                       _ErrorCard(message: _loadError!, onRetry: _load)
                     else ...[
+                      if (_entriesFromCache || _goalFromCache) ...[
+                        _hydrationCachedBanner(),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
                       _summaryCard(totalMl),
                       const SizedBox(height: AppSpacing.md),
                       _goalCard(),
@@ -559,6 +830,26 @@ class _HydrationPageState extends State<HydrationPage> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _hydrationCachedBanner() {
+    final timestamps = <DateTime>[
+      if (_entriesFromCache && _entriesCachedAt != null) _entriesCachedAt!,
+      if (_goalFromCache && _goalCachedAt != null) _goalCachedAt!,
+    ]..sort();
+    final cachedAt = timestamps.isNotEmpty ? timestamps.first : _now();
+    final detail = _entriesFromCache && _goalFromCache
+        ? 'Today’s intake and daily goal'
+        : _entriesFromCache
+        ? 'Today’s water intake'
+        : 'Saved daily goal';
+    return CachedDataBanner(
+      key: const Key('hydration_cached_banner'),
+      cachedAt: cachedAt,
+      detail: detail,
+      retryKey: const Key('hydration_cached_retry'),
+      onRetry: _loading ? null : _load,
     );
   }
 
