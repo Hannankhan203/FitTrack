@@ -8,6 +8,7 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.util.TimeZone
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Flutter MethodChannel bridge (`com.example.fittrack/hydration_reminder`) for
@@ -19,13 +20,15 @@ import java.util.TimeZone
  * and foreground services.
  */
 class HydrationReminderChannelHandler internal constructor(
-    private val activity: Activity,
+    activity: Activity?,
     private val store: HydrationReminderStore,
     private val notificationManager: HydrationNotificationManager,
     private val permissionHelper: HydrationNotificationPermissionHelper,
     private val scheduler: HydrationReminderScheduler,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
     private val timeZoneProvider: () -> TimeZone = { TimeZone.getDefault() },
+    private val mainThreadDispatcher: ((Runnable) -> Unit)? = null,
+    internalPermissionHost: HydrationPermissionHost? = null,
 ) : MethodChannel.MethodCallHandler {
 
     constructor(activity: Activity) : this(
@@ -36,8 +39,12 @@ class HydrationReminderChannelHandler internal constructor(
         scheduler = HydrationReminderScheduler(activity.applicationContext),
     )
 
-    private val mainHandler = Handler(Looper.getMainLooper())
+    private var attachedActivity: Activity? = activity
+    private var permissionHostOverride: HydrationPermissionHost? = internalPermissionHost
+    private var lazyMainHandler: Handler? = null
     private val destinationLock = Any()
+    private val permissionReplyLock = Any()
+    private val pendingPermissionReplies = LinkedHashSet<PendingPermissionReply>()
     private var methodChannel: MethodChannel? = null
     private var pendingDestination: String? = null
 
@@ -45,7 +52,7 @@ class HydrationReminderChannelHandler internal constructor(
     private var isAttached: Boolean = false
 
     fun attach(messenger: BinaryMessenger) {
-        detach()
+        detachInternal(clearActivityReferences = false)
         isAttached = true
         methodChannel = MethodChannel(messenger, METHOD_CHANNEL_NAME).also {
             it.setMethodCallHandler(this)
@@ -53,10 +60,39 @@ class HydrationReminderChannelHandler internal constructor(
     }
 
     fun detach() {
-        isAttached = false
+        detachInternal(clearActivityReferences = true)
+    }
+
+    internal fun hasRetainedActivityReference(): Boolean =
+        attachedActivity != null || permissionHostOverride != null
+
+    internal fun hasPendingPermissionReply(): Boolean = synchronized(permissionReplyLock) {
+        pendingPermissionReplies.isNotEmpty()
+    }
+
+    private fun detachInternal(clearActivityReferences: Boolean) {
+        val repliesToFinish = synchronized(permissionReplyLock) {
+            val list = pendingPermissionReplies.toList()
+            pendingPermissionReplies.clear()
+            list
+        }
+        // Complete pending MethodChannel permission results synchronously BEFORE marking
+        // detached or tearing down the MethodChannel so Flutter futures never hang.
         permissionHelper.cancelPendingRequest()
+        if (repliesToFinish.isNotEmpty()) {
+            val detachedSnapshot = permissionHelper.checkPermission(activity = null)
+            for (reply in repliesToFinish) {
+                reply.completeOnce(detachedSnapshot)
+            }
+        }
+        isAttached = false
         methodChannel?.setMethodCallHandler(null)
         methodChannel = null
+        mainHandlerOrNull()?.removeCallbacksAndMessages(null)
+        if (clearActivityReferences) {
+            attachedActivity = null
+            permissionHostOverride = null
+        }
     }
 
     /**
@@ -83,10 +119,10 @@ class HydrationReminderChannelHandler internal constructor(
         }
         val channel = methodChannel
         if (isAttached && channel != null) {
-            mainHandler.post {
+            postToMainThread {
                 val activeChannel = methodChannel
                 if (!isAttached || activeChannel == null) {
-                    return@post
+                    return@postToMainThread
                 }
                 activeChannel.invokeMethod(
                     METHOD_ON_OPEN_DESTINATION,
@@ -122,29 +158,35 @@ class HydrationReminderChannelHandler internal constructor(
         requestCode: Int,
         permissions: Array<out String>,
         grantResults: IntArray,
-    ): Boolean = permissionHelper.onRequestPermissionsResult(
-        activity = activity,
-        requestCode = requestCode,
-        permissions = permissions,
-        grantResults = grantResults,
-    )
+    ): Boolean {
+        val host = permissionHostOverride
+        return if (host != null) {
+            permissionHelper.onRequestPermissionsResultWithHost(
+                host = host,
+                requestCode = requestCode,
+                permissions = permissions,
+                grantResults = grantResults,
+            )
+        } else {
+            permissionHelper.onRequestPermissionsResult(
+                activity = attachedActivity,
+                requestCode = requestCode,
+                permissions = permissions,
+                grantResults = grantResults,
+            )
+        }
+    }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             METHOD_CHECK_PERMISSION -> {
-                result.success(permissionHelper.checkPermission(activity).toChannelMap())
+                result.success(currentPermissionSnapshot().toChannelMap())
             }
             METHOD_REQUEST_PERMISSION -> {
-                permissionHelper.requestPermission(activity) { snapshot ->
-                    mainHandler.post {
-                        if (isAttached) {
-                            result.success(snapshot.toChannelMap())
-                        }
-                    }
-                }
+                handleRequestPermission(result)
             }
             METHOD_OPEN_NOTIFICATION_SETTINGS -> {
-                result.success(permissionHelper.openNotificationSettings(activity))
+                result.success(permissionHelper.openNotificationSettings(attachedActivity))
             }
             METHOD_SAVE_AND_ACTIVATE_SETTINGS -> {
                 handleSaveAndActivateSettings(call, result)
@@ -638,7 +680,7 @@ class HydrationReminderChannelHandler internal constructor(
             null
         }
 
-        val permission = permissionHelper.checkPermission(activity).toChannelMap()
+        val permission = currentPermissionSnapshot().toChannelMap()
         val settingsMap = settings?.let {
             mapOf(
                 "enabled" to it.enabled,
@@ -717,6 +759,104 @@ class HydrationReminderChannelHandler internal constructor(
         }
         return rawDestination?.takeIf {
             it == HydrationNotificationManager.DESTINATION_HYDRATION
+        }
+    }
+
+    private fun currentPermissionSnapshot(): HydrationNotificationPermissionSnapshot {
+        val host = permissionHostOverride
+        return if (host != null) {
+            permissionHelper.checkPermissionWithHost(host)
+        } else {
+            permissionHelper.checkPermission(attachedActivity)
+        }
+    }
+
+    private fun handleRequestPermission(result: MethodChannel.Result) {
+        val reply = PendingPermissionReply(result)
+        if (!isAttached) {
+            reply.completeOnce(permissionHelper.checkPermission(activity = null))
+            return
+        }
+        synchronized(permissionReplyLock) {
+            pendingPermissionReplies.add(reply)
+        }
+
+        val onPermissionSnapshot: (HydrationNotificationPermissionSnapshot) -> Unit = { snapshot ->
+            postToMainThread {
+                val stillTracked = synchronized(permissionReplyLock) {
+                    pendingPermissionReplies.remove(reply)
+                }
+                if (stillTracked) {
+                    val effectiveSnapshot = if (isAttached) {
+                        snapshot
+                    } else {
+                        permissionHelper.checkPermission(activity = null)
+                    }
+                    reply.completeOnce(effectiveSnapshot)
+                }
+            }
+        }
+
+        val host = permissionHostOverride
+        if (host != null) {
+            permissionHelper.requestPermissionWithHost(host, onPermissionSnapshot)
+        } else {
+            permissionHelper.requestPermission(attachedActivity, onPermissionSnapshot)
+        }
+    }
+
+    private fun mainHandlerOrNull(): Handler? {
+        if (mainThreadDispatcher != null) {
+            return null
+        }
+        val existing = lazyMainHandler
+        if (existing != null) {
+            return existing
+        }
+        return try {
+            Handler(Looper.getMainLooper()).also { lazyMainHandler = it }
+        } catch (_: RuntimeException) {
+            null
+        }
+    }
+
+    private fun postToMainThread(action: () -> Unit) {
+        val customDispatcher = mainThreadDispatcher
+        if (customDispatcher != null) {
+            customDispatcher.invoke(Runnable { action() })
+            return
+        }
+        try {
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                action()
+                return
+            }
+            val handler = mainHandlerOrNull()
+            if (handler != null) {
+                handler.post { action() }
+                return
+            }
+        } catch (_: RuntimeException) {
+            // Fallback when Android Looper/Handler is unavailable (e.g., JVM unit tests).
+        }
+        action()
+    }
+
+    private class PendingPermissionReply(
+        private val result: MethodChannel.Result,
+    ) {
+        private val completed = AtomicBoolean(false)
+
+        fun completeOnce(snapshot: HydrationNotificationPermissionSnapshot): Boolean {
+            if (!completed.compareAndSet(false, true)) {
+                return false
+            }
+            try {
+                result.success(snapshot.toChannelMap())
+            } catch (_: RuntimeException) {
+                // Ignore if BinaryMessenger has already disconnected during teardown.
+            }
+            return true
         }
     }
 

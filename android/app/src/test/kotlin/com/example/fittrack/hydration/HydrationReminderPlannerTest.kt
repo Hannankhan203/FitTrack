@@ -829,4 +829,322 @@ class HydrationReminderPlannerTest {
         assertEquals(slot0101, lateTrigger.firedSlotEpochMs)
         assertEquals(slot0131, lateTrigger.nextPlan.nextTriggerEpochMs)
     }
+
+    @Test
+    fun continuousOvernightWindow_1201To1200_maintainsContinuousActiveMembershipWithoutSuppressingBoundedWindows() {
+        val fullDaySettings = HydrationReminderSettings(
+            enabled = true,
+            startMinuteOfDay = 1, // 00:01
+            endMinuteOfDay = 0, // 00:00
+            intervalMinutes = 30,
+            pauseWhenDailyGoalReached = true,
+            scheduleRevision = 3L,
+        )
+        assertTrue(HydrationReminderPlanner.isContinuousFullDayWindow(fullDaySettings))
+
+        // Bounded schedules (including 08:00 -> 21:00, 22:00 -> 06:00, and 08:00 -> 00:00) remain strict.
+        assertFalse(HydrationReminderPlanner.isContinuousFullDayWindow(normalSettings(startHour = 8, endHour = 21)))
+        assertFalse(HydrationReminderPlanner.isContinuousFullDayWindow(normalSettings(startHour = 22, endHour = 6)))
+        assertFalse(HydrationReminderPlanner.isContinuousFullDayWindow(normalSettings(startHour = 8, endHour = 0)))
+
+        val bounded0800To0000 = normalSettings(startHour = 8, endHour = 0, intervalMinutes = 60)
+        val afterBoundedMidnight = HydrationReminderPlanner.plan(
+            HydrationReminderPlanInput(
+                activeOwnerUserId = ownerId,
+                settings = bounded0800To0000,
+                nowEpochMs = epochMs(2026, 3, 11, 0, 0, 30, zone = newYorkZone),
+                timeZone = newYorkZone,
+            ),
+        )
+        assertFalse(afterBoundedMidnight.isInsideActiveWindow)
+        assertEquals(epochMs(2026, 3, 11, 8, 0, zone = newYorkZone), afterBoundedMidnight.nextTriggerEpochMs)
+
+        // Full-day 12:01 AM -> 12:00 AM remains inside active window seamlessly through 23:59:59 -> 00:01:00.
+        val probeTimes = listOf(
+            epochMs(2026, 3, 10, 23, 59, 59, 999, zone = newYorkZone),
+            epochMs(2026, 3, 11, 0, 0, 0, 0, zone = newYorkZone),
+            epochMs(2026, 3, 11, 0, 0, 30, 0, zone = newYorkZone),
+            epochMs(2026, 3, 11, 0, 0, 59, 999, zone = newYorkZone),
+            epochMs(2026, 3, 11, 0, 1, 0, 0, zone = newYorkZone),
+        )
+        val next0001 = epochMs(2026, 3, 11, 0, 1, zone = newYorkZone)
+        val next0031 = epochMs(2026, 3, 11, 0, 31, zone = newYorkZone)
+        for (i in probeTimes.indices) {
+            val probePlan = HydrationReminderPlanner.plan(
+                HydrationReminderPlanInput(
+                    activeOwnerUserId = ownerId,
+                    settings = fullDaySettings,
+                    nowEpochMs = probeTimes[i],
+                    timeZone = newYorkZone,
+                ),
+            )
+            assertTrue("Expected continuous active window at probe index $i", probePlan.isInsideActiveWindow)
+            assertEquals(HydrationPlanReason.REGULAR_SLOT_IN_WINDOW, probePlan.reason)
+            val expectedNext = if (i < probeTimes.lastIndex) next0001 else next0031
+            assertEquals(expectedNext, probePlan.nextTriggerEpochMs)
+        }
+
+        // Cross-midnight snooze (23:45 + 30m -> 00:15) is accepted in continuous full-day mode.
+        val snoozeDecision = HydrationReminderPlanner.computeSnooze(
+            HydrationSnoozeRequest(
+                activeOwnerUserId = ownerId,
+                settings = fullDaySettings,
+                nowEpochMs = epochMs(2026, 3, 10, 23, 45, zone = newYorkZone),
+                duration = HydrationSnoozeDuration.MINUTES_30,
+                timeZone = newYorkZone,
+            ),
+        )
+        assertTrue(snoozeDecision is HydrationSnoozeDecision.Accepted)
+        val accepted = snoozeDecision as HydrationSnoozeDecision.Accepted
+        val snoozeTarget0015 = epochMs(2026, 3, 11, 0, 15, zone = newYorkZone)
+        assertEquals(snoozeTarget0015, accepted.snoozeUntilEpochMs)
+        assertEquals(snoozeTarget0015, accepted.nextPlan.nextTriggerEpochMs)
+        assertEquals(next0031, accepted.nextPlan.nextRegularSlotEpochMs)
+
+        // Regular 00:01 trigger is suppressed while cross-midnight 00:15 snooze is active.
+        val suppressedAt0001 = HydrationReminderPlanner.evaluateTrigger(
+            HydrationTriggerEvaluationInput(
+                activeOwnerUserId = ownerId,
+                settings = fullDaySettings,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                nowEpochMs = next0001,
+                timeZone = newYorkZone,
+                snoozeUntilEpochMs = snoozeTarget0015,
+            ),
+        )
+        assertFalse(suppressedAt0001.shouldDeliverNotification)
+        assertEquals(HydrationTriggerOutcome.SUPPRESS_SNOOZE_ACTIVE, suppressedAt0001.outcome)
+        assertEquals(snoozeTarget0015, suppressedAt0001.nextPlan.nextTriggerEpochMs)
+    }
+
+    @Test
+    fun lateAlarmAroundMidnight_deliversWithoutSuppressionAndSchedules0001() {
+        val fullDaySettings = HydrationReminderSettings(
+            enabled = true,
+            startMinuteOfDay = 1,
+            endMinuteOfDay = 0,
+            intervalMinutes = 30,
+            pauseWhenDailyGoalReached = true,
+            scheduleRevision = 1L,
+        )
+        val slot2301 = epochMs(2026, 3, 10, 23, 1, zone = newYorkZone)
+        val slot2331 = epochMs(2026, 3, 10, 23, 31, zone = newYorkZone)
+        val slot0001 = epochMs(2026, 3, 11, 0, 1, zone = newYorkZone)
+        val slot0031 = epochMs(2026, 3, 11, 0, 31, zone = newYorkZone)
+
+        // 23:31 alarm arrives late at 00:00:30 (inside the historical 12:00 AM seam) -> must deliver 23:31 and schedule 00:01.
+        val lateAtMidnightSeam = HydrationReminderPlanner.evaluateTrigger(
+            HydrationTriggerEvaluationInput(
+                activeOwnerUserId = ownerId,
+                expectedOwnerUserId = ownerId,
+                settings = fullDaySettings,
+                expectedScheduleRevision = 1L,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                nowEpochMs = epochMs(2026, 3, 11, 0, 0, 30, zone = newYorkZone),
+                timeZone = newYorkZone,
+                lastFiredSlotEpochMs = slot2301,
+            ),
+        )
+        assertTrue(lateAtMidnightSeam.shouldDeliverNotification)
+        assertEquals(HydrationTriggerOutcome.DELIVER, lateAtMidnightSeam.outcome)
+        assertEquals(slot2331, lateAtMidnightSeam.firedSlotEpochMs)
+        assertEquals(slot0001, lateAtMidnightSeam.nextPlan.nextTriggerEpochMs)
+
+        // Duplicate 23:31 trigger arriving at 00:00:45 after 23:31 already fired suppresses cleanly and keeps 00:01 next.
+        val duplicateAtMidnightSeam = HydrationReminderPlanner.evaluateTrigger(
+            HydrationTriggerEvaluationInput(
+                activeOwnerUserId = ownerId,
+                expectedOwnerUserId = ownerId,
+                settings = fullDaySettings,
+                expectedScheduleRevision = 1L,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                nowEpochMs = epochMs(2026, 3, 11, 0, 0, 45, zone = newYorkZone),
+                timeZone = newYorkZone,
+                lastFiredSlotEpochMs = slot2331,
+            ),
+        )
+        assertFalse(duplicateAtMidnightSeam.shouldDeliverNotification)
+        assertEquals(HydrationTriggerOutcome.SUPPRESS_DUPLICATE_SLOT, duplicateAtMidnightSeam.outcome)
+        assertEquals(slot0001, duplicateAtMidnightSeam.nextPlan.nextTriggerEpochMs)
+
+        // Late 00:01 alarm arriving at 00:03 delivers 00:01 and schedules 00:31.
+        val lateAt0003 = HydrationReminderPlanner.evaluateTrigger(
+            HydrationTriggerEvaluationInput(
+                activeOwnerUserId = ownerId,
+                expectedOwnerUserId = ownerId,
+                settings = fullDaySettings,
+                expectedScheduleRevision = 1L,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                nowEpochMs = epochMs(2026, 3, 11, 0, 3, zone = newYorkZone),
+                timeZone = newYorkZone,
+                lastFiredSlotEpochMs = slot2331,
+            ),
+        )
+        assertTrue(lateAt0003.shouldDeliverNotification)
+        assertEquals(HydrationTriggerOutcome.DELIVER, lateAt0003.outcome)
+        assertEquals(slot0001, lateAt0003.firedSlotEpochMs)
+        assertEquals(slot0031, lateAt0003.nextPlan.nextTriggerEpochMs)
+    }
+
+    @Test
+    fun consecutiveDaysAndDstTransitions_1201To1200_produceNoDuplicateOrMissingSlots() {
+        val fullDay1201To1200 = HydrationReminderSettings(
+            enabled = true,
+            startMinuteOfDay = 1,
+            endMinuteOfDay = 0,
+            intervalMinutes = 30,
+            pauseWhenDailyGoalReached = true,
+            scheduleRevision = 1L,
+        )
+
+        // Consecutive standard days: 48 unique slots/day, strict ordering, zero duplicates across days.
+        val day1 = HydrationReminderPlanner.computeWindowSlotsEpochMs("2026-03-10", fullDay1201To1200, newYorkZone)
+        val day2 = HydrationReminderPlanner.computeWindowSlotsEpochMs("2026-03-11", fullDay1201To1200, newYorkZone)
+        val day3 = HydrationReminderPlanner.computeWindowSlotsEpochMs("2026-03-12", fullDay1201To1200, newYorkZone)
+        val combinedStandard = day1 + day2 + day3
+        assertEquals(48 * 3, combinedStandard.size)
+        assertEquals(combinedStandard.size, combinedStandard.distinct().size)
+        for (i in 1 until combinedStandard.size) {
+            assertTrue(combinedStandard[i] > combinedStandard[i - 1])
+            assertEquals(30 * 60_000L, combinedStandard[i] - combinedStandard[i - 1])
+        }
+
+        // DST spring-forward day (2026-03-08) in America/New_York: contiguous without duplicate midnight slots.
+        val springBefore = HydrationReminderPlanner.computeWindowSlotsEpochMs("2026-03-07", fullDay1201To1200, newYorkZone)
+        val springDay = HydrationReminderPlanner.computeWindowSlotsEpochMs("2026-03-08", fullDay1201To1200, newYorkZone)
+        val springAfter = HydrationReminderPlanner.computeWindowSlotsEpochMs("2026-03-09", fullDay1201To1200, newYorkZone)
+        val springCombined = springBefore + springDay + springAfter
+        assertEquals(springCombined.size, springCombined.distinct().size)
+        for (i in 1 until springCombined.size) {
+            assertTrue(springCombined[i] > springCombined[i - 1])
+        }
+        assertEquals(46, springDay.size) // 02:01 and 02:31 skipped by DST; all existing 30m wall-clock slots preserved.
+
+        // DST fall-back day (2026-11-01) in America/New_York: first 01:01/01:31 EDT chosen once, no duplicates across days.
+        val fallBefore = HydrationReminderPlanner.computeWindowSlotsEpochMs("2026-10-31", fullDay1201To1200, newYorkZone)
+        val fallDay = HydrationReminderPlanner.computeWindowSlotsEpochMs("2026-11-01", fullDay1201To1200, newYorkZone)
+        val fallAfter = HydrationReminderPlanner.computeWindowSlotsEpochMs("2026-11-02", fullDay1201To1200, newYorkZone)
+        val fallCombined = fallBefore + fallDay + fallAfter
+        assertEquals(48 * 3, fallCombined.size)
+        assertEquals(fallCombined.size, fallCombined.distinct().size)
+        for (i in 1 until fallCombined.size) {
+            assertTrue(fallCombined[i] > fallCombined[i - 1])
+        }
+
+        // Alternative continuous full-day window 00:00 -> 23:59 also stays gapless without duplicate midnight slots.
+        val midnight0000To2359 = HydrationReminderSettings(
+            enabled = true,
+            startMinuteOfDay = 0,
+            endMinuteOfDay = 1439,
+            intervalMinutes = 30,
+            pauseWhenDailyGoalReached = true,
+            scheduleRevision = 1L,
+        )
+        assertTrue(HydrationReminderPlanner.isContinuousFullDayWindow(midnight0000To2359))
+        val mDay1 = HydrationReminderPlanner.computeWindowSlotsEpochMs("2026-03-10", midnight0000To2359, newYorkZone)
+        val mDay2 = HydrationReminderPlanner.computeWindowSlotsEpochMs("2026-03-11", midnight0000To2359, newYorkZone)
+        assertEquals(48, mDay1.size)
+        assertEquals(48, mDay2.size)
+        assertEquals(epochMs(2026, 3, 10, 23, 30, zone = newYorkZone), mDay1.last())
+        assertEquals(epochMs(2026, 3, 11, 0, 0, zone = newYorkZone), mDay2.first())
+        val mPlanBeforeMidnight = HydrationReminderPlanner.plan(
+            HydrationReminderPlanInput(
+                activeOwnerUserId = ownerId,
+                settings = midnight0000To2359,
+                nowEpochMs = epochMs(2026, 3, 10, 23, 59, 30, zone = newYorkZone),
+                timeZone = newYorkZone,
+            ),
+        )
+        assertTrue(mPlanBeforeMidnight.isInsideActiveWindow)
+        assertEquals(epochMs(2026, 3, 11, 0, 0, zone = newYorkZone), mPlanBeforeMidnight.nextTriggerEpochMs)
+    }
+
+    @Test
+    fun consecutiveDayTriggerChain_progressesCleanlyAcrossMidnightAndGoalPauseResumesAt0001() {
+        val fullDaySettings = HydrationReminderSettings(
+            enabled = true,
+            startMinuteOfDay = 1,
+            endMinuteOfDay = 0,
+            intervalMinutes = 30,
+            pauseWhenDailyGoalReached = true,
+            scheduleRevision = 4L,
+        )
+
+        // Start firing at 2026-03-10 23:01 and verify exact 30-minute chain through 2026-03-11 01:31.
+        val expectedSlots = listOf(
+            epochMs(2026, 3, 10, 23, 1, zone = newYorkZone),
+            epochMs(2026, 3, 10, 23, 31, zone = newYorkZone),
+            epochMs(2026, 3, 11, 0, 1, zone = newYorkZone),
+            epochMs(2026, 3, 11, 0, 31, zone = newYorkZone),
+            epochMs(2026, 3, 11, 1, 1, zone = newYorkZone),
+            epochMs(2026, 3, 11, 1, 31, zone = newYorkZone),
+        )
+
+        var lastFired: Long? = null
+        var scheduledTrigger = expectedSlots.first()
+        for (i in 0 until expectedSlots.lastIndex) {
+            assertEquals(expectedSlots[i], scheduledTrigger)
+            val decision = HydrationReminderPlanner.evaluateTrigger(
+                HydrationTriggerEvaluationInput(
+                    activeOwnerUserId = ownerId,
+                    expectedOwnerUserId = ownerId,
+                    settings = fullDaySettings,
+                    expectedScheduleRevision = 4L,
+                    triggerKind = HydrationTriggerKind.REGULAR,
+                    nowEpochMs = scheduledTrigger,
+                    timeZone = newYorkZone,
+                    lastFiredSlotEpochMs = lastFired,
+                ),
+            )
+            assertTrue(decision.shouldDeliverNotification)
+            assertEquals(HydrationTriggerOutcome.DELIVER, decision.outcome)
+            assertEquals(expectedSlots[i], decision.firedSlotEpochMs)
+            assertEquals(expectedSlots[i + 1], decision.nextPlan.nextTriggerEpochMs)
+            lastFired = decision.firedSlotEpochMs
+            scheduledTrigger = decision.nextPlan.nextTriggerEpochMs!!
+        }
+
+        // Daily goal reached on 2026-03-11 pauses remaining 2026-03-11 slots and schedules 2026-03-12 00:01.
+        val goalReachedSnapshot = HydrationDailySnapshot(
+            dateKey = "2026-03-11",
+            consumedMl = 3000,
+            targetMl = 3000,
+        )
+        val pausedOnDay2 = HydrationReminderPlanner.plan(
+            HydrationReminderPlanInput(
+                activeOwnerUserId = ownerId,
+                settings = fullDaySettings,
+                nowEpochMs = epochMs(2026, 3, 11, 14, 0, zone = newYorkZone),
+                timeZone = newYorkZone,
+                hydrationSnapshot = goalReachedSnapshot,
+            ),
+        )
+        assertTrue(pausedOnDay2.isDailyGoalPaused)
+        assertEquals(HydrationPlanReason.NEXT_DAY_AFTER_GOAL_REACHED, pausedOnDay2.reason)
+        assertEquals(
+            epochMs(2026, 3, 12, 0, 1, zone = newYorkZone),
+            pausedOnDay2.nextTriggerEpochMs,
+        )
+
+        // When 2026-03-12 00:01 fires with stale 2026-03-11 snapshot, reminders resume automatically.
+        val resumedDay3 = HydrationReminderPlanner.evaluateTrigger(
+            HydrationTriggerEvaluationInput(
+                activeOwnerUserId = ownerId,
+                expectedOwnerUserId = ownerId,
+                settings = fullDaySettings,
+                expectedScheduleRevision = 4L,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                nowEpochMs = pausedOnDay2.nextTriggerEpochMs!!,
+                timeZone = newYorkZone,
+                hydrationSnapshot = goalReachedSnapshot,
+                lastFiredSlotEpochMs = expectedSlots.last(),
+            ),
+        )
+        assertTrue(resumedDay3.shouldDeliverNotification)
+        assertEquals(HydrationTriggerOutcome.DELIVER, resumedDay3.outcome)
+        assertEquals(
+            epochMs(2026, 3, 12, 0, 31, zone = newYorkZone),
+            resumedDay3.nextPlan.nextTriggerEpochMs,
+        )
+    }
 }

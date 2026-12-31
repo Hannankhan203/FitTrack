@@ -4,11 +4,17 @@ import android.app.Activity
 import android.app.Notification
 import android.app.NotificationManager
 import android.os.Build
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.lang.reflect.Proxy
+import java.util.concurrent.atomic.AtomicInteger
 
 class HydrationNotificationManagerAndPermissionTest {
 
@@ -87,20 +93,41 @@ class HydrationNotificationManagerAndPermissionTest {
 
     private class FakePermissionGateway(
         var apiLevel: Int = Build.VERSION_CODES.TIRAMISU,
+        var notificationManagerAvailable: Boolean = true,
         var osNotificationsEnabled: Boolean = true,
         var osChannelEnabled: Boolean = true,
+        var channelStateOverride: HydrationChannelState? = null,
+        var throwOnChannelCheck: Boolean = false,
         var granted: Boolean = false,
         var requestedBefore: Boolean = false,
         var showRationale: Boolean = false,
         var openSettingsResult: Boolean = true,
     ) : HydrationPermissionPlatformGateway {
         var openSettingsCalledCount = 0
+        var requestPermissionLaunchCount = 0
 
         override fun sdkInt(): Int = apiLevel
 
+        override fun hasNotificationManager(): Boolean = notificationManagerAvailable
+
         override fun areNotificationsEnabled(): Boolean = osNotificationsEnabled
 
-        override fun isChannelEnabled(channelId: String): Boolean = osChannelEnabled
+        override fun isChannelEnabled(channelId: String): Boolean =
+            checkChannelState(channelId) == HydrationChannelState.ENABLED
+
+        override fun checkChannelState(channelId: String): HydrationChannelState {
+            if (!notificationManagerAvailable) {
+                return HydrationChannelState.ERROR
+            }
+            if (throwOnChannelCheck) {
+                throw RuntimeException("Simulated NotificationManager channel check failure")
+            }
+            return channelStateOverride ?: if (osChannelEnabled) {
+                HydrationChannelState.ENABLED
+            } else {
+                HydrationChannelState.DISABLED
+            }
+        }
 
         override fun isPostNotificationsGranted(): Boolean = granted
 
@@ -112,13 +139,94 @@ class HydrationNotificationManagerAndPermissionTest {
 
         override fun shouldShowRequestPermissionRationale(activity: Activity): Boolean = showRationale
 
-        override fun requestPostNotifications(activity: Activity, requestCode: Int) = Unit
+        override fun requestPostNotifications(activity: Activity, requestCode: Int) {
+            requestPermissionLaunchCount++
+        }
 
         override fun openAppNotificationSettings(activity: Activity?): Boolean {
             openSettingsCalledCount++
             return openSettingsResult
         }
     }
+
+    private class FakePermissionHost(
+        var showRationale: Boolean = false,
+        var throwOnRequest: Boolean = false,
+    ) : HydrationPermissionHost {
+        var requestCount = 0
+        var lastRequestCode: Int? = null
+
+        override fun shouldShowRequestPermissionRationale(): Boolean = showRationale
+
+        override fun requestPostNotifications(requestCode: Int) {
+            requestCount++
+            lastRequestCode = requestCode
+            if (throwOnRequest) {
+                throw RuntimeException("Simulated permission prompt launch failure")
+            }
+        }
+    }
+
+    private class RecordingMethodResult : MethodChannel.Result {
+        val successes = mutableListOf<Any?>()
+        val errors = mutableListOf<Triple<String, String?, Any?>>()
+        var notImplementedCount = 0
+
+        override fun success(result: Any?) {
+            successes.add(result)
+        }
+
+        override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {
+            errors.add(Triple(errorCode, errorMessage, errorDetails))
+        }
+
+        override fun notImplemented() {
+            notImplementedCount++
+        }
+    }
+
+    private class InMemoryStorage : HydrationPreferenceStorage {
+        private val map = linkedMapOf<String, Any>()
+        override fun getAllKeys(): Set<String> = map.keys.toSet()
+        override fun contains(key: String): Boolean = map.containsKey(key)
+        override fun getInt(key: String): Int? = map[key] as? Int
+        override fun getLong(key: String): Long? = (map[key] as? Long) ?: (map[key] as? Int)?.toLong()
+        override fun getBoolean(key: String): Boolean? = map[key] as? Boolean
+        override fun getString(key: String): String? = map[key] as? String
+        override fun edit(block: (HydrationPreferenceEditor) -> Unit): Boolean {
+            val copy = linkedMapOf<String, Any>().apply { putAll(map) }
+            block(object : HydrationPreferenceEditor {
+                override fun putInt(key: String, value: Int) { copy[key] = value }
+                override fun putLong(key: String, value: Long) { copy[key] = value }
+                override fun putBoolean(key: String, value: Boolean) { copy[key] = value }
+                override fun putString(key: String, value: String) { copy[key] = value }
+                override fun remove(key: String) { copy.remove(key) }
+                override fun clear() { copy.clear() }
+            })
+            map.clear()
+            map.putAll(copy)
+            return true
+        }
+    }
+
+    private class DummyAlarmBackend : HydrationAlarmBackend {
+        override fun scheduleSingleAlarm(spec: HydrationAlarmIntentSpec): Boolean = true
+        override fun hasPendingAlarm(packageName: String): Boolean = false
+        override fun cancelPendingAlarm(packageName: String): Boolean = true
+    }
+
+    private fun fakeBinaryMessenger(): BinaryMessenger =
+        Proxy.newProxyInstance(
+            BinaryMessenger::class.java.classLoader,
+            arrayOf(BinaryMessenger::class.java),
+        ) { _, method, _ ->
+            when (method.returnType) {
+                java.lang.Boolean.TYPE -> false
+                java.lang.Integer.TYPE -> 0
+                java.lang.Long.TYPE -> 0L
+                else -> null
+            }
+        } as BinaryMessenger
 
     @Test
     fun channelAndNotificationSpecs_useDedicatedIdsAndDefaultImportance() {
@@ -340,6 +448,360 @@ class HydrationNotificationManagerAndPermissionTest {
         assertEquals(HydrationChannelState.DISABLED, gateway.checkChannelState(HydrationNotificationManager.CHANNEL_ID))
         val snapshot = helper.checkPermission(activity = null)
         assertFalse(snapshot.channelEnabled)
+        assertEquals(HydrationChannelState.DISABLED, snapshot.channelState)
         assertFalse(snapshot.canShowNotification)
+        assertEquals(HydrationDiagnosticErrorCategory.CHANNEL_DISABLED, snapshot.errorCategory)
+    }
+
+    @Test
+    fun channelInspection_distinguishesEnabledMissingDisabledErrorAndMissingNotificationManager() {
+        // 1. Channel enabled (importance > IMPORTANCE_NONE).
+        val enabled = HydrationNotificationPermissionHelper.inspectChannelState(
+            sdkInt = Build.VERSION_CODES.TIRAMISU,
+            hasNotificationManager = true,
+            readChannelImportance = { NotificationManager.IMPORTANCE_DEFAULT },
+        )
+        assertEquals(HydrationChannelState.ENABLED, enabled.state)
+        assertTrue(enabled.notificationManagerAvailable)
+        assertNull(enabled.errorCategory)
+
+        // 2. Channel missing (getNotificationChannel returns null) must not report DISABLED.
+        val missing = HydrationNotificationPermissionHelper.inspectChannelState(
+            sdkInt = Build.VERSION_CODES.TIRAMISU,
+            hasNotificationManager = true,
+            readChannelImportance = { null },
+        )
+        assertEquals(HydrationChannelState.MISSING, missing.state)
+        assertTrue(missing.notificationManagerAvailable)
+        assertEquals(HydrationDiagnosticErrorCategory.CHANNEL_MISSING, missing.errorCategory)
+
+        // 3. Channel importance == IMPORTANCE_NONE must report DISABLED.
+        val disabled = HydrationNotificationPermissionHelper.inspectChannelState(
+            sdkInt = Build.VERSION_CODES.TIRAMISU,
+            hasNotificationManager = true,
+            readChannelImportance = { NotificationManager.IMPORTANCE_NONE },
+        )
+        assertEquals(HydrationChannelState.DISABLED, disabled.state)
+        assertTrue(disabled.notificationManagerAvailable)
+        assertEquals(HydrationDiagnosticErrorCategory.CHANNEL_DISABLED, disabled.errorCategory)
+
+        // 4. Inspection exception must report ERROR, never DISABLED.
+        val inspectionFailure = HydrationNotificationPermissionHelper.inspectChannelState(
+            sdkInt = Build.VERSION_CODES.TIRAMISU,
+            hasNotificationManager = true,
+            readChannelImportance = { throw SecurityException("Binder read failed") },
+        )
+        assertEquals(HydrationChannelState.ERROR, inspectionFailure.state)
+        assertTrue(inspectionFailure.notificationManagerAvailable)
+        assertEquals(HydrationDiagnosticErrorCategory.CHANNEL_CHECK_FAILED, inspectionFailure.errorCategory)
+
+        // 5. Missing NotificationManager must be handled explicitly across SDK levels.
+        val missingManager = HydrationNotificationPermissionHelper.inspectChannelState(
+            sdkInt = Build.VERSION_CODES.M,
+            hasNotificationManager = false,
+            readChannelImportance = { NotificationManager.IMPORTANCE_DEFAULT },
+        )
+        assertEquals(HydrationChannelState.ERROR, missingManager.state)
+        assertFalse(missingManager.notificationManagerAvailable)
+        assertEquals(HydrationDiagnosticErrorCategory.NOTIFICATION_MANAGER_UNAVAILABLE, missingManager.errorCategory)
+    }
+
+    @Test
+    fun permissionHelper_exposesStructuredChannelStateAndPreservesPostNotificationsIndependence() {
+        val gateway = FakePermissionGateway(
+            apiLevel = Build.VERSION_CODES.TIRAMISU,
+            notificationManagerAvailable = true,
+            osNotificationsEnabled = true,
+            granted = true,
+            requestedBefore = true,
+        )
+        val helper = HydrationNotificationPermissionHelper(gateway)
+
+        // Enabled channel + granted runtime permission.
+        gateway.channelStateOverride = HydrationChannelState.ENABLED
+        val enabledSnap = helper.checkPermission(activity = null)
+        assertEquals(HydrationChannelState.ENABLED, enabledSnap.channelState)
+        assertTrue(enabledSnap.channelEnabled)
+        assertTrue(enabledSnap.runtimePermissionGranted)
+        assertTrue(enabledSnap.canShowNotification)
+        assertTrue(enabledSnap.notificationManagerAvailable)
+        assertNull(enabledSnap.errorCategory)
+        assertEquals("enabled", enabledSnap.toChannelMap()["channelState"])
+
+        // Missing channel fails closed without misreporting channel as user-disabled.
+        gateway.channelStateOverride = HydrationChannelState.MISSING
+        val missingSnap = helper.checkPermission(activity = null)
+        assertEquals(HydrationChannelState.MISSING, missingSnap.channelState)
+        assertFalse(missingSnap.channelEnabled)
+        assertFalse(missingSnap.canShowNotification)
+        assertEquals(HydrationNotificationPermissionHelper.STATUS_DENIED, missingSnap.status)
+        assertEquals(HydrationDiagnosticErrorCategory.CHANNEL_MISSING, missingSnap.errorCategory)
+        assertEquals("missing", missingSnap.toChannelMap()["channelState"])
+
+        // Disabled channel reports DISABLED cleanly.
+        gateway.channelStateOverride = HydrationChannelState.DISABLED
+        val disabledSnap = helper.checkPermission(activity = null)
+        assertEquals(HydrationChannelState.DISABLED, disabledSnap.channelState)
+        assertFalse(disabledSnap.channelEnabled)
+        assertFalse(disabledSnap.canShowNotification)
+        assertEquals(HydrationDiagnosticErrorCategory.CHANNEL_DISABLED, disabledSnap.errorCategory)
+        assertEquals("disabled", disabledSnap.toChannelMap()["channelState"])
+
+        // Channel inspection exception reports ERROR and fails closed.
+        gateway.channelStateOverride = null
+        gateway.throwOnChannelCheck = true
+        val errorSnap = helper.checkPermission(activity = null)
+        assertEquals(HydrationChannelState.ERROR, errorSnap.channelState)
+        assertFalse(errorSnap.channelEnabled)
+        assertFalse(errorSnap.canShowNotification)
+        assertEquals(HydrationDiagnosticErrorCategory.CHANNEL_CHECK_FAILED, errorSnap.errorCategory)
+        assertEquals("error", errorSnap.toChannelMap()["channelState"])
+        gateway.throwOnChannelCheck = false
+
+        // NotificationManager unavailable reports notificationManagerAvailable=false and ERROR.
+        gateway.notificationManagerAvailable = false
+        val noManagerSnap = helper.checkPermission(activity = null)
+        assertFalse(noManagerSnap.notificationManagerAvailable)
+        assertFalse(noManagerSnap.notificationsEnabled)
+        assertEquals(HydrationChannelState.ERROR, noManagerSnap.channelState)
+        assertFalse(noManagerSnap.canShowNotification)
+        assertEquals(HydrationDiagnosticErrorCategory.NOTIFICATION_MANAGER_UNAVAILABLE, noManagerSnap.errorCategory)
+        assertEquals(false, noManagerSnap.toChannelMap()["notificationManagerAvailable"])
+
+        // POST_NOTIFICATIONS denied is tracked independently for every channel state.
+        gateway.notificationManagerAvailable = true
+        gateway.granted = false
+        for (state in HydrationChannelState.entries) {
+            gateway.channelStateOverride = state
+            val deniedWithChannelState = helper.checkPermission(activity = null)
+            assertFalse(deniedWithChannelState.runtimePermissionGranted)
+            assertFalse(deniedWithChannelState.canShowNotification)
+            assertEquals(state, deniedWithChannelState.channelState)
+            assertEquals(
+                state == HydrationChannelState.ENABLED,
+                deniedWithChannelState.channelEnabled,
+            )
+            val expectedCategory = when (state) {
+                HydrationChannelState.ENABLED -> HydrationDiagnosticErrorCategory.POST_NOTIFICATIONS_DENIED
+                HydrationChannelState.MISSING -> HydrationDiagnosticErrorCategory.CHANNEL_MISSING
+                HydrationChannelState.DISABLED -> HydrationDiagnosticErrorCategory.CHANNEL_DISABLED
+                HydrationChannelState.ERROR -> HydrationDiagnosticErrorCategory.CHANNEL_CHECK_FAILED
+            }
+            assertEquals(expectedCategory, deniedWithChannelState.errorCategory)
+        }
+    }
+
+    @Test
+    fun permissionHelper_completesCallbackOnceOnGrantCancelAndLaunchFailure() {
+        val gateway = FakePermissionGateway(
+            apiLevel = Build.VERSION_CODES.TIRAMISU,
+            granted = false,
+            requestedBefore = false,
+        )
+        val helper = HydrationNotificationPermissionHelper(gateway)
+        val host = FakePermissionHost(showRationale = true)
+
+        // 1. User responds: callback invokes once even if OS delivers onRequestPermissionsResult twice.
+        val firstCallbacks = mutableListOf<HydrationNotificationPermissionSnapshot>()
+        helper.requestPermissionWithHost(host) { firstCallbacks.add(it) }
+        assertTrue(helper.hasPendingRequest())
+        assertEquals(1, host.requestCount)
+
+        // Overlapping request completes immediately once without clobbering the pending request.
+        val overlappingCallbacks = mutableListOf<HydrationNotificationPermissionSnapshot>()
+        helper.requestPermissionWithHost(host) { overlappingCallbacks.add(it) }
+        assertEquals(1, overlappingCallbacks.size)
+        assertTrue(helper.hasPendingRequest())
+
+        gateway.granted = true
+        assertTrue(
+            helper.onRequestPermissionsResultWithHost(
+                host = host,
+                requestCode = HydrationNotificationPermissionHelper.REQUEST_CODE_POST_NOTIFICATIONS,
+                permissions = emptyArray(),
+                grantResults = intArrayOf(0),
+            ),
+        )
+        // Duplicate OS callback must be ignored.
+        assertTrue(
+            helper.onRequestPermissionsResultWithHost(
+                host = host,
+                requestCode = HydrationNotificationPermissionHelper.REQUEST_CODE_POST_NOTIFICATIONS,
+                permissions = emptyArray(),
+                grantResults = intArrayOf(0),
+            ),
+        )
+        assertEquals(1, firstCallbacks.size)
+        assertTrue(firstCallbacks.single().canShowNotification)
+        assertFalse(helper.hasPendingRequest())
+
+        // 2. Cancellation while a request is pending completes once and suppresses later result delivery.
+        gateway.granted = false
+        val cancelledCallbacks = mutableListOf<HydrationNotificationPermissionSnapshot>()
+        helper.requestPermissionWithHost(host) { cancelledCallbacks.add(it) }
+        assertTrue(helper.hasPendingRequest())
+
+        helper.cancelPendingRequest()
+        helper.cancelPendingRequest() // Second cancel is a safe no-op.
+        assertFalse(helper.hasPendingRequest())
+        assertEquals(1, cancelledCallbacks.size)
+        assertFalse(cancelledCallbacks.single().canShowNotification)
+
+        gateway.granted = true
+        helper.onRequestPermissionsResultWithHost(
+            host = host,
+            requestCode = HydrationNotificationPermissionHelper.REQUEST_CODE_POST_NOTIFICATIONS,
+            permissions = emptyArray(),
+            grantResults = intArrayOf(0),
+        )
+        assertEquals(1, cancelledCallbacks.size)
+
+        // 3. RuntimeException when launching OS permission dialog cleans up pending state and completes once.
+        gateway.granted = false
+        val failingHost = FakePermissionHost(throwOnRequest = true)
+        val errorLaunchCallbacks = mutableListOf<HydrationNotificationPermissionSnapshot>()
+        helper.requestPermissionWithHost(failingHost) { errorLaunchCallbacks.add(it) }
+        assertFalse(helper.hasPendingRequest())
+        assertEquals(1, errorLaunchCallbacks.size)
+    }
+
+    @Test
+    fun channelHandler_completesPendingPermissionReplyOnceOnDetachAndReleasesReferences() {
+        val gateway = FakePermissionGateway(
+            apiLevel = Build.VERSION_CODES.TIRAMISU,
+            osNotificationsEnabled = true,
+            channelStateOverride = HydrationChannelState.ENABLED,
+            granted = false,
+            requestedBefore = false,
+        )
+        val helper = HydrationNotificationPermissionHelper(gateway)
+        val host = FakePermissionHost(showRationale = false)
+        val store = HydrationReminderStore(InMemoryStorage())
+        val scheduler = HydrationReminderScheduler(
+            packageName = "com.example.fittrack",
+            store = store,
+            alarmBackend = DummyAlarmBackend(),
+        )
+        val notificationManager = HydrationNotificationManager(FakeNotificationBackend())
+        val deferredMainQueue = mutableListOf<Runnable>()
+
+        val handler = HydrationReminderChannelHandler(
+            activity = null,
+            store = store,
+            notificationManager = notificationManager,
+            permissionHelper = helper,
+            scheduler = scheduler,
+            mainThreadDispatcher = { runnable -> deferredMainQueue.add(runnable) },
+            internalPermissionHost = host,
+        )
+        handler.attach(fakeBinaryMessenger())
+        assertTrue(handler.hasRetainedActivityReference())
+
+        // Case 1: Request pending when engine detaches -> MethodChannel.Result completes synchronously once.
+        val detachResult = RecordingMethodResult()
+        handler.onMethodCall(
+            MethodCall(HydrationReminderChannelHandler.METHOD_REQUEST_PERMISSION, null),
+            detachResult,
+        )
+        assertTrue(helper.hasPendingRequest())
+        assertTrue(handler.hasPendingPermissionReply())
+        assertTrue(detachResult.successes.isEmpty())
+
+        handler.detach()
+        assertEquals(1, detachResult.successes.size)
+        assertTrue(detachResult.errors.isEmpty())
+        assertFalse(helper.hasPendingRequest())
+        assertFalse(handler.hasPendingPermissionReply())
+        assertFalse(handler.hasRetainedActivityReference())
+
+        // Any deferred main-thread callback or late permission result cannot re-complete or throw.
+        gateway.granted = true
+        handler.onRequestPermissionsResult(
+            HydrationNotificationPermissionHelper.REQUEST_CODE_POST_NOTIFICATIONS,
+            emptyArray(),
+            intArrayOf(0),
+        )
+        deferredMainQueue.forEach { it.run() }
+        deferredMainQueue.clear()
+        assertEquals(1, detachResult.successes.size)
+
+        // Case 2: Request granted normally -> completes strictly once; subsequent detach does not double-complete.
+        gateway.granted = false
+        val normalHandler = HydrationReminderChannelHandler(
+            activity = null,
+            store = store,
+            notificationManager = notificationManager,
+            permissionHelper = helper,
+            scheduler = scheduler,
+            mainThreadDispatcher = { runnable -> deferredMainQueue.add(runnable) },
+            internalPermissionHost = FakePermissionHost(),
+        )
+        normalHandler.attach(fakeBinaryMessenger())
+        val grantedResult = RecordingMethodResult()
+        normalHandler.onMethodCall(
+            MethodCall(HydrationReminderChannelHandler.METHOD_REQUEST_PERMISSION, null),
+            grantedResult,
+        )
+
+        gateway.granted = true
+        normalHandler.onRequestPermissionsResult(
+            HydrationNotificationPermissionHelper.REQUEST_CODE_POST_NOTIFICATIONS,
+            emptyArray(),
+            intArrayOf(0),
+        )
+        // Request granted normally -> deferred callback completes strictly once; subsequent detach does not double-complete.
+        val completionCountBeforeDrain = AtomicInteger(0)
+        deferredMainQueue.forEach {
+            it.run()
+            completionCountBeforeDrain.incrementAndGet()
+        }
+        deferredMainQueue.clear()
+        assertEquals(1, completionCountBeforeDrain.get())
+        assertEquals(1, grantedResult.successes.size)
+        @Suppress("UNCHECKED_CAST")
+        val payload = grantedResult.successes.single() as Map<String, Any?>
+        assertEquals(HydrationNotificationPermissionHelper.STATUS_GRANTED, payload["status"])
+        assertEquals("enabled", payload["channelState"])
+        assertEquals(true, payload["canShowNotification"])
+
+        normalHandler.detach()
+        assertEquals(1, grantedResult.successes.size)
+        assertFalse(normalHandler.hasRetainedActivityReference())
+
+        // Case 3: OS delivers onRequestPermissionsResult, callback queues onto main thread, and detach()
+        // runs BEFORE the queue drains -> detach completes synchronously once, later drain is an idempotent no-op.
+        gateway.granted = false
+        val raceHandler = HydrationReminderChannelHandler(
+            activity = null,
+            store = store,
+            notificationManager = notificationManager,
+            permissionHelper = helper,
+            scheduler = scheduler,
+            mainThreadDispatcher = { runnable -> deferredMainQueue.add(runnable) },
+            internalPermissionHost = FakePermissionHost(),
+        )
+        raceHandler.attach(fakeBinaryMessenger())
+        val raceResult = RecordingMethodResult()
+        raceHandler.onMethodCall(
+            MethodCall(HydrationReminderChannelHandler.METHOD_REQUEST_PERMISSION, null),
+            raceResult,
+        )
+        gateway.granted = true
+        raceHandler.onRequestPermissionsResult(
+            HydrationNotificationPermissionHelper.REQUEST_CODE_POST_NOTIFICATIONS,
+            emptyArray(),
+            intArrayOf(0),
+        )
+        assertEquals(1, deferredMainQueue.size)
+        assertTrue(raceResult.successes.isEmpty())
+
+        raceHandler.detach()
+        assertEquals(1, raceResult.successes.size)
+        assertFalse(raceHandler.hasPendingPermissionReply())
+        assertFalse(raceHandler.hasRetainedActivityReference())
+
+        deferredMainQueue.forEach { it.run() }
+        deferredMainQueue.clear()
+        assertEquals(1, raceResult.successes.size)
     }
 }

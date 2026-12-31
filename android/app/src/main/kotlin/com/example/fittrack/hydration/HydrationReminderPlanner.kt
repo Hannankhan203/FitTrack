@@ -124,12 +124,29 @@ sealed class HydrationSnoozeDecision {
  * Pure-Kotlin, deterministic scheduling and evaluation engine for FitTrack's
  * smart hydration reminders.
  *
+ * Overnight / Full-day window interpretation:
+ * - Bounded schedules (`windowDurationMinutes < MINUTES_PER_DAY - 1`, such as
+ *   `08:00 -> 21:00` or `22:00 -> 06:00`) enforce explicit quiet hours and treat
+ *   the active window as `[startEpochMs, endEpochMs]` inclusively.
+ * - Continuous full-day schedules (`windowDurationMinutes == MINUTES_PER_DAY - 1`,
+ *   such as `12:01 AM -> 12:00 AM` where equal start/end times are rejected by
+ *   validation) leave only a nominal 1-minute wraparound seam. Active-window
+ *   membership therefore spans the half-open cycle
+ *   `[dayStartEpochMs, nextDayStartEpochMs)` so late alarms around midnight are
+ *   not suppressed and snoozes can cross midnight, while regular reminder slots
+ *   remain anchored to `dayStart + k * interval` up to the nominal window end
+ *   (e.g. `00:01, 00:31, ..., 23:31`, then next day `00:01`) without generating
+ *   duplicate midnight slots.
+ *
  * Uses injectable `nowEpochMs` and [TimeZone] so all active-window, interval,
  * DST spring-forward/fall-back, timezone-change, goal-pause, and snooze
  * calculations remain completely independent of Android framework APIs and
  * machine defaults.
  */
 object HydrationReminderPlanner {
+
+    fun isContinuousFullDayWindow(settings: HydrationReminderSettings): Boolean =
+        settings.windowDurationMinutes == HydrationReminderSettings.MINUTES_PER_DAY - 1
 
     private data class LocalDate(
         val year: Int,
@@ -149,9 +166,18 @@ object HydrationReminderPlanner {
         val anchorDate: LocalDate,
         val startEpochMs: Long,
         val endEpochMs: Long,
+        val membershipEndExclusiveEpochMs: Long?,
         val slotsEpochMs: List<Long>,
     ) {
-        fun contains(epochMs: Long): Boolean = epochMs in startEpochMs..endEpochMs
+        val effectiveWindowEndEpochMs: Long
+            get() = membershipEndExclusiveEpochMs ?: endEpochMs
+
+        fun contains(epochMs: Long): Boolean =
+            if (membershipEndExclusiveEpochMs != null) {
+                epochMs >= startEpochMs && epochMs < membershipEndExclusiveEpochMs
+            } else {
+                epochMs in startEpochMs..endEpochMs
+            }
     }
 
     fun plan(input: HydrationReminderPlanInput): HydrationReminderPlanDecision {
@@ -212,6 +238,7 @@ object HydrationReminderPlanner {
             minAllowedEpochMs = input.nowEpochMs + 1L,
         )
 
+        val isContinuousFullDay = isContinuousFullDayWindow(input.settings)
         val rawSnooze = input.snoozeUntilEpochMs
         if (rawSnooze != null) {
             val snoozeInFuture = rawSnooze > input.nowEpochMs
@@ -223,7 +250,9 @@ object HydrationReminderPlanner {
             val snoozeDateKey = localDateAt(rawSnooze, input.timeZone).formatIso()
             val snoozeBlockedByGoal = isGoalPaused && snoozeDateKey == currentDateKey
             val snoozeSameOrCurrentWindow = snoozeWindow != null &&
-                (activeWindow == null || snoozeWindow.startEpochMs == activeWindow.startEpochMs)
+                (activeWindow == null ||
+                    isContinuousFullDay ||
+                    snoozeWindow.startEpochMs == activeWindow.startEpochMs)
 
             if (snoozeInFuture &&
                 snoozeWindow != null &&
@@ -250,14 +279,15 @@ object HydrationReminderPlanner {
                     shouldClearSnooze = false,
                     nextRegularSlotEpochMs = nextRegularAfterSnooze,
                     activeWindowStartEpochMs = activeWindow?.startEpochMs,
-                    activeWindowEndEpochMs = activeWindow?.endEpochMs,
+                    activeWindowEndEpochMs = activeWindow?.effectiveWindowEndEpochMs,
                 )
             }
         }
 
         val reason = when {
             isGoalPaused -> HydrationPlanReason.NEXT_DAY_AFTER_GOAL_REACHED
-            activeWindow != null && nextRegularSlot != null && activeWindow.contains(nextRegularSlot) ->
+            activeWindow != null && nextRegularSlot != null &&
+                (isContinuousFullDay || activeWindow.contains(nextRegularSlot)) ->
                 HydrationPlanReason.REGULAR_SLOT_IN_WINDOW
             else -> HydrationPlanReason.NEXT_WINDOW_START
         }
@@ -275,7 +305,7 @@ object HydrationReminderPlanner {
             shouldClearSnooze = rawSnooze != null,
             nextRegularSlotEpochMs = nextRegularSlot,
             activeWindowStartEpochMs = activeWindow?.startEpochMs,
-            activeWindowEndEpochMs = activeWindow?.endEpochMs,
+            activeWindowEndEpochMs = activeWindow?.effectiveWindowEndEpochMs,
         )
     }
 
@@ -348,11 +378,12 @@ object HydrationReminderPlanner {
             )
 
         val activeSnooze = input.snoozeUntilEpochMs
-        if (input.triggerKind == HydrationTriggerKind.REGULAR &&
-            activeSnooze != null &&
+        val isContinuousFullDay = isContinuousFullDayWindow(input.settings)
+        val snoozeBlocksRegular = activeSnooze != null &&
             activeSnooze > input.nowEpochMs &&
-            activeWindow.contains(activeSnooze)
-        ) {
+            (activeWindow.contains(activeSnooze) ||
+                (isContinuousFullDay && windows.any { it.contains(activeSnooze) }))
+        if (input.triggerKind == HydrationTriggerKind.REGULAR && snoozeBlocksRegular) {
             return suppress(HydrationTriggerOutcome.SUPPRESS_SNOOZE_ACTIVE)
         }
 
@@ -438,7 +469,12 @@ object HydrationReminderPlanner {
         val currentWindow = windows.firstOrNull { it.contains(request.nowEpochMs) }
             ?: return reject(HydrationSnoozeRejectionReason.OUTSIDE_ACTIVE_WINDOW)
 
-        if (!currentWindow.contains(snoozeTargetMs)) {
+        val snoozeInValidWindow = if (isContinuousFullDayWindow(request.settings)) {
+            windows.any { it.contains(snoozeTargetMs) }
+        } else {
+            currentWindow.contains(snoozeTargetMs)
+        }
+        if (!snoozeInValidWindow) {
             return reject(HydrationSnoozeRejectionReason.OUTSIDE_ACTIVE_WINDOW)
         }
 
@@ -543,6 +579,16 @@ object HydrationReminderPlanner {
             minuteOfDay = settings.endMinuteOfDay,
             timeZone = timeZone,
         )
+        val membershipEndExclusiveEpochMs = if (isContinuousFullDayWindow(settings)) {
+            val nextStartEpochMs = resolveLocalTimeToEpochMs(
+                date = addCalendarDays(anchorDate, 1),
+                minuteOfDay = settings.startMinuteOfDay,
+                timeZone = timeZone,
+            )
+            maxOf(endEpochMs, nextStartEpochMs)
+        } else {
+            null
+        }
 
         val slots = ArrayList<Long>()
         val durationMin = settings.windowDurationMinutes
@@ -569,6 +615,7 @@ object HydrationReminderPlanner {
             anchorDate = anchorDate,
             startEpochMs = startEpochMs,
             endEpochMs = endEpochMs,
+            membershipEndExclusiveEpochMs = membershipEndExclusiveEpochMs,
             slotsEpochMs = slots,
         )
     }
