@@ -114,7 +114,7 @@ internal class HydrationAlarmDeliveryCoordinator(
             )
         }
 
-        return synchronized(COORDINATOR_EXECUTION_LOCK) {
+        return HydrationReminderStore.withExecutionLock {
             handleAlarmLocked(payload)
         }
     }
@@ -386,22 +386,53 @@ internal class HydrationAlarmDeliveryCoordinator(
                     ),
                 )
             }
-            store.recordAlarmDeliveryResult(
-                ownerUserId = activeOwner,
-                recordAlarmReceived = ownerMatches,
-                alarmReceivedEpochMs = nowMs,
-                alarmPlannedEpochMs = payload.plannedTriggerEpochMs,
-                clearAlarmPlanned = payload.plannedTriggerEpochMs == null,
-                lastDeliveryAttemptEpochMs = nowMs,
-                clearSnooze = decision.consumedSnooze,
-                lastFiredSlotEpochMs = decision.firedSlotEpochMs,
-                clearLastAttemptedSlot = true,
-                deliveryOutcome = HydrationDeliveryOutcome.NOTIFICATION_POSTED,
-                lastNotificationPostedEpochMs = nowMs,
-                clearErrorCategory = true,
-                clearPreservedOverdue = shouldClearPreservedOverdue,
-                eventsToAppend = eventsToAppend,
-            )
+            var postResultRecorded = false
+            try {
+                val diagnosticResult = store.recordAlarmDeliveryResult(
+                    ownerUserId = activeOwner,
+                    recordAlarmReceived = ownerMatches,
+                    alarmReceivedEpochMs = nowMs,
+                    alarmPlannedEpochMs = payload.plannedTriggerEpochMs,
+                    clearAlarmPlanned = payload.plannedTriggerEpochMs == null,
+                    lastDeliveryAttemptEpochMs = nowMs,
+                    clearSnooze = decision.consumedSnooze,
+                    lastFiredSlotEpochMs = decision.firedSlotEpochMs,
+                    clearLastAttemptedSlot = true,
+                    deliveryOutcome = HydrationDeliveryOutcome.NOTIFICATION_POSTED,
+                    lastNotificationPostedEpochMs = nowMs,
+                    clearErrorCategory = true,
+                    clearPreservedOverdue = shouldClearPreservedOverdue,
+                    eventsToAppend = eventsToAppend,
+                )
+                postResultRecorded = diagnosticResult.succeeded
+            } catch (_: RuntimeException) {
+                postResultRecorded = false
+            }
+            if (!postResultRecorded) {
+                // NotificationManager.notify() already succeeded; never allow a
+                // subsequent storage/diagnostic failure to classify it as
+                // NOTIFICATION_POST_FAILED or abort next-slot scheduling.
+                recordDiagnosticSafely {
+                    store.updateScheduleRuntimeState(
+                        ownerUserId = activeOwner,
+                        clearSnooze = decision.consumedSnooze,
+                        lastFiredSlotEpochMs = decision.firedSlotEpochMs,
+                        clearLastAttemptedSlot = true,
+                        clearPreservedOverdue = shouldClearPreservedOverdue,
+                    )
+                }
+                recordDiagnosticSafely {
+                    store.updateDeliveryDiagnostics(
+                        ownerUserId = activeOwner,
+                        outcome = HydrationDeliveryOutcome.NOTIFICATION_POSTED,
+                        lastNotificationPostedEpochMs = nowMs,
+                        errorCategory = HydrationDiagnosticErrorCategory.RECEIVER_RUNTIME_ERROR,
+                        eventTimestampEpochMs = nowMs,
+                        plannedSlotEpochMs = eventSlot,
+                        recordEvent = false,
+                    )
+                }
+            }
         } else {
             val sanitizedError = HydrationDiagnosticErrorCategory.sanitize(postResult.errorCategory)
             val failureOutcome = when {
@@ -439,20 +470,46 @@ internal class HydrationAlarmDeliveryCoordinator(
                     ),
                 )
             }
-            store.recordAlarmDeliveryResult(
-                ownerUserId = activeOwner,
-                recordAlarmReceived = ownerMatches,
-                alarmReceivedEpochMs = nowMs,
-                alarmPlannedEpochMs = payload.plannedTriggerEpochMs,
-                clearAlarmPlanned = payload.plannedTriggerEpochMs == null,
-                lastDeliveryAttemptEpochMs = nowMs,
-                clearSnooze = decision.consumedSnooze,
-                lastAttemptedSlotEpochMs = decision.firedSlotEpochMs,
-                deliveryOutcome = failureOutcome,
-                errorCategory = effectiveError,
-                clearPreservedOverdue = shouldClearPreservedOverdue,
-                eventsToAppend = eventsToAppend,
-            )
+            var failureResultRecorded = false
+            try {
+                val diagnosticResult = store.recordAlarmDeliveryResult(
+                    ownerUserId = activeOwner,
+                    recordAlarmReceived = ownerMatches,
+                    alarmReceivedEpochMs = nowMs,
+                    alarmPlannedEpochMs = payload.plannedTriggerEpochMs,
+                    clearAlarmPlanned = payload.plannedTriggerEpochMs == null,
+                    lastDeliveryAttemptEpochMs = nowMs,
+                    clearSnooze = decision.consumedSnooze,
+                    lastAttemptedSlotEpochMs = decision.firedSlotEpochMs,
+                    deliveryOutcome = failureOutcome,
+                    errorCategory = effectiveError,
+                    clearPreservedOverdue = shouldClearPreservedOverdue,
+                    eventsToAppend = eventsToAppend,
+                )
+                failureResultRecorded = diagnosticResult.succeeded
+            } catch (_: RuntimeException) {
+                failureResultRecorded = false
+            }
+            if (!failureResultRecorded) {
+                recordDiagnosticSafely {
+                    store.updateScheduleRuntimeState(
+                        ownerUserId = activeOwner,
+                        clearSnooze = decision.consumedSnooze,
+                        lastAttemptedSlotEpochMs = decision.firedSlotEpochMs,
+                        clearPreservedOverdue = shouldClearPreservedOverdue,
+                    )
+                }
+                recordDiagnosticSafely {
+                    store.updateDeliveryDiagnostics(
+                        ownerUserId = activeOwner,
+                        outcome = failureOutcome,
+                        errorCategory = effectiveError,
+                        eventTimestampEpochMs = nowMs,
+                        plannedSlotEpochMs = eventSlot,
+                        recordEvent = false,
+                    )
+                }
+            }
         }
 
         if (matchesPreservedOverdue &&
@@ -549,10 +606,6 @@ internal class HydrationAlarmDeliveryCoordinator(
         } catch (_: RuntimeException) {
             // Diagnostics must never block alarm handling or next-slot scheduling.
         }
-    }
-
-    companion object {
-        private val COORDINATOR_EXECUTION_LOCK = Any()
     }
 }
 

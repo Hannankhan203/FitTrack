@@ -1463,7 +1463,19 @@ class HydrationReminderStore internal constructor(
     private fun ownerPrefix(normalizedOwner: String): String = "owner.$normalizedOwner."
 
     companion object {
+        // Lock ordering invariant: EXECUTION_LOCK must always be acquired before
+        // STORE_LOCK (and before leaf locks such as destinationLock). STORE_LOCK
+        // never calls back into scheduler, notification, or MethodChannel code.
+        private val EXECUTION_LOCK = Any()
         private val STORE_LOCK = Any()
+
+        /**
+         * Serializes state-changing hydration scheduling, delivery, system
+         * recovery, snooze, and MethodChannel operations across threads.
+         */
+        internal fun <T> withExecutionLock(block: () -> T): T = synchronized(EXECUTION_LOCK) {
+            block()
+        }
 
         const val PREFERENCES_NAME = "fittrack_hydration_reminders"
         const val SCHEMA_VERSION = 1

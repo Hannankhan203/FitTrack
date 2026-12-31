@@ -154,6 +154,12 @@ class HydrationReminderController extends ChangeNotifier {
       // Wait for session restoration before modifying native active owner.
       return;
     }
+    if (auth.status == AuthSessionStatus.unavailable) {
+      // Temporary auth restoration or stream errors must not clear the active
+      // owner or cancel locally scheduled reminders. Explicit sign-out and
+      // confirmed owner switches still update native state immediately.
+      return;
+    }
     final nextOwner = auth.status == AuthSessionStatus.authenticated
         ? normalizeHydrationReminderOwner(auth.userId)
         : null;
@@ -1248,7 +1254,8 @@ class HydrationReminderController extends ChangeNotifier {
     final auth = _authController;
     if (auth != null &&
         auth.status != AuthSessionStatus.initializing &&
-        auth.status != AuthSessionStatus.authenticated) {
+        auth.status != AuthSessionStatus.authenticated &&
+        auth.status != AuthSessionStatus.unavailable) {
       _pendingDestination = null;
       return;
     }
@@ -1271,7 +1278,8 @@ class HydrationReminderController extends ChangeNotifier {
     if (destination == null) return null;
     final auth = _authController;
     if (auth != null && auth.status != AuthSessionStatus.authenticated) {
-      if (auth.status != AuthSessionStatus.initializing) {
+      if (auth.status != AuthSessionStatus.initializing &&
+          auth.status != AuthSessionStatus.unavailable) {
         _pendingDestination = null;
       }
       return null;
@@ -1335,8 +1343,13 @@ class HydrationReminderController extends ChangeNotifier {
     final todayKey = formatHydrationDate(today);
 
     try {
+      final existingSnapshot = _hydrationSnapshot;
+      final hasFreshCachedSnapshot =
+          existingSnapshot != null && existingSnapshot.isFreshForDate(todayKey);
+
       int? consumedMl;
       var intakeReadSucceeded = false;
+      HydrationFailureKind? intakeFailureKind;
 
       if (overrideTotalMl != null &&
           overrideTotalMl >= 0 &&
@@ -1353,17 +1366,23 @@ class HydrationReminderController extends ChangeNotifier {
               _activeOwnerUserId != expectedOwner) {
             return;
           }
-          if (totalResult case HydrationSuccess<int>(:final value)) {
-            if (value >= 0) {
-              consumedMl = value;
-              intakeReadSucceeded = true;
-            }
+          switch (totalResult) {
+            case HydrationSuccess<int>(:final value):
+              if (value >= 0) {
+                consumedMl = value;
+                intakeReadSucceeded = true;
+              } else {
+                intakeFailureKind = HydrationFailureKind.invalidData;
+              }
+            case HydrationFailure<int>(:final kind):
+              intakeFailureKind = kind;
           }
         }
       }
 
       int? targetMl;
       var goalReadSucceeded = false;
+      var goalClearedAuthoritatively = false;
 
       if (hasOverrideGoal) {
         if (overrideGoal == null ||
@@ -1386,19 +1405,17 @@ class HydrationReminderController extends ChangeNotifier {
               if (value != null && !_sameOwner(value.userId, expectedOwner)) {
                 _lastKnownTargetMl = null;
                 targetMl = null;
+                goalClearedAuthoritatively = true;
               } else {
                 targetMl = value?.targetMl;
                 _lastKnownTargetMl = targetMl;
                 goalReadSucceeded = true;
               }
             case HydrationFailure<HydrationGoal?>(:final kind):
-              if (kind == HydrationFailureKind.unauthenticated ||
-                  kind == HydrationFailureKind.ownershipMismatch ||
-                  kind == HydrationFailureKind.permissionDenied ||
-                  kind == HydrationFailureKind.notFound ||
-                  kind == HydrationFailureKind.invalidData) {
+              if (!_isTransientHydrationFailure(kind)) {
                 _lastKnownTargetMl = null;
                 targetMl = null;
+                goalClearedAuthoritatively = true;
               } else {
                 targetMl = _lastKnownTargetMl;
               }
@@ -1412,23 +1429,50 @@ class HydrationReminderController extends ChangeNotifier {
         return;
       }
 
-      final snapshot = intakeReadSucceeded
-          ? HydrationDailySnapshot.forDate(
-              localDate: today,
-              consumedMl: consumedMl,
-              targetMl: targetMl,
-              capturedAtEpochMs: evaluationNow.millisecondsSinceEpoch.clamp(
-                0,
-                0x7fffffffffffffff,
-              ),
-            )
-          : HydrationDailySnapshot.unknownIntake(
-              targetMl: targetMl,
-              capturedAtEpochMs: evaluationNow.millisecondsSinceEpoch.clamp(
-                0,
-                0x7fffffffffffffff,
-              ),
-            );
+      final isTransientIntakeFailure =
+          intakeFailureKind != null &&
+          _isTransientHydrationFailure(intakeFailureKind);
+
+      // Preserve the cached local/native snapshot for today when an intake read
+      // fails transiently (e.g., offline resume) so we never overwrite known
+      // progress or silently unpause a goal-paused reminder.
+      // When no fresh snapshot for today exists (initial load offline or local
+      // midnight rollover) or an authoritative failure occurs, sync unknown
+      // intake instead of carrying stale data across days or fabricating 0 ml.
+      final HydrationDailySnapshot snapshot;
+      if (intakeReadSucceeded) {
+        snapshot = HydrationDailySnapshot.forDate(
+          localDate: today,
+          consumedMl: consumedMl,
+          targetMl: targetMl,
+          capturedAtEpochMs: evaluationNow.millisecondsSinceEpoch.clamp(
+            0,
+            0x7fffffffffffffff,
+          ),
+        );
+      } else if (hasFreshCachedSnapshot &&
+          (isTransientIntakeFailure || _entryRepository == null)) {
+        final goalChangedAuthoritatively =
+            (goalReadSucceeded || goalClearedAuthoritatively) &&
+            targetMl != existingSnapshot.targetMl;
+        if (!goalChangedAuthoritatively) {
+          return;
+        }
+        snapshot = HydrationDailySnapshot.forDate(
+          localDate: today,
+          consumedMl: existingSnapshot.consumedMl,
+          targetMl: targetMl,
+          capturedAtEpochMs: existingSnapshot.capturedAtEpochMs,
+        );
+      } else {
+        snapshot = HydrationDailySnapshot.unknownIntake(
+          targetMl: targetMl,
+          capturedAtEpochMs: evaluationNow.millisecondsSinceEpoch.clamp(
+            0,
+            0x7fffffffffffffff,
+          ),
+        );
+      }
 
       final syncResult = await _safeSyncHydrationSnapshot(
         ownerUserId: expectedOwner,
@@ -1445,7 +1489,7 @@ class HydrationReminderController extends ChangeNotifier {
           :final value,
         ):
           _applySchedulingState(value, expectedOwner: expectedOwner);
-          if (!intakeReadSucceeded) {
+          if (!intakeReadSucceeded && snapshot.consumedMl == null) {
             _hydrationSnapshot = snapshot;
           }
           if (intakeReadSucceeded && goalReadSucceeded) {
@@ -1715,6 +1759,11 @@ class HydrationReminderController extends ChangeNotifier {
       );
     }
   }
+
+  static bool _isTransientHydrationFailure(HydrationFailureKind kind) =>
+      kind == HydrationFailureKind.unavailable ||
+      kind == HydrationFailureKind.unexpected ||
+      kind == HydrationFailureKind.conflict;
 
   static bool _sameOwner(String? left, String? right) {
     final normalizedLeft = normalizeHydrationReminderOwner(left);

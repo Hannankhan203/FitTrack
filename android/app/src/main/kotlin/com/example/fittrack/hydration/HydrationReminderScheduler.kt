@@ -428,7 +428,9 @@ class HydrationReminderScheduler internal constructor(
         val fromPreservedOverdueState: Boolean,
     )
 
-    fun hasPendingAlarm(): Boolean = alarmBackend.hasPendingAlarm(packageName)
+    fun hasPendingAlarm(): Boolean = HydrationReminderStore.withExecutionLock {
+        alarmBackend.hasPendingAlarm(packageName)
+    }
 
     fun syncSchedule(
         nowEpochMs: Long = clockMs(),
@@ -436,13 +438,13 @@ class HydrationReminderScheduler internal constructor(
         forceReschedule: Boolean = false,
         recordScheduledOutcome: Boolean = true,
         clearFailedAttempt: Boolean = false,
-    ): HydrationScheduleSyncResult {
+    ): HydrationScheduleSyncResult = HydrationReminderStore.withExecutionLock {
         var activeState = store.readActiveState()
         val ownerId = activeState.activeOwnerUserId
         val settings = activeState.settings
         if (!activeState.isSchemaSupported || ownerId == null || settings == null) {
             alarmBackend.cancelPendingAlarm(packageName)
-            return HydrationScheduleSyncResult(
+            return@withExecutionLock HydrationScheduleSyncResult(
                 status = HydrationScheduleSyncStatus.CANCELLED,
                 plan = null,
             )
@@ -465,13 +467,12 @@ class HydrationReminderScheduler internal constructor(
                 snoozeUntilEpochMs = activeState.snoozeUntilEpochMs,
             ),
         )
-        return applyPlan(
+        applyPlanLocked(
             ownerUserId = ownerId,
             plan = plan,
             nowEpochMs = nowEpochMs,
             forceReschedule = forceReschedule,
             recordScheduledOutcome = recordScheduledOutcome,
-            activeStateSnapshot = activeState,
             timeZone = timeZone,
         )
     }
@@ -481,15 +482,61 @@ class HydrationReminderScheduler internal constructor(
         plan: HydrationReminderPlanDecision,
         nowEpochMs: Long = clockMs(),
         forceReschedule: Boolean = false,
-        @Suppress("UNUSED_PARAMETER")
         recordScheduledOutcome: Boolean = true,
+        @Suppress("UNUSED_PARAMETER")
         activeStateSnapshot: HydrationReminderActiveState? = null,
         timeZone: TimeZone = timeZoneProvider(),
+    ): HydrationScheduleSyncResult = HydrationReminderStore.withExecutionLock {
+        applyPlanLocked(
+            ownerUserId = ownerUserId,
+            plan = plan,
+            nowEpochMs = nowEpochMs,
+            forceReschedule = forceReschedule,
+            recordScheduledOutcome = recordScheduledOutcome,
+            timeZone = timeZone,
+        )
+    }
+
+    private fun applyPlanLocked(
+        ownerUserId: String,
+        plan: HydrationReminderPlanDecision,
+        nowEpochMs: Long,
+        forceReschedule: Boolean,
+        @Suppress("UNUSED_PARAMETER")
+        recordScheduledOutcome: Boolean,
+        timeZone: TimeZone,
     ): HydrationScheduleSyncResult {
-        val currentState = activeStateSnapshot ?: store.readActiveState()
-        val triggerMs = plan.nextTriggerEpochMs
-        val triggerKind = plan.nextTriggerKind
-        val ownerMatches = currentState.activeOwnerUserId == ownerUserId
+        // Always re-read authoritative state under EXECUTION_LOCK so an obsolete
+        // caller snapshot can never overwrite newer delivery or overdue metadata.
+        val currentState = store.readActiveState()
+        val ownerMatches = currentState.isSchemaSupported &&
+            currentState.hasActiveOwner &&
+            currentState.activeOwnerUserId == ownerUserId
+        if (!ownerMatches) {
+            return HydrationScheduleSyncResult(
+                status = HydrationScheduleSyncStatus.CANCELLED,
+                plan = null,
+            )
+        }
+        val effectiveSettings = currentState.settings
+        val effectivePlan = if (effectiveSettings != null &&
+            effectiveSettings.scheduleRevision != plan.scheduleRevision
+        ) {
+            HydrationReminderPlanner.plan(
+                HydrationReminderPlanInput(
+                    activeOwnerUserId = ownerUserId,
+                    settings = effectiveSettings,
+                    nowEpochMs = nowEpochMs,
+                    timeZone = timeZone,
+                    hydrationSnapshot = currentState.hydrationSnapshot,
+                    snoozeUntilEpochMs = currentState.snoozeUntilEpochMs,
+                ),
+            )
+        } else {
+            plan
+        }
+        val triggerMs = effectivePlan.nextTriggerEpochMs
+        val triggerKind = effectivePlan.nextTriggerKind
 
         val primaryCandidate = if (ownerMatches && currentState.nextPlannedTriggerEpochMs != null) {
             val resolvedCode = alarmBackend.resolvePendingRequestCode(
@@ -574,7 +621,7 @@ class HydrationReminderScheduler internal constructor(
             )
         }
 
-        if (!plan.shouldScheduleAlarm || triggerMs == null || triggerKind == null) {
+        if (!effectivePlan.shouldScheduleAlarm || triggerMs == null || triggerKind == null) {
             val supersededOverdueEvents = if (ownerMatches && nowEpochMs > 0L) {
                 buildList {
                     storedOverdueCandidate?.let { candidate ->
@@ -607,7 +654,7 @@ class HydrationReminderScheduler internal constructor(
             alarmBackend.cancelPendingAlarm(packageName)
             store.updateScheduleRuntimeState(
                 ownerUserId = ownerUserId,
-                clearSnooze = plan.shouldClearSnooze,
+                clearSnooze = effectivePlan.shouldClearSnooze,
                 clearNextPlannedTrigger = true,
                 clearLastScheduledMetadata = true,
                 clearScheduleErrorCategory = true,
@@ -616,41 +663,7 @@ class HydrationReminderScheduler internal constructor(
             )
             return HydrationScheduleSyncResult(
                 status = HydrationScheduleSyncStatus.CANCELLED,
-                plan = plan,
-            )
-        }
-
-        if (!ownerMatches) {
-            if (alarmBackend.hasPendingAlarm(packageName)) {
-                alarmBackend.cancelPendingAlarm(packageName)
-            }
-            if (plan.shouldClearSnooze || currentState.preservedOverdueTriggerEpochMs != null) {
-                store.updateScheduleRuntimeState(
-                    ownerUserId = ownerUserId,
-                    clearSnooze = plan.shouldClearSnooze,
-                    clearPreservedOverdue = true,
-                )
-            }
-            val intentSpec = buildAlarmIntentSpec(
-                packageName = packageName,
-                ownerUserId = ownerUserId,
-                scheduleRevision = plan.scheduleRevision,
-                triggerKind = triggerKind,
-                plannedTriggerEpochMs = triggerMs,
-                sdkInt = sdkInt,
-            )
-            val scheduleResult = executeSchedule(intentSpec, preservedOverdueRequestCode = null)
-            return finalizeReplacementResult(
-                ownerUserId = ownerUserId,
-                plan = plan,
-                triggerMs = triggerMs,
-                triggerKind = triggerKind,
-                nowEpochMs = nowEpochMs,
-                scheduleResult = scheduleResult,
-                futurePrimary = null,
-                chosenOverdue = null,
-                newlyPreservedOverdue = false,
-                supersededOverdueEvents = emptyList(),
+                plan = effectivePlan,
             )
         }
 
@@ -679,7 +692,7 @@ class HydrationReminderScheduler internal constructor(
             if (storedOverdueCandidate.triggerEpochMs > nowEpochMs) {
                 if (futurePrimary == null &&
                     storedOverdueCandidate.triggerEpochMs == triggerMs &&
-                    storedOverdueCandidate.revision == plan.scheduleRevision &&
+                    storedOverdueCandidate.revision == effectivePlan.scheduleRevision &&
                     storedOverdueCandidate.triggerKind == triggerKind
                 ) {
                     futurePrimary = storedOverdueCandidate
@@ -722,11 +735,11 @@ class HydrationReminderScheduler internal constructor(
             !forceReschedule &&
                 futurePrimary != null &&
                 futurePrimary.triggerEpochMs == triggerMs &&
-                futurePrimary.revision == plan.scheduleRevision &&
+                futurePrimary.revision == effectivePlan.scheduleRevision &&
                 futurePrimary.triggerKind == triggerKind
 
         val shouldClearSnoozeNow =
-            plan.shouldClearSnooze && chosenOverdue?.triggerKind != HydrationTriggerKind.SNOOZE
+            effectivePlan.shouldClearSnooze && chosenOverdue?.triggerKind != HydrationTriggerKind.SNOOZE
 
         if (canPreserveExactFuture) {
             val activeFuture = futurePrimary!!
@@ -798,7 +811,7 @@ class HydrationReminderScheduler internal constructor(
             }
             return HydrationScheduleSyncResult(
                 status = HydrationScheduleSyncStatus.SCHEDULED,
-                plan = plan,
+                plan = effectivePlan,
             )
         }
 
@@ -827,7 +840,7 @@ class HydrationReminderScheduler internal constructor(
         val intentSpec = buildAlarmIntentSpec(
             packageName = packageName,
             ownerUserId = ownerUserId,
-            scheduleRevision = plan.scheduleRevision,
+            scheduleRevision = effectivePlan.scheduleRevision,
             triggerKind = triggerKind,
             plannedTriggerEpochMs = triggerMs,
             sdkInt = sdkInt,
@@ -838,7 +851,7 @@ class HydrationReminderScheduler internal constructor(
         )
         return finalizeReplacementResult(
             ownerUserId = ownerUserId,
-            plan = plan,
+            plan = effectivePlan,
             triggerMs = triggerMs,
             triggerKind = triggerKind,
             nowEpochMs = nowEpochMs,
@@ -973,10 +986,13 @@ class HydrationReminderScheduler internal constructor(
         )
     }
 
-    fun cancelAlarmSlotOnly(requestCode: Int): Boolean =
+    fun cancelAlarmSlotOnly(requestCode: Int): Boolean = HydrationReminderStore.withExecutionLock {
         alarmBackend.cancelAlarmSlot(packageName, requestCode)
+    }
 
-    fun cancelPendingAlarmOnly(): Boolean = alarmBackend.cancelPendingAlarm(packageName)
+    fun cancelPendingAlarmOnly(): Boolean = HydrationReminderStore.withExecutionLock {
+        alarmBackend.cancelPendingAlarm(packageName)
+    }
 
     companion object {
         const val ALARM_INTENT_REQUEST_CODE = HydrationNotificationManager.ALARM_INTENT_REQUEST_CODE

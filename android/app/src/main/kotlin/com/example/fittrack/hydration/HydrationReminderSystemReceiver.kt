@@ -25,65 +25,67 @@ internal class HydrationSystemEventCoordinator(
             )
         }
 
-        val activeState = store.readActiveState()
-        val activeOwner = activeState.activeOwnerUserId
-        if (!activeState.isSchemaSupported || !activeState.hasActiveOwner || activeOwner == null) {
-            scheduler.cancelPendingAlarmOnly()
-            return HydrationSystemEventResult(
-                handled = true,
-                action = action,
-                scheduleSyncStatus = HydrationScheduleSyncStatus.CANCELLED,
-            )
-        }
-
-        val nowMs = clockMs()
-        val timeZone = timeZoneProvider()
-
-        if (action == Intent.ACTION_BOOT_COMPLETED &&
-            (activeState.preservedOverdueTriggerEpochMs != null ||
-                activeState.preservedOverdueRevision != null ||
-                activeState.preservedOverdueTriggerKind != null ||
-                activeState.preservedOverdueRequestCode != null)
-        ) {
-            store.updateScheduleRuntimeState(
-                ownerUserId = activeOwner,
-                clearPreservedOverdue = true,
-            )
-        }
-
-        // If the user adjusted the device clock backward or changed timezone,
-        // clear future lastFiredSlot and stale snooze timestamps so upcoming
-        // regular slots are not suppressed across hours.
-        if (action == Intent.ACTION_TIME_CHANGED || action == Intent.ACTION_TIMEZONE_CHANGED) {
-            val clearLastFired = activeState.lastFiredSlotEpochMs != null &&
-                activeState.lastFiredSlotEpochMs > nowMs
-            val clearLastAttempted = activeState.lastAttemptedSlotEpochMs != null &&
-                activeState.lastAttemptedSlotEpochMs > nowMs
-            val snoozeUntil = activeState.snoozeUntilEpochMs
-            val clearSnooze = snoozeUntil != null && (
-                action == Intent.ACTION_TIMEZONE_CHANGED ||
-                    snoozeUntil > nowMs + HydrationSnoozeDuration.MINUTES_60.durationMs
-                )
-            if (clearLastFired || clearLastAttempted || clearSnooze) {
-                store.updateScheduleRuntimeState(
-                    ownerUserId = activeOwner,
-                    clearSnooze = clearSnooze,
-                    clearLastFiredSlot = clearLastFired,
-                    clearLastAttemptedSlot = clearLastAttempted,
+        return HydrationReminderStore.withExecutionLock {
+            val activeState = store.readActiveState()
+            val activeOwner = activeState.activeOwnerUserId
+            if (!activeState.isSchemaSupported || !activeState.hasActiveOwner || activeOwner == null) {
+                scheduler.cancelPendingAlarmOnly()
+                return@withExecutionLock HydrationSystemEventResult(
+                    handled = true,
+                    action = action,
+                    scheduleSyncStatus = HydrationScheduleSyncStatus.CANCELLED,
                 )
             }
-        }
 
-        val sync = scheduler.syncSchedule(
-            nowEpochMs = nowMs,
-            timeZone = timeZone,
-            forceReschedule = true,
-        )
-        return HydrationSystemEventResult(
-            handled = true,
-            action = action,
-            scheduleSyncStatus = sync.status,
-        )
+            val nowMs = clockMs()
+            val timeZone = timeZoneProvider()
+
+            if (action == Intent.ACTION_BOOT_COMPLETED &&
+                (activeState.preservedOverdueTriggerEpochMs != null ||
+                    activeState.preservedOverdueRevision != null ||
+                    activeState.preservedOverdueTriggerKind != null ||
+                    activeState.preservedOverdueRequestCode != null)
+            ) {
+                store.updateScheduleRuntimeState(
+                    ownerUserId = activeOwner,
+                    clearPreservedOverdue = true,
+                )
+            }
+
+            // If the user adjusted the device clock backward or changed timezone,
+            // clear future lastFiredSlot and stale snooze timestamps so upcoming
+            // regular slots are not suppressed across hours.
+            if (action == Intent.ACTION_TIME_CHANGED || action == Intent.ACTION_TIMEZONE_CHANGED) {
+                val clearLastFired = activeState.lastFiredSlotEpochMs != null &&
+                    activeState.lastFiredSlotEpochMs > nowMs
+                val clearLastAttempted = activeState.lastAttemptedSlotEpochMs != null &&
+                    activeState.lastAttemptedSlotEpochMs > nowMs
+                val snoozeUntil = activeState.snoozeUntilEpochMs
+                val clearSnooze = snoozeUntil != null && (
+                    action == Intent.ACTION_TIMEZONE_CHANGED ||
+                        snoozeUntil > nowMs + HydrationSnoozeDuration.MINUTES_60.durationMs
+                    )
+                if (clearLastFired || clearLastAttempted || clearSnooze) {
+                    store.updateScheduleRuntimeState(
+                        ownerUserId = activeOwner,
+                        clearSnooze = clearSnooze,
+                        clearLastFiredSlot = clearLastFired,
+                        clearLastAttemptedSlot = clearLastAttempted,
+                    )
+                }
+            }
+
+            val sync = scheduler.syncSchedule(
+                nowEpochMs = nowMs,
+                timeZone = timeZone,
+                forceReschedule = true,
+            )
+            HydrationSystemEventResult(
+                handled = true,
+                action = action,
+                scheduleSyncStatus = sync.status,
+            )
+        }
     }
 
     companion object {

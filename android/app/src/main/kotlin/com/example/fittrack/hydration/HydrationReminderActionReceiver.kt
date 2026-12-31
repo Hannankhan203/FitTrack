@@ -80,106 +80,108 @@ internal class HydrationSnoozeActionCoordinator(
                 outcome = HydrationSnoozeActionOutcome.REJECTED_MALFORMED,
             )
 
-        val activeState = store.readActiveState()
-        val activeOwner = activeState.activeOwnerUserId
-        val settings = activeState.settings
-        if (!activeState.isSchemaSupported || !activeState.hasActiveOwner || activeOwner == null || settings == null) {
-            // Dismiss only the hydration notification (42001); never open MainActivity.
-            notificationManager.cancel()
-            scheduler.cancelPendingAlarmOnly()
-            return HydrationSnoozeActionResult(
-                handled = true,
-                outcome = HydrationSnoozeActionOutcome.REJECTED_NO_ACTIVE_OWNER,
-                scheduleSyncStatus = HydrationScheduleSyncStatus.CANCELLED,
-            )
-        }
-
-        val nowMs = clockMs()
-        val timeZone = timeZoneProvider()
-
-        val normalizedExpectedOwner = HydrationIdentifiers.normalizeOwnerUuid(payload.ownerUserId)
-        if (normalizedExpectedOwner == null || normalizedExpectedOwner != activeOwner) {
-            val sync = scheduler.syncSchedule(nowEpochMs = nowMs, timeZone = timeZone)
-            return HydrationSnoozeActionResult(
-                handled = true,
-                outcome = HydrationSnoozeActionOutcome.REJECTED_OWNER_MISMATCH,
-                scheduleSyncStatus = sync.status,
-            )
-        }
-
-        // Dismiss only the hydration notification (42001); never open MainActivity.
-        notificationManager.cancel()
-
-        if (!settings.enabled) {
-            scheduler.cancelPendingAlarmOnly()
-            return HydrationSnoozeActionResult(
-                handled = true,
-                outcome = HydrationSnoozeActionOutcome.REJECTED_DISABLED,
-                scheduleSyncStatus = HydrationScheduleSyncStatus.CANCELLED,
-            )
-        }
-
-        if (payload.scheduleRevision == null || payload.scheduleRevision != settings.scheduleRevision) {
-            val sync = scheduler.syncSchedule(nowEpochMs = nowMs, timeZone = timeZone)
-            return HydrationSnoozeActionResult(
-                handled = true,
-                outcome = HydrationSnoozeActionOutcome.REJECTED_STALE_REVISION,
-                scheduleSyncStatus = sync.status,
-            )
-        }
-
-        val decision = HydrationReminderPlanner.computeSnooze(
-            HydrationSnoozeRequest(
-                activeOwnerUserId = activeOwner,
-                settings = settings,
-                nowEpochMs = nowMs,
-                duration = duration,
-                timeZone = timeZone,
-                hydrationSnapshot = activeState.hydrationSnapshot,
-            ),
-        )
-
-        return when (decision) {
-            is HydrationSnoozeDecision.Accepted -> {
-                store.updateScheduleRuntimeState(
-                    ownerUserId = activeOwner,
-                    snoozeUntilEpochMs = decision.snoozeUntilEpochMs,
-                )
-                val sync = scheduler.applyPlan(
-                    ownerUserId = activeOwner,
-                    plan = decision.nextPlan,
-                )
-                HydrationSnoozeActionResult(
+        return HydrationReminderStore.withExecutionLock {
+            val activeState = store.readActiveState()
+            val activeOwner = activeState.activeOwnerUserId
+            val settings = activeState.settings
+            if (!activeState.isSchemaSupported || !activeState.hasActiveOwner || activeOwner == null || settings == null) {
+                // Dismiss only the hydration notification (42001); never open MainActivity.
+                notificationManager.cancel()
+                scheduler.cancelPendingAlarmOnly()
+                return@withExecutionLock HydrationSnoozeActionResult(
                     handled = true,
-                    outcome = HydrationSnoozeActionOutcome.ACCEPTED,
-                    snoozeUntilEpochMs = decision.snoozeUntilEpochMs,
+                    outcome = HydrationSnoozeActionOutcome.REJECTED_NO_ACTIVE_OWNER,
+                    scheduleSyncStatus = HydrationScheduleSyncStatus.CANCELLED,
+                )
+            }
+
+            val nowMs = clockMs()
+            val timeZone = timeZoneProvider()
+
+            val normalizedExpectedOwner = HydrationIdentifiers.normalizeOwnerUuid(payload.ownerUserId)
+            if (normalizedExpectedOwner == null || normalizedExpectedOwner != activeOwner) {
+                val sync = scheduler.syncSchedule(nowEpochMs = nowMs, timeZone = timeZone)
+                return@withExecutionLock HydrationSnoozeActionResult(
+                    handled = true,
+                    outcome = HydrationSnoozeActionOutcome.REJECTED_OWNER_MISMATCH,
                     scheduleSyncStatus = sync.status,
                 )
             }
-            is HydrationSnoozeDecision.Rejected -> {
-                store.updateScheduleRuntimeState(
-                    ownerUserId = activeOwner,
-                    clearSnooze = true,
-                )
-                val sync = scheduler.applyPlan(
-                    ownerUserId = activeOwner,
-                    plan = decision.nextPlan,
-                )
-                val outcome = when (decision.reason) {
-                    HydrationSnoozeRejectionReason.NO_ACTIVE_OWNER ->
-                        HydrationSnoozeActionOutcome.REJECTED_NO_ACTIVE_OWNER
-                    HydrationSnoozeRejectionReason.REMINDERS_DISABLED ->
-                        HydrationSnoozeActionOutcome.REJECTED_DISABLED
-                    HydrationSnoozeRejectionReason.DAILY_GOAL_REACHED ->
-                        HydrationSnoozeActionOutcome.REJECTED_GOAL_REACHED
-                    HydrationSnoozeRejectionReason.OUTSIDE_ACTIVE_WINDOW ->
-                        HydrationSnoozeActionOutcome.REJECTED_OUTSIDE_ACTIVE_WINDOW
-                }
-                HydrationSnoozeActionResult(
+
+            // Dismiss only the hydration notification (42001); never open MainActivity.
+            notificationManager.cancel()
+
+            if (!settings.enabled) {
+                scheduler.cancelPendingAlarmOnly()
+                return@withExecutionLock HydrationSnoozeActionResult(
                     handled = true,
-                    outcome = outcome,
+                    outcome = HydrationSnoozeActionOutcome.REJECTED_DISABLED,
+                    scheduleSyncStatus = HydrationScheduleSyncStatus.CANCELLED,
+                )
+            }
+
+            if (payload.scheduleRevision == null || payload.scheduleRevision != settings.scheduleRevision) {
+                val sync = scheduler.syncSchedule(nowEpochMs = nowMs, timeZone = timeZone)
+                return@withExecutionLock HydrationSnoozeActionResult(
+                    handled = true,
+                    outcome = HydrationSnoozeActionOutcome.REJECTED_STALE_REVISION,
                     scheduleSyncStatus = sync.status,
                 )
+            }
+
+            val decision = HydrationReminderPlanner.computeSnooze(
+                HydrationSnoozeRequest(
+                    activeOwnerUserId = activeOwner,
+                    settings = settings,
+                    nowEpochMs = nowMs,
+                    duration = duration,
+                    timeZone = timeZone,
+                    hydrationSnapshot = activeState.hydrationSnapshot,
+                ),
+            )
+
+            when (decision) {
+                is HydrationSnoozeDecision.Accepted -> {
+                    store.updateScheduleRuntimeState(
+                        ownerUserId = activeOwner,
+                        snoozeUntilEpochMs = decision.snoozeUntilEpochMs,
+                    )
+                    val sync = scheduler.applyPlan(
+                        ownerUserId = activeOwner,
+                        plan = decision.nextPlan,
+                    )
+                    HydrationSnoozeActionResult(
+                        handled = true,
+                        outcome = HydrationSnoozeActionOutcome.ACCEPTED,
+                        snoozeUntilEpochMs = decision.snoozeUntilEpochMs,
+                        scheduleSyncStatus = sync.status,
+                    )
+                }
+                is HydrationSnoozeDecision.Rejected -> {
+                    store.updateScheduleRuntimeState(
+                        ownerUserId = activeOwner,
+                        clearSnooze = true,
+                    )
+                    val sync = scheduler.applyPlan(
+                        ownerUserId = activeOwner,
+                        plan = decision.nextPlan,
+                    )
+                    val outcome = when (decision.reason) {
+                        HydrationSnoozeRejectionReason.NO_ACTIVE_OWNER ->
+                            HydrationSnoozeActionOutcome.REJECTED_NO_ACTIVE_OWNER
+                        HydrationSnoozeRejectionReason.REMINDERS_DISABLED ->
+                            HydrationSnoozeActionOutcome.REJECTED_DISABLED
+                        HydrationSnoozeRejectionReason.DAILY_GOAL_REACHED ->
+                            HydrationSnoozeActionOutcome.REJECTED_GOAL_REACHED
+                        HydrationSnoozeRejectionReason.OUTSIDE_ACTIVE_WINDOW ->
+                            HydrationSnoozeActionOutcome.REJECTED_OUTSIDE_ACTIVE_WINDOW
+                    }
+                    HydrationSnoozeActionResult(
+                        handled = true,
+                        outcome = outcome,
+                        scheduleSyncStatus = sync.status,
+                    )
+                }
             }
         }
     }

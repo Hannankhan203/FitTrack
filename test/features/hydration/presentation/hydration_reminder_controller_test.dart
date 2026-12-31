@@ -506,13 +506,14 @@ void main() {
       expect(controller.hydrationSnapshot?.targetMl, isNull);
       expect(controller.isDailyGoalPaused, isFalse);
 
-      // Transition to unknown intake with unconfigured goal: stays null for both.
+      // Transient intake read failure on the same day preserves the cached
+      // snapshot instead of overwriting it with unknown intake.
       hydrationRepo.readEntriesFailure = HydrationFailureKind.unavailable;
+      final syncCallsBeforeTransient = reminderRepo.syncSnapshotCalls;
       await controller.syncHydrationProgress();
-      expect(reminderRepo.syncedSnapshots.last.consumedMl, isNull);
-      expect(reminderRepo.syncedSnapshots.last.dateKey, isNull);
-      expect(reminderRepo.syncedSnapshots.last.targetMl, isNull);
-      expect(controller.hydrationSnapshot?.consumedMl, isNull);
+      expect(reminderRepo.syncSnapshotCalls, syncCallsBeforeTransient);
+      expect(controller.hydrationSnapshot?.consumedMl, 4000);
+      expect(controller.hydrationSnapshot?.dateKey, '2026-12-30');
       expect(controller.hydrationSnapshot?.targetMl, isNull);
       expect(controller.isDailyGoalPaused, isFalse);
 
@@ -1210,6 +1211,256 @@ void main() {
 
       expect(controller.activeOwnerUserId, _ownerB);
       expect(controller.settings.intervalMinutes, 180);
+    });
+
+    test('offline transient read failure preserves cached today snapshot and goal pause without changing settings or revision', () async {
+      final now = DateTime(2026, 12, 30, 14, 0);
+      final reminderRepo = FakeHydrationReminderRepository()..now = () => now;
+      reminderRepo.preservedSettingsByOwner[_ownerA] =
+          HydrationReminderSettings(
+            enabled: true,
+            intervalMinutes: 60,
+            pauseWhenDailyGoalReached: true,
+            scheduleRevision: 4,
+          );
+      final hydrationRepo = FakeHydrationRepository()
+        ..goal = HydrationGoal(
+          userId: _ownerA,
+          targetMl: 2000,
+          createdAt: hydrationUiNow,
+          updatedAt: hydrationUiNow,
+        );
+      hydrationRepo.records.add(
+        HydrationEntry(
+          id: '123e4567-e89b-42d3-a456-426614174051',
+          userId: _ownerA,
+          amountMl: 2000,
+          consumedDate: now,
+          consumedAt: now,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      final controller = HydrationReminderController(
+        reminderRepository: reminderRepo,
+        entryRepository: hydrationRepo.entryRepository,
+        goalRepository: hydrationRepo.goalRepository,
+        now: () => now,
+      );
+      addTearDown(controller.dispose);
+
+      await controller.syncOwner(_ownerA);
+      expect(controller.hydrationSnapshot?.consumedMl, 2000);
+      expect(controller.hydrationSnapshot?.targetMl, 2000);
+      expect(controller.hydrationSnapshot?.dateKey, '2026-12-30');
+      expect(controller.isDailyGoalPaused, isTrue);
+      expect(controller.settings.scheduleRevision, 4);
+      final initialSyncCalls = reminderRepo.syncSnapshotCalls;
+      final initialSaveCalls = reminderRepo.saveCalls;
+
+      // Transient network failure on resume preserves cached snapshot & goal pause.
+      hydrationRepo
+        ..readEntriesFailure = HydrationFailureKind.unavailable
+        ..readGoalFailure = HydrationFailureKind.unavailable;
+      await controller.handleAppResumed();
+
+      expect(reminderRepo.syncSnapshotCalls, initialSyncCalls);
+      expect(reminderRepo.saveCalls, initialSaveCalls);
+      expect(controller.hydrationSnapshot?.consumedMl, 2000);
+      expect(controller.hydrationSnapshot?.targetMl, 2000);
+      expect(controller.hydrationSnapshot?.dateKey, '2026-12-30');
+      expect(controller.isDailyGoalPaused, isTrue);
+      expect(controller.settings.scheduleRevision, 4);
+      expect(reminderRepo.requestPermissionCalls, 0);
+
+      // Unexpected failure also preserves cached snapshot for today.
+      hydrationRepo
+        ..readEntriesFailure = HydrationFailureKind.unexpected
+        ..readGoalFailure = HydrationFailureKind.unexpected;
+      await controller.syncHydrationProgress();
+      expect(reminderRepo.syncSnapshotCalls, initialSyncCalls);
+      expect(controller.hydrationSnapshot?.consumedMl, 2000);
+      expect(controller.isDailyGoalPaused, isTrue);
+
+      // A later authoritative online refresh replaces the cached snapshot.
+      hydrationRepo
+        ..readEntriesFailure = null
+        ..readGoalFailure = null;
+      hydrationRepo.records.add(
+        HydrationEntry(
+          id: '123e4567-e89b-42d3-a456-426614174052',
+          userId: _ownerA,
+          amountMl: 500,
+          consumedDate: now,
+          consumedAt: now,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      await controller.syncHydrationProgress();
+      expect(reminderRepo.syncSnapshotCalls, initialSyncCalls + 1);
+      expect(controller.hydrationSnapshot?.consumedMl, 2500);
+      expect(controller.hydrationSnapshot?.targetMl, 2000);
+      expect(controller.isDailyGoalPaused, isTrue);
+
+      // Authoritative failure clears stale intake rather than masking auth/permission errors.
+      hydrationRepo.readEntriesFailure = HydrationFailureKind.permissionDenied;
+      await controller.syncHydrationProgress();
+      expect(controller.hydrationSnapshot?.consumedMl, isNull);
+      expect(controller.hydrationSnapshot?.dateKey, isNull);
+      expect(controller.isDailyGoalPaused, isFalse);
+    });
+
+    test('distinguishes known zero intake, known amount, unknown intake, and no historical snapshot', () async {
+      var now = DateTime(2026, 12, 30, 10, 0);
+      final reminderRepo = FakeHydrationReminderRepository()..now = () => now;
+      final hydrationRepo = FakeHydrationRepository()
+        ..readEntriesFailure = HydrationFailureKind.unavailable;
+      final controller = HydrationReminderController(
+        reminderRepository: reminderRepo,
+        entryRepository: hydrationRepo.entryRepository,
+        goalRepository: hydrationRepo.goalRepository,
+        now: () => now,
+      );
+      addTearDown(controller.dispose);
+
+      // No historical snapshot + transient failure -> unknown intake (null, not 0).
+      await controller.syncOwner(_ownerA);
+      expect(controller.hydrationSnapshot?.consumedMl, isNull);
+      expect(controller.hydrationSnapshot?.dateKey, isNull);
+
+      // Known zero intake -> explicit 0 with today's dateKey.
+      hydrationRepo.readEntriesFailure = null;
+      await controller.syncHydrationProgress();
+      expect(controller.hydrationSnapshot?.consumedMl, 0);
+      expect(controller.hydrationSnapshot?.dateKey, '2026-12-30');
+
+      // Known zero intake survives a subsequent same-day transient failure.
+      final callsAtZero = reminderRepo.syncSnapshotCalls;
+      hydrationRepo.readEntriesFailure = HydrationFailureKind.unavailable;
+      await controller.syncHydrationProgress();
+      expect(reminderRepo.syncSnapshotCalls, callsAtZero);
+      expect(controller.hydrationSnapshot?.consumedMl, 0);
+      expect(controller.hydrationSnapshot?.dateKey, '2026-12-30');
+
+      // Known positive intake updates cleanly and survives midnight only until rollover.
+      hydrationRepo.readEntriesFailure = null;
+      hydrationRepo.records.add(
+        HydrationEntry(
+          id: '123e4567-e89b-42d3-a456-426614174061',
+          userId: _ownerA,
+          amountMl: 750,
+          consumedDate: now,
+          consumedAt: now,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      await controller.syncHydrationProgress();
+      expect(controller.hydrationSnapshot?.consumedMl, 750);
+      expect(controller.hydrationSnapshot?.dateKey, '2026-12-30');
+
+      // Next day + transient failure -> unknown intake (never carries yesterday's 750 ml into today).
+      now = DateTime(2026, 12, 31, 8, 10);
+      hydrationRepo.readEntriesFailure = HydrationFailureKind.unavailable;
+      await controller.handleAppResumed();
+      expect(controller.hydrationSnapshot?.consumedMl, isNull);
+      expect(controller.hydrationSnapshot?.dateKey, isNull);
+    });
+
+    test('transient auth unavailable preserves active owner while sign-out and owner switch clear state', () async {
+      final authRepo = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+        initialUserId: _ownerA,
+      );
+      final authController = AuthSessionController(authRepo);
+      final reminderRepo = FakeHydrationReminderRepository()
+        ..preservedSettingsByOwner[_ownerA] = HydrationReminderSettings(
+          enabled: true,
+          intervalMinutes: 30,
+        )
+        ..preservedSettingsByOwner[_ownerB] = HydrationReminderSettings(
+          enabled: true,
+          intervalMinutes: 120,
+        );
+      final controller = HydrationReminderController(
+        reminderRepository: reminderRepo,
+        now: () => DateTime(2026, 12, 30, 10, 0),
+      );
+      addTearDown(() {
+        controller.dispose();
+        authController.dispose();
+        unawaited(authRepo.changes.close());
+      });
+
+      controller.bindAuthController(authController);
+      await authController.start();
+      await controller.waitForPendingOperations();
+
+      expect(controller.activeOwnerUserId, _ownerA);
+      expect(controller.settings.intervalMinutes, 30);
+      expect(reminderRepo.clearActiveOwnerCalls, 0);
+
+      // Temporary auth stream error transitions auth to unavailable -> must NOT clear native owner.
+      authRepo.changes.addError(StateError('temporary network failure'));
+      await Future<void>.delayed(Duration.zero);
+      await controller.waitForPendingOperations();
+      expect(authController.status, AuthSessionStatus.unavailable);
+      expect(controller.activeOwnerUserId, _ownerA);
+      expect(controller.settings.intervalMinutes, 30);
+      expect(reminderRepo.clearActiveOwnerCalls, 0);
+
+      // Recovering to the same authenticated user keeps state without clearing.
+      authRepo.emitSession(AuthSessionStatus.authenticated, userId: _ownerA);
+      await Future<void>.delayed(Duration.zero);
+      await controller.waitForPendingOperations();
+      expect(controller.activeOwnerUserId, _ownerA);
+      expect(reminderRepo.clearActiveOwnerCalls, 0);
+
+      // Confirmed owner switch isolates state and activates ownerB.
+      authRepo.emitSession(AuthSessionStatus.authenticated, userId: _ownerB);
+      await Future<void>.delayed(Duration.zero);
+      await controller.waitForPendingOperations();
+      expect(controller.activeOwnerUserId, _ownerB);
+      expect(controller.settings.intervalMinutes, 120);
+
+      // Genuine sign-out clears active owner and cancels local alarms.
+      authRepo.emitSession(AuthSessionStatus.unauthenticated);
+      await Future<void>.delayed(Duration.zero);
+      await controller.waitForPendingOperations();
+      expect(controller.activeOwnerUserId, isNull);
+      expect(controller.settings, const HydrationReminderSettings.defaults());
+      expect(reminderRepo.clearActiveOwnerCalls, 1);
+    });
+
+    test('cold start transitioning initializing to unavailable does not clear active native owner', () async {
+      final authRepo = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.unavailable,
+      );
+      final authController = AuthSessionController(authRepo);
+      final reminderRepo = FakeHydrationReminderRepository()
+        ..activeOwnerUserId = _ownerA
+        ..preservedSettingsByOwner[_ownerA] = HydrationReminderSettings(
+          enabled: true,
+          intervalMinutes: 60,
+        );
+      final controller = HydrationReminderController(
+        reminderRepository: reminderRepo,
+        now: () => DateTime(2026, 12, 30, 10, 0),
+      );
+      addTearDown(() {
+        controller.dispose();
+        authController.dispose();
+        unawaited(authRepo.changes.close());
+      });
+
+      controller.bindAuthController(authController);
+      await authController.start();
+      await controller.waitForPendingOperations();
+
+      expect(authController.status, AuthSessionStatus.unavailable);
+      expect(reminderRepo.clearActiveOwnerCalls, 0);
+      expect(reminderRepo.activeOwnerUserId, _ownerA);
     });
   });
 }

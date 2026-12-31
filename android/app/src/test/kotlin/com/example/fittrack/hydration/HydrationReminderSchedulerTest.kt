@@ -865,4 +865,81 @@ class HydrationReminderSchedulerTest {
             },
         )
     }
+
+    @Test
+    fun applyPlan_ignoresStaleActiveStateSnapshotAndPreservesNewerReceiverState() {
+        var nowMs = epochMs(2026, 3, 10, 9, 55)
+        val store = HydrationReminderStore(TestStorage(), clockMs = { nowMs })
+        val gateway = FakePlatformAlarmGateway()
+        val backend = AndroidHydrationAlarmBackend(gateway, sdkInt = Build.VERSION_CODES.TIRAMISU)
+        val scheduler = createScheduler(store, backend) { nowMs }
+
+        store.activateOwner(ownerId)
+        val settings = store.saveOwnerSettings(
+            ownerUserId = ownerId,
+            enabled = true,
+            startMinuteOfDay = 8 * 60,
+            endMinuteOfDay = 21 * 60,
+            intervalMinutes = 60,
+            pauseWhenDailyGoalReached = true,
+        ).value!!
+
+        val slot1000 = epochMs(2026, 3, 10, 10, 0)
+        val slot1100 = epochMs(2026, 3, 10, 11, 0)
+
+        // Schedule 10:00 and capture an obsolete snapshot that still shows slot1000 pending.
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, scheduler.syncSchedule().status)
+        val staleSnapshot = store.readActiveState()
+
+        // Simulate receiver delivering 10:00 and scheduling 11:00.
+        nowMs = slot1000
+        store.recordAlarmDeliveryResult(
+            ownerUserId = ownerId,
+            recordAlarmReceived = true,
+            alarmReceivedEpochMs = slot1000,
+            alarmPlannedEpochMs = slot1000,
+            lastDeliveryAttemptEpochMs = slot1000,
+            lastFiredSlotEpochMs = slot1000,
+            clearLastAttemptedSlot = true,
+            deliveryOutcome = HydrationDeliveryOutcome.NOTIFICATION_POSTED,
+            lastNotificationPostedEpochMs = slot1000,
+            clearErrorCategory = true,
+            clearPreservedOverdue = true,
+        )
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, scheduler.syncSchedule().status)
+        val newerState = store.readActiveState()
+        assertEquals(slot1000, newerState.lastFiredSlotEpochMs)
+        assertEquals(slot1100, newerState.nextPlannedTriggerEpochMs)
+        assertNull(newerState.preservedOverdueTriggerEpochMs)
+
+        // Calling applyPlan with the obsolete snapshot at 10:01 must NOT resurrect
+        // slot1000 as preserved overdue or clobber newer receiver delivery metadata.
+        nowMs = epochMs(2026, 3, 10, 10, 1)
+        val freshPlan = HydrationReminderPlanner.plan(
+            HydrationReminderPlanInput(
+                activeOwnerUserId = ownerId,
+                settings = settings,
+                nowEpochMs = nowMs,
+                timeZone = nyZone,
+            ),
+        )
+        assertEquals(
+            HydrationScheduleSyncStatus.SCHEDULED,
+            scheduler.applyPlan(
+                ownerUserId = ownerId,
+                plan = freshPlan,
+                nowEpochMs = nowMs,
+                activeStateSnapshot = staleSnapshot,
+                timeZone = nyZone,
+            ).status,
+        )
+
+        val finalState = store.readActiveState()
+        assertEquals(slot1000, finalState.lastFiredSlotEpochMs)
+        assertEquals(slot1100, finalState.nextPlannedTriggerEpochMs)
+        assertEquals(newerState.nextPlannedRequestCode, finalState.nextPlannedRequestCode)
+        assertNull(finalState.preservedOverdueTriggerEpochMs)
+        assertEquals(1, gateway.activeAlarmsBySlot.size)
+        assertEquals(slot1100, gateway.activeAlarmsBySlot.values.single().first)
+    }
 }
