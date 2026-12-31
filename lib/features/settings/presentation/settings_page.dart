@@ -300,8 +300,7 @@ class SettingsPage extends StatelessWidget {
                             key: const Key('settings_fitness_targets'),
                             icon: Icons.flag_outlined,
                             title: 'Fitness goals and targets',
-                            subtitle:
-                                'Fitness goal, weight, calories, and macros',
+                            subtitle: 'Fitness goal, profile weight, and separate nutrition targets',
                             onTap: personalSettingsAvailable
                                 ? () => Navigator.of(context).push<void>(
                                     MaterialPageRoute<void>(
@@ -315,7 +314,7 @@ class SettingsPage extends StatelessWidget {
                             key: const Key('settings_nutrition_goals'),
                             icon: Icons.restaurant_outlined,
                             title: 'Daily nutrition goals',
-                            subtitle: 'Calories and macros used by Home daily progress',
+                            subtitle: 'Calories and macros for Home daily progress, separate from Fitness targets',
                             onTap: personalSettingsAvailable
                                 ? () => Navigator.of(context).push<void>(
                                     MaterialPageRoute<void>(

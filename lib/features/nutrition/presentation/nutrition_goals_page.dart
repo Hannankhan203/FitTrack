@@ -644,6 +644,14 @@ class _NutritionGoalsPageState extends State<NutritionGoalsPage> {
                                   color: colors.onSurfaceVariant,
                                 ),
                               ),
+                              const SizedBox(height: AppSpacing.xs),
+                              Text(
+                                'Updates Home daily nutrition progress. Separate from Profile nutrition targets in Fitness goals & targets.',
+                                key: const Key('nutrition_goals_scope_note'),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
                               if (_existing == null) ...[
                                 const SizedBox(height: AppSpacing.md),
                                 _InlineNotice(

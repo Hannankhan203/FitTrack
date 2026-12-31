@@ -38,8 +38,8 @@ class TrackingPreferencesPanel extends StatelessWidget {
       builder: (context, _) {
         final effectiveDateText = formatStepsDate(controller.nextEffectiveDate);
         final effectivePolicyLabel = controller.takesEffectToday
-            ? 'Changes saved today take effect today ($effectiveDateText).'
-            : 'Changes saved today take effect next Monday ($effectiveDateText) so your current week stays intact.';
+            ? 'Saves apply today ($effectiveDateText).'
+            : 'Saves apply next Monday ($effectiveDateText). This week stays unchanged.';
 
         return AppCard(
           key: const Key('tracking_preferences_panel'),
@@ -82,7 +82,7 @@ class TrackingPreferencesPanel extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                'Choose your preferred weekly training schedule for strength workouts and cardio sessions. Leave it unset if you prefer not to follow a schedule.',
+                'Set your weekly strength and cardio schedule, or leave it unset.',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: colors.onSurfaceVariant,
                 ),

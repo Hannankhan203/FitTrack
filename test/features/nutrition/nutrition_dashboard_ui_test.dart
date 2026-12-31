@@ -332,6 +332,16 @@ void main() {
         ),
         findsOneWidget,
       );
+      expect(
+        find.byKey(const Key('nutrition_goals_scope_note')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Updates Home daily nutrition progress. Separate from Profile nutrition targets in Fitness goals & targets.',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Up to 100,000 kcal'), findsOneWidget);
       expect(find.text('Up to 10,000 g each'), findsOneWidget);
       expect(

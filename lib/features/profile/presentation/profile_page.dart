@@ -2374,7 +2374,7 @@ class _ProfilePageState extends State<ProfilePage> {
                               key: const Key('profile_open_nutrition_goals'),
                               icon: Icons.restaurant_outlined,
                               title: 'Daily nutrition goals',
-                              subtitle: 'Calorie and macro targets for daily nutrition progress',
+                              subtitle: 'Calories and macros for Home daily progress, separate from Fitness targets',
                               onTap: navigationLocked
                                   ? null
                                   : () => _openDestination(
@@ -2400,7 +2400,7 @@ class _ProfilePageState extends State<ProfilePage> {
                               key: const Key('open_fitness_goals'),
                               icon: Icons.flag_outlined,
                               title: 'Fitness goals and targets',
-                              subtitle: 'Fitness goal, weight, calorie, and macro targets',
+                              subtitle: 'Fitness goal, profile weight, and separate nutrition targets',
                               onTap: navigationLocked
                                   ? null
                                   : () => _openDestination(

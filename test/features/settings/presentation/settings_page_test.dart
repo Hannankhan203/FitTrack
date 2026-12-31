@@ -282,7 +282,9 @@ void main() {
     );
     expect(find.text('Daily nutrition goals'), findsOneWidget);
     expect(
-      find.text('Calories and macros used by Home daily progress'),
+      find.text(
+        'Calories and macros for Home daily progress, separate from Fitness targets',
+      ),
       findsOneWidget,
     );
     await tester.tap(find.byKey(const Key('settings_nutrition_goals')));

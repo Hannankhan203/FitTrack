@@ -138,7 +138,9 @@ void main() {
     expect(find.text('Weight management'), findsOneWidget);
     expect(find.text('Fitness goals and targets'), findsOneWidget);
     expect(
-      find.text('Calorie and macro targets for daily nutrition progress'),
+      find.text(
+        'Calories and macros for Home daily progress, separate from Fitness targets',
+      ),
       findsOneWidget,
     );
     expect(
@@ -146,7 +148,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.text('Fitness goal, weight, calorie, and macro targets'),
+      find.text('Fitness goal, profile weight, and separate nutrition targets'),
       findsOneWidget,
     );
     expect(find.text('Manage daily nutrition goals'), findsNothing);
@@ -1447,7 +1449,7 @@ void main() {
         (
           key: Key('profile_open_nutrition_goals'),
           title: 'Daily nutrition goals',
-          subtitle: 'Calorie and macro targets for daily nutrition progress',
+          subtitle: 'Calories and macros for Home daily progress, separate from Fitness targets',
         ),
         (
           key: Key('profile_open_weight_management'),
@@ -1457,7 +1459,8 @@ void main() {
         (
           key: Key('open_fitness_goals'),
           title: 'Fitness goals and targets',
-          subtitle: 'Fitness goal, weight, calorie, and macro targets',
+          subtitle:
+              'Fitness goal, profile weight, and separate nutrition targets',
         ),
       ];
 
