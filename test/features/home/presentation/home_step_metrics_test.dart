@@ -1076,6 +1076,70 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'preserves previously loaded profile metrics when auth stream enters unavailable with retained userId',
+      (tester) async {
+        final stepsRepo = FakeDailyStepsRepository()
+          ..goal = _goal(10000)
+          ..records[formatStepsDate(_today())] = _stepRecord(8000);
+        final profileRepos = FakeProfileRepositories(
+          existingProfile: _personalProfile(
+            heightCm: 170,
+            unit: MeasurementSystem.imperial,
+          ),
+          existingFitnessProfile: _fitnessProfile(currentWeightKg: 70),
+        );
+        profileRepos.profile.ownerUserId = _ownerA;
+        profileRepos.fitness.ownerUserId = _ownerA;
+        final weightRepos = WeightRepositories(
+          records: _FakeWeightRecords(latest: null),
+          goals: _FakeWeightGoals(),
+          authenticatedUserId: () => _ownerA,
+        );
+        final dashboardRepo = HomeDashboardRepository(
+          currentUserId: () => _ownerA,
+          steps: stepsRepo,
+          weight: weightRepos,
+          clock: _today,
+        );
+        addTearDown(dashboardRepo.dispose);
+        final authRepo = FakeAuthRepository(
+          initialStatus: AuthSessionStatus.authenticated,
+          initialUserId: _ownerA,
+        );
+        final session = AuthSessionController(authRepo);
+        await session.start();
+        addTearDown(() async {
+          session.dispose();
+          await authRepo.changes.close();
+        });
+
+        await tester.pumpWidget(
+          _wrapHome(
+            dashboardRepo: dashboardRepo,
+            stepsRepo: stepsRepo,
+            profileRepos: profileRepos,
+            weightRepos: weightRepos,
+            sessionController: session,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          _textOf(tester, const Key('home_overview_steps_estimate')),
+          'Est. 3.50 mi · ~197 kcal',
+        );
+
+        // Transient auth stream error while offline must keep retained metrics.
+        authRepo.changes.addError(StateError('offline auth stream'));
+        await tester.pumpAndSettle();
+        expect(session.status, AuthSessionStatus.unavailable);
+        expect(
+          _textOf(tester, const Key('home_overview_steps_estimate')),
+          'Est. 3.50 mi · ~197 kcal',
+        );
+      },
+    );
   });
 }
 

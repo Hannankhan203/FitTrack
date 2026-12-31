@@ -494,8 +494,11 @@ class AutomaticStepTrackerController extends ChangeNotifier {
   }) async {
     if (_disposed) return;
 
-    final normalizedOwner =
-        status == AuthSessionStatus.authenticated && userId != null
+    final hasSessionIdentity =
+        (status == AuthSessionStatus.authenticated ||
+            (status == AuthSessionStatus.unavailable && userId != null)) &&
+        userId != null;
+    final normalizedOwner = hasSessionIdentity
         ? userId.trim().toLowerCase()
         : null;
 

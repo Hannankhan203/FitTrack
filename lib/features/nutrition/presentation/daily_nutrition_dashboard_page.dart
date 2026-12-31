@@ -399,7 +399,10 @@ class _DailyNutritionDashboardPageState
         goalsRepository == null ||
         !identical(widget.goalsRepository, goalsRepository) ||
         !identical(widget.mealRepository, mealRepository) ||
-        goalsRepository.currentUserId != saved.userId) {
+        !OwnerScopedJsonCache.sameOwner(
+          goalsRepository.currentUserId,
+          saved.userId,
+        )) {
       return;
     }
     await _cache.writeGoals(saved.userId, goals: saved, cachedAt: _now());

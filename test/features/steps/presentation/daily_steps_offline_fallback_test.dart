@@ -672,5 +672,67 @@ void main() {
         expect(find.text('6,200'), findsNothing);
       },
     );
+
+    testWidgets(
+      'preserves offline local fallback steps when auth stream enters unavailable with retained identity and clears on unauthenticated',
+      (tester) async {
+        final kv = _MemKv();
+        final checkpointStore = LocalStepCheckpointStore(store: kv);
+        final syncQueueStore = LocalStepSyncQueueStore(store: kv);
+        final activityStore = LocalDailyStepActivityStore(store: kv);
+
+        await checkpointStore.save(
+          _checkpoint(
+            owner: _ownerA,
+            date: _today(),
+            steps: 5800,
+            updatedAt: DateTime.utc(2026, 12, 31, 10),
+          ),
+        );
+
+        final authRepo = FakeAuthRepository(
+          initialStatus: AuthSessionStatus.authenticated,
+          initialUserId: _ownerA,
+        );
+        final session = AuthSessionController(authRepo);
+        await session.start();
+        addTearDown(() async {
+          session.dispose();
+          await authRepo.changes.close();
+        });
+
+        final stepsRepo = FakeDailyStepsRepository()
+          ..recordReadFailure = DailyStepsFailureKind.unavailable
+          ..goalReadFailure = DailyStepsFailureKind.unavailable;
+
+        await tester.pumpWidget(
+          _wrapPage(
+            repository: stepsRepo,
+            sessionController: session,
+            checkpointStore: checkpointStore,
+            syncQueueStore: syncQueueStore,
+            activityStore: activityStore,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(_textOf(tester, const Key('daily_steps_count')), '5,800');
+
+        // Transient auth stream error keeps userId while setting status=unavailable.
+        authRepo.changes.addError(StateError('offline auth stream'));
+        await tester.pumpAndSettle();
+        expect(session.status, AuthSessionStatus.unavailable);
+        expect(find.byKey(const Key('daily_steps_error')), findsNothing);
+        expect(_textOf(tester, const Key('daily_steps_count')), '5,800');
+
+        // Genuine sign-out clears state cleanly.
+        authRepo.emitSession(AuthSessionStatus.unauthenticated, userId: null);
+        await tester.pumpAndSettle();
+        expect(find.text('5,800'), findsNothing);
+        expect(
+          find.text('Sign in again to view your daily steps.'),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }

@@ -430,8 +430,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (!mounted) return;
     _checkAccountIdentity();
     final controller = _sessionController;
-    if (controller != null &&
-        controller.status != AuthSessionStatus.authenticated) {
+    final hasSessionIdentity =
+        controller != null &&
+        (controller.status == AuthSessionStatus.authenticated ||
+            (controller.status == AuthSessionStatus.unavailable &&
+                controller.userId != null));
+    if (controller != null && !hasSessionIdentity) {
       final unauthenticated =
           controller.status == AuthSessionStatus.unauthenticated;
       _profileRevision++;
@@ -665,8 +669,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _loadDisplayName() async {
     final revision = ++_profileRevision;
     final controller = _sessionController;
-    if (controller == null ||
-        controller.status != AuthSessionStatus.authenticated) {
+    final hasSessionIdentity =
+        controller != null &&
+        (controller.status == AuthSessionStatus.authenticated ||
+            (controller.status == AuthSessionStatus.unavailable &&
+                controller.userId != null));
+    if (!hasSessionIdentity) {
       if (mounted) setState(() => _displayName = null);
       return;
     }

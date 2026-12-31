@@ -139,9 +139,11 @@ class _DailyStepsPageState extends State<DailyStepsPage>
   String? _resolveOwner() {
     final session = _sessionController;
     if (session != null) {
-      return session.status == AuthSessionStatus.authenticated
-          ? session.userId
-          : null;
+      final hasSessionIdentity =
+          session.status == AuthSessionStatus.authenticated ||
+          (session.status == AuthSessionStatus.unavailable &&
+              session.userId != null);
+      return hasSessionIdentity ? session.userId : null;
     }
     return _profileRepositories?.profile.currentUserId ??
         _profileRepositories?.fitnessProfile.currentUserId ??

@@ -272,6 +272,68 @@ void main() {
       expect(find.text('Meal data is unavailable'), findsOneWidget);
       expect(find.textContaining('720'), findsNothing);
       expect(selectedDate, today);
+
+      // Re-mount Owner A offline from cache, then recover online -> replaces values and clears banner.
+      await tester.pumpWidget(
+        buildApp(meals: mealRepo..failureKind = MealRepositoryFailureKind.unavailable,
+            goals: goalsRepo..failureKind = NutritionGoalsFailureKind.unavailable,
+            date: today),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('daily_nutrition_cached_banner')),
+        findsOneWidget,
+      );
+
+      mealRepo
+        ..failureKind = null
+        ..entries = [
+          _meal(
+            id: '123e4567-e89b-42d3-a456-426614174403',
+            owner: _ownerA,
+            date: today,
+            calories: 1150,
+          ),
+        ];
+      goalsRepo
+        ..failureKind = null
+        ..goals = _goals(_ownerA, calories: 2300);
+      await tester.tap(find.byKey(const Key('daily_nutrition_cached_retry')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('daily_nutrition_cached_banner')),
+        findsNothing,
+      );
+      expect(find.text('1150 / 2300 kcal'), findsOneWidget);
     });
   });
+
+  test('LocalNutritionCache degrades gracefully when storage throws', () async {
+    final throwingStore = _ThrowingKv();
+    final today = DateTime.utc(2026, 4, 6);
+    final cache = LocalNutritionCache(
+      store: throwingStore,
+      clock: () => DateTime.utc(2026, 4, 6, 12),
+    );
+    await cache.writeDailySummary(
+      _ownerA,
+      summary: DailyNutritionSummary.calculate(today, const []),
+    );
+    await cache.writeGoals(_ownerA, goals: null);
+    expect(await cache.readDailySummary(_ownerA, date: today), isNull);
+    expect(await cache.readGoals(_ownerA), isNull);
+  });
+}
+
+class _ThrowingKv implements LocalJsonKeyValueStore {
+  @override
+  Future<String?> readString(String key) => Future.error(StateError('disk error'));
+
+  @override
+  Future<bool> writeString(String key, String value) =>
+      Future.error(StateError('disk full'));
+
+  @override
+  Future<bool> remove(String key) => Future.error(StateError('disk error'));
 }

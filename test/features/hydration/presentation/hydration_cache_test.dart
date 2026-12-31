@@ -231,5 +231,115 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('hydration_cached_banner')), findsNothing);
     });
+
+    testWidgets('replaces cached values and clears banner when connectivity returns', (tester) async {
+      final kv = _MemKv();
+      final now = DateTime(2026, 4, 6, 14, 15);
+      final today = DateTime(now.year, now.month, now.day);
+      final authRepo = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+        initialUserId: _ownerA,
+      );
+      final authController = AuthSessionController(authRepo);
+      await authController.start();
+      addTearDown(() async {
+        authController.dispose();
+        await authRepo.changes.close();
+      });
+
+      final cache = LocalHydrationCache(store: kv, clock: () => now);
+      await cache.writeTodayEntries(
+        _ownerA,
+        todayDate: today,
+        entries: [
+          _entry(
+            id: '123e4567-e89b-42d3-a456-426614174302',
+            owner: _ownerA,
+            date: today,
+            amountMl: 600,
+          ),
+        ],
+        cachedAt: now,
+      );
+      await cache.writeGoal(
+        _ownerA,
+        goal: _goal(_ownerA, targetMl: 2400),
+        cachedAt: now,
+      );
+
+      final entriesRepo = _FakeHydrationEntries()
+        ..failureKind = HydrationFailureKind.unavailable;
+      final goalsRepo = _FakeHydrationGoals()
+        ..failureKind = HydrationFailureKind.unavailable;
+
+      await tester.pumpWidget(
+        FitTrackMotionScope(
+          reduceMotion: true,
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            home: AuthRepositoryScope(
+              repository: authRepo,
+              sessionController: authController,
+              child: HydrationPage(
+                entryRepository: entriesRepo,
+                goalRepository: goalsRepo,
+                cache: cache,
+                clock: () => now,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('hydration_cached_banner')), findsOneWidget);
+      expect(find.text('600 ml'), findsOneWidget);
+
+      // Connectivity returns with updated intake and goal.
+      entriesRepo
+        ..failureKind = null
+        ..entries = [
+          _entry(
+            id: '123e4567-e89b-42d3-a456-426614174303',
+            owner: _ownerA,
+            date: today,
+            amountMl: 950,
+          ),
+        ];
+      goalsRepo
+        ..failureKind = null
+        ..goal = _goal(_ownerA, targetMl: 2800);
+
+      await tester.tap(find.byKey(const Key('hydration_cached_retry')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('hydration_cached_banner')), findsNothing);
+      expect(find.text('950 ml'), findsOneWidget);
+      expect(find.text('2800 ml'), findsOneWidget);
+    });
   });
+
+  test('LocalHydrationCache degrades gracefully when storage throws', () async {
+    final throwingStore = _ThrowingKv();
+    final today = DateTime.utc(2026, 4, 6);
+    final cache = LocalHydrationCache(
+      store: throwingStore,
+      clock: () => DateTime.utc(2026, 4, 6, 12),
+    );
+    await cache.writeTodayEntries(_ownerA, todayDate: today, entries: const []);
+    await cache.writeGoal(_ownerA, goal: null);
+    expect(await cache.readTodayEntries(_ownerA, todayDate: today), isNull);
+    expect(await cache.readGoal(_ownerA), isNull);
+  });
+}
+
+class _ThrowingKv implements LocalJsonKeyValueStore {
+  @override
+  Future<String?> readString(String key) => Future.error(StateError('disk error'));
+
+  @override
+  Future<bool> writeString(String key, String value) =>
+      Future.error(StateError('disk full'));
+
+  @override
+  Future<bool> remove(String key) => Future.error(StateError('disk error'));
 }

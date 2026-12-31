@@ -283,9 +283,11 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
     if (_ownsStepTrackerController) return;
     final metricsController = _stepNotificationMetricsController;
     if (metricsController == null) return;
-    final owner = _controller.status == AuthSessionStatus.authenticated
-        ? _controller.userId
-        : null;
+    final hasSessionIdentity =
+        _controller.status == AuthSessionStatus.authenticated ||
+        (_controller.status == AuthSessionStatus.unavailable &&
+            _controller.userId != null);
+    final owner = hasSessionIdentity ? _controller.userId : null;
     unawaited(metricsController.syncOwner(owner));
   }
 
