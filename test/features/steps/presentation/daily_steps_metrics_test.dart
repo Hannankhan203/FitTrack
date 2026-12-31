@@ -912,6 +912,173 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'retains previously loaded metrics on transient failures, updates on success, clears on authoritative empty/error, and isolates owners',
+      (tester) async {
+        final stepsRepo = FakeDailyStepsRepository()
+          ..goal = _goal(10000)
+          ..records[formatStepsDate(_today())] = _stepRecord(count: 8000);
+        final profileRepos = FakeProfileRepositories(
+          existingProfile: _personalProfile(
+            heightCm: 170,
+            unit: MeasurementSystem.imperial,
+          ),
+          existingFitnessProfile: _fitnessProfile(currentWeightKg: 80),
+        );
+        profileRepos.profile.ownerUserId = _ownerA;
+        profileRepos.fitness.ownerUserId = _ownerA;
+        final weightRecords = _FakeWeightRecords(latest: _weightRecord(70));
+        final weightRepos = _weightRepos(
+          weightRecords,
+          currentUserId: () => profileRepos.profile.ownerUserId,
+        );
+        final authRepo = FakeAuthRepository(
+          initialStatus: AuthSessionStatus.authenticated,
+          initialUserId: _ownerA,
+        );
+        final session = AuthSessionController(authRepo);
+        await session.start();
+        addTearDown(() async {
+          session.dispose();
+          await authRepo.changes.close();
+        });
+
+        await tester.pumpWidget(
+          _wrapPage(
+            stepsRepo: stepsRepo,
+            profileRepos: profileRepos,
+            weightRepos: weightRepos,
+            sessionController: session,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          _textOf(tester, const Key('daily_steps_estimated_distance')),
+          '3.50 mi',
+        );
+        expect(
+          _textOf(tester, const Key('daily_steps_estimated_calories')),
+          '197 kcal',
+        );
+
+        // Transient unavailable errors on resume must preserve prior height, weight, and unit.
+        profileRepos.profile.loadOverride = const ProfileDataFailure(
+          ProfileFailureKind.unavailable,
+        );
+        profileRepos.fitness.loadOverride = const ProfileDataFailure(
+          ProfileFailureKind.unexpected,
+        );
+        weightRecords.failure = WeightFailureKind.unavailable;
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          _textOf(tester, const Key('daily_steps_estimated_distance')),
+          '3.50 mi',
+        );
+        expect(
+          _textOf(tester, const Key('daily_steps_estimated_calories')),
+          '197 kcal',
+        );
+
+        // Authoritative success replaces preserved metrics with the new values.
+        profileRepos.profile
+          ..loadOverride = null
+          ..existingProfile = _personalProfile(
+            heightCm: 170,
+            unit: MeasurementSystem.metric,
+          );
+        profileRepos.fitness
+          ..loadOverride = null
+          ..existingProfile = _fitnessProfile(currentWeightKg: 80);
+        weightRecords
+          ..failure = null
+          ..latest = _weightRecord(80);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          _textOf(tester, const Key('daily_steps_estimated_distance')),
+          '5.63 km',
+        );
+        expect(
+          _textOf(tester, const Key('daily_steps_estimated_calories')),
+          '225 kcal',
+        );
+
+        // Authoritative empty responses fall back to average stride and missing-weight prompt.
+        profileRepos.profile.existingProfile = null;
+        profileRepos.fitness.existingProfile = null;
+        weightRecords.latest = null;
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          _textOf(tester, const Key('daily_steps_estimated_distance')),
+          '5.76 km',
+        );
+        expect(
+          _textOf(tester, const Key('daily_steps_estimated_calories')),
+          'Add weight to estimate',
+        );
+
+        // Restore Owner A metrics, then verify owner switch to Owner B (even offline) never leaks Owner A's metrics.
+        profileRepos.profile.existingProfile = _personalProfile(
+          heightCm: 170,
+          unit: MeasurementSystem.imperial,
+        );
+        weightRecords.latest = _weightRecord(70);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(
+          _textOf(tester, const Key('daily_steps_estimated_distance')),
+          '3.50 mi',
+        );
+        expect(
+          _textOf(tester, const Key('daily_steps_estimated_calories')),
+          '197 kcal',
+        );
+
+        profileRepos.profile
+          ..ownerUserId = _ownerB
+          ..loadOverride = const ProfileDataFailure(
+            ProfileFailureKind.unavailable,
+          );
+        profileRepos.fitness
+          ..ownerUserId = _ownerB
+          ..loadOverride = const ProfileDataFailure(
+            ProfileFailureKind.unavailable,
+          );
+        weightRecords.failure = WeightFailureKind.unavailable;
+        stepsRepo
+          ..goal = _goal(10000, owner: _ownerB)
+          ..records[formatStepsDate(_today())] = _stepRecord(
+            count: 8000,
+            owner: _ownerB,
+          );
+        authRepo.emitSession(AuthSessionStatus.authenticated, userId: _ownerB);
+        await tester.pumpAndSettle();
+
+        expect(
+          _textOf(tester, const Key('daily_steps_estimated_distance')),
+          '5.76 km',
+        );
+        expect(
+          _textOf(tester, const Key('daily_steps_estimated_calories')),
+          'Add weight to estimate',
+        );
+      },
+    );
   });
 }
 

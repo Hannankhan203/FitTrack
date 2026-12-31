@@ -208,6 +208,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _measurementUnit = MeasurementSystem.metric;
       _heightCm = null;
       _fitnessProfileWeightKg = null;
+      _profileMetricsOwner = null;
       _loadError = null;
       _loading = true;
       _ownerSubscription = repository?.authenticatedUserChanges?.listen(
@@ -262,6 +263,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _measurementUnit = MeasurementSystem.metric;
         _heightCm = null;
         _fitnessProfileWeightKg = null;
+        _profileMetricsOwner = null;
       }
       final boundaryRefreshJustRan =
           !repositoryChanged &&
@@ -413,6 +415,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _measurementUnit = MeasurementSystem.metric;
         _heightCm = null;
         _fitnessProfileWeightKg = null;
+        _profileMetricsOwner = null;
       });
     }
   }
@@ -431,6 +434,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _measurementUnit = MeasurementSystem.metric;
       _heightCm = null;
       _fitnessProfileWeightKg = null;
+      _profileMetricsOwner = null;
       _loadError = null;
       _loading = true;
     });
@@ -448,11 +452,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
+  String? _profileMetricsOwner;
+
+  static bool _isTransientProfileFailure(ProfileFailureKind kind) =>
+      kind == ProfileFailureKind.unavailable ||
+      kind == ProfileFailureKind.unexpected;
+
   Future<void> _loadProfileMetrics() async {
     final revision = ++_profileMetricsRevision;
     final profileRepository = _profileRepositories?.profile;
     final fitnessRepository = _profileRepositories?.fitnessProfile;
     if (profileRepository == null && fitnessRepository == null) {
+      _profileMetricsOwner = null;
       if (mounted &&
           (_weightUnit != WeightUnit.kg ||
               _measurementUnit != MeasurementSystem.metric ||
@@ -474,6 +485,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         : (profileRepository?.currentUserId ??
               fitnessRepository?.currentUserId);
     if (owner == null) {
+      _profileMetricsOwner = null;
       if (mounted &&
           (_weightUnit != WeightUnit.kg ||
               _measurementUnit != MeasurementSystem.metric ||
@@ -489,11 +501,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return;
     }
 
-    Future<PersonalProfile?> readPersonalProfile() async {
+    Future<({PersonalProfile? profile, bool transientFailure})>
+    readPersonalProfile() async {
       final repo = profileRepository;
-      if (repo == null) return null;
+      if (repo == null) return (profile: null, transientFailure: false);
       final repoOwner = repo.currentUserId;
-      if (repoOwner == null || !_sameOwner(repoOwner, owner)) return null;
+      if (repoOwner == null || !_sameOwner(repoOwner, owner)) {
+        return (profile: null, transientFailure: false);
+      }
       try {
         final result = await repo.loadCurrentProfile();
         final currentDashboardOwner = _repository?.currentUserId();
@@ -502,24 +517,33 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             (_repository != null &&
                 !_sameOwner(currentDashboardOwner, owner)) ||
             !_sameOwner(_knownOwner, owner)) {
-          return null;
+          return (profile: null, transientFailure: false);
         }
-        if (result case ProfileDataSuccess<PersonalProfile?>(:final value)) {
-          return value != null && _sameOwner(value.userId, owner)
-              ? value
-              : null;
+        switch (result) {
+          case ProfileDataSuccess<PersonalProfile?>(:final value):
+            if (value != null && !_sameOwner(value.userId, owner)) {
+              return (profile: null, transientFailure: false);
+            }
+            return (profile: value, transientFailure: false);
+          case ProfileDataFailure<PersonalProfile?>(:final kind):
+            return (
+              profile: null,
+              transientFailure: _isTransientProfileFailure(kind),
+            );
         }
       } on Object {
-        return null;
+        return (profile: null, transientFailure: true);
       }
-      return null;
     }
 
-    Future<FitnessProfile?> readFitnessProfile() async {
+    Future<({FitnessProfile? profile, bool transientFailure})>
+    readFitnessProfile() async {
       final repo = fitnessRepository;
-      if (repo == null) return null;
+      if (repo == null) return (profile: null, transientFailure: false);
       final repoOwner = repo.currentUserId;
-      if (repoOwner == null || !_sameOwner(repoOwner, owner)) return null;
+      if (repoOwner == null || !_sameOwner(repoOwner, owner)) {
+        return (profile: null, transientFailure: false);
+      }
       try {
         final result = await repo.loadCurrentFitnessProfile();
         final currentDashboardOwner = _repository?.currentUserId();
@@ -528,17 +552,23 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             (_repository != null &&
                 !_sameOwner(currentDashboardOwner, owner)) ||
             !_sameOwner(_knownOwner, owner)) {
-          return null;
+          return (profile: null, transientFailure: false);
         }
-        if (result case ProfileDataSuccess<FitnessProfile?>(:final value)) {
-          return value != null && _sameOwner(value.userId, owner)
-              ? value
-              : null;
+        switch (result) {
+          case ProfileDataSuccess<FitnessProfile?>(:final value):
+            if (value != null && !_sameOwner(value.userId, owner)) {
+              return (profile: null, transientFailure: false);
+            }
+            return (profile: value, transientFailure: false);
+          case ProfileDataFailure<FitnessProfile?>(:final kind):
+            return (
+              profile: null,
+              transientFailure: _isTransientProfileFailure(kind),
+            );
         }
       } on Object {
-        return null;
+        return (profile: null, transientFailure: true);
       }
-      return null;
     }
 
     final results = await Future.wait<Object?>([
@@ -552,16 +582,28 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return;
     }
 
-    final personalProfile = results[0] as PersonalProfile?;
-    final fitnessProfile = results[1] as FitnessProfile?;
-    final nextWeightUnit = fitnessProfile?.preferredWeightUnit ?? WeightUnit.kg;
-    final nextMeasurementUnit =
-        personalProfile?.preferredMeasurementUnit ?? MeasurementSystem.metric;
-    final nextHeightCm = personalProfile?.heightCm;
-    final nextFitnessWeightKg = _validatedWeightKg(
-      fitnessProfile?.currentWeightKg,
-    );
+    final personalRead =
+        results[0] as ({PersonalProfile? profile, bool transientFailure});
+    final fitnessRead =
+        results[1] as ({FitnessProfile? profile, bool transientFailure});
+    final hasPriorForOwner = _sameOwner(_profileMetricsOwner, owner);
 
+    final nextWeightUnit = fitnessRead.transientFailure && hasPriorForOwner
+        ? _weightUnit
+        : (fitnessRead.profile?.preferredWeightUnit ?? WeightUnit.kg);
+    final nextMeasurementUnit =
+        personalRead.transientFailure && hasPriorForOwner
+        ? _measurementUnit
+        : (personalRead.profile?.preferredMeasurementUnit ??
+              MeasurementSystem.metric);
+    final nextHeightCm = personalRead.transientFailure && hasPriorForOwner
+        ? _heightCm
+        : personalRead.profile?.heightCm;
+    final nextFitnessWeightKg = fitnessRead.transientFailure && hasPriorForOwner
+        ? _fitnessProfileWeightKg
+        : _validatedWeightKg(fitnessRead.profile?.currentWeightKg);
+
+    _profileMetricsOwner = owner;
     if (_weightUnit != nextWeightUnit ||
         _measurementUnit != nextMeasurementUnit ||
         _heightCm != nextHeightCm ||
@@ -617,6 +659,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _measurementUnit = MeasurementSystem.metric;
         _heightCm = null;
         _fitnessProfileWeightKg = null;
+        _profileMetricsOwner = null;
       }
     });
     unawaited(_loadProfileMetrics());

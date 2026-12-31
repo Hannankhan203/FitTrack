@@ -952,6 +952,130 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'retains previously loaded profile metrics on transient failures, updates on success, clears on authoritative empty, and isolates owners',
+      (tester) async {
+        var activeOwner = _ownerA;
+        final stepsRepo = FakeDailyStepsRepository()
+          ..goal = _goal(10000)
+          ..records[formatStepsDate(_today())] = _stepRecord(8000);
+        final profileRepos = FakeProfileRepositories(
+          existingProfile: _personalProfile(
+            heightCm: 170,
+            unit: MeasurementSystem.imperial,
+          ),
+          existingFitnessProfile: _fitnessProfile(currentWeightKg: 70),
+        );
+        profileRepos.profile.ownerUserId = _ownerA;
+        profileRepos.fitness.ownerUserId = _ownerA;
+        final weightRepos = WeightRepositories(
+          records: _FakeWeightRecords(latest: null),
+          goals: _FakeWeightGoals(),
+          authenticatedUserId: () => activeOwner,
+        );
+        final dashboardRepo = HomeDashboardRepository(
+          currentUserId: () => activeOwner,
+          steps: stepsRepo,
+          weight: weightRepos,
+          clock: _today,
+        );
+        addTearDown(dashboardRepo.dispose);
+        final authRepo = FakeAuthRepository(
+          initialStatus: AuthSessionStatus.authenticated,
+          initialUserId: _ownerA,
+        );
+        final session = AuthSessionController(authRepo);
+        await session.start();
+        addTearDown(() async {
+          session.dispose();
+          await authRepo.changes.close();
+        });
+
+        await tester.pumpWidget(
+          _wrapHome(
+            dashboardRepo: dashboardRepo,
+            stepsRepo: stepsRepo,
+            profileRepos: profileRepos,
+            weightRepos: weightRepos,
+            sessionController: session,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          _textOf(tester, const Key('home_overview_steps_estimate')),
+          'Est. 3.50 mi · ~197 kcal',
+        );
+
+        // Background + resume with transient failures preserves prior height, weight, and imperial unit.
+        profileRepos.profile.loadOverride = const ProfileDataFailure(
+          ProfileFailureKind.unavailable,
+        );
+        profileRepos.fitness.loadOverride = const ProfileDataFailure(
+          ProfileFailureKind.unexpected,
+        );
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.paused,
+        );
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          _textOf(tester, const Key('home_overview_steps_estimate')),
+          'Est. 3.50 mi · ~197 kcal',
+        );
+
+        // Authoritative success replaces preserved metrics.
+        profileRepos.profile
+          ..loadOverride = null
+          ..existingProfile = _personalProfile(
+            heightCm: 170,
+            unit: MeasurementSystem.metric,
+          );
+        profileRepos.fitness
+          ..loadOverride = null
+          ..existingProfile = _fitnessProfile(currentWeightKg: 80);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.paused,
+        );
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          _textOf(tester, const Key('home_overview_steps_estimate')),
+          'Est. 5.63 km · ~225 kcal',
+        );
+
+        // Authoritative empty clears weight calories and reverts to average-stride metric distance.
+        profileRepos.profile.existingProfile = null;
+        profileRepos.fitness.existingProfile = null;
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.paused,
+        );
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          _textOf(tester, const Key('home_overview_steps_estimate')),
+          'Est. 5.76 km',
+        );
+
+        // Explicit sign-out clears all account metrics.
+        authRepo.emitSession(AuthSessionStatus.unauthenticated, userId: null);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('home_overview_steps_estimate')),
+          findsNothing,
+        );
+      },
+    );
   });
 }
 

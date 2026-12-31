@@ -1738,5 +1738,163 @@ void main() {
         40,
       );
     });
+
+    test(
+      'StepNotificationMetricsController preserves height, weight, unit, and goal across transient failures and clears on authoritative empty or owner switch',
+      () async {
+        final profileRepo = _DelayedProfileRepository(_ownerA)
+          ..result = ProfileDataSuccess(
+            _personalProfile(
+              owner: _ownerA,
+              heightCm: 175,
+              unit: MeasurementSystem.imperial,
+            ),
+          );
+        final fitnessRepos = FakeProfileRepositories(
+          existingFitnessProfile: _fitnessProfile(
+            owner: _ownerA,
+            currentWeightKg: 80,
+          ),
+        )..fitness.ownerUserId = _ownerA;
+        final weightRepo = _FakeWeightRecordRepository(
+          latestResult: WeightSuccess(_weightRecord(72, owner: _ownerA)),
+        );
+        final stepsRepo = FakeDailyStepsRepository()
+          ..goal = StepGoal(
+            userId: _ownerA,
+            dailyTarget: 9000,
+            createdAt: DateTime.utc(2026, 1, 1),
+            updatedAt: DateTime.utc(2026, 1, 1),
+          );
+
+        final controller = StepNotificationMetricsController(
+          profileRepositories: ProfileDataRepositories(
+            profile: profileRepo,
+            fitnessProfile: fitnessRepos.fitness,
+            fitnessTargets: fitnessRepos.targets,
+          ),
+          weightRepositories: WeightRepositories(
+            records: weightRepo,
+            goals: _FakeWeightGoalRepository(),
+            authenticatedUserId: () => profileRepo.ownerUserId,
+          ),
+          dailyStepsRepository: stepsRepo,
+        );
+        addTearDown(controller.dispose);
+
+        await controller.syncOwner(_ownerA);
+        expect(controller.metrics.ownerUserId, _ownerA);
+        expect(controller.metrics.heightCm, 175);
+        expect(controller.metrics.measurementUnit, MeasurementSystem.imperial);
+        expect(controller.metrics.weightKg, 72);
+        expect(controller.metrics.dailyGoal, 9000);
+
+        // Transient failures across all 4 reads preserve every prior metric.
+        profileRepo.result = const ProfileDataFailure(
+          ProfileFailureKind.unavailable,
+        );
+        fitnessRepos.fitness.loadOverride = const ProfileDataFailure(
+          ProfileFailureKind.unexpected,
+        );
+        weightRepo.latestResult = const WeightFailure(
+          WeightFailureKind.unavailable,
+        );
+        stepsRepo
+          ..goalReadFailure = DailyStepsFailureKind.unavailable
+          ..goalHistoryReadFailure = DailyStepsFailureKind.unavailable;
+        await controller.refreshForOwner(_ownerA, force: true);
+
+        expect(controller.metrics.heightCm, 175);
+        expect(controller.metrics.measurementUnit, MeasurementSystem.imperial);
+        expect(controller.metrics.weightKg, 72);
+        expect(controller.metrics.dailyGoal, 9000);
+
+        // Authoritative success replaces preserved metrics.
+        profileRepo.result = ProfileDataSuccess(
+          _personalProfile(
+            owner: _ownerA,
+            heightCm: 180,
+            unit: MeasurementSystem.metric,
+          ),
+        );
+        fitnessRepos.fitness.loadOverride = null;
+        weightRepo.latestResult = WeightSuccess(
+          _weightRecord(75, owner: _ownerA),
+        );
+        stepsRepo
+          ..goalReadFailure = null
+          ..goalHistoryReadFailure = null
+          ..goal = StepGoal(
+            userId: _ownerA,
+            dailyTarget: 10000,
+            createdAt: DateTime.utc(2026, 1, 1),
+            updatedAt: DateTime.utc(2026, 1, 2),
+          );
+        await controller.refreshForOwner(_ownerA, force: true);
+
+        expect(controller.metrics.heightCm, 180);
+        expect(controller.metrics.measurementUnit, MeasurementSystem.metric);
+        expect(controller.metrics.weightKg, 75);
+        expect(controller.metrics.dailyGoal, 10000);
+
+        // Authoritative empty responses clear metrics to null / metric default.
+        profileRepo.result = const ProfileDataSuccess(null);
+        fitnessRepos.fitness.existingProfile = null;
+        weightRepo.latestResult = const WeightSuccess(null);
+        stepsRepo.goal = null;
+        await controller.refreshForOwner(_ownerA, force: true);
+
+        expect(controller.metrics.heightCm, isNull);
+        expect(controller.metrics.measurementUnit, MeasurementSystem.metric);
+        expect(controller.metrics.weightKg, isNull);
+        expect(controller.metrics.dailyGoal, isNull);
+
+        // Re-populate Owner A, then switch to Owner B offline -> zero leakage.
+        profileRepo.result = ProfileDataSuccess(
+          _personalProfile(
+            owner: _ownerA,
+            heightCm: 175,
+            unit: MeasurementSystem.imperial,
+          ),
+        );
+        weightRepo.latestResult = WeightSuccess(
+          _weightRecord(72, owner: _ownerA),
+        );
+        stepsRepo.goal = StepGoal(
+          userId: _ownerA,
+          dailyTarget: 9000,
+          createdAt: DateTime.utc(2026, 1, 1),
+          updatedAt: DateTime.utc(2026, 1, 3),
+        );
+        await controller.refreshForOwner(_ownerA, force: true);
+        expect(controller.metrics.weightKg, 72);
+
+        profileRepo
+          ..ownerUserId = _ownerB
+          ..result = const ProfileDataFailure(ProfileFailureKind.unavailable);
+        fitnessRepos.fitness
+          ..ownerUserId = _ownerB
+          ..loadOverride = const ProfileDataFailure(
+            ProfileFailureKind.unavailable,
+          );
+        weightRepo.latestResult = const WeightFailure(
+          WeightFailureKind.unavailable,
+        );
+        stepsRepo
+          ..goalReadFailure = DailyStepsFailureKind.unavailable
+          ..goalHistoryReadFailure = DailyStepsFailureKind.unavailable;
+        await controller.syncOwner(_ownerB);
+
+        expect(controller.metrics.ownerUserId, _ownerB);
+        expect(controller.metrics.heightCm, isNull);
+        expect(controller.metrics.measurementUnit, MeasurementSystem.metric);
+        expect(controller.metrics.weightKg, isNull);
+        expect(controller.metrics.dailyGoal, isNull);
+
+        // Explicit sign-out clears metrics completely.
+        await controller.syncOwner(null);
+        expect(controller.metrics, const StepNotificationMetricsContext.empty());
+      },
+    );
   });
 }

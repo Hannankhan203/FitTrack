@@ -140,6 +140,7 @@ class _DailyStepsPageState extends State<DailyStepsPage>
     _heightCm = null;
     _resolvedWeightKg = null;
     _measurementUnit = MeasurementSystem.metric;
+    _metricsOwner = null;
     _error = null;
     _clearMotionBaselines();
   }
@@ -217,6 +218,7 @@ class _DailyStepsPageState extends State<DailyStepsPage>
       _heightCm = null;
       _resolvedWeightKg = null;
       _measurementUnit = MeasurementSystem.metric;
+      _metricsOwner = null;
       unawaited(_loadMetrics());
     }
   }
@@ -394,6 +396,16 @@ class _DailyStepsPageState extends State<DailyStepsPage>
     }
   }
 
+  String? _metricsOwner;
+
+  static bool _isTransientProfileFailure(ProfileFailureKind kind) =>
+      kind == ProfileFailureKind.unavailable ||
+      kind == ProfileFailureKind.unexpected;
+
+  static bool _isTransientWeightFailure(WeightFailureKind kind) =>
+      kind == WeightFailureKind.unavailable ||
+      kind == WeightFailureKind.unexpected;
+
   Future<void> _loadMetrics() async {
     final request = ++_metricsRequest;
     final owner = _resolveOwner();
@@ -401,6 +413,7 @@ class _DailyStepsPageState extends State<DailyStepsPage>
     final weightRepos = _weightRepositories;
     if (owner == null || (profileRepos == null && weightRepos == null)) {
       if (!mounted || request != _metricsRequest) return;
+      _metricsOwner = null;
       if (_heightCm != null ||
           _resolvedWeightKg != null ||
           _measurementUnit != MeasurementSystem.metric) {
@@ -425,83 +438,111 @@ class _DailyStepsPageState extends State<DailyStepsPage>
         fitnessRepo != null &&
         (fitnessRepo.currentUserId == null ||
             _sameOwner(fitnessRepo.currentUserId, owner));
+    final weightOwnerMismatchBeforeRead =
+        weightRepos?.currentUserId != null &&
+        !_sameOwner(weightRepos?.currentUserId, owner);
     final canReadWeight =
-        weightRecordRepo != null &&
-        (weightRepos?.currentUserId == null ||
-            _sameOwner(weightRepos?.currentUserId, owner));
+        weightRecordRepo != null && !weightOwnerMismatchBeforeRead;
 
-    Future<PersonalProfile?> readPersonalProfile() async {
+    Future<({PersonalProfile? profile, bool transientFailure})>
+    readPersonalProfile() async {
       final repo = profileRepo;
-      if (repo == null || !canReadProfile) return null;
+      if (repo == null || !canReadProfile) {
+        return (profile: null, transientFailure: false);
+      }
       try {
         final result = await repo.loadCurrentProfile();
         if (request != _metricsRequest ||
             !_sameOwner(_resolveOwner(), owner) ||
             (repo.currentUserId != null &&
                 !_sameOwner(repo.currentUserId, owner))) {
-          return null;
+          return (profile: null, transientFailure: false);
         }
-        if (result case ProfileDataSuccess<PersonalProfile?>(:final value)) {
-          return value != null && _sameOwner(value.userId, owner)
-              ? value
-              : null;
+        switch (result) {
+          case ProfileDataSuccess<PersonalProfile?>(:final value):
+            if (value != null && !_sameOwner(value.userId, owner)) {
+              return (profile: null, transientFailure: false);
+            }
+            return (profile: value, transientFailure: false);
+          case ProfileDataFailure<PersonalProfile?>(:final kind):
+            return (
+              profile: null,
+              transientFailure: _isTransientProfileFailure(kind),
+            );
         }
       } on Object {
-        return null;
+        return (profile: null, transientFailure: true);
       }
-      return null;
     }
 
-    Future<FitnessProfile?> readFitnessProfile() async {
+    Future<({FitnessProfile? profile, bool transientFailure})>
+    readFitnessProfile() async {
       final repo = fitnessRepo;
-      if (repo == null || !canReadFitness) return null;
+      if (repo == null || !canReadFitness) {
+        return (profile: null, transientFailure: false);
+      }
       try {
         final result = await repo.loadCurrentFitnessProfile();
         if (request != _metricsRequest ||
             !_sameOwner(_resolveOwner(), owner) ||
             (repo.currentUserId != null &&
                 !_sameOwner(repo.currentUserId, owner))) {
-          return null;
+          return (profile: null, transientFailure: false);
         }
-        if (result case ProfileDataSuccess<FitnessProfile?>(:final value)) {
-          return value != null && _sameOwner(value.userId, owner)
-              ? value
-              : null;
+        switch (result) {
+          case ProfileDataSuccess<FitnessProfile?>(:final value):
+            if (value != null && !_sameOwner(value.userId, owner)) {
+              return (profile: null, transientFailure: false);
+            }
+            return (profile: value, transientFailure: false);
+          case ProfileDataFailure<FitnessProfile?>(:final kind):
+            return (
+              profile: null,
+              transientFailure: _isTransientProfileFailure(kind),
+            );
         }
       } on Object {
-        return null;
+        return (profile: null, transientFailure: true);
       }
-      return null;
     }
 
-    Future<(WeightRecord?, bool)> readLatestWeight() async {
+    Future<({WeightRecord? record, bool blocked, bool transientFailure})>
+    readLatestWeight() async {
       final repo = weightRecordRepo;
-      if (repo == null || !canReadWeight) return (null, false);
+      if (weightOwnerMismatchBeforeRead) {
+        return (record: null, blocked: true, transientFailure: false);
+      }
+      if (repo == null || !canReadWeight) {
+        return (record: null, blocked: false, transientFailure: false);
+      }
       try {
         final result = await repo.getLatest();
         if (request != _metricsRequest || !_sameOwner(_resolveOwner(), owner)) {
-          return (null, false);
+          return (record: null, blocked: false, transientFailure: false);
         }
         if (weightRepos?.currentUserId != null &&
             !_sameOwner(weightRepos?.currentUserId, owner)) {
-          return (null, true);
+          return (record: null, blocked: true, transientFailure: false);
         }
-        if (result case WeightSuccess<WeightRecord?>(:final value)) {
-          if (value != null && !_sameOwner(value.ownerUserId, owner)) {
-            return (null, true);
-          }
-          return (value, false);
-        }
-        if (result case WeightFailure<WeightRecord?>(:final kind)) {
-          final blocked =
-              kind == WeightFailureKind.unauthenticated ||
-              kind == WeightFailureKind.ownershipMismatch;
-          return (null, blocked);
+        switch (result) {
+          case WeightSuccess<WeightRecord?>(:final value):
+            if (value != null && !_sameOwner(value.ownerUserId, owner)) {
+              return (record: null, blocked: true, transientFailure: false);
+            }
+            return (record: value, blocked: false, transientFailure: false);
+          case WeightFailure<WeightRecord?>(:final kind):
+            final blocked =
+                kind == WeightFailureKind.unauthenticated ||
+                kind == WeightFailureKind.ownershipMismatch;
+            return (
+              record: null,
+              blocked: blocked,
+              transientFailure: !blocked && _isTransientWeightFailure(kind),
+            );
         }
       } on Object {
-        return (null, false);
+        return (record: null, blocked: false, transientFailure: true);
       }
-      return (null, false);
     }
 
     final results = await Future.wait<Object?>([
@@ -516,19 +557,52 @@ class _DailyStepsPageState extends State<DailyStepsPage>
       return;
     }
 
-    final personalProfile = results[0] as PersonalProfile?;
-    final fitnessProfile = results[1] as FitnessProfile?;
-    final (latestWeight, weightBlocked) = results[2] as (WeightRecord?, bool);
+    final personalRead =
+        results[0] as ({PersonalProfile? profile, bool transientFailure});
+    final fitnessRead =
+        results[1] as ({FitnessProfile? profile, bool transientFailure});
+    final weightRead =
+        results[2]
+            as ({WeightRecord? record, bool blocked, bool transientFailure});
 
-    final nextHeightCm = personalProfile?.heightCm;
-    final nextUnit =
-        personalProfile?.preferredMeasurementUnit ?? MeasurementSystem.metric;
-    final nextWeightKg = weightBlocked
-        ? null
-        : (_validatedWeightKg(latestWeight?.weightKg) ??
-              _validatedWeightKg(fitnessProfile?.currentWeightKg));
+    final hasPriorForOwner = _sameOwner(_metricsOwner, owner);
+    final priorHeightCm = hasPriorForOwner ? _heightCm : null;
+    final priorUnit = hasPriorForOwner
+        ? _measurementUnit
+        : MeasurementSystem.metric;
+    final priorWeightKg = hasPriorForOwner ? _resolvedWeightKg : null;
+
+    final nextHeightCm = personalRead.transientFailure
+        ? priorHeightCm
+        : personalRead.profile?.heightCm;
+    final nextUnit = personalRead.transientFailure
+        ? priorUnit
+        : (personalRead.profile?.preferredMeasurementUnit ??
+              MeasurementSystem.metric);
+
+    final double? nextWeightKg;
+    if (weightRead.blocked) {
+      nextWeightKg = null;
+    } else {
+      final latestWeightKg = _validatedWeightKg(weightRead.record?.weightKg);
+      final fitnessWeightKg = _validatedWeightKg(
+        fitnessRead.profile?.currentWeightKg,
+      );
+      if (latestWeightKg != null) {
+        nextWeightKg = latestWeightKg;
+      } else if (weightRead.transientFailure) {
+        nextWeightKg = priorWeightKg ?? fitnessWeightKg;
+      } else if (fitnessWeightKg != null) {
+        nextWeightKg = fitnessWeightKg;
+      } else if (fitnessRead.transientFailure) {
+        nextWeightKg = priorWeightKg;
+      } else {
+        nextWeightKg = null;
+      }
+    }
 
     setState(() {
+      _metricsOwner = owner;
       _heightCm = nextHeightCm;
       _measurementUnit = nextUnit;
       _resolvedWeightKg = nextWeightKg;
