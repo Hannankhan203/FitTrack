@@ -1019,6 +1019,13 @@ class HydrationReminderPlannerTest {
             assertTrue(springCombined[i] > springCombined[i - 1])
         }
         assertEquals(46, springDay.size) // 02:01 and 02:31 skipped by DST; all existing 30m wall-clock slots preserved.
+        val spring0131Est = epochMs(2026, 3, 8, 1, 31, zone = newYorkZone)
+        val spring0300Edt = epochMs(2026, 3, 8, 3, 0, zone = newYorkZone)
+        val spring0301Edt = epochMs(2026, 3, 8, 3, 1, zone = newYorkZone)
+        assertTrue(spring0131Est in springDay)
+        assertFalse(spring0300Edt in springDay)
+        assertTrue(spring0301Edt in springDay)
+        assertEquals(30 * 60_000L, spring0301Edt - spring0131Est)
 
         // DST fall-back day (2026-11-01) in America/New_York: first 01:01/01:31 EDT chosen once, no duplicates across days.
         val fallBefore = HydrationReminderPlanner.computeWindowSlotsEpochMs("2026-10-31", fullDay1201To1200, newYorkZone)
@@ -1145,6 +1152,240 @@ class HydrationReminderPlannerTest {
         assertEquals(
             epochMs(2026, 3, 12, 0, 31, zone = newYorkZone),
             resumedDay3.nextPlan.nextTriggerEpochMs,
+        )
+    }
+
+    @Test
+    fun evaluateOverduePendingAlarm_preservesEligibleOverdueAndRejectsInvalidatedOrHandledAlarms() {
+        val fullDaySettings = HydrationReminderSettings(
+            enabled = true,
+            startMinuteOfDay = 1,
+            endMinuteOfDay = 0,
+            intervalMinutes = 30,
+            pauseWhenDailyGoalReached = true,
+            scheduleRevision = 4L,
+        )
+        val daytimeSettings = HydrationReminderSettings(
+            enabled = true,
+            startMinuteOfDay = 8 * 60,
+            endMinuteOfDay = 21 * 60,
+            intervalMinutes = 60,
+            pauseWhenDailyGoalReached = true,
+            scheduleRevision = 2L,
+        )
+
+        val slot1201 = epochMs(2026, 3, 10, 12, 1, zone = newYorkZone)
+        val now1202 = epochMs(2026, 3, 10, 12, 2, 8, zone = newYorkZone)
+
+        // 1. Valid overdue REGULAR alarm inside active continuous 24h window -> PRESERVE.
+        val validRegular = HydrationReminderPlanner.evaluateOverduePendingAlarm(
+            HydrationOverdueAlarmEvaluationInput(
+                activeOwnerUserId = ownerId,
+                pendingOwnerUserId = ownerId,
+                settings = fullDaySettings,
+                pendingScheduleRevision = 4L,
+                pendingTriggerKind = HydrationTriggerKind.REGULAR,
+                pendingTriggerEpochMs = slot1201,
+                nowEpochMs = now1202,
+                timeZone = newYorkZone,
+                lastFiredSlotEpochMs = epochMs(2026, 3, 10, 11, 31, zone = newYorkZone),
+            ),
+        )
+        assertTrue(validRegular.shouldPreserve)
+        assertEquals(HydrationOverdueAlarmDisposition.PRESERVE, validRegular.disposition)
+
+        // 2. Valid overdue SNOOZE alarm matching active snoozeUntil -> PRESERVE.
+        val snooze1015 = epochMs(2026, 3, 10, 10, 15, zone = newYorkZone)
+        val validSnooze = HydrationReminderPlanner.evaluateOverduePendingAlarm(
+            HydrationOverdueAlarmEvaluationInput(
+                activeOwnerUserId = ownerId,
+                pendingOwnerUserId = ownerId,
+                settings = daytimeSettings,
+                pendingScheduleRevision = 2L,
+                pendingTriggerKind = HydrationTriggerKind.SNOOZE,
+                pendingTriggerEpochMs = snooze1015,
+                nowEpochMs = epochMs(2026, 3, 10, 10, 17, zone = newYorkZone),
+                timeZone = newYorkZone,
+                snoozeUntilEpochMs = snooze1015,
+            ),
+        )
+        assertTrue(validSnooze.shouldPreserve)
+        assertEquals(HydrationOverdueAlarmDisposition.PRESERVE, validSnooze.disposition)
+
+        // 3. Continuous 24h rollover boundary: 2026-03-10 23:31 stays valid at 2026-03-11 00:00:30.
+        val rollover = HydrationReminderPlanner.evaluateOverduePendingAlarm(
+            HydrationOverdueAlarmEvaluationInput(
+                activeOwnerUserId = ownerId,
+                pendingOwnerUserId = ownerId,
+                settings = fullDaySettings,
+                pendingScheduleRevision = 4L,
+                pendingTriggerKind = HydrationTriggerKind.REGULAR,
+                pendingTriggerEpochMs = epochMs(2026, 3, 10, 23, 31, zone = newYorkZone),
+                nowEpochMs = epochMs(2026, 3, 11, 0, 0, 30, zone = newYorkZone),
+                timeZone = newYorkZone,
+            ),
+        )
+        assertTrue(rollover.shouldPreserve)
+        assertEquals(HydrationOverdueAlarmDisposition.PRESERVE, rollover.disposition)
+
+        // 4. Future alarm is NOT_OVERDUE.
+        assertEquals(
+            HydrationOverdueAlarmDisposition.NOT_OVERDUE,
+            HydrationReminderPlanner.evaluateOverduePendingAlarm(
+                HydrationOverdueAlarmEvaluationInput(
+                    activeOwnerUserId = ownerId,
+                    pendingOwnerUserId = ownerId,
+                    settings = fullDaySettings,
+                    pendingScheduleRevision = 4L,
+                    pendingTriggerKind = HydrationTriggerKind.REGULAR,
+                    pendingTriggerEpochMs = now1202 + 60_000L,
+                    nowEpochMs = now1202,
+                    timeZone = newYorkZone,
+                ),
+            ).disposition,
+        )
+
+        // 5. No active owner / owner mismatch / disabled / stale revision.
+        assertEquals(
+            HydrationOverdueAlarmDisposition.INVALID_NO_ACTIVE_OWNER,
+            HydrationReminderPlanner.evaluateOverduePendingAlarm(
+                HydrationOverdueAlarmEvaluationInput(
+                    activeOwnerUserId = null,
+                    pendingOwnerUserId = ownerId,
+                    settings = fullDaySettings,
+                    pendingScheduleRevision = 4L,
+                    pendingTriggerKind = HydrationTriggerKind.REGULAR,
+                    pendingTriggerEpochMs = slot1201,
+                    nowEpochMs = now1202,
+                    timeZone = newYorkZone,
+                ),
+            ).disposition,
+        )
+        assertEquals(
+            HydrationOverdueAlarmDisposition.INVALID_OWNER_MISMATCH,
+            HydrationReminderPlanner.evaluateOverduePendingAlarm(
+                HydrationOverdueAlarmEvaluationInput(
+                    activeOwnerUserId = ownerId,
+                    pendingOwnerUserId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+                    settings = fullDaySettings,
+                    pendingScheduleRevision = 4L,
+                    pendingTriggerKind = HydrationTriggerKind.REGULAR,
+                    pendingTriggerEpochMs = slot1201,
+                    nowEpochMs = now1202,
+                    timeZone = newYorkZone,
+                ),
+            ).disposition,
+        )
+        assertEquals(
+            HydrationOverdueAlarmDisposition.INVALID_DISABLED,
+            HydrationReminderPlanner.evaluateOverduePendingAlarm(
+                HydrationOverdueAlarmEvaluationInput(
+                    activeOwnerUserId = ownerId,
+                    pendingOwnerUserId = ownerId,
+                    settings = fullDaySettings.copy(enabled = false),
+                    pendingScheduleRevision = 4L,
+                    pendingTriggerKind = HydrationTriggerKind.REGULAR,
+                    pendingTriggerEpochMs = slot1201,
+                    nowEpochMs = now1202,
+                    timeZone = newYorkZone,
+                ),
+            ).disposition,
+        )
+        assertEquals(
+            HydrationOverdueAlarmDisposition.INVALID_STALE_REVISION,
+            HydrationReminderPlanner.evaluateOverduePendingAlarm(
+                HydrationOverdueAlarmEvaluationInput(
+                    activeOwnerUserId = ownerId,
+                    pendingOwnerUserId = ownerId,
+                    settings = fullDaySettings,
+                    pendingScheduleRevision = 3L,
+                    pendingTriggerKind = HydrationTriggerKind.REGULAR,
+                    pendingTriggerEpochMs = slot1201,
+                    nowEpochMs = now1202,
+                    timeZone = newYorkZone,
+                ),
+            ).disposition,
+        )
+
+        // 6. Goal reached, outside window, snooze blocking/mismatch, and already fired/attempted.
+        assertEquals(
+            HydrationOverdueAlarmDisposition.INVALID_GOAL_REACHED,
+            HydrationReminderPlanner.evaluateOverduePendingAlarm(
+                HydrationOverdueAlarmEvaluationInput(
+                    activeOwnerUserId = ownerId,
+                    pendingOwnerUserId = ownerId,
+                    settings = fullDaySettings,
+                    pendingScheduleRevision = 4L,
+                    pendingTriggerKind = HydrationTriggerKind.REGULAR,
+                    pendingTriggerEpochMs = slot1201,
+                    nowEpochMs = now1202,
+                    timeZone = newYorkZone,
+                    hydrationSnapshot = HydrationDailySnapshot("2026-03-10", 2500, 2500),
+                ),
+            ).disposition,
+        )
+        assertEquals(
+            HydrationOverdueAlarmDisposition.INVALID_OUTSIDE_ACTIVE_WINDOW,
+            HydrationReminderPlanner.evaluateOverduePendingAlarm(
+                HydrationOverdueAlarmEvaluationInput(
+                    activeOwnerUserId = ownerId,
+                    pendingOwnerUserId = ownerId,
+                    settings = daytimeSettings,
+                    pendingScheduleRevision = 2L,
+                    pendingTriggerKind = HydrationTriggerKind.REGULAR,
+                    pendingTriggerEpochMs = epochMs(2026, 3, 10, 21, 0, zone = newYorkZone),
+                    nowEpochMs = epochMs(2026, 3, 10, 21, 5, zone = newYorkZone),
+                    timeZone = newYorkZone,
+                ),
+            ).disposition,
+        )
+        assertEquals(
+            HydrationOverdueAlarmDisposition.INVALID_SNOOZE_ACTIVE,
+            HydrationReminderPlanner.evaluateOverduePendingAlarm(
+                HydrationOverdueAlarmEvaluationInput(
+                    activeOwnerUserId = ownerId,
+                    pendingOwnerUserId = ownerId,
+                    settings = fullDaySettings,
+                    pendingScheduleRevision = 4L,
+                    pendingTriggerKind = HydrationTriggerKind.REGULAR,
+                    pendingTriggerEpochMs = slot1201,
+                    nowEpochMs = now1202,
+                    timeZone = newYorkZone,
+                    snoozeUntilEpochMs = epochMs(2026, 3, 10, 12, 20, zone = newYorkZone),
+                ),
+            ).disposition,
+        )
+        assertEquals(
+            HydrationOverdueAlarmDisposition.INVALID_ALREADY_HANDLED,
+            HydrationReminderPlanner.evaluateOverduePendingAlarm(
+                HydrationOverdueAlarmEvaluationInput(
+                    activeOwnerUserId = ownerId,
+                    pendingOwnerUserId = ownerId,
+                    settings = fullDaySettings,
+                    pendingScheduleRevision = 4L,
+                    pendingTriggerKind = HydrationTriggerKind.REGULAR,
+                    pendingTriggerEpochMs = slot1201,
+                    nowEpochMs = now1202,
+                    timeZone = newYorkZone,
+                    lastFiredSlotEpochMs = slot1201,
+                ),
+            ).disposition,
+        )
+        assertEquals(
+            HydrationOverdueAlarmDisposition.INVALID_ALREADY_HANDLED,
+            HydrationReminderPlanner.evaluateOverduePendingAlarm(
+                HydrationOverdueAlarmEvaluationInput(
+                    activeOwnerUserId = ownerId,
+                    pendingOwnerUserId = ownerId,
+                    settings = fullDaySettings,
+                    pendingScheduleRevision = 4L,
+                    pendingTriggerKind = HydrationTriggerKind.REGULAR,
+                    pendingTriggerEpochMs = slot1201,
+                    nowEpochMs = now1202,
+                    timeZone = newYorkZone,
+                    lastAttemptedSlotEpochMs = slot1201,
+                ),
+            ).disposition,
         )
     }
 }

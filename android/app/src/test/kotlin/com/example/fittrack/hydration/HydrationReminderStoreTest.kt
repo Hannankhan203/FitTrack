@@ -645,4 +645,88 @@ class HydrationReminderStoreTest {
         assertEquals(16, state.deliveryEventHistory.size)
         assertEquals((1..16).map { 10_000L + it * 1_000L }, state.deliveryEventHistory.map { it.eventEpochMs })
     }
+
+    @Test
+    fun preservedOverdueMetadataAndOutcomes_persistSafelyAndClearOnDisableOwnerSwitchAndSignOut() {
+        val storage = FakeHydrationPreferenceStorage()
+        val store = HydrationReminderStore(storage, clockMs = { 5_000_000L })
+
+        store.activateOwner(ownerA)
+        store.saveOwnerSettings(ownerA, true, 1, 0, 30, true)
+
+        assertFalse(HydrationDeliveryOutcome.OVERDUE_ALARM_PRESERVED.isSchedulingOutcome)
+        assertFalse(HydrationDeliveryOutcome.OVERDUE_ALARM_CAUGHT_UP.isSchedulingOutcome)
+        assertFalse(HydrationDeliveryOutcome.OVERDUE_ALARM_SUPERSEDED.isSchedulingOutcome)
+
+        store.updateScheduleRuntimeState(
+            ownerUserId = ownerA,
+            nextPlannedTriggerEpochMs = 5_100_000L,
+            nextPlannedRequestCode = 42007,
+            lastScheduledRevision = 2L,
+            lastScheduledTriggerKind = HydrationTriggerKind.REGULAR.id,
+            lastScheduleOutcome = HydrationDeliveryOutcome.ALARM_SCHEDULED,
+            lastScheduleUpdatedEpochMs = 5_000_000L,
+            preservedOverdueTriggerEpochMs = 4_900_000L,
+            preservedOverdueRevision = 2L,
+            preservedOverdueTriggerKind = HydrationTriggerKind.REGULAR.id,
+            preservedOverdueRequestCode = 42003,
+            additionalScheduleEvents = listOf(
+                HydrationDeliveryEvent(4_990_000L, 4_900_000L, HydrationDeliveryOutcome.OVERDUE_ALARM_PRESERVED),
+                HydrationDeliveryEvent(5_000_000L, 5_100_000L, HydrationDeliveryOutcome.ALARM_SCHEDULED),
+            ),
+        )
+
+        val loaded = store.readActiveState()
+        assertEquals(42007, loaded.nextPlannedRequestCode)
+        assertEquals(4_900_000L, loaded.preservedOverdueTriggerEpochMs)
+        assertEquals(2L, loaded.preservedOverdueRevision)
+        assertEquals(HydrationTriggerKind.REGULAR.id, loaded.preservedOverdueTriggerKind)
+        assertEquals(42003, loaded.preservedOverdueRequestCode)
+        assertEquals(
+            listOf(
+                HydrationDeliveryOutcome.OVERDUE_ALARM_PRESERVED,
+                HydrationDeliveryOutcome.ALARM_SCHEDULED,
+            ),
+            loaded.deliveryEventHistory.map { it.outcome },
+        )
+
+        // Enabling with changed interval bumps revision while retaining preservedOverdue metadata so syncSchedule can supersede/cancel it.
+        store.saveOwnerSettings(ownerA, true, 1, 0, 60, true)
+        assertEquals(4_900_000L, store.readActiveState().preservedOverdueTriggerEpochMs)
+
+        // Explicitly disabling reminders clears preserved overdue and request-code metadata.
+        store.saveOwnerSettings(ownerA, false, 1, 0, 60, true)
+        val afterDisable = store.readActiveState()
+        assertNull(afterDisable.nextPlannedRequestCode)
+        assertNull(afterDisable.preservedOverdueTriggerEpochMs)
+        assertNull(afterDisable.preservedOverdueRevision)
+        assertNull(afterDisable.preservedOverdueTriggerKind)
+        assertNull(afterDisable.preservedOverdueRequestCode)
+
+        // Switching owner or signing out also clears preserved overdue metadata.
+        store.updateScheduleRuntimeState(
+            ownerUserId = ownerA,
+            nextPlannedTriggerEpochMs = 5_200_000L,
+            nextPlannedRequestCode = 42007,
+            preservedOverdueTriggerEpochMs = 4_950_000L,
+            preservedOverdueRevision = 3L,
+            preservedOverdueTriggerKind = HydrationTriggerKind.SNOOZE.id,
+            preservedOverdueRequestCode = 42003,
+        )
+        val switchedB = store.activateOwner(ownerB)
+        assertNull(switchedB.value.nextPlannedRequestCode)
+        assertNull(switchedB.value.preservedOverdueTriggerEpochMs)
+        assertNull(switchedB.value.preservedOverdueRequestCode)
+
+        store.updateScheduleRuntimeState(
+            ownerUserId = ownerB,
+            preservedOverdueTriggerEpochMs = 5_000_000L,
+            preservedOverdueRevision = 1L,
+            preservedOverdueTriggerKind = HydrationTriggerKind.REGULAR.id,
+            preservedOverdueRequestCode = 42003,
+        )
+        val signedOut = store.signOut()
+        assertNull(signedOut.value.preservedOverdueTriggerEpochMs)
+        assertNull(signedOut.value.preservedOverdueRequestCode)
+    }
 }

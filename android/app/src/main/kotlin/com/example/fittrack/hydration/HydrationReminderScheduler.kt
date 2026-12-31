@@ -35,6 +35,7 @@ data class HydrationScheduleSyncResult(
 data class HydrationAlarmScheduleResult(
     val scheduled: Boolean,
     val errorCategory: String? = null,
+    val assignedRequestCode: Int? = null,
 )
 
 interface HydrationAlarmBackend {
@@ -46,8 +47,31 @@ interface HydrationAlarmBackend {
             errorCategory = if (scheduled) null else HydrationDiagnosticErrorCategory.ALARM_SCHEDULE_FAILED,
         )
     }
+
+    fun scheduleAlarmPreservingOverdue(
+        spec: HydrationAlarmIntentSpec,
+        @Suppress("UNUSED_PARAMETER")
+        preservedOverdueRequestCode: Int?,
+    ): HydrationAlarmScheduleResult = scheduleSingleAlarmDetailed(spec)
+
     fun hasPendingAlarm(packageName: String): Boolean
+    fun hasPendingAlarm(
+        packageName: String,
+        @Suppress("UNUSED_PARAMETER")
+        requestCode: Int,
+    ): Boolean = hasPendingAlarm(packageName)
+
+    fun resolvePendingRequestCode(
+        packageName: String,
+        preferredRequestCode: Int?,
+    ): Int? = preferredRequestCode?.takeIf { hasPendingAlarm(packageName, it) }
+
     fun cancelPendingAlarm(packageName: String): Boolean
+    fun cancelAlarmSlot(
+        packageName: String,
+        @Suppress("UNUSED_PARAMETER")
+        requestCode: Int,
+    ): Boolean = cancelPendingAlarm(packageName)
 }
 
 internal interface HydrationAlarmToken {
@@ -159,7 +183,13 @@ class AndroidHydrationAlarmBackend internal constructor(
     override fun scheduleSingleAlarm(spec: HydrationAlarmIntentSpec): Boolean =
         scheduleSingleAlarmDetailed(spec).scheduled
 
-    override fun scheduleSingleAlarmDetailed(spec: HydrationAlarmIntentSpec): HydrationAlarmScheduleResult {
+    override fun scheduleSingleAlarmDetailed(spec: HydrationAlarmIntentSpec): HydrationAlarmScheduleResult =
+        scheduleAlarmPreservingOverdue(spec = spec, preservedOverdueRequestCode = null)
+
+    override fun scheduleAlarmPreservingOverdue(
+        spec: HydrationAlarmIntentSpec,
+        preservedOverdueRequestCode: Int?,
+    ): HydrationAlarmScheduleResult {
         if (!gateway.hasAlarmManager()) {
             return HydrationAlarmScheduleResult(
                 scheduled = false,
@@ -181,9 +211,21 @@ class AndroidHydrationAlarmBackend internal constructor(
             }
         }
 
+        // Keep the caller-verified preserved overdue PendingIntent intact in its slot
+        // while registering the replacement / next-future alarm in the alternate slot.
+        if (preservedOverdueRequestCode != null && preservedOverdueRequestCode in slots) {
+            existingBySlot.remove(preservedOverdueRequestCode)
+        }
+
+        val candidateSlots = if (preservedOverdueRequestCode != null && slots.size > 1) {
+            slots.filter { it != preservedOverdueRequestCode }
+        } else {
+            slots
+        }
         // Prefer an unused registration slot so the currently active PendingIntent
         // token and extras stay intact until replacement registration succeeds.
-        val targetRequestCode = slots.firstOrNull { it !in existingBySlot } ?: slots.first()
+        val targetRequestCode = candidateSlots.firstOrNull { it !in existingBySlot }
+            ?: candidateSlots.first()
         val tokenInTargetSlot = existingBySlot.remove(targetRequestCode)
         if (tokenInTargetSlot != null) {
             try {
@@ -230,7 +272,10 @@ class AndroidHydrationAlarmBackend internal constructor(
         for (obsoleteToken in existingBySlot.values) {
             cancelTokenSafely(obsoleteToken)
         }
-        return HydrationAlarmScheduleResult(scheduled = true)
+        return HydrationAlarmScheduleResult(
+            scheduled = true,
+            assignedRequestCode = targetRequestCode,
+        )
     }
 
     /**
@@ -254,6 +299,30 @@ class AndroidHydrationAlarmBackend internal constructor(
         }
     }
 
+    override fun hasPendingAlarm(packageName: String, requestCode: Int): Boolean {
+        val noCreateFlags = noCreatePendingIntentFlags()
+        return try {
+            gateway.findBroadcastToken(packageName, requestCode, noCreateFlags) != null
+        } catch (_: RuntimeException) {
+            false
+        }
+    }
+
+    override fun resolvePendingRequestCode(packageName: String, preferredRequestCode: Int?): Int? {
+        if (preferredRequestCode != null) {
+            return preferredRequestCode.takeIf { hasPendingAlarm(packageName, it) }
+        }
+        val noCreateFlags = noCreatePendingIntentFlags()
+        val activeSlots = ALL_ALARM_SLOT_REQUEST_CODES.filter { requestCode ->
+            try {
+                gateway.findBroadcastToken(packageName, requestCode, noCreateFlags) != null
+            } catch (_: RuntimeException) {
+                false
+            }
+        }
+        return activeSlots.singleOrNull() ?: activeSlots.firstOrNull()
+    }
+
     override fun cancelPendingAlarm(packageName: String): Boolean {
         if (!gateway.hasAlarmManager()) {
             return false
@@ -271,6 +340,22 @@ class AndroidHydrationAlarmBackend internal constructor(
             }
         }
         return allSucceeded
+    }
+
+    override fun cancelAlarmSlot(packageName: String, requestCode: Int): Boolean {
+        if (!gateway.hasAlarmManager()) {
+            return false
+        }
+        val noCreateFlags = noCreatePendingIntentFlags()
+        return try {
+            val existing = gateway.findBroadcastToken(packageName, requestCode, noCreateFlags)
+            if (existing != null) {
+                gateway.cancelAlarmAndToken(existing)
+            }
+            true
+        } catch (_: RuntimeException) {
+            false
+        }
     }
 
     private fun cancelTokenSafely(token: HydrationAlarmToken) {
@@ -313,8 +398,9 @@ class AndroidHydrationAlarmBackend internal constructor(
  * Guarantees:
  * - Never schedules repeating alarms.
  * - Never requests `SCHEDULE_EXACT_ALARM` or `USE_EXACT_ALARM`.
- * - Preserves any valid future alarm for the active owner until its replacement
- *   registration succeeds, retiring obsolete registrations afterward.
+ * - Preserves any valid future alarm or eligible overdue pending alarm for the
+ *   active owner until delivered, superseded, or invalidated while keeping
+ *   pending registrations strictly bounded across the two request-code slots.
  * - Preserves persisted reminder settings even if Android refuses or fails an alarm write.
  */
 class HydrationReminderScheduler internal constructor(
@@ -332,6 +418,14 @@ class HydrationReminderScheduler internal constructor(
         packageName = context.applicationContext.packageName,
         store = store,
         alarmBackend = AndroidHydrationAlarmBackend(context),
+    )
+
+    private data class TrackedAlarmCandidate(
+        val triggerEpochMs: Long,
+        val revision: Long?,
+        val triggerKind: HydrationTriggerKind?,
+        val requestCode: Int?,
+        val fromPreservedOverdueState: Boolean,
     )
 
     fun hasPendingAlarm(): Boolean = alarmBackend.hasPendingAlarm(packageName)
@@ -378,6 +472,7 @@ class HydrationReminderScheduler internal constructor(
             forceReschedule = forceReschedule,
             recordScheduledOutcome = recordScheduledOutcome,
             activeStateSnapshot = activeState,
+            timeZone = timeZone,
         )
     }
 
@@ -389,25 +484,135 @@ class HydrationReminderScheduler internal constructor(
         @Suppress("UNUSED_PARAMETER")
         recordScheduledOutcome: Boolean = true,
         activeStateSnapshot: HydrationReminderActiveState? = null,
+        timeZone: TimeZone = timeZoneProvider(),
     ): HydrationScheduleSyncResult {
         val currentState = activeStateSnapshot ?: store.readActiveState()
         val triggerMs = plan.nextTriggerEpochMs
         val triggerKind = plan.nextTriggerKind
+        val ownerMatches = currentState.activeOwnerUserId == ownerUserId
 
-        if (plan.shouldClearSnooze) {
-            store.updateScheduleRuntimeState(
-                ownerUserId = ownerUserId,
-                clearSnooze = true,
+        val primaryCandidate = if (ownerMatches && currentState.nextPlannedTriggerEpochMs != null) {
+            val resolvedCode = alarmBackend.resolvePendingRequestCode(
+                packageName = packageName,
+                preferredRequestCode = currentState.nextPlannedRequestCode,
+            )
+            val isPending = if (resolvedCode != null) {
+                alarmBackend.hasPendingAlarm(packageName, resolvedCode)
+            } else {
+                currentState.nextPlannedRequestCode == null && alarmBackend.hasPendingAlarm(packageName)
+            }
+            if (isPending) {
+                TrackedAlarmCandidate(
+                    triggerEpochMs = currentState.nextPlannedTriggerEpochMs,
+                    revision = currentState.lastScheduledRevision,
+                    triggerKind = HydrationTriggerKind.fromId(currentState.lastScheduledTriggerKind),
+                    requestCode = resolvedCode,
+                    fromPreservedOverdueState = false,
+                )
+            } else {
+                null
+            }
+        } else {
+            null
+        }
+
+        val storedOverdueCandidate = if (ownerMatches && currentState.preservedOverdueTriggerEpochMs != null) {
+            val rawCode = currentState.preservedOverdueRequestCode
+            val resolvedCode = if (rawCode != null) {
+                rawCode.takeIf { alarmBackend.hasPendingAlarm(packageName, it) }
+            } else if (primaryCandidate == null) {
+                alarmBackend.resolvePendingRequestCode(packageName, null)
+            } else {
+                null
+            }
+            val isPending = if (resolvedCode != null) {
+                alarmBackend.hasPendingAlarm(packageName, resolvedCode)
+            } else {
+                rawCode == null && primaryCandidate == null && alarmBackend.hasPendingAlarm(packageName)
+            }
+            val duplicatesPrimarySlot = primaryCandidate != null &&
+                resolvedCode != null &&
+                resolvedCode == primaryCandidate.requestCode
+            if (isPending && !duplicatesPrimarySlot) {
+                TrackedAlarmCandidate(
+                    triggerEpochMs = currentState.preservedOverdueTriggerEpochMs,
+                    revision = currentState.preservedOverdueRevision,
+                    triggerKind = HydrationTriggerKind.fromId(currentState.preservedOverdueTriggerKind),
+                    requestCode = resolvedCode,
+                    fromPreservedOverdueState = true,
+                )
+            } else {
+                null
+            }
+        } else {
+            null
+        }
+
+        val settings = currentState.settings
+        fun evaluateOverdueDecision(candidate: TrackedAlarmCandidate): HydrationOverdueAlarmDecision {
+            if (settings == null) {
+                return HydrationOverdueAlarmDecision(
+                    disposition = HydrationOverdueAlarmDisposition.INVALID_DISABLED,
+                    shouldPreserve = false,
+                )
+            }
+            return HydrationReminderPlanner.evaluateOverduePendingAlarm(
+                HydrationOverdueAlarmEvaluationInput(
+                    activeOwnerUserId = ownerUserId,
+                    pendingOwnerUserId = ownerUserId,
+                    settings = settings,
+                    pendingScheduleRevision = candidate.revision,
+                    pendingTriggerKind = candidate.triggerKind,
+                    pendingTriggerEpochMs = candidate.triggerEpochMs,
+                    nowEpochMs = nowEpochMs,
+                    timeZone = timeZone,
+                    hydrationSnapshot = currentState.hydrationSnapshot,
+                    snoozeUntilEpochMs = currentState.snoozeUntilEpochMs,
+                    lastFiredSlotEpochMs = currentState.lastFiredSlotEpochMs,
+                    lastAttemptedSlotEpochMs = currentState.lastAttemptedSlotEpochMs,
+                ),
             )
         }
 
         if (!plan.shouldScheduleAlarm || triggerMs == null || triggerKind == null) {
+            val supersededOverdueEvents = if (ownerMatches && nowEpochMs > 0L) {
+                buildList {
+                    storedOverdueCandidate?.let { candidate ->
+                        add(
+                            HydrationDeliveryEvent(
+                                eventEpochMs = nowEpochMs,
+                                plannedSlotEpochMs = candidate.triggerEpochMs,
+                                outcome = HydrationDeliveryOutcome.OVERDUE_ALARM_SUPERSEDED,
+                            ),
+                        )
+                    }
+                    if (primaryCandidate != null &&
+                        primaryCandidate.triggerEpochMs <= nowEpochMs &&
+                        evaluateOverdueDecision(primaryCandidate).disposition !=
+                        HydrationOverdueAlarmDisposition.INVALID_ALREADY_HANDLED
+                    ) {
+                        add(
+                            HydrationDeliveryEvent(
+                                eventEpochMs = nowEpochMs,
+                                plannedSlotEpochMs = primaryCandidate.triggerEpochMs,
+                                outcome = HydrationDeliveryOutcome.OVERDUE_ALARM_SUPERSEDED,
+                            ),
+                        )
+                    }
+                }.distinctBy { it.plannedSlotEpochMs }
+            } else {
+                emptyList()
+            }
+
             alarmBackend.cancelPendingAlarm(packageName)
             store.updateScheduleRuntimeState(
                 ownerUserId = ownerUserId,
+                clearSnooze = plan.shouldClearSnooze,
                 clearNextPlannedTrigger = true,
                 clearLastScheduledMetadata = true,
                 clearScheduleErrorCategory = true,
+                clearPreservedOverdue = true,
+                additionalScheduleEvents = supersededOverdueEvents,
             )
             return HydrationScheduleSyncResult(
                 status = HydrationScheduleSyncStatus.CANCELLED,
@@ -415,29 +620,180 @@ class HydrationReminderScheduler internal constructor(
             )
         }
 
-        val existingTriggerMs = currentState.nextPlannedTriggerEpochMs
-        val hasPreservableExistingAlarm =
-            currentState.activeOwnerUserId == ownerUserId &&
-                existingTriggerMs != null &&
-                existingTriggerMs > nowEpochMs &&
-                currentState.lastScheduledRevision != null &&
-                currentState.lastScheduledTriggerKind != null &&
-                alarmBackend.hasPendingAlarm(packageName)
-
-        val canPreserveExistingAlarm =
-            !forceReschedule &&
-                hasPreservableExistingAlarm &&
-                existingTriggerMs == triggerMs &&
-                currentState.lastScheduledRevision == plan.scheduleRevision &&
-                currentState.lastScheduledTriggerKind == triggerKind.id
-
-        if (canPreserveExistingAlarm) {
-            if (currentState.lastScheduleOutcome == null || currentState.lastScheduleErrorCategory != null) {
+        if (!ownerMatches) {
+            if (alarmBackend.hasPendingAlarm(packageName)) {
+                alarmBackend.cancelPendingAlarm(packageName)
+            }
+            if (plan.shouldClearSnooze || currentState.preservedOverdueTriggerEpochMs != null) {
                 store.updateScheduleRuntimeState(
                     ownerUserId = ownerUserId,
-                    lastScheduleOutcome = HydrationDeliveryOutcome.ALARM_SCHEDULED,
-                    clearScheduleErrorCategory = true,
-                    lastScheduleUpdatedEpochMs = nowEpochMs.takeIf { it > 0L },
+                    clearSnooze = plan.shouldClearSnooze,
+                    clearPreservedOverdue = true,
+                )
+            }
+            val intentSpec = buildAlarmIntentSpec(
+                packageName = packageName,
+                ownerUserId = ownerUserId,
+                scheduleRevision = plan.scheduleRevision,
+                triggerKind = triggerKind,
+                plannedTriggerEpochMs = triggerMs,
+                sdkInt = sdkInt,
+            )
+            val scheduleResult = executeSchedule(intentSpec, preservedOverdueRequestCode = null)
+            return finalizeReplacementResult(
+                ownerUserId = ownerUserId,
+                plan = plan,
+                triggerMs = triggerMs,
+                triggerKind = triggerKind,
+                nowEpochMs = nowEpochMs,
+                scheduleResult = scheduleResult,
+                futurePrimary = null,
+                chosenOverdue = null,
+                newlyPreservedOverdue = false,
+                supersededOverdueEvents = emptyList(),
+            )
+        }
+
+        var futurePrimary: TrackedAlarmCandidate? = null
+        val validOverdueCandidates = ArrayList<TrackedAlarmCandidate>(2)
+        val invalidOverdueCandidates = ArrayList<TrackedAlarmCandidate>(2)
+        val reportableInvalidCandidates = ArrayList<TrackedAlarmCandidate>(2)
+
+        if (primaryCandidate != null) {
+            if (primaryCandidate.triggerEpochMs > nowEpochMs) {
+                futurePrimary = primaryCandidate
+            } else {
+                val overdueDecision = evaluateOverdueDecision(primaryCandidate)
+                if (overdueDecision.shouldPreserve) {
+                    validOverdueCandidates.add(primaryCandidate)
+                } else {
+                    invalidOverdueCandidates.add(primaryCandidate)
+                    if (overdueDecision.disposition != HydrationOverdueAlarmDisposition.INVALID_ALREADY_HANDLED) {
+                        reportableInvalidCandidates.add(primaryCandidate)
+                    }
+                }
+            }
+        }
+
+        if (storedOverdueCandidate != null) {
+            if (storedOverdueCandidate.triggerEpochMs > nowEpochMs) {
+                if (futurePrimary == null &&
+                    storedOverdueCandidate.triggerEpochMs == triggerMs &&
+                    storedOverdueCandidate.revision == plan.scheduleRevision &&
+                    storedOverdueCandidate.triggerKind == triggerKind
+                ) {
+                    futurePrimary = storedOverdueCandidate
+                } else {
+                    invalidOverdueCandidates.add(storedOverdueCandidate)
+                    reportableInvalidCandidates.add(storedOverdueCandidate)
+                }
+            } else if (evaluateOverdueDecision(storedOverdueCandidate).shouldPreserve) {
+                validOverdueCandidates.add(storedOverdueCandidate)
+            } else {
+                invalidOverdueCandidates.add(storedOverdueCandidate)
+                reportableInvalidCandidates.add(storedOverdueCandidate)
+            }
+        }
+
+        val chosenOverdue = validOverdueCandidates.maxByOrNull { it.triggerEpochMs }
+        val supersededByNewerOverdue = if (chosenOverdue != null) {
+            validOverdueCandidates.filter { it !== chosenOverdue }
+        } else {
+            emptyList()
+        }
+        val retiredOverdueCandidates = invalidOverdueCandidates + supersededByNewerOverdue
+        val reportableSupersededCandidates = reportableInvalidCandidates + supersededByNewerOverdue
+        val supersededOverdueEvents = if (nowEpochMs > 0L) {
+            reportableSupersededCandidates
+                .map { candidate ->
+                    HydrationDeliveryEvent(
+                        eventEpochMs = nowEpochMs,
+                        plannedSlotEpochMs = candidate.triggerEpochMs,
+                        outcome = HydrationDeliveryOutcome.OVERDUE_ALARM_SUPERSEDED,
+                    )
+                }
+                .distinctBy { it.plannedSlotEpochMs }
+        } else {
+            emptyList()
+        }
+        val newlyPreservedOverdue = chosenOverdue != null && !chosenOverdue.fromPreservedOverdueState
+
+        val canPreserveExactFuture =
+            !forceReschedule &&
+                futurePrimary != null &&
+                futurePrimary.triggerEpochMs == triggerMs &&
+                futurePrimary.revision == plan.scheduleRevision &&
+                futurePrimary.triggerKind == triggerKind
+
+        val shouldClearSnoozeNow =
+            plan.shouldClearSnooze && chosenOverdue?.triggerKind != HydrationTriggerKind.SNOOZE
+
+        if (canPreserveExactFuture) {
+            val activeFuture = futurePrimary!!
+            for (obsoleteOverdue in retiredOverdueCandidates) {
+                val obsoleteCode = obsoleteOverdue.requestCode
+                if (obsoleteCode != null &&
+                    obsoleteCode != activeFuture.requestCode &&
+                    obsoleteCode != chosenOverdue?.requestCode
+                ) {
+                    alarmBackend.cancelAlarmSlot(packageName, obsoleteCode)
+                }
+            }
+
+            val overdueMetadataChanged = if (chosenOverdue != null) {
+                currentState.preservedOverdueTriggerEpochMs != chosenOverdue.triggerEpochMs ||
+                    currentState.preservedOverdueRevision != chosenOverdue.revision ||
+                    currentState.preservedOverdueTriggerKind != chosenOverdue.triggerKind?.id ||
+                    currentState.preservedOverdueRequestCode != chosenOverdue.requestCode
+            } else {
+                currentState.preservedOverdueTriggerEpochMs != null ||
+                    currentState.preservedOverdueRevision != null ||
+                    currentState.preservedOverdueTriggerKind != null ||
+                    currentState.preservedOverdueRequestCode != null
+            }
+            val futureMetadataNeedsSync =
+                currentState.nextPlannedTriggerEpochMs != activeFuture.triggerEpochMs ||
+                    currentState.lastScheduledRevision != activeFuture.revision ||
+                    currentState.lastScheduledTriggerKind != activeFuture.triggerKind?.id ||
+                    (activeFuture.requestCode != null &&
+                        currentState.nextPlannedRequestCode != activeFuture.requestCode)
+            val needsOutcomeHeal =
+                currentState.lastScheduleOutcome == null || currentState.lastScheduleErrorCategory != null
+            val preservedEvent = if (newlyPreservedOverdue && nowEpochMs > 0L) {
+                listOf(
+                    HydrationDeliveryEvent(
+                        eventEpochMs = nowEpochMs,
+                        plannedSlotEpochMs = chosenOverdue!!.triggerEpochMs,
+                        outcome = HydrationDeliveryOutcome.OVERDUE_ALARM_PRESERVED,
+                    ),
+                )
+            } else {
+                emptyList()
+            }
+            val eventsToAppend = supersededOverdueEvents + preservedEvent
+
+            if (shouldClearSnoozeNow ||
+                overdueMetadataChanged ||
+                futureMetadataNeedsSync ||
+                needsOutcomeHeal ||
+                eventsToAppend.isNotEmpty()
+            ) {
+                store.updateScheduleRuntimeState(
+                    ownerUserId = ownerUserId,
+                    clearSnooze = shouldClearSnoozeNow,
+                    nextPlannedTriggerEpochMs = activeFuture.triggerEpochMs.takeIf { futureMetadataNeedsSync },
+                    lastScheduledRevision = activeFuture.revision.takeIf { futureMetadataNeedsSync },
+                    lastScheduledTriggerKind = activeFuture.triggerKind?.id.takeIf { futureMetadataNeedsSync },
+                    nextPlannedRequestCode = activeFuture.requestCode.takeIf { futureMetadataNeedsSync },
+                    lastScheduleOutcome = if (needsOutcomeHeal) HydrationDeliveryOutcome.ALARM_SCHEDULED else null,
+                    clearScheduleErrorCategory = needsOutcomeHeal,
+                    lastScheduleUpdatedEpochMs = nowEpochMs.takeIf { needsOutcomeHeal && it > 0L },
+                    preservedOverdueTriggerEpochMs = chosenOverdue?.triggerEpochMs,
+                    preservedOverdueRevision = chosenOverdue?.revision,
+                    preservedOverdueTriggerKind = chosenOverdue?.triggerKind?.id,
+                    preservedOverdueRequestCode = chosenOverdue?.requestCode,
+                    clearPreservedOverdue = chosenOverdue == null,
+                    additionalScheduleEvents = eventsToAppend,
                 )
             }
             return HydrationScheduleSyncResult(
@@ -446,12 +802,26 @@ class HydrationReminderScheduler internal constructor(
             )
         }
 
-        // If an alarm token exists when no active owner match or prior trigger metadata
-        // is present (e.g., owner switch or orphaned token), retire it before scheduling.
-        if ((currentState.activeOwnerUserId != ownerUserId || existingTriggerMs == null) &&
-            alarmBackend.hasPendingAlarm(packageName)
-        ) {
-            alarmBackend.cancelPendingAlarm(packageName)
+        if (shouldClearSnoozeNow) {
+            store.updateScheduleRuntimeState(
+                ownerUserId = ownerUserId,
+                clearSnooze = true,
+            )
+        }
+
+        // If an invalid/superseded overdue token sits in a known slot alongside
+        // a preserved overdue token or a valid future primary, explicitly cancel
+        // only that invalidated slot before registering the next alarm.
+        if (chosenOverdue != null || futurePrimary != null) {
+            for (obsoleteOverdue in retiredOverdueCandidates) {
+                val obsoleteCode = obsoleteOverdue.requestCode
+                if (obsoleteCode != null &&
+                    obsoleteCode != chosenOverdue?.requestCode &&
+                    obsoleteCode != futurePrimary?.requestCode
+                ) {
+                    alarmBackend.cancelAlarmSlot(packageName, obsoleteCode)
+                }
+            }
         }
 
         val intentSpec = buildAlarmIntentSpec(
@@ -462,42 +832,101 @@ class HydrationReminderScheduler internal constructor(
             plannedTriggerEpochMs = triggerMs,
             sdkInt = sdkInt,
         )
+        val scheduleResult = executeSchedule(
+            intentSpec = intentSpec,
+            preservedOverdueRequestCode = chosenOverdue?.requestCode,
+        )
+        return finalizeReplacementResult(
+            ownerUserId = ownerUserId,
+            plan = plan,
+            triggerMs = triggerMs,
+            triggerKind = triggerKind,
+            nowEpochMs = nowEpochMs,
+            scheduleResult = scheduleResult,
+            futurePrimary = futurePrimary,
+            chosenOverdue = chosenOverdue,
+            newlyPreservedOverdue = newlyPreservedOverdue,
+            supersededOverdueEvents = supersededOverdueEvents,
+        )
+    }
 
-        val scheduleResult = try {
-            alarmBackend.scheduleSingleAlarmDetailed(intentSpec)
-        } catch (_: SecurityException) {
-            HydrationAlarmScheduleResult(
-                scheduled = false,
-                errorCategory = HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION,
+    private fun executeSchedule(
+        intentSpec: HydrationAlarmIntentSpec,
+        preservedOverdueRequestCode: Int?,
+    ): HydrationAlarmScheduleResult = try {
+        alarmBackend.scheduleAlarmPreservingOverdue(
+            spec = intentSpec,
+            preservedOverdueRequestCode = preservedOverdueRequestCode,
+        )
+    } catch (_: SecurityException) {
+        HydrationAlarmScheduleResult(
+            scheduled = false,
+            errorCategory = HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION,
+        )
+    } catch (_: RuntimeException) {
+        HydrationAlarmScheduleResult(
+            scheduled = false,
+            errorCategory = HydrationDiagnosticErrorCategory.ALARM_SCHEDULE_FAILED,
+        )
+    }
+
+    private fun finalizeReplacementResult(
+        ownerUserId: String,
+        plan: HydrationReminderPlanDecision,
+        triggerMs: Long,
+        triggerKind: HydrationTriggerKind,
+        nowEpochMs: Long,
+        scheduleResult: HydrationAlarmScheduleResult,
+        futurePrimary: TrackedAlarmCandidate?,
+        chosenOverdue: TrackedAlarmCandidate?,
+        newlyPreservedOverdue: Boolean,
+        supersededOverdueEvents: List<HydrationDeliveryEvent>,
+    ): HydrationScheduleSyncResult {
+        val preservedEvent = if (newlyPreservedOverdue && chosenOverdue != null && nowEpochMs > 0L) {
+            listOf(
+                HydrationDeliveryEvent(
+                    eventEpochMs = nowEpochMs,
+                    plannedSlotEpochMs = chosenOverdue.triggerEpochMs,
+                    outcome = HydrationDeliveryOutcome.OVERDUE_ALARM_PRESERVED,
+                ),
             )
-        } catch (_: RuntimeException) {
-            HydrationAlarmScheduleResult(
-                scheduled = false,
-                errorCategory = HydrationDiagnosticErrorCategory.ALARM_SCHEDULE_FAILED,
-            )
+        } else {
+            emptyList()
         }
 
         if (!scheduleResult.scheduled) {
             val errorCategory = HydrationDiagnosticErrorCategory.sanitize(scheduleResult.errorCategory)
                 ?: HydrationDiagnosticErrorCategory.ALARM_SCHEDULE_FAILED
-            if (!hasPreservableExistingAlarm && alarmBackend.hasPendingAlarm(packageName)) {
+            val hasPreservableAlarm = chosenOverdue != null || futurePrimary != null
+            if (!hasPreservableAlarm && alarmBackend.hasPendingAlarm(packageName)) {
                 alarmBackend.cancelPendingAlarm(packageName)
             }
+            val failedEvent = nowEpochMs.takeIf { it > 0L }?.let { ts ->
+                HydrationDeliveryEvent(
+                    eventEpochMs = ts,
+                    plannedSlotEpochMs = triggerMs,
+                    outcome = HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED,
+                    errorCategory = errorCategory,
+                )
+            }
+            val clearFutureMetadata = futurePrimary == null
             store.updateScheduleRuntimeState(
                 ownerUserId = ownerUserId,
-                clearNextPlannedTrigger = !hasPreservableExistingAlarm,
-                clearLastScheduledMetadata = !hasPreservableExistingAlarm,
+                nextPlannedTriggerEpochMs = futurePrimary?.triggerEpochMs,
+                lastScheduledRevision = futurePrimary?.revision,
+                lastScheduledTriggerKind = futurePrimary?.triggerKind?.id,
+                nextPlannedRequestCode = futurePrimary?.requestCode,
+                clearNextPlannedTrigger = clearFutureMetadata,
+                clearLastScheduledMetadata = clearFutureMetadata,
                 lastScheduleOutcome = HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED,
                 scheduleErrorCategory = errorCategory,
                 lastScheduleUpdatedEpochMs = nowEpochMs.takeIf { it > 0L },
-                scheduleEvent = nowEpochMs.takeIf { it > 0L }?.let { ts ->
-                    HydrationDeliveryEvent(
-                        eventEpochMs = ts,
-                        plannedSlotEpochMs = triggerMs,
-                        outcome = HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED,
-                        errorCategory = errorCategory,
-                    )
-                },
+                preservedOverdueTriggerEpochMs = chosenOverdue?.triggerEpochMs,
+                preservedOverdueRevision = chosenOverdue?.revision,
+                preservedOverdueTriggerKind = chosenOverdue?.triggerKind?.id,
+                preservedOverdueRequestCode = chosenOverdue?.requestCode,
+                clearPreservedOverdue = chosenOverdue == null,
+                additionalScheduleEvents = supersededOverdueEvents + preservedEvent + listOfNotNull(failedEvent),
             )
             return HydrationScheduleSyncResult(
                 status = HydrationScheduleSyncStatus.SCHEDULE_FAILED,
@@ -507,28 +936,45 @@ class HydrationReminderScheduler internal constructor(
             )
         }
 
+        // Only keep preservedOverdue when the registered slot did not overwrite it.
+        val overdueIntact = chosenOverdue != null &&
+            (scheduleResult.assignedRequestCode == null ||
+                scheduleResult.assignedRequestCode != chosenOverdue.requestCode)
+        val effectiveOverdue = chosenOverdue.takeIf { overdueIntact }
+        val effectivePreservedEvent = if (effectiveOverdue != null) preservedEvent else emptyList()
+        val scheduledEvent = nowEpochMs.takeIf { it > 0L }?.let { ts ->
+            HydrationDeliveryEvent(
+                eventEpochMs = ts,
+                plannedSlotEpochMs = triggerMs,
+                outcome = HydrationDeliveryOutcome.ALARM_SCHEDULED,
+                errorCategory = null,
+            )
+        }
         store.updateScheduleRuntimeState(
             ownerUserId = ownerUserId,
             nextPlannedTriggerEpochMs = triggerMs,
             lastScheduledRevision = plan.scheduleRevision,
             lastScheduledTriggerKind = triggerKind.id,
+            nextPlannedRequestCode = scheduleResult.assignedRequestCode,
+            clearNextPlannedRequestCode = scheduleResult.assignedRequestCode == null,
             lastScheduleOutcome = HydrationDeliveryOutcome.ALARM_SCHEDULED,
             clearScheduleErrorCategory = true,
             lastScheduleUpdatedEpochMs = nowEpochMs.takeIf { it > 0L },
-            scheduleEvent = nowEpochMs.takeIf { it > 0L }?.let { ts ->
-                HydrationDeliveryEvent(
-                    eventEpochMs = ts,
-                    plannedSlotEpochMs = triggerMs,
-                    outcome = HydrationDeliveryOutcome.ALARM_SCHEDULED,
-                    errorCategory = null,
-                )
-            },
+            preservedOverdueTriggerEpochMs = effectiveOverdue?.triggerEpochMs,
+            preservedOverdueRevision = effectiveOverdue?.revision,
+            preservedOverdueTriggerKind = effectiveOverdue?.triggerKind?.id,
+            preservedOverdueRequestCode = effectiveOverdue?.requestCode,
+            clearPreservedOverdue = effectiveOverdue == null,
+            additionalScheduleEvents = supersededOverdueEvents + effectivePreservedEvent + listOfNotNull(scheduledEvent),
         )
         return HydrationScheduleSyncResult(
             status = HydrationScheduleSyncStatus.SCHEDULED,
             plan = plan,
         )
     }
+
+    fun cancelAlarmSlotOnly(requestCode: Int): Boolean =
+        alarmBackend.cancelAlarmSlot(packageName, requestCode)
 
     fun cancelPendingAlarmOnly(): Boolean = alarmBackend.cancelPendingAlarm(packageName)
 

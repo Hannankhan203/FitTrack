@@ -120,6 +120,39 @@ sealed class HydrationSnoozeDecision {
     ) : HydrationSnoozeDecision()
 }
 
+enum class HydrationOverdueAlarmDisposition(val id: String) {
+    PRESERVE("preserve"),
+    NOT_OVERDUE("not_overdue"),
+    INVALID_NO_ACTIVE_OWNER("invalid_no_active_owner"),
+    INVALID_OWNER_MISMATCH("invalid_owner_mismatch"),
+    INVALID_DISABLED("invalid_disabled"),
+    INVALID_STALE_REVISION("invalid_stale_revision"),
+    INVALID_GOAL_REACHED("invalid_goal_reached"),
+    INVALID_OUTSIDE_ACTIVE_WINDOW("invalid_outside_active_window"),
+    INVALID_SNOOZE_ACTIVE("invalid_snooze_active"),
+    INVALID_ALREADY_HANDLED("invalid_already_handled"),
+}
+
+data class HydrationOverdueAlarmEvaluationInput(
+    val activeOwnerUserId: String?,
+    val pendingOwnerUserId: String?,
+    val settings: HydrationReminderSettings,
+    val pendingScheduleRevision: Long?,
+    val pendingTriggerKind: HydrationTriggerKind?,
+    val pendingTriggerEpochMs: Long?,
+    val nowEpochMs: Long,
+    val timeZone: TimeZone,
+    val hydrationSnapshot: HydrationDailySnapshot? = null,
+    val snoozeUntilEpochMs: Long? = null,
+    val lastFiredSlotEpochMs: Long? = null,
+    val lastAttemptedSlotEpochMs: Long? = null,
+)
+
+data class HydrationOverdueAlarmDecision(
+    val disposition: HydrationOverdueAlarmDisposition,
+    val shouldPreserve: Boolean,
+)
+
 /**
  * Pure-Kotlin, deterministic scheduling and evaluation engine for FitTrack's
  * smart hydration reminders.
@@ -502,6 +535,114 @@ object HydrationReminderPlanner {
     }
 
     /**
+     * Determines whether an overdue (`pendingTriggerEpochMs <= nowEpochMs`) pending
+     * alarm registration is still eligible for delayed Android delivery and must
+     * be preserved rather than cancelled during routine synchronization.
+     */
+    fun evaluateOverduePendingAlarm(
+        input: HydrationOverdueAlarmEvaluationInput,
+    ): HydrationOverdueAlarmDecision {
+        fun reject(disposition: HydrationOverdueAlarmDisposition): HydrationOverdueAlarmDecision =
+            HydrationOverdueAlarmDecision(
+                disposition = disposition,
+                shouldPreserve = false,
+            )
+
+        val normalizedActiveOwner = HydrationIdentifiers.normalizeOwnerUuid(input.activeOwnerUserId)
+            ?: return reject(HydrationOverdueAlarmDisposition.INVALID_NO_ACTIVE_OWNER)
+
+        val normalizedPendingOwner = HydrationIdentifiers.normalizeOwnerUuid(input.pendingOwnerUserId)
+        if (normalizedPendingOwner == null || normalizedPendingOwner != normalizedActiveOwner) {
+            return reject(HydrationOverdueAlarmDisposition.INVALID_OWNER_MISMATCH)
+        }
+
+        if (!input.settings.enabled) {
+            return reject(HydrationOverdueAlarmDisposition.INVALID_DISABLED)
+        }
+
+        val pendingTriggerMs = input.pendingTriggerEpochMs
+        if (pendingTriggerMs == null || pendingTriggerMs <= 0L || pendingTriggerMs > input.nowEpochMs) {
+            return reject(HydrationOverdueAlarmDisposition.NOT_OVERDUE)
+        }
+
+        val pendingKind = input.pendingTriggerKind
+        if (input.pendingScheduleRevision == null ||
+            input.pendingScheduleRevision != input.settings.scheduleRevision ||
+            pendingKind == null
+        ) {
+            return reject(HydrationOverdueAlarmDisposition.INVALID_STALE_REVISION)
+        }
+
+        val currentLocalDate = localDateAt(input.nowEpochMs, input.timeZone)
+        val currentDateKey = currentLocalDate.formatIso()
+        val isGoalPaused = input.settings.pauseWhenDailyGoalReached &&
+            (input.hydrationSnapshot?.isGoalReachedForDate(currentDateKey) == true)
+        if (isGoalPaused) {
+            return reject(HydrationOverdueAlarmDisposition.INVALID_GOAL_REACHED)
+        }
+
+        val windows = candidateWindows(
+            referenceDate = currentLocalDate,
+            settings = input.settings,
+            timeZone = input.timeZone,
+        )
+        val activeWindowIndex = windows.indexOfFirst { it.contains(input.nowEpochMs) }
+        if (activeWindowIndex < 0) {
+            return reject(HydrationOverdueAlarmDisposition.INVALID_OUTSIDE_ACTIVE_WINDOW)
+        }
+        val activeWindow = windows[activeWindowIndex]
+        val isContinuousFullDay = isContinuousFullDayWindow(input.settings)
+
+        val belongsToCurrentWindow = when {
+            activeWindow.contains(pendingTriggerMs) -> true
+            isContinuousFullDay && activeWindowIndex > 0 -> {
+                val previousWindow = windows[activeWindowIndex - 1]
+                previousWindow.contains(pendingTriggerMs) &&
+                    pendingTriggerMs == previousWindow.slotsEpochMs.lastOrNull()
+            }
+            else -> false
+        }
+        if (!belongsToCurrentWindow) {
+            return reject(HydrationOverdueAlarmDisposition.INVALID_OUTSIDE_ACTIVE_WINDOW)
+        }
+
+        val activeSnooze = input.snoozeUntilEpochMs
+        val snoozeBlocksRegular = activeSnooze != null &&
+            activeSnooze > input.nowEpochMs &&
+            (activeWindow.contains(activeSnooze) ||
+                (isContinuousFullDay && windows.any { it.contains(activeSnooze) }))
+        if (pendingKind == HydrationTriggerKind.REGULAR && snoozeBlocksRegular) {
+            return reject(HydrationOverdueAlarmDisposition.INVALID_SNOOZE_ACTIVE)
+        }
+        if (pendingKind == HydrationTriggerKind.SNOOZE &&
+            (activeSnooze == null || activeSnooze != pendingTriggerMs)
+        ) {
+            return reject(HydrationOverdueAlarmDisposition.INVALID_SNOOZE_ACTIVE)
+        }
+
+        val effectiveHandledEpochMs = listOfNotNull(
+            input.lastFiredSlotEpochMs,
+            input.lastAttemptedSlotEpochMs,
+        ).maxOrNull()
+        if (effectiveHandledEpochMs != null) {
+            if (effectiveHandledEpochMs >= pendingTriggerMs) {
+                return reject(HydrationOverdueAlarmDisposition.INVALID_ALREADY_HANDLED)
+            }
+            if (pendingKind == HydrationTriggerKind.REGULAR) {
+                val matchedSlotForNow = activeWindow.slotsEpochMs.lastOrNull { it <= input.nowEpochMs }
+                if (matchedSlotForNow != null && effectiveHandledEpochMs >= matchedSlotForNow) {
+                    return reject(HydrationOverdueAlarmDisposition.INVALID_ALREADY_HANDLED)
+                }
+            }
+        }
+
+        return HydrationOverdueAlarmDecision(
+            disposition = HydrationOverdueAlarmDisposition.PRESERVE,
+            shouldPreserve = true,
+        )
+    }
+
+    /**
      * Generates all regular reminder slots (in UTC epoch milliseconds) for the
      * active window whose local start falls on [anchorDateString] (`yyyy-MM-dd`).
      * Useful for both internal scheduling and deterministic verification.
@@ -598,12 +739,13 @@ object HydrationReminderPlanner {
             val dayOffset = totalMinutes / HydrationReminderSettings.MINUTES_PER_DAY
             val minuteInDay = totalMinutes % HydrationReminderSettings.MINUTES_PER_DAY
             val slotDate = addCalendarDays(anchorDate, dayOffset)
-            val slotEpochMs = resolveLocalTimeToEpochMs(
+            val slotEpochMs = resolveWallClockTimeToEpochMsOrNull(
                 date = slotDate,
                 minuteOfDay = minuteInDay,
                 timeZone = timeZone,
             )
-            if (slotEpochMs in startEpochMs..endEpochMs &&
+            if (slotEpochMs != null &&
+                slotEpochMs in startEpochMs..endEpochMs &&
                 (slots.isEmpty() || slotEpochMs > slots.last())
             ) {
                 slots.add(slotEpochMs)
@@ -646,20 +788,48 @@ object HydrationReminderPlanner {
     }
 
     /**
-     * Resolves a local wall-clock `(date, minuteOfDay)` in [timeZone] to UTC
-     * epoch milliseconds across all Android API levels:
+     * Resolves a local wall-clock `(date, minuteOfDay)` window boundary in
+     * [timeZone] to UTC epoch milliseconds across all Android API levels:
      * - Normal local time -> exact instant.
      * - DST spring-forward gap (non-existent wall time) -> exact post-gap
-     *   transition boundary instant, keeping slot ordering strictly monotonic.
+     *   transition boundary instant, keeping boundary ordering monotonic.
      * - DST fall-back overlap (repeated wall time) -> earlier (first) occurrence
-     *   so slots fire at their first scheduled wall-clock occurrence and never
-     *   duplicate.
+     *   so windows never duplicate.
      */
     private fun resolveLocalTimeToEpochMs(
         date: LocalDate,
         minuteOfDay: Int,
         timeZone: TimeZone,
     ): Long {
+        resolveWallClockTimeToEpochMsOrNull(
+            date = date,
+            minuteOfDay = minuteOfDay,
+            timeZone = timeZone,
+        )?.let { return it }
+
+        val hour = minuteOfDay / 60
+        val minute = minuteOfDay % 60
+        val cal = GregorianCalendar(timeZone, Locale.ROOT).apply {
+            isLenient = true
+            clear()
+            set(date.year, date.month - 1, date.day, hour, minute, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        return findSpringForwardTransitionMs(cal.timeInMillis, timeZone)
+    }
+
+    /**
+     * Resolves an existing local wall-clock `(date, minuteOfDay)` slot in
+     * [timeZone], returning `null` when that wall-clock time does not exist on
+     * a DST spring-forward day (so skipped-hour grid times like 02:01/02:31
+     * are omitted cleanly instead of piling onto 03:00), and preferring the
+     * earlier occurrence on DST fall-back overlaps.
+     */
+    private fun resolveWallClockTimeToEpochMsOrNull(
+        date: LocalDate,
+        minuteOfDay: Int,
+        timeZone: TimeZone,
+    ): Long? {
         val hour = minuteOfDay / 60
         val minute = minuteOfDay % 60
         val cal = GregorianCalendar(timeZone, Locale.ROOT).apply {
@@ -678,7 +848,7 @@ object HydrationReminderPlanner {
                 cal.get(Calendar.MINUTE) == minute
 
         if (!matchesWallClock) {
-            return findSpringForwardTransitionMs(candidateMs, timeZone)
+            return null
         }
 
         // Handle fall-back overlap: prefer the earlier occurrence if probing

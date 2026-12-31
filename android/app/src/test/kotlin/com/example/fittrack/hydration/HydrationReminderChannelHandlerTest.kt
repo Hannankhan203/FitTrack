@@ -282,6 +282,7 @@ class HydrationReminderChannelHandlerTest {
         assertEquals(emptyList<Map<String, Any?>>(), signedOutMap["deliveryEventHistory"])
         assertEquals(false, signedOutMap["hasPendingAlarm"])
         assertEquals("cancelled", signedOutMap["scheduleStatus"])
+        assertEquals("suppressed", signedOutMap["planStatus"])
         assertEquals("no_active_owner", signedOutMap["planReason"])
 
         // 2. Save & activate settings for Owner A -> schedule metadata serialized, delivery metadata still null.
@@ -752,6 +753,8 @@ class HydrationReminderChannelHandlerTest {
         assertEquals(false, clearMap["hasActiveOwner"])
         assertNull(clearMap["activeOwnerUserId"])
         assertEquals("cancelled", clearMap["scheduleStatus"])
+        assertEquals("suppressed", clearMap["planStatus"])
+        assertEquals("no_active_owner", clearMap["planReason"])
         assertEquals(emptyList<Map<String, Any?>>(), clearMap["deliveryEventHistory"])
 
         // Re-activating Owner A restores Owner A's preserved enabled schedule cleanly.

@@ -161,7 +161,10 @@ enum class HydrationDeliveryOutcome(val id: String) {
     SUPPRESSED_CHANNEL_DISABLED("suppressed_channel_disabled"),
     NOTIFICATION_POSTED("notification_posted"),
     NOTIFICATION_POST_FAILED("notification_post_failed"),
-    NEXT_ALARM_SCHEDULE_FAILED("next_alarm_schedule_failed");
+    NEXT_ALARM_SCHEDULE_FAILED("next_alarm_schedule_failed"),
+    OVERDUE_ALARM_PRESERVED("overdue_alarm_preserved"),
+    OVERDUE_ALARM_CAUGHT_UP("overdue_alarm_caught_up"),
+    OVERDUE_ALARM_SUPERSEDED("overdue_alarm_superseded");
 
     val isSchedulingOutcome: Boolean
         get() = this == ALARM_SCHEDULED || this == NEXT_ALARM_SCHEDULE_FAILED
@@ -265,6 +268,11 @@ data class HydrationReminderActiveState(
     val lastScheduleErrorCategory: String? = null,
     val lastScheduleUpdatedEpochMs: Long? = null,
     val deliveryEventHistory: List<HydrationDeliveryEvent> = emptyList(),
+    val nextPlannedRequestCode: Int? = null,
+    val preservedOverdueTriggerEpochMs: Long? = null,
+    val preservedOverdueRevision: Long? = null,
+    val preservedOverdueTriggerKind: String? = null,
+    val preservedOverdueRequestCode: Int? = null,
 ) {
     val hasActiveOwner: Boolean
         get() = isSchemaSupported && activeOwnerUserId != null
@@ -500,8 +508,10 @@ class HydrationReminderStore internal constructor(
                     if (!enabled) {
                         editor.remove(KEY_SNOOZE_UNTIL_EPOCH_MS)
                         editor.remove(KEY_NEXT_PLANNED_TRIGGER_EPOCH_MS)
+                        editor.remove(KEY_NEXT_PLANNED_REQUEST_CODE)
                         editor.remove(KEY_LAST_SCHEDULED_REVISION)
                         editor.remove(KEY_LAST_SCHEDULED_TRIGGER_KIND)
+                        clearPreservedOverdueKeys(editor)
                     }
                 }
             }
@@ -650,8 +660,10 @@ class HydrationReminderStore internal constructor(
                 if (!enabled) {
                     editor.remove(KEY_SNOOZE_UNTIL_EPOCH_MS)
                     editor.remove(KEY_NEXT_PLANNED_TRIGGER_EPOCH_MS)
+                    editor.remove(KEY_NEXT_PLANNED_REQUEST_CODE)
                     editor.remove(KEY_LAST_SCHEDULED_REVISION)
                     editor.remove(KEY_LAST_SCHEDULED_TRIGGER_KIND)
+                    clearPreservedOverdueKeys(editor)
                 }
             }
             if (!committed) {
@@ -772,6 +784,14 @@ class HydrationReminderStore internal constructor(
         clearScheduleErrorCategory: Boolean = false,
         lastScheduleUpdatedEpochMs: Long? = null,
         scheduleEvent: HydrationDeliveryEvent? = null,
+        nextPlannedRequestCode: Int? = null,
+        clearNextPlannedRequestCode: Boolean = false,
+        preservedOverdueTriggerEpochMs: Long? = null,
+        preservedOverdueRevision: Long? = null,
+        preservedOverdueTriggerKind: String? = null,
+        preservedOverdueRequestCode: Int? = null,
+        clearPreservedOverdue: Boolean = false,
+        additionalScheduleEvents: List<HydrationDeliveryEvent> = emptyList(),
     ): HydrationStoreResult<HydrationReminderActiveState> {
         val normalizedOwner = HydrationIdentifiers.normalizeOwnerUuid(ownerUserId)
             ?: return HydrationStoreResult(HydrationStoreStatus.INVALID_OWNER, readActiveState())
@@ -815,8 +835,16 @@ class HydrationReminderStore internal constructor(
 
                 if (clearNextPlannedTrigger) {
                     editor.remove(KEY_NEXT_PLANNED_TRIGGER_EPOCH_MS)
-                } else if (nextPlannedTriggerEpochMs != null && nextPlannedTriggerEpochMs > 0L) {
-                    editor.putLong(KEY_NEXT_PLANNED_TRIGGER_EPOCH_MS, nextPlannedTriggerEpochMs)
+                    editor.remove(KEY_NEXT_PLANNED_REQUEST_CODE)
+                } else {
+                    if (nextPlannedTriggerEpochMs != null && nextPlannedTriggerEpochMs > 0L) {
+                        editor.putLong(KEY_NEXT_PLANNED_TRIGGER_EPOCH_MS, nextPlannedTriggerEpochMs)
+                    }
+                    if (clearNextPlannedRequestCode) {
+                        editor.remove(KEY_NEXT_PLANNED_REQUEST_CODE)
+                    } else if (nextPlannedRequestCode != null && nextPlannedRequestCode > 0) {
+                        editor.putInt(KEY_NEXT_PLANNED_REQUEST_CODE, nextPlannedRequestCode)
+                    }
                 }
 
                 if (clearLastScheduledMetadata) {
@@ -835,6 +863,27 @@ class HydrationReminderStore internal constructor(
                     }
                 }
 
+                if (clearPreservedOverdue) {
+                    clearPreservedOverdueKeys(editor)
+                } else {
+                    if (preservedOverdueTriggerEpochMs != null && preservedOverdueTriggerEpochMs > 0L) {
+                        editor.putLong(KEY_PRESERVED_OVERDUE_TRIGGER_EPOCH_MS, preservedOverdueTriggerEpochMs)
+                    }
+                    if (preservedOverdueRevision != null &&
+                        preservedOverdueRevision >= HydrationReminderSettings.INITIAL_SCHEDULE_REVISION
+                    ) {
+                        editor.putLong(KEY_PRESERVED_OVERDUE_REVISION, preservedOverdueRevision)
+                    }
+                    if (preservedOverdueTriggerKind != null) {
+                        HydrationTriggerKind.fromId(preservedOverdueTriggerKind)?.let { validKind ->
+                            editor.putString(KEY_PRESERVED_OVERDUE_TRIGGER_KIND, validKind.id)
+                        }
+                    }
+                    if (preservedOverdueRequestCode != null && preservedOverdueRequestCode > 0) {
+                        editor.putInt(KEY_PRESERVED_OVERDUE_REQUEST_CODE, preservedOverdueRequestCode)
+                    }
+                }
+
                 if (sanitizedScheduleOutcome != null) {
                     editor.putString(KEY_LAST_SCHEDULE_OUTCOME, sanitizedScheduleOutcome.id)
                 }
@@ -846,8 +895,12 @@ class HydrationReminderStore internal constructor(
                 if (lastScheduleUpdatedEpochMs != null && lastScheduleUpdatedEpochMs > 0L) {
                     editor.putLong(KEY_LAST_SCHEDULE_UPDATED_EPOCH_MS, lastScheduleUpdatedEpochMs)
                 }
-                if (scheduleEvent != null) {
-                    appendDeliveryEventsLocked(editor, listOf(scheduleEvent))
+                val combinedScheduleEvents = buildList {
+                    if (scheduleEvent != null) add(scheduleEvent)
+                    addAll(additionalScheduleEvents)
+                }
+                if (combinedScheduleEvents.isNotEmpty()) {
+                    appendDeliveryEventsLocked(editor, combinedScheduleEvents)
                 }
             }
             if (!committed) {
@@ -892,6 +945,7 @@ class HydrationReminderStore internal constructor(
         lastNotificationPostedEpochMs: Long? = null,
         errorCategory: String? = null,
         clearErrorCategory: Boolean = false,
+        clearPreservedOverdue: Boolean = false,
         eventsToAppend: List<HydrationDeliveryEvent> = emptyList(),
     ): HydrationStoreResult<HydrationReminderActiveState> {
         val normalizedOwner = HydrationIdentifiers.normalizeOwnerUuid(ownerUserId)
@@ -949,6 +1003,9 @@ class HydrationReminderStore internal constructor(
                     editor.remove(KEY_LAST_ERROR_CATEGORY)
                 } else if (sanitizedCategory != null) {
                     editor.putString(KEY_LAST_ERROR_CATEGORY, sanitizedCategory)
+                }
+                if (clearPreservedOverdue) {
+                    clearPreservedOverdueKeys(editor)
                 }
                 if (eventsToAppend.isNotEmpty()) {
                     appendDeliveryEventsLocked(editor, eventsToAppend)
@@ -1227,6 +1284,14 @@ class HydrationReminderStore internal constructor(
         )
         val lastScheduleUpdated = storage.getLong(KEY_LAST_SCHEDULE_UPDATED_EPOCH_MS)?.takeIf { it > 0L }
         val deliveryEventHistory = decodeDeliveryEventHistoryLocked()
+        val nextPlannedRequestCode = storage.getInt(KEY_NEXT_PLANNED_REQUEST_CODE)?.takeIf { it > 0 }
+        val preservedOverdueTriggerEpochMs = storage.getLong(KEY_PRESERVED_OVERDUE_TRIGGER_EPOCH_MS)?.takeIf { it > 0L }
+        val preservedOverdueRevision = storage.getLong(KEY_PRESERVED_OVERDUE_REVISION)
+            ?.takeIf { it >= HydrationReminderSettings.INITIAL_SCHEDULE_REVISION }
+        val preservedOverdueTriggerKind = HydrationTriggerKind.fromId(
+            storage.getString(KEY_PRESERVED_OVERDUE_TRIGGER_KIND),
+        )?.id
+        val preservedOverdueRequestCode = storage.getInt(KEY_PRESERVED_OVERDUE_REQUEST_CODE)?.takeIf { it > 0 }
 
         return HydrationReminderActiveState(
             activeOwnerUserId = activeOwner,
@@ -1249,6 +1314,11 @@ class HydrationReminderStore internal constructor(
             lastScheduleErrorCategory = lastScheduleErrorCategory,
             lastScheduleUpdatedEpochMs = lastScheduleUpdated,
             deliveryEventHistory = deliveryEventHistory,
+            nextPlannedRequestCode = nextPlannedRequestCode,
+            preservedOverdueTriggerEpochMs = preservedOverdueTriggerEpochMs,
+            preservedOverdueRevision = preservedOverdueRevision,
+            preservedOverdueTriggerKind = preservedOverdueTriggerKind,
+            preservedOverdueRequestCode = preservedOverdueRequestCode,
         )
     }
 
@@ -1379,6 +1449,15 @@ class HydrationReminderStore internal constructor(
         editor.remove(KEY_LAST_SCHEDULE_ERROR_CATEGORY)
         editor.remove(KEY_LAST_SCHEDULE_UPDATED_EPOCH_MS)
         editor.remove(KEY_DELIVERY_EVENT_HISTORY)
+        editor.remove(KEY_NEXT_PLANNED_REQUEST_CODE)
+        clearPreservedOverdueKeys(editor)
+    }
+
+    private fun clearPreservedOverdueKeys(editor: HydrationPreferenceEditor) {
+        editor.remove(KEY_PRESERVED_OVERDUE_TRIGGER_EPOCH_MS)
+        editor.remove(KEY_PRESERVED_OVERDUE_REVISION)
+        editor.remove(KEY_PRESERVED_OVERDUE_TRIGGER_KIND)
+        editor.remove(KEY_PRESERVED_OVERDUE_REQUEST_CODE)
     }
 
     private fun ownerPrefix(normalizedOwner: String): String = "owner.$normalizedOwner."
@@ -1413,6 +1492,11 @@ class HydrationReminderStore internal constructor(
         const val KEY_LAST_SCHEDULE_ERROR_CATEGORY = "last_schedule_error_category"
         const val KEY_LAST_SCHEDULE_UPDATED_EPOCH_MS = "last_schedule_updated_epoch_ms"
         const val KEY_DELIVERY_EVENT_HISTORY = "delivery_event_history"
+        const val KEY_NEXT_PLANNED_REQUEST_CODE = "next_planned_request_code"
+        const val KEY_PRESERVED_OVERDUE_TRIGGER_EPOCH_MS = "preserved_overdue_trigger_epoch_ms"
+        const val KEY_PRESERVED_OVERDUE_REVISION = "preserved_overdue_revision"
+        const val KEY_PRESERVED_OVERDUE_TRIGGER_KIND = "preserved_overdue_trigger_kind"
+        const val KEY_PRESERVED_OVERDUE_REQUEST_CODE = "preserved_overdue_request_code"
 
         const val SUFFIX_ENABLED = "enabled"
         const val SUFFIX_START_MINUTE_OF_DAY = "start_minute_of_day"

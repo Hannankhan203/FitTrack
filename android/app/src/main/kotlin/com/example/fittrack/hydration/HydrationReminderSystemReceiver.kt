@@ -39,6 +39,18 @@ internal class HydrationSystemEventCoordinator(
         val nowMs = clockMs()
         val timeZone = timeZoneProvider()
 
+        if (action == Intent.ACTION_BOOT_COMPLETED &&
+            (activeState.preservedOverdueTriggerEpochMs != null ||
+                activeState.preservedOverdueRevision != null ||
+                activeState.preservedOverdueTriggerKind != null ||
+                activeState.preservedOverdueRequestCode != null)
+        ) {
+            store.updateScheduleRuntimeState(
+                ownerUserId = activeOwner,
+                clearPreservedOverdue = true,
+            )
+        }
+
         // If the user adjusted the device clock backward or changed timezone,
         // clear future lastFiredSlot and stale snooze timestamps so upcoming
         // regular slots are not suppressed across hours.

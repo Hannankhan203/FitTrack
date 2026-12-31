@@ -665,19 +665,28 @@ class HydrationReminderChannelHandler internal constructor(
         val activeState = store.readActiveState()
         val settings = activeState.settings
         val ownerId = activeState.activeOwnerUserId
-        val plan = if (activeState.hasActiveOwner && ownerId != null && settings != null) {
-            HydrationReminderPlanner.plan(
-                HydrationReminderPlanInput(
-                    activeOwnerUserId = ownerId,
-                    settings = settings,
-                    nowEpochMs = clockMs(),
-                    timeZone = timeZoneProvider(),
-                    hydrationSnapshot = activeState.hydrationSnapshot,
-                    snoozeUntilEpochMs = activeState.snoozeUntilEpochMs,
-                ),
-            )
-        } else {
-            null
+        val plan = when {
+            !activeState.isSchemaSupported -> null
+            activeState.hasActiveOwner && ownerId != null && settings != null ->
+                HydrationReminderPlanner.plan(
+                    HydrationReminderPlanInput(
+                        activeOwnerUserId = ownerId,
+                        settings = settings,
+                        nowEpochMs = clockMs(),
+                        timeZone = timeZoneProvider(),
+                        hydrationSnapshot = activeState.hydrationSnapshot,
+                        snoozeUntilEpochMs = activeState.snoozeUntilEpochMs,
+                    ),
+                )
+            else ->
+                HydrationReminderPlanner.plan(
+                    HydrationReminderPlanInput(
+                        activeOwnerUserId = null,
+                        settings = settings ?: HydrationReminderSettings.defaults(enabled = false),
+                        nowEpochMs = clockMs(),
+                        timeZone = timeZoneProvider(),
+                    ),
+                )
         }
 
         val permission = currentPermissionSnapshot().toChannelMap()
@@ -708,11 +717,7 @@ class HydrationReminderChannelHandler internal constructor(
                 HydrationScheduleSyncStatus.SCHEDULED.id
             else -> HydrationScheduleSyncStatus.SCHEDULE_FAILED.id
         }
-        val resolvedErrorCategory = when {
-            activeState.lastErrorCategory != null -> activeState.lastErrorCategory
-            shouldScheduleAlarm && !hasPendingAlarm -> HydrationDiagnosticErrorCategory.ALARM_MISSING
-            else -> null
-        }
+        val resolvedErrorCategory = activeState.lastErrorCategory
         val lastScheduleOutcome = HydrationDeliveryOutcome.fromId(activeState.lastScheduleOutcome)
             ?.takeIf { it.isSchedulingOutcome }
             ?.id

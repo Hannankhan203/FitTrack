@@ -202,7 +202,7 @@ internal class HydrationAlarmDeliveryCoordinator(
             activeState.lastAttemptedSlotEpochMs,
         ).maxOrNull()
 
-        val decision = HydrationReminderPlanner.evaluateTrigger(
+        val rawDecision = HydrationReminderPlanner.evaluateTrigger(
             HydrationTriggerEvaluationInput(
                 activeOwnerUserId = activeOwner,
                 expectedOwnerUserId = payload.ownerUserId,
@@ -216,6 +216,42 @@ internal class HydrationAlarmDeliveryCoordinator(
                 lastFiredSlotEpochMs = effectiveDedupSlot,
             ),
         )
+        val decision = if (
+            rawDecision.shouldDeliverNotification &&
+            payload.triggerKind == HydrationTriggerKind.SNOOZE &&
+            (
+                activeState.snoozeUntilEpochMs == null ||
+                    (payload.plannedTriggerEpochMs != null &&
+                        payload.plannedTriggerEpochMs != activeState.snoozeUntilEpochMs) ||
+                    (payload.plannedTriggerEpochMs != null &&
+                        effectiveDedupSlot != null &&
+                        effectiveDedupSlot >= payload.plannedTriggerEpochMs)
+                )
+        ) {
+            rawDecision.copy(
+                outcome = HydrationTriggerOutcome.SUPPRESS_DUPLICATE_SLOT,
+                shouldDeliverNotification = false,
+                firedSlotEpochMs = null,
+                consumedSnooze = false,
+            )
+        } else {
+            rawDecision
+        }
+
+        val preservedOverdueMs = activeState.preservedOverdueTriggerEpochMs
+        val preservedOverdueRev = activeState.preservedOverdueRevision
+        val preservedOverdueReqCode = activeState.preservedOverdueRequestCode
+        val matchesPreservedOverdue =
+            preservedOverdueMs != null &&
+                payload.plannedTriggerEpochMs != null &&
+                payload.plannedTriggerEpochMs == preservedOverdueMs &&
+                (preservedOverdueRev == null || payload.scheduleRevision == preservedOverdueRev)
+        val incomingSlotMs = decision.firedSlotEpochMs ?: payload.plannedTriggerEpochMs ?: nowMs
+        val supersedesPreservedOverdue =
+            preservedOverdueMs != null &&
+                !matchesPreservedOverdue &&
+                (preservedOverdueRev == null || payload.scheduleRevision == preservedOverdueRev) &&
+                incomingSlotMs >= preservedOverdueMs
 
         if (!decision.shouldDeliverNotification) {
             val suppressionOutcome = mapSuppressionOutcome(decision.outcome)
@@ -223,6 +259,25 @@ internal class HydrationAlarmDeliveryCoordinator(
                 null
             } else {
                 payload.plannedTriggerEpochMs
+            }
+            val shouldClearPreservedOverdue =
+                matchesPreservedOverdue ||
+                    (supersedesPreservedOverdue && decision.outcome != HydrationTriggerOutcome.SUPPRESS_STALE_REVISION)
+            val eventsToAppend = buildEvents(
+                nowMs = nowMs,
+                includeAlarmReceived = ownerMatches,
+                plannedSlotEpochMs = eventSlot,
+                outcome = suppressionOutcome,
+            ).toMutableList()
+            if (shouldClearPreservedOverdue && preservedOverdueMs != null && nowMs > 0L) {
+                eventsToAppend.add(
+                    HydrationDeliveryEvent(
+                        eventEpochMs = nowMs,
+                        plannedSlotEpochMs = preservedOverdueMs,
+                        outcome = HydrationDeliveryOutcome.OVERDUE_ALARM_SUPERSEDED,
+                        errorCategory = null,
+                    ),
+                )
             }
             recordDiagnosticSafely {
                 store.recordAlarmDeliveryResult(
@@ -233,14 +288,25 @@ internal class HydrationAlarmDeliveryCoordinator(
                     clearAlarmPlanned = payload.plannedTriggerEpochMs == null,
                     deliveryOutcome = suppressionOutcome,
                     clearErrorCategory = true,
-                    eventsToAppend = buildEvents(
-                        nowMs = nowMs,
-                        includeAlarmReceived = ownerMatches,
-                        plannedSlotEpochMs = eventSlot,
-                        outcome = suppressionOutcome,
-                    ),
+                    clearPreservedOverdue = shouldClearPreservedOverdue,
+                    eventsToAppend = eventsToAppend,
                 )
             }
+            if (matchesPreservedOverdue &&
+                preservedOverdueReqCode != null &&
+                preservedOverdueReqCode != activeState.nextPlannedRequestCode
+            ) {
+                scheduler.cancelAlarmSlotOnly(preservedOverdueReqCode)
+            }
+            val futureAlreadyScheduledInSeparateSlot =
+                matchesPreservedOverdue &&
+                    activeState.nextPlannedRequestCode != null &&
+                    activeState.nextPlannedRequestCode != preservedOverdueReqCode &&
+                    decision.nextPlan.shouldScheduleAlarm &&
+                    decision.nextPlan.nextTriggerEpochMs != null &&
+                    decision.nextPlan.nextTriggerEpochMs == activeState.nextPlannedTriggerEpochMs &&
+                    decision.nextPlan.scheduleRevision == activeState.lastScheduledRevision &&
+                    decision.nextPlan.nextTriggerKind?.id == activeState.lastScheduledTriggerKind
             val syncResult = when (decision.outcome) {
                 HydrationTriggerOutcome.SUPPRESS_OWNER_MISMATCH ->
                     scheduler.syncSchedule(
@@ -248,12 +314,21 @@ internal class HydrationAlarmDeliveryCoordinator(
                         timeZone = timeZone,
                         forceReschedule = true,
                     )
+                HydrationTriggerOutcome.SUPPRESS_STALE_REVISION ->
+                    scheduler.applyPlan(
+                        ownerUserId = activeOwner,
+                        plan = decision.nextPlan,
+                        nowEpochMs = nowMs,
+                        timeZone = timeZone,
+                        forceReschedule = false,
+                    )
                 else ->
                     scheduler.applyPlan(
                         ownerUserId = activeOwner,
                         plan = decision.nextPlan,
                         nowEpochMs = nowMs,
-                        forceReschedule = true,
+                        timeZone = timeZone,
+                        forceReschedule = !futureAlreadyScheduledInSeparateSlot,
                     )
             }
             return HydrationAlarmHandlingResult(
@@ -283,8 +358,34 @@ internal class HydrationAlarmDeliveryCoordinator(
         }
 
         val eventSlot = payload.plannedTriggerEpochMs ?: decision.firedSlotEpochMs
+        val shouldClearPreservedOverdue = matchesPreservedOverdue || supersedesPreservedOverdue
 
         if (postResult.posted) {
+            val eventsToAppend = buildEvents(
+                nowMs = nowMs,
+                includeAlarmReceived = ownerMatches,
+                plannedSlotEpochMs = eventSlot,
+                outcome = HydrationDeliveryOutcome.NOTIFICATION_POSTED,
+            ).toMutableList()
+            if (matchesPreservedOverdue && nowMs > 0L) {
+                eventsToAppend.add(
+                    HydrationDeliveryEvent(
+                        eventEpochMs = nowMs,
+                        plannedSlotEpochMs = eventSlot,
+                        outcome = HydrationDeliveryOutcome.OVERDUE_ALARM_CAUGHT_UP,
+                        errorCategory = null,
+                    ),
+                )
+            } else if (supersedesPreservedOverdue && preservedOverdueMs != null && nowMs > 0L) {
+                eventsToAppend.add(
+                    HydrationDeliveryEvent(
+                        eventEpochMs = nowMs,
+                        plannedSlotEpochMs = preservedOverdueMs,
+                        outcome = HydrationDeliveryOutcome.OVERDUE_ALARM_SUPERSEDED,
+                        errorCategory = null,
+                    ),
+                )
+            }
             store.recordAlarmDeliveryResult(
                 ownerUserId = activeOwner,
                 recordAlarmReceived = ownerMatches,
@@ -298,12 +399,8 @@ internal class HydrationAlarmDeliveryCoordinator(
                 deliveryOutcome = HydrationDeliveryOutcome.NOTIFICATION_POSTED,
                 lastNotificationPostedEpochMs = nowMs,
                 clearErrorCategory = true,
-                eventsToAppend = buildEvents(
-                    nowMs = nowMs,
-                    includeAlarmReceived = ownerMatches,
-                    plannedSlotEpochMs = eventSlot,
-                    outcome = HydrationDeliveryOutcome.NOTIFICATION_POSTED,
-                ),
+                clearPreservedOverdue = shouldClearPreservedOverdue,
+                eventsToAppend = eventsToAppend,
             )
         } else {
             val sanitizedError = HydrationDiagnosticErrorCategory.sanitize(postResult.errorCategory)
@@ -325,6 +422,23 @@ internal class HydrationAlarmDeliveryCoordinator(
                 else ->
                     HydrationDiagnosticErrorCategory.RUNTIME_EXCEPTION
             }
+            val eventsToAppend = buildEvents(
+                nowMs = nowMs,
+                includeAlarmReceived = ownerMatches,
+                plannedSlotEpochMs = eventSlot,
+                outcome = failureOutcome,
+                errorCategory = effectiveError,
+            ).toMutableList()
+            if (supersedesPreservedOverdue && preservedOverdueMs != null && nowMs > 0L) {
+                eventsToAppend.add(
+                    HydrationDeliveryEvent(
+                        eventEpochMs = nowMs,
+                        plannedSlotEpochMs = preservedOverdueMs,
+                        outcome = HydrationDeliveryOutcome.OVERDUE_ALARM_SUPERSEDED,
+                        errorCategory = null,
+                    ),
+                )
+            }
             store.recordAlarmDeliveryResult(
                 ownerUserId = activeOwner,
                 recordAlarmReceived = ownerMatches,
@@ -336,21 +450,34 @@ internal class HydrationAlarmDeliveryCoordinator(
                 lastAttemptedSlotEpochMs = decision.firedSlotEpochMs,
                 deliveryOutcome = failureOutcome,
                 errorCategory = effectiveError,
-                eventsToAppend = buildEvents(
-                    nowMs = nowMs,
-                    includeAlarmReceived = ownerMatches,
-                    plannedSlotEpochMs = eventSlot,
-                    outcome = failureOutcome,
-                    errorCategory = effectiveError,
-                ),
+                clearPreservedOverdue = shouldClearPreservedOverdue,
+                eventsToAppend = eventsToAppend,
             )
         }
+
+        if (matchesPreservedOverdue &&
+            preservedOverdueReqCode != null &&
+            preservedOverdueReqCode != activeState.nextPlannedRequestCode
+        ) {
+            scheduler.cancelAlarmSlotOnly(preservedOverdueReqCode)
+        }
+
+        val futureAlreadyScheduledInSeparateSlot =
+            matchesPreservedOverdue &&
+                activeState.nextPlannedRequestCode != null &&
+                activeState.nextPlannedRequestCode != preservedOverdueReqCode &&
+                decision.nextPlan.shouldScheduleAlarm &&
+                decision.nextPlan.nextTriggerEpochMs != null &&
+                decision.nextPlan.nextTriggerEpochMs == activeState.nextPlannedTriggerEpochMs &&
+                decision.nextPlan.scheduleRevision == activeState.lastScheduledRevision &&
+                decision.nextPlan.nextTriggerKind?.id == activeState.lastScheduledTriggerKind
 
         val syncResult = scheduler.applyPlan(
             ownerUserId = activeOwner,
             plan = decision.nextPlan,
             nowEpochMs = nowMs,
-            forceReschedule = true,
+            timeZone = timeZone,
+            forceReschedule = !futureAlreadyScheduledInSeparateSlot,
         )
 
         return HydrationAlarmHandlingResult(

@@ -347,18 +347,19 @@ class HydrationReminderSchedulerTest {
     }
 
     @Test
-    fun syncSchedule_clearsMetadataWhenExpiredAlarmReplacementFails() {
+    fun syncSchedule_clearsMetadataWhenExpiredOutsideWindowAlarmReplacementFails() {
         val store = HydrationReminderStore(TestStorage())
         val backend = FakeAlarmBackend()
-        var nowMs = epochMs(2026, 3, 10, 9, 15)
+        var nowMs = epochMs(2026, 3, 10, 20, 15)
         val scheduler = createScheduler(store, backend) { nowMs }
 
         store.activateOwner(ownerId)
         store.saveOwnerSettings(ownerId, true, 8 * 60, 21 * 60, 60, true)
         assertEquals(HydrationScheduleSyncStatus.SCHEDULED, scheduler.syncSchedule().status)
+        assertEquals(epochMs(2026, 3, 10, 21, 0), backend.activeAlarm?.plannedTriggerEpochMs)
 
-        // Advance time past the 10:00 trigger so the previous alarm is no longer in the future.
-        nowMs = epochMs(2026, 3, 10, 10, 5)
+        // Advance time past the 21:00 trigger outside the active window -> alarm is invalidated/expired.
+        nowMs = epochMs(2026, 3, 10, 21, 5)
         backend.failSchedule = true
         val failed = scheduler.syncSchedule()
         assertEquals(HydrationScheduleSyncStatus.SCHEDULE_FAILED, failed.status)
@@ -369,7 +370,49 @@ class HydrationReminderSchedulerTest {
         assertNull(state.nextPlannedTriggerEpochMs)
         assertNull(state.lastScheduledRevision)
         assertNull(state.lastScheduledTriggerKind)
+        assertNull(state.preservedOverdueTriggerEpochMs)
         assertEquals(HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED.id, state.lastScheduleOutcome)
+        assertTrue(
+            state.deliveryEventHistory.any { it.outcome == HydrationDeliveryOutcome.OVERDUE_ALARM_SUPERSEDED },
+        )
+    }
+
+    @Test
+    fun syncSchedule_preservesValidOverdueAlarmWhenReplacementFails() {
+        val store = HydrationReminderStore(TestStorage())
+        val backend = FakeAlarmBackend()
+        var nowMs = epochMs(2026, 3, 10, 9, 15)
+        val scheduler = createScheduler(store, backend) { nowMs }
+
+        store.activateOwner(ownerId)
+        store.saveOwnerSettings(ownerId, true, 8 * 60, 21 * 60, 60, true)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, scheduler.syncSchedule().status)
+        val slot1000 = epochMs(2026, 3, 10, 10, 0)
+        assertEquals(slot1000, backend.activeAlarm?.plannedTriggerEpochMs)
+
+        // Advance time to 10:05 inside the active window; replacement (11:00) fails.
+        // The valid overdue 10:00 alarm MUST remain registered and never be cancelled.
+        nowMs = epochMs(2026, 3, 10, 10, 5)
+        backend.failSchedule = true
+        val failed = scheduler.syncSchedule()
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULE_FAILED, failed.status)
+        assertTrue(scheduler.hasPendingAlarm())
+        assertEquals(slot1000, backend.activeAlarm?.plannedTriggerEpochMs)
+        assertEquals(0, backend.cancelCallCount)
+        val state = store.readActiveState()
+        assertNull(state.nextPlannedTriggerEpochMs)
+        assertNull(state.lastScheduledRevision)
+        assertNull(state.lastScheduledTriggerKind)
+        assertEquals(slot1000, state.preservedOverdueTriggerEpochMs)
+        assertEquals(2L, state.preservedOverdueRevision)
+        assertEquals(HydrationTriggerKind.REGULAR.id, state.preservedOverdueTriggerKind)
+        assertEquals(HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED.id, state.lastScheduleOutcome)
+        assertTrue(
+            state.deliveryEventHistory.any {
+                it.outcome == HydrationDeliveryOutcome.OVERDUE_ALARM_PRESERVED &&
+                    it.plannedSlotEpochMs == slot1000
+            },
+        )
     }
 
     @Test
@@ -575,5 +618,173 @@ class HydrationReminderSchedulerTest {
         // clearFailedAttempt cleared attempted slot while preserving fired slot.
         assertNull(afterFail.lastAttemptedSlotEpochMs)
         assertEquals(epochMs(2026, 3, 10, 9, 0), afterFail.lastFiredSlotEpochMs)
+    }
+
+    @Test
+    fun syncSchedule_preservesValidOverdue1201WhileScheduling1231StaysIdempotentAndBounded() {
+        val store = HydrationReminderStore(TestStorage())
+        val gateway = FakePlatformAlarmGateway()
+        val backend = AndroidHydrationAlarmBackend(gateway, sdkInt = Build.VERSION_CODES.TIRAMISU)
+        val slot1131 = epochMs(2026, 3, 10, 11, 31)
+        val slot1201 = epochMs(2026, 3, 10, 12, 1)
+        val slot1231 = epochMs(2026, 3, 10, 12, 31)
+        val slot1301 = epochMs(2026, 3, 10, 13, 1)
+        var nowMs = epochMs(2026, 3, 10, 11, 45)
+        val scheduler = createScheduler(store, backend) { nowMs }
+
+        store.activateOwner(ownerId)
+        store.saveOwnerSettings(ownerId, true, 1, 0, 30, true)
+        store.updateScheduleRuntimeState(ownerId, lastFiredSlotEpochMs = slot1131)
+
+        // 1. At 11:45, schedule 12:01 in primary slot 42003.
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, scheduler.syncSchedule().status)
+        assertEquals(setOf(42003), gateway.activeAlarmsBySlot.keys)
+        assertEquals(slot1201, gateway.activeAlarmsBySlot[42003]?.first)
+
+        // 2. Clock advances to 12:02:08 while 12:01 alarm is still overdue in AlarmManager.
+        // Routine syncSchedule() MUST preserve 12:01 (42003) and schedule 12:31 in alternate slot 42007.
+        nowMs = epochMs(2026, 3, 10, 12, 2) + 8_000L
+        gateway.eventLog.clear()
+        val syncAt1202 = scheduler.syncSchedule()
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, syncAt1202.status)
+        assertEquals(setOf(42003, 42007), gateway.activeAlarmsBySlot.keys)
+        assertEquals(slot1201, gateway.activeAlarmsBySlot[42003]?.first)
+        assertEquals(slot1231, gateway.activeAlarmsBySlot[42007]?.first)
+        assertFalse(gateway.eventLog.any { it.startsWith("cancel:") })
+
+        val state1202 = store.readActiveState()
+        assertEquals(slot1201, state1202.preservedOverdueTriggerEpochMs)
+        assertEquals(42003, state1202.preservedOverdueRequestCode)
+        assertEquals(slot1231, state1202.nextPlannedTriggerEpochMs)
+        assertEquals(42007, state1202.nextPlannedRequestCode)
+        assertEquals(1, state1202.deliveryEventHistory.count { it.outcome == HydrationDeliveryOutcome.OVERDUE_ALARM_PRESERVED })
+        assertEquals(2, state1202.deliveryEventHistory.count { it.outcome == HydrationDeliveryOutcome.ALARM_SCHEDULED })
+
+        // 3. Repeated routine syncSchedule() calls while 12:01 overdue & 12:31 future remain idempotent.
+        nowMs = epochMs(2026, 3, 10, 12, 10)
+        gateway.eventLog.clear()
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, scheduler.syncSchedule().status)
+        assertEquals(emptyList<String>(), gateway.eventLog)
+        assertEquals(setOf(42003, 42007), gateway.activeAlarmsBySlot.keys)
+        assertEquals(1, store.readActiveState().deliveryEventHistory.count { it.outcome == HydrationDeliveryOutcome.OVERDUE_ALARM_PRESERVED })
+
+        // 4. Advance to 12:32 before either fired: newer overdue 12:31 supersedes older 12:01,
+        // cancels 42003, and schedules 13:01 in 42003 (strictly bounded to 2 active slots).
+        nowMs = epochMs(2026, 3, 10, 12, 32)
+        gateway.eventLog.clear()
+        val syncAt1232 = scheduler.syncSchedule()
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, syncAt1232.status)
+        assertEquals(setOf(42003, 42007), gateway.activeAlarmsBySlot.keys)
+        assertEquals(slot1301, gateway.activeAlarmsBySlot[42003]?.first)
+        assertEquals(slot1231, gateway.activeAlarmsBySlot[42007]?.first)
+        val state1232 = store.readActiveState()
+        assertEquals(slot1231, state1232.preservedOverdueTriggerEpochMs)
+        assertEquals(42007, state1232.preservedOverdueRequestCode)
+        assertEquals(slot1301, state1232.nextPlannedTriggerEpochMs)
+        assertEquals(42003, state1232.nextPlannedRequestCode)
+        assertTrue(
+            state1232.deliveryEventHistory.any {
+                it.outcome == HydrationDeliveryOutcome.OVERDUE_ALARM_SUPERSEDED &&
+                    it.plannedSlotEpochMs == slot1201
+            },
+        )
+        assertTrue(
+            state1232.deliveryEventHistory.any {
+                it.outcome == HydrationDeliveryOutcome.OVERDUE_ALARM_PRESERVED &&
+                    it.plannedSlotEpochMs == slot1231
+            },
+        )
+    }
+
+    @Test
+    fun syncSchedule_supersedesAndCancelsOverdueAlarmAcrossSettingsGoalPauseSnoozeOutsideWindowAndOwnerChange() {
+        val store = HydrationReminderStore(TestStorage())
+        val gateway = FakePlatformAlarmGateway()
+        val backend = AndroidHydrationAlarmBackend(gateway, sdkInt = Build.VERSION_CODES.TIRAMISU)
+        var nowMs = epochMs(2026, 3, 10, 9, 45)
+        val scheduler = createScheduler(store, backend) { nowMs }
+
+        store.activateOwner(ownerId)
+        store.saveOwnerSettings(ownerId, true, 8 * 60, 21 * 60, 60, true)
+
+        // Helper to put an overdue alarm in preserved state alongside future slot.
+        fun establishOverdue1000AndFuture1100() {
+            nowMs = epochMs(2026, 3, 10, 9, 45)
+            store.saveOwnerSettings(ownerId, true, 8 * 60, 21 * 60, 60, true)
+            store.updateHydrationSnapshot(ownerId, "2026-03-10", 500, 2500)
+            store.updateScheduleRuntimeState(ownerId, clearSnooze = true)
+            assertEquals(HydrationScheduleSyncStatus.SCHEDULED, scheduler.syncSchedule().status)
+            nowMs = epochMs(2026, 3, 10, 10, 5)
+            assertEquals(HydrationScheduleSyncStatus.SCHEDULED, scheduler.syncSchedule().status)
+            assertEquals(2, gateway.activeAlarmsBySlot.size)
+        }
+
+        // 1. Settings / revision change invalidates preserved overdue -> cancels overdue token & records OVERDUE_ALARM_SUPERSEDED.
+        establishOverdue1000AndFuture1100()
+        val overdueCodeSettings = store.readActiveState().preservedOverdueRequestCode!!
+        val originalOverdueToken = gateway.tokensBySlot[overdueCodeSettings]!!
+        gateway.eventLog.clear()
+        val updatedSettingsRev = store.saveOwnerSettings(ownerId, true, 8 * 60, 21 * 60, 30, true).value!!.scheduleRevision
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, scheduler.syncSchedule().status)
+        assertTrue(originalOverdueToken.cancelled)
+        assertTrue("cancel:$overdueCodeSettings" in gateway.eventLog)
+        assertEquals(1, gateway.activeAlarmsBySlot.size)
+        val remainingAfterSettingsChange = gateway.activeAlarmsBySlot.values.single()
+        assertEquals(epochMs(2026, 3, 10, 10, 30), remainingAfterSettingsChange.first)
+        assertEquals(updatedSettingsRev, remainingAfterSettingsChange.second.spec.scheduleRevision)
+        assertNull(store.readActiveState().preservedOverdueTriggerEpochMs)
+        assertTrue(
+            store.readActiveState().deliveryEventHistory.any {
+                it.outcome == HydrationDeliveryOutcome.OVERDUE_ALARM_SUPERSEDED &&
+                    it.plannedSlotEpochMs == epochMs(2026, 3, 10, 10, 0)
+            },
+        )
+
+        // 2. Goal pause invalidates preserved overdue.
+        establishOverdue1000AndFuture1100()
+        store.updateHydrationSnapshot(ownerId, "2026-03-10", 2500, 2500)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, scheduler.syncSchedule().status)
+        assertEquals(1, gateway.activeAlarmsBySlot.size)
+        assertEquals(epochMs(2026, 3, 11, 8, 0), gateway.activeAlarmsBySlot.values.single().first)
+        assertNull(store.readActiveState().preservedOverdueTriggerEpochMs)
+
+        // 3. Snooze invalidates preserved regular overdue.
+        establishOverdue1000AndFuture1100()
+        val snoozeTarget = epochMs(2026, 3, 10, 10, 35)
+        store.updateScheduleRuntimeState(ownerId, snoozeUntilEpochMs = snoozeTarget)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, scheduler.syncSchedule().status)
+        assertEquals(1, gateway.activeAlarmsBySlot.size)
+        assertEquals(snoozeTarget, gateway.activeAlarmsBySlot.values.single().first)
+        assertNull(store.readActiveState().preservedOverdueTriggerEpochMs)
+
+        // 4. Outside active window invalidates preserved overdue.
+        nowMs = epochMs(2026, 3, 10, 20, 45)
+        store.updateScheduleRuntimeState(ownerId, clearSnooze = true)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, scheduler.syncSchedule().status)
+        nowMs = epochMs(2026, 3, 10, 21, 5)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, scheduler.syncSchedule().status)
+        assertEquals(1, gateway.activeAlarmsBySlot.size)
+        assertEquals(epochMs(2026, 3, 11, 8, 0), gateway.activeAlarmsBySlot.values.single().first)
+        assertNull(store.readActiveState().preservedOverdueTriggerEpochMs)
+        assertTrue(
+            store.readActiveState().deliveryEventHistory.any {
+                it.outcome == HydrationDeliveryOutcome.OVERDUE_ALARM_SUPERSEDED &&
+                    it.plannedSlotEpochMs == epochMs(2026, 3, 10, 21, 0)
+            },
+        )
+
+        // 5. Owner switch cancels Owner A's overdue alarm and does NOT leak OVERDUE_ALARM_SUPERSEDED into Owner B.
+        establishOverdue1000AndFuture1100()
+        store.activateOwner(secondOwnerId)
+        store.saveOwnerSettings(secondOwnerId, true, 8 * 60, 21 * 60, 60, true)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, scheduler.syncSchedule().status)
+        assertEquals(1, gateway.activeAlarmsBySlot.size)
+        assertEquals(secondOwnerId, gateway.activeAlarmsBySlot.values.single().second.spec.ownerUserId)
+        val ownerBState = store.readActiveState()
+        assertFalse(
+            ownerBState.deliveryEventHistory.any {
+                it.outcome == HydrationDeliveryOutcome.OVERDUE_ALARM_SUPERSEDED
+            },
+        )
     }
 }

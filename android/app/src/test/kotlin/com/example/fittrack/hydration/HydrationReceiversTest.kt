@@ -46,6 +46,7 @@ class HydrationReceiversTest {
     }
 
     private class FakeAlarmBackend : HydrationAlarmBackend {
+        val slots = linkedMapOf<Int, HydrationAlarmIntentSpec>()
         var activeAlarm: HydrationAlarmIntentSpec? = null
         val scheduledHistory = mutableListOf<HydrationAlarmIntentSpec>()
         var failNextSchedule: HydrationAlarmScheduleResult? = null
@@ -54,24 +55,71 @@ class HydrationReceiversTest {
         override fun scheduleSingleAlarm(spec: HydrationAlarmIntentSpec): Boolean =
             scheduleSingleAlarmDetailed(spec).scheduled
 
-        override fun scheduleSingleAlarmDetailed(spec: HydrationAlarmIntentSpec): HydrationAlarmScheduleResult {
+        override fun scheduleSingleAlarmDetailed(spec: HydrationAlarmIntentSpec): HydrationAlarmScheduleResult =
+            scheduleAlarmPreservingOverdue(spec, preservedOverdueRequestCode = null)
+
+        override fun scheduleAlarmPreservingOverdue(
+            spec: HydrationAlarmIntentSpec,
+            preservedOverdueRequestCode: Int?,
+        ): HydrationAlarmScheduleResult {
             val failure = failNextSchedule
             if (failure != null) {
                 failNextSchedule = null
                 return failure
             }
-            activeAlarm = spec
+            val candidateSlots = listOf(
+                HydrationReminderScheduler.ALARM_INTENT_REQUEST_CODE,
+                HydrationReminderScheduler.ALT_ALARM_INTENT_REQUEST_CODE,
+            )
+            val targetCode = candidateSlots
+                .filter { it != preservedOverdueRequestCode }
+                .firstOrNull { it !in slots }
+                ?: candidateSlots.firstOrNull { it != preservedOverdueRequestCode }
+                ?: HydrationReminderScheduler.ALARM_INTENT_REQUEST_CODE
+
+            val iterator = slots.entries.iterator()
+            while (iterator.hasNext()) {
+                val entry = iterator.next()
+                if (entry.key != preservedOverdueRequestCode) {
+                    iterator.remove()
+                }
+            }
+            slots[targetCode] = spec.copy(requestCode = targetCode)
+            activeAlarm = slots[targetCode]
             forceMissingPendingAlarm = false
-            scheduledHistory.add(spec)
-            return HydrationAlarmScheduleResult(scheduled = true)
+            scheduledHistory.add(slots[targetCode]!!)
+            return HydrationAlarmScheduleResult(
+                scheduled = true,
+                assignedRequestCode = targetCode,
+            )
         }
 
         override fun hasPendingAlarm(packageName: String): Boolean =
-            !forceMissingPendingAlarm && activeAlarm != null
+            !forceMissingPendingAlarm && slots.isNotEmpty()
+
+        override fun hasPendingAlarm(packageName: String, requestCode: Int): Boolean =
+            !forceMissingPendingAlarm && slots.containsKey(requestCode)
+
+        override fun resolvePendingRequestCode(packageName: String, preferredRequestCode: Int?): Int? {
+            if (forceMissingPendingAlarm) return null
+            if (preferredRequestCode != null && slots.containsKey(preferredRequestCode)) {
+                return preferredRequestCode
+            }
+            return slots.keys.firstOrNull()
+        }
 
         override fun cancelPendingAlarm(packageName: String): Boolean {
+            slots.clear()
             activeAlarm = null
             return true
+        }
+
+        override fun cancelAlarmSlot(packageName: String, requestCode: Int): Boolean {
+            val removed = slots.remove(requestCode)
+            if (activeAlarm?.requestCode == requestCode || slots.isEmpty()) {
+                activeAlarm = slots.values.lastOrNull()
+            }
+            return removed != null
         }
     }
 
@@ -1348,5 +1396,265 @@ class HydrationReceiversTest {
         assertEquals(HydrationScheduleSyncStatus.SCHEDULED, recovered.scheduleSyncStatus)
         assertTrue(fx.scheduler.hasPendingAlarm())
         assertEquals(slot0201, fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+    }
+
+    @Test
+    fun alarmCoordinator_catchesUpPreservedOverdue1201WithFuture1231IntactAndSuppressesDuplicateReplay() {
+        val slot1131 = epochMs(2026, 3, 10, 11, 31)
+        val slot1201 = epochMs(2026, 3, 10, 12, 1)
+        val slot1231 = epochMs(2026, 3, 10, 12, 31)
+        val slot1301 = epochMs(2026, 3, 10, 13, 1)
+        val fx = fixture(epochMs(2026, 3, 10, 11, 45))
+        fx.store.activateOwner(ownerA)
+        val rev = fx.store.saveOwnerSettings(ownerA, true, 1, 0, 30, true).value!!.scheduleRevision
+        fx.store.updateScheduleRuntimeState(ownerA, lastFiredSlotEpochMs = slot1131)
+
+        // Schedule 12:01 initially in 42003.
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, fx.scheduler.syncSchedule().status)
+        assertEquals(slot1201, fx.alarmBackend.slots[42003]?.plannedTriggerEpochMs)
+
+        // Routine sync at 12:02:08 preserves 12:01 (42003) and schedules 12:31 (42007).
+        fx.setNow(epochMs(2026, 3, 10, 12, 2) + 8_000L)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, fx.scheduler.syncSchedule().status)
+        assertEquals(setOf(42003, 42007), fx.alarmBackend.slots.keys)
+
+        // Delayed 12:01 arrives at 12:03 -> posts 1 notification, records OVERDUE_ALARM_CAUGHT_UP,
+        // cleans up 42003, and keeps 12:31 intact in 42007 without cancel/re-create churn.
+        fx.setNow(epochMs(2026, 3, 10, 12, 3))
+        val historyCountBeforeCatchUp = fx.alarmBackend.scheduledHistory.size
+        val caughtUp = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot1201,
+            ),
+        )
+        assertTrue(caughtUp.deliveredNotification)
+        assertEquals(HydrationTriggerOutcome.DELIVER, caughtUp.outcome)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, caughtUp.scheduleSyncStatus)
+        assertEquals(1, fx.notificationBackend.postCount)
+        assertEquals(historyCountBeforeCatchUp, fx.alarmBackend.scheduledHistory.size)
+        assertEquals(setOf(42007), fx.alarmBackend.slots.keys)
+        assertEquals(slot1231, fx.alarmBackend.slots[42007]?.plannedTriggerEpochMs)
+
+        val stateAfterCatchUp = fx.store.readActiveState()
+        assertEquals(slot1201, stateAfterCatchUp.lastFiredSlotEpochMs)
+        assertNull(stateAfterCatchUp.preservedOverdueTriggerEpochMs)
+        assertEquals(HydrationDeliveryOutcome.NOTIFICATION_POSTED.id, stateAfterCatchUp.lastDeliveryOutcome)
+        assertTrue(
+            stateAfterCatchUp.deliveryEventHistory.any {
+                it.outcome == HydrationDeliveryOutcome.OVERDUE_ALARM_CAUGHT_UP &&
+                    it.plannedSlotEpochMs == slot1201
+            },
+        )
+
+        // Duplicate replay of 12:01 at 12:04 is strictly suppressed (no double notification).
+        fx.setNow(epochMs(2026, 3, 10, 12, 4))
+        val replay = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot1201,
+            ),
+        )
+        assertFalse(replay.deliveredNotification)
+        assertEquals(HydrationTriggerOutcome.SUPPRESS_DUPLICATE_SLOT, replay.outcome)
+        assertEquals(1, fx.notificationBackend.postCount)
+
+        // Next regular slot 12:31 fires normally and chains 13:01.
+        fx.setNow(slot1231)
+        val regular1231 = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot1231,
+            ),
+        )
+        assertTrue(regular1231.deliveredNotification)
+        assertEquals(2, fx.notificationBackend.postCount)
+        assertEquals(slot1301, fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+    }
+
+    @Test
+    fun alarmCoordinator_neverRecordsCaughtUpWhenPreservedOverdueDeliveryFailsOrIsSuppressed() {
+        val slot1131 = epochMs(2026, 3, 10, 11, 31)
+        val slot1201 = epochMs(2026, 3, 10, 12, 1)
+        val slot1231 = epochMs(2026, 3, 10, 12, 31)
+        val fx = fixture(epochMs(2026, 3, 10, 11, 45))
+        fx.store.activateOwner(ownerA)
+        val rev = fx.store.saveOwnerSettings(ownerA, true, 1, 0, 30, true).value!!.scheduleRevision
+        fx.store.updateScheduleRuntimeState(ownerA, lastFiredSlotEpochMs = slot1131)
+
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, fx.scheduler.syncSchedule().status)
+        fx.setNow(epochMs(2026, 3, 10, 12, 2))
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, fx.scheduler.syncSchedule().status)
+
+        // 1. Permission denied when delayed 12:01 delivers -> clears preserved overdue, keeps 12:31, NO OVERDUE_ALARM_CAUGHT_UP.
+        fx.notificationBackend.permissionAllowed = false
+        val denied = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot1201,
+            ),
+        )
+        assertFalse(denied.deliveredNotification)
+        val stateAfterDeny = fx.store.readActiveState()
+        assertEquals(HydrationDeliveryOutcome.SUPPRESSED_PERMISSION_DENIED.id, stateAfterDeny.lastDeliveryOutcome)
+        assertNull(stateAfterDeny.preservedOverdueTriggerEpochMs)
+        assertFalse(stateAfterDeny.deliveryEventHistory.any { it.outcome == HydrationDeliveryOutcome.OVERDUE_ALARM_CAUGHT_UP })
+        assertEquals(slot1231, fx.alarmBackend.slots[42007]?.plannedTriggerEpochMs)
+
+        // 2. Re-establish preserved overdue, then goal reaches before overdue fires -> SUPPRESSED_GOAL_REACHED + OVERDUE_ALARM_SUPERSEDED (no CAUGHT_UP).
+        fx.notificationBackend.permissionAllowed = true
+        fx.store.updateScheduleRuntimeState(ownerA, clearLastAttemptedSlot = true)
+        fx.setNow(epochMs(2026, 3, 10, 12, 4))
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, fx.scheduler.syncSchedule().status)
+        fx.store.updateScheduleRuntimeState(
+            ownerUserId = ownerA,
+            preservedOverdueTriggerEpochMs = slot1201,
+            preservedOverdueRevision = rev,
+            preservedOverdueTriggerKind = HydrationTriggerKind.REGULAR.id,
+            preservedOverdueRequestCode = 42003,
+        )
+        fx.store.updateHydrationSnapshot(ownerA, "2026-03-10", 2500, 2500)
+        val goalSuppressed = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot1201,
+            ),
+        )
+        assertFalse(goalSuppressed.deliveredNotification)
+        assertEquals(HydrationTriggerOutcome.SUPPRESS_GOAL_REACHED, goalSuppressed.outcome)
+        val afterGoal = fx.store.readActiveState()
+        assertFalse(afterGoal.deliveryEventHistory.any { it.outcome == HydrationDeliveryOutcome.OVERDUE_ALARM_CAUGHT_UP })
+        assertTrue(
+            afterGoal.deliveryEventHistory.any {
+                it.outcome == HydrationDeliveryOutcome.OVERDUE_ALARM_SUPERSEDED &&
+                    it.plannedSlotEpochMs == slot1201
+            },
+        )
+        assertEquals(epochMs(2026, 3, 11, 0, 1), fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+    }
+
+    @Test
+    fun alarmCoordinator_handlesBoth1201And1231PendingWithoutDuplicateBurstNotifications() {
+        val slot1131 = epochMs(2026, 3, 10, 11, 31)
+        val slot1201 = epochMs(2026, 3, 10, 12, 1)
+        val slot1231 = epochMs(2026, 3, 10, 12, 31)
+        val slot1301 = epochMs(2026, 3, 10, 13, 1)
+
+        // Order A: 12:31 fires at 12:32 BEFORE delayed 12:01 arrives -> 1 notification total, 12:01 superseded.
+        val fxA = fixture(epochMs(2026, 3, 10, 11, 45))
+        fxA.store.activateOwner(ownerA)
+        val revA = fxA.store.saveOwnerSettings(ownerA, true, 1, 0, 30, true).value!!.scheduleRevision
+        fxA.store.updateScheduleRuntimeState(ownerA, lastFiredSlotEpochMs = slot1131)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, fxA.scheduler.syncSchedule().status)
+        fxA.setNow(epochMs(2026, 3, 10, 12, 2))
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, fxA.scheduler.syncSchedule().status)
+
+        fxA.setNow(epochMs(2026, 3, 10, 12, 32))
+        val first1231 = fxA.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = revA,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot1231,
+            ),
+        )
+        assertTrue(first1231.deliveredNotification)
+        assertEquals(slot1301, fxA.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+        assertTrue(
+            fxA.store.readActiveState().deliveryEventHistory.any {
+                it.outcome == HydrationDeliveryOutcome.OVERDUE_ALARM_SUPERSEDED &&
+                    it.plannedSlotEpochMs == slot1201
+            },
+        )
+        val late1201After1231 = fxA.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = revA,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot1201,
+            ),
+        )
+        assertFalse(late1201After1231.deliveredNotification)
+        assertEquals(HydrationTriggerOutcome.SUPPRESS_DUPLICATE_SLOT, late1201After1231.outcome)
+        assertEquals(1, fxA.notificationBackend.postCount)
+
+        // Order B: delayed 12:01 arrives at 12:32 BEFORE 12:31 fires -> 1 notification total, OVERDUE_ALARM_CAUGHT_UP,
+        // lastFiredSlot advances to 12:31, schedules 13:01, and stray 12:31 is suppressed as duplicate.
+        val fxB = fixture(epochMs(2026, 3, 10, 11, 45))
+        fxB.store.activateOwner(ownerA)
+        val revB = fxB.store.saveOwnerSettings(ownerA, true, 1, 0, 30, true).value!!.scheduleRevision
+        fxB.store.updateScheduleRuntimeState(ownerA, lastFiredSlotEpochMs = slot1131)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, fxB.scheduler.syncSchedule().status)
+        fxB.setNow(epochMs(2026, 3, 10, 12, 2))
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, fxB.scheduler.syncSchedule().status)
+
+        fxB.setNow(epochMs(2026, 3, 10, 12, 32))
+        val first1201 = fxB.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = revB,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot1201,
+            ),
+        )
+        assertTrue(first1201.deliveredNotification)
+        assertEquals(slot1231, fxB.store.readActiveState().lastFiredSlotEpochMs)
+        assertEquals(slot1301, fxB.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+        assertTrue(
+            fxB.store.readActiveState().deliveryEventHistory.any {
+                it.outcome == HydrationDeliveryOutcome.OVERDUE_ALARM_CAUGHT_UP
+            },
+        )
+        val late1231After1201 = fxB.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = revB,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot1231,
+            ),
+        )
+        assertFalse(late1231After1201.deliveredNotification)
+        assertEquals(HydrationTriggerOutcome.SUPPRESS_DUPLICATE_SLOT, late1231After1201.outcome)
+        assertEquals(1, fxB.notificationBackend.postCount)
+    }
+
+    @Test
+    fun systemCoordinator_bootCompletedClearsStalePreservedOverdueBeforeSync() {
+        val fx = fixture(epochMs(2026, 3, 10, 12, 2))
+        fx.store.activateOwner(ownerA)
+        val rev = fx.store.saveOwnerSettings(ownerA, true, 1, 0, 30, true).value!!.scheduleRevision
+        fx.store.updateScheduleRuntimeState(
+            ownerUserId = ownerA,
+            preservedOverdueTriggerEpochMs = epochMs(2026, 3, 10, 12, 1),
+            preservedOverdueRevision = rev,
+            preservedOverdueTriggerKind = HydrationTriggerKind.REGULAR.id,
+            preservedOverdueRequestCode = 42003,
+        )
+
+        val bootResult = fx.systemCoordinator.handleAction(Intent.ACTION_BOOT_COMPLETED)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, bootResult.scheduleSyncStatus)
+        val state = fx.store.readActiveState()
+        assertNull(state.preservedOverdueTriggerEpochMs)
+        assertEquals(epochMs(2026, 3, 10, 12, 31), state.nextPlannedTriggerEpochMs)
+        assertFalse(state.deliveryEventHistory.any { it.outcome == HydrationDeliveryOutcome.OVERDUE_ALARM_SUPERSEDED })
     }
 }
