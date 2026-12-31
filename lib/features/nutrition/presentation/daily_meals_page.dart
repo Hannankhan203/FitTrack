@@ -37,6 +37,8 @@ class DailyMealsPage extends StatefulWidget {
     this.pageHeading,
     this.visible = true,
     this.clock,
+    this.focusedMealType,
+    this.focusRequestId = 0,
   });
   final int refreshVersion;
   final MealRepository? repository;
@@ -48,6 +50,8 @@ class DailyMealsPage extends StatefulWidget {
   final Widget? pageHeading;
   final bool visible;
   final DateTime Function()? clock;
+  final MealType? focusedMealType;
+  final int focusRequestId;
   @override
   State<DailyMealsPage> createState() => _DailyMealsPageState();
 }
@@ -60,6 +64,12 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
   late Future<MealRepositoryResult<List<MealEntry>>> _entries;
   bool _editing = false;
   final Set<String> _deletingEntryIds = {};
+  final Map<MealType, GlobalKey> _mealGroupKeys = {
+    for (final meal in MealType.values) meal: GlobalKey(),
+  };
+  MealType? _pendingScrollMealType;
+  int _handledFocusRequestId = 0;
+  bool _scrollToMealScheduled = false;
   MealRepository? get _repository =>
       widget.repository ?? FoodRepositoryScope.mealOf(context);
   FoodRepository get _foods =>
@@ -67,6 +77,7 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
   @override
   void initState() {
     super.initState();
+    _capturePendingFocusRequest();
     _entries = Future.value(
       const MealRepositoryFailure(MealRepositoryFailureKind.unavailable),
     );
@@ -90,6 +101,38 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
     if (dateChanged || repositoryChanged || refreshChanged) {
       _entries = _loadFor(_date);
     }
+    _capturePendingFocusRequest();
+  }
+
+  void _capturePendingFocusRequest() {
+    final requestedMeal = widget.focusedMealType;
+    if (requestedMeal == null ||
+        widget.focusRequestId == _handledFocusRequestId) {
+      return;
+    }
+    _handledFocusRequestId = widget.focusRequestId;
+    _pendingScrollMealType = requestedMeal;
+  }
+
+  void _scheduleScrollToPendingMeal() {
+    final targetMeal = _pendingScrollMealType;
+    if (targetMeal == null || _scrollToMealScheduled) return;
+    _scrollToMealScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollToMealScheduled = false;
+      if (!mounted) return;
+      final mealToReveal = _pendingScrollMealType;
+      _pendingScrollMealType = null;
+      if (mealToReveal == null) return;
+      final targetContext = _mealGroupKeys[mealToReveal]?.currentContext;
+      if (targetContext == null) return;
+      Scrollable.ensureVisible(
+        targetContext,
+        alignment: 0.1,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOutCubic,
+      );
+    });
   }
 
   DateTime _today() => stepsCalendarDate((widget.clock ?? DateTime.now)());
@@ -349,6 +392,9 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
                         final mealSectionHeading = entries.isEmpty
                             ? 'Choose a meal to start'
                             : 'Add food to a meal';
+                        if (_pendingScrollMealType != null) {
+                          _scheduleScrollToPendingMeal();
+                        }
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -387,18 +433,21 @@ class _DailyMealsPageState extends State<DailyMealsPage> {
                             ) ...[
                               if (index > 0)
                                 const SizedBox(height: AppSpacing.sm),
-                              _MealGroupCard(
-                                meal: MealType.values[index],
-                                entries: entries
-                                    .where(
-                                      (item) =>
-                                          item.mealType ==
-                                          MealType.values[index],
-                                    )
-                                    .toList(),
-                                onAdd: () => _add(MealType.values[index]),
-                                onEdit: _edit,
-                                onDelete: _delete,
+                              KeyedSubtree(
+                                key: _mealGroupKeys[MealType.values[index]],
+                                child: _MealGroupCard(
+                                  meal: MealType.values[index],
+                                  entries: entries
+                                      .where(
+                                        (item) =>
+                                            item.mealType ==
+                                            MealType.values[index],
+                                      )
+                                      .toList(),
+                                  onAdd: () => _add(MealType.values[index]),
+                                  onEdit: _edit,
+                                  onDelete: _delete,
+                                ),
                               ),
                             ],
                           ],

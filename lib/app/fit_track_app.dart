@@ -25,11 +25,15 @@ import '../features/steps/presentation/daily_steps_repository_scope.dart';
 import '../features/steps/presentation/step_notification_content.dart';
 import '../features/steps/presentation/step_notification_coordinator.dart';
 import '../features/steps/presentation/step_notification_coordinator_scope.dart';
+import '../features/nutrition/data/method_channel_nutrition_reminder_service.dart';
 import '../features/nutrition/data/unavailable_food_repository.dart';
 import '../features/nutrition/domain/food_repository.dart';
 import '../features/nutrition/presentation/food_repository_scope.dart';
 import '../features/nutrition/domain/meal_repository.dart';
 import '../features/nutrition/domain/nutrition_goals_repository.dart';
+import '../features/nutrition/domain/nutrition_reminder_repository.dart';
+import '../features/nutrition/presentation/nutrition_reminder_controller.dart';
+import '../features/nutrition/presentation/nutrition_reminder_scope.dart';
 import '../features/hydration/data/method_channel_hydration_reminder_service.dart';
 import '../features/hydration/domain/hydration_reminder_repository.dart';
 import '../features/hydration/domain/hydration_repository.dart';
@@ -108,6 +112,8 @@ class FitTrackApp extends StatefulWidget {
     this.stepNotificationCoordinator,
     this.hydrationReminderRepository,
     this.hydrationReminderController,
+    this.nutritionReminderRepository,
+    this.nutritionReminderController,
     super.key,
   });
   final AuthRepository? authRepository;
@@ -145,6 +151,8 @@ class FitTrackApp extends StatefulWidget {
   final StepNotificationCoordinator? stepNotificationCoordinator;
   final HydrationReminderRepository? hydrationReminderRepository;
   final HydrationReminderController? hydrationReminderController;
+  final NutritionReminderRepository? nutritionReminderRepository;
+  final NutritionReminderController? nutritionReminderController;
   @override
   State<FitTrackApp> createState() => _FitTrackAppState();
 }
@@ -177,6 +185,8 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
   StepNotificationCoordinator? _stepNotificationCoordinator;
   late final HydrationReminderController? _hydrationReminderController =
       _createHydrationReminderController();
+  late final NutritionReminderController? _nutritionReminderController =
+      _createNutritionReminderController();
   bool get _ownsController => widget.sessionController == null;
   bool get _ownsStepTrackerController =>
       widget.automaticStepTrackerController == null &&
@@ -187,6 +197,9 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
   bool get _ownsHydrationReminderController =>
       widget.hydrationReminderController == null &&
       _hydrationReminderController != null;
+  bool get _ownsNutritionReminderController =>
+      widget.nutritionReminderController == null &&
+      _nutritionReminderController != null;
 
   StepNotificationMetricsController?
   _createStepNotificationMetricsController() {
@@ -264,6 +277,23 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
     );
   }
 
+  NutritionReminderController? _createNutritionReminderController() {
+    if (widget.nutritionReminderController != null) {
+      return widget.nutritionReminderController;
+    }
+    if (widget.nutritionReminderRepository == null &&
+        widget.mealRepository == null &&
+        widget.nutritionGoalsRepository == null &&
+        widget.foodRepository == null) {
+      return null;
+    }
+    return NutritionReminderController(
+      repository:
+          widget.nutritionReminderRepository ??
+          MethodChannelNutritionReminderService(),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -274,6 +304,8 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
     _automaticStepTrackerController?.bindAuthController(_controller);
     _hydrationReminderController?.bindAuthController(_controller);
     unawaited(_hydrationReminderController?.startDestinationListening());
+    _nutritionReminderController?.bindAuthController(_controller);
+    unawaited(_nutritionReminderController?.startDestinationListening());
     _handleAuthSessionChangedForMetrics();
     _appearanceController.load();
     _trackingPreferencesController?.load();
@@ -295,6 +327,7 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_hydrationReminderController?.handleAppResumed());
+      unawaited(_nutritionReminderController?.handleAppResumed());
     }
     final stepTracker = _automaticStepTrackerController;
     final notificationCoordinator = _stepNotificationCoordinator;
@@ -314,6 +347,9 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
     _controller.removeListener(_handleAuthSessionChangedForMetrics);
     if (_ownsHydrationReminderController) {
       _hydrationReminderController?.dispose();
+    }
+    if (_ownsNutritionReminderController) {
+      _nutritionReminderController?.dispose();
     }
     if (_ownsStepNotificationCoordinator) {
       _stepNotificationCoordinator?.dispose();
@@ -374,25 +410,36 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
                                 coordinator: _stepNotificationCoordinator,
                                 child: _maybeHydrationReminderScope(
                                   controller: _hydrationReminderController,
-                                  child: _maybeTrackingPreferencesScope(
-                                    controller: _trackingPreferencesController,
-                                    child: AnimatedBuilder(
-                                      animation: _appearanceController,
-                                      builder: (context, _) => AnimatedBuilder(
-                                        animation: _controller,
-                                        builder: (context, _) => MaterialApp(
-                                          key: ValueKey(_controller.generation),
-                                          title: AppConfig.appName,
-                                          debugShowCheckedModeBanner: false,
-                                          theme: AppTheme.light,
-                                          darkTheme: AppTheme.dark,
-                                          themeMode:
-                                              _appearanceController.themeMode,
-                                          home:
-                                              _appearanceController.initialized
-                                              ? const _AuthGate()
-                                              : const _AppearanceLoadingPage(),
-                                        ),
+                                  child: _maybeNutritionReminderScope(
+                                    controller: _nutritionReminderController,
+                                    child: _maybeTrackingPreferencesScope(
+                                      controller:
+                                          _trackingPreferencesController,
+                                      child: AnimatedBuilder(
+                                        animation: _appearanceController,
+                                        builder: (context, _) =>
+                                            AnimatedBuilder(
+                                              animation: _controller,
+                                              builder: (context, _) =>
+                                                  MaterialApp(
+                                                    key: ValueKey(
+                                                      _controller.generation,
+                                                    ),
+                                                    title: AppConfig.appName,
+                                                    debugShowCheckedModeBanner:
+                                                        false,
+                                                    theme: AppTheme.light,
+                                                    darkTheme: AppTheme.dark,
+                                                    themeMode:
+                                                        _appearanceController
+                                                            .themeMode,
+                                                    home:
+                                                        _appearanceController
+                                                            .initialized
+                                                        ? const _AuthGate()
+                                                        : const _AppearanceLoadingPage(),
+                                                  ),
+                                            ),
                                       ),
                                     ),
                                   ),
@@ -436,6 +483,13 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
   }) => controller == null
       ? child
       : HydrationReminderScope(controller: controller, child: child);
+
+  Widget _maybeNutritionReminderScope({
+    required NutritionReminderController? controller,
+    required Widget child,
+  }) => controller == null
+      ? child
+      : NutritionReminderScope(controller: controller, child: child);
 
   Widget _maybeTrackingPreferencesScope({
     required TrackingPreferencesController? controller,

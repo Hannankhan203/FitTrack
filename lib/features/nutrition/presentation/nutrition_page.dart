@@ -41,6 +41,9 @@ class NutritionPage extends StatefulWidget {
     this.nutritionGoalsRepository,
     this.visible = true,
     this.clock,
+    this.requestedSection,
+    this.requestedMealType,
+    this.navigationRequestId = 0,
   });
   final int refreshVersion;
   final FoodRepository? repository;
@@ -48,6 +51,9 @@ class NutritionPage extends StatefulWidget {
   final NutritionGoalsRepository? nutritionGoalsRepository;
   final bool visible;
   final DateTime Function()? clock;
+  final int? requestedSection;
+  final MealType? requestedMealType;
+  final int navigationRequestId;
   @override
   State<NutritionPage> createState() => _NutritionPageState();
 }
@@ -83,6 +89,9 @@ class _NutritionPageState extends State<NutritionPage>
   @override
   void initState() {
     super.initState();
+    if (widget.requestedSection != null) {
+      _section = widget.requestedSection!.clamp(0, _sections.length - 1);
+    }
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -123,6 +132,10 @@ class _NutritionPageState extends State<NutritionPage>
     }
     if (refreshChanged) {
       _childRefreshVersion++;
+    }
+    if (oldWidget.navigationRequestId != widget.navigationRequestId &&
+        widget.requestedSection != null) {
+      _section = widget.requestedSection!.clamp(0, _sections.length - 1);
     }
   }
 
@@ -362,6 +375,8 @@ class _NutritionPageState extends State<NutritionPage>
                         pageHeading: pageHeading,
                         visible: widget.visible && _section == 2,
                         clock: widget.clock,
+                        focusedMealType: widget.requestedMealType,
+                        focusRequestId: widget.navigationRequestId,
                       ),
                     ),
                   ],

@@ -14,7 +14,12 @@ import '../../features/hydration/data/method_channel_hydration_reminder_service.
 import '../../features/hydration/presentation/hydration_page.dart';
 import '../../features/hydration/presentation/hydration_reminder_controller.dart';
 import '../../features/hydration/presentation/hydration_reminder_scope.dart';
+import '../../features/nutrition/data/method_channel_nutrition_reminder_service.dart';
+import '../../features/nutrition/domain/meal_entry.dart';
+import '../../features/nutrition/domain/nutrition_reminder_settings.dart';
 import '../../features/nutrition/presentation/nutrition_page.dart';
+import '../../features/nutrition/presentation/nutrition_reminder_controller.dart';
+import '../../features/nutrition/presentation/nutrition_reminder_scope.dart';
 import '../../features/profile/presentation/profile_page.dart';
 import '../../features/progress/presentation/progress_page.dart';
 import '../../features/settings/presentation/settings_page.dart';
@@ -40,10 +45,16 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   bool _dailyStepsRouteOpen = false;
   bool _hydrationRouteOpen = false;
   bool _hydrationNavigationScheduled = false;
+  bool _nutritionNavigationScheduled = false;
+  int _nutritionNavigationRequestId = 0;
+  int? _nutritionRequestedSection;
+  MealType? _nutritionRequestedMealType;
   final MethodChannelStepNotificationService _notificationDestinationChannel =
       MethodChannelStepNotificationService();
   HydrationReminderController? _hydrationController;
   MethodChannelHydrationReminderService? _fallbackHydrationDestinationChannel;
+  NutritionReminderController? _nutritionController;
+  MethodChannelNutritionReminderService? _fallbackNutritionDestinationChannel;
 
   static const _destinations =
       <({String label, IconData icon, IconData selectedIcon})>[
@@ -109,12 +120,34 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (_hydrationController != null) {
       _schedulePendingHydrationCheck();
     }
+    final nextNutrition = NutritionReminderScope.maybeOf(context);
+    if (!identical(_nutritionController, nextNutrition)) {
+      _nutritionController?.removeListener(_handleNutritionControllerChanged);
+      _nutritionController = nextNutrition;
+      if (nextNutrition != null) {
+        _fallbackNutritionDestinationChannel?.setDestinationHandler(null);
+        nextNutrition.addListener(_handleNutritionControllerChanged);
+        unawaited(nextNutrition.startDestinationListening());
+      } else {
+        final channel = _fallbackNutritionDestinationChannel ??=
+            MethodChannelNutritionReminderService();
+        channel.setDestinationHandler(_handleFallbackNutritionDestination);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _consumeFallbackPendingNutritionDestination();
+        });
+      }
+    }
+    if (_nutritionController != null) {
+      _schedulePendingNutritionCheck();
+    }
   }
 
   @override
   void dispose() {
     _hydrationController?.removeListener(_handleHydrationControllerChanged);
     _fallbackHydrationDestinationChannel?.setDestinationHandler(null);
+    _nutritionController?.removeListener(_handleNutritionControllerChanged);
+    _fallbackNutritionDestinationChannel?.setDestinationHandler(null);
     _notificationDestinationChannel.setDestinationHandler(null);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -247,6 +280,87 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
   }
 
+  void _handleNutritionControllerChanged() {
+    _schedulePendingNutritionCheck();
+  }
+
+  void _schedulePendingNutritionCheck() {
+    if (!mounted || _nutritionNavigationScheduled) return;
+    final controller = _nutritionController;
+    if (controller == null || controller.pendingDestination == null) return;
+    _nutritionNavigationScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _nutritionNavigationScheduled = false;
+      if (!mounted) return;
+      _tryOpenPendingNutritionFromController();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _tryOpenPendingNutritionFromController() {
+    final controller = _nutritionController;
+    if (!mounted || controller == null) return;
+    final auth = AuthRepositoryScope.maybeControllerOf(context);
+    if (auth != null &&
+        (auth.status != AuthSessionStatus.authenticated ||
+            auth.userId == null)) {
+      return;
+    }
+    final destination = controller.takePendingDestinationIfReady(
+      expectedOwnerUserId: auth?.userId,
+    );
+    if (destination == null || !destination.isNutrition) {
+      return;
+    }
+    _openNutritionMealsFromNotification(destination);
+  }
+
+  Future<void> _consumeFallbackPendingNutritionDestination() async {
+    if (_nutritionController != null) return;
+    final channel = _fallbackNutritionDestinationChannel;
+    if (channel == null) return;
+    final destination = await channel.consumePendingDestination();
+    if (!mounted || _nutritionController != null || destination == null) {
+      return;
+    }
+    _handleFallbackNutritionDestination(destination);
+  }
+
+  void _handleFallbackNutritionDestination(
+    NutritionNotificationDestination destination,
+  ) {
+    if (!mounted || _nutritionController != null || !destination.isNutrition) {
+      return;
+    }
+    final auth = AuthRepositoryScope.maybeControllerOf(context);
+    if (auth != null &&
+        (auth.status != AuthSessionStatus.authenticated ||
+            auth.userId == null)) {
+      return;
+    }
+    _openNutritionMealsFromNotification(destination);
+  }
+
+  void _openNutritionMealsFromNotification(
+    NutritionNotificationDestination destination,
+  ) {
+    if (!mounted || !destination.isNutrition) return;
+    final auth = AuthRepositoryScope.maybeControllerOf(context);
+    if (auth != null &&
+        (auth.status != AuthSessionStatus.authenticated ||
+            auth.userId == null)) {
+      return;
+    }
+    Navigator.maybeOf(context)?.popUntil((route) => route.isFirst);
+    setState(() {
+      _selectedIndex = 2;
+      _refreshVersions[2]++;
+      _nutritionNavigationRequestId++;
+      _nutritionRequestedSection = 2;
+      _nutritionRequestedMealType = destination.mealType;
+    });
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
@@ -300,6 +414,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       NutritionPage(
         visible: _selectedIndex == 2,
         refreshVersion: _refreshVersions[2],
+        requestedSection: _nutritionRequestedSection,
+        requestedMealType: _nutritionRequestedMealType,
+        navigationRequestId: _nutritionNavigationRequestId,
       ),
       ProgressPage(
         visible: _selectedIndex == 3,
