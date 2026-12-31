@@ -20,6 +20,8 @@ import '../../hydration/presentation/hydration_reminder_scope.dart';
 import '../../hydration/presentation/hydration_reminder_settings_page.dart';
 import '../../nutrition/presentation/food_repository_scope.dart';
 import '../../nutrition/presentation/nutrition_goals_page.dart';
+import '../../nutrition/presentation/nutrition_reminder_scope.dart';
+import '../../nutrition/presentation/nutrition_reminder_settings_page.dart';
 import '../../profile/presentation/fitness_goals_page.dart';
 import '../../profile/presentation/profile_repository_scope.dart';
 import '../../weight/presentation/weight_management_page.dart';
@@ -103,6 +105,8 @@ class SettingsPage extends StatelessWidget {
     final trackingPreferencesAvailable =
         accountSecurityAvailable &&
         TrackingPreferencesControllerScope.maybeOf(context) != null;
+    final hasHydrationReminders = HydrationReminderScope.maybeOf(context) != null;
+    final hasMealReminders = NutritionReminderScope.maybeOf(context) != null;
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: SafeArea(
@@ -194,23 +198,52 @@ class SettingsPage extends StatelessWidget {
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     const AppearancePreferencePanel(),
-                    if (HydrationReminderScope.maybeOf(context) != null) ...[
-                      const SizedBox(height: AppSpacing.md),
-                      AppCard(
-                        padding: EdgeInsets.zero,
-                        child: SettingsNavigationTile(
-                          key: const Key('settings_hydration_reminders'),
-                          icon: Icons.notifications_active_outlined,
-                          title: 'Smart hydration reminders',
-                          subtitle: 'Recurring alerts, quiet hours, permission status, and goal pause',
-                          onTap: () => Navigator.of(context).push<void>(
-                            MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  const HydrationReminderSettingsPage(),
+                    if (hasHydrationReminders || hasMealReminders) ...[
+                      const SizedBox(height: AppSpacing.lg),
+                      SectionHeader(
+                        title: 'Notifications',
+                        subtitle: 'Manage reminder alerts on this device.',
+                        leading: _settingsSectionIcon(
+                          context,
+                          Icons.notifications_outlined,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      if (hasHydrationReminders)
+                        AppCard(
+                          padding: EdgeInsets.zero,
+                          child: SettingsNavigationTile(
+                            key: const Key('settings_hydration_reminders'),
+                            icon: Icons.notifications_active_outlined,
+                            title: 'Smart hydration reminders',
+                            subtitle: 'Recurring alerts, quiet hours, permission status, and goal pause',
+                            onTap: () => Navigator.of(context).push<void>(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    const HydrationReminderSettingsPage(),
+                              ),
                             ),
                           ),
                         ),
-                      ),
+                      if (hasHydrationReminders && hasMealReminders)
+                        const SizedBox(height: AppSpacing.sm),
+                      if (hasMealReminders)
+                        AppCard(
+                          padding: EdgeInsets.zero,
+                          child: SettingsNavigationTile(
+                            key: const Key('settings_meal_reminders'),
+                            icon: Icons.restaurant_menu_outlined,
+                            title: 'Meal reminders',
+                            subtitle:
+                                'Daily alerts for breakfast, lunch, dinner, and snacks',
+                            onTap: () => Navigator.of(context).push<void>(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    const NutritionReminderSettingsPage(),
+                              ),
+                            ),
+                          ),
+                        ),
                     ],
                     if (trackingPreferencesAvailable) ...[
                       const SizedBox(height: AppSpacing.lg),
@@ -300,7 +333,8 @@ class SettingsPage extends StatelessWidget {
                             key: const Key('settings_fitness_targets'),
                             icon: Icons.flag_outlined,
                             title: 'Fitness goals and targets',
-                            subtitle: 'Fitness goal, profile weight, and separate nutrition targets',
+                            subtitle:
+                                'Fitness goal, profile weight, and separate nutrition targets',
                             onTap: personalSettingsAvailable
                                 ? () => Navigator.of(context).push<void>(
                                     MaterialPageRoute<void>(
