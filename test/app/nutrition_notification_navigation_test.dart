@@ -280,6 +280,8 @@ void main() {
             ),
           );
           await _pumpSettledFrames(tester);
+          await tester.pump(const Duration(milliseconds: 500));
+          await tester.pump();
 
           expect(find.byType(NutritionReminderSettingsPage), findsNothing);
           final nutritionPage = tester.widget<NutritionPage>(
@@ -390,9 +392,13 @@ void main() {
 
         expect(nutritionController.pendingDestination, isNull);
         final nutritionPage = tester.widget<NutritionPage>(
-          find.byType(NutritionPage),
+          find.byType(NutritionPage, skipOffstage: false),
         );
         expect(nutritionPage.requestedSection, isNull);
+        expect(
+          tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+          0,
+        );
       },
     );
   });

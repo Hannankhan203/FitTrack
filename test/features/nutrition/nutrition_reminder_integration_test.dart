@@ -55,9 +55,8 @@ Map<String, Object?> _nativeStateMap({
             for (final meal in MealType.values)
               meal.id: <String, Object?>{
                 'enabled': true,
-                'minuteOfDay': NutritionMealTimeWindow.forMeal(
-                  meal,
-                ).defaultMinuteOfDay,
+                'minuteOfDay': NutritionMealTimeWindow.forMeal(meal)
+                    .defaultMinuteOfDay,
               },
           },
         };
@@ -74,9 +73,8 @@ Map<String, Object?> _nativeStateMap({
         meal.id: <String, Object?>{
           'mealType': meal.id,
           'enabled': true,
-          'minuteOfDay': NutritionMealTimeWindow.forMeal(
-            meal,
-          ).defaultMinuteOfDay,
+          'minuteOfDay': NutritionMealTimeWindow.forMeal(meal)
+              .defaultMinuteOfDay,
           'isActive': masterEnabled,
           'shouldScheduleAlarm': masterEnabled,
           'planReason': masterEnabled ? 'scheduled_today' : 'master_disabled',
@@ -93,21 +91,57 @@ void main() {
 
   group('Nutrition reminder domain validation and parsing', () {
     test('enforces approved meal windows, increments, and defaults', () {
-      expect(NutritionMealTimeWindow.forMeal(MealType.breakfast).minMinuteOfDay, 300);
-      expect(NutritionMealTimeWindow.forMeal(MealType.breakfast).maxMinuteOfDay, 660);
-      expect(NutritionMealTimeWindow.forMeal(MealType.breakfast).defaultMinuteOfDay, 480);
+      expect(
+        NutritionMealTimeWindow.forMeal(MealType.breakfast).minMinuteOfDay,
+        300,
+      );
+      expect(
+        NutritionMealTimeWindow.forMeal(MealType.breakfast).maxMinuteOfDay,
+        660,
+      );
+      expect(
+        NutritionMealTimeWindow.forMeal(MealType.breakfast).defaultMinuteOfDay,
+        480,
+      );
 
-      expect(NutritionMealTimeWindow.forMeal(MealType.lunch).minMinuteOfDay, 660);
-      expect(NutritionMealTimeWindow.forMeal(MealType.lunch).maxMinuteOfDay, 900);
-      expect(NutritionMealTimeWindow.forMeal(MealType.lunch).defaultMinuteOfDay, 750);
+      expect(
+        NutritionMealTimeWindow.forMeal(MealType.lunch).minMinuteOfDay,
+        660,
+      );
+      expect(
+        NutritionMealTimeWindow.forMeal(MealType.lunch).maxMinuteOfDay,
+        900,
+      );
+      expect(
+        NutritionMealTimeWindow.forMeal(MealType.lunch).defaultMinuteOfDay,
+        750,
+      );
 
-      expect(NutritionMealTimeWindow.forMeal(MealType.dinner).minMinuteOfDay, 1020);
-      expect(NutritionMealTimeWindow.forMeal(MealType.dinner).maxMinuteOfDay, 1380);
-      expect(NutritionMealTimeWindow.forMeal(MealType.dinner).defaultMinuteOfDay, 1140);
+      expect(
+        NutritionMealTimeWindow.forMeal(MealType.dinner).minMinuteOfDay,
+        1020,
+      );
+      expect(
+        NutritionMealTimeWindow.forMeal(MealType.dinner).maxMinuteOfDay,
+        1380,
+      );
+      expect(
+        NutritionMealTimeWindow.forMeal(MealType.dinner).defaultMinuteOfDay,
+        1140,
+      );
 
-      expect(NutritionMealTimeWindow.forMeal(MealType.snacks).minMinuteOfDay, 840);
-      expect(NutritionMealTimeWindow.forMeal(MealType.snacks).maxMinuteOfDay, 1140);
-      expect(NutritionMealTimeWindow.forMeal(MealType.snacks).defaultMinuteOfDay, 990);
+      expect(
+        NutritionMealTimeWindow.forMeal(MealType.snacks).minMinuteOfDay,
+        840,
+      );
+      expect(
+        NutritionMealTimeWindow.forMeal(MealType.snacks).maxMinuteOfDay,
+        1140,
+      );
+      expect(
+        NutritionMealTimeWindow.forMeal(MealType.snacks).defaultMinuteOfDay,
+        990,
+      );
 
       final defaults = NutritionReminderSettings.defaults();
       expect(defaults.masterEnabled, isFalse);
@@ -153,7 +187,10 @@ void main() {
     });
 
     test('validates owner UUIDs, leap-year ISO dates, contradictory permissions, ok=false, and destinations', () {
-      expect(normalizeNutritionReminderOwner(' ${_ownerA.toUpperCase()} '), _ownerA);
+      expect(
+        normalizeNutritionReminderOwner(' ${_ownerA.toUpperCase()} '),
+        _ownerA,
+      );
       expect(normalizeNutritionReminderOwner('user@example.com'), isNull);
       expect(normalizeNutritionReminderOwner('Jane Doe'), isNull);
       expect(normalizeNutritionReminderOwner('   '), isNull);
@@ -191,9 +228,9 @@ void main() {
       expect(dest?.isNutrition, isTrue);
       expect(dest?.mealType, MealType.dinner);
       expect(
-        NutritionNotificationDestination.fromChannelValue(
-          <String, Object?>{'destination': 'hydration'},
-        ),
+        NutritionNotificationDestination.fromChannelValue(<String, Object?>{
+          'destination': 'hydration',
+        }),
         isNull,
       );
     });
@@ -217,7 +254,8 @@ void main() {
             if (call.method ==
                 MethodChannelNutritionReminderService.methodSetMasterEnabled) {
               throw PlatformException(
-                code: MethodChannelNutritionReminderService.errorSchedulingFailed,
+                code:
+                    MethodChannelNutritionReminderService.errorSchedulingFailed,
                 message: 'Alarm failed',
                 details: _nativeStateMap(
                   ok: false,
@@ -241,15 +279,22 @@ void main() {
         enabled: true,
         minuteOfDay: 1000,
       );
-      expect(invalidMeal, isA<NutritionReminderFailure<NutritionReminderState>>());
+      expect(
+        invalidMeal,
+        isA<NutritionReminderFailure<NutritionReminderState>>(),
+      );
       expect(calls, isEmpty);
 
       final schedFail = await service.setMasterEnabled(
         ownerUserId: _ownerA,
         masterEnabled: true,
       );
-      expect(schedFail, isA<NutritionReminderFailure<NutritionReminderState>>());
-      final failure = schedFail as NutritionReminderFailure<NutritionReminderState>;
+      expect(
+        schedFail,
+        isA<NutritionReminderFailure<NutritionReminderState>>(),
+      );
+      final failure =
+          schedFail as NutritionReminderFailure<NutritionReminderState>;
       expect(failure.kind, NutritionReminderFailureKind.schedulingFailed);
       expect(failure.state, isNotNull);
       expect(failure.state!.settings?.masterEnabled, isTrue);
@@ -312,13 +357,14 @@ void main() {
       expect(controller.activeOwnerUserId, isNull);
 
       // Stale activate response from ownerA must not overwrite ownerB
-      final gateA = Completer<NutritionReminderResult<NutritionReminderState>>();
+      final gateA =
+          Completer<NutritionReminderResult<NutritionReminderState>>();
       repo.activateGate = gateA;
       final syncA = controller.syncOwner(_ownerA);
       repo.activateGate = null;
-      await controller.syncOwner(_ownerB);
+      final syncB = controller.syncOwner(_ownerB);
       gateA.complete(NutritionReminderSuccess(repo.buildState(owner: _ownerA)));
-      await syncA;
+      await Future.wait(<Future<void>>[syncA, syncB]);
       expect(controller.activeOwnerUserId, _ownerB);
 
       // Destination listener deduplicates and enforces expected owner
@@ -332,8 +378,14 @@ void main() {
       repo.destinationHandler?.call(dinnerDest);
       repo.destinationHandler?.call(dinnerDest);
       expect(notifications, 1);
-      expect(controller.takePendingDestinationIfReady(expectedOwnerUserId: _ownerA), isNull);
-      expect(controller.takePendingDestinationIfReady(expectedOwnerUserId: _ownerB), dinnerDest);
+      expect(
+        controller.takePendingDestinationIfReady(expectedOwnerUserId: _ownerA),
+        isNull,
+      );
+      expect(
+        controller.takePendingDestinationIfReady(expectedOwnerUserId: _ownerB),
+        dinnerDest,
+      );
       expect(controller.pendingDestination, isNull);
     });
 
@@ -348,15 +400,16 @@ void main() {
           hasRequestedPermission: false,
           channelState: NutritionChannelState.enabled,
         )
-        ..permissionAfterRequest = const NutritionNotificationPermissionSnapshot(
-          status: NutritionNotificationPermissionStatus.granted,
-          notificationsEnabled: true,
-          channelEnabled: true,
-          runtimePermissionGranted: true,
-          canShowNotification: true,
-          hasRequestedPermission: true,
-          channelState: NutritionChannelState.enabled,
-        );
+        ..permissionAfterRequest =
+            const NutritionNotificationPermissionSnapshot(
+              status: NutritionNotificationPermissionStatus.granted,
+              notificationsEnabled: true,
+              channelEnabled: true,
+              runtimePermissionGranted: true,
+              canShowNotification: true,
+              hasRequestedPermission: true,
+              channelState: NutritionChannelState.enabled,
+            );
       final controller = NutritionReminderController(repository: repo);
       addTearDown(controller.dispose);
 
@@ -364,40 +417,52 @@ void main() {
       await controller.setMasterEnabled(true);
 
       // Force next activateOwner (triggered post-grant) to fail without attached state
-      final failingActivate = Completer<NutritionReminderResult<NutritionReminderState>>()
-        ..complete(
-          const NutritionReminderFailure<NutritionReminderState>(
-            NutritionReminderFailureKind.schedulingFailed,
-            message: 'Could not re-arm alarms',
-          ),
-        );
+      final failingActivate =
+          Completer<NutritionReminderResult<NutritionReminderState>>()
+            ..complete(
+              const NutritionReminderFailure<NutritionReminderState>(
+                NutritionReminderFailureKind.schedulingFailed,
+                message: 'Could not re-arm alarms',
+              ),
+            );
       repo.activateGate = failingActivate;
 
       final permResult = await controller.requestPermission();
       repo.activateGate = null;
 
-      expect(permResult, isA<NutritionReminderSuccess<NutritionNotificationPermissionSnapshot>>());
+      expect(
+        permResult,
+        isA<
+          NutritionReminderSuccess<NutritionNotificationPermissionSnapshot>
+        >(),
+      );
       expect(controller.permission.canShowNotification, isTrue);
-      expect(controller.lastErrorKind, NutritionReminderFailureKind.schedulingFailed);
+      expect(
+        controller.lastErrorKind,
+        NutritionReminderFailureKind.schedulingFailed,
+      );
       expect(controller.errorMessage, 'Could not re-arm alarms');
     });
 
-    test('coalesces handleAppResumed and safely ignores calls after dispose', () async {
-      final repo = FakeNutritionReminderRepository();
-      final controller = NutritionReminderController(repository: repo);
-      await controller.syncOwner(_ownerA);
-      final callsBefore = repo.getSettingsCalls;
+    test(
+      'coalesces handleAppResumed and safely ignores calls after dispose',
+      () async {
+        final repo = FakeNutritionReminderRepository();
+        final controller = NutritionReminderController(repository: repo);
+        await controller.syncOwner(_ownerA);
+        final callsBefore = repo.getSettingsCalls;
 
-      await Future.wait(<Future<void>>[
-        controller.handleAppResumed(),
-        controller.handleAppResumed(),
-      ]);
-      expect(repo.getSettingsCalls, callsBefore + 1);
+        await Future.wait(<Future<void>>[
+          controller.handleAppResumed(),
+          controller.handleAppResumed(),
+        ]);
+        expect(repo.getSettingsCalls, callsBefore + 1);
 
-      controller.dispose();
-      await controller.syncOwner(_ownerB);
-      await controller.handleAppResumed();
-      expect(controller.isDisposed, isTrue);
-    });
+        controller.dispose();
+        await controller.syncOwner(_ownerB);
+        await controller.handleAppResumed();
+        expect(controller.isDisposed, isTrue);
+      },
+    );
   });
 }
