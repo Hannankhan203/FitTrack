@@ -100,6 +100,7 @@ class _NutritionReminderSettingsPageState
     final nextOwner = _controller?.activeOwnerUserId;
     if (_lastOwnerUserId != nextOwner) {
       _lastOwnerUserId = nextOwner;
+      _actionInFlight = false;
       _actionError = null;
       _saveSuccessMessage = null;
     }
@@ -144,6 +145,7 @@ class _NutritionReminderSettingsPageState
     final controller = _controller;
     if (controller == null || !_canMutate) return;
 
+    final capturedOwner = controller.activeOwnerUserId;
     setState(() {
       _actionInFlight = true;
       _actionError = null;
@@ -154,7 +156,7 @@ class _NutritionReminderSettingsPageState
     try {
       result = await controller.setMasterEnabled(enabled);
     } on Object {
-      if (!mounted) return;
+      if (!mounted || _controller?.activeOwnerUserId != capturedOwner) return;
       setState(() {
         _actionInFlight = false;
         _actionError =
@@ -164,7 +166,7 @@ class _NutritionReminderSettingsPageState
       return;
     }
 
-    if (!mounted) return;
+    if (!mounted || _controller?.activeOwnerUserId != capturedOwner) return;
     _handleMutationResult(
       result,
       successMessage: (state) {
@@ -240,6 +242,7 @@ class _NutritionReminderSettingsPageState
     final controller = _controller;
     if (controller == null || !_canMutate) return;
 
+    final capturedOwner = controller.activeOwnerUserId;
     setState(() {
       _actionInFlight = true;
       _actionError = null;
@@ -254,7 +257,7 @@ class _NutritionReminderSettingsPageState
         minuteOfDay: minuteOfDay,
       );
     } on Object {
-      if (!mounted) return;
+      if (!mounted || _controller?.activeOwnerUserId != capturedOwner) return;
       setState(() {
         _actionInFlight = false;
         _actionError =
@@ -264,7 +267,7 @@ class _NutritionReminderSettingsPageState
       return;
     }
 
-    if (!mounted) return;
+    if (!mounted || _controller?.activeOwnerUserId != capturedOwner) return;
     _handleMutationResult(result, successMessage: successMessage);
   }
 

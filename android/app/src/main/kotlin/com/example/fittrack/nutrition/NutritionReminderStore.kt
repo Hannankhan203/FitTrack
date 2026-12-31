@@ -222,6 +222,15 @@ class NutritionReminderStore(
             )
         }
 
+    fun readMealRuntimeState(
+        ownerUserId: String,
+        meal: NutritionMealType,
+    ): NutritionMealRuntimeState = synchronized(EXECUTION_LOCK) {
+        val normalizedOwner = NutritionIdentifiers.normalizeOwnerUuid(ownerUserId)
+            ?: return@synchronized NutritionMealRuntimeState()
+        readMealRuntimeStateLocked(normalizedOwner, meal)
+    }
+
     /**
      * Marks [ownerUserId] as the active owner without erasing or altering any
      * other owner's saved meal preferences.
@@ -276,6 +285,7 @@ class NutritionReminderStore(
     fun saveOwnerSettings(
         ownerUserId: String,
         settings: NutritionReminderSettings,
+        clearFiredTrackingFor: Set<NutritionMealType> = emptySet(),
     ): NutritionStoreResult<NutritionReminderSettings?> = synchronized(EXECUTION_LOCK) {
         if (!isSchemaSupportedLocked()) {
             return@synchronized NutritionStoreResult(
@@ -330,6 +340,10 @@ class NutritionReminderStore(
             for (config in toPersist.allMealConfigs()) {
                 editor.putBoolean(mealKey(normalizedOwner, config.meal, SUFFIX_ENABLED), config.enabled)
                 editor.putInt(mealKey(normalizedOwner, config.meal, SUFFIX_MINUTE_OF_DAY), config.minuteOfDay)
+            }
+            for (meal in clearFiredTrackingFor) {
+                editor.remove(mealKey(normalizedOwner, meal, SUFFIX_LAST_FIRED_DATE_KEY))
+                editor.remove(mealKey(normalizedOwner, meal, SUFFIX_LAST_FIRED_SLOT_EPOCH_MS))
             }
         }
         if (!written) {
@@ -488,8 +502,12 @@ class NutritionReminderStore(
             )
         }
 
-        val normalizedDate = if (lastFiredDateKey != null) {
+        val normalizedDate = if (lastFiredDateKey != null && !clearLastFiredDateKey) {
             NutritionIdentifiers.normalizeIsoDate(lastFiredDateKey)
+                ?: return@synchronized NutritionStoreResult(
+                    status = NutritionStoreStatus.INVALID_SETTINGS,
+                    value = readActiveStateLocked(),
+                )
         } else {
             null
         }

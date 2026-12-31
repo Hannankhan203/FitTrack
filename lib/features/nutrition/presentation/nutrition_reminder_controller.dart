@@ -538,9 +538,12 @@ class NutritionReminderController extends ChangeNotifier {
             final synced = await _safeActivateOwner(owner);
             if (!_disposed &&
                 generation == _ownerGeneration &&
-                _activeOwnerUserId == owner &&
-                synced is NutritionReminderSuccess<NutritionReminderState>) {
-              _applyReminderState(synced.value, expectedOwner: owner);
+                _activeOwnerUserId == owner) {
+              _applyStateResult(synced, expectedOwner: owner);
+              if (synced is NutritionReminderFailure<NutritionReminderState> &&
+                  synced.state == null) {
+                _permission = value;
+              }
             }
           }
         }

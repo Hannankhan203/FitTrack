@@ -118,6 +118,14 @@ class NutritionReminderChannelHandler internal constructor(
      */
     fun handleNewIntent(intent: Intent?): Boolean {
         val target = consumeSupportedDestinationFromIntent(intent) ?: return false
+        return dispatchNewDestination(target.destination, target.mealType)
+    }
+
+    internal fun dispatchNewDestination(destination: String, mealType: String?): Boolean {
+        val target = PendingNavigationTarget(
+            destination = destination,
+            mealType = mealType,
+        )
         synchronized(destinationLock) {
             pendingDestination = target
         }
@@ -126,6 +134,12 @@ class NutritionReminderChannelHandler internal constructor(
             postToMainThread {
                 val activeChannel = methodChannel
                 if (!isAttached || activeChannel == null) {
+                    return@postToMainThread
+                }
+                val stillPending = synchronized(destinationLock) {
+                    pendingDestination == target
+                }
+                if (!stillPending) {
                     return@postToMainThread
                 }
                 activeChannel.invokeMethod(
@@ -442,17 +456,25 @@ class NutritionReminderChannelHandler internal constructor(
             }
 
             // Detect per-meal same-day time edits to a future time today so only
-            // the edited meal clears its duplicate-delivery guard.
-            val mealsToClearFiredTracking = NutritionMealType.entries.filter { meal ->
+            // the edited meal clears its duplicate-delivery guard atomically.
+            val mealsToClearFiredTracking = NutritionMealType.entries.filterTo(linkedSetOf()) { meal ->
                 val oldConfig = existingSettings.configFor(meal)
                 val newConfig = validatedSettings.configFor(meal)
-                val runtime = activeState.runtimeStateFor(meal)
+                val runtime = if (activeState.activeOwnerUserId == ownerUserId) {
+                    activeState.runtimeStateFor(meal)
+                } else {
+                    store.readMealRuntimeState(ownerUserId, meal)
+                }
                 oldConfig.minuteOfDay != newConfig.minuteOfDay &&
                     runtime.lastFiredDateKey == currentDateKey &&
                     isNewMealTimeInFutureToday(meal, newConfig.minuteOfDay, nowMs, timeZone)
             }
 
-            val saveResult = store.saveOwnerSettings(ownerUserId, validatedSettings)
+            val saveResult = store.saveOwnerSettings(
+                ownerUserId = ownerUserId,
+                settings = validatedSettings,
+                clearFiredTrackingFor = mealsToClearFiredTracking,
+            )
             if (!saveResult.succeeded) {
                 replyError(
                     result = result,
@@ -461,15 +483,6 @@ class NutritionReminderChannelHandler internal constructor(
                     details = mapOf("storeStatus" to saveResult.status.id),
                 )
                 return@withExecutionLock
-            }
-
-            for (meal in mealsToClearFiredTracking) {
-                store.updateMealRuntimeState(
-                    ownerUserId = ownerUserId,
-                    meal = meal,
-                    clearLastFiredDateKey = true,
-                    clearLastFiredSlotEpochMs = true,
-                )
             }
 
             if (!masterEnabled) {
