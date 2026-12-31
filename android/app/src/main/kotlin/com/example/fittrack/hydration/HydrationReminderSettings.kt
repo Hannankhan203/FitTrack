@@ -11,13 +11,31 @@ import java.util.Locale
 enum class HydrationReminderIntervalPreset(
     val minutes: Int,
     val label: String,
+    val isDiagnosticOnly: Boolean = false,
 ) {
     EVERY_30_MINUTES(30, "Every 30 minutes"),
     EVERY_60_MINUTES(60, "Every 1 hour"),
     EVERY_120_MINUTES(120, "Every 2 hours"),
-    EVERY_180_MINUTES(180, "Every 3 hours");
+    EVERY_180_MINUTES(180, "Every 3 hours"),
+
+    /**
+     * TEMPORARY DIAGNOSTIC MODE:
+     * Five-minute interval strictly for real-device hydration alarm and
+     * notification reliability verification without waiting 30 minutes.
+     *
+     * Android schedules inexact alarms (`setAndAllowWhileIdle` / `set`); five-
+     * minute delivery cannot be guaranteed under Doze or battery restrictions.
+     * Remove this entry to disable diagnostic mode cleanly.
+     */
+    EVERY_5_MINUTES_DIAGNOSTIC(5, "5 minutes (Diagnostic Only)", isDiagnosticOnly = true);
 
     companion object {
+        val PRODUCTION_ENTRIES: List<HydrationReminderIntervalPreset> =
+            entries.filter { !it.isDiagnosticOnly }
+
+        val PRODUCTION_MINUTES: Set<Int> =
+            PRODUCTION_ENTRIES.map { it.minutes }.toSet()
+
         val SUPPORTED_MINUTES: Set<Int> = entries.map { it.minutes }.toSet()
 
         fun fromMinutes(minutes: Int?): HydrationReminderIntervalPreset? =

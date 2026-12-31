@@ -903,5 +903,60 @@ void main() {
             ),
       );
     });
+
+    test('serializes temporary 5-minute diagnostic interval and returns cleanly to normal interval', () async {
+      final recordedCalls = <Map<Object?, Object?>>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            if (call.method == 'saveAndActivateSettings') {
+              final args = Map<Object?, Object?>.from(
+                call.arguments as Map<Object?, Object?>,
+              );
+              recordedCalls.add(args);
+              return _stateMap(
+                owner: _ownerA,
+                intervalMinutes: args['intervalMinutes'] as int,
+              );
+            }
+            return _stateMap(owner: _ownerA);
+          });
+
+      final service = MethodChannelHydrationReminderService(
+        isAndroidOverride: true,
+      );
+
+      final diagSave = await service.saveAndActivateSettings(
+        ownerUserId: _ownerA,
+        settings: HydrationReminderSettings(
+          enabled: true,
+          intervalMinutes: 5,
+        ),
+      );
+      expect(recordedCalls.last['intervalMinutes'], 5);
+      expect(
+        diagSave,
+        isA<HydrationReminderSuccess<HydrationReminderSchedulingState>>()
+            .having((r) => r.value.settings?.intervalMinutes, 'interval', 5)
+            .having(
+              (r) => r.value.settings?.intervalPreset,
+              'preset',
+              HydrationReminderIntervalPreset.every5MinutesDiagnostic,
+            ),
+      );
+
+      final restoreSave = await service.saveAndActivateSettings(
+        ownerUserId: _ownerA,
+        settings: HydrationReminderSettings(
+          enabled: true,
+          intervalMinutes: 60,
+        ),
+      );
+      expect(recordedCalls.last['intervalMinutes'], 60);
+      expect(
+        restoreSave,
+        isA<HydrationReminderSuccess<HydrationReminderSchedulingState>>()
+            .having((r) => r.value.settings?.intervalMinutes, 'interval', 60),
+      );
+    });
   });
 }

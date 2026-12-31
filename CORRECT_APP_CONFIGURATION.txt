@@ -1,3 +1,5 @@
 flutter run -d chrome --dart-define-from-file=config/supabase.chrome.local.json 
 
 & 'D:\flutter\bin\flutter.bat' build apk --release --no-pub --dart-define-from-file=config/supabase.android.release.json
+
+& 'D:\Android\Sdk\platform-tools\adb.exe' install -r "D:\University Work\MAD Project\fittrack\build\app\outputs\flutter-apk\app-release.apk"

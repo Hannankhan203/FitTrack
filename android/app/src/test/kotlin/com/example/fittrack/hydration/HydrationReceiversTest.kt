@@ -1657,4 +1657,94 @@ class HydrationReceiversTest {
         assertEquals(epochMs(2026, 3, 10, 12, 31), state.nextPlannedTriggerEpochMs)
         assertFalse(state.deliveryEventHistory.any { it.outcome == HydrationDeliveryOutcome.OVERDUE_ALARM_SUPERSEDED })
     }
+
+    @Test
+    fun fiveMinuteDiagnostic_deliversOverdueAndConsecutiveSlotsSuppressesDuplicatesAndRejectsStaleAfterNormalRestore() {
+        val slot1000 = epochMs(2026, 3, 10, 10, 0)
+        val slot1005 = epochMs(2026, 3, 10, 10, 5)
+        val slot1010 = epochMs(2026, 3, 10, 10, 10)
+        val slot1100 = epochMs(2026, 3, 10, 11, 0)
+        val fx = fixture(epochMs(2026, 3, 10, 9, 58))
+        fx.store.activateOwner(ownerA)
+        val revDiag = fx.store.saveOwnerSettings(ownerA, true, 8 * 60, 21 * 60, 5, true).value!!.scheduleRevision
+
+        // Schedule 10:00 in primary slot 42003, then advance to 10:01 so 10:00 is overdue + 10:05 in 42007.
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, fx.scheduler.syncSchedule().status)
+        assertEquals(slot1000, fx.alarmBackend.slots[42003]?.plannedTriggerEpochMs)
+        fx.setNow(epochMs(2026, 3, 10, 10, 1))
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, fx.scheduler.syncSchedule().status)
+        assertEquals(setOf(42003, 42007), fx.alarmBackend.slots.keys)
+
+        // Delayed 10:00 fires at 10:02 -> single notification on channel/ID, OVERDUE_ALARM_CAUGHT_UP recorded, 10:05 intact.
+        fx.setNow(epochMs(2026, 3, 10, 10, 2))
+        val caughtUp = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = revDiag,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot1000,
+            ),
+        )
+        assertTrue(caughtUp.deliveredNotification)
+        assertEquals(1, fx.notificationBackend.postCount)
+        assertEquals(slot1005, fx.alarmBackend.slots[42007]?.plannedTriggerEpochMs)
+        assertTrue(
+            fx.store.readActiveState().deliveryEventHistory.any {
+                it.outcome == HydrationDeliveryOutcome.OVERDUE_ALARM_CAUGHT_UP &&
+                    it.plannedSlotEpochMs == slot1000
+            },
+        )
+
+        // Duplicate replay of 10:00 at 10:03 -> strictly suppressed.
+        fx.setNow(epochMs(2026, 3, 10, 10, 3))
+        val duplicate = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = revDiag,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot1000,
+            ),
+        )
+        assertFalse(duplicate.deliveredNotification)
+        assertEquals(HydrationTriggerOutcome.SUPPRESS_DUPLICATE_SLOT, duplicate.outcome)
+        assertEquals(1, fx.notificationBackend.postCount)
+
+        // Next 5-minute slot 10:05 delivers and chains 10:10.
+        fx.setNow(slot1005)
+        val regular1005 = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = revDiag,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot1005,
+            ),
+        )
+        assertTrue(regular1005.deliveredNotification)
+        assertEquals(2, fx.notificationBackend.postCount)
+        assertEquals(slot1010, fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+
+        // User restores normal 60m interval -> revision increments and stale 10:10 diagnostic alarm is rejected.
+        fx.setNow(epochMs(2026, 3, 10, 10, 6))
+        val revNormal = fx.store.saveOwnerSettings(ownerA, true, 8 * 60, 21 * 60, 60, true).value!!.scheduleRevision
+        assertTrue(revNormal > revDiag)
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, fx.scheduler.syncSchedule(forceReschedule = true).status)
+        assertEquals(slot1100, fx.alarmBackend.activeAlarm?.plannedTriggerEpochMs)
+
+        fx.setNow(slot1010)
+        val staleDiag = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = revDiag,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot1010,
+            ),
+        )
+        assertFalse(staleDiag.deliveredNotification)
+        assertEquals(HydrationTriggerOutcome.SUPPRESS_STALE_REVISION, staleDiag.outcome)
+        assertEquals(2, fx.notificationBackend.postCount)
+    }
 }

@@ -1388,4 +1388,146 @@ class HydrationReminderPlannerTest {
             ).disposition,
         )
     }
+
+    @Test
+    fun fiveMinuteDiagnostic_computesConsecutiveSlotsWindowBoundariesMidnightRolloverAndDstCorrectly() {
+        // 1. Consecutive 5-minute slots inside daytime window 08:00 -> 21:00 and exact boundary alignment.
+        val daytimeFiveMin = normalSettings(startHour = 8, endHour = 21, intervalMinutes = 5)
+        val daytimeSlots = HydrationReminderPlanner.computeWindowSlotsEpochMs("2026-03-10", daytimeFiveMin, newYorkZone)
+        assertEquals(157, daytimeSlots.size) // (13 * 60) / 5 + 1
+        assertEquals(epochMs(2026, 3, 10, 8, 0, zone = newYorkZone), daytimeSlots.first())
+        assertEquals(epochMs(2026, 3, 10, 8, 5, zone = newYorkZone), daytimeSlots[1])
+        assertEquals(epochMs(2026, 3, 10, 21, 0, zone = newYorkZone), daytimeSlots.last())
+
+        // Short boundary (< 5m) emits only start slot; non-divisible boundary (08:00 -> 08:12) emits 08:00, 08:05, 08:10.
+        val shortWindow = HydrationReminderSettings(
+            enabled = true,
+            startMinuteOfDay = 8 * 60,
+            endMinuteOfDay = 8 * 60 + 3,
+            intervalMinutes = 5,
+        )
+        assertEquals(
+            listOf(epochMs(2026, 3, 10, 8, 0, zone = newYorkZone)),
+            HydrationReminderPlanner.computeWindowSlotsEpochMs("2026-03-10", shortWindow, newYorkZone),
+        )
+        val oddEndWindow = HydrationReminderSettings(
+            enabled = true,
+            startMinuteOfDay = 8 * 60,
+            endMinuteOfDay = 8 * 60 + 12,
+            intervalMinutes = 5,
+        )
+        assertEquals(
+            listOf(
+                epochMs(2026, 3, 10, 8, 0, zone = newYorkZone),
+                epochMs(2026, 3, 10, 8, 5, zone = newYorkZone),
+                epochMs(2026, 3, 10, 8, 10, zone = newYorkZone),
+            ),
+            HydrationReminderPlanner.computeWindowSlotsEpochMs("2026-03-10", oddEndWindow, newYorkZone),
+        )
+        val afterLastOddSlot = HydrationReminderPlanner.plan(
+            HydrationReminderPlanInput(
+                activeOwnerUserId = ownerId,
+                settings = oddEndWindow,
+                nowEpochMs = epochMs(2026, 3, 10, 8, 11, zone = newYorkZone),
+                timeZone = newYorkZone,
+            ),
+        )
+        assertTrue(afterLastOddSlot.isInsideActiveWindow)
+        assertEquals(HydrationPlanReason.NEXT_WINDOW_START, afterLastOddSlot.reason)
+        assertEquals(epochMs(2026, 3, 11, 8, 0, zone = newYorkZone), afterLastOddSlot.nextTriggerEpochMs)
+
+        // 2. Consecutive 5-minute trigger chain + duplicate protection.
+        var lastFired: Long? = null
+        val chainSlots = listOf(
+            epochMs(2026, 3, 10, 9, 0, zone = newYorkZone),
+            epochMs(2026, 3, 10, 9, 5, zone = newYorkZone),
+            epochMs(2026, 3, 10, 9, 10, zone = newYorkZone),
+            epochMs(2026, 3, 10, 9, 15, zone = newYorkZone),
+        )
+        for (i in 0 until chainSlots.lastIndex) {
+            val trigger = HydrationReminderPlanner.evaluateTrigger(
+                HydrationTriggerEvaluationInput(
+                    activeOwnerUserId = ownerId,
+                    expectedOwnerUserId = ownerId,
+                    settings = daytimeFiveMin,
+                    expectedScheduleRevision = daytimeFiveMin.scheduleRevision,
+                    triggerKind = HydrationTriggerKind.REGULAR,
+                    nowEpochMs = chainSlots[i],
+                    timeZone = newYorkZone,
+                    lastFiredSlotEpochMs = lastFired,
+                ),
+            )
+            assertTrue(trigger.shouldDeliverNotification)
+            assertEquals(HydrationTriggerOutcome.DELIVER, trigger.outcome)
+            assertEquals(chainSlots[i], trigger.firedSlotEpochMs)
+            assertEquals(chainSlots[i + 1], trigger.nextPlan.nextTriggerEpochMs)
+            lastFired = trigger.firedSlotEpochMs
+        }
+
+        // Duplicate within the same 5-minute slot is suppressed.
+        val dupAttempt = HydrationReminderPlanner.evaluateTrigger(
+            HydrationTriggerEvaluationInput(
+                activeOwnerUserId = ownerId,
+                expectedOwnerUserId = ownerId,
+                settings = daytimeFiveMin,
+                expectedScheduleRevision = daytimeFiveMin.scheduleRevision,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                nowEpochMs = epochMs(2026, 3, 10, 9, 12, zone = newYorkZone),
+                timeZone = newYorkZone,
+                lastFiredSlotEpochMs = lastFired,
+            ),
+        )
+        assertFalse(dupAttempt.shouldDeliverNotification)
+        assertEquals(HydrationTriggerOutcome.SUPPRESS_DUPLICATE_SLOT, dupAttempt.outcome)
+
+        // 3. Overnight 22:00 -> 06:00 and continuous 12:01 AM -> 12:00 AM midnight rollover with 5-minute slots.
+        val overnightFiveMin = normalSettings(startHour = 22, endHour = 6, intervalMinutes = 5)
+        val overnightSlots = HydrationReminderPlanner.computeWindowSlotsEpochMs("2026-03-10", overnightFiveMin, newYorkZone)
+        assertEquals(97, overnightSlots.size) // (8 * 60) / 5 + 1
+        assertEquals(epochMs(2026, 3, 10, 22, 0, zone = newYorkZone), overnightSlots.first())
+        assertTrue(epochMs(2026, 3, 10, 23, 55, zone = newYorkZone) in overnightSlots)
+        assertTrue(epochMs(2026, 3, 11, 0, 0, zone = newYorkZone) in overnightSlots)
+        assertTrue(epochMs(2026, 3, 11, 0, 5, zone = newYorkZone) in overnightSlots)
+        assertEquals(epochMs(2026, 3, 11, 6, 0, zone = newYorkZone), overnightSlots.last())
+
+        val overnightPlan = HydrationReminderPlanner.plan(
+            HydrationReminderPlanInput(
+                activeOwnerUserId = ownerId,
+                settings = overnightFiveMin,
+                nowEpochMs = epochMs(2026, 3, 10, 23, 57, zone = newYorkZone),
+                timeZone = newYorkZone,
+            ),
+        )
+        assertTrue(overnightPlan.isInsideActiveWindow)
+        assertEquals(epochMs(2026, 3, 11, 0, 0, zone = newYorkZone), overnightPlan.nextTriggerEpochMs)
+
+        val continuousFiveMin = HydrationReminderSettings(
+            enabled = true,
+            startMinuteOfDay = 1,
+            endMinuteOfDay = 0,
+            intervalMinutes = 5,
+        )
+        val contDay1 = HydrationReminderPlanner.computeWindowSlotsEpochMs("2026-03-10", continuousFiveMin, newYorkZone)
+        val contDay2 = HydrationReminderPlanner.computeWindowSlotsEpochMs("2026-03-11", continuousFiveMin, newYorkZone)
+        assertEquals(288, contDay1.size) // 00:01 .. 23:56 every 5 min
+        assertEquals(epochMs(2026, 3, 10, 23, 56, zone = newYorkZone), contDay1.last())
+        assertEquals(epochMs(2026, 3, 11, 0, 1, zone = newYorkZone), contDay2.first())
+        assertEquals(5 * 60_000L, contDay2.first() - contDay1.last())
+
+        // 4. DST spring-forward (2026-03-08 skips 02:00..02:59) and fall-back (2026-11-01 repeats 01:00..01:59).
+        val springSlots = HydrationReminderPlanner.computeWindowSlotsEpochMs("2026-03-08", continuousFiveMin, newYorkZone)
+        assertEquals(276, springSlots.size) // 12 five-minute slots in skipped 02:xx hour omitted cleanly
+        val spring0156 = epochMs(2026, 3, 8, 1, 56, zone = newYorkZone)
+        val spring0301 = epochMs(2026, 3, 8, 3, 1, zone = newYorkZone)
+        assertTrue(spring0156 in springSlots)
+        assertTrue(spring0301 in springSlots)
+        assertEquals(5 * 60_000L, spring0301 - spring0156)
+
+        val fallSlots = HydrationReminderPlanner.computeWindowSlotsEpochMs("2026-11-01", continuousFiveMin, newYorkZone)
+        assertEquals(288, fallSlots.size)
+        assertEquals(fallSlots.size, fallSlots.distinct().size)
+        for (i in 1 until fallSlots.size) {
+            assertTrue(fallSlots[i] > fallSlots[i - 1])
+        }
+    }
 }

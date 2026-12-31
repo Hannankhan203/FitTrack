@@ -35,20 +35,49 @@ void main() {
   });
 
   group('HydrationReminderIntervalPreset', () {
-    test('supports exactly 30, 60, 120, and 180 minute presets', () {
+    test('supports production 30, 60, 120, 180 presets plus temporary 5m diagnostic mode', () {
+      expect(
+        HydrationReminderIntervalPreset.productionMinutes,
+        const <int>{30, 60, 120, 180},
+      );
+      expect(
+        HydrationReminderIntervalPreset.productionValues
+            .map((p) => p.minutes)
+            .toList(),
+        const <int>[30, 60, 120, 180],
+      );
       expect(
         HydrationReminderIntervalPreset.supportedMinutes,
-        const <int>{30, 60, 120, 180},
+        const <int>{5, 30, 60, 120, 180},
       );
       expect(HydrationReminderIntervalPreset.isSupported(30), isTrue);
       expect(HydrationReminderIntervalPreset.isSupported(60), isTrue);
       expect(HydrationReminderIntervalPreset.isSupported(120), isTrue);
       expect(HydrationReminderIntervalPreset.isSupported(180), isTrue);
+      expect(HydrationReminderIntervalPreset.isSupported(5), isTrue);
+      expect(HydrationReminderIntervalPreset.isSupported(4), isFalse);
+      expect(HydrationReminderIntervalPreset.isSupported(6), isFalse);
+      expect(HydrationReminderIntervalPreset.isSupported(10), isFalse);
+      expect(HydrationReminderIntervalPreset.isSupported(15), isFalse);
       expect(HydrationReminderIntervalPreset.isSupported(45), isFalse);
       expect(HydrationReminderIntervalPreset.isSupported(90), isFalse);
       expect(
         HydrationReminderIntervalPreset.fromMinutes(120),
         HydrationReminderIntervalPreset.every120Minutes,
+      );
+      expect(
+        HydrationReminderIntervalPreset.fromMinutes(5),
+        HydrationReminderIntervalPreset.every5MinutesDiagnostic,
+      );
+      expect(
+        HydrationReminderIntervalPreset.every5MinutesDiagnostic.label,
+        '5 minutes (Diagnostic Only)',
+      );
+      expect(
+        HydrationReminderIntervalPreset
+            .every5MinutesDiagnostic
+            .isDiagnosticOnly,
+        isTrue,
       );
       expect(HydrationReminderIntervalPreset.fromMinutes(15), isNull);
     });
@@ -187,6 +216,69 @@ void main() {
         }),
         isNull,
       );
+
+      final diagnosticSettings = HydrationReminderSettings(
+        enabled: true,
+        startMinuteOfDay: 1320, // 22:00
+        endMinuteOfDay: 360, // 06:00
+        intervalMinutes: 5,
+        pauseWhenDailyGoalReached: true,
+        scheduleRevision: 5,
+      );
+      expect(
+        diagnosticSettings.intervalPreset,
+        HydrationReminderIntervalPreset.every5MinutesDiagnostic,
+      );
+      final diagnosticPayload = diagnosticSettings.toSaveChannelMap(_ownerMixed);
+      expect(diagnosticPayload['intervalMinutes'], 5);
+      expect(
+        HydrationReminderSettings.fromChannelMap(<Object?, Object?>{
+          'enabled': true,
+          'startMinuteOfDay': 1320,
+          'endMinuteOfDay': 360,
+          'intervalMinutes': 5,
+          'pauseWhenDailyGoalReached': true,
+          'scheduleRevision': 5,
+        }),
+        diagnosticSettings,
+      );
+
+      // Invalid interval still rejected in both constructor and channel parsing.
+      for (final invalidInterval in const <int>[0, 1, 4, 6, 10, 15, 45, 240]) {
+        expect(
+          () => HydrationReminderSettings(intervalMinutes: invalidInterval),
+          throwsA(
+            isA<HydrationReminderValidationException>().having(
+              (e) => e.error,
+              'error',
+              HydrationReminderValidationError.unsupportedInterval,
+            ),
+          ),
+        );
+        expect(
+          HydrationReminderSettings.fromChannelMap(<Object?, Object?>{
+            'enabled': true,
+            'startMinuteOfDay': 480,
+            'endMinuteOfDay': 1260,
+            'intervalMinutes': invalidInterval,
+            'pauseWhenDailyGoalReached': true,
+            'scheduleRevision': 1,
+          }),
+          isNull,
+        );
+      }
+
+      // Switching back from diagnostic 5m to normal 60m interval preserves schedule structure.
+      final restoredNormal = diagnosticSettings.copyWith(
+        intervalMinutes: 60,
+        scheduleRevision: 6,
+      );
+      expect(restoredNormal.intervalMinutes, 60);
+      expect(
+        restoredNormal.intervalPreset,
+        HydrationReminderIntervalPreset.every60Minutes,
+      );
+      expect(restoredNormal.intervalPreset.isDiagnosticOnly, isFalse);
     });
   });
 

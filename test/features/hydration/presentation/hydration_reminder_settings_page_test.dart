@@ -1181,5 +1181,119 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'separates temporary 5-minute diagnostic option from normal intervals, documents Android deferral, and restores normal intervals cleanly',
+      (tester) async {
+        final reminderRepo = FakeHydrationReminderRepository();
+        final hydration = FakeHydrationRepository();
+        final controller = HydrationReminderController(
+          reminderRepository: reminderRepo,
+          entryRepository: hydration.entryRepository,
+          goalRepository: hydration.goalRepository,
+          now: () => DateTime(2026, 12, 30, 10, 0),
+        );
+        addTearDown(controller.dispose);
+        await controller.syncOwner(_owner);
+
+        await tester.pumpWidget(
+          wrapPage(controller: controller, hydration: hydration),
+        );
+        await tester.pumpAndSettle();
+
+        final diagSection = find.byKey(
+          const Key('hydration_reminder_diagnostic_section'),
+        );
+        expect(diagSection, findsOneWidget);
+        expect(
+          find.descendant(
+            of: diagSection,
+            matching: find.text('5 minutes (Diagnostic Only)'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: diagSection,
+            matching: find.byKey(const Key('hydration_reminder_interval_5')),
+          ),
+          findsOneWidget,
+        );
+        // Normal production presets stay outside the separated diagnostic box.
+        for (final preset in HydrationReminderIntervalPreset.productionValues) {
+          expect(
+            find.byKey(Key('hydration_reminder_interval_${preset.minutes}')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: diagSection,
+              matching: find.byKey(
+                Key('hydration_reminder_interval_${preset.minutes}'),
+              ),
+            ),
+            findsNothing,
+          );
+        }
+        final noticeFinder = find.descendant(
+          of: diagSection,
+          matching: find.byKey(const Key('hydration_reminder_diagnostic_notice')),
+        );
+        expect(noticeFinder, findsOneWidget);
+        final noticeText = tester.widget<Text>(noticeFinder).data!;
+        expect(noticeText, contains('inexact alarms'));
+        expect(noticeText, contains('Doze'));
+        expect(noticeText, contains('battery restrictions'));
+
+        // Activate 5-minute diagnostic mode and save.
+        await tester.ensureVisible(
+          find.byKey(const Key('hydration_reminder_enabled_switch')),
+        );
+        await tester.tap(
+          find.byKey(const Key('hydration_reminder_enabled_switch')),
+        );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.byKey(const Key('hydration_reminder_interval_5')),
+        );
+        await tester.tap(
+          find.byKey(const Key('hydration_reminder_interval_5')),
+        );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.byKey(const Key('hydration_reminder_save')),
+        );
+        await tester.tap(find.byKey(const Key('hydration_reminder_save')));
+        await tester.pumpAndSettle();
+
+        expect(controller.settings.enabled, isTrue);
+        expect(controller.settings.intervalMinutes, 5);
+        expect(
+          controller.settings.intervalPreset,
+          HydrationReminderIntervalPreset.every5MinutesDiagnostic,
+        );
+
+        // Return to normal 60-minute interval and save.
+        await tester.ensureVisible(
+          find.byKey(const Key('hydration_reminder_interval_60')),
+        );
+        await tester.tap(
+          find.byKey(const Key('hydration_reminder_interval_60')),
+        );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.byKey(const Key('hydration_reminder_save')),
+        );
+        await tester.tap(find.byKey(const Key('hydration_reminder_save')));
+        await tester.pumpAndSettle();
+
+        expect(controller.settings.enabled, isTrue);
+        expect(controller.settings.intervalMinutes, 60);
+        expect(
+          controller.settings.intervalPreset,
+          HydrationReminderIntervalPreset.every60Minutes,
+        );
+      },
+    );
   });
 }

@@ -1085,7 +1085,8 @@ class _ReminderConfigurationCard extends StatelessWidget {
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.sm,
             children: [
-              for (final preset in HydrationReminderIntervalPreset.values)
+              for (final preset
+                  in HydrationReminderIntervalPreset.productionValues)
                 ChoiceChip(
                   key: Key('hydration_reminder_interval_${preset.minutes}'),
                   label: Text(preset.label),
@@ -1095,6 +1096,75 @@ class _ReminderConfigurationCard extends StatelessWidget {
                       : null,
                 ),
             ],
+          ),
+          // TEMPORARY DIAGNOSTIC MODE: Remove this separated diagnostic block
+          // when disabling the temporary 5-minute verification interval.
+          const SizedBox(height: AppSpacing.md),
+          DecoratedBox(
+            key: const Key('hydration_reminder_diagnostic_section'),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(AppRadii.control),
+              border: Border.all(
+                color: semantic?.warning ?? colors.outlineVariant,
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.sm),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Diagnostic testing (Temporary)',
+                    style: theme.textTheme.labelLarge,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'For real-device notification reliability checks without waiting 30 minutes. Switch back to 30 minutes–3 hours after testing.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.sm,
+                    children: [
+                      ChoiceChip(
+                        key: Key(
+                          'hydration_reminder_interval_${HydrationReminderIntervalPreset.every5MinutesDiagnostic.minutes}',
+                        ),
+                        label: Text(
+                          HydrationReminderIntervalPreset
+                              .every5MinutesDiagnostic
+                              .label,
+                        ),
+                        selected:
+                            intervalMinutes ==
+                            HydrationReminderIntervalPreset
+                                .every5MinutesDiagnostic
+                                .minutes,
+                        onSelected: canEdit
+                            ? (_) => onIntervalSelected(
+                                HydrationReminderIntervalPreset
+                                    .every5MinutesDiagnostic
+                                    .minutes,
+                              )
+                            : null,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Android uses inexact alarms and may defer 5-minute reminders during Doze mode or battery restrictions. Exact 5-minute delivery cannot be guaranteed.',
+                    key: const Key('hydration_reminder_diagnostic_notice'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
           const SizedBox(height: AppSpacing.md),
           SwitchListTile.adaptive(
@@ -1429,7 +1499,7 @@ class _ScheduleStatusAndInfoCard extends StatelessWidget {
           Text(
             '• Manual logging only: tapping a reminder opens FitTrack\'s Hydration screen so you can review or log water intake.\n'
             '• Notification snooze: each Android reminder notification offers 15 min, 30 min, and 1 hour snooze actions directly from the notification shade.\n'
-            '• Android timing: battery optimization and Doze mode can slightly delay alarm delivery.\n'
+            '• Android timing: FitTrack uses inexact Android alarms, so Doze mode and battery restrictions may defer deliveries (including temporary 5-minute diagnostic reminders).\n'
             '• Lockscreen privacy: lockscreen alerts avoid exposing personal intake totals unless unlocked.\n'
             '• Goal-based pausing: works only when you have configured a daily hydration goal and today\'s intake is available.',
             style: theme.textTheme.bodySmall?.copyWith(
