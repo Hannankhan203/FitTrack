@@ -339,9 +339,15 @@ internal class HydrationAlarmDeliveryCoordinator(
             )
         }
 
+        // Authoritative original scheduled slot from the alarm Intent payload.
+        // Fall back to decision.firedSlotEpochMs only when the payload omits a valid timestamp.
+        val scheduledSlotEpochMs = payload.plannedTriggerEpochMs?.takeIf { it > 0L }
+            ?: decision.firedSlotEpochMs?.takeIf { it > 0L }
         val presentation = HydrationNotificationPresentationSpec.fromSnapshot(
             todayDateKey = decision.nextPlan.currentLocalDateKey,
             snapshot = activeState.hydrationSnapshot,
+            scheduledEpochMs = scheduledSlotEpochMs,
+            timeZone = timeZone,
         )
         val postResult = try {
             notificationManager.showReminder(
@@ -354,32 +360,35 @@ internal class HydrationAlarmDeliveryCoordinator(
                 posted = false,
                 permissionDenied = false,
                 errorCategory = HydrationDiagnosticErrorCategory.RUNTIME_EXCEPTION,
+                postedAtEpochMs = null,
             )
         }
 
-        val eventSlot = payload.plannedTriggerEpochMs ?: decision.firedSlotEpochMs
+        val eventSlot = scheduledSlotEpochMs
         val shouldClearPreservedOverdue = matchesPreservedOverdue || supersedesPreservedOverdue
 
         if (postResult.posted) {
+            val postedAtEpochMs = postResult.postedAtEpochMs?.takeIf { it > 0L } ?: nowMs
             val eventsToAppend = buildEvents(
                 nowMs = nowMs,
                 includeAlarmReceived = ownerMatches,
                 plannedSlotEpochMs = eventSlot,
                 outcome = HydrationDeliveryOutcome.NOTIFICATION_POSTED,
+                outcomeEventEpochMs = postedAtEpochMs,
             ).toMutableList()
-            if (matchesPreservedOverdue && nowMs > 0L) {
+            if (matchesPreservedOverdue && postedAtEpochMs > 0L) {
                 eventsToAppend.add(
                     HydrationDeliveryEvent(
-                        eventEpochMs = nowMs,
+                        eventEpochMs = postedAtEpochMs,
                         plannedSlotEpochMs = eventSlot,
                         outcome = HydrationDeliveryOutcome.OVERDUE_ALARM_CAUGHT_UP,
                         errorCategory = null,
                     ),
                 )
-            } else if (supersedesPreservedOverdue && preservedOverdueMs != null && nowMs > 0L) {
+            } else if (supersedesPreservedOverdue && preservedOverdueMs != null && postedAtEpochMs > 0L) {
                 eventsToAppend.add(
                     HydrationDeliveryEvent(
-                        eventEpochMs = nowMs,
+                        eventEpochMs = postedAtEpochMs,
                         plannedSlotEpochMs = preservedOverdueMs,
                         outcome = HydrationDeliveryOutcome.OVERDUE_ALARM_SUPERSEDED,
                         errorCategory = null,
@@ -394,12 +403,12 @@ internal class HydrationAlarmDeliveryCoordinator(
                     alarmReceivedEpochMs = nowMs,
                     alarmPlannedEpochMs = payload.plannedTriggerEpochMs,
                     clearAlarmPlanned = payload.plannedTriggerEpochMs == null,
-                    lastDeliveryAttemptEpochMs = nowMs,
+                    lastDeliveryAttemptEpochMs = postedAtEpochMs,
                     clearSnooze = decision.consumedSnooze,
                     lastFiredSlotEpochMs = decision.firedSlotEpochMs,
                     clearLastAttemptedSlot = true,
                     deliveryOutcome = HydrationDeliveryOutcome.NOTIFICATION_POSTED,
-                    lastNotificationPostedEpochMs = nowMs,
+                    lastNotificationPostedEpochMs = postedAtEpochMs,
                     clearErrorCategory = true,
                     clearPreservedOverdue = shouldClearPreservedOverdue,
                     eventsToAppend = eventsToAppend,
@@ -425,9 +434,9 @@ internal class HydrationAlarmDeliveryCoordinator(
                     store.updateDeliveryDiagnostics(
                         ownerUserId = activeOwner,
                         outcome = HydrationDeliveryOutcome.NOTIFICATION_POSTED,
-                        lastNotificationPostedEpochMs = nowMs,
+                        lastNotificationPostedEpochMs = postedAtEpochMs,
                         errorCategory = HydrationDiagnosticErrorCategory.RECEIVER_RUNTIME_ERROR,
-                        eventTimestampEpochMs = nowMs,
+                        eventTimestampEpochMs = postedAtEpochMs,
                         plannedSlotEpochMs = eventSlot,
                         recordEvent = false,
                     )
@@ -574,12 +583,10 @@ internal class HydrationAlarmDeliveryCoordinator(
         plannedSlotEpochMs: Long?,
         outcome: HydrationDeliveryOutcome,
         errorCategory: String? = null,
+        outcomeEventEpochMs: Long = nowMs,
     ): List<HydrationDeliveryEvent> {
-        if (nowMs <= 0L) {
-            return emptyList()
-        }
         val list = ArrayList<HydrationDeliveryEvent>(2)
-        if (includeAlarmReceived) {
+        if (includeAlarmReceived && nowMs > 0L) {
             list.add(
                 HydrationDeliveryEvent(
                     eventEpochMs = nowMs,
@@ -589,14 +596,16 @@ internal class HydrationAlarmDeliveryCoordinator(
                 ),
             )
         }
-        list.add(
-            HydrationDeliveryEvent(
-                eventEpochMs = nowMs,
-                plannedSlotEpochMs = plannedSlotEpochMs,
-                outcome = outcome,
-                errorCategory = errorCategory,
-            ),
-        )
+        if (outcomeEventEpochMs > 0L) {
+            list.add(
+                HydrationDeliveryEvent(
+                    eventEpochMs = outcomeEventEpochMs,
+                    plannedSlotEpochMs = plannedSlotEpochMs,
+                    outcome = outcome,
+                    errorCategory = errorCategory,
+                ),
+            )
+        }
         return list
     }
 

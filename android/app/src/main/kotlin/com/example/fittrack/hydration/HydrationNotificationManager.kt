@@ -10,10 +10,13 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.text.format.DateFormat
 import android.view.View
 import android.widget.RemoteViews
 import com.example.fittrack.MainActivity
 import com.example.fittrack.R
+import java.util.Locale
+import java.util.TimeZone
 
 data class HydrationNotificationChannelSpec(
     val id: String,
@@ -34,6 +37,7 @@ data class HydrationNotificationBehaviorSpec(
     val publicVisibility: Int,
     val usesDecoratedCustomViewStyle: Boolean,
     val usesBigTextFallback: Boolean,
+    val groupKey: String = HydrationNotificationManager.NOTIFICATION_GROUP_KEY,
 )
 
 data class HydrationContentIntentSpec(
@@ -83,6 +87,7 @@ data class HydrationNotificationPostResult(
     val usedBigTextFallback: Boolean = false,
     val errorMessage: String? = null,
     val errorCategory: String? = null,
+    val postedAtEpochMs: Long? = null,
 )
 
 internal enum class HydrationBackendPostMode {
@@ -97,7 +102,94 @@ internal data class HydrationBackendPostOutcome(
     val permissionDenied: Boolean = false,
     val errorMessage: String? = null,
     val errorCategory: String? = null,
+    val postedAtEpochMs: Long? = null,
 )
+
+/**
+ * Coordinates the decorated-custom-view attempt and BigTextStyle fallback
+ * while capturing a fresh delivery timestamp immediately before each attempt
+ * and returning `postedAtEpochMs` strictly when posting succeeds.
+ */
+internal fun executeHydrationPostAttempt(
+    supportsDecoratedCustomView: Boolean,
+    presentation: HydrationNotificationPresentationSpec,
+    clockMs: () -> Long,
+    timeZoneProvider: () -> TimeZone,
+    localeProvider: () -> Locale,
+    is24HourFormatProvider: () -> Boolean,
+    attemptCustomPost: (HydrationNotificationPresentationSpec) -> Unit,
+    attemptFallbackPost: (HydrationNotificationPresentationSpec) -> Unit,
+): HydrationBackendPostOutcome {
+    if (supportsDecoratedCustomView) {
+        val customAttemptEpochMs = clockMs().takeIf { it > 0L }
+        val customPresentation = if (customAttemptEpochMs != null) {
+            presentation.withDeliveryTimestamp(
+                deliveredAtEpochMs = customAttemptEpochMs,
+                timeZone = timeZoneProvider(),
+                locale = localeProvider(),
+                is24HourFormat = is24HourFormatProvider(),
+            )
+        } else {
+            presentation
+        }
+        try {
+            attemptCustomPost(customPresentation)
+            return HydrationBackendPostOutcome(
+                posted = true,
+                mode = HydrationBackendPostMode.DECORATED_CUSTOM_VIEW,
+                postedAtEpochMs = customAttemptEpochMs,
+            )
+        } catch (_: SecurityException) {
+            return HydrationBackendPostOutcome(
+                posted = false,
+                mode = HydrationBackendPostMode.FAILED,
+                permissionDenied = true,
+                errorMessage = "Notification permission denied.",
+                errorCategory = HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION,
+                postedAtEpochMs = null,
+            )
+        } catch (_: RuntimeException) {
+            // Fall through cleanly to BigTextStyle fallback with a fresh timestamp.
+        }
+    }
+
+    val fallbackAttemptEpochMs = clockMs().takeIf { it > 0L }
+    val fallbackPresentation = if (fallbackAttemptEpochMs != null) {
+        presentation.withDeliveryTimestamp(
+            deliveredAtEpochMs = fallbackAttemptEpochMs,
+            timeZone = timeZoneProvider(),
+            locale = localeProvider(),
+            is24HourFormat = is24HourFormatProvider(),
+        )
+    } else {
+        presentation
+    }
+    return try {
+        attemptFallbackPost(fallbackPresentation)
+        HydrationBackendPostOutcome(
+            posted = true,
+            mode = HydrationBackendPostMode.BIG_TEXT_FALLBACK,
+            postedAtEpochMs = fallbackAttemptEpochMs,
+        )
+    } catch (_: SecurityException) {
+        HydrationBackendPostOutcome(
+            posted = false,
+            mode = HydrationBackendPostMode.FAILED,
+            permissionDenied = true,
+            errorMessage = "Notification permission denied.",
+            errorCategory = HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION,
+            postedAtEpochMs = null,
+        )
+    } catch (_: RuntimeException) {
+        HydrationBackendPostOutcome(
+            posted = false,
+            mode = HydrationBackendPostMode.FAILED,
+            errorMessage = "Notification posting failed.",
+            errorCategory = HydrationDiagnosticErrorCategory.RUNTIME_EXCEPTION,
+            postedAtEpochMs = null,
+        )
+    }
+}
 
 internal interface HydrationNotificationBackend {
     fun ensureChannel()
@@ -126,6 +218,12 @@ internal interface HydrationNotificationBackend {
 
 internal class AndroidHydrationNotificationBackend(
     context: Context,
+    private val clockMs: () -> Long = { System.currentTimeMillis() },
+    private val timeZoneProvider: () -> TimeZone = { TimeZone.getDefault() },
+    private val localeProvider: () -> Locale = { Locale.getDefault() },
+    private val is24HourFormatProvider: () -> Boolean = {
+        DateFormat.is24HourFormat(context.applicationContext)
+    },
 ) : HydrationNotificationBackend {
     private val appContext: Context = context.applicationContext
     private val notificationManager: NotificationManager? =
@@ -236,60 +334,32 @@ internal class AndroidHydrationNotificationBackend(
         ensureChannel()
 
         val supportsDecoratedCustomView = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
-        if (supportsDecoratedCustomView) {
-            try {
+        return executeHydrationPostAttempt(
+            supportsDecoratedCustomView = supportsDecoratedCustomView,
+            presentation = presentation,
+            clockMs = clockMs,
+            timeZoneProvider = timeZoneProvider,
+            localeProvider = localeProvider,
+            is24HourFormatProvider = is24HourFormatProvider,
+            attemptCustomPost = { datedPresentation ->
                 val customNotification = buildNotification(
                     ownerUserId = ownerUserId,
                     scheduleRevision = scheduleRevision,
-                    presentation = presentation,
+                    presentation = datedPresentation,
                     useCustomViews = true,
                 )
                 manager.notify(notificationId, customNotification)
-                return HydrationBackendPostOutcome(
-                    posted = true,
-                    mode = HydrationBackendPostMode.DECORATED_CUSTOM_VIEW,
+            },
+            attemptFallbackPost = { datedPresentation ->
+                val fallbackNotification = buildNotification(
+                    ownerUserId = ownerUserId,
+                    scheduleRevision = scheduleRevision,
+                    presentation = datedPresentation,
+                    useCustomViews = false,
                 )
-            } catch (_: SecurityException) {
-                return HydrationBackendPostOutcome(
-                    posted = false,
-                    mode = HydrationBackendPostMode.FAILED,
-                    permissionDenied = true,
-                    errorMessage = "Notification permission denied.",
-                    errorCategory = HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION,
-                )
-            } catch (_: RuntimeException) {
-                // Fall through cleanly to BigTextStyle fallback if custom views fail.
-            }
-        }
-
-        return try {
-            val fallbackNotification = buildNotification(
-                ownerUserId = ownerUserId,
-                scheduleRevision = scheduleRevision,
-                presentation = presentation,
-                useCustomViews = false,
-            )
-            manager.notify(notificationId, fallbackNotification)
-            HydrationBackendPostOutcome(
-                posted = true,
-                mode = HydrationBackendPostMode.BIG_TEXT_FALLBACK,
-            )
-        } catch (_: SecurityException) {
-            HydrationBackendPostOutcome(
-                posted = false,
-                mode = HydrationBackendPostMode.FAILED,
-                permissionDenied = true,
-                errorMessage = "Notification permission denied.",
-                errorCategory = HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION,
-            )
-        } catch (_: RuntimeException) {
-            HydrationBackendPostOutcome(
-                posted = false,
-                mode = HydrationBackendPostMode.FAILED,
-                errorMessage = "Notification posting failed.",
-                errorCategory = HydrationDiagnosticErrorCategory.RUNTIME_EXCEPTION,
-            )
-        }
+                manager.notify(notificationId, fallbackNotification)
+            },
+        )
     }
 
     override fun cancelHydrationNotification(notificationId: Int): Boolean {
@@ -331,8 +401,14 @@ internal class AndroidHydrationNotificationBackend(
             .setOnlyAlertOnce(behavior.onlyAlertOnce)
             .setShowWhen(true)
             .setVisibility(behavior.visibility)
-            .setPublicVersion(buildPublicVersion(presentation))
+            .setPublicVersion(buildPublicVersion(presentation, behavior.groupKey))
             .setContentIntent(createContentIntent())
+        presentation.deliveredEpochMs?.takeIf { it > 0L }?.let { deliveredMs ->
+            builder.setWhen(deliveredMs)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
+            builder.setGroup(behavior.groupKey)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             builder.setColor(resolveColor(R.color.notification_data_blue))
         }
@@ -368,6 +444,7 @@ internal class AndroidHydrationNotificationBackend(
 
     private fun buildPublicVersion(
         presentation: HydrationNotificationPresentationSpec,
+        groupKey: String = HydrationNotificationManager.NOTIFICATION_GROUP_KEY,
     ): Notification {
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(appContext, HydrationNotificationManager.CHANNEL_ID)
@@ -377,6 +454,9 @@ internal class AndroidHydrationNotificationBackend(
                 .setPriority(Notification.PRIORITY_DEFAULT)
         }
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
+            builder.setGroup(groupKey)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             builder.setColor(resolveColor(R.color.notification_data_blue))
         }
@@ -499,6 +579,13 @@ internal class AndroidHydrationNotificationBackend(
             setViewVisibility(R.id.notif_hydration_compact_fallback, View.VISIBLE)
             setTextViewText(R.id.notif_hydration_compact_fallback, spec.fallbackText)
         }
+
+        if (!spec.timingText.isNullOrBlank()) {
+            setViewVisibility(R.id.notif_hydration_compact_timing, View.VISIBLE)
+            setTextViewText(R.id.notif_hydration_compact_timing, spec.timingText)
+        } else {
+            setViewVisibility(R.id.notif_hydration_compact_timing, View.GONE)
+        }
     }
 
     private fun buildExpandedRemoteViews(
@@ -555,6 +642,13 @@ internal class AndroidHydrationNotificationBackend(
                 },
             ),
         )
+
+        if (!spec.timingText.isNullOrBlank()) {
+            setViewVisibility(R.id.notif_hydration_expanded_timing, View.VISIBLE)
+            setTextViewText(R.id.notif_hydration_expanded_timing, spec.timingText)
+        } else {
+            setViewVisibility(R.id.notif_hydration_expanded_timing, View.GONE)
+        }
     }
 
     private fun resolveColor(colorResId: Int): Int =
@@ -575,6 +669,7 @@ internal class AndroidHydrationNotificationBackend(
  */
 class HydrationNotificationManager internal constructor(
     private val backend: HydrationNotificationBackend,
+    private val clockMs: () -> Long = { System.currentTimeMillis() },
 ) {
     constructor(context: Context) : this(
         backend = AndroidHydrationNotificationBackend(context),
@@ -614,6 +709,7 @@ class HydrationNotificationManager internal constructor(
                 permissionDenied = true,
                 errorMessage = "Hydration notifications are not permitted by Android.",
                 errorCategory = issue.errorCategory,
+                postedAtEpochMs = null,
             )
         }
 
@@ -623,12 +719,18 @@ class HydrationNotificationManager internal constructor(
             scheduleRevision = scheduleRevision,
             presentation = presentation,
         )
+        val postedAtEpochMs = if (outcome.posted) {
+            outcome.postedAtEpochMs?.takeIf { it > 0L } ?: clockMs().takeIf { it > 0L }
+        } else {
+            null
+        }
         return HydrationNotificationPostResult(
             posted = outcome.posted,
             permissionDenied = outcome.permissionDenied,
             usedBigTextFallback = outcome.mode == HydrationBackendPostMode.BIG_TEXT_FALLBACK,
             errorMessage = outcome.errorMessage,
             errorCategory = outcome.errorCategory,
+            postedAtEpochMs = postedAtEpochMs,
         )
     }
 
@@ -640,6 +742,7 @@ class HydrationNotificationManager internal constructor(
         const val CHANNEL_DESCRIPTION =
             "Periodic water intake reminders tailored to your schedule and daily goal."
         const val NOTIFICATION_ID = 42001
+        const val NOTIFICATION_GROUP_KEY = "fittrack_hydration"
 
         const val CONTENT_INTENT_REQUEST_CODE = 42002
         const val ALARM_INTENT_REQUEST_CODE = 42003
@@ -696,6 +799,7 @@ class HydrationNotificationManager internal constructor(
                 publicVisibility = Notification.VISIBILITY_PUBLIC,
                 usesDecoratedCustomViewStyle = decorated,
                 usesBigTextFallback = !decorated,
+                groupKey = NOTIFICATION_GROUP_KEY,
             )
         }
 

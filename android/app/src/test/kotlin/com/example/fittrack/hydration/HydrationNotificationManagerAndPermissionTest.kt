@@ -13,7 +13,10 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.example.fittrack.steps.StepNotificationManager
 import java.lang.reflect.Proxy
+import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.atomic.AtomicInteger
 
 class HydrationNotificationManagerAndPermissionTest {
@@ -27,6 +30,7 @@ class HydrationNotificationManagerAndPermissionTest {
         var simulateCustomViewFailure = false
         var simulateSecurityException = false
         var nextPostSucceeds = true
+        var nextPostedAtEpochMs: Long? = null
         val postedNotificationIds = mutableListOf<Int>()
         val cancelledNotificationIds = mutableListOf<Int>()
         var lastPresentation: HydrationNotificationPresentationSpec? = null
@@ -76,11 +80,13 @@ class HydrationNotificationManagerAndPermissionTest {
                 HydrationBackendPostOutcome(
                     posted = true,
                     mode = HydrationBackendPostMode.BIG_TEXT_FALLBACK,
+                    postedAtEpochMs = nextPostedAtEpochMs,
                 )
             } else {
                 HydrationBackendPostOutcome(
                     posted = true,
                     mode = HydrationBackendPostMode.DECORATED_CUSTOM_VIEW,
+                    postedAtEpochMs = nextPostedAtEpochMs,
                 )
             }
         }
@@ -803,5 +809,145 @@ class HydrationNotificationManagerAndPermissionTest {
         deferredMainQueue.forEach { it.run() }
         deferredMainQueue.clear()
         assertEquals(1, raceResult.successes.size)
+    }
+
+    @Test
+    fun hydrationGroupKey_isDedicatedAndDistinctFromStepsAndPreservesBehavior() {
+        val behavior = HydrationNotificationManager.buildBehaviorSpec(
+            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            customViewsAvailable = true,
+        )
+        assertEquals("fittrack_hydration", HydrationNotificationManager.NOTIFICATION_GROUP_KEY)
+        assertEquals("fittrack_hydration", behavior.groupKey)
+        assertNotEquals(StepNotificationManager.NOTIFICATION_GROUP_KEY, behavior.groupKey)
+        assertEquals(42001, behavior.notificationId)
+        assertEquals("fittrack_hydration_reminders", behavior.channelId)
+        assertFalse(behavior.ongoing)
+        assertTrue(behavior.autoCancel)
+        assertFalse(behavior.onlyAlertOnce)
+        assertEquals(Notification.CATEGORY_REMINDER, behavior.category)
+        assertEquals(Notification.VISIBILITY_PRIVATE, behavior.visibility)
+        assertEquals(Notification.VISIBILITY_PUBLIC, behavior.publicVisibility)
+    }
+
+    @Test
+    fun showReminder_returnsPostedAtEpochMsOnlyOnSuccessAndPrefersBackendTimestamp() {
+        val backend = FakeNotificationBackend()
+        val managerClockMs = 1_700_000_000_000L
+        val notifyBoundaryMs = 1_700_000_004_500L
+        val manager = HydrationNotificationManager(backend, clockMs = { managerClockMs })
+        val owner = "11111111-2222-3333-4444-555555555555"
+        val presentation = HydrationNotificationPresentationSpec.fromSnapshot(
+            todayDateKey = "2026-03-10",
+            snapshot = HydrationDailySnapshot(dateKey = "2026-03-10", consumedMl = 1250, targetMl = 2500),
+            scheduledEpochMs = 1_700_000_000_000L,
+        )
+
+        // Suppressed (permission denied) -> postedAtEpochMs must stay null.
+        backend.runtimeGranted = false
+        backend.nextPostedAtEpochMs = notifyBoundaryMs
+        val suppressed = manager.showReminder(owner, 1L, presentation)
+        assertFalse(suppressed.posted)
+        assertTrue(suppressed.permissionDenied)
+        assertNull(suppressed.postedAtEpochMs)
+
+        // Failed post -> postedAtEpochMs must stay null.
+        backend.runtimeGranted = true
+        backend.nextPostSucceeds = false
+        val failed = manager.showReminder(owner, 1L, presentation)
+        assertFalse(failed.posted)
+        assertNull(failed.postedAtEpochMs)
+
+        // Successful post -> returns exact backend notify-boundary timestamp.
+        backend.nextPostSucceeds = true
+        backend.nextPostedAtEpochMs = notifyBoundaryMs
+        val posted = manager.showReminder(owner, 1L, presentation)
+        assertTrue(posted.posted)
+        assertEquals(notifyBoundaryMs, posted.postedAtEpochMs)
+        assertEquals(
+            listOf(
+                HydrationSnoozeDuration.MINUTES_15,
+                HydrationSnoozeDuration.MINUTES_30,
+                HydrationSnoozeDuration.MINUTES_60,
+            ),
+            backend.lastPresentation?.snoozeOptions,
+        )
+    }
+
+    @Test
+    fun executeHydrationPostAttempt_capturesTimestampAtNotifyBoundaryAndFreshTimestampOnFallback() {
+        val zone = TimeZone.getTimeZone("UTC")
+        val scheduledMs = 1_773_152_160_000L // 2026-03-10 14:16 UTC
+        val customAttemptMs = scheduledMs + 60_000L // 14:17 UTC
+        val fallbackAttemptMs = scheduledMs + 120_000L // 14:18 UTC
+        val baseSpec = HydrationNotificationPresentationSpec.fromSnapshot(
+            todayDateKey = "2026-03-10",
+            snapshot = HydrationDailySnapshot(dateKey = "2026-03-10", consumedMl = 1000, targetMl = 2000),
+            scheduledEpochMs = scheduledMs,
+            timeZone = zone,
+            locale = Locale.US,
+            is24HourFormat = false,
+        )
+
+        // 1. Custom RemoteViews succeeds -> uses customAttemptMs.
+        var clockTicks = 0
+        val customTimes = listOf(customAttemptMs, fallbackAttemptMs)
+        var capturedCustomSpec: HydrationNotificationPresentationSpec? = null
+        val customOutcome = executeHydrationPostAttempt(
+            supportsDecoratedCustomView = true,
+            presentation = baseSpec,
+            clockMs = { customTimes[clockTicks++] },
+            timeZoneProvider = { zone },
+            localeProvider = { Locale.US },
+            is24HourFormatProvider = { false },
+            attemptCustomPost = { capturedCustomSpec = it },
+            attemptFallbackPost = { throw AssertionError("Fallback should not run on custom success") },
+        )
+        assertTrue(customOutcome.posted)
+        assertEquals(HydrationBackendPostMode.DECORATED_CUSTOM_VIEW, customOutcome.mode)
+        assertEquals(customAttemptMs, customOutcome.postedAtEpochMs)
+        assertEquals(scheduledMs, capturedCustomSpec?.scheduledEpochMs)
+        assertEquals(customAttemptMs, capturedCustomSpec?.deliveredEpochMs)
+        assertEquals("Scheduled 2:16 PM · Delivered 2:17 PM", capturedCustomSpec?.timingLine)
+
+        // 2. Custom RemoteViews fails with RuntimeException -> fallback captures a fresh timestamp.
+        clockTicks = 0
+        var capturedFallbackSpec: HydrationNotificationPresentationSpec? = null
+        val fallbackOutcome = executeHydrationPostAttempt(
+            supportsDecoratedCustomView = true,
+            presentation = baseSpec,
+            clockMs = { customTimes[clockTicks++] },
+            timeZoneProvider = { zone },
+            localeProvider = { Locale.US },
+            is24HourFormatProvider = { false },
+            attemptCustomPost = { throw RuntimeException("Simulated RemoteViews failure") },
+            attemptFallbackPost = { capturedFallbackSpec = it },
+        )
+        assertTrue(fallbackOutcome.posted)
+        assertEquals(HydrationBackendPostMode.BIG_TEXT_FALLBACK, fallbackOutcome.mode)
+        assertEquals(fallbackAttemptMs, fallbackOutcome.postedAtEpochMs)
+        assertEquals(scheduledMs, capturedFallbackSpec?.scheduledEpochMs)
+        assertEquals(fallbackAttemptMs, capturedFallbackSpec?.deliveredEpochMs)
+        assertEquals("Scheduled 2:16 PM · Delivered 2:18 PM", capturedFallbackSpec?.timingLine)
+        assertEquals(
+            "1,000 / 2,000 ml · 1,000 ml left\nScheduled 2:16 PM · Delivered 2:18 PM",
+            capturedFallbackSpec?.bigText,
+        )
+
+        // 3. Both attempts fail -> postedAtEpochMs must stay null.
+        val failedOutcome = executeHydrationPostAttempt(
+            supportsDecoratedCustomView = true,
+            presentation = baseSpec,
+            clockMs = { fallbackAttemptMs },
+            timeZoneProvider = { zone },
+            localeProvider = { Locale.US },
+            is24HourFormatProvider = { false },
+            attemptCustomPost = { throw RuntimeException("Custom failed") },
+            attemptFallbackPost = { throw RuntimeException("Fallback failed") },
+        )
+        assertFalse(failedOutcome.posted)
+        assertEquals(HydrationBackendPostMode.FAILED, failedOutcome.mode)
+        assertNull(failedOutcome.postedAtEpochMs)
+        assertEquals(HydrationDiagnosticErrorCategory.RUNTIME_EXCEPTION, failedOutcome.errorCategory)
     }
 }

@@ -113,6 +113,7 @@ data class StepNotificationPresentationSpec(
     val hasOpenDailyStepsAction: Boolean,
     val openDailyStepsActionLabel: String,
     val openDailyStepsRequestCode: Int,
+    val groupKey: String = StepNotificationManager.NOTIFICATION_GROUP_KEY,
 )
 
 /**
@@ -788,6 +789,9 @@ class StepNotificationManager(
             .setPublicVersion(buildPublicVersion(presentation))
             .setContentIntent(createContentIntent())
             .setDeleteIntent(createDeleteIntent())
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
+            builder.setGroup(presentation.groupKey)
+        }
 
         attachOpenDailyStepsAction(builder, presentation)
 
@@ -1058,6 +1062,9 @@ class StepNotificationManager(
                 .setDefaults(0)
         }
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
+            builder.setGroup(presentation.groupKey)
+        }
         return builder
             .setSmallIcon(R.drawable.ic_stat_fittrack)
             .setContentTitle(presentation.publicTitle)
@@ -1125,6 +1132,7 @@ class StepNotificationManager(
     companion object {
         const val CHANNEL_ID = "fittrack_step_tracking"
         const val NOTIFICATION_ID = 41001
+        const val NOTIFICATION_GROUP_KEY = "fittrack_steps"
         const val UPDATE_COALESCE_WINDOW_MS = 500L
 
         const val DEFAULT_TITLE = "FitTrack step tracking active"
@@ -1214,6 +1222,7 @@ class StepNotificationManager(
                 hasOpenDailyStepsAction = true,
                 openDailyStepsActionLabel = ACTION_OPEN_DAILY_STEPS_LABEL,
                 openDailyStepsRequestCode = OPEN_DAILY_STEPS_REQUEST_CODE,
+                groupKey = NOTIFICATION_GROUP_KEY,
             )
         }
 

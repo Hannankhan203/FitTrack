@@ -905,6 +905,28 @@ class StepNotificationRestoreCoordinatorTest {
         )
     }
 
+    @Test
+    fun stepsNotificationGroupKey_isDedicatedAndPreservesOngoingBehavior() {
+        val spec = StepNotificationManager.buildPresentationSpec(
+            title = StepNotificationManager.DEFAULT_TITLE,
+            body = "2,500 steps today",
+            sdkInt = 34,
+        )
+        assertEquals("fittrack_steps", StepNotificationManager.NOTIFICATION_GROUP_KEY)
+        assertEquals("fittrack_steps", spec.groupKey)
+        assertNotEquals("fittrack_hydration", spec.groupKey)
+        assertEquals(41001, StepNotificationManager.NOTIFICATION_ID)
+        assertEquals("fittrack_step_tracking", StepNotificationManager.CHANNEL_ID)
+        assertTrue(spec.ongoing)
+        assertTrue(spec.onlyAlertOnce)
+        assertFalse(spec.autoCancel)
+        assertEquals(Notification.CATEGORY_STATUS, spec.category)
+        assertEquals(Notification.VISIBILITY_PRIVATE, spec.visibility)
+        assertEquals(Notification.VISIBILITY_PUBLIC, spec.publicVisibility)
+        assertEquals(StepNotificationManager.DEFAULT_TITLE, spec.publicTitle)
+        assertEquals(StepNotificationManager.PUBLIC_BODY, spec.publicBody)
+    }
+
     companion object {
         private const val OWNER_A = "11111111-1111-4111-8111-111111111111"
         private const val OWNER_B = "22222222-2222-4222-8222-222222222222"

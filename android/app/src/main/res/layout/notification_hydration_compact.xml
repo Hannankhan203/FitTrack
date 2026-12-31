@@ -86,4 +86,19 @@
         android:progress="0"
         android:progressDrawable="@drawable/progress_notification_hydration"
         android:visibility="gone" />
+
+    <!-- Row 3: Subtle scheduled vs actual delivery timing line -->
+    <TextView
+        android:id="@+id/notif_hydration_compact_timing"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif"
+        android:fontFeatureSettings="tnum"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="@color/notification_text_secondary"
+        android:textSize="11sp"
+        android:visibility="gone" />
 </LinearLayout>

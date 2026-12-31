@@ -131,6 +131,7 @@ class HydrationReceiversTest {
         var accessIssueOverride: HydrationNotificationAccessIssue? = null
         var failNextPostErrorCategory: String? = null
         var failNextPostPermissionDenied = false
+        var nextPostedAtEpochMs: Long? = null
         var throwOnPost: RuntimeException? = null
         var postCount = 0
         var cancelCount = 0
@@ -165,11 +166,16 @@ class HydrationReceiversTest {
                     mode = HydrationBackendPostMode.FAILED,
                     permissionDenied = permDenied,
                     errorCategory = errorCategory,
+                    postedAtEpochMs = null,
                 )
             }
             postCount++
             lastPresentation = presentation
-            return HydrationBackendPostOutcome(true, HydrationBackendPostMode.DECORATED_CUSTOM_VIEW)
+            return HydrationBackendPostOutcome(
+                posted = true,
+                mode = HydrationBackendPostMode.DECORATED_CUSTOM_VIEW,
+                postedAtEpochMs = nextPostedAtEpochMs,
+            )
         }
 
         override fun cancelHydrationNotification(notificationId: Int): Boolean {
@@ -214,7 +220,10 @@ class HydrationReceiversTest {
             timeZoneProvider = { zone },
             sdkInt = Build.VERSION_CODES.TIRAMISU,
         )
-        val notificationManager = HydrationNotificationManager(notificationBackend)
+        val notificationManager = HydrationNotificationManager(
+            backend = notificationBackend,
+            clockMs = { nowMs },
+        )
         val alarmCoordinator = HydrationAlarmDeliveryCoordinator(
             store = store,
             scheduler = scheduler,
@@ -2131,5 +2140,191 @@ class HydrationReceiversTest {
         assertEquals(ownerB, fx.alarmBackend.activeAlarm?.ownerUserId)
         assertEquals(revB, fx.alarmBackend.activeAlarm?.scheduleRevision)
         assertEquals(ownerB, fx.store.readActiveState().activeOwnerUserId)
+    }
+
+    @Test
+    fun alarmCoordinator_delayedAlarmPreservesOriginalScheduledSlotAndRecordsActualPostingTimestamp() {
+        val scheduled0206 = epochMs(2026, 3, 10, 14, 6)
+        val received0212 = epochMs(2026, 3, 10, 14, 12)
+        val posted0212Plus = received0212 + 3_500L
+        val fx = fixture(received0212)
+        fx.store.activateOwner(ownerA)
+        val rev = fx.store.saveOwnerSettings(ownerA, true, 8 * 60, 21 * 60, 30, true).value!!.scheduleRevision
+
+        fx.notificationBackend.nextPostedAtEpochMs = posted0212Plus
+        val result = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = scheduled0206,
+            ),
+        )
+
+        assertTrue(result.deliveredNotification)
+        assertEquals(scheduled0206, fx.notificationBackend.lastPresentation?.scheduledEpochMs)
+        val state = fx.store.readActiveState()
+        assertEquals(posted0212Plus, state.lastNotificationPostedEpochMs)
+        assertEquals(posted0212Plus, state.lastDeliveryAttemptEpochMs)
+        assertEquals(received0212, state.lastAlarmReceivedEpochMs)
+        assertEquals(scheduled0206, state.lastAlarmPlannedEpochMs)
+        val receivedEvent = state.deliveryEventHistory.last {
+            it.outcome == HydrationDeliveryOutcome.ALARM_RECEIVED
+        }
+        val postedEvent = state.deliveryEventHistory.last {
+            it.outcome == HydrationDeliveryOutcome.NOTIFICATION_POSTED
+        }
+        assertEquals(received0212, receivedEvent.eventEpochMs)
+        assertEquals(scheduled0206, receivedEvent.plannedSlotEpochMs)
+        assertEquals(posted0212Plus, postedEvent.eventEpochMs)
+        assertEquals(scheduled0206, postedEvent.plannedSlotEpochMs)
+    }
+
+    @Test
+    fun alarmCoordinator_failedPostDoesNotRecordDeliveredTimestamp() {
+        val scheduled0206 = epochMs(2026, 3, 10, 14, 6)
+        val received0207 = epochMs(2026, 3, 10, 14, 7)
+        val fx = fixture(received0207)
+        fx.store.activateOwner(ownerA)
+        val rev = fx.store.saveOwnerSettings(ownerA, true, 8 * 60, 21 * 60, 30, true).value!!.scheduleRevision
+
+        fx.notificationBackend.failNextPostErrorCategory = HydrationDiagnosticErrorCategory.RUNTIME_EXCEPTION
+        val result = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = scheduled0206,
+            ),
+        )
+
+        assertFalse(result.deliveredNotification)
+        val state = fx.store.readActiveState()
+        assertNull(state.lastNotificationPostedEpochMs)
+        assertEquals(HydrationDeliveryOutcome.NOTIFICATION_POST_FAILED.id, state.lastDeliveryOutcome)
+        assertFalse(
+            state.deliveryEventHistory.any {
+                it.outcome == HydrationDeliveryOutcome.NOTIFICATION_POSTED
+            },
+        )
+    }
+
+    @Test
+    fun alarmCoordinator_overdueCatchUpPreservesOriginalScheduledSlotAndActualPostingTime() {
+        val overdue1000 = epochMs(2026, 3, 10, 10, 0)
+        val catchUp1002 = epochMs(2026, 3, 10, 10, 2)
+        val posted1002Plus = catchUp1002 + 2_250L
+        val fx = fixture(catchUp1002)
+        fx.store.activateOwner(ownerA)
+        val rev = fx.store.saveOwnerSettings(ownerA, true, 8 * 60, 21 * 60, 5, true).value!!.scheduleRevision
+
+        // Seed preserved overdue alarm for 10:00 while next slot 10:05 is already tracked.
+        fx.store.updateScheduleRuntimeState(
+            ownerUserId = ownerA,
+            preservedOverdueTriggerEpochMs = overdue1000,
+            preservedOverdueRevision = rev,
+            preservedOverdueTriggerKind = HydrationTriggerKind.REGULAR.id,
+            preservedOverdueRequestCode = HydrationReminderScheduler.ALARM_INTENT_REQUEST_CODE,
+            nextPlannedTriggerEpochMs = epochMs(2026, 3, 10, 10, 5),
+            nextPlannedRequestCode = HydrationReminderScheduler.ALT_ALARM_INTENT_REQUEST_CODE,
+            lastScheduledRevision = rev,
+            lastScheduledTriggerKind = HydrationTriggerKind.REGULAR.id,
+        )
+
+        fx.notificationBackend.nextPostedAtEpochMs = posted1002Plus
+        val result = fx.alarmCoordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = overdue1000,
+            ),
+        )
+
+        assertTrue(result.deliveredNotification)
+        assertEquals(overdue1000, fx.notificationBackend.lastPresentation?.scheduledEpochMs)
+        val state = fx.store.readActiveState()
+        assertEquals(posted1002Plus, state.lastNotificationPostedEpochMs)
+        val postedEvent = state.deliveryEventHistory.last {
+            it.outcome == HydrationDeliveryOutcome.NOTIFICATION_POSTED
+        }
+        val caughtUpEvent = state.deliveryEventHistory.last {
+            it.outcome == HydrationDeliveryOutcome.OVERDUE_ALARM_CAUGHT_UP
+        }
+        assertEquals(overdue1000, postedEvent.plannedSlotEpochMs)
+        assertEquals(posted1002Plus, postedEvent.eventEpochMs)
+        assertEquals(overdue1000, caughtUpEvent.plannedSlotEpochMs)
+        assertEquals(posted1002Plus, caughtUpEvent.eventEpochMs)
+    }
+
+    @Test
+    fun alarmCoordinator_diagnosticPersistenceFailurePreservesActualPostingTimestamp() {
+        val slot1000 = epochMs(2026, 3, 10, 10, 0)
+        val received1001 = epochMs(2026, 3, 10, 10, 1)
+        val posted1001Plus = received1001 + 4_000L
+        val baseStorage = TestStorage()
+        val failNextEdit = AtomicBoolean(false)
+        val throwingStorage = object : HydrationPreferenceStorage by baseStorage {
+            override fun edit(block: (HydrationPreferenceEditor) -> Unit): Boolean {
+                if (failNextEdit.compareAndSet(true, false)) {
+                    throw RuntimeException("Simulated storage error after notify()")
+                }
+                return baseStorage.edit(block)
+            }
+        }
+        val store = HydrationReminderStore(throwingStorage, clockMs = { received1001 })
+        val alarmBackend = FakeAlarmBackend()
+        val notificationBackend = object : HydrationNotificationBackend by FakeNotificationBackend() {
+            override fun postHydrationNotification(
+                notificationId: Int,
+                ownerUserId: String,
+                scheduleRevision: Long,
+                presentation: HydrationNotificationPresentationSpec,
+            ): HydrationBackendPostOutcome {
+                failNextEdit.set(true)
+                return HydrationBackendPostOutcome(
+                    posted = true,
+                    mode = HydrationBackendPostMode.DECORATED_CUSTOM_VIEW,
+                    postedAtEpochMs = posted1001Plus,
+                )
+            }
+        }
+        val scheduler = HydrationReminderScheduler(
+            packageName = "com.example.fittrack",
+            store = store,
+            alarmBackend = alarmBackend,
+            clockMs = { received1001 },
+            timeZoneProvider = { nyZone },
+            sdkInt = Build.VERSION_CODES.TIRAMISU,
+        )
+        val coordinator = HydrationAlarmDeliveryCoordinator(
+            store = store,
+            scheduler = scheduler,
+            notificationManager = HydrationNotificationManager(notificationBackend, clockMs = { received1001 }),
+            clockMs = { received1001 },
+            timeZoneProvider = { nyZone },
+        )
+
+        store.activateOwner(ownerA)
+        val rev = store.saveOwnerSettings(ownerA, true, 8 * 60, 21 * 60, 60, true).value!!.scheduleRevision
+
+        val result = coordinator.handleAlarm(
+            HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot1000,
+            ),
+        )
+
+        assertTrue(result.deliveredNotification)
+        val state = store.readActiveState()
+        assertEquals(HydrationDeliveryOutcome.NOTIFICATION_POSTED.id, state.lastDeliveryOutcome)
+        assertEquals(posted1001Plus, state.lastNotificationPostedEpochMs)
+        assertEquals(HydrationDiagnosticErrorCategory.RECEIVER_RUNTIME_ERROR, state.lastErrorCategory)
     }
 }
