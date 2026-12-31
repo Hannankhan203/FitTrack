@@ -949,5 +949,24 @@ class HydrationNotificationManagerAndPermissionTest {
         assertEquals(HydrationBackendPostMode.FAILED, failedOutcome.mode)
         assertNull(failedOutcome.postedAtEpochMs)
         assertEquals(HydrationDiagnosticErrorCategory.RUNTIME_EXCEPTION, failedOutcome.errorCategory)
+
+        // 4. SecurityException on custom post fails closed without running fallback or recording a timestamp.
+        var fallbackInvokedOnSecurity = false
+        val securityOutcome = executeHydrationPostAttempt(
+            supportsDecoratedCustomView = true,
+            presentation = baseSpec,
+            clockMs = { fallbackAttemptMs },
+            timeZoneProvider = { zone },
+            localeProvider = { Locale.US },
+            is24HourFormatProvider = { false },
+            attemptCustomPost = { throw SecurityException("Permission revoked") },
+            attemptFallbackPost = { fallbackInvokedOnSecurity = true },
+        )
+        assertFalse(securityOutcome.posted)
+        assertTrue(securityOutcome.permissionDenied)
+        assertFalse(fallbackInvokedOnSecurity)
+        assertEquals(HydrationBackendPostMode.FAILED, securityOutcome.mode)
+        assertNull(securityOutcome.postedAtEpochMs)
+        assertEquals(HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION, securityOutcome.errorCategory)
     }
 }

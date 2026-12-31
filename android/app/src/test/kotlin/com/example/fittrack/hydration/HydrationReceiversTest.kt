@@ -2325,6 +2325,132 @@ class HydrationReceiversTest {
         val state = store.readActiveState()
         assertEquals(HydrationDeliveryOutcome.NOTIFICATION_POSTED.id, state.lastDeliveryOutcome)
         assertEquals(posted1001Plus, state.lastNotificationPostedEpochMs)
+        assertEquals(posted1001Plus, state.lastDeliveryAttemptEpochMs)
         assertEquals(HydrationDiagnosticErrorCategory.RECEIVER_RUNTIME_ERROR, state.lastErrorCategory)
+    }
+
+    @Test
+    fun alarmCoordinator_postSuccessFollowedBySchedulerExceptionPreservesDeliveredOutcome() {
+        val overdue1000 = epochMs(2026, 3, 10, 10, 0)
+        val catchUp1002 = epochMs(2026, 3, 10, 10, 2)
+        val posted1002Plus = catchUp1002 + 1_500L
+        val slot1005 = epochMs(2026, 3, 10, 10, 5)
+
+        val storage = TestStorage()
+        var nowMs = catchUp1002
+        val store = HydrationReminderStore(storage, clockMs = { nowMs })
+        val baseAlarmBackend = FakeAlarmBackend()
+        var throwOnCancelSlot = false
+        var throwOnResolvePending = false
+        val alarmBackend = object : HydrationAlarmBackend by baseAlarmBackend {
+            override fun cancelAlarmSlot(packageName: String, requestCode: Int): Boolean {
+                if (throwOnCancelSlot) {
+                    throwOnCancelSlot = false
+                    throw IllegalStateException("Simulated cancelAlarmSlot binder failure")
+                }
+                return baseAlarmBackend.cancelAlarmSlot(packageName, requestCode)
+            }
+
+            override fun resolvePendingRequestCode(
+                packageName: String,
+                preferredRequestCode: Int?,
+            ): Int? {
+                if (throwOnResolvePending) {
+                    throwOnResolvePending = false
+                    throw IllegalStateException("Simulated applyPlan binder failure")
+                }
+                return baseAlarmBackend.resolvePendingRequestCode(packageName, preferredRequestCode)
+            }
+        }
+        val notificationBackend = FakeNotificationBackend()
+        val scheduler = HydrationReminderScheduler(
+            packageName = "com.example.fittrack",
+            store = store,
+            alarmBackend = alarmBackend,
+            clockMs = { nowMs },
+            timeZoneProvider = { nyZone },
+            sdkInt = Build.VERSION_CODES.TIRAMISU,
+        )
+        val coordinator = HydrationAlarmDeliveryCoordinator(
+            store = store,
+            scheduler = scheduler,
+            notificationManager = HydrationNotificationManager(notificationBackend, clockMs = { nowMs }),
+            clockMs = { nowMs },
+            timeZoneProvider = { nyZone },
+        )
+
+        store.activateOwner(ownerA)
+        val rev = store.saveOwnerSettings(ownerA, true, 8 * 60, 21 * 60, 5, true).value!!.scheduleRevision
+
+        // Case A: cancelAlarmSlot throws after overdue catch-up notification posted ->
+        // preserves NOTIFICATION_POSTED, records NEXT_ALARM_SCHEDULE_FAILED, and still runs applyPlan.
+        store.updateScheduleRuntimeState(
+            ownerUserId = ownerA,
+            preservedOverdueTriggerEpochMs = overdue1000,
+            preservedOverdueRevision = rev,
+            preservedOverdueTriggerKind = HydrationTriggerKind.REGULAR.id,
+            preservedOverdueRequestCode = HydrationReminderScheduler.ALARM_INTENT_REQUEST_CODE,
+            nextPlannedTriggerEpochMs = slot1005,
+            nextPlannedRequestCode = HydrationReminderScheduler.ALT_ALARM_INTENT_REQUEST_CODE,
+            lastScheduledRevision = rev,
+            lastScheduledTriggerKind = HydrationTriggerKind.REGULAR.id,
+        )
+        throwOnCancelSlot = true
+        notificationBackend.nextPostedAtEpochMs = posted1002Plus
+        val postedCallbackA = AtomicBoolean(false)
+        val resultA = coordinator.handleAlarm(
+            payload = HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = overdue1000,
+            ),
+            onNotificationPosted = { postedCallbackA.set(true) },
+        )
+        assertTrue(resultA.deliveredNotification)
+        assertTrue(postedCallbackA.get())
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULED, resultA.scheduleSyncStatus)
+        val stateA = store.readActiveState()
+        assertEquals(HydrationDeliveryOutcome.NOTIFICATION_POSTED.id, stateA.lastDeliveryOutcome)
+        assertEquals(posted1002Plus, stateA.lastNotificationPostedEpochMs)
+        assertTrue(
+            stateA.deliveryEventHistory.any {
+                it.outcome == HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED &&
+                    it.errorCategory == HydrationDiagnosticErrorCategory.RECEIVER_RUNTIME_ERROR
+            },
+        )
+        assertEquals(slot1005, stateA.nextPlannedTriggerEpochMs)
+
+        // Case B: applyPlan throws after regular notification posted -> does not escape,
+        // preserves NOTIFICATION_POSTED and postedAtEpochMs, records NEXT_ALARM_SCHEDULE_FAILED.
+        nowMs = slot1005
+        val posted1005Plus = slot1005 + 2_000L
+        throwOnResolvePending = true
+        notificationBackend.nextPostedAtEpochMs = posted1005Plus
+        val postedCallbackB = AtomicBoolean(false)
+        val resultB = coordinator.handleAlarm(
+            payload = HydrationAlarmPayload(
+                action = HydrationReminderScheduler.ACTION_HYDRATION_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = rev,
+                triggerKind = HydrationTriggerKind.REGULAR,
+                plannedTriggerEpochMs = slot1005,
+            ),
+            onNotificationPosted = { postedCallbackB.set(true) },
+        )
+        assertTrue(resultB.deliveredNotification)
+        assertTrue(postedCallbackB.get())
+        assertEquals(HydrationScheduleSyncStatus.SCHEDULE_FAILED, resultB.scheduleSyncStatus)
+        val stateB = store.readActiveState()
+        assertEquals(HydrationDeliveryOutcome.NOTIFICATION_POSTED.id, stateB.lastDeliveryOutcome)
+        assertEquals(posted1005Plus, stateB.lastNotificationPostedEpochMs)
+        assertEquals(HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED.id, stateB.lastScheduleOutcome)
+        assertEquals(HydrationDiagnosticErrorCategory.ALARM_SCHEDULE_FAILED, stateB.lastScheduleErrorCategory)
+        assertFalse(
+            stateB.deliveryEventHistory.any {
+                it.outcome == HydrationDeliveryOutcome.NOTIFICATION_POST_FAILED
+            },
+        )
     }
 }

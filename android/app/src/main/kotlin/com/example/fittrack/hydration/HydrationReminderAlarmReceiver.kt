@@ -106,7 +106,10 @@ internal class HydrationAlarmDeliveryCoordinator(
     private val clockMs: () -> Long = { System.currentTimeMillis() },
     private val timeZoneProvider: () -> TimeZone = { TimeZone.getDefault() },
 ) {
-    fun handleAlarm(payload: HydrationAlarmPayload): HydrationAlarmHandlingResult {
+    fun handleAlarm(
+        payload: HydrationAlarmPayload,
+        onNotificationPosted: () -> Unit = {},
+    ): HydrationAlarmHandlingResult {
         if (payload.action != HydrationReminderScheduler.ACTION_HYDRATION_ALARM) {
             return HydrationAlarmHandlingResult(
                 handled = false,
@@ -115,11 +118,14 @@ internal class HydrationAlarmDeliveryCoordinator(
         }
 
         return HydrationReminderStore.withExecutionLock {
-            handleAlarmLocked(payload)
+            handleAlarmLocked(payload, onNotificationPosted)
         }
     }
 
-    private fun handleAlarmLocked(payload: HydrationAlarmPayload): HydrationAlarmHandlingResult {
+    private fun handleAlarmLocked(
+        payload: HydrationAlarmPayload,
+        onNotificationPosted: () -> Unit,
+    ): HydrationAlarmHandlingResult {
         val activeState = store.readActiveState()
         val activeOwner = activeState.activeOwnerUserId
         val settings = activeState.settings
@@ -368,6 +374,7 @@ internal class HydrationAlarmDeliveryCoordinator(
         val shouldClearPreservedOverdue = matchesPreservedOverdue || supersedesPreservedOverdue
 
         if (postResult.posted) {
+            onNotificationPosted()
             val postedAtEpochMs = postResult.postedAtEpochMs?.takeIf { it > 0L } ?: nowMs
             val eventsToAppend = buildEvents(
                 nowMs = nowMs,
@@ -435,6 +442,7 @@ internal class HydrationAlarmDeliveryCoordinator(
                         ownerUserId = activeOwner,
                         outcome = HydrationDeliveryOutcome.NOTIFICATION_POSTED,
                         lastNotificationPostedEpochMs = postedAtEpochMs,
+                        lastDeliveryAttemptEpochMs = postedAtEpochMs,
                         errorCategory = HydrationDiagnosticErrorCategory.RECEIVER_RUNTIME_ERROR,
                         eventTimestampEpochMs = postedAtEpochMs,
                         plannedSlotEpochMs = eventSlot,
@@ -525,7 +533,26 @@ internal class HydrationAlarmDeliveryCoordinator(
             preservedOverdueReqCode != null &&
             preservedOverdueReqCode != activeState.nextPlannedRequestCode
         ) {
-            scheduler.cancelAlarmSlotOnly(preservedOverdueReqCode)
+            try {
+                scheduler.cancelAlarmSlotOnly(preservedOverdueReqCode)
+            } catch (_: RuntimeException) {
+                recordDiagnosticSafely {
+                    store.updateScheduleRuntimeState(
+                        ownerUserId = activeOwner,
+                        lastScheduleOutcome = HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED,
+                        scheduleErrorCategory = HydrationDiagnosticErrorCategory.RECEIVER_RUNTIME_ERROR,
+                        lastScheduleUpdatedEpochMs = nowMs.takeIf { it > 0L },
+                        scheduleEvent = nowMs.takeIf { it > 0L }?.let { ts ->
+                            HydrationDeliveryEvent(
+                                eventEpochMs = ts,
+                                plannedSlotEpochMs = preservedOverdueMs,
+                                outcome = HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED,
+                                errorCategory = HydrationDiagnosticErrorCategory.RECEIVER_RUNTIME_ERROR,
+                            )
+                        },
+                    )
+                }
+            }
         }
 
         val futureAlreadyScheduledInSeparateSlot =
@@ -538,20 +565,40 @@ internal class HydrationAlarmDeliveryCoordinator(
                 decision.nextPlan.scheduleRevision == activeState.lastScheduledRevision &&
                 decision.nextPlan.nextTriggerKind?.id == activeState.lastScheduledTriggerKind
 
-        val syncResult = scheduler.applyPlan(
-            ownerUserId = activeOwner,
-            plan = decision.nextPlan,
-            nowEpochMs = nowMs,
-            timeZone = timeZone,
-            forceReschedule = !futureAlreadyScheduledInSeparateSlot,
-        )
+        val syncStatus = try {
+            scheduler.applyPlan(
+                ownerUserId = activeOwner,
+                plan = decision.nextPlan,
+                nowEpochMs = nowMs,
+                timeZone = timeZone,
+                forceReschedule = !futureAlreadyScheduledInSeparateSlot,
+            ).status
+        } catch (_: RuntimeException) {
+            recordDiagnosticSafely {
+                store.updateScheduleRuntimeState(
+                    ownerUserId = activeOwner,
+                    lastScheduleOutcome = HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED,
+                    scheduleErrorCategory = HydrationDiagnosticErrorCategory.ALARM_SCHEDULE_FAILED,
+                    lastScheduleUpdatedEpochMs = nowMs.takeIf { it > 0L },
+                    scheduleEvent = nowMs.takeIf { it > 0L }?.let { ts ->
+                        HydrationDeliveryEvent(
+                            eventEpochMs = ts,
+                            plannedSlotEpochMs = decision.nextPlan.nextTriggerEpochMs,
+                            outcome = HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED,
+                            errorCategory = HydrationDiagnosticErrorCategory.ALARM_SCHEDULE_FAILED,
+                        )
+                    },
+                )
+            }
+            HydrationScheduleSyncStatus.SCHEDULE_FAILED
+        }
 
         return HydrationAlarmHandlingResult(
             handled = true,
             deliveredNotification = postResult.posted,
             permissionDenied = postResult.permissionDenied,
             outcome = decision.outcome,
-            scheduleSyncStatus = syncResult.status,
+            scheduleSyncStatus = syncStatus,
         )
     }
 
@@ -642,6 +689,7 @@ class HydrationReminderAlarmReceiver : BroadcastReceiver() {
         val pendingResult = goAsync() ?: return
         val appContext = context.applicationContext
         var store: HydrationReminderStore? = null
+        val notificationPosted = AtomicBoolean(false)
 
         dispatchAlarmAsync(
             pendingResult = HydrationPendingResult { pendingResult.finish() },
@@ -656,12 +704,20 @@ class HydrationReminderAlarmReceiver : BroadcastReceiver() {
                     scheduler = scheduler,
                     notificationManager = notificationManager,
                 )
-                coordinator.handleAlarm(payload)
+                coordinator.handleAlarm(
+                    payload = payload,
+                    onNotificationPosted = { notificationPosted.set(true) },
+                )
             },
             onRuntimeError = {
                 val resolvedStore = store ?: HydrationReminderStore(appContext)
+                val outcome = if (notificationPosted.get()) {
+                    HydrationDeliveryOutcome.NEXT_ALARM_SCHEDULE_FAILED
+                } else {
+                    HydrationDeliveryOutcome.NOTIFICATION_POST_FAILED
+                }
                 resolvedStore.recordActiveOwnerErrorBestEffort(
-                    outcome = HydrationDeliveryOutcome.NOTIFICATION_POST_FAILED,
+                    outcome = outcome,
                     errorCategory = HydrationDiagnosticErrorCategory.RECEIVER_RUNTIME_ERROR,
                 )
             },
