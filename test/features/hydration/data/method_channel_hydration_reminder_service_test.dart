@@ -602,5 +602,170 @@ void main() {
             ),
       );
     });
+
+    test('parses structured Phase 3 permission channelState/manager availability and Phase 2 separated diagnostics & history', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            if (call.method == 'checkPermission') {
+              return <String, Object?>{
+                'status': 'denied',
+                'notificationsEnabled': true,
+                'channelEnabled': false,
+                'channelState': 'missing',
+                'runtimePermissionGranted': true,
+                'canShowNotification': false,
+                'hasRequestedPermission': true,
+                'notificationManagerAvailable': true,
+                'errorCategory': 'channel_missing',
+              };
+            }
+            if (call.method == 'requestPermission') {
+              return <String, Object?>{
+                'status': 'denied',
+                'notificationsEnabled': false,
+                'channelEnabled': false,
+                'channelState': 'error',
+                'runtimePermissionGranted': true,
+                'canShowNotification': false,
+                'hasRequestedPermission': true,
+                'notificationManagerAvailable': false,
+                'errorCategory': 'notification_manager_unavailable',
+              };
+            }
+            if (call.method == 'getSchedulingState') {
+              return <String, Object?>{
+                ..._stateMap(
+                  owner: _ownerA,
+                  scheduleStatus: 'schedule_failed',
+                  nextTriggerEpochMs: 1700003600000,
+                ),
+                'permission': const <String, Object?>{
+                  'status': 'denied',
+                  'notificationsEnabled': true,
+                  'channelEnabled': false,
+                  'channelState': 'error',
+                  'runtimePermissionGranted': true,
+                  'canShowNotification': false,
+                  'hasRequestedPermission': true,
+                  'notificationManagerAvailable': true,
+                  'errorCategory': 'channel_check_failed',
+                },
+                'hasPendingAlarm': false,
+                'lastDeliveryOutcome': 'suppressed_snooze_active',
+                'lastDeliveryAttemptEpochMs': 1700001800900,
+                'lastScheduleOutcome': 'next_alarm_schedule_failed',
+                'lastScheduleErrorCategory': 'alarm_schedule_failed',
+                'lastScheduleUpdatedEpochMs': 1700001801200,
+                'deliveryEventHistory': const <Object?>[
+                  <String, Object?>{
+                    'eventEpochMs': 1700001801200,
+                    'plannedSlotEpochMs': 1700003600000,
+                    'outcome': 'next_alarm_schedule_failed',
+                    'errorCategory': 'alarm_schedule_failed',
+                  },
+                  <String, Object?>{
+                    'eventEpochMs': 1700000000500,
+                    'plannedSlotEpochMs': 1700000000000,
+                    'outcome': 'notification_posted',
+                  },
+                  'malformed_entry',
+                ],
+              };
+            }
+            return _stateMap(owner: _ownerA);
+          });
+
+      final service = MethodChannelHydrationReminderService(
+        isAndroidOverride: true,
+      );
+
+      final missingChannel = await service.checkPermission();
+      expect(
+        missingChannel,
+        isA<HydrationReminderSuccess<HydrationNotificationPermissionSnapshot>>()
+            .having(
+              (r) => r.value.channelState,
+              'channelState',
+              HydrationChannelState.missing,
+            )
+            .having(
+              (r) => r.value.uiState,
+              'uiState',
+              HydrationPermissionUiState.channelMissing,
+            )
+            .having(
+              (r) => r.value.errorCategory,
+              'errorCategory',
+              HydrationDiagnosticErrorCategory.channelMissing,
+            ),
+      );
+
+      final unavailableManager = await service.requestPermission();
+      expect(
+        unavailableManager,
+        isA<HydrationReminderSuccess<HydrationNotificationPermissionSnapshot>>()
+            .having(
+              (r) => r.value.notificationManagerAvailable,
+              'notificationManagerAvailable',
+              isFalse,
+            )
+            .having(
+              (r) => r.value.uiState,
+              'uiState',
+              HydrationPermissionUiState.channelError,
+            ),
+      );
+
+      final diagState = await service.getSchedulingState();
+      expect(
+        diagState,
+        isA<HydrationReminderSuccess<HydrationReminderSchedulingState>>()
+            .having(
+              (r) => r.value.permission.uiState,
+              'permission.uiState',
+              HydrationPermissionUiState.channelError,
+            )
+            .having(
+              (r) => r.value.lastDeliveryOutcome,
+              'lastDeliveryOutcome',
+              HydrationDeliveryOutcome.suppressedSnoozeActive,
+            )
+            .having(
+              (r) => r.value.lastDeliveryAttemptEpochMs,
+              'lastDeliveryAttemptEpochMs',
+              1700001800900,
+            )
+            .having(
+              (r) => r.value.lastScheduleOutcome,
+              'lastScheduleOutcome',
+              HydrationDeliveryOutcome.nextAlarmScheduleFailed,
+            )
+            .having(
+              (r) => r.value.lastScheduleErrorCategory,
+              'lastScheduleErrorCategory',
+              HydrationDiagnosticErrorCategory.alarmScheduleFailed,
+            )
+            .having(
+              (r) => r.value.lastScheduleUpdatedEpochMs,
+              'lastScheduleUpdatedEpochMs',
+              1700001801200,
+            )
+            .having(
+              (r) => r.value.deliveryEventHistory.length,
+              'deliveryEventHistory.length',
+              2,
+            )
+            .having(
+              (r) => r.value.deliveryEventHistory.first.outcome,
+              'first event chronological',
+              HydrationDeliveryOutcome.notificationPosted,
+            )
+            .having(
+              (r) => r.value.deliveryEventHistory.last.outcome,
+              'last event chronological',
+              HydrationDeliveryOutcome.nextAlarmScheduleFailed,
+            ),
+      );
+    });
   });
 }

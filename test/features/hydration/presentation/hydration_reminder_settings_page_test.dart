@@ -348,7 +348,7 @@ void main() {
     );
 
     testWidgets(
-      'renders all 7 permission/channel states accurately and prompts only on explicit tap',
+      'renders all 10 permission and channel states accurately and prompts only on explicit tap',
       (tester) async {
         final states =
             <
@@ -368,6 +368,7 @@ void main() {
                   runtimePermissionGranted: true,
                   canShowNotification: true,
                   hasRequestedPermission: true,
+                  channelState: HydrationChannelState.enabled,
                 ),
                 isSupported: true,
                 expectedTitle: 'Notifications allowed',
@@ -437,11 +438,63 @@ void main() {
                   channelEnabled: false,
                   runtimePermissionGranted: true,
                   canShowNotification: false,
+                  channelState: HydrationChannelState.disabled,
                 ),
                 isSupported: true,
                 expectedTitle: 'Hydration notification channel is blocked',
                 expectAllowButton: false,
                 expectSettingsButton: true,
+              ),
+              (
+                permission: const HydrationNotificationPermissionSnapshot(
+                  status: HydrationNotificationPermissionStatus.denied,
+                  notificationsEnabled: true,
+                  channelEnabled: false,
+                  runtimePermissionGranted: true,
+                  canShowNotification: false,
+                  channelState: HydrationChannelState.missing,
+                  errorCategory:
+                      HydrationDiagnosticErrorCategory.channelMissing,
+                ),
+                isSupported: true,
+                expectedTitle: 'Hydration notification channel is missing',
+                expectAllowButton: false,
+                expectSettingsButton: true,
+              ),
+              (
+                permission: const HydrationNotificationPermissionSnapshot(
+                  status: HydrationNotificationPermissionStatus.denied,
+                  notificationsEnabled: true,
+                  channelEnabled: false,
+                  runtimePermissionGranted: true,
+                  canShowNotification: false,
+                  channelState: HydrationChannelState.error,
+                  notificationManagerAvailable: true,
+                  errorCategory:
+                      HydrationDiagnosticErrorCategory.channelCheckFailed,
+                ),
+                isSupported: true,
+                expectedTitle: 'Could not verify notification channel',
+                expectAllowButton: false,
+                expectSettingsButton: true,
+              ),
+              (
+                permission: const HydrationNotificationPermissionSnapshot(
+                  status: HydrationNotificationPermissionStatus.denied,
+                  notificationsEnabled: false,
+                  channelEnabled: false,
+                  runtimePermissionGranted: true,
+                  canShowNotification: false,
+                  channelState: HydrationChannelState.error,
+                  notificationManagerAvailable: false,
+                  errorCategory:
+                      HydrationDiagnosticErrorCategory
+                          .notificationManagerUnavailable,
+                ),
+                isSupported: true,
+                expectedTitle: 'Notification service unavailable',
+                expectAllowButton: false,
+                expectSettingsButton: false,
               ),
               (
                 permission:
@@ -640,6 +693,8 @@ void main() {
           int? candidateEpochMs,
           HydrationScheduleSyncStatus? scheduleStatus,
           HydrationDiagnosticErrorCategory? errorCategory,
+          HydrationDeliveryOutcome? scheduleOutcome,
+          HydrationDiagnosticErrorCategory? scheduleErrorCategory,
         }) async {
           final repo = FakeHydrationReminderRepository()
             ..now = () => now
@@ -653,7 +708,9 @@ void main() {
             ..useNextTriggerOverride = true
             ..nextTriggerEpochMsOverride = candidateEpochMs
             ..scheduleStatusOverride = scheduleStatus
-            ..lastErrorCategory = errorCategory;
+            ..lastErrorCategory = errorCategory
+            ..lastScheduleOutcome = scheduleOutcome
+            ..lastScheduleErrorCategory = scheduleErrorCategory;
           if (permission != null) {
             repo.permission = permission;
           }
@@ -745,7 +802,7 @@ void main() {
           contains('FitTrack notifications are turned off'),
         );
 
-        // 4b. Channel blocked vs channel missing.
+        // 4b. Channel blocked vs channel missing vs channel/manager error.
         const blockedChannelPermission =
             HydrationNotificationPermissionSnapshot(
               status: HydrationNotificationPermissionStatus.denied,
@@ -753,6 +810,30 @@ void main() {
               channelEnabled: false,
               runtimePermissionGranted: true,
               canShowNotification: false,
+              channelState: HydrationChannelState.disabled,
+            );
+        const missingChannelPermission =
+            HydrationNotificationPermissionSnapshot(
+              status: HydrationNotificationPermissionStatus.denied,
+              notificationsEnabled: true,
+              channelEnabled: false,
+              runtimePermissionGranted: true,
+              canShowNotification: false,
+              channelState: HydrationChannelState.missing,
+              errorCategory: HydrationDiagnosticErrorCategory.channelMissing,
+            );
+        const managerUnavailablePermission =
+            HydrationNotificationPermissionSnapshot(
+              status: HydrationNotificationPermissionStatus.denied,
+              notificationsEnabled: false,
+              channelEnabled: false,
+              runtimePermissionGranted: true,
+              canShowNotification: false,
+              channelState: HydrationChannelState.error,
+              notificationManagerAvailable: false,
+              errorCategory:
+                  HydrationDiagnosticErrorCategory
+                      .notificationManagerUnavailable,
             );
         expect(
           await renderStatus(
@@ -764,10 +845,16 @@ void main() {
         expect(
           await renderStatus(
             enabled: true,
-            permission: blockedChannelPermission,
-            errorCategory: HydrationDiagnosticErrorCategory.channelMissing,
+            permission: missingChannelPermission,
           ),
           contains('channel is missing'),
+        );
+        expect(
+          await renderStatus(
+            enabled: true,
+            permission: managerUnavailablePermission,
+          ),
+          contains('notification services are unavailable'),
         );
 
         // 5a. Missing pending alarm must never show Active even when recomputed candidate exists.
@@ -803,6 +890,20 @@ void main() {
         );
         expect(failedStatus, contains('Scheduling problem'));
         expect(failedStatus, isNot(contains('Active')));
+
+        // 5d. nextAlarmScheduleFailed outcome blocks Active status.
+        final failedScheduleOutcomeStatus = await renderStatus(
+          enabled: true,
+          hasPendingAlarm: true,
+          persistedEpochMs: persistedTrigger.millisecondsSinceEpoch,
+          candidateEpochMs: recomputedTrigger.millisecondsSinceEpoch,
+          scheduleStatus: HydrationScheduleSyncStatus.scheduled,
+          scheduleOutcome: HydrationDeliveryOutcome.nextAlarmScheduleFailed,
+          scheduleErrorCategory:
+              HydrationDiagnosticErrorCategory.alarmManagerUnavailable,
+        );
+        expect(failedScheduleOutcomeStatus, contains('Scheduling problem'));
+        expect(failedScheduleOutcomeStatus, isNot(contains('Active')));
 
         // 6. Active uses persisted nextPlannedTriggerEpochMs, NOT recomputed candidate.
         final activeStatus = await renderStatus(
@@ -926,6 +1027,141 @@ void main() {
           ),
           findsOneWidget,
         );
+      },
+    );
+
+    testWidgets(
+      'displays empty diagnostics state, separated schedule failure from last delivery, and bounded chronological event history without overflow or leaks',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final now = DateTime(2026, 12, 30, 12, 0);
+        final repo = FakeHydrationReminderRepository()..now = () => now;
+        final controller = HydrationReminderController(
+          reminderRepository: repo,
+          now: () => now,
+        );
+        addTearDown(controller.dispose);
+        await controller.syncOwner(_owner, syncProgress: false);
+
+        // 1. Empty state when signed in and no diagnostics/history exist.
+        await tester.pumpWidget(wrapPage(controller: controller, textScale: 2.0));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('hydration_reminder_delivery_empty')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('hydration_reminder_delivery_diagnostics')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('hydration_reminder_delivery_history')),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+
+        // 2. Populate separated delivery success + next-alarm schedule failure + >20 unsorted events.
+        final baseTime = DateTime(2026, 12, 30, 8, 0);
+        final generatedHistory = <HydrationDeliveryEvent>[
+          for (var i = 22; i >= 0; i--)
+            HydrationDeliveryEvent(
+              eventEpochMs: baseTime
+                  .add(Duration(minutes: i * 10))
+                  .millisecondsSinceEpoch,
+              plannedSlotEpochMs: baseTime
+                  .add(Duration(minutes: i * 10))
+                  .millisecondsSinceEpoch,
+              outcome: switch (i % 5) {
+                0 => HydrationDeliveryOutcome.alarmScheduled,
+                1 => HydrationDeliveryOutcome.alarmReceived,
+                2 => HydrationDeliveryOutcome.notificationPosted,
+                3 => HydrationDeliveryOutcome.suppressedOutsideActiveWindow,
+                _ => HydrationDeliveryOutcome.nextAlarmScheduleFailed,
+              },
+              errorCategory: i % 5 == 4
+                  ? HydrationDiagnosticErrorCategory.alarmManagerUnavailable
+                  : null,
+            ),
+        ];
+
+        repo
+          ..preservedSettingsByOwner[_owner] = HydrationReminderSettings(
+            enabled: true,
+          )
+          ..snapshotsByOwner[_owner] = HydrationDailySnapshot(
+            dateKey: '2026-12-30',
+            consumedMl: 950,
+            targetMl: 2500,
+          )
+          ..lastDeliveryOutcome = HydrationDeliveryOutcome.notificationPosted
+          ..lastNotificationPostedEpochMs =
+              DateTime(2026, 12, 30, 11, 20).millisecondsSinceEpoch
+          ..lastScheduleOutcome =
+              HydrationDeliveryOutcome.nextAlarmScheduleFailed
+          ..lastScheduleErrorCategory =
+              HydrationDiagnosticErrorCategory.alarmManagerUnavailable
+          ..lastScheduleUpdatedEpochMs =
+              DateTime(2026, 12, 30, 11, 21).millisecondsSinceEpoch
+          ..deliveryEventHistory = generatedHistory;
+
+        await controller.refreshSchedulingState();
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('hydration_reminder_delivery_empty')),
+          findsNothing,
+        );
+        final diagFinder = find.byKey(
+          const Key('hydration_reminder_delivery_diagnostics'),
+        );
+        expect(diagFinder, findsOneWidget);
+        final diagText = tester
+            .widget<Text>(
+              find.descendant(of: diagFinder, matching: find.byType(Text)).last,
+            )
+            .data!;
+        expect(diagText, contains('11:20'));
+        expect(diagText, contains('system alarm services were unavailable'));
+        expect(diagText, isNot(contains('notification_posted')));
+        expect(diagText, isNot(contains('alarm_manager_unavailable')));
+        expect(diagText, isNot(contains(_owner)));
+        expect(diagText, isNot(contains('950')));
+        expect(diagText, isNot(contains('2,500')));
+
+        final historyFinder = find.byKey(
+          const Key('hydration_reminder_delivery_history'),
+        );
+        expect(historyFinder, findsOneWidget);
+        // Bounded to latest 20 entries in chronological ascending order (indices 3..22 -> 08:30 .. 11:40).
+        expect(
+          find.byKey(const Key('hydration_delivery_event_0')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('hydration_delivery_event_19')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('hydration_delivery_event_20')),
+          findsNothing,
+        );
+        final firstEventText = tester
+            .widget<Text>(find.byKey(const Key('hydration_delivery_event_0')))
+            .data!;
+        final lastEventText = tester
+            .widget<Text>(find.byKey(const Key('hydration_delivery_event_19')))
+            .data!;
+        expect(firstEventText, contains('08:30'));
+        expect(firstEventText, contains('outside active window'));
+        expect(lastEventText, contains('11:40'));
+        expect(lastEventText, isNot(contains(_owner)));
+        expect(lastEventText, isNot(contains('alarm_scheduled')));
+        expect(tester.takeException(), isNull);
       },
     );
   });

@@ -54,6 +54,12 @@ class FakeHydrationReminderRepository implements HydrationReminderRepository {
   int? lastAlarmPlannedEpochMs;
   int? lastNotificationPostedEpochMs;
   HydrationDiagnosticErrorCategory? lastErrorCategory;
+  int? lastDeliveryAttemptEpochMs;
+  HydrationDeliveryOutcome? lastScheduleOutcome;
+  HydrationDiagnosticErrorCategory? lastScheduleErrorCategory;
+  int? lastScheduleUpdatedEpochMs;
+  List<HydrationDeliveryEvent> deliveryEventHistory =
+      const <HydrationDeliveryEvent>[];
 
   final List<HydrationReminderSettings> savedSettingsLog =
       <HydrationReminderSettings>[];
@@ -142,6 +148,11 @@ class FakeHydrationReminderRepository implements HydrationReminderRepository {
       lastAlarmPlannedEpochMs: lastAlarmPlannedEpochMs,
       lastNotificationPostedEpochMs: lastNotificationPostedEpochMs,
       lastErrorCategory: lastErrorCategoryOverride ?? lastErrorCategory,
+      lastDeliveryAttemptEpochMs: lastDeliveryAttemptEpochMs,
+      lastScheduleOutcome: lastScheduleOutcome,
+      lastScheduleErrorCategory: lastScheduleErrorCategory,
+      lastScheduleUpdatedEpochMs: lastScheduleUpdatedEpochMs,
+      deliveryEventHistory: deliveryEventHistory,
     );
   }
 

@@ -97,6 +97,22 @@ class HydrationReminderController extends ChangeNotifier {
       _schedulingState?.lastNotificationPostedEpochMs;
   HydrationDiagnosticErrorCategory? get lastErrorCategory =>
       _schedulingState?.lastErrorCategory;
+  int? get lastDeliveryAttemptEpochMs =>
+      _schedulingState?.lastDeliveryAttemptEpochMs;
+  HydrationDeliveryOutcome? get lastScheduleOutcome =>
+      _schedulingState?.lastScheduleOutcome;
+  HydrationDiagnosticErrorCategory? get lastScheduleErrorCategory =>
+      _schedulingState?.lastScheduleErrorCategory;
+  int? get lastScheduleUpdatedEpochMs =>
+      _schedulingState?.lastScheduleUpdatedEpochMs;
+  List<HydrationDeliveryEvent> get deliveryEventHistory =>
+      _schedulingState?.deliveryEventHistory ??
+      const <HydrationDeliveryEvent>[];
+  HydrationChannelState? get channelState => _permission.channelState;
+  HydrationChannelState get effectiveChannelState =>
+      _permission.effectiveChannelState;
+  bool get notificationManagerAvailable =>
+      _permission.notificationManagerAvailable;
   HydrationTriggerKind? get nextTriggerKind =>
       _schedulingState?.nextTriggerKind;
   bool get isInsideActiveWindow =>
@@ -368,21 +384,21 @@ class HydrationReminderController extends ChangeNotifier {
     return future;
   }
 
-  /// Refreshes permission, detects local calendar-day changes, re-reads today's
-  /// hydration total and goal, and reconciles the Android schedule.
+  /// Refreshes notification permission, channel state, and native scheduling
+  /// diagnostics on app resume without triggering OS permission prompts or
+  /// unnecessary settings writes, then reconciles daily hydration progress
+  /// when a rollover or configured repository sync is needed.
   ///
   /// Concurrent calls within the same owner generation and local calendar day
-  /// coalesce into a single refresh request.
+  /// coalesce into a single refresh request unless [force] is `true`.
   Future<void> handleAppResumed() => refreshScheduleAndProgress();
 
   Future<void> refreshScheduleAndProgress({bool force = false}) {
     if (_disposed) return Future<void>.value();
     final owner = _activeOwnerUserId;
-    if (owner == null) return Future<void>.value();
-
     final now = _now();
     final todayKey = formatHydrationDate(hydrationCalendarDate(now));
-    final resumeKey = '$_ownerGeneration:$todayKey';
+    final resumeKey = '$_ownerGeneration:${owner ?? 'signed_out'}:$todayKey';
     final existing = _inFlightResumeRefresh;
     if (!force && existing != null && _inFlightResumeKey == resumeKey) {
       return existing;
@@ -401,56 +417,197 @@ class HydrationReminderController extends ChangeNotifier {
             _activeOwnerUserId != owner) {
           return;
         }
-        if (_schedulingState == null || _syncedDateKey != todayKey) {
-          final activateResult = await _safeActivateOwner(owner);
-          if (_disposed ||
-              generation != _ownerGeneration ||
-              _activeOwnerUserId != owner) {
-            return;
-          }
-          if (activateResult
-              case HydrationReminderSuccess<HydrationReminderSchedulingState>(
-                :final value,
-              )) {
-            _applySchedulingState(value, expectedOwner: owner);
-            if (!value.isSchemaSupported) {
-              _status = HydrationReminderControllerStatus.unavailable;
+
+        // Always perform a read-only refresh of scheduling diagnostics,
+        // permission, and channel state even when scheduling state is cached
+        // or the hydration snapshot sync cannot run/fails.
+        final diagResult = await _safeGetSchedulingState();
+        if (_disposed ||
+            generation != _ownerGeneration ||
+            _activeOwnerUserId != owner) {
+          return;
+        }
+
+        var canContinueSnapshotSync = true;
+        switch (diagResult) {
+          case HydrationReminderSuccess<HydrationReminderSchedulingState>(
+            :final value,
+          ):
+            if (owner != null) {
+              if (value.activeOwnerUserId != null &&
+                  !_sameOwner(value.activeOwnerUserId, owner)) {
+                _schedulingState = null;
+                _status = HydrationReminderControllerStatus.error;
+                _lastErrorKind = HydrationReminderFailureKind.ownerMismatch;
+                _lastValidationError = null;
+                _errorMessage = _messageForFailure(
+                  HydrationReminderFailureKind.ownerMismatch,
+                );
+                _notifySafely();
+                return;
+              }
+              if (!value.hasActiveOwner && _schedulingState == null) {
+                final activateResult = await _safeActivateOwner(owner);
+                if (_disposed ||
+                    generation != _ownerGeneration ||
+                    _activeOwnerUserId != owner) {
+                  return;
+                }
+                if (activateResult
+                    case HydrationReminderSuccess<
+                      HydrationReminderSchedulingState
+                    >(value: final activatedValue)) {
+                  _applySchedulingState(activatedValue, expectedOwner: owner);
+                  if (!activatedValue.isSchemaSupported) {
+                    _status = HydrationReminderControllerStatus.unavailable;
+                    _lastErrorKind = HydrationReminderFailureKind.storageError;
+                    _lastValidationError = null;
+                    _errorMessage = _messageForFailure(
+                      HydrationReminderFailureKind.storageError,
+                    );
+                    _notifySafely();
+                    return;
+                  }
+                  _status = HydrationReminderControllerStatus.ready;
+                  _lastErrorKind = null;
+                  _lastValidationError = null;
+                  _errorMessage = null;
+                } else if (activateResult
+                    case HydrationReminderFailure<
+                      HydrationReminderSchedulingState
+                    >(:final kind, :final schedulingState)) {
+                  if (kind == HydrationReminderFailureKind.unsupportedPlatform ||
+                      kind == HydrationReminderFailureKind.unavailable) {
+                    _schedulingState = null;
+                    _permission =
+                        const HydrationNotificationPermissionSnapshot.unavailable();
+                    _status = HydrationReminderControllerStatus.unavailable;
+                    _lastErrorKind = kind;
+                    _lastValidationError = null;
+                    _errorMessage = null;
+                    _notifySafely();
+                    return;
+                  }
+                  if (schedulingState != null) {
+                    _applySchedulingState(
+                      schedulingState,
+                      expectedOwner: owner,
+                    );
+                  } else {
+                    await _refreshPermissionFallbackLocked(
+                      expectedOwner: owner,
+                      generation: generation,
+                    );
+                    if (_disposed ||
+                        generation != _ownerGeneration ||
+                        _activeOwnerUserId != owner) {
+                      return;
+                    }
+                  }
+                  _status = HydrationReminderControllerStatus.error;
+                  _lastErrorKind = kind;
+                  _lastValidationError = null;
+                  _errorMessage = _messageForFailure(kind);
+                  canContinueSnapshotSync = false;
+                }
+              } else {
+                _applySchedulingState(value, expectedOwner: owner);
+                if (!value.isSchemaSupported) {
+                  _status = HydrationReminderControllerStatus.unavailable;
+                  _lastErrorKind = HydrationReminderFailureKind.storageError;
+                  _lastValidationError = null;
+                  _errorMessage = _messageForFailure(
+                    HydrationReminderFailureKind.storageError,
+                  );
+                  _notifySafely();
+                  return;
+                }
+                _status = HydrationReminderControllerStatus.ready;
+                _lastErrorKind = null;
+                _lastValidationError = null;
+                _errorMessage = null;
+              }
+            } else {
+              if (!value.hasActiveOwner) {
+                _schedulingState = value;
+              }
+              _permission = value.permission;
+              if (!value.isSchemaSupported) {
+                _status = HydrationReminderControllerStatus.unavailable;
+                _lastErrorKind = HydrationReminderFailureKind.storageError;
+                _lastValidationError = null;
+                _errorMessage = _messageForFailure(
+                  HydrationReminderFailureKind.storageError,
+                );
+              } else {
+                _status = HydrationReminderControllerStatus.ready;
+                _lastErrorKind = null;
+                _lastValidationError = null;
+                _errorMessage = null;
+              }
               _notifySafely();
               return;
             }
-          } else if (activateResult
-              case HydrationReminderFailure<HydrationReminderSchedulingState>(
-                :final kind,
-                :final schedulingState,
-              )) {
+          case HydrationReminderFailure<HydrationReminderSchedulingState>(
+            :final kind,
+            :final schedulingState,
+            :final validationError,
+          ):
             if (kind == HydrationReminderFailureKind.unsupportedPlatform ||
                 kind == HydrationReminderFailureKind.unavailable) {
+              _schedulingState = null;
+              _permission =
+                  const HydrationNotificationPermissionSnapshot.unavailable();
               _status = HydrationReminderControllerStatus.unavailable;
               _lastErrorKind = kind;
+              _lastValidationError = validationError;
               _errorMessage = null;
               _notifySafely();
               return;
             }
             if (schedulingState != null) {
-              _applySchedulingState(schedulingState, expectedOwner: owner);
+              if (owner != null) {
+                _applySchedulingState(schedulingState, expectedOwner: owner);
+              } else {
+                _schedulingState = schedulingState;
+                _permission = schedulingState.permission;
+              }
+            } else {
+              await _refreshPermissionFallbackLocked(
+                expectedOwner: owner,
+                generation: generation,
+              );
+              if (_disposed ||
+                  generation != _ownerGeneration ||
+                  _activeOwnerUserId != owner) {
+                return;
+              }
             }
             _status = HydrationReminderControllerStatus.error;
             _lastErrorKind = kind;
-            _errorMessage = _messageForFailure(kind);
-            _notifySafely();
-            return;
-          }
+            _lastValidationError = validationError;
+            _errorMessage = _messageForFailure(
+              kind,
+              validationError: validationError,
+            );
+            canContinueSnapshotSync = false;
         }
 
-        await _syncHydrationSnapshotLocked(
-          expectedOwner: owner,
-          generation: generation,
-          now: now,
-        );
-        if (_disposed ||
-            generation != _ownerGeneration ||
-            _activeOwnerUserId != owner) {
-          return;
+        if (owner != null &&
+            canContinueSnapshotSync &&
+            (_syncedDateKey != todayKey ||
+                _entryRepository != null ||
+                _goalRepository != null)) {
+          await _syncHydrationSnapshotLocked(
+            expectedOwner: owner,
+            generation: generation,
+            now: now,
+          );
+          if (_disposed ||
+              generation != _ownerGeneration ||
+              _activeOwnerUserId != owner) {
+            return;
+          }
         }
         _notifySafely();
       } finally {
@@ -706,6 +863,7 @@ class HydrationReminderController extends ChangeNotifier {
                 ? HydrationReminderControllerStatus.ready
                 : HydrationReminderControllerStatus.unavailable;
             _lastErrorKind = null;
+            _lastValidationError = null;
             _errorMessage = null;
             completer.complete(result);
           case HydrationReminderFailure<HydrationReminderSchedulingState>(
@@ -856,6 +1014,20 @@ class HydrationReminderController extends ChangeNotifier {
               }
             } else {
               _schedulingState = null;
+              await _refreshPermissionFallbackLocked(
+                expectedOwner: owner,
+                generation: generation,
+              );
+              if (_disposed ||
+                  generation != _ownerGeneration ||
+                  _activeOwnerUserId != owner) {
+                completer.complete(
+                  const HydrationReminderFailure<
+                    HydrationReminderSchedulingState
+                  >(HydrationReminderFailureKind.ownerMismatch),
+                );
+                return;
+              }
             }
             _status = HydrationReminderControllerStatus.error;
             _lastErrorKind = kind;
@@ -881,7 +1053,8 @@ class HydrationReminderController extends ChangeNotifier {
     return completer.future;
   }
 
-  /// Checks current Android notification permission without triggering a prompt.
+  /// Checks current Android notification permission and channel state without
+  /// triggering an OS permission prompt.
   Future<HydrationReminderResult<HydrationNotificationPermissionSnapshot>>
   refreshPermission() {
     if (_disposed) {
@@ -894,6 +1067,7 @@ class HydrationReminderController extends ChangeNotifier {
       );
     }
     final generation = _ownerGeneration;
+    final owner = _activeOwnerUserId;
     final completer =
         Completer<
           HydrationReminderResult<HydrationNotificationPermissionSnapshot>
@@ -902,18 +1076,32 @@ class HydrationReminderController extends ChangeNotifier {
     _enqueue(() async {
       try {
         final result = await _safeCheckPermission();
-        if (_disposed || generation != _ownerGeneration) {
+        if (_disposed ||
+            generation != _ownerGeneration ||
+            _activeOwnerUserId != owner) {
           completer.complete(result);
           return;
         }
-        if (result
-            case HydrationReminderSuccess<
-              HydrationNotificationPermissionSnapshot
-            >(:final value)) {
-          if (_permission != value) {
-            _permission = value;
-            _notifySafely();
-          }
+        switch (result) {
+          case HydrationReminderSuccess<
+            HydrationNotificationPermissionSnapshot
+          >(:final value):
+            if (_permission != value) {
+              _permission = value;
+              _notifySafely();
+            }
+          case HydrationReminderFailure<
+            HydrationNotificationPermissionSnapshot
+          >(:final kind):
+            if (kind == HydrationReminderFailureKind.unsupportedPlatform ||
+                kind == HydrationReminderFailureKind.unavailable) {
+              const unavailable =
+                  HydrationNotificationPermissionSnapshot.unavailable();
+              if (_permission != unavailable) {
+                _permission = unavailable;
+                _notifySafely();
+              }
+            }
         }
         completer.complete(result);
       } finally {
@@ -1279,6 +1467,8 @@ class HydrationReminderController extends ChangeNotifier {
         ):
           if (kind == HydrationReminderFailureKind.unsupportedPlatform ||
               kind == HydrationReminderFailureKind.unavailable) {
+            _permission =
+                const HydrationNotificationPermissionSnapshot.unavailable();
             _status = HydrationReminderControllerStatus.unavailable;
             _lastErrorKind = kind;
             _errorMessage = null;
@@ -1286,8 +1476,19 @@ class HydrationReminderController extends ChangeNotifier {
           }
           if (schedulingState != null) {
             _applySchedulingState(schedulingState, expectedOwner: expectedOwner);
-          } else if (!intakeReadSucceeded) {
-            _hydrationSnapshot = snapshot;
+          } else {
+            if (!intakeReadSucceeded) {
+              _hydrationSnapshot = snapshot;
+            }
+            await _refreshPermissionFallbackLocked(
+              expectedOwner: expectedOwner,
+              generation: generation,
+            );
+            if (_disposed ||
+                generation != _ownerGeneration ||
+                _activeOwnerUserId != expectedOwner) {
+              return;
+            }
           }
           _status = HydrationReminderControllerStatus.error;
           _lastErrorKind = kind;
@@ -1295,6 +1496,32 @@ class HydrationReminderController extends ChangeNotifier {
       }
     } finally {
       _isSyncingProgress = false;
+    }
+  }
+
+  Future<void> _refreshPermissionFallbackLocked({
+    required String? expectedOwner,
+    required int generation,
+  }) async {
+    final permResult = await _safeCheckPermission();
+    if (_disposed ||
+        generation != _ownerGeneration ||
+        _activeOwnerUserId != expectedOwner) {
+      return;
+    }
+    switch (permResult) {
+      case HydrationReminderSuccess<
+        HydrationNotificationPermissionSnapshot
+      >(:final value):
+        _permission = value;
+      case HydrationReminderFailure<HydrationNotificationPermissionSnapshot>(
+        :final kind,
+      ):
+        if (kind == HydrationReminderFailureKind.unsupportedPlatform ||
+            kind == HydrationReminderFailureKind.unavailable) {
+          _permission =
+              const HydrationNotificationPermissionSnapshot.unavailable();
+        }
     }
   }
 

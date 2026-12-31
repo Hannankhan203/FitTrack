@@ -406,6 +406,82 @@ void main() {
         HydrationPermissionUiState.notYetRequested,
       );
     });
+
+    test('parses structured channelState, notificationManagerAvailable, and errorCategory while preserving legacy compatibility', () {
+      final missingChannel =
+          HydrationNotificationPermissionSnapshot.fromChannelMap(
+            const <Object?, Object?>{
+              'status': 'granted',
+              'notificationsEnabled': true,
+              'channelEnabled': false,
+              'channelState': 'missing',
+              'runtimePermissionGranted': true,
+              'canShowNotification': true,
+              'hasRequestedPermission': true,
+              'notificationManagerAvailable': true,
+              'errorCategory': 'channel_missing',
+            },
+          );
+      expect(missingChannel.channelState, HydrationChannelState.missing);
+      expect(missingChannel.notificationManagerAvailable, isTrue);
+      expect(
+        missingChannel.errorCategory,
+        HydrationDiagnosticErrorCategory.channelMissing,
+      );
+      expect(missingChannel.canShowNotification, isFalse);
+      expect(missingChannel.uiState, HydrationPermissionUiState.channelMissing);
+
+      final checkFailed =
+          HydrationNotificationPermissionSnapshot.fromChannelMap(
+            const <Object?, Object?>{
+              'status': 'denied',
+              'notificationsEnabled': true,
+              'channelEnabled': false,
+              'channelState': 'error',
+              'runtimePermissionGranted': true,
+              'canShowNotification': false,
+              'hasRequestedPermission': true,
+              'notificationManagerAvailable': true,
+              'errorCategory': 'channel_check_failed',
+            },
+          );
+      expect(checkFailed.channelState, HydrationChannelState.error);
+      expect(checkFailed.notificationManagerAvailable, isTrue);
+      expect(
+        checkFailed.errorCategory,
+        HydrationDiagnosticErrorCategory.channelCheckFailed,
+      );
+      expect(checkFailed.uiState, HydrationPermissionUiState.channelError);
+
+      final managerUnavailable =
+          HydrationNotificationPermissionSnapshot.fromChannelMap(
+            const <Object?, Object?>{
+              'status': 'denied',
+              'notificationsEnabled': false,
+              'channelEnabled': false,
+              'channelState': 'error',
+              'runtimePermissionGranted': true,
+              'canShowNotification': false,
+              'notificationManagerAvailable': false,
+              'errorCategory': 'notification_manager_unavailable',
+            },
+          );
+      expect(managerUnavailable.notificationManagerAvailable, isFalse);
+      expect(managerUnavailable.channelState, HydrationChannelState.error);
+      expect(
+        managerUnavailable.errorCategory,
+        HydrationDiagnosticErrorCategory.notificationManagerUnavailable,
+      );
+      expect(
+        managerUnavailable.uiState,
+        HydrationPermissionUiState.channelError,
+      );
+
+      for (final state in HydrationChannelState.values) {
+        expect(HydrationChannelState.fromId(state.id), state);
+      }
+      expect(HydrationChannelState.fromId('unknown_state'), isNull);
+    });
   });
 
   group('HydrationReminderSchedulingState', () {
@@ -568,9 +644,121 @@ void main() {
       for (final outcome in HydrationDeliveryOutcome.values) {
         expect(HydrationDeliveryOutcome.fromId(outcome.id), outcome);
       }
+      expect(HydrationDeliveryOutcome.values, hasLength(15));
       for (final category in HydrationDiagnosticErrorCategory.values) {
         expect(HydrationDiagnosticErrorCategory.fromId(category.id), category);
       }
+    });
+
+    test('parses separated schedule/delivery diagnostics and bounded deliveryEventHistory in chronological order', () {
+      final rawHistory = <Object?>[
+        // Out-of-order entries, malformed item, raw error, and >20 cap check.
+        'not-a-map',
+        const <String, Object?>{
+          'eventEpochMs': 0,
+          'outcome': 'alarm_received',
+        },
+        const <String, Object?>{
+          'eventEpochMs': 1700001000000,
+          'outcome': 'unknown_future_outcome',
+        },
+        for (var i = 0; i < 22; i++)
+          <String, Object?>{
+            'eventEpochMs': 1700000000000 + ((21 - i) * 60000),
+            'plannedSlotEpochMs': i.isEven ? 1700000000000 + ((21 - i) * 60000) : 0,
+            'outcome': i == 0
+                ? 'next_alarm_schedule_failed'
+                : i.isEven
+                ? 'notification_posted'
+                : 'suppressed_snooze_active',
+            'errorCategory': i == 0
+                ? 'alarm_schedule_failed'
+                : 'RawException: do_not_leak',
+          },
+      ];
+
+      final state = HydrationReminderSchedulingState.fromChannelMap(
+        <Object?, Object?>{
+          'isSchemaSupported': true,
+          'hasActiveOwner': true,
+          'activeOwnerUserId': _ownerCanonical,
+          'settings': const <String, Object?>{
+            'enabled': true,
+            'startMinuteOfDay': 480,
+            'endMinuteOfDay': 1260,
+            'intervalMinutes': 60,
+            'pauseWhenDailyGoalReached': true,
+            'scheduleRevision': 2,
+          },
+          'hydrationSnapshot': null,
+          'snoozeUntilEpochMs': null,
+          'lastFiredSlotEpochMs': 1700000000000,
+          'lastAttemptedSlotEpochMs': 1700000600000,
+          'lastDeliveryAttemptEpochMs': 1700000600500,
+          'nextPlannedTriggerEpochMs': null,
+          'hasPendingAlarm': false,
+          'lastDeliveryOutcome': 'suppressed_outside_active_window',
+          'lastScheduleOutcome': 'next_alarm_schedule_failed',
+          'lastErrorCategory': null,
+          'lastScheduleErrorCategory': 'alarm_manager_unavailable',
+          'lastScheduleUpdatedEpochMs': 1700000600900,
+          'deliveryEventHistory': rawHistory,
+          'permission': const <String, Object?>{
+            'status': 'granted',
+            'notificationsEnabled': true,
+            'channelEnabled': true,
+            'channelState': 'enabled',
+            'runtimePermissionGranted': true,
+            'canShowNotification': true,
+            'notificationManagerAvailable': true,
+          },
+          'scheduleStatus': 'schedule_failed',
+          'planStatus': 'scheduled_regular',
+          'planReason': 'regular_slot_in_window',
+          'shouldScheduleAlarm': true,
+          'nextTriggerEpochMs': 1700003600000,
+          'nextTriggerKind': 'regular',
+          'isInsideActiveWindow': true,
+          'isDailyGoalPaused': false,
+        },
+      );
+
+      expect(state, isNotNull);
+      expect(state!.lastDeliveryAttemptEpochMs, 1700000600500);
+      expect(
+        state.lastDeliveryOutcome,
+        HydrationDeliveryOutcome.suppressedOutsideActiveWindow,
+      );
+      expect(
+        state.lastScheduleOutcome,
+        HydrationDeliveryOutcome.nextAlarmScheduleFailed,
+      );
+      expect(state.lastErrorCategory, isNull);
+      expect(
+        state.lastScheduleErrorCategory,
+        HydrationDiagnosticErrorCategory.alarmManagerUnavailable,
+      );
+      expect(state.lastScheduleUpdatedEpochMs, 1700000600900);
+
+      // History sorted ascending chronologically, capped to latest 20 entries, unmodifiable, and sanitized.
+      expect(state.deliveryEventHistory, hasLength(20));
+      for (var i = 1; i < state.deliveryEventHistory.length; i++) {
+        expect(
+          state.deliveryEventHistory[i].eventEpochMs,
+          greaterThanOrEqualTo(state.deliveryEventHistory[i - 1].eventEpochMs),
+        );
+      }
+      final latest = state.deliveryEventHistory.last;
+      expect(latest.outcome, HydrationDeliveryOutcome.nextAlarmScheduleFailed);
+      expect(
+        latest.errorCategory,
+        HydrationDiagnosticErrorCategory.alarmScheduleFailed,
+      );
+      expect(state.deliveryEventHistory[1].errorCategory, isNull);
+      expect(
+        () => state.deliveryEventHistory.add(latest),
+        throwsUnsupportedError,
+      );
     });
   });
 }

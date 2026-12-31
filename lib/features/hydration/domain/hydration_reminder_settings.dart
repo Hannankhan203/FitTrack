@@ -589,6 +589,27 @@ enum HydrationNotificationPermissionStatus {
   }
 }
 
+/// Android notification channel availability state matching native
+/// `HydrationChannelState`.
+enum HydrationChannelState {
+  enabled('enabled'),
+  missing('missing'),
+  disabled('disabled'),
+  error('error');
+
+  const HydrationChannelState(this.id);
+
+  final String id;
+
+  static HydrationChannelState? fromId(Object? value) {
+    if (value is! String) return null;
+    for (final state in values) {
+      if (state.id == value) return state;
+    }
+    return null;
+  }
+}
+
 /// User-facing notification permission and Android channel availability state
 /// for Smart Hydration Reminders.
 enum HydrationPermissionUiState {
@@ -597,7 +618,9 @@ enum HydrationPermissionUiState {
   denied,
   permanentlyDenied,
   notificationsDisabled,
+  channelMissing,
   channelBlocked,
+  channelError,
   unavailable,
 }
 
@@ -611,6 +634,9 @@ final class HydrationNotificationPermissionSnapshot {
     required this.runtimePermissionGranted,
     required this.canShowNotification,
     this.hasRequestedPermission,
+    this.channelState,
+    this.notificationManagerAvailable = true,
+    this.errorCategory,
     this.errorCode,
   });
 
@@ -620,7 +646,10 @@ final class HydrationNotificationPermissionSnapshot {
       channelEnabled = false,
       runtimePermissionGranted = false,
       canShowNotification = false,
-      hasRequestedPermission = null;
+      hasRequestedPermission = null,
+      channelState = null,
+      notificationManagerAvailable = false,
+      errorCategory = null;
 
   final HydrationNotificationPermissionStatus status;
   final bool notificationsEnabled;
@@ -628,16 +657,46 @@ final class HydrationNotificationPermissionSnapshot {
   final bool runtimePermissionGranted;
   final bool canShowNotification;
   final bool? hasRequestedPermission;
+  final HydrationChannelState? channelState;
+  final bool notificationManagerAvailable;
+  final HydrationDiagnosticErrorCategory? errorCategory;
   final String? errorCode;
+
+  HydrationChannelState get effectiveChannelState =>
+      channelState ??
+      switch (errorCategory) {
+        HydrationDiagnosticErrorCategory.channelMissing =>
+          HydrationChannelState.missing,
+        HydrationDiagnosticErrorCategory.channelDisabled =>
+          HydrationChannelState.disabled,
+        HydrationDiagnosticErrorCategory.channelCheckFailed ||
+        HydrationDiagnosticErrorCategory.notificationManagerUnavailable =>
+          HydrationChannelState.error,
+        _ =>
+          channelEnabled
+              ? HydrationChannelState.enabled
+              : HydrationChannelState.disabled,
+      };
 
   HydrationPermissionUiState get uiState {
     if (status == HydrationNotificationPermissionStatus.unavailable) {
       return HydrationPermissionUiState.unavailable;
     }
+    if (!notificationManagerAvailable) {
+      return HydrationPermissionUiState.channelError;
+    }
+    final resolvedChannelState = effectiveChannelState;
     if (!notificationsEnabled) {
       return HydrationPermissionUiState.notificationsDisabled;
     }
-    if (!channelEnabled) {
+    if (resolvedChannelState == HydrationChannelState.missing) {
+      return HydrationPermissionUiState.channelMissing;
+    }
+    if (resolvedChannelState == HydrationChannelState.error) {
+      return HydrationPermissionUiState.channelError;
+    }
+    if (!channelEnabled ||
+        resolvedChannelState == HydrationChannelState.disabled) {
       return HydrationPermissionUiState.channelBlocked;
     }
     if (canShowNotification) {
@@ -655,8 +714,9 @@ final class HydrationNotificationPermissionSnapshot {
   /// Parses the native permission snapshot map.
   ///
   /// Fails closed to [HydrationNotificationPermissionSnapshot.unavailable] when
-  /// required keys are missing or have invalid types, and downgrades
-  /// contradictory `granted` / `not_required` responses when any flag is false.
+  /// required keys are missing or have invalid types, downgrades contradictory
+  /// `granted` / `not_required` responses when any flag or channel check fails,
+  /// and safely tolerates older native maps omitting newer structured fields.
   factory HydrationNotificationPermissionSnapshot.fromChannelMap(
     Map<Object?, Object?> map,
   ) {
@@ -668,6 +728,13 @@ final class HydrationNotificationPermissionSnapshot {
     final runtimePermissionGranted = map['runtimePermissionGranted'];
     final canShowFlag = map['canShowNotification'];
     final rawHasRequested = map['hasRequestedPermission'];
+    final parsedChannelState = HydrationChannelState.fromId(
+      map['channelState'],
+    );
+    final rawManagerAvailable = map['notificationManagerAvailable'];
+    final parsedErrorCategory = HydrationDiagnosticErrorCategory.fromId(
+      map['errorCategory'],
+    );
 
     if (parsedStatus == HydrationNotificationPermissionStatus.unavailable ||
         notificationsEnabled is! bool ||
@@ -677,10 +744,37 @@ final class HydrationNotificationPermissionSnapshot {
       return const HydrationNotificationPermissionSnapshot.unavailable();
     }
 
+    final managerAvailable = rawManagerAvailable is bool
+        ? rawManagerAvailable
+        : parsedErrorCategory !=
+              HydrationDiagnosticErrorCategory.notificationManagerUnavailable;
+
+    final resolvedChannelState =
+        parsedChannelState ??
+        switch (parsedErrorCategory) {
+          HydrationDiagnosticErrorCategory.channelMissing =>
+            HydrationChannelState.missing,
+          HydrationDiagnosticErrorCategory.channelDisabled =>
+            HydrationChannelState.disabled,
+          HydrationDiagnosticErrorCategory.channelCheckFailed ||
+          HydrationDiagnosticErrorCategory.notificationManagerUnavailable =>
+            HydrationChannelState.error,
+          _ =>
+            channelEnabled
+                ? HydrationChannelState.enabled
+                : HydrationChannelState.disabled,
+        };
+
+    final effectiveChannelEnabled =
+        channelEnabled &&
+        managerAvailable &&
+        resolvedChannelState == HydrationChannelState.enabled;
+
     final effectiveCanShow =
         parsedStatus.canDisplay &&
+        managerAvailable &&
         notificationsEnabled &&
-        channelEnabled &&
+        effectiveChannelEnabled &&
         runtimePermissionGranted &&
         canShowFlag;
 
@@ -691,10 +785,13 @@ final class HydrationNotificationPermissionSnapshot {
     return HydrationNotificationPermissionSnapshot(
       status: effectiveStatus,
       notificationsEnabled: notificationsEnabled,
-      channelEnabled: channelEnabled,
+      channelEnabled: effectiveChannelEnabled,
       runtimePermissionGranted: runtimePermissionGranted,
       canShowNotification: effectiveCanShow,
       hasRequestedPermission: rawHasRequested is bool ? rawHasRequested : null,
+      channelState: resolvedChannelState,
+      notificationManagerAvailable: managerAvailable,
+      errorCategory: parsedErrorCategory,
     );
   }
 
@@ -708,6 +805,9 @@ final class HydrationNotificationPermissionSnapshot {
           other.runtimePermissionGranted == runtimePermissionGranted &&
           other.canShowNotification == canShowNotification &&
           other.hasRequestedPermission == hasRequestedPermission &&
+          other.channelState == channelState &&
+          other.notificationManagerAvailable == notificationManagerAvailable &&
+          other.errorCategory == errorCategory &&
           other.errorCode == errorCode;
 
   @override
@@ -718,6 +818,9 @@ final class HydrationNotificationPermissionSnapshot {
     runtimePermissionGranted,
     canShowNotification,
     hasRequestedPermission,
+    channelState,
+    notificationManagerAvailable,
+    errorCategory,
     errorCode,
   );
 }
@@ -804,7 +907,14 @@ enum HydrationTriggerKind {
 enum HydrationDeliveryOutcome {
   alarmScheduled('alarm_scheduled'),
   alarmReceived('alarm_received'),
+  suppressedNoActiveOwner('suppressed_no_active_owner'),
+  suppressedOwnerMismatch('suppressed_owner_mismatch'),
+  suppressedDisabled('suppressed_disabled'),
+  suppressedStaleRevision('suppressed_stale_revision'),
   suppressedGoalReached('suppressed_goal_reached'),
+  suppressedOutsideActiveWindow('suppressed_outside_active_window'),
+  suppressedSnoozeActive('suppressed_snooze_active'),
+  suppressedDuplicateSlot('suppressed_duplicate_slot'),
   suppressedPermissionDenied('suppressed_permission_denied'),
   suppressedChannelDisabled('suppressed_channel_disabled'),
   notificationPosted('notification_posted'),
@@ -814,6 +924,24 @@ enum HydrationDeliveryOutcome {
   const HydrationDeliveryOutcome(this.id);
 
   final String id;
+
+  bool get isSchedulingOutcome =>
+      this == HydrationDeliveryOutcome.alarmScheduled ||
+      this == HydrationDeliveryOutcome.nextAlarmScheduleFailed;
+
+  bool get isSuppressionOutcome => switch (this) {
+    HydrationDeliveryOutcome.suppressedNoActiveOwner ||
+    HydrationDeliveryOutcome.suppressedOwnerMismatch ||
+    HydrationDeliveryOutcome.suppressedDisabled ||
+    HydrationDeliveryOutcome.suppressedStaleRevision ||
+    HydrationDeliveryOutcome.suppressedGoalReached ||
+    HydrationDeliveryOutcome.suppressedOutsideActiveWindow ||
+    HydrationDeliveryOutcome.suppressedSnoozeActive ||
+    HydrationDeliveryOutcome.suppressedDuplicateSlot ||
+    HydrationDeliveryOutcome.suppressedPermissionDenied ||
+    HydrationDeliveryOutcome.suppressedChannelDisabled => true,
+    _ => false,
+  };
 
   static HydrationDeliveryOutcome? fromId(Object? value) {
     if (value is! String) return null;
@@ -861,10 +989,62 @@ enum HydrationDiagnosticErrorCategory {
   }
 }
 
+/// Privacy-safe scheduling or delivery history entry matching Android
+/// `HydrationDeliveryEvent`.
+@immutable
+final class HydrationDeliveryEvent {
+  const HydrationDeliveryEvent({
+    required this.eventEpochMs,
+    this.plannedSlotEpochMs,
+    required this.outcome,
+    this.errorCategory,
+  });
+
+  final int eventEpochMs;
+  final int? plannedSlotEpochMs;
+  final HydrationDeliveryOutcome outcome;
+  final HydrationDiagnosticErrorCategory? errorCategory;
+
+  static HydrationDeliveryEvent? fromChannelMap(Map<Object?, Object?> map) {
+    final eventEpochMs = _readPositiveInt(map['eventEpochMs']);
+    final outcome = HydrationDeliveryOutcome.fromId(map['outcome']);
+    if (eventEpochMs == null || outcome == null) {
+      return null;
+    }
+    return HydrationDeliveryEvent(
+      eventEpochMs: eventEpochMs,
+      plannedSlotEpochMs: _readPositiveInt(map['plannedSlotEpochMs']),
+      outcome: outcome,
+      errorCategory: HydrationDiagnosticErrorCategory.fromId(
+        map['errorCategory'],
+      ),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HydrationDeliveryEvent &&
+          other.eventEpochMs == eventEpochMs &&
+          other.plannedSlotEpochMs == plannedSlotEpochMs &&
+          other.outcome == outcome &&
+          other.errorCategory == errorCategory;
+
+  @override
+  int get hashCode => Object.hash(
+    eventEpochMs,
+    plannedSlotEpochMs,
+    outcome,
+    errorCategory,
+  );
+}
+
 /// Complete typed scheduling and runtime state returned by the Android
 /// `HydrationReminderChannelHandler`.
 @immutable
 final class HydrationReminderSchedulingState {
+  static const int maxDeliveryEventHistory = 20;
+
   const HydrationReminderSchedulingState({
     required this.isSchemaSupported,
     required this.hasActiveOwner,
@@ -890,6 +1070,11 @@ final class HydrationReminderSchedulingState {
     this.lastAlarmPlannedEpochMs,
     this.lastNotificationPostedEpochMs,
     this.lastErrorCategory,
+    this.lastDeliveryAttemptEpochMs,
+    this.lastScheduleOutcome,
+    this.lastScheduleErrorCategory,
+    this.lastScheduleUpdatedEpochMs,
+    this.deliveryEventHistory = const <HydrationDeliveryEvent>[],
   });
 
   const HydrationReminderSchedulingState.unavailable()
@@ -916,7 +1101,12 @@ final class HydrationReminderSchedulingState {
       lastAlarmReceivedEpochMs = null,
       lastAlarmPlannedEpochMs = null,
       lastNotificationPostedEpochMs = null,
-      lastErrorCategory = null;
+      lastErrorCategory = null,
+      lastDeliveryAttemptEpochMs = null,
+      lastScheduleOutcome = null,
+      lastScheduleErrorCategory = null,
+      lastScheduleUpdatedEpochMs = null,
+      deliveryEventHistory = const <HydrationDeliveryEvent>[];
 
   final bool isSchemaSupported;
   final bool hasActiveOwner;
@@ -942,6 +1132,11 @@ final class HydrationReminderSchedulingState {
   final int? lastAlarmPlannedEpochMs;
   final int? lastNotificationPostedEpochMs;
   final HydrationDiagnosticErrorCategory? lastErrorCategory;
+  final int? lastDeliveryAttemptEpochMs;
+  final HydrationDeliveryOutcome? lastScheduleOutcome;
+  final HydrationDiagnosticErrorCategory? lastScheduleErrorCategory;
+  final int? lastScheduleUpdatedEpochMs;
+  final List<HydrationDeliveryEvent> deliveryEventHistory;
 
   static HydrationReminderSchedulingState? fromChannelMap(
     Map<Object?, Object?> map,
@@ -990,6 +1185,7 @@ final class HydrationReminderSchedulingState {
     }
 
     final rawHasPendingAlarm = map['hasPendingAlarm'];
+    final history = _parseDeliveryHistory(map['deliveryEventHistory']);
 
     return HydrationReminderSchedulingState(
       isSchemaSupported: isSchemaSupported,
@@ -1030,7 +1226,43 @@ final class HydrationReminderSchedulingState {
       lastErrorCategory: HydrationDiagnosticErrorCategory.fromId(
         map['lastErrorCategory'],
       ),
+      lastDeliveryAttemptEpochMs: _readPositiveInt(
+        map['lastDeliveryAttemptEpochMs'],
+      ),
+      lastScheduleOutcome: HydrationDeliveryOutcome.fromId(
+        map['lastScheduleOutcome'],
+      ),
+      lastScheduleErrorCategory: HydrationDiagnosticErrorCategory.fromId(
+        map['lastScheduleErrorCategory'],
+      ),
+      lastScheduleUpdatedEpochMs: _readPositiveInt(
+        map['lastScheduleUpdatedEpochMs'],
+      ),
+      deliveryEventHistory: history,
     );
+  }
+
+  static List<HydrationDeliveryEvent> _parseDeliveryHistory(Object? raw) {
+    if (raw is! List<Object?>) {
+      return const <HydrationDeliveryEvent>[];
+    }
+    final events = <HydrationDeliveryEvent>[];
+    for (final item in raw) {
+      if (item is Map<Object?, Object?>) {
+        final parsed = HydrationDeliveryEvent.fromChannelMap(item);
+        if (parsed != null) {
+          events.add(parsed);
+        }
+      }
+    }
+    if (events.isEmpty) {
+      return const <HydrationDeliveryEvent>[];
+    }
+    events.sort((a, b) => a.eventEpochMs.compareTo(b.eventEpochMs));
+    final bounded = events.length > maxDeliveryEventHistory
+        ? events.sublist(events.length - maxDeliveryEventHistory)
+        : events;
+    return List<HydrationDeliveryEvent>.unmodifiable(bounded);
   }
 
   @override
@@ -1061,7 +1293,12 @@ final class HydrationReminderSchedulingState {
           other.lastAlarmPlannedEpochMs == lastAlarmPlannedEpochMs &&
           other.lastNotificationPostedEpochMs ==
               lastNotificationPostedEpochMs &&
-          other.lastErrorCategory == lastErrorCategory;
+          other.lastErrorCategory == lastErrorCategory &&
+          other.lastDeliveryAttemptEpochMs == lastDeliveryAttemptEpochMs &&
+          other.lastScheduleOutcome == lastScheduleOutcome &&
+          other.lastScheduleErrorCategory == lastScheduleErrorCategory &&
+          other.lastScheduleUpdatedEpochMs == lastScheduleUpdatedEpochMs &&
+          listEquals(other.deliveryEventHistory, deliveryEventHistory);
 
   @override
   int get hashCode => Object.hashAll(<Object?>[
@@ -1089,6 +1326,11 @@ final class HydrationReminderSchedulingState {
     lastAlarmPlannedEpochMs,
     lastNotificationPostedEpochMs,
     lastErrorCategory,
+    lastDeliveryAttemptEpochMs,
+    lastScheduleOutcome,
+    lastScheduleErrorCategory,
+    lastScheduleUpdatedEpochMs,
+    Object.hashAll(deliveryEventHistory),
   ]);
 }
 
@@ -1098,4 +1340,10 @@ int? _readOptionalInt(Object? raw) {
   if (raw == null) return null;
   final parsed = _readInt(raw);
   return parsed != null && parsed >= 0 ? parsed : null;
+}
+
+int? _readPositiveInt(Object? raw) {
+  if (raw == null) return null;
+  final parsed = _readInt(raw);
+  return parsed != null && parsed > 0 ? parsed : null;
 }
