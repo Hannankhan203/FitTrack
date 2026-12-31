@@ -319,7 +319,12 @@ void main() {
         await tester.ensureVisible(
           find.byKey(const Key('hydration_reminder_save')),
         );
+        await tester.pump();
         await tester.tap(find.byKey(const Key('hydration_reminder_save')));
+        await tester.pump();
+        await tester.ensureVisible(
+          find.byKey(const Key('hydration_reminder_save')),
+        );
         await tester.pump();
         await tester.tap(find.byKey(const Key('hydration_reminder_save')));
         await tester.pump();
@@ -487,9 +492,8 @@ void main() {
                   canShowNotification: false,
                   channelState: HydrationChannelState.error,
                   notificationManagerAvailable: false,
-                  errorCategory:
-                      HydrationDiagnosticErrorCategory
-                          .notificationManagerUnavailable,
+                  errorCategory: HydrationDiagnosticErrorCategory
+                      .notificationManagerUnavailable,
                 ),
                 isSupported: true,
                 expectedTitle: 'Notification service unavailable',
@@ -648,10 +652,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(
-          tester.widgetList<Divider>(find.byType(Divider)),
-          hasLength(3),
-        );
+        expect(tester.widgetList<Divider>(find.byType(Divider)), hasLength(3));
         await tester.ensureVisible(
           find.byKey(const Key('settings_hydration_reminders')),
         );
@@ -697,7 +698,6 @@ void main() {
           HydrationDiagnosticErrorCategory? scheduleErrorCategory,
         }) async {
           final repo = FakeHydrationReminderRepository()
-            ..now = () => now
             ..preservedSettingsByOwner[_owner] = HydrationReminderSettings(
               enabled: enabled,
               pauseWhenDailyGoalReached: true,
@@ -711,6 +711,7 @@ void main() {
             ..lastErrorCategory = errorCategory
             ..lastScheduleOutcome = scheduleOutcome
             ..lastScheduleErrorCategory = scheduleErrorCategory;
+          repo.now = () => now;
           if (permission != null) {
             repo.permission = permission;
           }
@@ -831,9 +832,8 @@ void main() {
               canShowNotification: false,
               channelState: HydrationChannelState.error,
               notificationManagerAvailable: false,
-              errorCategory:
-                  HydrationDiagnosticErrorCategory
-                      .notificationManagerUnavailable,
+              errorCategory: HydrationDiagnosticErrorCategory
+                  .notificationManagerUnavailable,
             );
         expect(
           await renderStatus(
@@ -926,7 +926,6 @@ void main() {
         final receivedAt = DateTime(2026, 12, 30, 9, 30);
         final postedAt = DateTime(2026, 12, 30, 9, 31);
         final repo = FakeHydrationReminderRepository()
-          ..now = () => now
           ..preservedSettingsByOwner[_owner] = HydrationReminderSettings(
             enabled: true,
           )
@@ -938,6 +937,7 @@ void main() {
           ..lastDeliveryOutcome = HydrationDeliveryOutcome.notificationPosted
           ..lastAlarmReceivedEpochMs = receivedAt.millisecondsSinceEpoch
           ..lastNotificationPostedEpochMs = postedAt.millisecondsSinceEpoch;
+        repo.now = () => now;
         final controller = HydrationReminderController(
           reminderRepository: repo,
           now: () => now,
@@ -957,14 +957,16 @@ void main() {
         expect(diagnosticsFinder, findsOneWidget);
         final diagText = tester
             .widget<Text>(
-              find.descendant(
-                of: diagnosticsFinder,
-                matching: find.byType(Text),
-              ).last,
+              find
+                  .descendant(
+                    of: diagnosticsFinder,
+                    matching: find.byType(Text),
+                  )
+                  .last,
             )
             .data!;
-        expect(diagText, contains('09:31'));
-        expect(diagText, contains('09:30'));
+        expect(diagText, contains('9:31 AM'));
+        expect(diagText, contains('9:30 AM'));
         // Privacy: never expose internal IDs, owner UUID, intake, or target.
         expect(diagText, isNot(contains('notification_posted')));
         expect(diagText, isNot(contains(_owner)));
@@ -977,7 +979,8 @@ void main() {
         repo
           ..hasPendingAlarmOverride = false
           ..scheduleStatusOverride = HydrationScheduleSyncStatus.scheduleFailed
-          ..lastDeliveryOutcome = HydrationDeliveryOutcome.nextAlarmScheduleFailed
+          ..lastDeliveryOutcome =
+              HydrationDeliveryOutcome.nextAlarmScheduleFailed
           ..lastErrorCategory = HydrationDiagnosticErrorCategory.alarmMissing;
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
         tester.binding.handleAppLifecycleStateChanged(
@@ -995,10 +998,12 @@ void main() {
         );
         final failedDiagText = tester
             .widget<Text>(
-              find.descendant(
-                of: diagnosticsFinder,
-                matching: find.byType(Text),
-              ).last,
+              find
+                  .descendant(
+                    of: diagnosticsFinder,
+                    matching: find.byType(Text),
+                  )
+                  .last,
             )
             .data!;
         expect(failedDiagText, isNot(contains('alarm_missing')));
@@ -1048,7 +1053,9 @@ void main() {
         await controller.syncOwner(_owner, syncProgress: false);
 
         // 1. Empty state when signed in and no diagnostics/history exist.
-        await tester.pumpWidget(wrapPage(controller: controller, textScale: 2.0));
+        await tester.pumpWidget(
+          wrapPage(controller: controller, textScale: 2.0),
+        );
         await tester.pumpAndSettle();
 
         expect(
@@ -1099,14 +1106,24 @@ void main() {
             targetMl: 2500,
           )
           ..lastDeliveryOutcome = HydrationDeliveryOutcome.notificationPosted
-          ..lastNotificationPostedEpochMs =
-              DateTime(2026, 12, 30, 11, 20).millisecondsSinceEpoch
+          ..lastNotificationPostedEpochMs = DateTime(
+            2026,
+            12,
+            30,
+            11,
+            20,
+          ).millisecondsSinceEpoch
           ..lastScheduleOutcome =
               HydrationDeliveryOutcome.nextAlarmScheduleFailed
           ..lastScheduleErrorCategory =
               HydrationDiagnosticErrorCategory.alarmManagerUnavailable
-          ..lastScheduleUpdatedEpochMs =
-              DateTime(2026, 12, 30, 11, 21).millisecondsSinceEpoch
+          ..lastScheduleUpdatedEpochMs = DateTime(
+            2026,
+            12,
+            30,
+            11,
+            21,
+          ).millisecondsSinceEpoch
           ..deliveryEventHistory = generatedHistory;
 
         await controller.refreshSchedulingState();
@@ -1125,7 +1142,7 @@ void main() {
               find.descendant(of: diagFinder, matching: find.byType(Text)).last,
             )
             .data!;
-        expect(diagText, contains('11:20'));
+        expect(diagText, contains('11:20 AM'));
         expect(diagText, contains('system alarm services were unavailable'));
         expect(diagText, isNot(contains('notification_posted')));
         expect(diagText, isNot(contains('alarm_manager_unavailable')));
@@ -1137,7 +1154,7 @@ void main() {
           const Key('hydration_reminder_delivery_history'),
         );
         expect(historyFinder, findsOneWidget);
-        // Bounded to latest 20 entries in chronological ascending order (indices 3..22 -> 08:30 .. 11:40).
+        // Bounded to latest 20 entries in chronological ascending order (indices 3..22 -> 8:30 AM .. 11:40 AM).
         expect(
           find.byKey(const Key('hydration_delivery_event_0')),
           findsOneWidget,
@@ -1156,9 +1173,9 @@ void main() {
         final lastEventText = tester
             .widget<Text>(find.byKey(const Key('hydration_delivery_event_19')))
             .data!;
-        expect(firstEventText, contains('08:30'));
+        expect(firstEventText, contains('8:30 AM'));
         expect(firstEventText, contains('outside active window'));
-        expect(lastEventText, contains('11:40'));
+        expect(lastEventText, contains('11:40 AM'));
         expect(lastEventText, isNot(contains(_owner)));
         expect(lastEventText, isNot(contains('alarm_scheduled')));
         expect(tester.takeException(), isNull);

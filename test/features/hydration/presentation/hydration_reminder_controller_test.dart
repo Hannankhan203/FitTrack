@@ -593,7 +593,10 @@ void main() {
       await controller.syncOwner(_ownerA);
       expect(controller.settings.intervalMinutes, 30);
       expect(controller.isDailyGoalPaused, isTrue);
-      expect(controller.lastDeliveryOutcome, HydrationDeliveryOutcome.notificationPosted);
+      expect(
+        controller.lastDeliveryOutcome,
+        HydrationDeliveryOutcome.notificationPosted,
+      );
       expect(controller.deliveryEventHistory, hasLength(1));
 
       // Switch to ownerB -> clears ownerA transient intake, pause, diagnostics, and delivery history immediately.
@@ -657,7 +660,9 @@ void main() {
 
     test('discards stale async activation responses after account switch or sign-out', () async {
       final gateA =
-          Completer<HydrationReminderResult<HydrationReminderSchedulingState>>();
+          Completer<
+            HydrationReminderResult<HydrationReminderSchedulingState>
+          >();
       final reminderRepo = FakeHydrationReminderRepository()
         ..preservedSettingsByOwner[_ownerA] = HydrationReminderSettings(
           enabled: true,
@@ -691,75 +696,80 @@ void main() {
       expect(controller.settings.intervalMinutes, 180);
     });
 
-    test('surfaces scheduling_failed error while retaining saved settings', () async {
-      final reminderRepo = FakeHydrationReminderRepository();
-      final controller = HydrationReminderController(
-        reminderRepository: reminderRepo,
-        now: () => DateTime(2026, 12, 30, 10, 0),
-      );
-      addTearDown(controller.dispose);
+    test(
+      'surfaces scheduling_failed error while retaining saved settings',
+      () async {
+        final reminderRepo = FakeHydrationReminderRepository();
+        final controller = HydrationReminderController(
+          reminderRepository: reminderRepo,
+          now: () => DateTime(2026, 12, 30, 10, 0),
+        );
+        addTearDown(controller.dispose);
 
-      await controller.syncOwner(_ownerA, syncProgress: false);
+        await controller.syncOwner(_ownerA, syncProgress: false);
 
-      reminderRepo
-        ..saveFailure = HydrationReminderFailureKind.schedulingFailed
-        ..lastScheduleOutcome = HydrationDeliveryOutcome.nextAlarmScheduleFailed
-        ..lastScheduleErrorCategory =
-            HydrationDiagnosticErrorCategory.alarmScheduleFailed
-        ..lastScheduleUpdatedEpochMs = 1700003600000
-        ..deliveryEventHistory = const <HydrationDeliveryEvent>[
-          HydrationDeliveryEvent(
-            eventEpochMs: 1700003600000,
-            plannedSlotEpochMs: 1700003600000,
-            outcome: HydrationDeliveryOutcome.nextAlarmScheduleFailed,
-            errorCategory: HydrationDiagnosticErrorCategory.alarmScheduleFailed,
-          ),
-        ];
-      final next = HydrationReminderSettings(
-        enabled: true,
-        intervalMinutes: 120,
-      );
-      final result = await controller.saveSettings(next);
-
-      expect(
-        result,
-        isA<HydrationReminderFailure<HydrationReminderSchedulingState>>()
-            .having(
-              (f) => f.kind,
-              'kind',
-              HydrationReminderFailureKind.schedulingFailed,
+        reminderRepo
+          ..saveFailure = HydrationReminderFailureKind.schedulingFailed
+          ..lastScheduleOutcome =
+              HydrationDeliveryOutcome.nextAlarmScheduleFailed
+          ..lastScheduleErrorCategory =
+              HydrationDiagnosticErrorCategory.alarmScheduleFailed
+          ..lastScheduleUpdatedEpochMs = 1700003600000
+          ..deliveryEventHistory = const <HydrationDeliveryEvent>[
+            HydrationDeliveryEvent(
+              eventEpochMs: 1700003600000,
+              plannedSlotEpochMs: 1700003600000,
+              outcome: HydrationDeliveryOutcome.nextAlarmScheduleFailed,
+              errorCategory:
+                  HydrationDiagnosticErrorCategory.alarmScheduleFailed,
             ),
-      );
-      expect(controller.status, HydrationReminderControllerStatus.error);
-      expect(controller.settings.intervalMinutes, 120);
-      expect(controller.errorMessage, isNotNull);
-      expect(
-        controller.scheduleStatus,
-        HydrationScheduleSyncStatus.scheduleFailed,
-      );
-      expect(
-        controller.lastScheduleOutcome,
-        HydrationDeliveryOutcome.nextAlarmScheduleFailed,
-      );
-      expect(
-        controller.lastScheduleErrorCategory,
-        HydrationDiagnosticErrorCategory.alarmScheduleFailed,
-      );
-      expect(controller.lastScheduleUpdatedEpochMs, 1700003600000);
-      expect(controller.deliveryEventHistory, hasLength(1));
+          ];
+        final next = HydrationReminderSettings(
+          enabled: true,
+          intervalMinutes: 120,
+        );
+        final result = await controller.saveSettings(next);
 
-      reminderRepo
-        ..saveFailure = null
-        ..lastScheduleOutcome = null
-        ..lastScheduleErrorCategory = null;
-      final disabled = await controller.disableReminders();
-      expect(
-        disabled,
-        isA<HydrationReminderSuccess<HydrationReminderSchedulingState>>(),
-      );
-      expect(controller.status, HydrationReminderControllerStatus.ready);
-      expect(controller.settings.enabled, isFalse);
-    });
+        expect(
+          result,
+          isA<HydrationReminderFailure<HydrationReminderSchedulingState>>()
+              .having(
+                (f) => f.kind,
+                'kind',
+                HydrationReminderFailureKind.schedulingFailed,
+              ),
+        );
+        expect(controller.status, HydrationReminderControllerStatus.error);
+        expect(controller.settings.intervalMinutes, 120);
+        expect(controller.errorMessage, isNotNull);
+        expect(
+          controller.scheduleStatus,
+          HydrationScheduleSyncStatus.scheduleFailed,
+        );
+        expect(
+          controller.lastScheduleOutcome,
+          HydrationDeliveryOutcome.nextAlarmScheduleFailed,
+        );
+        expect(
+          controller.lastScheduleErrorCategory,
+          HydrationDiagnosticErrorCategory.alarmScheduleFailed,
+        );
+        expect(controller.lastScheduleUpdatedEpochMs, 1700003600000);
+        expect(controller.deliveryEventHistory, hasLength(1));
+
+        reminderRepo
+          ..saveFailure = null
+          ..lastScheduleOutcome = null
+          ..lastScheduleErrorCategory = null;
+        final disabled = await controller.disableReminders();
+        expect(
+          disabled,
+          isA<HydrationReminderSuccess<HydrationReminderSchedulingState>>(),
+        );
+        expect(controller.status, HydrationReminderControllerStatus.ready);
+        expect(controller.settings.enabled, isFalse);
+      },
+    );
 
     test('coalesces concurrent syncOwner and handleAppResumed calls and handles unavailable platform', () async {
       final reminderRepo = FakeHydrationReminderRepository();
@@ -795,7 +805,9 @@ void main() {
 
     test('disposing controller while async activation or sync is pending does not throw or notify', () async {
       final activateGate =
-          Completer<HydrationReminderResult<HydrationReminderSchedulingState>>();
+          Completer<
+            HydrationReminderResult<HydrationReminderSchedulingState>
+          >();
       final reminderRepo = FakeHydrationReminderRepository()
         ..activateGate = activateGate;
       final controller = HydrationReminderController(
@@ -875,50 +887,54 @@ void main() {
       expect(controller.syncedDateKey, isNull);
     });
 
-    test('syncOwner completes across zones and recovers queue after failure', () async {
-      final reminderRepo = FakeHydrationReminderRepository()
-        ..preservedSettingsByOwner[_ownerA] = HydrationReminderSettings(
-          enabled: true,
-          intervalMinutes: 60,
-        )
-        ..preservedSettingsByOwner[_ownerB] = HydrationReminderSettings(
-          enabled: true,
-          intervalMinutes: 120,
+    test(
+      'syncOwner completes across zones and recovers queue after failure',
+      () async {
+        final reminderRepo = FakeHydrationReminderRepository()
+          ..preservedSettingsByOwner[_ownerA] = HydrationReminderSettings(
+            enabled: true,
+            intervalMinutes: 60,
+          )
+          ..preservedSettingsByOwner[_ownerB] = HydrationReminderSettings(
+            enabled: true,
+            intervalMinutes: 120,
+          );
+        final hydrationRepo = FakeHydrationRepository();
+        // Construct in the outer zone, then await syncOwner() in a child zone.
+        final controller = HydrationReminderController(
+          reminderRepository: reminderRepo,
+          entryRepository: hydrationRepo.entryRepository,
+          goalRepository: hydrationRepo.goalRepository,
+          now: () => DateTime(2026, 12, 30, 10, 0),
         );
-      final hydrationRepo = FakeHydrationRepository();
-      // Construct in the outer zone, then await syncOwner() in a child zone.
-      final controller = HydrationReminderController(
-        reminderRepository: reminderRepo,
-        entryRepository: hydrationRepo.entryRepository,
-        goalRepository: hydrationRepo.goalRepository,
-        now: () => DateTime(2026, 12, 30, 10, 0),
-      );
-      addTearDown(controller.dispose);
+        addTearDown(controller.dispose);
 
-      await runZoned(() async {
-        // 1) Initial sync completes cleanly across zones.
-        await controller.syncOwner(_ownerA);
-        expect(controller.status, HydrationReminderControllerStatus.ready);
-        expect(controller.activeOwnerUserId, _ownerA);
+        await runZoned(() async {
+          // 1) Initial sync completes cleanly across zones.
+          await controller.syncOwner(_ownerA);
+          expect(controller.status, HydrationReminderControllerStatus.ready);
+          expect(controller.activeOwnerUserId, _ownerA);
 
-        // 2) Failed activation does not poison the operation queue.
-        reminderRepo.activateFailure = HydrationReminderFailureKind.storageError;
-        await controller.syncOwner(_ownerB, syncProgress: false);
-        expect(controller.status, HydrationReminderControllerStatus.error);
-        expect(
-          controller.lastErrorKind,
-          HydrationReminderFailureKind.storageError,
-        );
+          // 2) Failed activation does not poison the operation queue.
+          reminderRepo.activateFailure =
+              HydrationReminderFailureKind.storageError;
+          await controller.syncOwner(_ownerB, syncProgress: false);
+          expect(controller.status, HydrationReminderControllerStatus.error);
+          expect(
+            controller.lastErrorKind,
+            HydrationReminderFailureKind.storageError,
+          );
 
-        // 3) Subsequent sync completes and switches owner cleanly.
-        reminderRepo.activateFailure = null;
-        await controller.syncOwner(_ownerB, syncProgress: false);
-        expect(controller.status, HydrationReminderControllerStatus.ready);
-        expect(controller.activeOwnerUserId, _ownerB);
-        expect(controller.settings.intervalMinutes, 120);
-        await controller.waitForPendingOperations();
-      });
-    });
+          // 3) Subsequent sync completes and switches owner cleanly.
+          reminderRepo.activateFailure = null;
+          await controller.syncOwner(_ownerB, syncProgress: false);
+          expect(controller.status, HydrationReminderControllerStatus.ready);
+          expect(controller.activeOwnerUserId, _ownerB);
+          expect(controller.settings.intervalMinutes, 120);
+          await controller.waitForPendingOperations();
+        });
+      },
+    );
 
     test('refreshSchedulingState updates diagnostics and clears stale Active state on failure or missing alarm', () async {
       final reminderRepo = FakeHydrationReminderRepository()
@@ -996,13 +1012,16 @@ void main() {
     test('handleAppResumed always refreshes permission, channel state, and diagnostics without unnecessary writes even when scheduling state is cached', () async {
       final now = DateTime(2026, 12, 30, 10, 0);
       final reminderRepo = FakeHydrationReminderRepository()
-        ..now = () => now
         ..preservedSettingsByOwner[_ownerA] = HydrationReminderSettings(
           enabled: true,
           intervalMinutes: 60,
         );
+      reminderRepo.now = () => now;
+      final hydrationRepo = FakeHydrationRepository();
       final controller = HydrationReminderController(
         reminderRepository: reminderRepo,
+        entryRepository: hydrationRepo.entryRepository,
+        goalRepository: hydrationRepo.goalRepository,
         now: () => now,
       );
       addTearDown(controller.dispose);
@@ -1010,10 +1029,7 @@ void main() {
       // Sync once (syncProgress: true -> _syncedDateKey == todayKey and cached state).
       await controller.syncOwner(_ownerA);
       expect(controller.syncedDateKey, '2026-12-30');
-      expect(
-        controller.permission.uiState,
-        HydrationPermissionUiState.granted,
-      );
+      expect(controller.permission.uiState, HydrationPermissionUiState.granted);
       expect(reminderRepo.activateOwnerCalls, 1);
       expect(reminderRepo.saveCalls, 0);
 
@@ -1033,8 +1049,7 @@ void main() {
         ..lastDeliveryOutcome =
             HydrationDeliveryOutcome.suppressedChannelDisabled
         ..lastErrorCategory = HydrationDiagnosticErrorCategory.channelMissing
-        ..lastScheduleOutcome =
-            HydrationDeliveryOutcome.nextAlarmScheduleFailed
+        ..lastScheduleOutcome = HydrationDeliveryOutcome.nextAlarmScheduleFailed
         ..lastScheduleErrorCategory =
             HydrationDiagnosticErrorCategory.alarmMissing
         ..deliveryEventHistory = const <HydrationDeliveryEvent>[
@@ -1081,10 +1096,7 @@ void main() {
       addTearDown(controller.dispose);
 
       await controller.syncOwner(_ownerA);
-      expect(
-        controller.permission.uiState,
-        HydrationPermissionUiState.granted,
-      );
+      expect(controller.permission.uiState, HydrationPermissionUiState.granted);
 
       // Update OS permission to notificationsDisabled AND fail snapshot sync.
       reminderRepo
@@ -1126,18 +1138,16 @@ void main() {
       expect(controller.status, HydrationReminderControllerStatus.ready);
       expect(controller.lastErrorKind, isNull);
       expect(controller.errorMessage, isNull);
-      expect(
-        controller.permission.uiState,
-        HydrationPermissionUiState.granted,
-      );
+      expect(controller.permission.uiState, HydrationPermissionUiState.granted);
     });
 
     test('refreshSchedulingState uses checkPermission fallback on failure and discards stale cross-owner responses', () async {
       final now = DateTime(2026, 12, 30, 10, 0);
       final gate =
-          Completer<HydrationReminderResult<HydrationReminderSchedulingState>>();
+          Completer<
+            HydrationReminderResult<HydrationReminderSchedulingState>
+          >();
       final reminderRepo = FakeHydrationReminderRepository()
-        ..now = () => now
         ..preservedSettingsByOwner[_ownerA] = HydrationReminderSettings(
           enabled: true,
           intervalMinutes: 30,
@@ -1146,6 +1156,7 @@ void main() {
           enabled: true,
           intervalMinutes: 180,
         );
+      reminderRepo.now = () => now;
       final controller = HydrationReminderController(
         reminderRepository: reminderRepo,
         now: () => now,
