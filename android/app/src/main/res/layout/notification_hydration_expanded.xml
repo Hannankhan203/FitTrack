@@ -196,19 +196,4 @@
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
-
-    <!-- Section D: Subtle scheduled vs actual delivery timing line -->
-    <TextView
-        android:id="@+id/notif_hydration_expanded_timing"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:ellipsize="end"
-        android:fontFamily="sans-serif"
-        android:fontFeatureSettings="tnum"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:textColor="@color/notification_text_secondary"
-        android:textSize="11sp"
-        android:visibility="gone" />
 </LinearLayout>

@@ -15,10 +15,14 @@ class HydrationReminderStoreTest {
     private class FakeHydrationPreferenceStorage : HydrationPreferenceStorage {
         private val data = linkedMapOf<String, Any>()
         var failWrites: Boolean = false
+        var throwOnWrite: Boolean = false
+        var editCount: Int = 0
 
         fun putRaw(key: String, value: Any) {
             data[key] = value
         }
+
+        fun getRawInt(key: String): Int? = data[key] as? Int
 
         fun snapshotRawKeys(): Set<String> = data.keys.toSet()
 
@@ -39,6 +43,10 @@ class HydrationReminderStoreTest {
         override fun getString(key: String): String? = data[key] as? String
 
         override fun edit(block: (HydrationPreferenceEditor) -> Unit): Boolean {
+            editCount += 1
+            if (throwOnWrite) {
+                throw RuntimeException("Simulated persistence failure during migration")
+            }
             if (failWrites) {
                 return false
             }
@@ -728,5 +736,151 @@ class HydrationReminderStoreTest {
         val signedOut = store.signOut()
         assertNull(signedOut.value.preservedOverdueTriggerEpochMs)
         assertNull(signedOut.value.preservedOverdueRequestCode)
+    }
+
+    @Test
+    fun legacyFiveMinuteInterval_migratesToThirtyMinutesPreservingAllSettingsAndOwnerIsolation() {
+        val storage = FakeHydrationPreferenceStorage()
+        val store = HydrationReminderStore(storage, clockMs = { 6_000_000L })
+
+        val prefixA = "owner.$ownerA."
+        val prefixB = "owner.$ownerB."
+        storage.putRaw(HydrationReminderStore.KEY_SCHEMA_VERSION, HydrationReminderStore.SCHEMA_VERSION)
+        storage.putRaw(HydrationReminderStore.KEY_ACTIVE_OWNER_USER_ID, ownerA)
+        storage.putRaw(prefixA + HydrationReminderStore.SUFFIX_ENABLED, true)
+        storage.putRaw(prefixA + HydrationReminderStore.SUFFIX_START_MINUTE_OF_DAY, 22 * 60)
+        storage.putRaw(prefixA + HydrationReminderStore.SUFFIX_END_MINUTE_OF_DAY, 6 * 60 + 30)
+        storage.putRaw(prefixA + HydrationReminderStore.SUFFIX_INTERVAL_MINUTES, 5)
+        storage.putRaw(prefixA + HydrationReminderStore.SUFFIX_PAUSE_WHEN_GOAL_REACHED, false)
+        storage.putRaw(prefixA + HydrationReminderStore.SUFFIX_SCHEDULE_REVISION, 7L)
+
+        storage.putRaw(prefixB + HydrationReminderStore.SUFFIX_ENABLED, false)
+        storage.putRaw(prefixB + HydrationReminderStore.SUFFIX_START_MINUTE_OF_DAY, 9 * 60)
+        storage.putRaw(prefixB + HydrationReminderStore.SUFFIX_END_MINUTE_OF_DAY, 20 * 60)
+        storage.putRaw(prefixB + HydrationReminderStore.SUFFIX_INTERVAL_MINUTES, 120)
+        storage.putRaw(prefixB + HydrationReminderStore.SUFFIX_PAUSE_WHEN_GOAL_REACHED, true)
+        storage.putRaw(prefixB + HydrationReminderStore.SUFFIX_SCHEDULE_REVISION, 3L)
+
+        // First read migrates ownerA's interval 5 -> 30 while preserving all other preferences and ownerB.
+        val firstState = store.readActiveState()
+        assertEquals(ownerA, firstState.activeOwnerUserId)
+        val migrated = firstState.settings
+        assertNotNull(migrated)
+        assertTrue(migrated!!.enabled)
+        assertEquals(22 * 60, migrated.startMinuteOfDay)
+        assertEquals(6 * 60 + 30, migrated.endMinuteOfDay)
+        assertEquals(30, migrated.intervalMinutes)
+        assertFalse(migrated.pauseWhenDailyGoalReached)
+        assertEquals(7L, migrated.scheduleRevision)
+        assertEquals(30, storage.getRawInt(prefixA + HydrationReminderStore.SUFFIX_INTERVAL_MINUTES))
+        assertEquals(1, storage.editCount)
+
+        // OwnerB remains completely untouched.
+        assertEquals(120, storage.getRawInt(prefixB + HydrationReminderStore.SUFFIX_INTERVAL_MINUTES))
+        val ownerBRead = store.readOwnerSettings(ownerB)
+        assertTrue(ownerBRead.succeeded)
+        assertEquals(120, ownerBRead.value?.intervalMinutes)
+        assertEquals(9 * 60, ownerBRead.value?.startMinuteOfDay)
+        assertEquals(20 * 60, ownerBRead.value?.endMinuteOfDay)
+        assertTrue(ownerBRead.value?.pauseWhenDailyGoalReached == true)
+        assertEquals(3L, ownerBRead.value?.scheduleRevision)
+        assertEquals(1, storage.editCount)
+
+        // Second read returns migrated 30-minute settings without rewriting storage.
+        val secondRead = store.readOwnerSettings(ownerA)
+        assertTrue(secondRead.succeeded)
+        assertEquals(migrated, secondRead.value)
+        assertEquals(1, storage.editCount)
+
+        // Attempting to save 5 minutes directly is now rejected.
+        val rejectedSave = store.saveOwnerSettings(
+            ownerUserId = ownerA,
+            enabled = true,
+            startMinuteOfDay = 8 * 60,
+            endMinuteOfDay = 21 * 60,
+            intervalMinutes = 5,
+            pauseWhenDailyGoalReached = true,
+        )
+        assertEquals(HydrationStoreStatus.INVALID_SETTINGS, rejectedSave.status)
+    }
+
+    @Test
+    fun legacyFiveMinuteInterval_handlesCorruptFieldsWriteFailureAndOtherUnsupportedIntervalsSafely() {
+        // 1. Legacy 5 with corrupt equal start/end falls back to disabled defaults without writing.
+        val corruptStorage = FakeHydrationPreferenceStorage()
+        val corruptStore = HydrationReminderStore(corruptStorage, clockMs = { 7_000_000L })
+        val prefix = "owner.$ownerA."
+        corruptStorage.putRaw(HydrationReminderStore.KEY_SCHEMA_VERSION, HydrationReminderStore.SCHEMA_VERSION)
+        corruptStorage.putRaw(prefix + HydrationReminderStore.SUFFIX_ENABLED, true)
+        corruptStorage.putRaw(prefix + HydrationReminderStore.SUFFIX_START_MINUTE_OF_DAY, 540)
+        corruptStorage.putRaw(prefix + HydrationReminderStore.SUFFIX_END_MINUTE_OF_DAY, 540)
+        corruptStorage.putRaw(prefix + HydrationReminderStore.SUFFIX_INTERVAL_MINUTES, 5)
+        corruptStorage.putRaw(prefix + HydrationReminderStore.SUFFIX_PAUSE_WHEN_GOAL_REACHED, false)
+        corruptStorage.putRaw(prefix + HydrationReminderStore.SUFFIX_SCHEDULE_REVISION, 4L)
+
+        val corruptRead = corruptStore.readOwnerSettings(ownerA).value!!
+        assertFalse(corruptRead.enabled)
+        assertEquals(HydrationReminderSettings.DEFAULT_INTERVAL_MINUTES, corruptRead.intervalMinutes)
+        assertEquals(4L, corruptRead.scheduleRevision)
+        assertEquals(0, corruptStorage.editCount)
+        assertEquals(5, corruptStorage.getRawInt(prefix + HydrationReminderStore.SUFFIX_INTERVAL_MINUTES))
+
+        // 2. Valid legacy 5 when write fails still returns migrated 30-minute settings.
+        val readOnlyStorage = FakeHydrationPreferenceStorage().apply {
+            putRaw(HydrationReminderStore.KEY_SCHEMA_VERSION, HydrationReminderStore.SCHEMA_VERSION)
+            putRaw(prefix + HydrationReminderStore.SUFFIX_ENABLED, true)
+            putRaw(prefix + HydrationReminderStore.SUFFIX_START_MINUTE_OF_DAY, 7 * 60)
+            putRaw(prefix + HydrationReminderStore.SUFFIX_END_MINUTE_OF_DAY, 22 * 60)
+            putRaw(prefix + HydrationReminderStore.SUFFIX_INTERVAL_MINUTES, 5)
+            putRaw(prefix + HydrationReminderStore.SUFFIX_PAUSE_WHEN_GOAL_REACHED, false)
+            putRaw(prefix + HydrationReminderStore.SUFFIX_SCHEDULE_REVISION, 9L)
+            failWrites = true
+        }
+        val readOnlyStore = HydrationReminderStore(readOnlyStorage, clockMs = { 7_000_000L })
+        val readOnlyResult = readOnlyStore.readOwnerSettings(ownerA).value!!
+        assertTrue(readOnlyResult.enabled)
+        assertEquals(7 * 60, readOnlyResult.startMinuteOfDay)
+        assertEquals(22 * 60, readOnlyResult.endMinuteOfDay)
+        assertEquals(30, readOnlyResult.intervalMinutes)
+        assertFalse(readOnlyResult.pauseWhenDailyGoalReached)
+        assertEquals(9L, readOnlyResult.scheduleRevision)
+
+        // 3. Valid legacy 5 when edit() throws RuntimeException still returns migrated 30-minute settings.
+        val throwingStorage = FakeHydrationPreferenceStorage().apply {
+            putRaw(HydrationReminderStore.KEY_SCHEMA_VERSION, HydrationReminderStore.SCHEMA_VERSION)
+            putRaw(prefix + HydrationReminderStore.SUFFIX_ENABLED, true)
+            putRaw(prefix + HydrationReminderStore.SUFFIX_START_MINUTE_OF_DAY, 6 * 60 + 30)
+            putRaw(prefix + HydrationReminderStore.SUFFIX_END_MINUTE_OF_DAY, 21 * 60 + 30)
+            putRaw(prefix + HydrationReminderStore.SUFFIX_INTERVAL_MINUTES, 5)
+            putRaw(prefix + HydrationReminderStore.SUFFIX_PAUSE_WHEN_GOAL_REACHED, true)
+            putRaw(prefix + HydrationReminderStore.SUFFIX_SCHEDULE_REVISION, 11L)
+            throwOnWrite = true
+        }
+        val throwingStore = HydrationReminderStore(throwingStorage, clockMs = { 7_000_000L })
+        val throwingResult = throwingStore.readOwnerSettings(ownerA).value!!
+        assertTrue(throwingResult.enabled)
+        assertEquals(6 * 60 + 30, throwingResult.startMinuteOfDay)
+        assertEquals(21 * 60 + 30, throwingResult.endMinuteOfDay)
+        assertEquals(30, throwingResult.intervalMinutes)
+        assertTrue(throwingResult.pauseWhenDailyGoalReached)
+        assertEquals(11L, throwingResult.scheduleRevision)
+        assertEquals(1, throwingStorage.editCount)
+
+        // 4. Other unsupported interval (e.g. 45) retains existing fallback to disabled defaults.
+        val otherInvalidStorage = FakeHydrationPreferenceStorage().apply {
+            putRaw(HydrationReminderStore.KEY_SCHEMA_VERSION, HydrationReminderStore.SCHEMA_VERSION)
+            putRaw(prefix + HydrationReminderStore.SUFFIX_ENABLED, true)
+            putRaw(prefix + HydrationReminderStore.SUFFIX_START_MINUTE_OF_DAY, 8 * 60)
+            putRaw(prefix + HydrationReminderStore.SUFFIX_END_MINUTE_OF_DAY, 21 * 60)
+            putRaw(prefix + HydrationReminderStore.SUFFIX_INTERVAL_MINUTES, 45)
+            putRaw(prefix + HydrationReminderStore.SUFFIX_PAUSE_WHEN_GOAL_REACHED, false)
+            putRaw(prefix + HydrationReminderStore.SUFFIX_SCHEDULE_REVISION, 5L)
+        }
+        val otherInvalidStore = HydrationReminderStore(otherInvalidStorage, clockMs = { 7_000_000L })
+        val otherInvalidResult = otherInvalidStore.readOwnerSettings(ownerA).value!!
+        assertFalse(otherInvalidResult.enabled)
+        assertEquals(HydrationReminderSettings.DEFAULT_INTERVAL_MINUTES, otherInvalidResult.intervalMinutes)
+        assertEquals(5L, otherInvalidResult.scheduleRevision)
+        assertEquals(0, otherInvalidStorage.editCount)
     }
 }

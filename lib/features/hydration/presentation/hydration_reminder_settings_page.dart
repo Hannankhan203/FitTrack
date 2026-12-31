@@ -83,7 +83,8 @@ class _HydrationReminderSettingsPageState
       _controller?.addListener(_handleControllerChanged);
       _syncFromController(forceDraftReset: true);
       if (nextController != null &&
-          nextController.status != HydrationReminderControllerStatus.unavailable &&
+          nextController.status !=
+              HydrationReminderControllerStatus.unavailable &&
           nextController.activeOwnerUserId != null) {
         unawaited(nextController.refreshSchedulingState());
       }
@@ -106,7 +107,8 @@ class _HydrationReminderSettingsPageState
       _controller?.addListener(_handleControllerChanged);
       _syncFromController(forceDraftReset: true);
       if (nextController != null &&
-          nextController.status != HydrationReminderControllerStatus.unavailable &&
+          nextController.status !=
+              HydrationReminderControllerStatus.unavailable &&
           nextController.activeOwnerUserId != null) {
         unawaited(nextController.refreshSchedulingState());
       }
@@ -369,8 +371,7 @@ class _HydrationReminderSettingsPageState
       if (!mounted) return;
       setState(() {
         _isSubmitting = false;
-        _saveError =
-            'Could not save hydration reminder settings. Your previous saved settings remain active.';
+        _saveError = 'Could not save hydration reminder settings. Your previous saved settings remain active.';
         _saveSuccessMessage = null;
       });
       return;
@@ -381,11 +382,11 @@ class _HydrationReminderSettingsPageState
       case HydrationReminderSuccess<HydrationReminderSchedulingState>(
         :final value,
       ):
-        if (value.scheduleStatus == HydrationScheduleSyncStatus.scheduleFailed) {
+        if (value.scheduleStatus ==
+            HydrationScheduleSyncStatus.scheduleFailed) {
           setState(() {
             _isSubmitting = false;
-            _saveError =
-                'Reminder preferences could not be scheduled right now. Please try saving again.';
+            _saveError = 'Reminder preferences could not be scheduled right now. Please try saving again.';
             _saveSuccessMessage = null;
           });
           return;
@@ -428,10 +429,8 @@ class _HydrationReminderSettingsPageState
         HydrationPermissionUiState.channelMissing ||
         HydrationPermissionUiState.channelBlocked ||
         HydrationPermissionUiState.notificationsDisabled ||
-        HydrationPermissionUiState.channelError =>
-          'Settings saved, but Android notification settings currently block hydration reminders. Check the notification status above.',
-        _ =>
-          'Settings saved. Allow notification access above so scheduled reminders can be displayed.',
+        HydrationPermissionUiState.channelError => 'Settings saved, but Android notification settings currently block hydration reminders. Check the notification status above.',
+        _ => 'Settings saved. Allow notification access above so scheduled reminders can be displayed.',
       };
     }
     if (state.hasPendingAlarm != true ||
@@ -461,12 +460,9 @@ class _HydrationReminderSettingsPageState
       HydrationReminderFailureKind.invalidSettings ||
       HydrationReminderFailureKind.invalidArguments =>
         'Please review your reminder time window and interval settings.',
-      HydrationReminderFailureKind.schedulingFailed =>
-        'Could not reconcile the next Android reminder alarm. Previous active scheduling may still apply—please retry.',
-      HydrationReminderFailureKind.storageError =>
-        'Could not save hydration reminder settings on this device. Previous saved settings were kept.',
-      HydrationReminderFailureKind.unexpected =>
-        'Unable to save hydration reminder settings right now. Previous saved settings were kept.',
+      HydrationReminderFailureKind.schedulingFailed => 'Could not reconcile the next Android reminder alarm. Previous active scheduling may still apply—please retry.',
+      HydrationReminderFailureKind.storageError => 'Could not save hydration reminder settings on this device. Previous saved settings were kept.',
+      HydrationReminderFailureKind.unexpected => 'Unable to save hydration reminder settings right now. Previous saved settings were kept.',
     };
   }
 
@@ -486,8 +482,7 @@ class _HydrationReminderSettingsPageState
     final hasUnsaved = _hasUnsavedChanges;
     final canEditControls =
         controller != null && !isUnsupported && isSignedIn && !isBusy;
-    final canSave =
-        canEditControls && validationError == null && hasUnsaved;
+    final canSave = canEditControls && validationError == null && hasUnsaved;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Hydration reminders')),
@@ -511,8 +506,7 @@ class _HydrationReminderSettingsPageState
                   children: [
                     SectionHeader(
                       title: 'Smart hydration reminders',
-                      subtitle:
-                          'Customize recurring Android alerts for drinking water. Separate from step-tracking notifications.',
+                      subtitle: 'Set reminders to help you drink water throughout the day.',
                       leading: ExcludeSemantics(
                         child: SizedBox.square(
                           dimension: AppIconSizes.large,
@@ -537,8 +531,7 @@ class _HydrationReminderSettingsPageState
                       _StatusNoticeBanner(
                         key: const Key('hydration_reminder_unsupported_banner'),
                         icon: Icons.phonelink_erase_outlined,
-                        message:
-                            'Smart Hydration Reminders require Android system scheduling and notifications and are unavailable on this platform.',
+                        message: 'Smart Hydration Reminders require Android system scheduling and notifications and are unavailable on this platform.',
                         backgroundColor:
                             semantic?.warningContainer ??
                             colors.surfaceContainerHighest,
@@ -550,8 +543,7 @@ class _HydrationReminderSettingsPageState
                       _StatusNoticeBanner(
                         key: const Key('hydration_reminder_signed_out_banner'),
                         icon: Icons.person_off_outlined,
-                        message:
-                            'Sign in to configure hydration reminders for your account.',
+                        message: 'Sign in to configure hydration reminders for your account.',
                         backgroundColor: colors.surfaceContainerHighest,
                         foregroundColor: colors.onSurface,
                       ),
@@ -584,7 +576,8 @@ class _HydrationReminderSettingsPageState
                         onRefreshPermission: () =>
                             unawaited(controller.refreshSchedulingState()),
                       ),
-                    if (controller != null) const SizedBox(height: AppSpacing.md),
+                    if (controller != null)
+                      const SizedBox(height: AppSpacing.md),
                     _ReminderConfigurationCard(
                       enabled: _draftEnabled,
                       startMinuteOfDay: _draftStartMinuteOfDay,
@@ -608,7 +601,8 @@ class _HydrationReminderSettingsPageState
                         _saveError = null;
                         _saveSuccessMessage = null;
                       }),
-                      onPickStartTime: () => unawaited(_pickTime(isStart: true)),
+                      onPickStartTime: () =>
+                          unawaited(_pickTime(isStart: true)),
                       onPickEndTime: () => unawaited(_pickTime(isStart: false)),
                       onIntervalSelected: (minutes) => setState(() {
                         _draftIntervalMinutes = minutes;
@@ -622,12 +616,6 @@ class _HydrationReminderSettingsPageState
                       }),
                       onReset: _resetDraft,
                       onSave: () => unawaited(_saveSettings()),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    _ScheduleStatusAndInfoCard(
-                      controller: controller,
-                      isUnsupported: isUnsupported,
-                      isSignedIn: isSignedIn,
                     ),
                   ],
                 ),
@@ -680,9 +668,7 @@ class _PermissionStatusCard extends StatelessWidget {
         semantic?.successContainer ?? colors.primaryContainer,
         semantic?.onSuccessContainer ?? colors.onPrimaryContainer,
         'Notifications allowed',
-        permission.status == HydrationNotificationPermissionStatus.notRequired
-            ? 'FitTrack can display hydration reminders on this Android version without a separate runtime prompt.'
-            : 'FitTrack has permission and an active Android channel to display hydration reminders.',
+        'You\'re all set. Hydration reminders can appear on your phone.',
         false,
         false,
       ),
@@ -691,7 +677,7 @@ class _PermissionStatusCard extends StatelessWidget {
         semantic?.infoContainer ?? colors.surfaceContainerHighest,
         semantic?.onInfoContainer ?? colors.onSurface,
         'Permission not yet requested',
-        'Android notification permission has not been requested yet. Reminders cannot be displayed until you allow notifications.',
+        'Allow notifications so FitTrack can remind you to drink water.',
         true,
         false,
       ),
@@ -700,7 +686,7 @@ class _PermissionStatusCard extends StatelessWidget {
         semantic?.warningContainer ?? colors.errorContainer,
         semantic?.onWarningContainer ?? colors.onErrorContainer,
         'Notification permission denied',
-        'Hydration reminders cannot be displayed while notification permission is denied. Allow notifications or adjust access in system settings.',
+        'Notifications are not allowed. Enable them to receive hydration reminders.',
         true,
         true,
       ),
@@ -709,7 +695,7 @@ class _PermissionStatusCard extends StatelessWidget {
         colors.errorContainer,
         colors.onErrorContainer,
         'Permission blocked in system settings',
-        'Notification permission was permanently denied. Open Android notification settings to allow notifications before reminders can appear.',
+        'Allow notifications in your phone settings to receive reminders.',
         false,
         true,
       ),
@@ -718,7 +704,7 @@ class _PermissionStatusCard extends StatelessWidget {
         colors.errorContainer,
         colors.onErrorContainer,
         'App notifications are turned off',
-        'All notifications for FitTrack are turned off in Android settings. Hydration reminders cannot appear until FitTrack notifications are enabled.',
+        'Notifications are turned off for FitTrack. Turn them on in your phone settings.',
         false,
         true,
       ),
@@ -727,7 +713,7 @@ class _PermissionStatusCard extends StatelessWidget {
         semantic?.warningContainer ?? colors.errorContainer,
         semantic?.onWarningContainer ?? colors.onErrorContainer,
         'Hydration notification channel is missing',
-        'The Hydration reminders notification channel has not been created or was removed on this device. Save settings again or refresh status to restore it.',
+        'Hydration reminders are unavailable right now. Refresh status or check your notification settings.',
         false,
         true,
       ),
@@ -736,7 +722,7 @@ class _PermissionStatusCard extends StatelessWidget {
         colors.errorContainer,
         colors.onErrorContainer,
         'Hydration notification channel is blocked',
-        'The Hydration reminders notification channel is turned off in Android settings. Enable the channel so reminders can appear.',
+        'Hydration reminders are turned off in your phone settings. Turn them on to receive reminders.',
         false,
         true,
       ),
@@ -758,8 +744,8 @@ class _PermissionStatusCard extends StatelessWidget {
                 permission.errorCategory ==
                     HydrationDiagnosticErrorCategory
                         .notificationManagerUnavailable
-            ? 'Android notification services are currently unavailable on this device. Refresh status to check again.'
-            : 'Android could not verify the Hydration reminders notification channel right now. Refresh status or open notification settings to check.',
+            ? 'Notification status could not be checked right now. Refresh status to try again.'
+            : 'Notification status could not be checked right now. Refresh status or open notification settings to take a look.',
         false,
         permission.notificationManagerAvailable,
       ),
@@ -771,8 +757,8 @@ class _PermissionStatusCard extends StatelessWidget {
             ? 'Unsupported on this platform'
             : 'Notification status unavailable',
         isUnsupported
-            ? 'Android notification permission and channels are not available on this platform.'
-            : 'Unable to verify Android notification permission right now. Refresh status to check again.',
+            ? 'Hydration notifications are not available on this device.'
+            : 'Notification status could not be checked right now. Refresh status to try again.',
         false,
         false,
       ),
@@ -808,7 +794,7 @@ class _PermissionStatusCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Notification permission & channel',
+                      'Notifications',
                       style: theme.textTheme.labelMedium?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
@@ -962,8 +948,7 @@ class _ReminderConfigurationCard extends StatelessWidget {
                   key: const Key('hydration_reminder_unsaved_indicator'),
                   decoration: BoxDecoration(
                     color:
-                        semantic?.warningContainer ??
-                        colors.secondaryContainer,
+                        semantic?.warningContainer ?? colors.secondaryContainer,
                     borderRadius: BorderRadius.circular(AppRadii.compact),
                   ),
                   child: Padding(
@@ -991,17 +976,21 @@ class _ReminderConfigurationCard extends StatelessWidget {
             onChanged: canEdit ? onEnabledChanged : null,
             title: const Text('Enable hydration reminders'),
             subtitle: const Text(
-              'Alerts repeat inside your chosen time window. Separate from step-tracking notifications.',
+              'Choose when and how often you\'d like to be reminded to drink water.',
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
+          Text('Active time window', style: theme.textTheme.titleSmall),
+          const SizedBox(height: AppSpacing.xs),
           Text(
-            'Active time window',
-            style: theme.textTheme.titleSmall,
+            'Set the hours when you want to receive reminders.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'Choose when hydration reminders are allowed to sound. Overnight windows crossing midnight are supported.',
+            'Start time is when reminders can begin. End time is when they stop for the day, and overnight windows can continue past midnight.',
             style: theme.textTheme.bodySmall?.copyWith(
               color: colors.onSurfaceVariant,
             ),
@@ -1050,8 +1039,7 @@ class _ReminderConfigurationCard extends StatelessWidget {
             _StatusNoticeBanner(
               key: const Key('hydration_reminder_window_error'),
               icon: Icons.error_outline,
-              message:
-                  'Start time and end time must be different. Choose a distinct start or end time to save.',
+              message: 'Start time and end time must be different. Choose a distinct start or end time to save.',
               backgroundColor: colors.errorContainer,
               foregroundColor: colors.onErrorContainer,
             ),
@@ -1076,10 +1064,7 @@ class _ReminderConfigurationCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: AppSpacing.md),
-          Text(
-            'Reminder interval',
-            style: theme.textTheme.titleSmall,
-          ),
+          Text('Reminder interval', style: theme.textTheme.titleSmall),
           const SizedBox(height: AppSpacing.xs),
           Wrap(
             spacing: AppSpacing.sm,
@@ -1096,75 +1081,6 @@ class _ReminderConfigurationCard extends StatelessWidget {
                       : null,
                 ),
             ],
-          ),
-          // TEMPORARY DIAGNOSTIC MODE: Remove this separated diagnostic block
-          // when disabling the temporary 5-minute verification interval.
-          const SizedBox(height: AppSpacing.md),
-          DecoratedBox(
-            key: const Key('hydration_reminder_diagnostic_section'),
-            decoration: BoxDecoration(
-              color: colors.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(AppRadii.control),
-              border: Border.all(
-                color: semantic?.warning ?? colors.outlineVariant,
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Diagnostic testing (Temporary)',
-                    style: theme.textTheme.labelLarge,
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    'For real-device notification reliability checks without waiting 30 minutes. Switch back to 30 minutes–3 hours after testing.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Wrap(
-                    spacing: AppSpacing.sm,
-                    runSpacing: AppSpacing.sm,
-                    children: [
-                      ChoiceChip(
-                        key: Key(
-                          'hydration_reminder_interval_${HydrationReminderIntervalPreset.every5MinutesDiagnostic.minutes}',
-                        ),
-                        label: Text(
-                          HydrationReminderIntervalPreset
-                              .every5MinutesDiagnostic
-                              .label,
-                        ),
-                        selected:
-                            intervalMinutes ==
-                            HydrationReminderIntervalPreset
-                                .every5MinutesDiagnostic
-                                .minutes,
-                        onSelected: canEdit
-                            ? (_) => onIntervalSelected(
-                                HydrationReminderIntervalPreset
-                                    .every5MinutesDiagnostic
-                                    .minutes,
-                              )
-                            : null,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    'Android uses inexact alarms and may defer 5-minute reminders during Doze mode or battery restrictions. Exact 5-minute delivery cannot be guaranteed.',
-                    key: const Key('hydration_reminder_diagnostic_notice'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ),
           const SizedBox(height: AppSpacing.md),
           SwitchListTile.adaptive(
@@ -1349,692 +1265,6 @@ class _TimeWindowSelectorTile extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-class _ScheduleStatusSummary {
-  const _ScheduleStatusSummary({
-    required this.message,
-    this.backgroundColor,
-    this.foregroundColor,
-  });
-
-  final String message;
-  final Color? backgroundColor;
-  final Color? foregroundColor;
-}
-
-class _ScheduleStatusAndInfoCard extends StatelessWidget {
-  const _ScheduleStatusAndInfoCard({
-    required this.controller,
-    required this.isUnsupported,
-    required this.isSignedIn,
-  });
-
-  final HydrationReminderController? controller;
-  final bool isUnsupported;
-  final bool isSignedIn;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final statusSummary = _scheduleSummary(context);
-    final diagnosticSummary = _deliveryDiagnosticSummary(context);
-    final historyEvents = _chronologicalHistory();
-    final showEmptyDiagnostics =
-        controller != null &&
-        !isUnsupported &&
-        isSignedIn &&
-        diagnosticSummary == null &&
-        historyEvents.isEmpty;
-
-    return AppCard(
-      key: const Key('hydration_reminder_explanation_card'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'How reminders work',
-            style: theme.textTheme.titleMedium,
-          ),
-          if (statusSummary != null) ...[
-            const SizedBox(height: AppSpacing.sm),
-            DecoratedBox(
-              key: const Key('hydration_reminder_schedule_status'),
-              decoration: BoxDecoration(
-                color:
-                    statusSummary.backgroundColor ??
-                    colors.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(AppRadii.control),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.sm),
-                child: Text(
-                  statusSummary.message,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: statusSummary.foregroundColor ?? colors.onSurface,
-                  ),
-                ),
-              ),
-            ),
-          ],
-          if (diagnosticSummary != null) ...[
-            const SizedBox(height: AppSpacing.sm),
-            DecoratedBox(
-              key: const Key('hydration_reminder_delivery_diagnostics'),
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(AppRadii.control),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.sm),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Recent delivery status',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      diagnosticSummary,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurface,
-                        height: 1.4,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-          if (historyEvents.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.sm),
-            DecoratedBox(
-              key: const Key('hydration_reminder_delivery_history'),
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(AppRadii.control),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.sm),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Recent reminder activity',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                    for (var i = 0; i < historyEvents.length; i++)
-                      _buildHistoryRow(context, historyEvents[i], i),
-                  ],
-                ),
-              ),
-            ),
-          ] else if (showEmptyDiagnostics) ...[
-            const SizedBox(height: AppSpacing.sm),
-            DecoratedBox(
-              key: const Key('hydration_reminder_delivery_empty'),
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(AppRadii.control),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.sm),
-                child: Text(
-                  'No reminder scheduling or delivery activity recorded yet.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
-          ],
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            '• Manual logging only: tapping a reminder opens FitTrack\'s Hydration screen so you can review or log water intake.\n'
-            '• Notification snooze: each Android reminder notification offers 15 min, 30 min, and 1 hour snooze actions directly from the notification shade.\n'
-            '• Android timing: FitTrack uses inexact Android alarms, so Doze mode and battery restrictions may defer deliveries (including temporary 5-minute diagnostic reminders).\n'
-            '• Lockscreen privacy: lockscreen alerts avoid exposing personal intake totals unless unlocked.\n'
-            '• Goal-based pausing: works only when you have configured a daily hydration goal and today\'s intake is available.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-              height: 1.45,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  List<HydrationDeliveryEvent> _chronologicalHistory() {
-    final ctrl = controller;
-    if (ctrl == null || isUnsupported || !isSignedIn) {
-      return const <HydrationDeliveryEvent>[];
-    }
-    final valid = ctrl.deliveryEventHistory
-        .where((event) => event.eventEpochMs > 0)
-        .toList();
-    if (valid.isEmpty) {
-      return const <HydrationDeliveryEvent>[];
-    }
-    valid.sort((a, b) => a.eventEpochMs.compareTo(b.eventEpochMs));
-    if (valid.length > HydrationReminderSchedulingState.maxDeliveryEventHistory) {
-      return valid.sublist(
-        valid.length - HydrationReminderSchedulingState.maxDeliveryEventHistory,
-      );
-    }
-    return valid;
-  }
-
-  Widget _buildHistoryRow(
-    BuildContext context,
-    HydrationDeliveryEvent event,
-    int index,
-  ) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final eventTime = _formatLocalTimestamp(context, event.eventEpochMs);
-    final slotTime = _formatLocalTimestamp(context, event.plannedSlotEpochMs);
-    final description = _historyEventDescription(
-      event,
-      slotTime: slotTime,
-    );
-    final label = eventTime != null ? '$eventTime — $description' : description;
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.xs),
-      child: Text(
-        label,
-        key: Key('hydration_delivery_event_$index'),
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: colors.onSurface,
-          fontFeatures: const [FontFeature.tabularFigures()],
-          height: 1.35,
-        ),
-      ),
-    );
-  }
-
-  _ScheduleStatusSummary? _scheduleSummary(BuildContext context) {
-    final ctrl = controller;
-    if (ctrl == null || isUnsupported || !isSignedIn) return null;
-
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final semantic = theme.extension<AppSemanticColors>();
-
-    // 1. Disabled.
-    if (!ctrl.settings.enabled) {
-      return const _ScheduleStatusSummary(
-        message: 'Current status: Hydration reminders are turned off.',
-      );
-    }
-
-    // 2. Goal reached (paused for the rest of today).
-    if (ctrl.isDailyGoalPaused) {
-      return const _ScheduleStatusSummary(
-        message:
-            'Current status: Paused for the rest of today because your daily goal is met. Reminders resume tomorrow.',
-      );
-    }
-
-    // 3. Notification permission denied / not yet requested / permanently denied.
-    final permissionUiState = ctrl.permission.uiState;
-    if (permissionUiState == HydrationPermissionUiState.notYetRequested ||
-        permissionUiState == HydrationPermissionUiState.denied ||
-        permissionUiState == HydrationPermissionUiState.permanentlyDenied) {
-      return _ScheduleStatusSummary(
-        message:
-            'Current status: Android notification permission is required before hydration reminders can be displayed.',
-        backgroundColor:
-            semantic?.warningContainer ?? colors.errorContainer,
-        foregroundColor:
-            semantic?.onWarningContainer ?? colors.onErrorContainer,
-      );
-    }
-
-    // 4. App notifications or hydration channel disabled / missing / error / unavailable.
-    if (permissionUiState == HydrationPermissionUiState.notificationsDisabled) {
-      return _ScheduleStatusSummary(
-        message:
-            'Current status: Blocked because FitTrack notifications are turned off in Android settings.',
-        backgroundColor: colors.errorContainer,
-        foregroundColor: colors.onErrorContainer,
-      );
-    }
-    if (permissionUiState == HydrationPermissionUiState.channelMissing) {
-      return _ScheduleStatusSummary(
-        message:
-            'Current status: Blocked because the Hydration reminders notification channel is missing on this device.',
-        backgroundColor: colors.errorContainer,
-        foregroundColor: colors.onErrorContainer,
-      );
-    }
-    if (permissionUiState == HydrationPermissionUiState.channelBlocked) {
-      return _ScheduleStatusSummary(
-        message:
-            'Current status: Blocked because the Hydration reminders notification channel is turned off in Android settings.',
-        backgroundColor: colors.errorContainer,
-        foregroundColor: colors.onErrorContainer,
-      );
-    }
-    if (permissionUiState == HydrationPermissionUiState.channelError) {
-      final isManagerUnavailable =
-          !ctrl.permission.notificationManagerAvailable ||
-          ctrl.permission.errorCategory ==
-              HydrationDiagnosticErrorCategory.notificationManagerUnavailable;
-      return _ScheduleStatusSummary(
-        message: isManagerUnavailable
-            ? 'Current status: Unable to verify reminders because Android notification services are unavailable. Refresh status to check again.'
-            : 'Current status: Unable to verify the Hydration reminders notification channel right now. Refresh status to check again.',
-        backgroundColor:
-            semantic?.warningContainer ?? colors.surfaceContainerHighest,
-        foregroundColor: semantic?.onWarningContainer ?? colors.onSurface,
-      );
-    }
-    if (permissionUiState == HydrationPermissionUiState.unavailable) {
-      return _ScheduleStatusSummary(
-        message:
-            'Current status: Unable to verify Android notification permission right now. Refresh status to check again.',
-        backgroundColor:
-            semantic?.warningContainer ?? colors.surfaceContainerHighest,
-        foregroundColor: semantic?.onWarningContainer ?? colors.onSurface,
-      );
-    }
-
-    // 5. Missing pending alarm, missing persisted trigger, or native scheduling failure.
-    final plannedEpochMs = ctrl.nextPlannedTriggerEpochMs;
-    final scheduleFailureCategory =
-        ctrl.lastScheduleErrorCategory ?? ctrl.lastErrorCategory;
-    if (ctrl.status == HydrationReminderControllerStatus.error ||
-        ctrl.scheduleStatus == HydrationScheduleSyncStatus.scheduleFailed ||
-        ctrl.lastScheduleOutcome ==
-            HydrationDeliveryOutcome.nextAlarmScheduleFailed ||
-        ctrl.hasPendingAlarm != true ||
-        plannedEpochMs == null ||
-        plannedEpochMs <= 0 ||
-        ctrl.scheduleStatus != HydrationScheduleSyncStatus.scheduled) {
-      final String message;
-      if (ctrl.scheduleStatus == HydrationScheduleSyncStatus.scheduleFailed ||
-          ctrl.lastScheduleOutcome ==
-              HydrationDeliveryOutcome.nextAlarmScheduleFailed ||
-          scheduleFailureCategory ==
-              HydrationDiagnosticErrorCategory.alarmScheduleFailed ||
-          scheduleFailureCategory ==
-              HydrationDiagnosticErrorCategory.alarmManagerUnavailable ||
-          scheduleFailureCategory ==
-              HydrationDiagnosticErrorCategory.pendingIntentFailed ||
-          scheduleFailureCategory ==
-              HydrationDiagnosticErrorCategory.alarmCancelFailed ||
-          scheduleFailureCategory ==
-              HydrationDiagnosticErrorCategory.securityException) {
-        message =
-            'Current status: Scheduling problem. Android could not confirm the next reminder alarm. Save settings again or refresh status.';
-      } else if (ctrl.hasPendingAlarm == false ||
-          scheduleFailureCategory ==
-              HydrationDiagnosticErrorCategory.alarmMissing) {
-        message =
-            'Current status: Scheduling problem. No pending Android reminder alarm is currently registered. Save settings again or refresh status.';
-      } else {
-        message =
-            'Current status: Scheduling problem. Could not verify the next scheduled reminder alarm. Save settings again or refresh status.';
-      }
-      return _ScheduleStatusSummary(
-        message: message,
-        backgroundColor: colors.errorContainer,
-        foregroundColor: colors.onErrorContainer,
-      );
-    }
-
-    // 6. Active only when a pending alarm and persisted planned trigger exist with no blocks.
-    final timeText = _formatLocalTimestamp(context, plannedEpochMs)!;
-    if (ctrl.nextTriggerKind == HydrationTriggerKind.snooze) {
-      return _ScheduleStatusSummary(
-        message:
-            'Current status: Snoozed. Next reminder is planned around $timeText.',
-      );
-    }
-    return _ScheduleStatusSummary(
-      message:
-          'Current status: Active. Next reminder is planned around $timeText.',
-    );
-  }
-
-  String? _deliveryDiagnosticSummary(BuildContext context) {
-    final ctrl = controller;
-    if (ctrl == null || isUnsupported || !isSignedIn) return null;
-
-    final outcome = ctrl.lastDeliveryOutcome;
-    final deliveryErrorCategory = ctrl.lastErrorCategory;
-    final scheduleOutcome = ctrl.lastScheduleOutcome;
-    final scheduleErrorCategory = ctrl.lastScheduleErrorCategory;
-    final receivedTime = _formatLocalTimestamp(
-      context,
-      ctrl.lastAlarmReceivedEpochMs,
-    );
-    final postedTime = _formatLocalTimestamp(
-      context,
-      ctrl.lastNotificationPostedEpochMs,
-    );
-    final plannedTime = _formatLocalTimestamp(
-      context,
-      ctrl.lastAlarmPlannedEpochMs,
-    );
-    final attemptTime = _formatLocalTimestamp(
-      context,
-      ctrl.lastDeliveryAttemptEpochMs,
-    );
-    final scheduleUpdatedTime = _formatLocalTimestamp(
-      context,
-      ctrl.lastScheduleUpdatedEpochMs,
-    );
-
-    if (outcome == null &&
-        deliveryErrorCategory == null &&
-        scheduleOutcome == null &&
-        scheduleErrorCategory == null &&
-        receivedTime == null &&
-        postedTime == null &&
-        plannedTime == null &&
-        attemptTime == null &&
-        scheduleUpdatedTime == null) {
-      return null;
-    }
-
-    final lines = <String>[];
-    if (outcome != null) {
-      lines.add(
-        _outcomeSummaryLine(
-          outcome: outcome,
-          errorCategory: deliveryErrorCategory,
-          scheduleErrorCategory: scheduleErrorCategory,
-          receivedTime: receivedTime,
-          postedTime: postedTime,
-          permission: ctrl.permission,
-        ),
-      );
-    } else if (deliveryErrorCategory != null) {
-      lines.add(_standaloneErrorMessage(deliveryErrorCategory));
-    }
-
-    if (scheduleOutcome == HydrationDeliveryOutcome.nextAlarmScheduleFailed ||
-        scheduleErrorCategory != null) {
-      final hasDifferentScheduleIssue =
-          outcome != HydrationDeliveryOutcome.nextAlarmScheduleFailed ||
-          (scheduleErrorCategory != null &&
-              scheduleErrorCategory != deliveryErrorCategory);
-      if (hasDifferentScheduleIssue) {
-        lines.add(
-          _scheduleFailureMessage(
-            scheduleErrorCategory ?? deliveryErrorCategory,
-          ),
-        );
-      }
-    } else if (scheduleOutcome == HydrationDeliveryOutcome.alarmScheduled &&
-        outcome != HydrationDeliveryOutcome.alarmScheduled) {
-      lines.add(
-        scheduleUpdatedTime != null
-            ? 'Next reminder alarm updated at $scheduleUpdatedTime.'
-            : 'Next reminder alarm registered with Android.',
-      );
-    }
-
-    if (receivedTime != null &&
-        outcome != HydrationDeliveryOutcome.alarmReceived) {
-      lines.add('Last alarm received: $receivedTime.');
-    }
-    if (postedTime != null &&
-        outcome != HydrationDeliveryOutcome.notificationPosted) {
-      lines.add('Last notification posted: $postedTime.');
-    }
-    if (plannedTime != null &&
-        ctrl.lastAlarmPlannedEpochMs != ctrl.lastAlarmReceivedEpochMs) {
-      lines.add('Last planned slot: $plannedTime.');
-    }
-    if (attemptTime != null &&
-        ctrl.lastDeliveryAttemptEpochMs != ctrl.lastAlarmReceivedEpochMs &&
-        ctrl.lastDeliveryAttemptEpochMs != ctrl.lastNotificationPostedEpochMs) {
-      lines.add('Last delivery attempt: $attemptTime.');
-    }
-
-    return lines.isEmpty ? null : lines.join('\n');
-  }
-
-  static String _outcomeSummaryLine({
-    required HydrationDeliveryOutcome outcome,
-    required HydrationDiagnosticErrorCategory? errorCategory,
-    required HydrationDiagnosticErrorCategory? scheduleErrorCategory,
-    required String? receivedTime,
-    required String? postedTime,
-    required HydrationNotificationPermissionSnapshot permission,
-  }) => switch (outcome) {
-    HydrationDeliveryOutcome.alarmScheduled =>
-      'Next reminder alarm registered with Android.',
-    HydrationDeliveryOutcome.alarmReceived =>
-      receivedTime != null
-          ? 'Last reminder alarm received by Android at $receivedTime.'
-          : 'Last reminder alarm was received by Android.',
-    HydrationDeliveryOutcome.suppressedNoActiveOwner =>
-      'Last reminder was skipped because no signed-in account was active.',
-    HydrationDeliveryOutcome.suppressedOwnerMismatch =>
-      'Last reminder was skipped because the active account changed.',
-    HydrationDeliveryOutcome.suppressedDisabled =>
-      'Last reminder was skipped because hydration reminders were turned off.',
-    HydrationDeliveryOutcome.suppressedStaleRevision =>
-      'Last reminder was skipped because reminder settings were updated.',
-    HydrationDeliveryOutcome.suppressedGoalReached =>
-      'Last reminder was paused because your daily hydration goal was reached.',
-    HydrationDeliveryOutcome.suppressedOutsideActiveWindow =>
-      'Last reminder was skipped because it fell outside your active time window.',
-    HydrationDeliveryOutcome.suppressedSnoozeActive =>
-      'Last reminder was deferred because a snooze timer was active.',
-    HydrationDeliveryOutcome.suppressedDuplicateSlot =>
-      'A duplicate trigger for the same reminder slot was skipped.',
-    HydrationDeliveryOutcome.suppressedPermissionDenied =>
-      'Last reminder could not be shown because Android notification permission was denied.',
-    HydrationDeliveryOutcome.suppressedChannelDisabled =>
-      _channelSuppressionMessage(
-        errorCategory ??
-            (permission.uiState == HydrationPermissionUiState.channelMissing
-                ? HydrationDiagnosticErrorCategory.channelMissing
-                : null),
-      ),
-    HydrationDeliveryOutcome.notificationPosted =>
-      postedTime != null
-          ? 'Last hydration notification posted at $postedTime.'
-          : 'Last hydration notification was posted.',
-    HydrationDeliveryOutcome.notificationPostFailed =>
-      _postFailureMessage(errorCategory),
-    HydrationDeliveryOutcome.nextAlarmScheduleFailed =>
-      _scheduleFailureMessage(scheduleErrorCategory ?? errorCategory),
-  };
-
-  static String _historyEventDescription(
-    HydrationDeliveryEvent event, {
-    String? slotTime,
-  }) {
-    final base = switch (event.outcome) {
-      HydrationDeliveryOutcome.alarmScheduled =>
-        'Reminder alarm scheduled',
-      HydrationDeliveryOutcome.alarmReceived =>
-        'Reminder alarm received',
-      HydrationDeliveryOutcome.suppressedNoActiveOwner =>
-        'Skipped (no active signed-in user)',
-      HydrationDeliveryOutcome.suppressedOwnerMismatch =>
-        'Skipped (account changed)',
-      HydrationDeliveryOutcome.suppressedDisabled =>
-        'Skipped (reminders turned off)',
-      HydrationDeliveryOutcome.suppressedStaleRevision =>
-        'Skipped (outdated settings revision)',
-      HydrationDeliveryOutcome.suppressedGoalReached =>
-        'Paused (daily goal reached)',
-      HydrationDeliveryOutcome.suppressedOutsideActiveWindow =>
-        'Skipped (outside active window)',
-      HydrationDeliveryOutcome.suppressedSnoozeActive =>
-        'Deferred (snooze active)',
-      HydrationDeliveryOutcome.suppressedDuplicateSlot =>
-        'Skipped (duplicate reminder slot)',
-      HydrationDeliveryOutcome.suppressedPermissionDenied =>
-        'Blocked (notification permission denied)',
-      HydrationDeliveryOutcome.suppressedChannelDisabled =>
-        switch (event.errorCategory) {
-          HydrationDiagnosticErrorCategory.appNotificationsDisabled =>
-            'Blocked (app notifications turned off)',
-          HydrationDiagnosticErrorCategory.channelMissing =>
-            'Blocked (notification channel missing)',
-          HydrationDiagnosticErrorCategory.channelCheckFailed =>
-            'Blocked (could not check notification channel)',
-          _ => 'Blocked (notification channel turned off)',
-        },
-      HydrationDeliveryOutcome.notificationPosted =>
-        'Notification posted',
-      HydrationDeliveryOutcome.notificationPostFailed =>
-        'Notification failed to post',
-      HydrationDeliveryOutcome.nextAlarmScheduleFailed =>
-        'Next reminder alarm failed to schedule',
-    };
-    final slotNote = slotTime != null ? ' (slot $slotTime)' : '';
-    final errorNote = _historyErrorNote(event);
-    return '$base$slotNote$errorNote';
-  }
-
-  static String _historyErrorNote(HydrationDeliveryEvent event) {
-    final category = event.errorCategory;
-    if (category == null) return '';
-    if (event.outcome == HydrationDeliveryOutcome.suppressedChannelDisabled) {
-      return '';
-    }
-    return switch (category) {
-      HydrationDiagnosticErrorCategory.alarmMissing =>
-        ' · no pending alarm',
-      HydrationDiagnosticErrorCategory.alarmManagerUnavailable ||
-      HydrationDiagnosticErrorCategory.pendingIntentFailed ||
-      HydrationDiagnosticErrorCategory.alarmCancelFailed ||
-      HydrationDiagnosticErrorCategory.alarmScheduleFailed =>
-        ' · alarm service issue',
-      HydrationDiagnosticErrorCategory.notificationManagerUnavailable =>
-        ' · notification service unavailable',
-      HydrationDiagnosticErrorCategory.postNotificationsDenied ||
-      HydrationDiagnosticErrorCategory.permissionDenied =>
-        ' · permission denied',
-      HydrationDiagnosticErrorCategory.securityException =>
-        ' · Android permission restriction',
-      HydrationDiagnosticErrorCategory.channelMissing =>
-        ' · channel missing',
-      HydrationDiagnosticErrorCategory.channelDisabled =>
-        ' · channel disabled',
-      HydrationDiagnosticErrorCategory.channelCheckFailed =>
-        ' · channel check failed',
-      HydrationDiagnosticErrorCategory.appNotificationsDisabled =>
-        ' · app notifications off',
-      HydrationDiagnosticErrorCategory.receiverRuntimeError ||
-      HydrationDiagnosticErrorCategory.systemRecoveryError ||
-      HydrationDiagnosticErrorCategory.snoozeRuntimeError ||
-      HydrationDiagnosticErrorCategory.runtimeException =>
-        ' · device runtime issue',
-    };
-  }
-
-  static String _channelSuppressionMessage(
-    HydrationDiagnosticErrorCategory? category,
-  ) => switch (category) {
-    HydrationDiagnosticErrorCategory.appNotificationsDisabled =>
-      'Last reminder could not be shown because FitTrack notifications are turned off.',
-    HydrationDiagnosticErrorCategory.channelMissing =>
-      'Last reminder could not be shown because the Hydration reminders notification channel is missing.',
-    HydrationDiagnosticErrorCategory.channelCheckFailed =>
-      'Last reminder could not be shown because Android could not verify the Hydration reminders notification channel.',
-    _ =>
-      'Last reminder could not be shown because the Hydration reminders notification channel is turned off.',
-  };
-
-  static String _postFailureMessage(
-    HydrationDiagnosticErrorCategory? category,
-  ) => switch (category) {
-    HydrationDiagnosticErrorCategory.postNotificationsDenied ||
-    HydrationDiagnosticErrorCategory.permissionDenied ||
-    HydrationDiagnosticErrorCategory.securityException =>
-      'Last notification failed to display because Android denied posting permission.',
-    HydrationDiagnosticErrorCategory.notificationManagerUnavailable =>
-      'Last notification failed to display because Android notification services were unavailable.',
-    HydrationDiagnosticErrorCategory.channelMissing =>
-      'Last notification failed to display because the Hydration reminders notification channel is missing.',
-    HydrationDiagnosticErrorCategory.channelDisabled =>
-      'Last notification failed to display because the Hydration reminders notification channel is turned off.',
-    _ =>
-      'Last hydration notification failed to display on this device.',
-  };
-
-  static String _scheduleFailureMessage(
-    HydrationDiagnosticErrorCategory? category,
-  ) => switch (category) {
-    HydrationDiagnosticErrorCategory.alarmManagerUnavailable ||
-    HydrationDiagnosticErrorCategory.pendingIntentFailed =>
-      'Android could not schedule the next reminder alarm because system alarm services were unavailable.',
-    HydrationDiagnosticErrorCategory.securityException =>
-      'Android denied permission to schedule the next reminder alarm.',
-    HydrationDiagnosticErrorCategory.alarmMissing =>
-      'Android did not report a pending reminder alarm after scheduling.',
-    _ =>
-      'Android could not schedule the next reminder alarm.',
-  };
-
-  static String _standaloneErrorMessage(
-    HydrationDiagnosticErrorCategory category,
-  ) => switch (category) {
-    HydrationDiagnosticErrorCategory.permissionDenied ||
-    HydrationDiagnosticErrorCategory.postNotificationsDenied =>
-      'Android notification permission is currently denied.',
-    HydrationDiagnosticErrorCategory.appNotificationsDisabled =>
-      'FitTrack notifications are turned off in Android settings.',
-    HydrationDiagnosticErrorCategory.channelDisabled =>
-      'The Hydration reminders notification channel is turned off.',
-    HydrationDiagnosticErrorCategory.channelMissing =>
-      'The Hydration reminders notification channel is missing.',
-    HydrationDiagnosticErrorCategory.channelCheckFailed =>
-      'Android could not verify the Hydration reminders notification channel.',
-    HydrationDiagnosticErrorCategory.alarmMissing =>
-      'No pending Android reminder alarm is currently registered.',
-    HydrationDiagnosticErrorCategory.alarmScheduleFailed ||
-    HydrationDiagnosticErrorCategory.alarmManagerUnavailable ||
-    HydrationDiagnosticErrorCategory.pendingIntentFailed ||
-    HydrationDiagnosticErrorCategory.alarmCancelFailed =>
-      'Android could not update the reminder alarm.',
-    HydrationDiagnosticErrorCategory.securityException =>
-      'Android restricted access needed for hydration reminders.',
-    HydrationDiagnosticErrorCategory.notificationManagerUnavailable =>
-      'Android notification services were unavailable.',
-    HydrationDiagnosticErrorCategory.receiverRuntimeError ||
-    HydrationDiagnosticErrorCategory.systemRecoveryError ||
-    HydrationDiagnosticErrorCategory.snoozeRuntimeError ||
-    HydrationDiagnosticErrorCategory.runtimeException =>
-      'A device scheduling issue occurred. Refresh status or save settings again.',
-  };
-
-  static String? _formatLocalTimestamp(
-    BuildContext context,
-    int? epochMs,
-  ) {
-    if (epochMs == null || epochMs <= 0) return null;
-    final local = DateTime.fromMillisecondsSinceEpoch(epochMs);
-    final localizations = MaterialLocalizations.of(context);
-    final timeText = localizations.formatTimeOfDay(
-      TimeOfDay.fromDateTime(local),
-    );
-    final now = DateTime.now();
-    final isSameDay =
-        local.year == now.year &&
-        local.month == now.month &&
-        local.day == now.day;
-    if (isSameDay) {
-      return timeText;
-    }
-    return '${localizations.formatShortDate(local)}, $timeText';
   }
 }
 

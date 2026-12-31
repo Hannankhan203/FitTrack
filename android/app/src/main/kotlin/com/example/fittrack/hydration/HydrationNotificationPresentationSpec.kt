@@ -1,92 +1,11 @@
 package com.example.fittrack.hydration
 
-import java.text.DateFormat
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
 /**
- * Pure-Kotlin formatter for the subtle scheduled-versus-actual delivery timing
- * line shown on hydration reminder notifications.
- *
- * Keeps epoch-millisecond values authoritative and formats strictly with the
- * supplied timezone, locale, and 12/24-hour preference.
- */
-internal object HydrationDeliveryTimestampFormatter {
-    private const val PATTERN_12_HOUR = "h:mm a"
-    private const val PATTERN_24_HOUR = "HH:mm"
-    private const val PATTERN_DATE_12_HOUR = "MMM d, h:mm a"
-    private const val PATTERN_DATE_24_HOUR = "MMM d, HH:mm"
-
-    fun isLocale24HourDefault(locale: Locale = Locale.getDefault()): Boolean {
-        val formatter = DateFormat.getTimeInstance(DateFormat.SHORT, locale)
-        if (formatter is SimpleDateFormat) {
-            val pattern = formatter.toPattern()
-            return pattern.contains('H') || pattern.contains('k')
-        }
-        return false
-    }
-
-    fun formatTimingLine(
-        scheduledEpochMs: Long?,
-        deliveredEpochMs: Long?,
-        timeZone: TimeZone = TimeZone.getDefault(),
-        locale: Locale = Locale.getDefault(),
-        is24HourFormat: Boolean = isLocale24HourDefault(locale),
-    ): String? {
-        val validDelivered = deliveredEpochMs?.takeIf { it > 0L } ?: return null
-        val validScheduled = scheduledEpochMs?.takeIf { it > 0L }
-        if (validScheduled == null) {
-            val timePattern = if (is24HourFormat) PATTERN_24_HOUR else PATTERN_12_HOUR
-            return "Delivered ${formatEpoch(validDelivered, timePattern, timeZone, locale)}"
-        }
-
-        val includeDate = !isSameLocalCalendarDate(validScheduled, validDelivered, timeZone, locale)
-        val pattern = when {
-            includeDate && is24HourFormat -> PATTERN_DATE_24_HOUR
-            includeDate -> PATTERN_DATE_12_HOUR
-            is24HourFormat -> PATTERN_24_HOUR
-            else -> PATTERN_12_HOUR
-        }
-        val scheduledText = formatEpoch(validScheduled, pattern, timeZone, locale)
-        val deliveredText = formatEpoch(validDelivered, pattern, timeZone, locale)
-        return "Scheduled $scheduledText · Delivered $deliveredText"
-    }
-
-    fun appendToBigText(baseBigText: String, timingLine: String?): String {
-        if (timingLine.isNullOrBlank()) {
-            return baseBigText
-        }
-        return "$baseBigText\n$timingLine"
-    }
-
-    private fun isSameLocalCalendarDate(
-        firstEpochMs: Long,
-        secondEpochMs: Long,
-        timeZone: TimeZone,
-        locale: Locale,
-    ): Boolean {
-        val first = Calendar.getInstance(timeZone, locale).apply { timeInMillis = firstEpochMs }
-        val second = Calendar.getInstance(timeZone, locale).apply { timeInMillis = secondEpochMs }
-        return first.get(Calendar.YEAR) == second.get(Calendar.YEAR) &&
-            first.get(Calendar.DAY_OF_YEAR) == second.get(Calendar.DAY_OF_YEAR)
-    }
-
-    private fun formatEpoch(
-        epochMs: Long,
-        pattern: String,
-        timeZone: TimeZone,
-        locale: Locale,
-    ): String = SimpleDateFormat(pattern, locale).apply {
-        this.timeZone = timeZone
-    }.format(Date(epochMs))
-}
-
-/**
  * Compact view model data for rendering a FitTrack hydration reminder
- * notification in Prompt 3 without coupling domain formatting to `RemoteViews`.
+ * notification without coupling domain formatting to `RemoteViews`.
  */
 data class HydrationCompactNotificationSpec(
     val hasFreshIntake: Boolean,
@@ -98,12 +17,11 @@ data class HydrationCompactNotificationSpec(
     val progressPercent: Int,
     val showPercent: Boolean,
     val percentText: String,
-    val timingText: String? = null,
 )
 
 /**
  * Expanded view model data for rendering FitTrack's hydration reminder card
- * layout in Prompt 3.
+ * layout.
  */
 data class HydrationExpandedNotificationSpec(
     val hasFreshIntake: Boolean,
@@ -123,7 +41,6 @@ data class HydrationExpandedNotificationSpec(
     val secondaryMetricLabel: String,
     val secondaryMetricValue: String,
     val goalReached: Boolean,
-    val timingText: String? = null,
 )
 
 /**
@@ -134,7 +51,10 @@ data class HydrationExpandedNotificationSpec(
  * - Never fabricates `0 ml` when today's intake is unknown.
  * - Never displays yesterday's intake as today's progress.
  * - Provides a privacy-safe lockscreen public version hiding personal intake
- *   and goal totals (and omitting delivery timestamps).
+ *   and goal totals.
+ * - Preserves internal `scheduledEpochMs` and `deliveredEpochMs` metadata so
+ *   Android SystemUI can display native relative timing from the actual
+ *   delivery timestamp without rendering custom timing text lines.
  */
 data class HydrationNotificationPresentationSpec(
     val title: String,
@@ -156,33 +76,23 @@ data class HydrationNotificationPresentationSpec(
     val goalReached: Boolean,
     val scheduledEpochMs: Long? = null,
     val deliveredEpochMs: Long? = null,
-    val timingLine: String? = null,
 ) {
     /**
-     * Returns a copy with [deliveredAtEpochMs] attached and all timing displays
-     * (compact, expanded, and BigTextStyle fallback) formatted from [contentText]
-     * while preserving [scheduledEpochMs] and keeping public lockscreen fields unchanged.
+     * Returns a copy with [deliveredAtEpochMs] recorded while preserving
+     * [scheduledEpochMs] and keeping [bigText] clean (equal to [contentText])
+     * and public lockscreen fields unchanged.
      */
+    @Suppress("UNUSED_PARAMETER")
     fun withDeliveryTimestamp(
         deliveredAtEpochMs: Long,
         timeZone: TimeZone = TimeZone.getDefault(),
         locale: Locale = Locale.getDefault(),
-        is24HourFormat: Boolean = HydrationDeliveryTimestampFormatter.isLocale24HourDefault(locale),
+        is24HourFormat: Boolean = false,
     ): HydrationNotificationPresentationSpec {
         val validDelivered = deliveredAtEpochMs.takeIf { it > 0L }
-        val formattedTiming = HydrationDeliveryTimestampFormatter.formatTimingLine(
-            scheduledEpochMs = scheduledEpochMs,
-            deliveredEpochMs = validDelivered,
-            timeZone = timeZone,
-            locale = locale,
-            is24HourFormat = is24HourFormat,
-        )
         return copy(
-            bigText = HydrationDeliveryTimestampFormatter.appendToBigText(contentText, formattedTiming),
-            compactSpec = compactSpec.copy(timingText = formattedTiming),
-            expandedSpec = expandedSpec.copy(timingText = formattedTiming),
+            bigText = contentText,
             deliveredEpochMs = validDelivered,
-            timingLine = formattedTiming,
         )
     }
 
@@ -202,7 +112,7 @@ data class HydrationNotificationPresentationSpec(
             deliveredEpochMs: Long? = null,
             timeZone: TimeZone = TimeZone.getDefault(),
             locale: Locale = Locale.getDefault(),
-            is24HourFormat: Boolean = HydrationDeliveryTimestampFormatter.isLocale24HourDefault(locale),
+            is24HourFormat: Boolean = false,
         ): HydrationNotificationPresentationSpec {
             val normalizedToday = HydrationIdentifiers.normalizeIsoDate(todayDateKey)
             val freshIntake = normalizedToday != null &&

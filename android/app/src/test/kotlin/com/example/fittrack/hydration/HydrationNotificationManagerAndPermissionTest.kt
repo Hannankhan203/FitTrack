@@ -908,7 +908,11 @@ class HydrationNotificationManagerAndPermissionTest {
         assertEquals(customAttemptMs, customOutcome.postedAtEpochMs)
         assertEquals(scheduledMs, capturedCustomSpec?.scheduledEpochMs)
         assertEquals(customAttemptMs, capturedCustomSpec?.deliveredEpochMs)
-        assertEquals("Scheduled 2:16 PM · Delivered 2:17 PM", capturedCustomSpec?.timingLine)
+        assertEquals("1,000 / 2,000 ml · 1,000 ml left", capturedCustomSpec?.bigText)
+        assertEquals(
+            customAttemptMs,
+            HydrationNotificationManager.resolveDeliveryWhenEpochMs(capturedCustomSpec!!),
+        )
 
         // 2. Custom RemoteViews fails with RuntimeException -> fallback captures a fresh timestamp.
         clockTicks = 0
@@ -928,10 +932,12 @@ class HydrationNotificationManagerAndPermissionTest {
         assertEquals(fallbackAttemptMs, fallbackOutcome.postedAtEpochMs)
         assertEquals(scheduledMs, capturedFallbackSpec?.scheduledEpochMs)
         assertEquals(fallbackAttemptMs, capturedFallbackSpec?.deliveredEpochMs)
-        assertEquals("Scheduled 2:16 PM · Delivered 2:18 PM", capturedFallbackSpec?.timingLine)
+        assertEquals("1,000 / 2,000 ml · 1,000 ml left", capturedFallbackSpec?.bigText)
+        assertFalse(capturedFallbackSpec?.bigText?.contains("Scheduled") == true)
+        assertFalse(capturedFallbackSpec?.bigText?.contains("Delivered") == true)
         assertEquals(
-            "1,000 / 2,000 ml · 1,000 ml left\nScheduled 2:16 PM · Delivered 2:18 PM",
-            capturedFallbackSpec?.bigText,
+            fallbackAttemptMs,
+            HydrationNotificationManager.resolveDeliveryWhenEpochMs(capturedFallbackSpec!!),
         )
 
         // 3. Both attempts fail -> postedAtEpochMs must stay null.
@@ -968,5 +974,26 @@ class HydrationNotificationManagerAndPermissionTest {
         assertEquals(HydrationBackendPostMode.FAILED, securityOutcome.mode)
         assertNull(securityOutcome.postedAtEpochMs)
         assertEquals(HydrationDiagnosticErrorCategory.SECURITY_EXCEPTION, securityOutcome.errorCategory)
+    }
+
+    @Test
+    fun resolveDeliveryWhenEpochMs_usesActualDeliveryTimestampAndNeverScheduledTimestamp() {
+        val scheduledMs = 1_773_152_160_000L
+        val deliveredMs = scheduledMs + 120_000L
+
+        val scheduledOnly = HydrationNotificationPresentationSpec.fromSnapshot(
+            todayDateKey = "2026-03-10",
+            snapshot = null,
+            scheduledEpochMs = scheduledMs,
+            deliveredEpochMs = null,
+        )
+        assertNull(HydrationNotificationManager.resolveDeliveryWhenEpochMs(scheduledOnly))
+
+        val deliveredSpec = scheduledOnly.withDeliveryTimestamp(deliveredAtEpochMs = deliveredMs)
+        assertEquals(scheduledMs, deliveredSpec.scheduledEpochMs)
+        assertEquals(deliveredMs, HydrationNotificationManager.resolveDeliveryWhenEpochMs(deliveredSpec))
+
+        val invalidDelivered = deliveredSpec.copy(deliveredEpochMs = 0L)
+        assertNull(HydrationNotificationManager.resolveDeliveryWhenEpochMs(invalidDelivered))
     }
 }

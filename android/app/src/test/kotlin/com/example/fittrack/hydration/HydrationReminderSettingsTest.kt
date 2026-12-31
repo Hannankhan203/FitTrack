@@ -134,7 +134,7 @@ class HydrationReminderSettingsTest {
 
     @Test
     fun validate_rejectsUnsupportedIntervalsAndInvalidRevision() {
-        val invalidIntervals = listOf(-60, 0, 1, 4, 6, 10, 15, 45, 90, 240)
+        val invalidIntervals = listOf(-60, 0, 1, 4, 5, 6, 10, 15, 45, 90, 240)
         for (interval in invalidIntervals) {
             val result = HydrationReminderSettings.validate(
                 startMinuteOfDay = 480,
@@ -142,9 +142,14 @@ class HydrationReminderSettingsTest {
                 intervalMinutes = interval,
             )
             assertTrue("Expected $interval to be invalid", result is HydrationSettingsValidationResult.Invalid)
+            val invalid = result as HydrationSettingsValidationResult.Invalid
             assertEquals(
                 HydrationSettingsValidationError.UNSUPPORTED_INTERVAL,
-                (result as HydrationSettingsValidationResult.Invalid).error,
+                invalid.error,
+            )
+            assertEquals(
+                "Reminder interval must be one of [30, 60, 120, 180] minutes.",
+                invalid.message,
             )
         }
 
@@ -188,16 +193,14 @@ class HydrationReminderSettingsTest {
             listOf(30, 60, 120, 180),
             HydrationReminderIntervalPreset.PRODUCTION_ENTRIES.map { it.minutes },
         )
-        assertEquals(setOf(5, 30, 60, 120, 180), HydrationReminderIntervalPreset.SUPPORTED_MINUTES)
+        assertEquals(setOf(30, 60, 120, 180), HydrationReminderIntervalPreset.SUPPORTED_MINUTES)
+        assertEquals(4, HydrationReminderIntervalPreset.entries.size)
         assertEquals(
             HydrationReminderIntervalPreset.EVERY_120_MINUTES,
             HydrationReminderIntervalPreset.fromMinutes(120),
         )
-        val diagnostic = HydrationReminderIntervalPreset.fromMinutes(5)
-        assertEquals(HydrationReminderIntervalPreset.EVERY_5_MINUTES_DIAGNOSTIC, diagnostic)
-        assertEquals("5 minutes (Diagnostic Only)", diagnostic?.label)
-        assertTrue(diagnostic?.isDiagnosticOnly == true)
-        assertFalse(HydrationReminderIntervalPreset.EVERY_60_MINUTES.isDiagnosticOnly)
+        assertFalse(HydrationReminderIntervalPreset.isSupported(5))
+        assertNull(HydrationReminderIntervalPreset.fromMinutes(5))
         assertNull(HydrationReminderIntervalPreset.fromMinutes(45))
 
         assertEquals(setOf(15, 30, 60), HydrationSnoozeDuration.SUPPORTED_MINUTES)

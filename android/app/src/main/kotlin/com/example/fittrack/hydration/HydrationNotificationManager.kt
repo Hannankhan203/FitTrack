@@ -403,9 +403,7 @@ internal class AndroidHydrationNotificationBackend(
             .setVisibility(behavior.visibility)
             .setPublicVersion(buildPublicVersion(presentation, behavior.groupKey))
             .setContentIntent(createContentIntent())
-        presentation.deliveredEpochMs?.takeIf { it > 0L }?.let { deliveredMs ->
-            builder.setWhen(deliveredMs)
-        }
+        applyDeliveryWhenTimestamp(builder, presentation)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
             builder.setGroup(behavior.groupKey)
         }
@@ -460,7 +458,7 @@ internal class AndroidHydrationNotificationBackend(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             builder.setColor(resolveColor(R.color.notification_data_blue))
         }
-        return builder
+        builder
             .setSmallIcon(R.drawable.ic_stat_fittrack)
             .setContentTitle(presentation.publicTitle)
             .setContentText(presentation.publicBody)
@@ -470,7 +468,17 @@ internal class AndroidHydrationNotificationBackend(
             .setOnlyAlertOnce(false)
             .setShowWhen(true)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .build()
+        applyDeliveryWhenTimestamp(builder, presentation)
+        return builder.build()
+    }
+
+    private fun applyDeliveryWhenTimestamp(
+        builder: Notification.Builder,
+        presentation: HydrationNotificationPresentationSpec,
+    ) {
+        HydrationNotificationManager.resolveDeliveryWhenEpochMs(presentation)?.let { deliveredMs ->
+            builder.setWhen(deliveredMs)
+        }
     }
 
     private fun createContentIntent(): PendingIntent {
@@ -579,13 +587,6 @@ internal class AndroidHydrationNotificationBackend(
             setViewVisibility(R.id.notif_hydration_compact_fallback, View.VISIBLE)
             setTextViewText(R.id.notif_hydration_compact_fallback, spec.fallbackText)
         }
-
-        if (!spec.timingText.isNullOrBlank()) {
-            setViewVisibility(R.id.notif_hydration_compact_timing, View.VISIBLE)
-            setTextViewText(R.id.notif_hydration_compact_timing, spec.timingText)
-        } else {
-            setViewVisibility(R.id.notif_hydration_compact_timing, View.GONE)
-        }
     }
 
     private fun buildExpandedRemoteViews(
@@ -642,13 +643,6 @@ internal class AndroidHydrationNotificationBackend(
                 },
             ),
         )
-
-        if (!spec.timingText.isNullOrBlank()) {
-            setViewVisibility(R.id.notif_hydration_expanded_timing, View.VISIBLE)
-            setTextViewText(R.id.notif_hydration_expanded_timing, spec.timingText)
-        } else {
-            setViewVisibility(R.id.notif_hydration_expanded_timing, View.GONE)
-        }
     }
 
     private fun resolveColor(colorResId: Int): Int =
@@ -839,5 +833,15 @@ class HydrationNotificationManager internal constructor(
                 )
             }
         }
+
+        /**
+         * Returns the authoritative epoch-millisecond delivery timestamp to pass to
+         * `Notification.Builder.setWhen(...)` for both primary and public hydration
+         * notifications. Strictly uses [HydrationNotificationPresentationSpec.deliveredEpochMs]
+         * and never substitutes [HydrationNotificationPresentationSpec.scheduledEpochMs].
+         */
+        internal fun resolveDeliveryWhenEpochMs(
+            presentation: HydrationNotificationPresentationSpec,
+        ): Long? = presentation.deliveredEpochMs?.takeIf { it > 0L }
     }
 }

@@ -51,35 +51,15 @@ enum HydrationReminderIntervalPreset {
   every30Minutes(30, 'Every 30 minutes'),
   every60Minutes(60, 'Every 1 hour'),
   every120Minutes(120, 'Every 2 hours'),
-  every180Minutes(180, 'Every 3 hours'),
+  every180Minutes(180, 'Every 3 hours');
 
-  /// TEMPORARY DIAGNOSTIC MODE:
-  /// Five-minute interval strictly for verifying real-device hydration alarm
-  /// scheduling and notification delivery without waiting 30 minutes.
-  /// Android uses inexact alarms (`setAndAllowWhileIdle` / `set`); 5-minute
-  /// delivery may be deferred during Doze or battery restrictions and is not
-  /// guaranteed.
-  ///
-  /// Remove this entry to disable the temporary diagnostic mode without
-  /// impacting normal user settings or historical hydration logs.
-  every5MinutesDiagnostic(
-    5,
-    '5 minutes (Diagnostic Only)',
-    isDiagnosticOnly: true,
-  );
-
-  const HydrationReminderIntervalPreset(
-    this.minutes,
-    this.label, {
-    this.isDiagnosticOnly = false,
-  });
+  const HydrationReminderIntervalPreset(this.minutes, this.label);
 
   final int minutes;
   final String label;
-  final bool isDiagnosticOnly;
 
   static List<HydrationReminderIntervalPreset> get productionValues =>
-      values.where((preset) => !preset.isDiagnosticOnly).toList(growable: false);
+      List<HydrationReminderIntervalPreset>.unmodifiable(values);
 
   static Set<int> get productionMinutes =>
       productionValues.map((preset) => preset.minutes).toSet();
@@ -271,7 +251,7 @@ final class HydrationReminderSettings {
     HydrationReminderValidationError.equalStartAndEnd =>
       'Start time and end time must be different.',
     HydrationReminderValidationError.unsupportedInterval =>
-      'Reminder interval must be 30, 60, 120, or 180 minutes (or 5 minutes diagnostic only).',
+      'Reminder interval must be 30, 60, 120, or 180 minutes.',
     HydrationReminderValidationError.invalidScheduleRevision =>
       'Schedule revision must be at least $initialScheduleRevision.',
     HydrationReminderValidationError.invalidOwner =>
@@ -1057,12 +1037,8 @@ final class HydrationDeliveryEvent {
           other.errorCategory == errorCategory;
 
   @override
-  int get hashCode => Object.hash(
-    eventEpochMs,
-    plannedSlotEpochMs,
-    outcome,
-    errorCategory,
-  );
+  int get hashCode =>
+      Object.hash(eventEpochMs, plannedSlotEpochMs, outcome, errorCategory);
 }
 
 /// Complete typed scheduling and runtime state returned by the Android

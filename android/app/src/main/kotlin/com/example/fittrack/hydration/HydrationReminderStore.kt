@@ -1350,16 +1350,36 @@ class HydrationReminderStore internal constructor(
             )
         }
 
+        val effectiveInterval = if (rawInterval == LEGACY_DIAGNOSTIC_INTERVAL_MINUTES) {
+            MIGRATED_LEGACY_INTERVAL_MINUTES
+        } else {
+            rawInterval
+        }
+
         val validated = HydrationReminderSettings.validate(
             enabled = rawEnabled,
             startMinuteOfDay = rawStart,
             endMinuteOfDay = rawEnd,
-            intervalMinutes = rawInterval,
+            intervalMinutes = effectiveInterval,
             pauseWhenDailyGoalReached = rawPause,
             scheduleRevision = revision,
         )
         return when (validated) {
-            is HydrationSettingsValidationResult.Valid -> validated.settings
+            is HydrationSettingsValidationResult.Valid -> {
+                if (rawInterval == LEGACY_DIAGNOSTIC_INTERVAL_MINUTES) {
+                    try {
+                        storage.edit { editor ->
+                            editor.putInt(
+                                prefix + SUFFIX_INTERVAL_MINUTES,
+                                MIGRATED_LEGACY_INTERVAL_MINUTES,
+                            )
+                        }
+                    } catch (_: RuntimeException) {
+                        // Return the migrated settings even if persisting the migration fails.
+                    }
+                }
+                validated.settings
+            }
             is HydrationSettingsValidationResult.Invalid -> HydrationReminderSettings.defaults(
                 enabled = false,
                 scheduleRevision = revision,
@@ -1480,6 +1500,8 @@ class HydrationReminderStore internal constructor(
         const val PREFERENCES_NAME = "fittrack_hydration_reminders"
         const val SCHEMA_VERSION = 1
         const val MAX_DELIVERY_EVENT_HISTORY = 20
+        private const val LEGACY_DIAGNOSTIC_INTERVAL_MINUTES = 5
+        private const val MIGRATED_LEGACY_INTERVAL_MINUTES = 30
 
         const val KEY_SCHEMA_VERSION = "schema_version"
         const val KEY_ACTIVE_OWNER_USER_ID = "active_owner_user_id"

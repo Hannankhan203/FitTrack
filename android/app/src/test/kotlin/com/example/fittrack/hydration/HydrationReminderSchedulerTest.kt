@@ -789,7 +789,7 @@ class HydrationReminderSchedulerTest {
     }
 
     @Test
-    fun fiveMinuteDiagnostic_preservesOverdueSlotAlongsideNextSlotAndRestoresNormalIntervalCleanly() {
+    fun thirtyMinuteProduction_preservesOverdueSlotAlongsideNextSlotAndRestoresSixtyMinuteIntervalCleanly() {
         var nowMs = epochMs(2026, 3, 10, 9, 58)
         val store = HydrationReminderStore(TestStorage(), clockMs = { nowMs })
         val gateway = FakePlatformAlarmGateway()
@@ -797,38 +797,38 @@ class HydrationReminderSchedulerTest {
         val scheduler = createScheduler(store, backend) { nowMs }
 
         store.activateOwner(ownerId)
-        val revDiag = store.saveOwnerSettings(
+        val revThirty = store.saveOwnerSettings(
             ownerUserId = ownerId,
             enabled = true,
             startMinuteOfDay = 8 * 60,
             endMinuteOfDay = 21 * 60,
-            intervalMinutes = 5,
+            intervalMinutes = 30,
             pauseWhenDailyGoalReached = true,
         ).value!!.scheduleRevision
 
         val slot1000 = epochMs(2026, 3, 10, 10, 0)
-        val slot1005 = epochMs(2026, 3, 10, 10, 5)
+        val slot1030 = epochMs(2026, 3, 10, 10, 30)
         val slot1100 = epochMs(2026, 3, 10, 11, 0)
 
         // Schedules 10:00 in primary slot 42003.
         assertEquals(HydrationScheduleSyncStatus.SCHEDULED, scheduler.syncSchedule().status)
         assertEquals(setOf(42003), gateway.activeAlarmsBySlot.keys)
         assertEquals(slot1000, gateway.activeAlarmsBySlot[42003]?.first)
-        assertEquals(revDiag, gateway.activeAlarmsBySlot[42003]?.second?.spec?.scheduleRevision)
+        assertEquals(revThirty, gateway.activeAlarmsBySlot[42003]?.second?.spec?.scheduleRevision)
 
-        // At 10:01, routine sync preserves overdue 10:00 in 42003 and registers 10:05 in alternate slot 42007.
+        // At 10:01, routine sync preserves overdue 10:00 in 42003 and registers 10:30 in alternate slot 42007.
         nowMs = epochMs(2026, 3, 10, 10, 1)
         val originalOverdueToken = gateway.tokensBySlot[42003]!!
         assertEquals(HydrationScheduleSyncStatus.SCHEDULED, scheduler.syncSchedule().status)
         assertEquals(setOf(42003, 42007), gateway.activeAlarmsBySlot.keys)
         assertEquals(slot1000, gateway.activeAlarmsBySlot[42003]?.first)
-        assertEquals(revDiag, gateway.activeAlarmsBySlot[42003]?.second?.spec?.scheduleRevision)
-        assertEquals(slot1005, gateway.activeAlarmsBySlot[42007]?.first)
-        assertEquals(revDiag, gateway.activeAlarmsBySlot[42007]?.second?.spec?.scheduleRevision)
+        assertEquals(revThirty, gateway.activeAlarmsBySlot[42003]?.second?.spec?.scheduleRevision)
+        assertEquals(slot1030, gateway.activeAlarmsBySlot[42007]?.first)
+        assertEquals(revThirty, gateway.activeAlarmsBySlot[42007]?.second?.spec?.scheduleRevision)
         val overdueState = store.readActiveState()
         assertEquals(slot1000, overdueState.preservedOverdueTriggerEpochMs)
         assertEquals(42003, overdueState.preservedOverdueRequestCode)
-        assertEquals(slot1005, overdueState.nextPlannedTriggerEpochMs)
+        assertEquals(slot1030, overdueState.nextPlannedTriggerEpochMs)
         assertEquals(42007, overdueState.nextPlannedRequestCode)
         assertEquals(
             1,
@@ -838,10 +838,10 @@ class HydrationReminderSchedulerTest {
             },
         )
 
-        // User restores normal 60-minute interval at 10:02 -> revision increments, overdue 10:00 is superseded,
-        // and only next normal slot 11:00 remains scheduled.
+        // User switches to 60-minute interval at 10:02 -> revision increments, overdue 10:00 is superseded,
+        // and only next 60-minute slot 11:00 remains scheduled.
         nowMs = epochMs(2026, 3, 10, 10, 2)
-        val revNormal = store.saveOwnerSettings(
+        val revSixty = store.saveOwnerSettings(
             ownerUserId = ownerId,
             enabled = true,
             startMinuteOfDay = 8 * 60,
@@ -849,13 +849,13 @@ class HydrationReminderSchedulerTest {
             intervalMinutes = 60,
             pauseWhenDailyGoalReached = true,
         ).value!!.scheduleRevision
-        assertTrue(revNormal > revDiag)
+        assertTrue(revSixty > revThirty)
         assertEquals(HydrationScheduleSyncStatus.SCHEDULED, scheduler.syncSchedule(forceReschedule = true).status)
         assertTrue(originalOverdueToken.cancelled)
         assertEquals(1, gateway.activeAlarmsBySlot.size)
         val restoredAlarm = gateway.activeAlarmsBySlot.values.single()
         assertEquals(slot1100, restoredAlarm.first)
-        assertEquals(revNormal, restoredAlarm.second.spec.scheduleRevision)
+        assertEquals(revSixty, restoredAlarm.second.spec.scheduleRevision)
         val restoredState = store.readActiveState()
         assertNull(restoredState.preservedOverdueTriggerEpochMs)
         assertTrue(

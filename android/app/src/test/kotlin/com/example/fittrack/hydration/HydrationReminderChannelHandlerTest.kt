@@ -792,32 +792,37 @@ class HydrationReminderChannelHandlerTest {
     }
 
     @Test
-    fun saveAndActivateSettings_supportsFiveMinuteDiagnosticModeAndReturningToNormalInterval() {
+    fun saveAndActivateSettings_rejectsFiveMinuteIntervalAndSupportsProductionIntervals() {
         val tNow = epochMs(2026, 3, 10, 9, 2)
-        val tSlot0905 = epochMs(2026, 3, 10, 9, 5)
+        val tSlot0930 = epochMs(2026, 3, 10, 9, 30)
         val tSlot1000 = epochMs(2026, 3, 10, 10, 0)
         val fx = createFixture(tNow)
 
-        // 1. Reject nearby invalid interval (e.g. 4 minutes) cleanly.
-        val invalidFour = RecordingMethodResult()
-        fx.handler.onMethodCall(
-            MethodCall(
-                HydrationReminderChannelHandler.METHOD_SAVE_AND_ACTIVATE_SETTINGS,
-                mapOf(
-                    "ownerUserId" to ownerA,
-                    "enabled" to true,
-                    "startMinuteOfDay" to 480,
-                    "endMinuteOfDay" to 1260,
-                    "intervalMinutes" to 4,
-                    "pauseWhenDailyGoalReached" to true,
+        // 1. Reject invalid intervals including removed 5-minute diagnostic interval.
+        for (invalidMinutes in listOf(4, 5)) {
+            val invalidRes = RecordingMethodResult()
+            fx.handler.onMethodCall(
+                MethodCall(
+                    HydrationReminderChannelHandler.METHOD_SAVE_AND_ACTIVATE_SETTINGS,
+                    mapOf(
+                        "ownerUserId" to ownerA,
+                        "enabled" to true,
+                        "startMinuteOfDay" to 480,
+                        "endMinuteOfDay" to 1260,
+                        "intervalMinutes" to invalidMinutes,
+                        "pauseWhenDailyGoalReached" to true,
+                    ),
                 ),
-            ),
-            invalidFour,
-        )
-        assertEquals(HydrationReminderChannelHandler.ERROR_INVALID_SETTINGS, invalidFour.errors.single().first)
+                invalidRes,
+            )
+            assertEquals(
+                HydrationReminderChannelHandler.ERROR_INVALID_SETTINGS,
+                invalidRes.errors.single().first,
+            )
+        }
 
-        // 2. Save & activate 5-minute diagnostic interval -> schedules 09:05 next slot.
-        val diagSave = RecordingMethodResult()
+        // 2. Save & activate 30-minute production interval -> schedules 09:30 next slot.
+        val thirtySave = RecordingMethodResult()
         fx.handler.onMethodCall(
             MethodCall(
                 HydrationReminderChannelHandler.METHOD_SAVE_AND_ACTIVATE_SETTINGS,
@@ -826,22 +831,22 @@ class HydrationReminderChannelHandlerTest {
                     "enabled" to true,
                     "startMinuteOfDay" to 480,
                     "endMinuteOfDay" to 1260,
-                    "intervalMinutes" to 5,
+                    "intervalMinutes" to 30,
                     "pauseWhenDailyGoalReached" to true,
                 ),
             ),
-            diagSave,
+            thirtySave,
         )
-        val diagMap = diagSave.singleSuccessMap()
-        assertEquals("scheduled", diagMap["scheduleStatus"])
-        assertEquals(true, diagMap["hasPendingAlarm"])
-        assertEquals(tSlot0905, diagMap["nextTriggerEpochMs"])
+        val thirtyMap = thirtySave.singleSuccessMap()
+        assertEquals("scheduled", thirtyMap["scheduleStatus"])
+        assertEquals(true, thirtyMap["hasPendingAlarm"])
+        assertEquals(tSlot0930, thirtyMap["nextTriggerEpochMs"])
         @Suppress("UNCHECKED_CAST")
-        val diagSettings = diagMap["settings"] as Map<String, Any?>
-        assertEquals(5, diagSettings["intervalMinutes"])
+        val thirtySettings = thirtyMap["settings"] as Map<String, Any?>
+        assertEquals(30, thirtySettings["intervalMinutes"])
 
-        // 3. Return to normal 60-minute interval -> bumps revision and schedules 10:00 next slot.
-        val normalSave = RecordingMethodResult()
+        // 3. Switch to 60-minute production interval -> bumps revision and schedules 10:00 next slot.
+        val sixtySave = RecordingMethodResult()
         fx.handler.onMethodCall(
             MethodCall(
                 HydrationReminderChannelHandler.METHOD_SAVE_AND_ACTIVATE_SETTINGS,
@@ -854,15 +859,15 @@ class HydrationReminderChannelHandlerTest {
                     "pauseWhenDailyGoalReached" to true,
                 ),
             ),
-            normalSave,
+            sixtySave,
         )
-        val normalMap = normalSave.singleSuccessMap()
-        assertEquals("scheduled", normalMap["scheduleStatus"])
-        assertEquals(true, normalMap["hasPendingAlarm"])
-        assertEquals(tSlot1000, normalMap["nextTriggerEpochMs"])
+        val sixtyMap = sixtySave.singleSuccessMap()
+        assertEquals("scheduled", sixtyMap["scheduleStatus"])
+        assertEquals(true, sixtyMap["hasPendingAlarm"])
+        assertEquals(tSlot1000, sixtyMap["nextTriggerEpochMs"])
         @Suppress("UNCHECKED_CAST")
-        val normalSettings = normalMap["settings"] as Map<String, Any?>
-        assertEquals(60, normalSettings["intervalMinutes"])
-        assertTrue((normalSettings["scheduleRevision"] as Long) > (diagSettings["scheduleRevision"] as Long))
+        val sixtySettings = sixtyMap["settings"] as Map<String, Any?>
+        assertEquals(60, sixtySettings["intervalMinutes"])
+        assertTrue((sixtySettings["scheduleRevision"] as Long) > (thirtySettings["scheduleRevision"] as Long))
     }
 }

@@ -191,7 +191,7 @@ class HydrationNotificationPresentationSpecTest {
     }
 
     @Test
-    fun deliveryTimestamps_format12HourAnd24HourAndPreserveOriginalScheduledSlotOnDelay() {
+    fun deliveryTimestamps_preserveInternalEpochsAndKeepBigTextClean() {
         val nyZone = TimeZone.getTimeZone("America/New_York")
         val scheduled = epochMs(2026, 3, 10, 14, 16, nyZone)
         val delivered = epochMs(2026, 3, 10, 14, 17, nyZone)
@@ -207,16 +207,13 @@ class HydrationNotificationPresentationSpecTest {
         )
         assertEquals(scheduled, spec12h.scheduledEpochMs)
         assertEquals(delivered, spec12h.deliveredEpochMs)
-        assertEquals("Scheduled 2:16 PM · Delivered 2:17 PM", spec12h.timingLine)
-        assertEquals("Scheduled 2:16 PM · Delivered 2:17 PM", spec12h.compactSpec.timingText)
-        assertEquals("Scheduled 2:16 PM · Delivered 2:17 PM", spec12h.expandedSpec.timingText)
         assertEquals("1,250 / 2,500 ml · 1,250 ml left", spec12h.contentText)
-        assertEquals(
-            "1,250 / 2,500 ml · 1,250 ml left\nScheduled 2:16 PM · Delivered 2:17 PM",
-            spec12h.bigText,
-        )
+        assertEquals(spec12h.contentText, spec12h.bigText)
+        assertFalse(spec12h.bigText.contains("Scheduled"))
+        assertFalse(spec12h.bigText.contains("Delivered"))
+        assertFalse(spec12h.bigText.contains("\n"))
 
-        // 24-hour mode
+        // 24-hour locale preference still produces the same clean BigTextStyle content.
         val spec24h = HydrationNotificationPresentationSpec.fromSnapshot(
             todayDateKey = "2026-03-10",
             snapshot = HydrationDailySnapshot(dateKey = "2026-03-10", consumedMl = 1250, targetMl = 2500),
@@ -226,9 +223,11 @@ class HydrationNotificationPresentationSpecTest {
             locale = Locale.UK,
             is24HourFormat = true,
         )
-        assertEquals("Scheduled 14:16 · Delivered 14:17", spec24h.timingLine)
+        assertEquals(scheduled, spec24h.scheduledEpochMs)
+        assertEquals(delivered, spec24h.deliveredEpochMs)
+        assertEquals(spec24h.contentText, spec24h.bigText)
 
-        // Delayed catch-up preserves original scheduled slot; retrying withDeliveryTimestamp does not duplicate lines.
+        // Delayed catch-up preserves original scheduled slot; retrying withDeliveryTimestamp updates only deliveredEpochMs.
         val overdueScheduled = epochMs(2026, 3, 10, 14, 6, nyZone)
         val lateDelivered = epochMs(2026, 3, 10, 14, 12, nyZone)
         val retryDelivered = epochMs(2026, 3, 10, 14, 13, nyZone)
@@ -241,7 +240,10 @@ class HydrationNotificationPresentationSpecTest {
             locale = Locale.US,
             is24HourFormat = false,
         )
-        assertEquals("Scheduled 2:06 PM · Delivered 2:12 PM", delayed.timingLine)
+        assertEquals(overdueScheduled, delayed.scheduledEpochMs)
+        assertEquals(lateDelivered, delayed.deliveredEpochMs)
+        assertEquals("500 / 2,000 ml · 1,500 ml left", delayed.bigText)
+
         val refreshed = delayed.withDeliveryTimestamp(
             deliveredAtEpochMs = retryDelivered,
             timeZone = nyZone,
@@ -250,21 +252,17 @@ class HydrationNotificationPresentationSpecTest {
         )
         assertEquals(overdueScheduled, refreshed.scheduledEpochMs)
         assertEquals(retryDelivered, refreshed.deliveredEpochMs)
-        assertEquals("Scheduled 2:06 PM · Delivered 2:13 PM", refreshed.timingLine)
-        assertEquals(
-            "500 / 2,000 ml · 1,500 ml left\nScheduled 2:06 PM · Delivered 2:13 PM",
-            refreshed.bigText,
-        )
+        assertEquals("500 / 2,000 ml · 1,500 ml left", refreshed.bigText)
     }
 
     @Test
-    fun deliveryTimestamps_midnightRolloverIncludesCompactDateAndTimezonePreservesEpoch() {
+    fun deliveryTimestamps_midnightRolloverAndTimezoneChangePreserveExactEpochs() {
         val nyZone = TimeZone.getTimeZone("America/New_York")
         val utcZone = TimeZone.getTimeZone("UTC")
         val scheduled = epochMs(2026, 12, 30, 23, 55, nyZone)
         val delivered = epochMs(2026, 12, 31, 0, 8, nyZone)
 
-        val rollover12h = HydrationNotificationPresentationSpec.fromSnapshot(
+        val rollover = HydrationNotificationPresentationSpec.fromSnapshot(
             todayDateKey = "2026-12-31",
             snapshot = null,
             scheduledEpochMs = scheduled,
@@ -273,26 +271,22 @@ class HydrationNotificationPresentationSpecTest {
             locale = Locale.US,
             is24HourFormat = false,
         )
-        assertEquals("Scheduled Dec 30, 11:55 PM · Delivered Dec 31, 12:08 AM", rollover12h.timingLine)
+        assertEquals(scheduled, rollover.scheduledEpochMs)
+        assertEquals(delivered, rollover.deliveredEpochMs)
+        assertEquals(rollover.contentText, rollover.bigText)
+        assertFalse(rollover.bigText.contains("Scheduled"))
+        assertFalse(rollover.bigText.contains("Delivered"))
 
-        val rollover24h = rollover12h.withDeliveryTimestamp(
-            deliveredAtEpochMs = delivered,
-            timeZone = nyZone,
-            locale = Locale.US,
-            is24HourFormat = true,
-        )
-        assertEquals("Scheduled Dec 30, 23:55 · Delivered Dec 31, 00:08", rollover24h.timingLine)
-
-        // Formatting in UTC (after timezone change) preserves exact original epoch timestamps.
-        val utcFormatted = rollover12h.withDeliveryTimestamp(
+        // Timezone changes preserve exact original epoch timestamps and keep bigText clean.
+        val utcUpdated = rollover.withDeliveryTimestamp(
             deliveredAtEpochMs = delivered,
             timeZone = utcZone,
             locale = Locale.US,
             is24HourFormat = true,
         )
-        assertEquals(scheduled, utcFormatted.scheduledEpochMs)
-        assertEquals(delivered, utcFormatted.deliveredEpochMs)
-        assertEquals("Scheduled 04:55 · Delivered 05:08", utcFormatted.timingLine)
+        assertEquals(scheduled, utcUpdated.scheduledEpochMs)
+        assertEquals(delivered, utcUpdated.deliveredEpochMs)
+        assertEquals(utcUpdated.contentText, utcUpdated.bigText)
     }
 
     @Test
@@ -300,7 +294,7 @@ class HydrationNotificationPresentationSpecTest {
         val utcZone = TimeZone.getTimeZone("UTC")
         val delivered = epochMs(2026, 3, 10, 14, 17, utcZone)
 
-        // Missing scheduled timestamp displays only Delivered.
+        // Missing scheduled timestamp preserves deliveredEpochMs and keeps bigText clean.
         val deliveredOnly = HydrationNotificationPresentationSpec.fromSnapshot(
             todayDateKey = "2026-03-10",
             snapshot = HydrationDailySnapshot(dateKey = "2026-03-10", consumedMl = 1500, targetMl = 2500),
@@ -312,9 +306,8 @@ class HydrationNotificationPresentationSpecTest {
         )
         assertNull(deliveredOnly.scheduledEpochMs)
         assertEquals(delivered, deliveredOnly.deliveredEpochMs)
-        assertEquals("Delivered 2:17 PM", deliveredOnly.timingLine)
-        assertEquals("Delivered 2:17 PM", deliveredOnly.compactSpec.timingText)
-        assertEquals("Delivered 2:17 PM", deliveredOnly.expandedSpec.timingText)
+        assertEquals(deliveredOnly.contentText, deliveredOnly.bigText)
+        assertFalse(deliveredOnly.bigText.contains("Delivered"))
 
         // Public version must never leak intake, goals, or delivery timestamps.
         assertEquals(HydrationNotificationPresentationSpec.PUBLIC_TITLE, deliveredOnly.publicTitle)
@@ -324,7 +317,7 @@ class HydrationNotificationPresentationSpecTest {
         assertFalse(deliveredOnly.publicBody.contains("1,500"))
         assertFalse(deliveredOnly.publicBody.contains("2,500"))
 
-        // Missing delivered timestamp leaves timingLine null (never fabricates a delivery time).
+        // Missing delivered timestamp leaves deliveredEpochMs null (never fabricates a delivery time).
         val scheduledOnly = HydrationNotificationPresentationSpec.fromSnapshot(
             todayDateKey = "2026-03-10",
             snapshot = null,
@@ -334,10 +327,9 @@ class HydrationNotificationPresentationSpecTest {
             locale = Locale.US,
             is24HourFormat = false,
         )
+        assertEquals(delivered - 60_000L, scheduledOnly.scheduledEpochMs)
         assertNull(scheduledOnly.deliveredEpochMs)
-        assertNull(scheduledOnly.timingLine)
-        assertNull(scheduledOnly.compactSpec.timingText)
-        assertNull(scheduledOnly.expandedSpec.timingText)
         assertEquals(scheduledOnly.contentText, scheduledOnly.bigText)
+        assertFalse(scheduledOnly.bigText.contains("Scheduled"))
     }
 }
