@@ -336,6 +336,73 @@ class TrackingPreferencesController extends ChangeNotifier {
     }
   }
 
+  /// Persists fixed training weekdays (`1 = Monday .. 7 = Sunday`) or clears to
+  /// [UnconfiguredTrackingSchedule] when [weekdays] is empty, preserving the
+  /// canonical effective-dated [TrackingScheduleCategory.training] history.
+  Future<bool> saveTrainingWeekdays(Set<int> weekdays) async {
+    const category = TrackingScheduleCategory.training;
+    if (_disposed ||
+        !_initialized ||
+        _loadError != null ||
+        isSaving(category)) {
+      return false;
+    }
+    for (final day in weekdays) {
+      if (day < DateTime.monday || day > DateTime.sunday) {
+        _categoryErrors[category] =
+            'Selected training days must use valid Monday–Sunday weekdays.';
+        _categorySuccesses.remove(category);
+        notifyListeners();
+        return false;
+      }
+    }
+    if (weekdays.isEmpty) {
+      return clearCategory(category);
+    }
+
+    final owner = _repository.currentUserId;
+    if (owner == null || !_sameOwner(_activeOwnerId, owner)) {
+      _resetForOwner(owner);
+      notifyListeners();
+      return false;
+    }
+
+    final effectiveFrom = effectiveDateForSave(category);
+    final schedule = FixedWeekdaysTrackingSchedule(
+      weekdays: weekdays,
+      effectiveFrom: effectiveFrom,
+    );
+    final requestGeneration = _generation;
+
+    _savingCategories.add(category);
+    _categoryErrors.remove(category);
+    _categorySuccesses.remove(category);
+    notifyListeners();
+
+    final result = await _repository.savePreference(
+      category: category,
+      schedule: schedule,
+      effectiveFrom: effectiveFrom,
+    );
+    if (!_isCurrentRequest(requestGeneration, owner)) return false;
+
+    _savingCategories.remove(category);
+    switch (result) {
+      case TrackingScheduleSuccess<TrackingScheduleEntry>(:final value):
+        _history = _history.withEntry(value);
+        _drafts[category] = TrackingCategoryDraft.fromSchedule(value.schedule);
+        _categoryErrors.remove(category);
+        _categorySuccesses[category] =
+            'Saved for ${formatStepsDate(value.effectiveFrom)}.';
+        notifyListeners();
+        return true;
+      case TrackingScheduleFailure<TrackingScheduleEntry>():
+        _categoryErrors[category] = result.userMessage;
+        notifyListeners();
+        return false;
+    }
+  }
+
   Future<bool> clearCategory(TrackingScheduleCategory category) async {
     if (_disposed ||
         !category.isConfigurable ||

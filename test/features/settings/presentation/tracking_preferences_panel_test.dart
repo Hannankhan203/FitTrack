@@ -655,6 +655,59 @@ void main() {
         isFalse,
       );
     });
+
+    test(
+      'saveTrainingWeekdays updates canonical Monday-effective training schedule and validates inputs cleanly',
+      () async {
+        final wednesday = DateTime(2026, 12, 23); // Next Mon: 2026-12-28.
+        final repo = _FakeTrackingScheduleRepository(userId: userA);
+        final controller = TrackingPreferencesController(
+          repo,
+          clock: () => wednesday,
+        );
+        addTearDown(() {
+          controller.dispose();
+          repo.dispose();
+        });
+
+        // Refuses uninitialized saves.
+        expect(await controller.saveTrainingWeekdays({1, 3}), isFalse);
+
+        // Refuses when load failed.
+        repo.nextLoadFailure = TrackingScheduleFailureKind.unavailable;
+        await controller.load();
+        expect(controller.loadError, isNotNull);
+        expect(await controller.saveTrainingWeekdays({1, 3}), isFalse);
+        expect(repo.saveCalls, 0);
+
+        await controller.load(force: true);
+        expect(controller.loadError, isNull);
+
+        // Rejects invalid ISO weekdays.
+        expect(await controller.saveTrainingWeekdays({0, 8}), isFalse);
+        expect(repo.saveCalls, 0);
+
+        // Saves fixed weekdays effective next Monday (2026-12-28).
+        expect(await controller.saveTrainingWeekdays({1, 3, 5}), isTrue);
+        expect(
+          controller.pendingEntryFor(TrackingScheduleCategory.training)
+              ?.schedule,
+          FixedWeekdaysTrackingSchedule(
+            weekdays: const {1, 3, 5},
+            effectiveFrom: DateTime.utc(2026, 12, 28),
+          ),
+        );
+
+        // Empty set clears via UnconfiguredTrackingSchedule on next open Monday (2027-01-04).
+        expect(await controller.saveTrainingWeekdays(<int>{}), isTrue);
+        expect(repo.clearCalls, 1);
+        expect(
+          controller.pendingEntryFor(TrackingScheduleCategory.training)
+              ?.schedule,
+          UnconfiguredTrackingSchedule.fromDate(DateTime.utc(2027, 1, 4)),
+        );
+      },
+    );
   });
 }
 

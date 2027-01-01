@@ -19,6 +19,8 @@ import 'package:fittrack/features/profile/domain/profile_values.dart';
 import 'package:fittrack/features/profile/presentation/fitness_goals_page.dart';
 import 'package:fittrack/features/profile/presentation/profile_page.dart';
 import 'package:fittrack/features/profile/presentation/profile_repository_scope.dart';
+import 'package:fittrack/features/hydration/presentation/hydration_reminder_controller.dart';
+import 'package:fittrack/features/nutrition/presentation/nutrition_reminder_controller.dart';
 import 'package:fittrack/features/settings/domain/appearance_preference.dart';
 import 'package:fittrack/features/settings/presentation/settings_page.dart';
 import 'package:fittrack/features/settings/presentation/privacy_information_page.dart';
@@ -26,10 +28,15 @@ import 'package:fittrack/features/weight/domain/weight_goal.dart';
 import 'package:fittrack/features/weight/domain/weight_record.dart';
 import 'package:fittrack/features/weight/domain/weight_repository.dart';
 import 'package:fittrack/features/weight/presentation/weight_management_page.dart';
+import 'package:fittrack/features/workout_reminders/presentation/workout_reminder_controller.dart';
+import 'package:fittrack/features/workout_reminders/presentation/workout_reminder_settings_page.dart';
 
 import '../../../fakes/fake_appearance_preference_repository.dart';
 import '../../../fakes/fake_auth_repository.dart';
 import '../../../fakes/fake_profile_repositories.dart';
+import '../../hydration/support/fake_hydration_reminder_repository.dart';
+import '../../nutrition/support/fake_nutrition_reminder_repository.dart';
+import '../../workout_reminders/support/fake_workout_reminder_repository.dart';
 
 void main() {
   setUp(() {
@@ -668,12 +675,68 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'Settings -> Notifications lists Workout and cardio reminders alongside Hydration and Meal reminders and opens WorkoutReminderSettingsPage',
+    (tester) async {
+      final hydrationRepo = FakeHydrationReminderRepository();
+      final hydrationController = HydrationReminderController(
+        reminderRepository: hydrationRepo,
+      );
+      final nutritionRepo = FakeNutritionReminderRepository();
+      final nutritionController = NutritionReminderController(
+        repository: nutritionRepo,
+      );
+      final workoutRepo = FakeWorkoutReminderRepository();
+      final workoutController = WorkoutReminderController(
+        repository: workoutRepo,
+      );
+      addTearDown(() {
+        hydrationController.dispose();
+        nutritionController.dispose();
+        workoutController.dispose();
+      });
+
+      final harness = await _openSettings(
+        tester,
+        hydrationReminderController: hydrationController,
+        nutritionReminderController: nutritionController,
+        workoutReminderController: workoutController,
+      );
+      addTearDown(harness.dispose);
+
+      await tester.ensureVisible(
+        find.byKey(const Key('settings_workout_reminders')),
+      );
+      expect(find.text('Notifications'), findsOneWidget);
+      expect(
+        find.byKey(const Key('settings_hydration_reminders')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('settings_meal_reminders')), findsOneWidget);
+      expect(
+        find.byKey(const Key('settings_workout_reminders')),
+        findsOneWidget,
+      );
+      expect(find.text('Workout and cardio reminders'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('settings_workout_reminders')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(WorkoutReminderSettingsPage), findsOneWidget);
+      expect(find.byKey(const Key('tracking_preferences_panel')), findsNothing);
+      expect(workoutRepo.requestPermissionCalls, 0);
+    },
+  );
 }
 
 Future<_SettingsHarness> _openSettings(
   WidgetTester tester, {
   AppearancePreference appearancePreference = AppearancePreference.system,
   WeightRepositories? weightRepositories,
+  HydrationReminderController? hydrationReminderController,
+  NutritionReminderController? nutritionReminderController,
+  WorkoutReminderController? workoutReminderController,
 }) async {
   final auth = FakeAuthRepository(
     initialStatus: AuthSessionStatus.authenticated,
@@ -693,6 +756,9 @@ Future<_SettingsHarness> _openSettings(
         authRepository: auth,
         profileRepositories: profiles.bundle,
         weightRepositories: weightRepositories,
+        hydrationReminderController: hydrationReminderController,
+        nutritionReminderController: nutritionReminderController,
+        workoutReminderController: workoutReminderController,
         sessionController: session,
         appearancePreferenceRepository: appearance,
       ),

@@ -26,6 +26,8 @@ import '../../profile/presentation/fitness_goals_page.dart';
 import '../../profile/presentation/profile_repository_scope.dart';
 import '../../weight/presentation/weight_management_page.dart';
 import '../../weight/presentation/weight_repository_scope.dart';
+import '../../workout_reminders/presentation/workout_reminder_scope.dart';
+import '../../workout_reminders/presentation/workout_reminder_settings_page.dart';
 import 'appearance_preference_panel.dart';
 import 'privacy_information_page.dart';
 import 'tracking_preferences_controller_scope.dart';
@@ -107,6 +109,7 @@ class SettingsPage extends StatelessWidget {
         TrackingPreferencesControllerScope.maybeOf(context) != null;
     final hasHydrationReminders = HydrationReminderScope.maybeOf(context) != null;
     final hasMealReminders = NutritionReminderScope.maybeOf(context) != null;
+    final hasWorkoutReminders = WorkoutReminderScope.maybeOf(context) != null;
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: SafeArea(
@@ -198,7 +201,9 @@ class SettingsPage extends StatelessWidget {
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     const AppearancePreferencePanel(),
-                    if (hasHydrationReminders || hasMealReminders) ...[
+                    if (hasHydrationReminders ||
+                        hasMealReminders ||
+                        hasWorkoutReminders) ...[
                       const SizedBox(height: AppSpacing.lg),
                       SectionHeader(
                         title: 'Notifications',
@@ -240,6 +245,26 @@ class SettingsPage extends StatelessWidget {
                               MaterialPageRoute<void>(
                                 builder: (_) =>
                                     const NutritionReminderSettingsPage(),
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (hasWorkoutReminders &&
+                          (hasHydrationReminders || hasMealReminders))
+                        const SizedBox(height: AppSpacing.sm),
+                      if (hasWorkoutReminders)
+                        AppCard(
+                          padding: EdgeInsets.zero,
+                          child: SettingsNavigationTile(
+                            key: const Key('settings_workout_reminders'),
+                            icon: Icons.fitness_center_outlined,
+                            title: 'Workout and cardio reminders',
+                            subtitle:
+                                'Scheduled weekdays, reminder hours, and daily alert frequency',
+                            onTap: () => Navigator.of(context).push<void>(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    const WorkoutReminderSettingsPage(),
                               ),
                             ),
                           ),
