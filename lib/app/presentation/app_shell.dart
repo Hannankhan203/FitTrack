@@ -32,6 +32,10 @@ import '../../features/workout_reminders/data/method_channel_workout_reminder_se
 import '../../features/workout_reminders/domain/workout_reminder_settings.dart';
 import '../../features/workout_reminders/presentation/workout_reminder_controller.dart';
 import '../../features/workout_reminders/presentation/workout_reminder_scope.dart';
+import '../../features/motivational_notifications/data/method_channel_motivational_notification_service.dart';
+import '../../features/motivational_notifications/domain/motivational_notification_settings.dart';
+import '../../features/motivational_notifications/presentation/motivational_notification_controller.dart';
+import '../../features/motivational_notifications/presentation/motivational_notification_scope.dart';
 import '../../shared/widgets/fit_track_logo_mark.dart';
 
 /// Provides the persistent five-destination navigation shell for FitTrack.
@@ -51,6 +55,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   bool _hydrationNavigationScheduled = false;
   bool _nutritionNavigationScheduled = false;
   bool _workoutNavigationScheduled = false;
+  bool _motivationalNavigationScheduled = false;
   int _nutritionNavigationRequestId = 0;
   int? _nutritionRequestedSection;
   MealType? _nutritionRequestedMealType;
@@ -62,6 +67,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   MethodChannelNutritionReminderService? _fallbackNutritionDestinationChannel;
   WorkoutReminderController? _workoutReminderController;
   MethodChannelWorkoutReminderService? _fallbackWorkoutDestinationChannel;
+  MotivationalNotificationController? _motivationalNotificationController;
+  MethodChannelMotivationalNotificationService?
+  _fallbackMotivationalDestinationChannel;
 
   static const _destinations =
       <({String label, IconData icon, IconData selectedIcon})>[
@@ -169,6 +177,28 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (_workoutReminderController != null) {
       _schedulePendingWorkoutCheck();
     }
+    final nextMotivational = MotivationalNotificationScope.maybeOf(context);
+    if (!identical(_motivationalNotificationController, nextMotivational)) {
+      _motivationalNotificationController?.removeListener(
+        _handleMotivationalControllerChanged,
+      );
+      _motivationalNotificationController = nextMotivational;
+      if (nextMotivational != null) {
+        _fallbackMotivationalDestinationChannel?.setDestinationHandler(null);
+        nextMotivational.addListener(_handleMotivationalControllerChanged);
+        unawaited(nextMotivational.startDestinationListening());
+      } else {
+        final channel = _fallbackMotivationalDestinationChannel ??=
+            MethodChannelMotivationalNotificationService();
+        channel.setDestinationHandler(_handleFallbackMotivationalDestination);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _consumeFallbackPendingMotivationalDestination();
+        });
+      }
+    }
+    if (_motivationalNotificationController != null) {
+      _schedulePendingMotivationalCheck();
+    }
   }
 
   @override
@@ -181,6 +211,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _handleWorkoutReminderControllerChanged,
     );
     _fallbackWorkoutDestinationChannel?.setDestinationHandler(null);
+    _motivationalNotificationController?.removeListener(
+      _handleMotivationalControllerChanged,
+    );
+    _fallbackMotivationalDestinationChannel?.setDestinationHandler(null);
     _notificationDestinationChannel.setDestinationHandler(null);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -471,6 +505,88 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     setState(() {
       _selectedIndex = 1;
       _refreshVersions[1]++;
+    });
+  }
+
+  void _handleMotivationalControllerChanged() {
+    _schedulePendingMotivationalCheck();
+  }
+
+  void _schedulePendingMotivationalCheck() {
+    if (!mounted || _motivationalNavigationScheduled) return;
+    final controller = _motivationalNotificationController;
+    if (controller == null || controller.pendingDestination == null) return;
+    _motivationalNavigationScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _motivationalNavigationScheduled = false;
+      if (!mounted) return;
+      _tryOpenPendingMotivationalFromController();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _tryOpenPendingMotivationalFromController() {
+    final controller = _motivationalNotificationController;
+    if (!mounted || controller == null) return;
+    final auth = AuthRepositoryScope.maybeControllerOf(context);
+    if (auth != null &&
+        (auth.status != AuthSessionStatus.authenticated ||
+            auth.userId == null)) {
+      return;
+    }
+    final destination = controller.takePendingDestinationIfReady(
+      expectedOwnerUserId: auth?.userId,
+    );
+    if (destination == null || !destination.isMotivation) {
+      return;
+    }
+    _openMotivationFromNotification(destination);
+  }
+
+  Future<void> _consumeFallbackPendingMotivationalDestination() async {
+    if (_motivationalNotificationController != null) return;
+    final channel = _fallbackMotivationalDestinationChannel;
+    if (channel == null) return;
+    final destination = await channel.consumePendingDestination();
+    if (!mounted ||
+        _motivationalNotificationController != null ||
+        destination == null) {
+      return;
+    }
+    _handleFallbackMotivationalDestination(destination);
+  }
+
+  void _handleFallbackMotivationalDestination(
+    MotivationalNotificationDestination destination,
+  ) {
+    if (!mounted ||
+        _motivationalNotificationController != null ||
+        !destination.isMotivation) {
+      return;
+    }
+    final auth = AuthRepositoryScope.maybeControllerOf(context);
+    if (auth != null &&
+        (auth.status != AuthSessionStatus.authenticated ||
+            auth.userId == null)) {
+      return;
+    }
+    _openMotivationFromNotification(destination);
+  }
+
+  void _openMotivationFromNotification(
+    MotivationalNotificationDestination destination,
+  ) {
+    if (!mounted || !destination.isMotivation) return;
+    final auth = AuthRepositoryScope.maybeControllerOf(context);
+    if (auth != null &&
+        (auth.status != AuthSessionStatus.authenticated ||
+            auth.userId == null)) {
+      return;
+    }
+    Navigator.maybeOf(context)?.popUntil((route) => route.isFirst);
+    setState(() {
+      _selectedIndex = 0;
+      _refreshVersions[0]++;
     });
   }
 
