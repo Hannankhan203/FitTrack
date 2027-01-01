@@ -115,6 +115,157 @@ void main() {
       );
     });
 
+    test('computes dynamic effective maximum capped at 12 and enforces window capacity in validation and channel parsing', () {
+      expect(
+        WorkoutReminderSettings.effectiveMaxRemindersForWindow(-1, 90),
+        0,
+      );
+      expect(
+        WorkoutReminderSettings.effectiveMaxRemindersForWindow(90, 0),
+        0,
+      );
+      expect(
+        WorkoutReminderSettings.effectiveMaxRemindersForWindow(90, -15),
+        0,
+      );
+      expect(
+        WorkoutReminderSettings.effectiveMaxRemindersForWindow(90, 90),
+        2,
+      );
+      expect(
+        WorkoutReminderSettings.effectiveMaxRemindersForWindow(450, 90),
+        6,
+      );
+      expect(
+        WorkoutReminderSettings.effectiveMaxRemindersForWindow(660, 90),
+        8,
+      );
+      expect(
+        WorkoutReminderSettings.effectiveMaxRemindersForWindow(990, 90),
+        12,
+      );
+      expect(
+        WorkoutReminderSettings.maxSlotsForWindow(1439, 90),
+        16,
+      );
+      expect(
+        WorkoutReminderSettings.effectiveMaxRemindersForWindow(1439, 90),
+        12,
+      );
+
+      final defaultWindow = const WorkoutReminderSettings.defaults();
+      expect(defaultWindow.effectiveMaxRemindersPerDay, 8);
+      expect(defaultWindow.effectiveRemindersPerDay, 3);
+
+      final fullDay = WorkoutReminderSettings(
+        startMinuteOfDay: 0,
+        endMinuteOfDay: 1439,
+        remindersPerDay: 12,
+      );
+      expect(fullDay.maxPossibleSlots, 16);
+      expect(fullDay.effectiveMaxRemindersPerDay, 12);
+      expect(fullDay.effectiveRemindersPerDay, 12);
+      expect(fullDay.isValid, isTrue);
+
+      final wideEnoughForTwelve = WorkoutReminderSettings(
+        startMinuteOfDay: 360,
+        endMinuteOfDay: 1350, // 06:00 - 22:30 (990 min)
+        remindersPerDay: 12,
+      );
+      expect(wideEnoughForTwelve.effectiveMaxRemindersPerDay, 12);
+      expect(wideEnoughForTwelve.isValid, isTrue);
+
+      final oversizedDraft = WorkoutReminderSettings(
+        startMinuteOfDay: 540,
+        endMinuteOfDay: 1200, // 09:00 - 20:00 (max 8)
+        remindersPerDay: 12,
+        allowInvalid: true,
+      );
+      expect(oversizedDraft.effectiveMaxRemindersPerDay, 8);
+      expect(oversizedDraft.effectiveRemindersPerDay, 8);
+      expect(
+        oversizedDraft.validate(),
+        equals(const <WorkoutSettingsValidationError>[
+          WorkoutSettingsValidationError.invalidRemindersPerDay,
+        ]),
+      );
+
+      expect(
+        WorkoutReminderSettings.validateFields(
+          startMinuteOfDay: 540,
+          endMinuteOfDay: 600, // 60 min -> max 1
+          remindersPerDay: 2,
+        ),
+        equals(const <WorkoutSettingsValidationError>[
+          WorkoutSettingsValidationError.invalidRemindersPerDay,
+        ]),
+      );
+
+      // Invalid window or spacing must not add a misleading count error when count is in 1..12.
+      expect(
+        WorkoutReminderSettings.validateFields(
+          startMinuteOfDay: 1200,
+          endMinuteOfDay: 1200,
+          remindersPerDay: 8,
+        ),
+        equals(const <WorkoutSettingsValidationError>[
+          WorkoutSettingsValidationError.invalidTimeWindow,
+        ]),
+      );
+      expect(
+        WorkoutReminderSettings.validateFields(
+          startMinuteOfDay: 540,
+          endMinuteOfDay: 600,
+          remindersPerDay: 8,
+          minSpacingMinutes: 14,
+        ),
+        equals(const <WorkoutSettingsValidationError>[
+          WorkoutSettingsValidationError.invalidMinSpacing,
+        ]),
+      );
+
+      // fromChannelMap rejects oversized count for window, accepts normalized settings.
+      expect(
+        WorkoutReminderSettings.fromChannelMap(const <Object?, Object?>{
+          'masterEnabled': true,
+          'startMinuteOfDay': 540,
+          'endMinuteOfDay': 1200,
+          'remindersPerDay': 9,
+          'minSpacingMinutes': 90,
+          'weekdays': <Object?>[1, 3, 5],
+          'scheduleHistory': <Object?>[],
+          'scheduleRevision': 2,
+        }),
+        isNull,
+      );
+      expect(
+        WorkoutReminderSettings.fromChannelMap(const <Object?, Object?>{
+          'masterEnabled': true,
+          'startMinuteOfDay': 540,
+          'endMinuteOfDay': 1200,
+          'remindersPerDay': 8,
+          'minSpacingMinutes': 90,
+          'weekdays': <Object?>[1, 3, 5],
+          'scheduleHistory': <Object?>[],
+          'scheduleRevision': 2,
+        })?.remindersPerDay,
+        8,
+      );
+      expect(
+        WorkoutReminderSettings.fromChannelMap(const <Object?, Object?>{
+          'masterEnabled': true,
+          'startMinuteOfDay': 540,
+          'endMinuteOfDay': 600,
+          'remindersPerDay': 1,
+          'minSpacingMinutes': 90,
+          'weekdays': <Object?>[1],
+          'scheduleHistory': <Object?>[],
+          'scheduleRevision': 2,
+        })?.remindersPerDay,
+        1,
+      );
+    });
+
     test('resolves effective-dated weekday schedules across Monday boundaries', () {
       final history = <WorkoutWeekdayScheduleEntry>[
         WorkoutWeekdayScheduleEntry(

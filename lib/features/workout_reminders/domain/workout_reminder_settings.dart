@@ -394,11 +394,23 @@ final class WorkoutReminderSettings {
     return (windowDurationMinutes ~/ minSpacingMinutes) + 1;
   }
 
+  static int effectiveMaxRemindersForWindow(
+    int windowDurationMinutes,
+    int minSpacingMinutes,
+  ) {
+    if (windowDurationMinutes < 0 || minSpacingMinutes <= 0) return 0;
+    final slots = maxSlotsForWindow(windowDurationMinutes, minSpacingMinutes);
+    return slots < maxRemindersPerDay ? slots : maxRemindersPerDay;
+  }
+
   int get maxPossibleSlots =>
       maxSlotsForWindow(windowDurationMinutes, minSpacingMinutes);
 
+  int get effectiveMaxRemindersPerDay =>
+      effectiveMaxRemindersForWindow(windowDurationMinutes, minSpacingMinutes);
+
   int get effectiveRemindersPerDay =>
-      remindersPerDay.clamp(0, maxPossibleSlots);
+      remindersPerDay.clamp(0, effectiveMaxRemindersPerDay);
 
   bool get isValid => validate().isEmpty;
 
@@ -423,19 +435,32 @@ final class WorkoutReminderSettings {
     int scheduleRevision = initialScheduleRevision,
   }) {
     final errors = <WorkoutSettingsValidationError>[];
-    if (startMinuteOfDay < minMinuteOfDay ||
-        startMinuteOfDay > maxMinuteOfDay ||
-        endMinuteOfDay < minMinuteOfDay ||
-        endMinuteOfDay > maxMinuteOfDay ||
-        startMinuteOfDay >= endMinuteOfDay) {
+    final hasValidTimeWindow =
+        startMinuteOfDay >= minMinuteOfDay &&
+        startMinuteOfDay <= maxMinuteOfDay &&
+        endMinuteOfDay >= minMinuteOfDay &&
+        endMinuteOfDay <= maxMinuteOfDay &&
+        startMinuteOfDay < endMinuteOfDay;
+    final hasValidMinSpacing =
+        minSpacingMinutes >= minSpacingLowerBound &&
+        minSpacingMinutes <= minSpacingUpperBound;
+
+    if (!hasValidTimeWindow) {
       errors.add(WorkoutSettingsValidationError.invalidTimeWindow);
     }
+
+    final effectiveMax = hasValidTimeWindow && hasValidMinSpacing
+        ? effectiveMaxRemindersForWindow(
+            endMinuteOfDay - startMinuteOfDay,
+            minSpacingMinutes,
+          )
+        : maxRemindersPerDay;
+
     if (remindersPerDay < minRemindersPerDay ||
-        remindersPerDay > maxRemindersPerDay) {
+        remindersPerDay > effectiveMax) {
       errors.add(WorkoutSettingsValidationError.invalidRemindersPerDay);
     }
-    if (minSpacingMinutes < minSpacingLowerBound ||
-        minSpacingMinutes > minSpacingUpperBound) {
+    if (!hasValidMinSpacing) {
       errors.add(WorkoutSettingsValidationError.invalidMinSpacing);
     }
     if (!weekdays.every(isValidWorkoutIsoWeekday)) {

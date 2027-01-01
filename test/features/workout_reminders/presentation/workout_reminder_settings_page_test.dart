@@ -543,7 +543,7 @@ void main() {
     );
 
     testWidgets(
-      'rejects equal or inverted/overnight time windows, enforces 1..12 count bounds, and saves valid time & count settings',
+      'rejects equal or inverted/overnight time windows, enforces dynamic count capacity up to 12, and saves valid time & count settings',
       (tester) async {
         final now = DateTime(2026, 12, 28, 9, 0);
         final reminderRepo = FakeWorkoutReminderRepository(now: () => now)
@@ -561,7 +561,7 @@ void main() {
         await tester.pumpWidget(_wrapPage(controller: controller));
         await tester.pumpAndSettle();
 
-        // Equal start/end window (09:00 and 09:00) -> validation error, save blocked.
+        // Equal start/end window (09:00 and 09:00) -> validation error, save blocked, count preserved and locked.
         await _setTimeViaPicker(
           tester,
           triggerKey: const Key('workout_reminder_end_time'),
@@ -571,6 +571,29 @@ void main() {
         expect(
           find.byKey(const Key('workout_reminder_window_error')),
           findsOneWidget,
+        );
+        expect(find.text('3 reminders per day'), findsOneWidget);
+        expect(
+          find.text(
+            'Choose valid start and end hours above to set your daily reminder count.',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<IconButton>(
+                find.byKey(const Key('workout_reminder_count_decrement')),
+              )
+              .onPressed,
+          isNull,
+        );
+        expect(
+          tester
+              .widget<IconButton>(
+                find.byKey(const Key('workout_reminder_count_increment')),
+              )
+              .onPressed,
+          isNull,
         );
         expect(
           tester
@@ -595,9 +618,10 @@ void main() {
           find.byKey(const Key('workout_reminder_window_error')),
           findsOneWidget,
         );
+        expect(find.text('3 reminders per day'), findsOneWidget);
         expect(reminderRepo.saveSettingsCalls, 0);
 
-        // Valid same-day window (10:00 -> 11:00) shows narrow-window spacing note for 3 reminders.
+        // Narrow valid same-day window (10:00 -> 11:00) auto-adjusts count from 3 to 1.
         await _setTimeViaPicker(
           tester,
           triggerKey: const Key('workout_reminder_start_time'),
@@ -614,20 +638,17 @@ void main() {
           find.byKey(const Key('workout_reminder_window_error')),
           findsNothing,
         );
-        expect(find.textContaining('fits up to 1 reminder'), findsOneWidget);
-
-        // Verify stepper stops at 1 and 12.
-        await tester.ensureVisible(
-          find.byKey(const Key('workout_reminder_count_decrement')),
-        );
-        await tester.tap(
-          find.byKey(const Key('workout_reminder_count_decrement')),
-        );
-        await tester.tap(
-          find.byKey(const Key('workout_reminder_count_decrement')),
-        );
-        await tester.pumpAndSettle();
         expect(find.text('1 reminder per day'), findsOneWidget);
+        expect(
+          find.byKey(const Key('workout_reminder_count_adjusted_note')),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            "You've reached the maximum of 1 reminder for these hours.",
+          ),
+          findsOneWidget,
+        );
         expect(
           tester
               .widget<IconButton>(
@@ -636,14 +657,6 @@ void main() {
               .onPressed,
           isNull,
         );
-
-        for (var i = 0; i < 12; i++) {
-          await tester.tap(
-            find.byKey(const Key('workout_reminder_count_increment')),
-          );
-        }
-        await tester.pumpAndSettle();
-        expect(find.text('12 reminders per day'), findsOneWidget);
         expect(
           tester
               .widget<IconButton>(
@@ -653,13 +666,66 @@ void main() {
           isNull,
         );
 
-        // Step down once to 11? No, test 2 reminders in 10:00..18:00 window and save.
+        // Extending to 06:00 -> 22:30 (990 min) allows stepping all the way to 12.
+        await _setTimeViaPicker(
+          tester,
+          triggerKey: const Key('workout_reminder_start_time'),
+          hour: 6,
+          minute: 0,
+        );
+        await _setTimeViaPicker(
+          tester,
+          triggerKey: const Key('workout_reminder_end_time'),
+          hour: 22,
+          minute: 30,
+        );
+        expect(
+          find.byKey(const Key('workout_reminder_count_adjusted_note')),
+          findsNothing,
+        );
+        expect(
+          find.text('You can set up to 12 reminders during these hours.'),
+          findsOneWidget,
+        );
+
+        await tester.ensureVisible(
+          find.byKey(const Key('workout_reminder_count_increment')),
+        );
+        for (var i = 0; i < 11; i++) {
+          await tester.tap(
+            find.byKey(const Key('workout_reminder_count_increment')),
+          );
+        }
+        await tester.pumpAndSettle();
+        expect(find.text('12 reminders per day'), findsOneWidget);
+        expect(
+          find.text(
+            "You've reached the maximum of 12 reminders for these hours.",
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<IconButton>(
+                find.byKey(const Key('workout_reminder_count_increment')),
+              )
+              .onPressed,
+          isNull,
+        );
+
+        // Step down to 2 reminders in 10:00..18:00 window and save.
         for (var i = 0; i < 10; i++) {
           await tester.tap(
             find.byKey(const Key('workout_reminder_count_decrement')),
           );
         }
         await tester.pumpAndSettle();
+        await _setTimeViaPicker(
+          tester,
+          triggerKey: const Key('workout_reminder_start_time'),
+          hour: 10,
+          minute: 0,
+        );
         await _setTimeViaPicker(
           tester,
           triggerKey: const Key('workout_reminder_end_time'),

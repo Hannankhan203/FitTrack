@@ -742,15 +742,21 @@ class WorkoutReminderStore(
             WorkoutReminderSettings.DEFAULT_END_MINUTE_OF_DAY
         }
 
-        val rawRemindersPerDay = storage.getInt(remindersPerDayKey(owner))
-        val remindersPerDay = rawRemindersPerDay?.takeIf {
-            it in WorkoutReminderSettings.MIN_REMINDERS_PER_DAY..WorkoutReminderSettings.MAX_REMINDERS_PER_DAY
-        } ?: WorkoutReminderSettings.DEFAULT_REMINDERS_PER_DAY
-
         val rawSpacing = storage.getInt(minSpacingKey(owner))
         val minSpacing = rawSpacing?.takeIf {
             it in WorkoutReminderSettings.MIN_SPACING_LOWER_BOUND..WorkoutReminderSettings.MIN_SPACING_UPPER_BOUND
         } ?: WorkoutReminderSettings.DEFAULT_MIN_SPACING_MINUTES
+
+        val effectiveMax = WorkoutReminderSettings.effectiveMaxRemindersForWindow(
+            windowDurationMinutes = endMinute - startMinute,
+            minSpacingMinutes = minSpacing,
+        ).coerceAtLeast(WorkoutReminderSettings.MIN_REMINDERS_PER_DAY)
+
+        val rawRemindersPerDay = storage.getInt(remindersPerDayKey(owner))
+        val remindersPerDay = rawRemindersPerDay?.takeIf {
+            it in WorkoutReminderSettings.MIN_REMINDERS_PER_DAY..WorkoutReminderSettings.MAX_REMINDERS_PER_DAY
+        }?.coerceAtMost(effectiveMax)
+            ?: WorkoutReminderSettings.DEFAULT_REMINDERS_PER_DAY.coerceAtMost(effectiveMax)
 
         val weekdays = WorkoutIdentifiers.decodeWeekdays(storage.getString(weekdaysKey(owner)))
             ?: emptySet()

@@ -244,6 +244,51 @@ class WorkoutReminderCoreTest {
                 ),
             ).validate().isValid,
         )
+
+        // Dynamic capacity helpers & validation alignment.
+        assertEquals(0, WorkoutReminderSettings.effectiveMaxRemindersForWindow(-1, 90))
+        assertEquals(0, WorkoutReminderSettings.effectiveMaxRemindersForWindow(90, 0))
+        assertEquals(2, WorkoutReminderSettings.effectiveMaxRemindersForWindow(90, 90))
+        assertEquals(6, WorkoutReminderSettings.effectiveMaxRemindersForWindow(450, 90))
+        assertEquals(8, WorkoutReminderSettings.effectiveMaxRemindersForWindow(660, 90))
+        assertEquals(12, WorkoutReminderSettings.effectiveMaxRemindersForWindow(990, 90))
+        assertEquals(12, WorkoutReminderSettings.effectiveMaxRemindersForWindow(1439, 90))
+        assertEquals(8, defaults.effectiveMaxRemindersPerDay())
+        assertEquals(3, defaults.effectiveRemindersPerDay())
+
+        val twelveWide = WorkoutReminderSettings(
+            startMinuteOfDay = 6 * 60,
+            endMinuteOfDay = 22 * 60 + 30, // 990 min -> capacity 12
+            remindersPerDay = 12,
+        )
+        assertTrue(twelveWide.validate().isValid)
+        assertEquals(12, twelveWide.effectiveMaxRemindersPerDay())
+
+        val fullDay = WorkoutReminderSettings(
+            startMinuteOfDay = 0,
+            endMinuteOfDay = 1439,
+            remindersPerDay = 12,
+        )
+        assertTrue(fullDay.validate().isValid)
+        assertEquals(12, fullDay.effectiveMaxRemindersPerDay())
+
+        val oversizedForDefault = defaults.copy(remindersPerDay = 9)
+        assertEquals(8, oversizedForDefault.effectiveRemindersPerDay())
+        assertEquals(
+            listOf(WorkoutSettingsValidationError.INVALID_REMINDERS_PER_DAY),
+            oversizedForDefault.validate().errors,
+        )
+
+        // Invalid window or spacing must not add a misleading INVALID_REMINDERS_PER_DAY error.
+        assertEquals(
+            listOf(WorkoutSettingsValidationError.INVALID_TIME_WINDOW),
+            defaults.copy(startMinuteOfDay = 1200, endMinuteOfDay = 540, remindersPerDay = 8)
+                .validate().errors,
+        )
+        assertEquals(
+            listOf(WorkoutSettingsValidationError.INVALID_MIN_SPACING),
+            defaults.copy(minSpacingMinutes = 5, remindersPerDay = 8).validate().errors,
+        )
     }
 
     @Test
@@ -278,26 +323,57 @@ class WorkoutReminderCoreTest {
             }
         }
 
-        // Narrow 60-minute window with 90-minute spacing clamps safely to 1 valid slot.
-        val narrowSettings = settings.copy(
+        // Oversized count for a narrow 60-minute window fails validation instead of silently planning.
+        val narrowInvalidSettings = settings.copy(
             startMinuteOfDay = 9 * 60,
             endMinuteOfDay = 10 * 60,
             remindersPerDay = 3,
             minSpacingMinutes = 90,
         )
-        val narrowPlan = WorkoutReminderPlanner.plan(
+        assertEquals(
+            listOf(WorkoutSettingsValidationError.INVALID_REMINDERS_PER_DAY),
+            narrowInvalidSettings.validate().errors,
+        )
+
+        // Valid 1-reminder narrow 60-minute window schedules 1 slot inside bounds.
+        val narrowValidPlan = WorkoutReminderPlanner.plan(
             WorkoutReminderPlanInput(
                 activeOwnerUserId = ownerA,
-                settings = narrowSettings,
+                settings = narrowInvalidSettings.copy(remindersPerDay = 1),
                 nowEpochMs = epochMs(2026, 1, 5, 8, 0, utc),
                 timeZone = utc,
                 random = Random(11),
             ),
         )
-        assertEquals(1, narrowPlan.todaySlotsEpochMs.size)
+        assertEquals(1, narrowValidPlan.todaySlotsEpochMs.size)
         assertTrue(
-            narrowPlan.todaySlotsEpochMs.single() in
+            narrowValidPlan.todaySlotsEpochMs.single() in
                 epochMs(2026, 1, 5, 9, 0, utc)..epochMs(2026, 1, 5, 10, 0, utc),
+        )
+
+        // DST spring-forward shrinks elapsed time (01:00 EST -> 04:30 EDT = 150 min) below nominal 210 min;
+        // runtime safeguard clamps count from 3 down to 2 with >= 90m spacing.
+        val springShortenedSettings = settings.copy(
+            startMinuteOfDay = 1 * 60,
+            endMinuteOfDay = 4 * 60 + 30,
+            remindersPerDay = 3,
+            minSpacingMinutes = 90,
+            weekdays = setOf(WorkoutIdentifiers.ISO_SUNDAY),
+        )
+        assertTrue(springShortenedSettings.validate().isValid)
+        val springShortenedPlan = WorkoutReminderPlanner.plan(
+            WorkoutReminderPlanInput(
+                activeOwnerUserId = ownerA,
+                settings = springShortenedSettings,
+                nowEpochMs = epochMs(2026, 3, 8, 0, 30, newYork),
+                timeZone = newYork,
+                random = Random(11),
+            ),
+        )
+        assertEquals(2, springShortenedPlan.todaySlotsEpochMs.size)
+        assertTrue(
+            springShortenedPlan.todaySlotsEpochMs[1] - springShortenedPlan.todaySlotsEpochMs[0] >=
+                90 * 60_000L,
         )
 
         // Exact-fit 180-minute window produces 09:00, 10:30, 12:00.
@@ -731,6 +807,64 @@ class WorkoutReminderCoreTest {
             WorkoutStoreStatus.WRITE_FAILED,
             failingStore.saveOwnerSettings(ownerA, WorkoutReminderSettings()).status,
         )
+    }
+
+    @Test
+    fun storeNormalizesLegacyOversizedAndMissingCountsWithoutTouchingOtherOwnersOrState() {
+        val storage = InMemoryWorkoutStorage()
+        storage.values["schema_version"] = WorkoutReminderStore.SCHEMA_VERSION
+        storage.values["active_owner_user_id"] = ownerA
+
+        // Owner A: legacy 09:00-20:00 with count=12 must load as 8 while keeping all metadata intact.
+        storage.values["owner_${ownerA}_master_enabled"] = true
+        storage.values["owner_${ownerA}_start_minute_of_day"] = 9 * 60
+        storage.values["owner_${ownerA}_end_minute_of_day"] = 20 * 60
+        storage.values["owner_${ownerA}_reminders_per_day"] = 12
+        storage.values["owner_${ownerA}_min_spacing_minutes"] = 90
+        storage.values["owner_${ownerA}_weekdays"] = "1,3,5"
+        storage.values["owner_${ownerA}_schedule_history"] = "2026-01-05:1,3,5"
+        storage.values["owner_${ownerA}_schedule_revision"] = 7L
+        storage.values["owner_${ownerA}_last_fired_date_key"] = "2026-01-05"
+        storage.values["owner_${ownerA}_last_fired_slot_epoch_ms"] = 1_767_600_000_000L
+        storage.values["owner_${ownerA}_completion_owner_user_id"] = ownerA
+        storage.values["owner_${ownerA}_completion_date_key"] = "2026-01-05"
+        storage.values["owner_${ownerA}_completion_completed"] = true
+        storage.values["owner_${ownerA}_completion_captured_at_epoch_ms"] = 1_767_600_100_000L
+
+        // Owner B: legacy narrow 09:00-10:00 with count=3 must load as 1.
+        storage.values["owner_${ownerB}_master_enabled"] = false
+        storage.values["owner_${ownerB}_start_minute_of_day"] = 9 * 60
+        storage.values["owner_${ownerB}_end_minute_of_day"] = 10 * 60
+        storage.values["owner_${ownerB}_reminders_per_day"] = 3
+        storage.values["owner_${ownerB}_min_spacing_minutes"] = 90
+        storage.values["owner_${ownerB}_weekdays"] = "2,4"
+        storage.values["owner_${ownerB}_schedule_revision"] = 4L
+
+        val store = WorkoutReminderStore(storage)
+        val activeA = store.readActiveState()
+        assertTrue(activeA.isSchemaSupported)
+        assertEquals(ownerA, activeA.activeOwnerUserId)
+        val loadedA = activeA.settings!!
+        assertEquals(8, loadedA.remindersPerDay)
+        assertTrue(loadedA.validate().isValid)
+        assertTrue(loadedA.masterEnabled)
+        assertEquals(setOf(1, 3, 5), loadedA.weekdays)
+        assertEquals(7L, loadedA.scheduleRevision)
+        assertEquals(1_767_600_000_000L, activeA.runtimeState.lastFiredSlotEpochMs)
+        assertEquals(true, activeA.runtimeState.completionSnapshot?.completed)
+
+        val loadedB = store.readOwnerSettings(ownerB).value!!
+        assertEquals(1, loadedB.remindersPerDay)
+        assertTrue(loadedB.validate().isValid)
+        assertFalse(loadedB.masterEnabled)
+        assertEquals(setOf(2, 4), loadedB.weekdays)
+        assertEquals(4L, loadedB.scheduleRevision)
+
+        // Missing or out-of-range reminders_per_day on a narrow 1-slot window must cap fallback default at 1.
+        storage.values.remove("owner_${ownerB}_reminders_per_day")
+        val missingCountB = store.readOwnerSettings(ownerB).value!!
+        assertEquals(1, missingCountB.remindersPerDay)
+        assertTrue(missingCountB.validate().isValid)
     }
 
     @Test

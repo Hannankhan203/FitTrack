@@ -324,22 +324,36 @@ data class WorkoutReminderSettings(
     fun maxPossibleSlots(): Int =
         maxSlotsForWindow(windowDurationMinutes, minSpacingMinutes)
 
+    fun effectiveMaxRemindersPerDay(): Int =
+        effectiveMaxRemindersForWindow(windowDurationMinutes, minSpacingMinutes)
+
     fun effectiveRemindersPerDay(): Int =
-        remindersPerDay.coerceIn(0, maxPossibleSlots())
+        remindersPerDay.coerceIn(0, effectiveMaxRemindersPerDay())
 
     fun validate(): WorkoutSettingsValidationResult {
         val errors = ArrayList<WorkoutSettingsValidationError>()
-        if (
-            startMinuteOfDay !in MIN_MINUTE_OF_DAY..MAX_MINUTE_OF_DAY ||
-            endMinuteOfDay !in MIN_MINUTE_OF_DAY..MAX_MINUTE_OF_DAY ||
-            startMinuteOfDay >= endMinuteOfDay
-        ) {
+        val hasValidTimeWindow =
+            startMinuteOfDay in MIN_MINUTE_OF_DAY..MAX_MINUTE_OF_DAY &&
+                endMinuteOfDay in MIN_MINUTE_OF_DAY..MAX_MINUTE_OF_DAY &&
+                startMinuteOfDay < endMinuteOfDay
+        val hasValidMinSpacing =
+            minSpacingMinutes in MIN_SPACING_LOWER_BOUND..MIN_SPACING_UPPER_BOUND
+
+        if (!hasValidTimeWindow) {
             errors.add(WorkoutSettingsValidationError.INVALID_TIME_WINDOW)
         }
-        if (remindersPerDay !in MIN_REMINDERS_PER_DAY..MAX_REMINDERS_PER_DAY) {
+        val effectiveMax = if (hasValidTimeWindow && hasValidMinSpacing) {
+            effectiveMaxRemindersForWindow(
+                windowDurationMinutes = endMinuteOfDay - startMinuteOfDay,
+                minSpacingMinutes = minSpacingMinutes,
+            )
+        } else {
+            MAX_REMINDERS_PER_DAY
+        }
+        if (remindersPerDay !in MIN_REMINDERS_PER_DAY..effectiveMax) {
             errors.add(WorkoutSettingsValidationError.INVALID_REMINDERS_PER_DAY)
         }
-        if (minSpacingMinutes !in MIN_SPACING_LOWER_BOUND..MIN_SPACING_UPPER_BOUND) {
+        if (!hasValidMinSpacing) {
             errors.add(WorkoutSettingsValidationError.INVALID_MIN_SPACING)
         }
         if (!weekdays.all(WorkoutIdentifiers::isValidIsoWeekday)) {
@@ -467,6 +481,14 @@ data class WorkoutReminderSettings(
         fun maxSlotsForWindow(windowDurationMinutes: Int, minSpacingMinutes: Int): Int {
             if (windowDurationMinutes < 0 || minSpacingMinutes <= 0) return 0
             return (windowDurationMinutes / minSpacingMinutes) + 1
+        }
+
+        fun effectiveMaxRemindersForWindow(windowDurationMinutes: Int, minSpacingMinutes: Int): Int {
+            if (windowDurationMinutes < 0 || minSpacingMinutes <= 0) return 0
+            return minOf(
+                MAX_REMINDERS_PER_DAY,
+                maxSlotsForWindow(windowDurationMinutes, minSpacingMinutes),
+            )
         }
     }
 }

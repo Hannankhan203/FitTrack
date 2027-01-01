@@ -69,6 +69,7 @@ class _WorkoutReminderSettingsPageState
   int _draftEndMinuteOfDay = WorkoutReminderSettings.defaultEndMinuteOfDay;
   int _draftRemindersPerDay = WorkoutReminderSettings.defaultRemindersPerDay;
   Set<int> _draftWeekdays = const <int>{};
+  bool _wasCountAutoAdjusted = false;
 
   bool _isSubmitting = false;
   String? _actionError;
@@ -158,10 +159,7 @@ class _WorkoutReminderSettingsPageState
     final saved =
         _controller?.settings ?? const WorkoutReminderSettings.defaults();
     _lastObservedSavedSettings = saved;
-    _draftMasterEnabled = saved.masterEnabled;
-    _draftStartMinuteOfDay = saved.startMinuteOfDay;
-    _draftEndMinuteOfDay = saved.endMinuteOfDay;
-    _draftRemindersPerDay = saved.remindersPerDay;
+    _syncSettingsDrafts(saved);
 
     final canonicalWeekdays = _resolveCanonicalWeekdays();
     _lastObservedCanonicalWeekdays = canonicalWeekdays;
@@ -212,10 +210,7 @@ class _WorkoutReminderSettingsPageState
     if (nextSaved != null && nextSaved != _lastObservedSavedSettings) {
       final previousSaved = _lastObservedSavedSettings;
       if (previousSaved == null) {
-        _draftMasterEnabled = nextSaved.masterEnabled;
-        _draftStartMinuteOfDay = nextSaved.startMinuteOfDay;
-        _draftEndMinuteOfDay = nextSaved.endMinuteOfDay;
-        _draftRemindersPerDay = nextSaved.remindersPerDay;
+        _syncSettingsDrafts(nextSaved);
       } else {
         if (_draftMasterEnabled == previousSaved.masterEnabled) {
           _draftMasterEnabled = nextSaved.masterEnabled;
@@ -226,11 +221,28 @@ class _WorkoutReminderSettingsPageState
         if (_draftEndMinuteOfDay == previousSaved.endMinuteOfDay) {
           _draftEndMinuteOfDay = nextSaved.endMinuteOfDay;
         }
-        if (_draftRemindersPerDay == previousSaved.remindersPerDay) {
-          _draftRemindersPerDay = nextSaved.remindersPerDay;
+        if (_draftRemindersPerDay == previousSaved.remindersPerDay ||
+            _draftRemindersPerDay ==
+                _clampDraftCountForSettings(
+                  previousSaved.remindersPerDay,
+                  previousSaved,
+                )) {
+          _draftRemindersPerDay = _clampDraftCountForSettings(
+            nextSaved.remindersPerDay,
+            nextSaved,
+          );
+          _wasCountAutoAdjusted = false;
         }
       }
       _lastObservedSavedSettings = nextSaved;
+
+      if (!_hasWindowError) {
+        final effectiveMax = _draftEffectiveMaxReminders;
+        if (effectiveMax >= WorkoutReminderSettings.minRemindersPerDay &&
+            _draftRemindersPerDay > effectiveMax) {
+          _draftRemindersPerDay = effectiveMax;
+        }
+      }
 
       if (_trackingController == null) {
         final nextCanonical = Set<int>.unmodifiable(nextSaved.weekdays);
@@ -341,9 +353,9 @@ class _WorkoutReminderSettingsPageState
   bool get _hasWindowError =>
       _validationErrors.contains(WorkoutSettingsValidationError.invalidTimeWindow);
 
-  int get _draftMaxPossibleSlots {
-    if (_draftStartMinuteOfDay >= _draftEndMinuteOfDay) return 0;
-    return WorkoutReminderSettings.maxSlotsForWindow(
+  int get _draftEffectiveMaxReminders {
+    if (_hasWindowError) return 0;
+    return WorkoutReminderSettings.effectiveMaxRemindersForWindow(
       _draftEndMinuteOfDay - _draftStartMinuteOfDay,
       _savedSettings.minSpacingMinutes,
     );
@@ -386,12 +398,28 @@ class _WorkoutReminderSettingsPageState
       ),
     );
     if (!mounted || picked == null) return;
-    final nextMinute = (picked.hour * 60) + picked.minute;
+    final pickedMinute = (picked.hour * 60) + picked.minute;
+    final nextStart = isStart ? pickedMinute : _draftStartMinuteOfDay;
+    final nextEnd = isStart ? _draftEndMinuteOfDay : pickedMinute;
+
     setState(() {
-      if (isStart) {
-        _draftStartMinuteOfDay = nextMinute;
+      _draftStartMinuteOfDay = nextStart;
+      _draftEndMinuteOfDay = nextEnd;
+      if (nextStart >= nextEnd) {
+        _wasCountAutoAdjusted = false;
       } else {
-        _draftEndMinuteOfDay = nextMinute;
+        final effectiveMax =
+            WorkoutReminderSettings.effectiveMaxRemindersForWindow(
+              nextEnd - nextStart,
+              _savedSettings.minSpacingMinutes,
+            );
+        if (effectiveMax >= WorkoutReminderSettings.minRemindersPerDay &&
+            _draftRemindersPerDay > effectiveMax) {
+          _draftRemindersPerDay = effectiveMax;
+          _wasCountAutoAdjusted = true;
+        } else {
+          _wasCountAutoAdjusted = false;
+        }
       }
       _actionError = null;
       _saveSuccessMessage = null;
@@ -399,14 +427,17 @@ class _WorkoutReminderSettingsPageState
   }
 
   void _stepReminderCount(int delta) {
-    if (!_canEditControls) return;
+    if (!_canEditControls || _hasWindowError) return;
+    final effectiveMax = _draftEffectiveMaxReminders;
+    if (effectiveMax < WorkoutReminderSettings.minRemindersPerDay) return;
     final next = (_draftRemindersPerDay + delta).clamp(
       WorkoutReminderSettings.minRemindersPerDay,
-      WorkoutReminderSettings.maxRemindersPerDay,
+      effectiveMax,
     );
     if (next == _draftRemindersPerDay) return;
     setState(() {
       _draftRemindersPerDay = next;
+      _wasCountAutoAdjusted = false;
       _actionError = null;
       _saveSuccessMessage = null;
     });
@@ -511,6 +542,7 @@ class _WorkoutReminderSettingsPageState
           final currentState = controller.reminderState;
           setState(() {
             _isSubmitting = false;
+            _wasCountAutoAdjusted = false;
             _actionError = null;
             _saveSuccessMessage = _successMessageForSave(
               persisted: controller.settings,
@@ -602,7 +634,28 @@ class _WorkoutReminderSettingsPageState
     _draftMasterEnabled = persisted.masterEnabled;
     _draftStartMinuteOfDay = persisted.startMinuteOfDay;
     _draftEndMinuteOfDay = persisted.endMinuteOfDay;
-    _draftRemindersPerDay = persisted.remindersPerDay;
+    _draftRemindersPerDay = _clampDraftCountForSettings(
+      persisted.remindersPerDay,
+      persisted,
+    );
+    _wasCountAutoAdjusted = false;
+  }
+
+  static int _clampDraftCountForSettings(
+    int count,
+    WorkoutReminderSettings settings,
+  ) {
+    final effectiveMax = settings.effectiveMaxRemindersPerDay;
+    if (effectiveMax < WorkoutReminderSettings.minRemindersPerDay) {
+      return count.clamp(
+        WorkoutReminderSettings.minRemindersPerDay,
+        WorkoutReminderSettings.maxRemindersPerDay,
+      );
+    }
+    return count.clamp(
+      WorkoutReminderSettings.minRemindersPerDay,
+      effectiveMax,
+    );
   }
 
   void _handleReminderFailure(
@@ -974,7 +1027,8 @@ class _WorkoutReminderSettingsPageState
                       _buildDailyCountCard(
                         context,
                         canEditControls: canEditControls,
-                        maxPossibleSlots: _draftMaxPossibleSlots,
+                        hasWindowError: hasWindowError,
+                        effectiveMaxReminders: _draftEffectiveMaxReminders,
                       ),
                       const SizedBox(height: AppSpacing.md),
                       AppCard(
@@ -1250,35 +1304,35 @@ class _WorkoutReminderSettingsPageState
   Widget _buildDailyCountCard(
     BuildContext context, {
     required bool canEditControls,
-    required int maxPossibleSlots,
+    required bool hasWindowError,
+    required int effectiveMaxReminders,
   }) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final canDecrement =
         canEditControls &&
+        !hasWindowError &&
         _draftRemindersPerDay > WorkoutReminderSettings.minRemindersPerDay;
     final canIncrement =
         canEditControls &&
-        _draftRemindersPerDay < WorkoutReminderSettings.maxRemindersPerDay;
+        !hasWindowError &&
+        _draftRemindersPerDay < effectiveMaxReminders;
     final countLabel = _draftRemindersPerDay == 1
         ? '1 reminder per day'
         : '$_draftRemindersPerDay reminders per day';
-    final minSpacing = _savedSettings.minSpacingMinutes;
 
     final String helperText;
-    if (!(_hasWindowError) &&
-        maxPossibleSlots > 0 &&
-        _draftRemindersPerDay > maxPossibleSlots) {
+    if (hasWindowError) {
       helperText =
-          'Your selected window fits up to $maxPossibleSlots '
-          '${maxPossibleSlots == 1 ? 'reminder' : 'reminders'} with a '
-          '$minSpacing-minute minimum gap; Android will send at most '
-          '$maxPossibleSlots per scheduled day. Reminders stop automatically '
-          'once you log a workout or cardio session.';
+          'Choose valid start and end hours above to set your daily reminder count.';
+    } else if (_draftRemindersPerDay >= effectiveMaxReminders) {
+      final noun = effectiveMaxReminders == 1 ? 'reminder' : 'reminders';
+      helperText =
+          "You've reached the maximum of $effectiveMaxReminders $noun for these hours.";
     } else {
+      final noun = effectiveMaxReminders == 1 ? 'reminder' : 'reminders';
       helperText =
-          'Sends up to $countLabel on selected workout days, spaced at least '
-          '$minSpacing minutes apart, and stops once you log a workout or cardio session.';
+          'You can set up to $effectiveMaxReminders $noun during these hours.';
     }
 
     return AppCard(
@@ -1328,6 +1382,17 @@ class _WorkoutReminderSettingsPageState
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
+          if (!hasWindowError && _wasCountAutoAdjusted) ...[
+            Text(
+              'Your reminder count was adjusted to fit your selected hours.',
+              key: const Key('workout_reminder_count_adjusted_note'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+          ],
           Text(
             helperText,
             key: const Key('workout_reminder_count_helper'),
