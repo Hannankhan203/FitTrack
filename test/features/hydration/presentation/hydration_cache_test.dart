@@ -114,10 +114,17 @@ void main() {
       );
 
       // Authoritative empty day (`[]` -> 0 ml) and authoritative `null` goal ("Not set").
-      await cache.writeTodayEntries(_ownerA, todayDate: today, entries: const []);
+      await cache.writeTodayEntries(
+        _ownerA,
+        todayDate: today,
+        entries: const [],
+      );
       await cache.writeGoal(_ownerA, goal: null);
 
-      final emptyToday = await cache.readTodayEntries(_ownerA, todayDate: today);
+      final emptyToday = await cache.readTodayEntries(
+        _ownerA,
+        todayDate: today,
+      );
       expect(emptyToday, isNotNull);
       expect(emptyToday!.value, isEmpty);
 
@@ -126,7 +133,10 @@ void main() {
       expect(unsetGoal!.value, isNull);
 
       // Stale date rejects today's entries while account-level goal remains valid across dates.
-      expect(await cache.readTodayEntries(_ownerA, todayDate: tomorrow), isNull);
+      expect(
+        await cache.readTodayEntries(_ownerA, todayDate: tomorrow),
+        isNull,
+      );
       expect(await cache.readGoal(_ownerA), isNotNull);
 
       // Owner isolation blocks foreign account.
@@ -134,7 +144,8 @@ void main() {
       expect(await cache.readGoal(_ownerB), isNull);
 
       // Corrupted JSON fails safely.
-      kv.values[LocalHydrationCache.entriesStorageKeyForOwner(_ownerA)!] = '{bad';
+      kv.values[LocalHydrationCache.entriesStorageKeyForOwner(_ownerA)!] =
+          '{bad';
       kv.values[LocalHydrationCache.goalStorageKeyForOwner(_ownerA)!] = '{bad';
       expect(await cache.readTodayEntries(_ownerA, todayDate: today), isNull);
       expect(await cache.readGoal(_ownerA), isNull);
@@ -142,144 +153,32 @@ void main() {
   });
 
   group('HydrationPage read-through cache widget tests', () {
-    testWidgets('restores today entries & goal offline, enforces date/owner isolation, and ignores authoritative failures', (tester) async {
-      final kv = _MemKv();
-      final now = DateTime(2026, 4, 6, 14, 15);
-      final today = DateTime(now.year, now.month, now.day);
-      final authRepo = FakeAuthRepository(
-        initialStatus: AuthSessionStatus.authenticated,
-        initialUserId: _ownerA,
-      );
-      final authController = AuthSessionController(authRepo);
-      await authController.start();
+    testWidgets(
+      'restores today entries & goal offline, enforces date/owner isolation, and ignores authoritative failures',
+      (tester) async {
+        final kv = _MemKv();
+        final now = DateTime(2026, 4, 6, 14, 15);
+        final today = DateTime(now.year, now.month, now.day);
+        final authRepo = FakeAuthRepository(
+          initialStatus: AuthSessionStatus.authenticated,
+          initialUserId: _ownerA,
+        );
+        final authController = AuthSessionController(authRepo);
+        await authController.start();
 
-      final entriesRepo = _FakeHydrationEntries()
-        ..entries = [
-          _entry(
-            id: '123e4567-e89b-42d3-a456-426614174301',
-            owner: _ownerA,
-            date: today,
-            amountMl: 600,
-          ),
-        ];
-      final goalsRepo = _FakeHydrationGoals()..goal = _goal(_ownerA, targetMl: 2400);
-
-      Widget buildApp() => FitTrackMotionScope(
-        config: const FitTrackMotionConfig(reducedMotion: true),
-        child: MaterialApp(
-          theme: AppTheme.light,
-          home: AuthRepositoryScope(
-            repository: authRepo,
-            sessionController: authController,
-            child: HydrationPage(
-              entryRepository: entriesRepo,
-              goalRepository: goalsRepo,
-              cache: LocalHydrationCache(store: kv, clock: () => now),
-              clock: () => now,
+        final entriesRepo = _FakeHydrationEntries()
+          ..entries = [
+            _entry(
+              id: '123e4567-e89b-42d3-a456-426614174301',
+              owner: _ownerA,
+              date: today,
+              amountMl: 600,
             ),
-          ),
-        ),
-      );
+          ];
+        final goalsRepo = _FakeHydrationGoals()
+          ..goal = _goal(_ownerA, targetMl: 2400);
 
-      // Online load populates caches.
-      await tester.pumpWidget(buildApp());
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<Text>(find.byKey(const Key('hydration_total'))).data,
-        '600 ml',
-      );
-      expect(find.text('2400 ml'), findsOneWidget);
-      expect(find.byKey(const Key('hydration_cached_banner')), findsNothing);
-
-      // Cold restart while offline restores today's total and account goal.
-      entriesRepo.failureKind = HydrationFailureKind.unavailable;
-      goalsRepo.failureKind = HydrationFailureKind.unavailable;
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpAndSettle();
-
-      await tester.pumpWidget(buildApp());
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const Key('hydration_cached_banner')), findsOneWidget);
-      expect(find.text('Showing cached data'), findsOneWidget);
-      expect(
-        tester.widget<Text>(find.byKey(const Key('hydration_total'))).data,
-        '600 ml',
-      );
-      expect(find.text('2400 ml'), findsOneWidget);
-
-      // Yesterday does NOT reuse today's cached entries while offline.
-      await tester.tap(find.byKey(const Key('hydration_previous_day')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('hydration_load_error')), findsOneWidget);
-
-      // Return to today and trigger an authoritative failure -> must NEVER use cache.
-      await tester.tap(find.byKey(const Key('hydration_next_day')));
-      await tester.pumpAndSettle();
-      entriesRepo.failureKind = HydrationFailureKind.permissionDenied;
-      goalsRepo.failureKind = HydrationFailureKind.permissionDenied;
-      await tester.tap(find.byKey(const Key('hydration_cached_retry')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('hydration_load_error')), findsOneWidget);
-      expect(find.text('600 ml'), findsNothing);
-
-      // Account switch to Owner B offline must not expose Owner A's cache.
-      entriesRepo.failureKind = HydrationFailureKind.unavailable;
-      goalsRepo.failureKind = HydrationFailureKind.unavailable;
-      authRepo.emitSession(AuthSessionStatus.authenticated, userId: _ownerB);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('hydration_load_error')), findsOneWidget);
-      expect(find.text('600 ml'), findsNothing);
-      expect(find.text('2400 ml'), findsNothing);
-
-      // Sign-out clears any in-memory cached state.
-      authRepo.emitSession(AuthSessionStatus.unauthenticated);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('hydration_cached_banner')), findsNothing);
-    });
-
-    testWidgets('replaces cached values and clears banner when connectivity returns', (tester) async {
-      final kv = _MemKv();
-      final now = DateTime(2026, 4, 6, 14, 15);
-      final today = DateTime(now.year, now.month, now.day);
-      final authRepo = FakeAuthRepository(
-        initialStatus: AuthSessionStatus.authenticated,
-        initialUserId: _ownerA,
-      );
-      final authController = AuthSessionController(authRepo);
-      await authController.start();
-      addTearDown(() async {
-        authController.dispose();
-        await authRepo.changes.close();
-      });
-
-      final cache = LocalHydrationCache(store: kv, clock: () => now);
-      await cache.writeTodayEntries(
-        _ownerA,
-        todayDate: today,
-        entries: [
-          _entry(
-            id: '123e4567-e89b-42d3-a456-426614174302',
-            owner: _ownerA,
-            date: today,
-            amountMl: 600,
-          ),
-        ],
-        cachedAt: now,
-      );
-      await cache.writeGoal(
-        _ownerA,
-        goal: _goal(_ownerA, targetMl: 2400),
-        cachedAt: now,
-      );
-
-      final entriesRepo = _FakeHydrationEntries()
-        ..failureKind = HydrationFailureKind.unavailable;
-      final goalsRepo = _FakeHydrationGoals()
-        ..failureKind = HydrationFailureKind.unavailable;
-
-      await tester.pumpWidget(
-        FitTrackMotionScope(
+        Widget buildApp() => FitTrackMotionScope(
           config: const FitTrackMotionConfig(reducedMotion: true),
           child: MaterialApp(
             theme: AppTheme.light,
@@ -289,45 +188,170 @@ void main() {
               child: HydrationPage(
                 entryRepository: entriesRepo,
                 goalRepository: goalsRepo,
-                cache: cache,
+                cache: LocalHydrationCache(store: kv, clock: () => now),
                 clock: () => now,
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('hydration_cached_banner')), findsOneWidget);
-      expect(
-        tester.widget<Text>(find.byKey(const Key('hydration_total'))).data,
-        '600 ml',
-      );
+        );
 
-      // Connectivity returns with updated intake and goal.
-      entriesRepo
-        ..failureKind = null
-        ..entries = [
-          _entry(
-            id: '123e4567-e89b-42d3-a456-426614174303',
-            owner: _ownerA,
-            date: today,
-            amountMl: 950,
+        // Online load populates caches.
+        await tester.pumpWidget(buildApp());
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<Text>(find.byKey(const Key('hydration_total'))).data,
+          '600 ml',
+        );
+        expect(find.text('2400 ml'), findsOneWidget);
+        expect(find.byKey(const Key('hydration_cached_banner')), findsNothing);
+
+        // Cold restart while offline restores today's total and account goal.
+        entriesRepo.failureKind = HydrationFailureKind.unavailable;
+        goalsRepo.failureKind = HydrationFailureKind.unavailable;
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+
+        await tester.pumpWidget(buildApp());
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('hydration_cached_banner')),
+          findsOneWidget,
+        );
+        expect(find.text('Showing cached data'), findsOneWidget);
+        expect(
+          tester.widget<Text>(find.byKey(const Key('hydration_total'))).data,
+          '600 ml',
+        );
+        expect(find.text('2400 ml'), findsOneWidget);
+
+        // Yesterday does NOT reuse today's cached entries while offline.
+        await tester.tap(find.byKey(const Key('hydration_previous_day')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('hydration_load_error')), findsOneWidget);
+
+        // Return to today and trigger an authoritative failure -> must NEVER use cache.
+        await tester.tap(find.byKey(const Key('hydration_next_day')));
+        await tester.pumpAndSettle();
+        entriesRepo.failureKind = HydrationFailureKind.permissionDenied;
+        goalsRepo.failureKind = HydrationFailureKind.permissionDenied;
+        await tester.tap(find.byKey(const Key('hydration_cached_retry')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('hydration_load_error')), findsOneWidget);
+        expect(find.text('600 ml'), findsNothing);
+
+        // Account switch to Owner B offline must not expose Owner A's cache.
+        entriesRepo.failureKind = HydrationFailureKind.unavailable;
+        goalsRepo.failureKind = HydrationFailureKind.unavailable;
+        authRepo.emitSession(AuthSessionStatus.authenticated, userId: _ownerB);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('hydration_load_error')), findsOneWidget);
+        expect(find.text('600 ml'), findsNothing);
+        expect(find.text('2400 ml'), findsNothing);
+
+        // Sign-out clears any in-memory cached state.
+        authRepo.emitSession(AuthSessionStatus.unauthenticated);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('hydration_cached_banner')), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'replaces cached values and clears banner when connectivity returns',
+      (tester) async {
+        final kv = _MemKv();
+        final now = DateTime(2026, 4, 6, 14, 15);
+        final today = DateTime(now.year, now.month, now.day);
+        final authRepo = FakeAuthRepository(
+          initialStatus: AuthSessionStatus.authenticated,
+          initialUserId: _ownerA,
+        );
+        final authController = AuthSessionController(authRepo);
+        await authController.start();
+        addTearDown(() async {
+          authController.dispose();
+          await authRepo.changes.close();
+        });
+
+        final cache = LocalHydrationCache(store: kv, clock: () => now);
+        await cache.writeTodayEntries(
+          _ownerA,
+          todayDate: today,
+          entries: [
+            _entry(
+              id: '123e4567-e89b-42d3-a456-426614174302',
+              owner: _ownerA,
+              date: today,
+              amountMl: 600,
+            ),
+          ],
+          cachedAt: now,
+        );
+        await cache.writeGoal(
+          _ownerA,
+          goal: _goal(_ownerA, targetMl: 2400),
+          cachedAt: now,
+        );
+
+        final entriesRepo = _FakeHydrationEntries()
+          ..failureKind = HydrationFailureKind.unavailable;
+        final goalsRepo = _FakeHydrationGoals()
+          ..failureKind = HydrationFailureKind.unavailable;
+
+        await tester.pumpWidget(
+          FitTrackMotionScope(
+            config: const FitTrackMotionConfig(reducedMotion: true),
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: AuthRepositoryScope(
+                repository: authRepo,
+                sessionController: authController,
+                child: HydrationPage(
+                  entryRepository: entriesRepo,
+                  goalRepository: goalsRepo,
+                  cache: cache,
+                  clock: () => now,
+                ),
+              ),
+            ),
           ),
-        ];
-      goalsRepo
-        ..failureKind = null
-        ..goal = _goal(_ownerA, targetMl: 2800);
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('hydration_cached_banner')),
+          findsOneWidget,
+        );
+        expect(
+          tester.widget<Text>(find.byKey(const Key('hydration_total'))).data,
+          '600 ml',
+        );
 
-      await tester.tap(find.byKey(const Key('hydration_cached_retry')));
-      await tester.pumpAndSettle();
+        // Connectivity returns with updated intake and goal.
+        entriesRepo
+          ..failureKind = null
+          ..entries = [
+            _entry(
+              id: '123e4567-e89b-42d3-a456-426614174303',
+              owner: _ownerA,
+              date: today,
+              amountMl: 950,
+            ),
+          ];
+        goalsRepo
+          ..failureKind = null
+          ..goal = _goal(_ownerA, targetMl: 2800);
 
-      expect(find.byKey(const Key('hydration_cached_banner')), findsNothing);
-      expect(
-        tester.widget<Text>(find.byKey(const Key('hydration_total'))).data,
-        '950 ml',
-      );
-      expect(find.text('2800 ml'), findsOneWidget);
-    });
+        await tester.tap(find.byKey(const Key('hydration_cached_retry')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('hydration_cached_banner')), findsNothing);
+        expect(
+          tester.widget<Text>(find.byKey(const Key('hydration_total'))).data,
+          '950 ml',
+        );
+        expect(find.text('2800 ml'), findsOneWidget);
+      },
+    );
   });
 
   test('LocalHydrationCache degrades gracefully when storage throws', () async {
@@ -346,7 +370,8 @@ void main() {
 
 class _ThrowingKv implements LocalJsonKeyValueStore {
   @override
-  Future<String?> readString(String key) => Future.error(StateError('disk error'));
+  Future<String?> readString(String key) =>
+      Future.error(StateError('disk error'));
 
   @override
   Future<bool> writeString(String key, String value) =>

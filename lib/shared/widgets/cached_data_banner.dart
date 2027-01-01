@@ -79,9 +79,7 @@ class CachedDataBanner extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.xs / 2),
                   Text(
-                    detail == null
-                        ? timestampText
-                        : '$detail · $timestampText',
+                    detail == null ? timestampText : '$detail · $timestampText',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: semantic.onInfoContainer,
                       fontFeatures: const [FontFeature.tabularFigures()],

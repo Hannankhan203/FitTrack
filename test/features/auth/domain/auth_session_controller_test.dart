@@ -112,44 +112,50 @@ void main() {
     await events.close();
   });
 
-  test('auth stream errors while unauthenticated never fabricate a user identity', () async {
-    final events = StreamController<AuthSession>.broadcast();
-    final controller = AuthSessionController(
-      _Repo(
-        events.stream,
-        const AuthSession(AuthSessionStatus.unauthenticated),
-      ),
-    );
-    await controller.start();
-    events.addError(StateError('temporary network failure'));
-    await Future<void>.delayed(Duration.zero);
-    expect(controller.status, AuthSessionStatus.unavailable);
-    expect(controller.userId, isNull);
-    controller.dispose();
-    await events.close();
-  });
+  test(
+    'auth stream errors while unauthenticated never fabricate a user identity',
+    () async {
+      final events = StreamController<AuthSession>.broadcast();
+      final controller = AuthSessionController(
+        _Repo(
+          events.stream,
+          const AuthSession(AuthSessionStatus.unauthenticated),
+        ),
+      );
+      await controller.start();
+      events.addError(StateError('temporary network failure'));
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.status, AuthSessionStatus.unavailable);
+      expect(controller.userId, isNull);
+      controller.dispose();
+      await events.close();
+    },
+  );
 
-  test('genuine unauthenticated event after unavailable clears preserved identity', () async {
-    final events = StreamController<AuthSession>.broadcast();
-    final controller = AuthSessionController(
-      _Repo(
-        events.stream,
-        const AuthSession(AuthSessionStatus.authenticated, userId: 'user-a'),
-      ),
-    );
-    await controller.start();
-    events.addError(StateError('transient stream error'));
-    await Future<void>.delayed(Duration.zero);
-    expect(controller.status, AuthSessionStatus.unavailable);
-    expect(controller.userId, 'user-a');
+  test(
+    'genuine unauthenticated event after unavailable clears preserved identity',
+    () async {
+      final events = StreamController<AuthSession>.broadcast();
+      final controller = AuthSessionController(
+        _Repo(
+          events.stream,
+          const AuthSession(AuthSessionStatus.authenticated, userId: 'user-a'),
+        ),
+      );
+      await controller.start();
+      events.addError(StateError('transient stream error'));
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.status, AuthSessionStatus.unavailable);
+      expect(controller.userId, 'user-a');
 
-    events.add(const AuthSession(AuthSessionStatus.unauthenticated));
-    await Future<void>.delayed(Duration.zero);
-    expect(controller.status, AuthSessionStatus.unauthenticated);
-    expect(controller.userId, isNull);
-    controller.dispose();
-    await events.close();
-  });
+      events.add(const AuthSession(AuthSessionStatus.unauthenticated));
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.status, AuthSessionStatus.unauthenticated);
+      expect(controller.userId, isNull);
+      controller.dispose();
+      await events.close();
+    },
+  );
 
   test(
     'account replacement increments identity generation without status change',

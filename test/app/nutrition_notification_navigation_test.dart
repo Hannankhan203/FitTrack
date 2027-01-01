@@ -61,7 +61,8 @@ class _EmptyMealRepository implements MealRepository {
   Future<MealRepositoryResult<void>> delete(
     String id, {
     DateTime? expectedUpdatedAt,
-  }) async => const MealRepositoryFailure(MealRepositoryFailureKind.unavailable);
+  }) async =>
+      const MealRepositoryFailure(MealRepositoryFailureKind.unavailable);
 
   @override
   Future<MealRepositoryResult<List<MealEntry>>> listForDate(
@@ -84,7 +85,8 @@ class _EmptyMealRepository implements MealRepository {
     String id,
     MealEntryDraft draft, {
     DateTime? expectedUpdatedAt,
-  }) async => const MealRepositoryFailure(MealRepositoryFailureKind.unavailable);
+  }) async =>
+      const MealRepositoryFailure(MealRepositoryFailureKind.unavailable);
 }
 
 class _EmptyNutritionGoalsRepository implements NutritionGoalsRepository {
@@ -190,7 +192,10 @@ void main() {
         );
         await tester.pump();
 
-        expect(nutritionController.pendingDestination?.mealType, MealType.dinner);
+        expect(
+          nutritionController.pendingDestination?.mealType,
+          MealType.dinner,
+        );
         expect(nutritionRepo.requestPermissionCalls, 0);
 
         restoreCompleter.complete(
@@ -199,7 +204,10 @@ void main() {
         await _pumpSettledFrames(tester);
 
         expect(find.byKey(const Key('profile_gate_retry')), findsOneWidget);
-        expect(nutritionController.pendingDestination?.mealType, MealType.dinner);
+        expect(
+          nutritionController.pendingDestination?.mealType,
+          MealType.dinner,
+        );
 
         profiles.profile.loadOverride = null;
         await tester.tap(find.byKey(const Key('profile_gate_retry')));
@@ -275,7 +283,8 @@ void main() {
 
           nutritionRepo.destinationHandler?.call(
             const NutritionNotificationDestination(
-              destination: NutritionNotificationDestination.destinationNutrition,
+              destination:
+                  NutritionNotificationDestination.destinationNutrition,
               mealType: null,
             ),
           );
@@ -294,7 +303,9 @@ void main() {
           // Duplicate identical tap while already pending/handled does not double-push
           await _pumpSettledFrames(tester);
           expect(
-            tester.widget<NutritionPage>(find.byType(NutritionPage)).navigationRequestId,
+            tester
+                .widget<NutritionPage>(find.byType(NutritionPage))
+                .navigationRequestId,
             firstRequestId,
           );
 
@@ -396,7 +407,9 @@ void main() {
         );
         expect(nutritionPage.requestedSection, isNull);
         expect(
-          tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+          tester
+              .widget<NavigationBar>(find.byType(NavigationBar))
+              .selectedIndex,
           0,
         );
       },

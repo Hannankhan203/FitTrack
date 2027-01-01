@@ -127,118 +127,30 @@ void main() {
   });
 
   group('WeightManagementPage read-through cache widget tests', () {
-    testWidgets('restores latest weight on offline restart, blocks foreign owner & auth errors, and clears on sign-out', (tester) async {
-      final kv = _MemKv();
-      final now = DateTime(2026, 4, 6, 16, 0);
-      final authRepo = FakeAuthRepository(
-        initialStatus: AuthSessionStatus.authenticated,
-        initialUserId: _ownerA,
-      );
-      final authController = AuthSessionController(authRepo);
-      await authController.start();
+    testWidgets(
+      'restores latest weight on offline restart, blocks foreign owner & auth errors, and clears on sign-out',
+      (tester) async {
+        final kv = _MemKv();
+        final now = DateTime(2026, 4, 6, 16, 0);
+        final authRepo = FakeAuthRepository(
+          initialStatus: AuthSessionStatus.authenticated,
+          initialUserId: _ownerA,
+        );
+        final authController = AuthSessionController(authRepo);
+        await authController.start();
 
-      final recordsRepo = _FakeWeightRecords()
-        ..values = [
-          _record(
-            id: '123e4567-e89b-42d3-a456-426614174502',
-            owner: _ownerA,
-            measuredOn: DateTime.utc(2026, 4, 1),
-            kg: 75.8,
-          ),
-        ];
-      final goalsRepo = _FakeWeightGoals();
-
-      Widget buildApp() => FitTrackMotionScope(
-        config: const FitTrackMotionConfig(reducedMotion: true),
-        child: MaterialApp(
-          theme: AppTheme.light,
-          home: AuthRepositoryScope(
-            repository: authRepo,
-            sessionController: authController,
-            child: WeightManagementPage(
-              repositories: WeightRepositories(
-                records: recordsRepo,
-                goals: goalsRepo,
-                authenticatedUserId: () => authController.userId,
-              ),
-              cache: LocalLatestWeightCache(store: kv, clock: () => now),
-              clock: () => now,
+        final recordsRepo = _FakeWeightRecords()
+          ..values = [
+            _record(
+              id: '123e4567-e89b-42d3-a456-426614174502',
+              owner: _ownerA,
+              measuredOn: DateTime.utc(2026, 4, 1),
+              kg: 75.8,
             ),
-          ),
-        ),
-      );
+          ];
+        final goalsRepo = _FakeWeightGoals();
 
-      // Online load caches latest measurement.
-      await tester.pumpWidget(buildApp());
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('weight_latest_value')), findsOneWidget);
-      expect(find.text('75.8 kg'), findsWidgets);
-      expect(find.byKey(const Key('weight_cached_banner')), findsNothing);
-
-      // Cold restart while offline restores latest cached weight + cached notices.
-      recordsRepo.failureKind = WeightFailureKind.unavailable;
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpAndSettle();
-
-      await tester.pumpWidget(buildApp());
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const Key('weight_cached_banner')), findsOneWidget);
-      expect(find.byKey(const Key('weight_cached_history_notice')), findsOneWidget);
-      expect(find.text('75.8 kg'), findsWidgets);
-
-      // Authoritative failure must never use cache.
-      recordsRepo.failureKind = WeightFailureKind.permissionDenied;
-      await tester.tap(find.byKey(const Key('weight_cached_retry')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('weight_load_error')), findsOneWidget);
-      expect(find.text('75.8 kg'), findsNothing);
-
-      // Foreign account offline cannot read Owner A's cached weight.
-      recordsRepo.failureKind = WeightFailureKind.unavailable;
-      authRepo.emitSession(AuthSessionStatus.authenticated, userId: _ownerB);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('weight_load_error')), findsOneWidget);
-      expect(find.text('75.8 kg'), findsNothing);
-
-      // Sign-out clears cached weight state.
-      authRepo.emitSession(AuthSessionStatus.unauthenticated);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('weight_cached_banner')), findsNothing);
-    });
-
-    testWidgets('replaces cached latest weight and clears cached notices on online recovery', (tester) async {
-      final kv = _MemKv();
-      final now = DateTime(2026, 4, 6, 16, 0);
-      final authRepo = FakeAuthRepository(
-        initialStatus: AuthSessionStatus.authenticated,
-        initialUserId: _ownerA,
-      );
-      final authController = AuthSessionController(authRepo);
-      await authController.start();
-      addTearDown(() async {
-        authController.dispose();
-        await authRepo.changes.close();
-      });
-
-      final cache = LocalLatestWeightCache(store: kv, clock: () => now);
-      await cache.write(
-        _ownerA,
-        latest: _record(
-          id: '123e4567-e89b-42d3-a456-426614174503',
-          owner: _ownerA,
-          measuredOn: DateTime.utc(2026, 4, 1),
-          kg: 75.8,
-        ),
-        cachedAt: now,
-      );
-
-      final recordsRepo = _FakeWeightRecords()
-        ..failureKind = WeightFailureKind.unavailable;
-      final goalsRepo = _FakeWeightGoals();
-
-      await tester.pumpWidget(
-        FitTrackMotionScope(
+        Widget buildApp() => FitTrackMotionScope(
           config: const FitTrackMotionConfig(reducedMotion: true),
           child: MaterialApp(
             theme: AppTheme.light,
@@ -251,57 +163,158 @@ void main() {
                   goals: goalsRepo,
                   authenticatedUserId: () => authController.userId,
                 ),
-                cache: cache,
+                cache: LocalLatestWeightCache(store: kv, clock: () => now),
                 clock: () => now,
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('weight_cached_banner')), findsOneWidget);
-      expect(
-        find.byKey(const Key('weight_cached_history_notice')),
-        findsOneWidget,
-      );
-      expect(find.text('75.8 kg'), findsWidgets);
+        );
 
-      // Connectivity returns with fresh weight measurement.
-      recordsRepo
-        ..failureKind = null
-        ..values = [
-          _record(
-            id: '123e4567-e89b-42d3-a456-426614174504',
-            owner: _ownerA,
-            measuredOn: DateTime.utc(2026, 4, 6),
-            kg: 74.1,
-          ),
-        ];
-      await tester.tap(find.byKey(const Key('weight_cached_retry')));
-      await tester.pumpAndSettle();
+        // Online load caches latest measurement.
+        await tester.pumpWidget(buildApp());
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('weight_latest_value')), findsOneWidget);
+        expect(find.text('75.8 kg'), findsWidgets);
+        expect(find.byKey(const Key('weight_cached_banner')), findsNothing);
 
-      expect(find.byKey(const Key('weight_cached_banner')), findsNothing);
-      expect(
-        find.byKey(const Key('weight_cached_history_notice')),
-        findsNothing,
-      );
-      expect(find.text('74.1 kg'), findsWidgets);
-    });
-  });
+        // Cold restart while offline restores latest cached weight + cached notices.
+        recordsRepo.failureKind = WeightFailureKind.unavailable;
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
 
-  test('LocalLatestWeightCache degrades gracefully when storage throws', () async {
-    final cache = LocalLatestWeightCache(
-      store: _ThrowingKv(),
-      clock: () => DateTime.utc(2026, 4, 6, 10),
+        await tester.pumpWidget(buildApp());
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('weight_cached_banner')), findsOneWidget);
+        expect(
+          find.byKey(const Key('weight_cached_history_notice')),
+          findsOneWidget,
+        );
+        expect(find.text('75.8 kg'), findsWidgets);
+
+        // Authoritative failure must never use cache.
+        recordsRepo.failureKind = WeightFailureKind.permissionDenied;
+        await tester.tap(find.byKey(const Key('weight_cached_retry')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('weight_load_error')), findsOneWidget);
+        expect(find.text('75.8 kg'), findsNothing);
+
+        // Foreign account offline cannot read Owner A's cached weight.
+        recordsRepo.failureKind = WeightFailureKind.unavailable;
+        authRepo.emitSession(AuthSessionStatus.authenticated, userId: _ownerB);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('weight_load_error')), findsOneWidget);
+        expect(find.text('75.8 kg'), findsNothing);
+
+        // Sign-out clears cached weight state.
+        authRepo.emitSession(AuthSessionStatus.unauthenticated);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('weight_cached_banner')), findsNothing);
+      },
     );
-    await cache.write(_ownerA, latest: null);
-    expect(await cache.read(_ownerA), isNull);
+
+    testWidgets(
+      'replaces cached latest weight and clears cached notices on online recovery',
+      (tester) async {
+        final kv = _MemKv();
+        final now = DateTime(2026, 4, 6, 16, 0);
+        final authRepo = FakeAuthRepository(
+          initialStatus: AuthSessionStatus.authenticated,
+          initialUserId: _ownerA,
+        );
+        final authController = AuthSessionController(authRepo);
+        await authController.start();
+        addTearDown(() async {
+          authController.dispose();
+          await authRepo.changes.close();
+        });
+
+        final cache = LocalLatestWeightCache(store: kv, clock: () => now);
+        await cache.write(
+          _ownerA,
+          latest: _record(
+            id: '123e4567-e89b-42d3-a456-426614174503',
+            owner: _ownerA,
+            measuredOn: DateTime.utc(2026, 4, 1),
+            kg: 75.8,
+          ),
+          cachedAt: now,
+        );
+
+        final recordsRepo = _FakeWeightRecords()
+          ..failureKind = WeightFailureKind.unavailable;
+        final goalsRepo = _FakeWeightGoals();
+
+        await tester.pumpWidget(
+          FitTrackMotionScope(
+            config: const FitTrackMotionConfig(reducedMotion: true),
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: AuthRepositoryScope(
+                repository: authRepo,
+                sessionController: authController,
+                child: WeightManagementPage(
+                  repositories: WeightRepositories(
+                    records: recordsRepo,
+                    goals: goalsRepo,
+                    authenticatedUserId: () => authController.userId,
+                  ),
+                  cache: cache,
+                  clock: () => now,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('weight_cached_banner')), findsOneWidget);
+        expect(
+          find.byKey(const Key('weight_cached_history_notice')),
+          findsOneWidget,
+        );
+        expect(find.text('75.8 kg'), findsWidgets);
+
+        // Connectivity returns with fresh weight measurement.
+        recordsRepo
+          ..failureKind = null
+          ..values = [
+            _record(
+              id: '123e4567-e89b-42d3-a456-426614174504',
+              owner: _ownerA,
+              measuredOn: DateTime.utc(2026, 4, 6),
+              kg: 74.1,
+            ),
+          ];
+        await tester.tap(find.byKey(const Key('weight_cached_retry')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('weight_cached_banner')), findsNothing);
+        expect(
+          find.byKey(const Key('weight_cached_history_notice')),
+          findsNothing,
+        );
+        expect(find.text('74.1 kg'), findsWidgets);
+      },
+    );
   });
+
+  test(
+    'LocalLatestWeightCache degrades gracefully when storage throws',
+    () async {
+      final cache = LocalLatestWeightCache(
+        store: _ThrowingKv(),
+        clock: () => DateTime.utc(2026, 4, 6, 10),
+      );
+      await cache.write(_ownerA, latest: null);
+      expect(await cache.read(_ownerA), isNull);
+    },
+  );
 }
 
 class _ThrowingKv implements LocalJsonKeyValueStore {
   @override
-  Future<String?> readString(String key) => Future.error(StateError('disk error'));
+  Future<String?> readString(String key) =>
+      Future.error(StateError('disk error'));
 
   @override
   Future<bool> writeString(String key, String value) =>

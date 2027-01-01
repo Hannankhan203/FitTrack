@@ -394,7 +394,9 @@ class MethodChannelWorkoutReminderService implements WorkoutReminderRepository {
     try {
       final raw = await _methodChannel.invokeMethod<Object?>(method);
       if (raw is Map<Object?, Object?>) {
-        final parsed = WorkoutNotificationPermissionSnapshot.fromChannelMap(raw);
+        final parsed = WorkoutNotificationPermissionSnapshot.fromChannelMap(
+          raw,
+        );
         if (parsed.status == WorkoutReminderPermissionStatus.unavailable) {
           return const WorkoutReminderFailure<
             WorkoutNotificationPermissionSnapshot

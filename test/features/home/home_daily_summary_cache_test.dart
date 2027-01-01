@@ -326,9 +326,12 @@ HomeDashboardDailySummary _fullSummary({
           carbohydratesG: 180,
           fatG: 50,
           entryCount: 3,
-          mealCounts: {for (final t in MealType.values) t: t == MealType.lunch ? 3 : 0},
+          mealCounts: {
+            for (final t in MealType.values) t: t == MealType.lunch ? 3 : 0,
+          },
           mealCalories: {
-            for (final t in MealType.values) t: t == MealType.lunch ? calories : 0,
+            for (final t in MealType.values)
+              t: t == MealType.lunch ? calories : 0,
           },
         ),
         goals: HomeDashboardAvailable(
@@ -543,9 +546,13 @@ void main() {
               carbohydratesG: 200,
               fatG: 55,
               entryCount: 4,
-              mealCounts: {for (final t in MealType.values) t: t == MealType.dinner ? 4 : 0},
+              mealCounts: {
+                for (final t in MealType.values)
+                  t: t == MealType.dinner ? 4 : 0,
+              },
               mealCalories: {
-                for (final t in MealType.values) t: t == MealType.dinner ? 1900 : 0,
+                for (final t in MealType.values)
+                  t: t == MealType.dinner ? 1900 : 0,
               },
             ),
             goals: const HomeDashboardAvailable(null),
@@ -564,20 +571,26 @@ void main() {
           HomeDashboardUnavailableReason.unavailable,
         ),
       );
-      await cache.writeAvailableSections(_ownerA, summary: partialLive, cachedAt: t2);
+      await cache.writeAvailableSections(
+        _ownerA,
+        summary: partialLive,
+        cachedAt: t2,
+      );
       final restored = await cache.restoreTransientSections(
         _ownerA,
         liveSummary: partialLive,
       );
       expect(restored.usedCache, isTrue);
       expect(
-        (restored.summary.hydration as HomeDashboardAvailable<HomeDashboardHydrationSummary>)
+        (restored.summary.hydration
+                as HomeDashboardAvailable<HomeDashboardHydrationSummary>)
             .value
             .consumedMl,
         1500,
       );
       expect(
-        (restored.summary.nutrition as HomeDashboardAvailable<HomeDashboardNutritionSummary>)
+        (restored.summary.nutrition
+                as HomeDashboardAvailable<HomeDashboardNutritionSummary>)
             .value
             .intake
             .caloriesKcal,
@@ -598,69 +611,72 @@ void main() {
   });
 
   group('HomePage read-through cache widget behavior', () {
-    testWidgets('restores cached daily summary on cold restart while offline and hides on sign-out', (tester) async {
-      final kv = _MemKv();
-      final now = DateTime(2026, 4, 6, 12, 30);
-      final authRepo = FakeAuthRepository(
-        initialStatus: AuthSessionStatus.authenticated,
-        initialUserId: _ownerA,
-      );
-      final authController = AuthSessionController(authRepo);
-      await authController.start();
+    testWidgets(
+      'restores cached daily summary on cold restart while offline and hides on sign-out',
+      (tester) async {
+        final kv = _MemKv();
+        final now = DateTime(2026, 4, 6, 12, 30);
+        final authRepo = FakeAuthRepository(
+          initialStatus: AuthSessionStatus.authenticated,
+          initialUserId: _ownerA,
+        );
+        final authController = AuthSessionController(authRepo);
+        await authController.start();
 
-      final harness = _HomeDashboardTestHarness(
-        owner: () => authController.userId,
-        clock: () => now,
-        hydrationMl: 1800,
-        weightKg: 74.2,
-      );
-      addTearDown(harness.repository.dispose);
-
-      final cache = LocalHomeDailySummaryCache(store: kv, clock: () => now);
-      await tester.pumpWidget(
-        _wrapHome(
-          repo: harness.repository,
-          cache: cache,
-          kv: kv,
+        final harness = _HomeDashboardTestHarness(
+          owner: () => authController.userId,
           clock: () => now,
-          authController: authController,
-        ),
-      );
-      await tester.pumpAndSettle();
+          hydrationMl: 1800,
+          weightKg: 74.2,
+        );
+        addTearDown(harness.repository.dispose);
 
-      expect(find.byKey(const Key('home_cached_banner')), findsNothing);
-      expect(find.text('1,650 kcal'), findsOneWidget);
-      expect(find.text('1.80 L'), findsOneWidget);
+        final cache = LocalHomeDailySummaryCache(store: kv, clock: () => now);
+        await tester.pumpWidget(
+          _wrapHome(
+            repo: harness.repository,
+            cache: cache,
+            kv: kv,
+            clock: () => now,
+            authController: authController,
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      // Recreate HomePage completely (cold restart) while offline.
-      harness.shouldThrow = true;
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpAndSettle();
+        expect(find.byKey(const Key('home_cached_banner')), findsNothing);
+        expect(find.text('1,650 kcal'), findsOneWidget);
+        expect(find.text('1.80 L'), findsOneWidget);
 
-      await tester.pumpWidget(
-        _wrapHome(
-          repo: harness.repository,
-          cache: LocalHomeDailySummaryCache(store: kv, clock: () => now),
-          kv: kv,
-          clock: () => now,
-          authController: authController,
-        ),
-      );
-      await tester.pumpAndSettle();
+        // Recreate HomePage completely (cold restart) while offline.
+        harness.shouldThrow = true;
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('home_cached_banner')), findsOneWidget);
-      expect(find.text('Showing cached data'), findsOneWidget);
-      expect(find.text('1,650 kcal'), findsOneWidget);
-      expect(find.text('1.80 L'), findsOneWidget);
-      expect(find.text('74.20 kg'), findsOneWidget);
+        await tester.pumpWidget(
+          _wrapHome(
+            repo: harness.repository,
+            cache: LocalHomeDailySummaryCache(store: kv, clock: () => now),
+            kv: kv,
+            clock: () => now,
+            authController: authController,
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      // Signing out clears displayed cached metrics immediately.
-      authRepo.emitSession(AuthSessionStatus.unauthenticated);
-      await tester.pumpAndSettle();
+        expect(find.byKey(const Key('home_cached_banner')), findsOneWidget);
+        expect(find.text('Showing cached data'), findsOneWidget);
+        expect(find.text('1,650 kcal'), findsOneWidget);
+        expect(find.text('1.80 L'), findsOneWidget);
+        expect(find.text('74.20 kg'), findsOneWidget);
 
-      expect(find.byKey(const Key('home_cached_banner')), findsNothing);
-      expect(find.text('1,650 kcal'), findsNothing);
-      expect(find.text('1.80 L'), findsNothing);
-    });
+        // Signing out clears displayed cached metrics immediately.
+        authRepo.emitSession(AuthSessionStatus.unauthenticated);
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('home_cached_banner')), findsNothing);
+        expect(find.text('1,650 kcal'), findsNothing);
+        expect(find.text('1.80 L'), findsNothing);
+      },
+    );
   });
 }

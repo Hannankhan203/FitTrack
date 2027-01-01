@@ -238,89 +238,82 @@ void main() {
       expect(training.summaryLabel, '1/2 scheduled · 1 upcoming · 1 bonus');
     });
 
-    test(
-      'today unlogged and future scheduled Training days remain upcoming, never missed',
-      () {
-        // Mon/Wed/Fri scheduled; today is Wed Dec 23 (unlogged).
-        final summary = buildWeek(
-          days: [
-            HomeDashboardWeeklyDay(date: mon, completedStrengthWorkouts: 1),
-            emptyDay(tue),
-            emptyDay(wed),
-          ],
-        );
+    test('today unlogged and future scheduled Training days remain upcoming, never missed', () {
+      // Mon/Wed/Fri scheduled; today is Wed Dec 23 (unlogged).
+      final summary = buildWeek(
+        days: [
+          HomeDashboardWeeklyDay(date: mon, completedStrengthWorkouts: 1),
+          emptyDay(tue),
+          emptyDay(wed),
+        ],
+      );
 
-        final matrix = WeeklyProgressAnalytics(
-          current: summary,
-          previous: null,
-          comparisonDayCount: 3,
-          today: wed,
-          scheduleResolver: (kind, _) =>
-              kind == WeeklyConsistencyRowKind.training
-              ? FixedWeekdaysTrackingSchedule(
-                  weekdays: const {
-                    DateTime.monday,
-                    DateTime.wednesday,
-                    DateTime.friday,
-                  },
-                  effectiveFrom: mon,
-                )
-              : const UnconfiguredTrackingSchedule(),
-        ).consistencyMatrix;
+      final matrix = WeeklyProgressAnalytics(
+        current: summary,
+        previous: null,
+        comparisonDayCount: 3,
+        today: wed,
+        scheduleResolver: (kind, _) => kind == WeeklyConsistencyRowKind.training
+            ? FixedWeekdaysTrackingSchedule(
+                weekdays: const {
+                  DateTime.monday,
+                  DateTime.wednesday,
+                  DateTime.friday,
+                },
+                effectiveFrom: mon,
+              )
+            : const UnconfiguredTrackingSchedule(),
+      ).consistencyMatrix;
 
-        final training = rowFor(matrix, WeeklyConsistencyRowKind.training);
-        expect(training.missedDays, 0);
-        expect(training.cells[2].status, WeeklyConsistencyStatus.upcoming);
-        expect(training.upcomingScheduledDays, 2); // Wed (today) + Fri (future)
-        expect(training.summaryLabel, '1/1 scheduled · 2 upcoming');
-      },
-    );
+      final training = rowFor(matrix, WeeklyConsistencyRowKind.training);
+      expect(training.missedDays, 0);
+      expect(training.cells[2].status, WeeklyConsistencyStatus.upcoming);
+      expect(training.upcomingScheduledDays, 2); // Wed (today) + Fri (future)
+      expect(training.summaryLabel, '1/1 scheduled · 2 upcoming');
+    });
 
-    test(
-      'Steps and Hydration evaluate daily numeric goals without weekly schedule constraints',
-      () {
-        // Completed week: Steps has 5 logged (3 hit, 2 below target, 2 notRecorded).
-        // Hydration has 4 logged (3 hit, 1 below target, 3 notRecorded).
-        final summary = buildWeek(
-          days: [
-            HomeDashboardWeeklyDay(date: mon, steps: 10000, hydrationMl: 2500),
-            HomeDashboardWeeklyDay(date: tue, steps: 10200, hydrationMl: 2100),
-            HomeDashboardWeeklyDay(date: wed, steps: 11000, hydrationMl: 2200),
-            HomeDashboardWeeklyDay(date: thu, steps: 6000, hydrationMl: 1200),
-            HomeDashboardWeeklyDay(date: fri, steps: 0),
-            emptyDay(sat),
-            emptyDay(sun),
-          ],
-          stepsGoal: 10000,
-          hydrationGoalMl: 2000,
-        );
+    test('Steps and Hydration evaluate daily numeric goals without weekly schedule constraints', () {
+      // Completed week: Steps has 5 logged (3 hit, 2 below target, 2 notRecorded).
+      // Hydration has 4 logged (3 hit, 1 below target, 3 notRecorded).
+      final summary = buildWeek(
+        days: [
+          HomeDashboardWeeklyDay(date: mon, steps: 10000, hydrationMl: 2500),
+          HomeDashboardWeeklyDay(date: tue, steps: 10200, hydrationMl: 2100),
+          HomeDashboardWeeklyDay(date: wed, steps: 11000, hydrationMl: 2200),
+          HomeDashboardWeeklyDay(date: thu, steps: 6000, hydrationMl: 1200),
+          HomeDashboardWeeklyDay(date: fri, steps: 0),
+          emptyDay(sat),
+          emptyDay(sun),
+        ],
+        stepsGoal: 10000,
+        hydrationGoalMl: 2000,
+      );
 
-        final matrix = WeeklyProgressAnalytics(
-          current: summary,
-          previous: null,
-          comparisonDayCount: 7,
-          today: DateTime.utc(2026, 12, 28),
-          scheduleResolver: (_, _) => const UnconfiguredTrackingSchedule(),
-        ).consistencyMatrix;
+      final matrix = WeeklyProgressAnalytics(
+        current: summary,
+        previous: null,
+        comparisonDayCount: 7,
+        today: DateTime.utc(2026, 12, 28),
+        scheduleResolver: (_, _) => const UnconfiguredTrackingSchedule(),
+      ).consistencyMatrix;
 
-        final steps = rowFor(matrix, WeeklyConsistencyRowKind.steps);
-        expect(steps.scheduleActive, isFalse);
-        expect(steps.missedDays, 0);
-        expect(steps.summaryLabel, '5/7 logged · 3 hit');
-        expect(steps.cells[0].status, WeeklyConsistencyStatus.goalMet);
-        expect(steps.cells[3].status, WeeklyConsistencyStatus.belowTarget);
-        expect(steps.cells[4].status, WeeklyConsistencyStatus.belowTarget);
-        expect(steps.cells[5].status, WeeklyConsistencyStatus.notRecorded);
+      final steps = rowFor(matrix, WeeklyConsistencyRowKind.steps);
+      expect(steps.scheduleActive, isFalse);
+      expect(steps.missedDays, 0);
+      expect(steps.summaryLabel, '5/7 logged · 3 hit');
+      expect(steps.cells[0].status, WeeklyConsistencyStatus.goalMet);
+      expect(steps.cells[3].status, WeeklyConsistencyStatus.belowTarget);
+      expect(steps.cells[4].status, WeeklyConsistencyStatus.belowTarget);
+      expect(steps.cells[5].status, WeeklyConsistencyStatus.notRecorded);
 
-        final hydration = rowFor(matrix, WeeklyConsistencyRowKind.hydration);
-        expect(hydration.scheduleActive, isFalse);
-        expect(hydration.missedDays, 0);
-        expect(hydration.summaryLabel, '4/7 logged · 3 hit');
-        expect(hydration.cells[0].status, WeeklyConsistencyStatus.goalMet);
-        expect(hydration.cells[3].status, WeeklyConsistencyStatus.belowTarget);
-        expect(hydration.cells[4].status, WeeklyConsistencyStatus.notRecorded);
-      },
-    );
+      final hydration = rowFor(matrix, WeeklyConsistencyRowKind.hydration);
+      expect(hydration.scheduleActive, isFalse);
+      expect(hydration.missedDays, 0);
+      expect(hydration.summaryLabel, '4/7 logged · 3 hit');
+      expect(hydration.cells[0].status, WeeklyConsistencyStatus.goalMet);
+      expect(hydration.cells[3].status, WeeklyConsistencyStatus.belowTarget);
+      expect(hydration.cells[4].status, WeeklyConsistencyStatus.notRecorded);
+    });
 
     test('effective-dated history protects prior weeks, next-Monday edits, and clearing', () {
       final history = TrackingScheduleHistory.fromEntries([
@@ -434,8 +427,7 @@ void main() {
         previous: null,
         comparisonDayCount: 3,
         today: thu,
-        scheduleResolver: (kind, _) =>
-            kind == WeeklyConsistencyRowKind.training
+        scheduleResolver: (kind, _) => kind == WeeklyConsistencyRowKind.training
             ? FixedWeekdaysTrackingSchedule(
                 weekdays: const {
                   DateTime.monday,
@@ -556,11 +548,7 @@ void main() {
             consumedCaloriesKcal: 1950,
             steps: 7200,
           ),
-          HomeDashboardWeeklyDay(
-            date: wed,
-            steps: 11200,
-            hydrationMl: 1400,
-          ),
+          HomeDashboardWeeklyDay(date: wed, steps: 11200, hydrationMl: 1400),
           emptyDay(thu),
           emptyDay(fri),
           emptyDay(sat),
@@ -666,7 +654,10 @@ void main() {
       );
       final partialMatrix = partialAnalytics.consistencyMatrix;
 
-      final nutrition = rowFor(partialMatrix, WeeklyConsistencyRowKind.nutrition);
+      final nutrition = rowFor(
+        partialMatrix,
+        WeeklyConsistencyRowKind.nutrition,
+      );
       expect(nutrition.scheduleActive, isFalse);
       expect(nutrition.partial, isTrue);
       expect(nutrition.missedDays, 0);
@@ -674,7 +665,10 @@ void main() {
       expect(nutrition.cells[1].status, WeeklyConsistencyStatus.partial);
       expect(nutrition.cells[2].status, WeeklyConsistencyStatus.partial);
 
-      final hydration = rowFor(partialMatrix, WeeklyConsistencyRowKind.hydration);
+      final hydration = rowFor(
+        partialMatrix,
+        WeeklyConsistencyRowKind.hydration,
+      );
       expect(hydration.scheduleActive, isFalse);
       expect(hydration.partial, isTrue);
       expect(hydration.missedDays, 0);
@@ -741,27 +735,30 @@ void main() {
       );
     });
 
-    test('fixed Training schedule with zero elapsed days never displays 0/0', () {
-      // Only Monday/Tuesday elapsed, scheduled Friday only.
-      final summary = buildWeek(days: [emptyDay(mon), emptyDay(tue)]);
-      final matrix = WeeklyProgressAnalytics(
-        current: summary,
-        previous: null,
-        comparisonDayCount: 2,
-        today: tue,
-        scheduleResolver: (kind, _) =>
-            kind == WeeklyConsistencyRowKind.training
-            ? FixedWeekdaysTrackingSchedule(
-                weekdays: const {DateTime.friday},
-                effectiveFrom: mon,
-              )
-            : const UnconfiguredTrackingSchedule(),
-      ).consistencyMatrix;
+    test(
+      'fixed Training schedule with zero elapsed days never displays 0/0',
+      () {
+        // Only Monday/Tuesday elapsed, scheduled Friday only.
+        final summary = buildWeek(days: [emptyDay(mon), emptyDay(tue)]);
+        final matrix = WeeklyProgressAnalytics(
+          current: summary,
+          previous: null,
+          comparisonDayCount: 2,
+          today: tue,
+          scheduleResolver: (kind, _) =>
+              kind == WeeklyConsistencyRowKind.training
+              ? FixedWeekdaysTrackingSchedule(
+                  weekdays: const {DateTime.friday},
+                  effectiveFrom: mon,
+                )
+              : const UnconfiguredTrackingSchedule(),
+        ).consistencyMatrix;
 
-      final training = rowFor(matrix, WeeklyConsistencyRowKind.training);
-      expect(training.summaryLabel, '1 upcoming');
-      expect(training.summaryLabel.contains('0/0'), isFalse);
-    });
+        final training = rowFor(matrix, WeeklyConsistencyRowKind.training);
+        expect(training.summaryLabel, '1 upcoming');
+        expect(training.summaryLabel.contains('0/0'), isFalse);
+      },
+    );
   });
 
   group('Daily Consistency schedule integration — widget & accessibility', () {

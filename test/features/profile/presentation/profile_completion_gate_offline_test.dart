@@ -98,7 +98,12 @@ void main() {
       expect(await cache.readCompleted(_ownerA), isFalse);
       expect(await cache.readCompleted('not-a-uuid'), isFalse);
       await cache.writeCompleted('not-a-uuid', completed: true);
-      expect(kv.values.containsKey('${LocalProfileCompletionCache.keyPrefix}not-a-uuid'), isFalse);
+      expect(
+        kv.values.containsKey(
+          '${LocalProfileCompletionCache.keyPrefix}not-a-uuid',
+        ),
+        isFalse,
+      );
     });
   });
 
@@ -117,13 +122,14 @@ void main() {
         addTearDown(session.dispose);
 
         // Online check succeeds and persists completion for Owner A.
-        final onlineData = FakeProfileRepositories(
-          existingProfile: _profileFor(_ownerA),
-          existingFitnessProfile: _fitnessFor(_ownerA),
-        )
-          ..profile.ownerUserId = _ownerA
-          ..fitness.ownerUserId = _ownerA
-          ..targets.ownerUserId = _ownerA;
+        final onlineData =
+            FakeProfileRepositories(
+                existingProfile: _profileFor(_ownerA),
+                existingFitnessProfile: _fitnessFor(_ownerA),
+              )
+              ..profile.ownerUserId = _ownerA
+              ..fitness.ownerUserId = _ownerA
+              ..targets.ownerUserId = _ownerA;
 
         Widget buildGateApp({
           Key? gateKey,
@@ -150,9 +156,7 @@ void main() {
           ),
         );
 
-        await tester.pumpWidget(
-          buildGateApp(repositories: onlineData.bundle),
-        );
+        await tester.pumpWidget(buildGateApp(repositories: onlineData.bundle));
         await _pumpSettleSafe(tester);
         expect(find.byType(NavigationBar), findsOneWidget);
         expect(await cache.readCompleted(_ownerA), isTrue);
@@ -239,84 +243,82 @@ void main() {
       },
     );
 
-    testWidgets(
-      'authoritative profile failure does not unlock from cache',
-      (tester) async {
-        final kv = _InMemoryKeyValueStore();
-        final cache = LocalProfileCompletionCache(store: kv);
-        await cache.writeCompleted(_ownerA, completed: true);
+    testWidgets('authoritative profile failure does not unlock from cache', (
+      tester,
+    ) async {
+      final kv = _InMemoryKeyValueStore();
+      final cache = LocalProfileCompletionCache(store: kv);
+      await cache.writeCompleted(_ownerA, completed: true);
 
-        final auth = FakeAuthRepository(
-          initialStatus: AuthSessionStatus.authenticated,
-          initialUserId: _ownerA,
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+        initialUserId: _ownerA,
+      );
+      final session = AuthSessionController(auth);
+      await session.start();
+      addTearDown(session.dispose);
+
+      final deniedData = FakeProfileRepositories()
+        ..profile.ownerUserId = _ownerA
+        ..fitness.ownerUserId = _ownerA
+        ..targets.ownerUserId = _ownerA
+        ..profile.loadOverride = const ProfileDataFailure(
+          ProfileFailureKind.permissionDenied,
         );
-        final session = AuthSessionController(auth);
-        await session.start();
-        addTearDown(session.dispose);
 
-        final deniedData = FakeProfileRepositories()
-          ..profile.ownerUserId = _ownerA
-          ..fitness.ownerUserId = _ownerA
-          ..targets.ownerUserId = _ownerA
-          ..profile.loadOverride = const ProfileDataFailure(
-            ProfileFailureKind.permissionDenied,
-          );
-
-        await tester.pumpWidget(
-          MaterialApp(
-            home: ProfileCompletionGate(
-              repositories: deniedData.bundle,
-              sessionController: session,
-              completionCache: cache,
-            ),
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ProfileCompletionGate(
+            repositories: deniedData.bundle,
+            sessionController: session,
+            completionCache: cache,
           ),
+        ),
+      );
+      await _pumpSettleSafe(tester);
+      expect(find.byKey(const Key('profile_gate_error')), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+    });
+
+    testWidgets('Owner A cache cannot unlock Owner B profile gate', (
+      tester,
+    ) async {
+      final kv = _InMemoryKeyValueStore();
+      final cache = LocalProfileCompletionCache(store: kv);
+      await cache.writeCompleted(_ownerA, completed: true);
+
+      final auth = FakeAuthRepository(
+        initialStatus: AuthSessionStatus.authenticated,
+        initialUserId: _ownerB,
+      );
+      final session = AuthSessionController(auth);
+      await session.start();
+      addTearDown(session.dispose);
+
+      final ownerBOffline = FakeProfileRepositories()
+        ..profile.ownerUserId = _ownerB
+        ..fitness.ownerUserId = _ownerB
+        ..targets.ownerUserId = _ownerB
+        ..profile.loadOverride = const ProfileDataFailure(
+          ProfileFailureKind.unavailable,
+        )
+        ..fitness.loadOverride = const ProfileDataFailure(
+          ProfileFailureKind.unavailable,
         );
-        await _pumpSettleSafe(tester);
-        expect(find.byKey(const Key('profile_gate_error')), findsOneWidget);
-        expect(find.byType(NavigationBar), findsNothing);
-      },
-    );
 
-    testWidgets(
-      'Owner A cache cannot unlock Owner B profile gate',
-      (tester) async {
-        final kv = _InMemoryKeyValueStore();
-        final cache = LocalProfileCompletionCache(store: kv);
-        await cache.writeCompleted(_ownerA, completed: true);
-
-        final auth = FakeAuthRepository(
-          initialStatus: AuthSessionStatus.authenticated,
-          initialUserId: _ownerB,
-        );
-        final session = AuthSessionController(auth);
-        await session.start();
-        addTearDown(session.dispose);
-
-        final ownerBOffline = FakeProfileRepositories()
-          ..profile.ownerUserId = _ownerB
-          ..fitness.ownerUserId = _ownerB
-          ..targets.ownerUserId = _ownerB
-          ..profile.loadOverride = const ProfileDataFailure(
-            ProfileFailureKind.unavailable,
-          )
-          ..fitness.loadOverride = const ProfileDataFailure(
-            ProfileFailureKind.unavailable,
-          );
-
-        await tester.pumpWidget(
-          MaterialApp(
-            home: ProfileCompletionGate(
-              repositories: ownerBOffline.bundle,
-              sessionController: session,
-              completionCache: cache,
-            ),
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ProfileCompletionGate(
+            repositories: ownerBOffline.bundle,
+            sessionController: session,
+            completionCache: cache,
           ),
-        );
-        await _pumpSettleSafe(tester);
-        expect(find.byKey(const Key('profile_gate_error')), findsOneWidget);
-        expect(find.byType(NavigationBar), findsNothing);
-      },
-    );
+        ),
+      );
+      await _pumpSettleSafe(tester);
+      expect(find.byKey(const Key('profile_gate_error')), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+    });
   });
 
   group('FitTrackApp auth stream error & account switching safety', () {
@@ -328,13 +330,14 @@ void main() {
           initialUserId: _ownerA,
         );
         final session = AuthSessionController(auth);
-        final profiles = FakeProfileRepositories(
-          existingProfile: _profileFor(_ownerA),
-          existingFitnessProfile: _fitnessFor(_ownerA),
-        )
-          ..profile.ownerUserId = _ownerA
-          ..fitness.ownerUserId = _ownerA
-          ..targets.ownerUserId = _ownerA;
+        final profiles =
+            FakeProfileRepositories(
+                existingProfile: _profileFor(_ownerA),
+                existingFitnessProfile: _fitnessFor(_ownerA),
+              )
+              ..profile.ownerUserId = _ownerA
+              ..fitness.ownerUserId = _ownerA
+              ..targets.ownerUserId = _ownerA;
 
         await tester.pumpWidget(
           FitTrackApp(

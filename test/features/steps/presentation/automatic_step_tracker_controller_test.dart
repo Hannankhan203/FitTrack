@@ -1933,54 +1933,51 @@ void main() {
       expect(stepsRepo.savedDrafts.single.stepCount, 700);
     });
 
-    test(
-      'preserves active tracking on transient unavailable auth status with retained userId and detaches when userId is null',
-      () async {
-        await prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true);
-        stepsRepo.saveFailure = DailyStepsFailureKind.unavailable;
+    test('preserves active tracking on transient unavailable auth status with retained userId and detaches when userId is null', () async {
+      await prefsStore.setEnabled(ownerUserId: _ownerA, enabled: true);
+      stepsRepo.saveFailure = DailyStepsFailureKind.unavailable;
 
-        await queuedController.syncWithAuthSession(
-          status: AuthSessionStatus.authenticated,
-          userId: _ownerA,
-          generation: 1,
-        );
-        sensorSource.emitReading(
-          StepSensorReading(
-            sensorKind: StepSensorKind.stepCounter,
-            rawValue: 1000,
-            timestamp: fakeNow,
-            elapsedRealtimeMs: 1000,
-          ),
-        );
-        sensorSource.emitReading(
-          StepSensorReading(
-            sensorKind: StepSensorKind.stepCounter,
-            rawValue: 1250,
-            timestamp: fakeNow.add(const Duration(seconds: 5)),
-            elapsedRealtimeMs: 6000,
-          ),
-        );
-        await queuedController.waitForPendingReadings();
-        expect(queuedController.snapshot.todaySteps, 250);
+      await queuedController.syncWithAuthSession(
+        status: AuthSessionStatus.authenticated,
+        userId: _ownerA,
+        generation: 1,
+      );
+      sensorSource.emitReading(
+        StepSensorReading(
+          sensorKind: StepSensorKind.stepCounter,
+          rawValue: 1000,
+          timestamp: fakeNow,
+          elapsedRealtimeMs: 1000,
+        ),
+      );
+      sensorSource.emitReading(
+        StepSensorReading(
+          sensorKind: StepSensorKind.stepCounter,
+          rawValue: 1250,
+          timestamp: fakeNow.add(const Duration(seconds: 5)),
+          elapsedRealtimeMs: 6000,
+        ),
+      );
+      await queuedController.waitForPendingReadings();
+      expect(queuedController.snapshot.todaySteps, 250);
 
-        // Transient stream error preserves userId -> tracking stays attached and steps stay visible.
-        await queuedController.syncWithAuthSession(
-          status: AuthSessionStatus.unavailable,
-          userId: _ownerA,
-          generation: 1,
-        );
-        expect(queuedController.snapshot.ownerUserId, _ownerA);
-        expect(queuedController.snapshot.todaySteps, 250);
+      // Transient stream error preserves userId -> tracking stays attached and steps stay visible.
+      await queuedController.syncWithAuthSession(
+        status: AuthSessionStatus.unavailable,
+        userId: _ownerA,
+        generation: 1,
+      );
+      expect(queuedController.snapshot.ownerUserId, _ownerA);
+      expect(queuedController.snapshot.todaySteps, 250);
 
-        // Cold-start unavailable with null userId detaches cleanly.
-        await queuedController.syncWithAuthSession(
-          status: AuthSessionStatus.unavailable,
-          userId: null,
-          generation: 1,
-        );
-        expect(queuedController.snapshot.ownerUserId, isNull);
-        expect(queuedController.snapshot.todaySteps, isNull);
-      },
-    );
+      // Cold-start unavailable with null userId detaches cleanly.
+      await queuedController.syncWithAuthSession(
+        status: AuthSessionStatus.unavailable,
+        userId: null,
+        generation: 1,
+      );
+      expect(queuedController.snapshot.ownerUserId, isNull);
+      expect(queuedController.snapshot.todaySteps, isNull);
+    });
   });
 }

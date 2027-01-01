@@ -68,7 +68,8 @@ class _EmptyMealRepository implements MealRepository {
   Future<MealRepositoryResult<void>> delete(
     String id, {
     DateTime? expectedUpdatedAt,
-  }) async => const MealRepositoryFailure(MealRepositoryFailureKind.unavailable);
+  }) async =>
+      const MealRepositoryFailure(MealRepositoryFailureKind.unavailable);
 
   @override
   Future<MealRepositoryResult<List<MealEntry>>> listForDate(
@@ -91,7 +92,8 @@ class _EmptyMealRepository implements MealRepository {
     String id,
     MealEntryDraft draft, {
     DateTime? expectedUpdatedAt,
-  }) async => const MealRepositoryFailure(MealRepositoryFailureKind.unavailable);
+  }) async =>
+      const MealRepositoryFailure(MealRepositoryFailureKind.unavailable);
 }
 
 class _EmptyNutritionGoalsRepository implements NutritionGoalsRepository {
@@ -324,7 +326,9 @@ void main() {
         await _pumpSettledFrames(tester);
 
         expect(
-          tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+          tester
+              .widget<NavigationBar>(find.byType(NavigationBar))
+              .selectedIndex,
           1,
         );
         final workoutsPage = tester.widget<WorkoutsPage>(
@@ -336,7 +340,10 @@ void main() {
 
         // WorkoutReminderScope is mounted above AppShell routes.
         final shellContext = tester.element(find.byType(NavigationBar));
-        expect(WorkoutReminderScope.maybeOf(shellContext), same(workoutController));
+        expect(
+          WorkoutReminderScope.maybeOf(shellContext),
+          same(workoutController),
+        );
 
         // TrackingPreferencesController weekday schedule was synced.
         expect(
@@ -462,7 +469,9 @@ void main() {
           // Additional frames do not double-consume or re-increment refreshVersion.
           await _pumpSettledFrames(tester);
           expect(
-            tester.widget<WorkoutsPage>(find.byType(WorkoutsPage)).refreshVersion,
+            tester
+                .widget<WorkoutsPage>(find.byType(WorkoutsPage))
+                .refreshVersion,
             firstRefreshVersion,
           );
 
@@ -487,7 +496,8 @@ void main() {
           // Nutrition notification routing still pops child route and opens Meals.
           nutritionRepo.destinationHandler?.call(
             const NutritionNotificationDestination(
-              destination: NutritionNotificationDestination.destinationNutrition,
+              destination:
+                  NutritionNotificationDestination.destinationNutrition,
               mealType: MealType.breakfast,
             ),
           );
@@ -580,7 +590,9 @@ void main() {
 
         expect(workoutController.pendingDestination, isNull);
         expect(
-          tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+          tester
+              .widget<NavigationBar>(find.byType(NavigationBar))
+              .selectedIndex,
           0,
         );
       },

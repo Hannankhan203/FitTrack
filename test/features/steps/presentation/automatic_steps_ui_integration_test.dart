@@ -800,12 +800,7 @@ void main() {
       (tester) async {
         final f = _UiTestFixture();
         try {
-          await _seedLiveSteps(
-            tester,
-            f,
-            ownerUserId: _owner,
-            deltaSteps: 15,
-          );
+          await _seedLiveSteps(tester, f, ownerUserId: _owner, deltaSteps: 15);
 
           await tester.pumpWidget(
             _wrap(
@@ -846,12 +841,7 @@ void main() {
         });
 
         try {
-          await _seedLiveSteps(
-            tester,
-            f,
-            ownerUserId: _owner,
-            deltaSteps: 15,
-          );
+          await _seedLiveSteps(tester, f, ownerUserId: _owner, deltaSteps: 15);
 
           await tester.pumpWidget(
             _wrap(

@@ -124,7 +124,9 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
     final repositories =
         widget.repositories ?? WeightRepositoryScope.maybeOf(context);
     final profileRepositories = ProfileRepositoryScope.maybeOf(context);
-    final nextSessionController = AuthRepositoryScope.maybeControllerOf(context);
+    final nextSessionController = AuthRepositoryScope.maybeControllerOf(
+      context,
+    );
     if (!identical(_sessionController, nextSessionController)) {
       _sessionController?.removeListener(_handleAuthSessionChanged);
       _sessionController = nextSessionController;
@@ -174,9 +176,7 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
         _profileError = null;
         _loadedOwner = signedOut ? null : currentOwner;
         _loading = !signedOut;
-        _loadError = signedOut
-            ? 'Sign in again to access weight data.'
-            : null;
+        _loadError = signedOut ? 'Sign in again to access weight data.' : null;
       });
       if (!signedOut && currentOwner != null) {
         unawaited(_load());
@@ -199,7 +199,8 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
     final profileRepositories =
         ProfileRepositoryScope.maybeOf(context) ?? _profileRepositories;
     _profileRepositories = profileRepositories;
-    if (_ownerWasBound && !OwnerScopedJsonCache.sameOwner(_loadedOwner, owner)) {
+    if (_ownerWasBound &&
+        !OwnerScopedJsonCache.sameOwner(_loadedOwner, owner)) {
       _records = const [];
       _goal = null;
       _personalProfile = null;
@@ -341,7 +342,10 @@ class _WeightManagementPageState extends State<WeightManagementPage> {
       if (owner != null && _isTransientWeightFailure(history.kind)) {
         cachedLatest = await _cache.read(owner);
         if (!mounted || token != _request) return;
-        if (!OwnerScopedJsonCache.sameOwner(repositories.currentUserId, owner) ||
+        if (!OwnerScopedJsonCache.sameOwner(
+              repositories.currentUserId,
+              owner,
+            ) ||
             _sessionController?.status == AuthSessionStatus.unauthenticated) {
           return;
         }

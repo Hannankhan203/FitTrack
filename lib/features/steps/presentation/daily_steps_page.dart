@@ -949,11 +949,13 @@ class _DailyStepsPageState extends State<DailyStepsPage>
     if (!mounted || request != _request) return;
     if (!_sameOwner(_resolveOwner(), owner)) return;
 
-    final recordFailureKind = thrownFailure ??
+    final recordFailureKind =
+        thrownFailure ??
         (recordResult is DailyStepsFailure<DailyStepRecord?>
             ? recordResult.kind
             : null);
-    final goalFailureKind = thrownFailure ??
+    final goalFailureKind =
+        thrownFailure ??
         (goalResult is DailyStepsFailure<StepGoal?> ? goalResult.kind : null);
 
     // Non-transient failures (unauthenticated, permissionDenied,
@@ -1066,9 +1068,7 @@ class _DailyStepsPageState extends State<DailyStepsPage>
         _goalHistory = hasPriorSameDay
             ? _goalHistory
             : const <StepGoalHistoryEntry>[];
-        _streakHistoryPartial = hasPriorSameDay
-            ? _streakHistoryPartial
-            : true;
+        _streakHistoryPartial = hasPriorSameDay ? _streakHistoryPartial : true;
         _streakHistoryUnavailable = hasPriorSameDay
             ? _streakHistoryUnavailable
             : true;

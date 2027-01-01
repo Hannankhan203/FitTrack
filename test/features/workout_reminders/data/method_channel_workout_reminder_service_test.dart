@@ -125,7 +125,9 @@ void main() {
         isAndroidOverride: true,
       );
 
-      final activated = await service.activateOwner('  ${_ownerA.toUpperCase()}  ');
+      final activated = await service.activateOwner(
+        '  ${_ownerA.toUpperCase()}  ',
+      );
       expect(activated, isA<WorkoutReminderSuccess<WorkoutReminderState>>());
       expect(calls.last.method, 'activateOwner');
       expect(calls.last.arguments, const <String, Object?>{
@@ -170,7 +172,10 @@ void main() {
         ],
       });
 
-      await service.setMasterEnabled(ownerUserId: _ownerA, masterEnabled: false);
+      await service.setMasterEnabled(
+        ownerUserId: _ownerA,
+        masterEnabled: false,
+      );
       expect(calls.last.method, 'setMasterEnabled');
       expect(calls.last.arguments, const <String, Object?>{
         'ownerUserId': _ownerA,
@@ -253,7 +258,11 @@ void main() {
       final opened = await service.openNotificationSettings();
       expect(
         opened,
-        isA<WorkoutReminderSuccess<bool>>().having((r) => r.value, 'value', isTrue),
+        isA<WorkoutReminderSuccess<bool>>().having(
+          (r) => r.value,
+          'value',
+          isTrue,
+        ),
       );
       expect(calls.last.method, 'openNotificationSettings');
 
@@ -298,7 +307,10 @@ void main() {
           case 'getSettings':
             throw PlatformException(code: 'storage_error', message: 'Corrupt');
           case 'syncCompletionSnapshot':
-            throw PlatformException(code: 'invalid_snapshot', message: 'Bad snapshot');
+            throw PlatformException(
+              code: 'invalid_snapshot',
+              message: 'Bad snapshot',
+            );
           default:
             return null;
         }
@@ -316,9 +328,21 @@ void main() {
       expect(
         schedFailure,
         isA<WorkoutReminderFailure<WorkoutReminderState>>()
-            .having((f) => f.kind, 'kind', WorkoutReminderFailureKind.schedulingFailed)
-            .having((f) => f.state?.scheduleStatus, 'scheduleStatus', WorkoutScheduleSyncStatus.scheduleFailed)
-            .having((f) => f.state?.errorCategory, 'errorCategory', 'alarm_schedule_failed'),
+            .having(
+              (f) => f.kind,
+              'kind',
+              WorkoutReminderFailureKind.schedulingFailed,
+            )
+            .having(
+              (f) => f.state?.scheduleStatus,
+              'scheduleStatus',
+              WorkoutScheduleSyncStatus.scheduleFailed,
+            )
+            .having(
+              (f) => f.state?.errorCategory,
+              'errorCategory',
+              'alarm_schedule_failed',
+            ),
       );
 
       final invalidSettings = await service.syncWeekdaySchedule(
@@ -328,7 +352,11 @@ void main() {
       expect(
         invalidSettings,
         isA<WorkoutReminderFailure<WorkoutReminderState>>()
-            .having((f) => f.kind, 'kind', WorkoutReminderFailureKind.invalidSettings)
+            .having(
+              (f) => f.kind,
+              'kind',
+              WorkoutReminderFailureKind.invalidSettings,
+            )
             .having(
               (f) => f.validationErrors,
               'validationErrors',
@@ -446,8 +474,16 @@ void main() {
       expect(
         unsupportedSchema,
         isA<WorkoutReminderFailure<WorkoutReminderState>>()
-            .having((f) => f.kind, 'kind', WorkoutReminderFailureKind.storageError)
-            .having((f) => f.state?.isSchemaSupported, 'isSchemaSupported', isFalse),
+            .having(
+              (f) => f.kind,
+              'kind',
+              WorkoutReminderFailureKind.storageError,
+            )
+            .having(
+              (f) => f.state?.isSchemaSupported,
+              'isSchemaSupported',
+              isFalse,
+            ),
       );
 
       // Non-Android platform fails fast with unsupportedPlatform.
@@ -467,40 +503,41 @@ void main() {
       );
     });
 
-    test('forwards warm-start onOpenDestination events for workouts only', () async {
-      final service = MethodChannelWorkoutReminderService(
-        methodChannel: channel,
-        isAndroidOverride: true,
-      );
-      final received = <WorkoutNotificationDestination>[];
-      service.setDestinationHandler(received.add);
+    test(
+      'forwards warm-start onOpenDestination events for workouts only',
+      () async {
+        final service = MethodChannelWorkoutReminderService(
+          methodChannel: channel,
+          isAndroidOverride: true,
+        );
+        final received = <WorkoutNotificationDestination>[];
+        service.setDestinationHandler(received.add);
 
-      const codec = StandardMethodCodec();
-      await messenger.handlePlatformMessage(
-        MethodChannelWorkoutReminderService.methodChannelName,
-        codec.encodeMethodCall(
-          const MethodCall(
-            'onOpenDestination',
-            <String, Object?>{'destination': 'workouts'},
+        const codec = StandardMethodCodec();
+        await messenger.handlePlatformMessage(
+          MethodChannelWorkoutReminderService.methodChannelName,
+          codec.encodeMethodCall(
+            const MethodCall('onOpenDestination', <String, Object?>{
+              'destination': 'workouts',
+            }),
           ),
-        ),
-        (_) {},
-      );
-      await messenger.handlePlatformMessage(
-        MethodChannelWorkoutReminderService.methodChannelName,
-        codec.encodeMethodCall(
-          const MethodCall(
-            'onOpenDestination',
-            <String, Object?>{'destination': 'other'},
+          (_) {},
+        );
+        await messenger.handlePlatformMessage(
+          MethodChannelWorkoutReminderService.methodChannelName,
+          codec.encodeMethodCall(
+            const MethodCall('onOpenDestination', <String, Object?>{
+              'destination': 'other',
+            }),
           ),
-        ),
-        (_) {},
-      );
+          (_) {},
+        );
 
-      expect(received, const <WorkoutNotificationDestination>[
-        WorkoutNotificationDestination(destination: 'workouts'),
-      ]);
-      service.setDestinationHandler(null);
-    });
+        expect(received, const <WorkoutNotificationDestination>[
+          WorkoutNotificationDestination(destination: 'workouts'),
+        ]);
+        service.setDestinationHandler(null);
+      },
+    );
   });
 }

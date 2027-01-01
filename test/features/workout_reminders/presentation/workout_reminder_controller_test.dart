@@ -54,12 +54,16 @@ class _FakeWorkoutHistoryRepository implements WorkoutHistoryRepository {
   @override
   Future<WorkoutResult<List<WorkoutSessionExercise>>> exercisesForSessions(
     List<String> sessionIds,
-  ) async => const WorkoutSuccess<List<WorkoutSessionExercise>>(<WorkoutSessionExercise>[]);
+  ) async => const WorkoutSuccess<List<WorkoutSessionExercise>>(
+    <WorkoutSessionExercise>[],
+  );
 
   @override
   Future<WorkoutResult<List<WorkoutPreviousPerformance>>> previousPerformance(
     String sessionId,
-  ) async => const WorkoutSuccess<List<WorkoutPreviousPerformance>>(<WorkoutPreviousPerformance>[]);
+  ) async => const WorkoutSuccess<List<WorkoutPreviousPerformance>>(
+    <WorkoutPreviousPerformance>[],
+  );
 }
 
 class _FakeCardioActivityRepository implements CardioActivityRepository {
@@ -412,8 +416,16 @@ void main() {
       expect(reminderRepo.syncWeekdayScheduleCalls, 1);
       expect(reminderRepo.syncedWeekdaySchedulesLog.single.weekdays, {1, 3, 5});
       expect(controller.settings.weekdays, {1, 3, 5});
-      expect(controller.effectiveWeekdaysForDate(DateTime(2026, 12, 30)), {1, 3, 5});
-      expect(controller.effectiveWeekdaysForDate(DateTime(2027, 1, 4)), {2, 4, 6});
+      expect(controller.effectiveWeekdaysForDate(DateTime(2026, 12, 30)), {
+        1,
+        3,
+        5,
+      });
+      expect(controller.effectiveWeekdaysForDate(DateTime(2027, 1, 4)), {
+        2,
+        4,
+        6,
+      });
 
       // Switching Training to flexibleWeekly or unconfigured keeps weekday reminders inactive.
       trackingRepo.savedEntries
@@ -488,9 +500,13 @@ void main() {
 
       // Deleting the cardio activity with workout failure still unknown -> does NOT fabricate false.
       cardioRepo.activities.clear();
-      final syncCallsBeforeDeleteFail = reminderRepo.syncCompletionSnapshotCalls;
+      final syncCallsBeforeDeleteFail =
+          reminderRepo.syncCompletionSnapshotCalls;
       await controller.syncCompletionIfPresent();
-      expect(reminderRepo.syncCompletionSnapshotCalls, syncCallsBeforeDeleteFail);
+      expect(
+        reminderRepo.syncCompletionSnapshotCalls,
+        syncCallsBeforeDeleteFail,
+      );
       expect(controller.isCompletedToday, isTrue);
 
       // Once workout repo recovers with 0 sessions, deletion re-evaluation clears completedToday to false.
@@ -605,7 +621,9 @@ void main() {
       final ownerSwitchPending = controller.syncCompletionIfPresent(
         completionQuery: (_, _) => queryCompleter.future,
       );
-      unawaited(controller.syncOwner(_ownerB, syncScheduleAndCompletion: false));
+      unawaited(
+        controller.syncOwner(_ownerB, syncScheduleAndCompletion: false),
+      );
       queryCompleter.complete(true);
       await ownerSwitchPending;
       await controller.waitForPendingOperations();
@@ -693,22 +711,120 @@ void main() {
       expect(controller.status, WorkoutReminderControllerStatus.ready);
     });
 
+    test('saveSettings enforces dynamic capacity before calling repository while accepting exact capacity and normalized master/weekday updates', () async {
+      final now = DateTime(2026, 12, 30, 10, 0);
+      final reminderRepo = FakeWorkoutReminderRepository(now: () => now)
+        ..preservedSettingsByOwner[_ownerA] = WorkoutReminderSettings(
+          masterEnabled: false,
+          startMinuteOfDay: 540,
+          endMinuteOfDay: 1200, // 09:00-20:00 -> max 8
+          remindersPerDay: 8,
+          weekdays: const <int>[1, 3],
+        );
+      final trackingRepo = _FakeTrackingScheduleRepository(userId: _ownerA);
+      trackingRepo.savedEntries.add(
+        TrackingScheduleEntry(
+          id: '523e4567-e89b-42d3-a456-000000000010',
+          userId: _ownerA,
+          category: TrackingScheduleCategory.training,
+          schedule: FixedWeekdaysTrackingSchedule(
+            weekdays: const <int>{2, 4},
+            effectiveFrom: DateTime(2026, 12, 28),
+          ),
+          createdAt: now.toUtc(),
+          updatedAt: now.toUtc(),
+        ),
+      );
+      final trackingController = TrackingPreferencesController(
+        trackingRepo,
+        clock: () => now,
+      );
+      await trackingController.load();
+
+      final controller = WorkoutReminderController(
+        repository: reminderRepo,
+        now: () => now,
+      );
+      addTearDown(() {
+        controller.dispose();
+        trackingController.dispose();
+        trackingRepo.dispose();
+      });
+
+      await controller.syncOwner(_ownerA, syncScheduleAndCompletion: false);
+      expect(controller.settings.remindersPerDay, 8);
+
+      // Count above effective capacity (9 > 8) fails locally before repository invocation.
+      final oversized = WorkoutReminderSettings(
+        masterEnabled: true,
+        startMinuteOfDay: 540,
+        endMinuteOfDay: 1200,
+        remindersPerDay: 9,
+        weekdays: const <int>[1, 3],
+        allowInvalid: true,
+      );
+      final rejected = await controller.saveSettings(oversized);
+      expect(
+        rejected,
+        isA<WorkoutReminderFailure<WorkoutReminderState>>()
+            .having(
+              (f) => f.kind,
+              'kind',
+              WorkoutReminderFailureKind.invalidSettings,
+            )
+            .having(
+              (f) => f.validationErrors,
+              'validationErrors',
+              const <WorkoutSettingsValidationError>[
+                WorkoutSettingsValidationError.invalidRemindersPerDay,
+              ],
+            ),
+      );
+      expect(reminderRepo.saveSettingsCalls, 0);
+
+      // Count equal to effective capacity (6 in 09:00-16:30) is accepted and saved.
+      final exactCapacity = WorkoutReminderSettings(
+        masterEnabled: false,
+        startMinuteOfDay: 540,
+        endMinuteOfDay: 990,
+        remindersPerDay: 6,
+        weekdays: const <int>[1, 3],
+      );
+      final accepted = await controller.saveSettings(exactCapacity);
+      expect(accepted, isA<WorkoutReminderSuccess<WorkoutReminderState>>());
+      expect(reminderRepo.saveSettingsCalls, 1);
+      expect(controller.settings.remindersPerDay, 6);
+
+      // Master-enabled and weekday-only updates continue working on normalized settings.
+      final masterResult = await controller.setMasterEnabled(true);
+      expect(masterResult, isA<WorkoutReminderSuccess<WorkoutReminderState>>());
+      expect(controller.settings.masterEnabled, isTrue);
+      expect(controller.settings.remindersPerDay, 6);
+
+      controller.bindTrackingPreferencesController(trackingController);
+      await controller.waitForPendingOperations();
+      expect(controller.settings.weekdays, {2, 4});
+      expect(controller.settings.remindersPerDay, 6);
+    });
+
     test('permission refresh, explicit requestPermission reconciliation, openNotificationSettings, and resume rollover work reliably', () async {
       var now = DateTime(2026, 12, 30, 10, 0);
-      final reminderRepo = FakeWorkoutReminderRepository(
-        now: () => now,
-        permission: const WorkoutNotificationPermissionSnapshot(
-          status: WorkoutReminderPermissionStatus.denied,
-          notificationsEnabled: true,
-          channelEnabled: true,
-          runtimePermissionGranted: false,
-          canShowNotification: false,
-          hasRequestedPermission: false,
-        ),
-      )..preservedSettingsByOwner[_ownerA] = WorkoutReminderSettings(
-        masterEnabled: true,
-        weekdays: const <int>[3, 4],
-      );
+      final reminderRepo =
+          FakeWorkoutReminderRepository(
+              now: () => now,
+              permission: const WorkoutNotificationPermissionSnapshot(
+                status: WorkoutReminderPermissionStatus.denied,
+                notificationsEnabled: true,
+                channelEnabled: true,
+                runtimePermissionGranted: false,
+                canShowNotification: false,
+                hasRequestedPermission: false,
+              ),
+            )
+            ..preservedSettingsByOwner[_ownerA] = WorkoutReminderSettings(
+              masterEnabled: true,
+              weekdays: const <int>[3, 4],
+            );
       final workoutRepo = _FakeWorkoutHistoryRepository();
       final controller = WorkoutReminderController(
         repository: reminderRepo,
@@ -817,78 +933,81 @@ void main() {
       expect(controller.pendingDestination, isNull);
     });
 
-    testWidgets('WorkoutReminderScope exposes helpers and safely triggers or no-ops syncCompletionIfPresent', (tester) async {
-      final now = DateTime(2026, 12, 30, 10, 0);
-      final reminderRepo = FakeWorkoutReminderRepository(now: () => now)
-        ..preservedSettingsByOwner[_ownerA] = WorkoutReminderSettings(
-          masterEnabled: true,
-          weekdays: const <int>[3],
+    testWidgets(
+      'WorkoutReminderScope exposes helpers and safely triggers or no-ops syncCompletionIfPresent',
+      (tester) async {
+        final now = DateTime(2026, 12, 30, 10, 0);
+        final reminderRepo = FakeWorkoutReminderRepository(now: () => now)
+          ..preservedSettingsByOwner[_ownerA] = WorkoutReminderSettings(
+            masterEnabled: true,
+            weekdays: const <int>[3],
+          );
+        final workoutRepo = _FakeWorkoutHistoryRepository()
+          ..sessions.add(
+            _completedWorkout(
+              id: '323e4567-e89b-42d3-a456-426614174099',
+              ownerId: _ownerA,
+              completedAtLocal: DateTime(2026, 12, 30, 9, 0),
+            ),
+          );
+        final controller = WorkoutReminderController(
+          repository: reminderRepo,
+          workoutHistoryRepository: workoutRepo,
+          now: () => now,
         );
-      final workoutRepo = _FakeWorkoutHistoryRepository()
-        ..sessions.add(
-          _completedWorkout(
-            id: '323e4567-e89b-42d3-a456-426614174099',
-            ownerId: _ownerA,
-            completedAtLocal: DateTime(2026, 12, 30, 9, 0),
+        addTearDown(controller.dispose);
+        await controller.syncOwner(_ownerA, syncScheduleAndCompletion: false);
+
+        late BuildContext scopedContext;
+        late BuildContext unscopedContext;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Builder(
+              builder: (context) {
+                unscopedContext = context;
+                return WorkoutReminderScope(
+                  controller: controller,
+                  child: Builder(
+                    builder: (innerContext) {
+                      scopedContext = innerContext;
+                      return const SizedBox.shrink();
+                    },
+                  ),
+                );
+              },
+            ),
           ),
         );
-      final controller = WorkoutReminderController(
-        repository: reminderRepo,
-        workoutHistoryRepository: workoutRepo,
-        now: () => now,
-      );
-      addTearDown(controller.dispose);
-      await controller.syncOwner(_ownerA, syncScheduleAndCompletion: false);
 
-      late BuildContext scopedContext;
-      late BuildContext unscopedContext;
+        // Safe no-op outside scope.
+        expect(WorkoutReminderScope.maybeOf(unscopedContext), isNull);
+        expect(
+          await WorkoutReminderScope.syncCompletionIfPresent(unscopedContext),
+          isNull,
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Builder(
-            builder: (context) {
-              unscopedContext = context;
-              return WorkoutReminderScope(
-                controller: controller,
-                child: Builder(
-                  builder: (innerContext) {
-                    scopedContext = innerContext;
-                    return const SizedBox.shrink();
-                  },
-                ),
-              );
-            },
-          ),
-        ),
-      );
+        // Scoped lookup and helper call sync today's completion snapshot.
+        expect(WorkoutReminderScope.of(scopedContext), same(controller));
+        expect(
+          WorkoutReminderScope.settingsOf(scopedContext),
+          controller.settings,
+        );
+        expect(
+          WorkoutReminderScope.permissionOf(scopedContext),
+          controller.permission,
+        );
+        expect(
+          WorkoutReminderScope.stateOf(scopedContext),
+          controller.reminderState,
+        );
 
-      // Safe no-op outside scope.
-      expect(WorkoutReminderScope.maybeOf(unscopedContext), isNull);
-      expect(
-        await WorkoutReminderScope.syncCompletionIfPresent(unscopedContext),
-        isNull,
-      );
-
-      // Scoped lookup and helper call sync today's completion snapshot.
-      expect(WorkoutReminderScope.of(scopedContext), same(controller));
-      expect(
-        WorkoutReminderScope.settingsOf(scopedContext),
-        controller.settings,
-      );
-      expect(
-        WorkoutReminderScope.permissionOf(scopedContext),
-        controller.permission,
-      );
-      expect(
-        WorkoutReminderScope.stateOf(scopedContext),
-        controller.reminderState,
-      );
-
-      final result = await WorkoutReminderScope.syncCompletionIfPresent(
-        scopedContext,
-      );
-      expect(result, isA<WorkoutReminderSuccess<WorkoutReminderState>>());
-      expect(controller.isCompletedToday, isTrue);
-    });
+        final result = await WorkoutReminderScope.syncCompletionIfPresent(
+          scopedContext,
+        );
+        expect(result, isA<WorkoutReminderSuccess<WorkoutReminderState>>());
+        expect(controller.isCompletedToday, isTrue);
+      },
+    );
   });
 }

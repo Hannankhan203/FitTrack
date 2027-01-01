@@ -479,16 +479,14 @@ final class WorkoutReminderSettings {
   static String messageForValidationError(
     WorkoutSettingsValidationError error,
   ) => switch (error) {
-    WorkoutSettingsValidationError.invalidTimeWindow =>
-      'Start time must be before end time within the same day (00:00 to 23:59).',
+    WorkoutSettingsValidationError.invalidTimeWindow => 'Start time must be before end time within the same day (00:00 to 23:59).',
     WorkoutSettingsValidationError.invalidRemindersPerDay =>
       'Daily reminder count must be between $minRemindersPerDay and $maxRemindersPerDay.',
     WorkoutSettingsValidationError.invalidMinSpacing =>
       'Minimum spacing between reminders must be between $minSpacingLowerBound and $minSpacingUpperBound minutes.',
     WorkoutSettingsValidationError.invalidWeekday =>
       'Selected training days must use valid Monday–Sunday weekdays.',
-    WorkoutSettingsValidationError.invalidScheduleHistory =>
-      'Training schedule history contains invalid or duplicate effective dates.',
+    WorkoutSettingsValidationError.invalidScheduleHistory => 'Training schedule history contains invalid or duplicate effective dates.',
     WorkoutSettingsValidationError.invalidScheduleRevision =>
       'Reminder schedule revision must be at least $initialScheduleRevision.',
   };
@@ -586,7 +584,9 @@ final class WorkoutReminderSettings {
         if (entry == null) return null;
         list.add(entry);
       }
-      final normalized = WorkoutEffectiveScheduleResolver.normalizeHistory(list);
+      final normalized = WorkoutEffectiveScheduleResolver.normalizeHistory(
+        list,
+      );
       if (normalized == null) return null;
       parsedHistory = normalized;
     } else {
@@ -1330,9 +1330,7 @@ final class WorkoutReminderState {
 /// notification (cold start or warm start).
 @immutable
 final class WorkoutNotificationDestination {
-  const WorkoutNotificationDestination({
-    required this.destination,
-  });
+  const WorkoutNotificationDestination({required this.destination});
 
   static const String destinationWorkouts = 'workouts';
 

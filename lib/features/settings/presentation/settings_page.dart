@@ -107,7 +107,8 @@ class SettingsPage extends StatelessWidget {
     final trackingPreferencesAvailable =
         accountSecurityAvailable &&
         TrackingPreferencesControllerScope.maybeOf(context) != null;
-    final hasHydrationReminders = HydrationReminderScope.maybeOf(context) != null;
+    final hasHydrationReminders =
+        HydrationReminderScope.maybeOf(context) != null;
     final hasMealReminders = NutritionReminderScope.maybeOf(context) != null;
     final hasWorkoutReminders = WorkoutReminderScope.maybeOf(context) != null;
     return Scaffold(
@@ -239,8 +240,7 @@ class SettingsPage extends StatelessWidget {
                             key: const Key('settings_meal_reminders'),
                             icon: Icons.restaurant_menu_outlined,
                             title: 'Meal reminders',
-                            subtitle:
-                                'Daily alerts for breakfast, lunch, dinner, and snacks',
+                            subtitle: 'Daily alerts for breakfast, lunch, dinner, and snacks',
                             onTap: () => Navigator.of(context).push<void>(
                               MaterialPageRoute<void>(
                                 builder: (_) =>
@@ -259,8 +259,7 @@ class SettingsPage extends StatelessWidget {
                             key: const Key('settings_workout_reminders'),
                             icon: Icons.fitness_center_outlined,
                             title: 'Workout and cardio reminders',
-                            subtitle:
-                                'Scheduled weekdays, reminder hours, and daily alert frequency',
+                            subtitle: 'Scheduled weekdays, reminder hours, and daily alert frequency',
                             onTap: () => Navigator.of(context).push<void>(
                               MaterialPageRoute<void>(
                                 builder: (_) =>
@@ -358,8 +357,7 @@ class SettingsPage extends StatelessWidget {
                             key: const Key('settings_fitness_targets'),
                             icon: Icons.flag_outlined,
                             title: 'Fitness goals and targets',
-                            subtitle:
-                                'Fitness goal, profile weight, and separate nutrition targets',
+                            subtitle: 'Fitness goal, profile weight, and separate nutrition targets',
                             onTap: personalSettingsAvailable
                                 ? () => Navigator.of(context).push<void>(
                                     MaterialPageRoute<void>(

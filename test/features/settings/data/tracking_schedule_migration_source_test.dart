@@ -138,28 +138,17 @@ void main() {
     test('preserves historical SELECT access, table shape, and existing rows', () {
       expect(
         trainingOnlyInsertMigration,
-        isNot(contains('drop policy if exists tracking_schedule_preferences_owner_select')),
+        isNot(
+          contains(
+            'drop policy if exists tracking_schedule_preferences_owner_select',
+          ),
+        ),
       );
-      expect(
-        trainingOnlyInsertMigration,
-        isNot(contains('for select')),
-      );
-      expect(
-        trainingOnlyInsertMigration,
-        isNot(contains('alter table')),
-      );
-      expect(
-        trainingOnlyInsertMigration,
-        isNot(contains('drop table')),
-      );
-      expect(
-        trainingOnlyInsertMigration,
-        isNot(contains('create table')),
-      );
-      expect(
-        trainingOnlyInsertMigration,
-        isNot(contains('delete from')),
-      );
+      expect(trainingOnlyInsertMigration, isNot(contains('for select')));
+      expect(trainingOnlyInsertMigration, isNot(contains('alter table')));
+      expect(trainingOnlyInsertMigration, isNot(contains('drop table')));
+      expect(trainingOnlyInsertMigration, isNot(contains('create table')));
+      expect(trainingOnlyInsertMigration, isNot(contains('delete from')));
       expect(
         trainingOnlyInsertMigration,
         isNot(contains('update public.tracking_schedule_preferences')),

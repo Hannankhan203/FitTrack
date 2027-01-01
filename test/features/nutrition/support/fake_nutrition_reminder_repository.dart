@@ -62,21 +62,11 @@ class FakeNutritionReminderRepository implements NutritionReminderRepository {
   final List<({String ownerUserId, bool masterEnabled})> masterEnabledLog =
       <({String ownerUserId, bool masterEnabled})>[];
   final List<
-    ({
-      String ownerUserId,
-      MealType mealType,
-      bool enabled,
-      int minuteOfDay,
-    })
+    ({String ownerUserId, MealType mealType, bool enabled, int minuteOfDay})
   >
   updatedMealsLog =
       <
-        ({
-          String ownerUserId,
-          MealType mealType,
-          bool enabled,
-          int minuteOfDay,
-        })
+        ({String ownerUserId, MealType mealType, bool enabled, int minuteOfDay})
       >[];
 
   Completer<NutritionReminderResult<NutritionReminderState>>? activateGate;

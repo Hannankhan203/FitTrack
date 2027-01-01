@@ -212,21 +212,17 @@ class _WorkoutReminderSettingsPageState
       if (previousSaved == null) {
         _syncSettingsDrafts(nextSaved);
       } else {
+        final timingOrCountChanged =
+            nextSaved.startMinuteOfDay != previousSaved.startMinuteOfDay ||
+            nextSaved.endMinuteOfDay != previousSaved.endMinuteOfDay ||
+            nextSaved.remindersPerDay != previousSaved.remindersPerDay ||
+            nextSaved.minSpacingMinutes != previousSaved.minSpacingMinutes;
         if (_draftMasterEnabled == previousSaved.masterEnabled) {
           _draftMasterEnabled = nextSaved.masterEnabled;
         }
-        if (_draftStartMinuteOfDay == previousSaved.startMinuteOfDay) {
+        if (timingOrCountChanged) {
           _draftStartMinuteOfDay = nextSaved.startMinuteOfDay;
-        }
-        if (_draftEndMinuteOfDay == previousSaved.endMinuteOfDay) {
           _draftEndMinuteOfDay = nextSaved.endMinuteOfDay;
-        }
-        if (_draftRemindersPerDay == previousSaved.remindersPerDay ||
-            _draftRemindersPerDay ==
-                _clampDraftCountForSettings(
-                  previousSaved.remindersPerDay,
-                  previousSaved,
-                )) {
           _draftRemindersPerDay = _clampDraftCountForSettings(
             nextSaved.remindersPerDay,
             nextSaved,
@@ -241,6 +237,7 @@ class _WorkoutReminderSettingsPageState
         if (effectiveMax >= WorkoutReminderSettings.minRemindersPerDay &&
             _draftRemindersPerDay > effectiveMax) {
           _draftRemindersPerDay = effectiveMax;
+          _wasCountAutoAdjusted = true;
         }
       }
 

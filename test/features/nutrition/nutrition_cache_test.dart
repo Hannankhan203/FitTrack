@@ -171,142 +171,152 @@ void main() {
   });
 
   group('DailyNutritionDashboardPage read-through cache widget tests', () {
-    testWidgets('restores cached summary & goals on cold offline launch without leaking across dates or accounts', (tester) async {
-      final kv = _MemKv();
-      final now = DateTime(2026, 4, 6, 15, 0);
-      final today = stepsCalendarDate(now);
-      final yesterday = today.subtract(const Duration(days: 1));
-      var selectedDate = today;
+    testWidgets(
+      'restores cached summary & goals on cold offline launch without leaking across dates or accounts',
+      (tester) async {
+        final kv = _MemKv();
+        final now = DateTime(2026, 4, 6, 15, 0);
+        final today = stepsCalendarDate(now);
+        final yesterday = today.subtract(const Duration(days: 1));
+        var selectedDate = today;
 
-      final mealRepo = _FakeMealRepository(_ownerA)
-        ..entries = [
-          _meal(
-            id: '123e4567-e89b-42d3-a456-426614174402',
-            owner: _ownerA,
-            date: today,
-            calories: 720,
-          ),
-        ];
-      final goalsRepo = _FakeNutritionGoalsRepository(_ownerA)
-        ..goals = _goals(_ownerA, calories: 2100);
+        final mealRepo = _FakeMealRepository(_ownerA)
+          ..entries = [
+            _meal(
+              id: '123e4567-e89b-42d3-a456-426614174402',
+              owner: _ownerA,
+              date: today,
+              calories: 720,
+            ),
+          ];
+        final goalsRepo = _FakeNutritionGoalsRepository(_ownerA)
+          ..goals = _goals(_ownerA, calories: 2100);
 
-      Widget buildApp({
-        required MealRepository meals,
-        required NutritionGoalsRepository goals,
-        required DateTime date,
-      }) => FitTrackMotionScope(
-        config: const FitTrackMotionConfig(reducedMotion: true),
-        child: MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: DailyNutritionDashboardPage(
-              date: date,
-              onDateChanged: (next) => selectedDate = next,
-              mealRepository: meals,
-              goalsRepository: goals,
-              onViewMeals: () {},
-              cache: LocalNutritionCache(store: kv, clock: () => now),
-              clock: () => now,
+        Widget buildApp({
+          required MealRepository meals,
+          required NutritionGoalsRepository goals,
+          required DateTime date,
+        }) => FitTrackMotionScope(
+          config: const FitTrackMotionConfig(reducedMotion: true),
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: DailyNutritionDashboardPage(
+                date: date,
+                onDateChanged: (next) => selectedDate = next,
+                mealRepository: meals,
+                goalsRepository: goals,
+                onViewMeals: () {},
+                cache: LocalNutritionCache(store: kv, clock: () => now),
+                clock: () => now,
+              ),
             ),
           ),
-        ),
-      );
+        );
 
-      // Online load populates both date summary cache and goals cache.
-      await tester.pumpWidget(
-        buildApp(meals: mealRepo, goals: goalsRepo, date: today),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('720 / 2100 kcal'), findsOneWidget);
-      expect(find.byKey(const Key('daily_nutrition_cached_banner')), findsNothing);
+        // Online load populates both date summary cache and goals cache.
+        await tester.pumpWidget(
+          buildApp(meals: mealRepo, goals: goalsRepo, date: today),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('720 / 2100 kcal'), findsOneWidget);
+        expect(
+          find.byKey(const Key('daily_nutrition_cached_banner')),
+          findsNothing,
+        );
 
-      // Cold restart while both repositories fail transiently.
-      mealRepo.failureKind = MealRepositoryFailureKind.unavailable;
-      goalsRepo.failureKind = NutritionGoalsFailureKind.unavailable;
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpAndSettle();
+        // Cold restart while both repositories fail transiently.
+        mealRepo.failureKind = MealRepositoryFailureKind.unavailable;
+        goalsRepo.failureKind = NutritionGoalsFailureKind.unavailable;
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
 
-      await tester.pumpWidget(
-        buildApp(meals: mealRepo, goals: goalsRepo, date: today),
-      );
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          buildApp(meals: mealRepo, goals: goalsRepo, date: today),
+        );
+        await tester.pumpAndSettle();
 
-      expect(
-        find.byKey(const Key('daily_nutrition_cached_banner')),
-        findsOneWidget,
-      );
-      expect(find.text('Showing cached data'), findsOneWidget);
-      expect(find.text('720 / 2100 kcal'), findsOneWidget);
+        expect(
+          find.byKey(const Key('daily_nutrition_cached_banner')),
+          findsOneWidget,
+        );
+        expect(find.text('Showing cached data'), findsOneWidget);
+        expect(find.text('720 / 2100 kcal'), findsOneWidget);
 
-      // Uncached yesterday while offline MUST show meal data unavailable, never today's totals.
-      await tester.pumpWidget(
-        buildApp(meals: mealRepo, goals: goalsRepo, date: yesterday),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Meal data is unavailable'), findsOneWidget);
-      expect(find.textContaining('720'), findsNothing);
+        // Uncached yesterday while offline MUST show meal data unavailable, never today's totals.
+        await tester.pumpWidget(
+          buildApp(meals: mealRepo, goals: goalsRepo, date: yesterday),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Meal data is unavailable'), findsOneWidget);
+        expect(find.textContaining('720'), findsNothing);
 
-      // Authoritative failure for today MUST NOT use cached summary or goals.
-      mealRepo.failureKind = MealRepositoryFailureKind.ownershipMismatch;
-      goalsRepo.failureKind = NutritionGoalsFailureKind.ownershipMismatch;
-      await tester.pumpWidget(
-        buildApp(meals: mealRepo, goals: goalsRepo, date: today),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Meal data is unavailable'), findsOneWidget);
-      expect(find.text('Daily goals could not be loaded'), findsOneWidget);
-      expect(
-        find.byKey(const Key('daily_nutrition_cached_banner')),
-        findsNothing,
-      );
+        // Authoritative failure for today MUST NOT use cached summary or goals.
+        mealRepo.failureKind = MealRepositoryFailureKind.ownershipMismatch;
+        goalsRepo.failureKind = NutritionGoalsFailureKind.ownershipMismatch;
+        await tester.pumpWidget(
+          buildApp(meals: mealRepo, goals: goalsRepo, date: today),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Meal data is unavailable'), findsOneWidget);
+        expect(find.text('Daily goals could not be loaded'), findsOneWidget);
+        expect(
+          find.byKey(const Key('daily_nutrition_cached_banner')),
+          findsNothing,
+        );
 
-      // Different user offline does not see Owner A's cached nutrition summary.
-      final foreignMeals = _FakeMealRepository(_ownerB)
-        ..failureKind = MealRepositoryFailureKind.unavailable;
-      final foreignGoals = _FakeNutritionGoalsRepository(_ownerB)
-        ..failureKind = NutritionGoalsFailureKind.unavailable;
-      await tester.pumpWidget(
-        buildApp(meals: foreignMeals, goals: foreignGoals, date: today),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Meal data is unavailable'), findsOneWidget);
-      expect(find.textContaining('720'), findsNothing);
-      expect(selectedDate, today);
+        // Different user offline does not see Owner A's cached nutrition summary.
+        final foreignMeals = _FakeMealRepository(_ownerB)
+          ..failureKind = MealRepositoryFailureKind.unavailable;
+        final foreignGoals = _FakeNutritionGoalsRepository(_ownerB)
+          ..failureKind = NutritionGoalsFailureKind.unavailable;
+        await tester.pumpWidget(
+          buildApp(meals: foreignMeals, goals: foreignGoals, date: today),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Meal data is unavailable'), findsOneWidget);
+        expect(find.textContaining('720'), findsNothing);
+        expect(selectedDate, today);
 
-      // Re-mount Owner A offline from cache, then recover online -> replaces values and clears banner.
-      await tester.pumpWidget(
-        buildApp(meals: mealRepo..failureKind = MealRepositoryFailureKind.unavailable,
-            goals: goalsRepo..failureKind = NutritionGoalsFailureKind.unavailable,
-            date: today),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const Key('daily_nutrition_cached_banner')),
-        findsOneWidget,
-      );
-
-      mealRepo
-        ..failureKind = null
-        ..entries = [
-          _meal(
-            id: '123e4567-e89b-42d3-a456-426614174403',
-            owner: _ownerA,
+        // Re-mount Owner A offline from cache, then recover online -> replaces values and clears banner.
+        await tester.pumpWidget(
+          buildApp(
+            meals: mealRepo
+              ..failureKind = MealRepositoryFailureKind.unavailable,
+            goals: goalsRepo
+              ..failureKind = NutritionGoalsFailureKind.unavailable,
             date: today,
-            calories: 1150,
           ),
-        ];
-      goalsRepo
-        ..failureKind = null
-        ..goals = _goals(_ownerA, calories: 2300);
-      await tester.tap(find.byKey(const Key('daily_nutrition_cached_retry')));
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('daily_nutrition_cached_banner')),
+          findsOneWidget,
+        );
 
-      expect(
-        find.byKey(const Key('daily_nutrition_cached_banner')),
-        findsNothing,
-      );
-      expect(find.text('1150 / 2300 kcal'), findsOneWidget);
-    });
+        mealRepo
+          ..failureKind = null
+          ..entries = [
+            _meal(
+              id: '123e4567-e89b-42d3-a456-426614174403',
+              owner: _ownerA,
+              date: today,
+              calories: 1150,
+            ),
+          ];
+        goalsRepo
+          ..failureKind = null
+          ..goals = _goals(_ownerA, calories: 2300);
+        await tester.tap(find.byKey(const Key('daily_nutrition_cached_retry')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('daily_nutrition_cached_banner')),
+          findsNothing,
+        );
+        expect(find.text('1150 / 2300 kcal'), findsOneWidget);
+      },
+    );
   });
 
   test('LocalNutritionCache degrades gracefully when storage throws', () async {
@@ -328,7 +338,8 @@ void main() {
 
 class _ThrowingKv implements LocalJsonKeyValueStore {
   @override
-  Future<String?> readString(String key) => Future.error(StateError('disk error'));
+  Future<String?> readString(String key) =>
+      Future.error(StateError('disk error'));
 
   @override
   Future<bool> writeString(String key, String value) =>

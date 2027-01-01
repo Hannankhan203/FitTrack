@@ -147,8 +147,7 @@ void main() {
           reason: 'fixed save must be rejected for ${category.storageKey}',
         );
         expect(
-          (fixedAttempt as TrackingScheduleFailure<TrackingScheduleEntry>)
-              .kind,
+          (fixedAttempt as TrackingScheduleFailure<TrackingScheduleEntry>).kind,
           TrackingScheduleFailureKind.invalidData,
           reason: 'fixed save failure kind for ${category.storageKey}',
         );
@@ -163,8 +162,7 @@ void main() {
           reason: 'clear must be rejected for ${category.storageKey}',
         );
         expect(
-          (clearAttempt as TrackingScheduleFailure<TrackingScheduleEntry>)
-              .kind,
+          (clearAttempt as TrackingScheduleFailure<TrackingScheduleEntry>).kind,
           TrackingScheduleFailureKind.invalidData,
           reason: 'clear failure kind for ${category.storageKey}',
         );

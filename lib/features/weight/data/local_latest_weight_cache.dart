@@ -9,9 +9,11 @@ import '../domain/weight_record.dart';
 /// `null` ("No weight recorded") is persisted with `has_record: false` so it
 /// remains strictly distinct from a cache miss.
 class LocalLatestWeightCache {
-  LocalLatestWeightCache({LocalJsonKeyValueStore? store, DateTime Function()? clock})
-    : _store = store ?? SharedPreferencesJsonKeyValueStore(),
-      _clock = clock ?? DateTime.now;
+  LocalLatestWeightCache({
+    LocalJsonKeyValueStore? store,
+    DateTime Function()? clock,
+  }) : _store = store ?? SharedPreferencesJsonKeyValueStore(),
+       _clock = clock ?? DateTime.now;
 
   static const int schemaVersion = 1;
   static const String keyPrefix = 'fittrack.weight.latest.v1.';
@@ -85,10 +87,7 @@ class LocalLatestWeightCache {
       ownerUserId: ownerUserId,
       schemaVersion: schemaVersion,
       cachedAt: (cachedAt ?? _clock()).toUtc(),
-      payload: {
-        'has_record': latest != null,
-        'record': latest?.toJson(),
-      },
+      payload: {'has_record': latest != null, 'record': latest?.toJson()},
     );
   }
 

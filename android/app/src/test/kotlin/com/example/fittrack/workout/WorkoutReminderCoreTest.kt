@@ -252,25 +252,54 @@ class WorkoutReminderCoreTest {
         assertEquals(6, WorkoutReminderSettings.effectiveMaxRemindersForWindow(450, 90))
         assertEquals(8, WorkoutReminderSettings.effectiveMaxRemindersForWindow(660, 90))
         assertEquals(12, WorkoutReminderSettings.effectiveMaxRemindersForWindow(990, 90))
+        assertEquals(16, WorkoutReminderSettings.maxSlotsForWindow(1439, 90))
         assertEquals(12, WorkoutReminderSettings.effectiveMaxRemindersForWindow(1439, 90))
         assertEquals(8, defaults.effectiveMaxRemindersPerDay())
         assertEquals(3, defaults.effectiveRemindersPerDay())
 
-        val twelveWide = WorkoutReminderSettings(
-            startMinuteOfDay = 6 * 60,
-            endMinuteOfDay = 22 * 60 + 30, // 990 min -> capacity 12
-            remindersPerDay = 12,
+        val boundaryCases = listOf(
+            Triple(9 * 60, 10 * 60 + 30, 2), // 90m -> 2
+            Triple(9 * 60, 16 * 60 + 30, 6), // 450m -> 6
+            Triple(9 * 60, 20 * 60, 8), // 660m -> 8
+            Triple(6 * 60, 22 * 60 + 30, 12), // 990m -> 12
+            Triple(0, 1439, 12), // 1439m -> 12 (never 16)
         )
-        assertTrue(twelveWide.validate().isValid)
-        assertEquals(12, twelveWide.effectiveMaxRemindersPerDay())
+        for ((start, end, expectedMax) in boundaryCases) {
+            val minValid = defaults.copy(
+                startMinuteOfDay = start,
+                endMinuteOfDay = end,
+                remindersPerDay = 1,
+            )
+            assertTrue(minValid.validate().isValid)
 
-        val fullDay = WorkoutReminderSettings(
+            val exactMax = defaults.copy(
+                startMinuteOfDay = start,
+                endMinuteOfDay = end,
+                remindersPerDay = expectedMax,
+            )
+            assertTrue(exactMax.validate().isValid)
+            assertEquals(expectedMax, exactMax.effectiveMaxRemindersPerDay())
+
+            val overMax = defaults.copy(
+                startMinuteOfDay = start,
+                endMinuteOfDay = end,
+                remindersPerDay = expectedMax + 1,
+            )
+            assertEquals(
+                listOf(WorkoutSettingsValidationError.INVALID_REMINDERS_PER_DAY),
+                overMax.validate().errors,
+            )
+        }
+
+        val fullDayTooMany = defaults.copy(
             startMinuteOfDay = 0,
             endMinuteOfDay = 1439,
-            remindersPerDay = 12,
+            remindersPerDay = 16,
         )
-        assertTrue(fullDay.validate().isValid)
-        assertEquals(12, fullDay.effectiveMaxRemindersPerDay())
+        assertEquals(
+            listOf(WorkoutSettingsValidationError.INVALID_REMINDERS_PER_DAY),
+            fullDayTooMany.validate().errors,
+        )
 
         val oversizedForDefault = defaults.copy(remindersPerDay = 9)
         assertEquals(8, oversizedForDefault.effectiveRemindersPerDay())
@@ -860,11 +889,31 @@ class WorkoutReminderCoreTest {
         assertEquals(setOf(2, 4), loadedB.weekdays)
         assertEquals(4L, loadedB.scheduleRevision)
 
-        // Missing or out-of-range reminders_per_day on a narrow 1-slot window must cap fallback default at 1.
+        // Missing or out-of-range reminders_per_day falls back to a safe default capped by capacity.
         storage.values.remove("owner_${ownerB}_reminders_per_day")
         val missingCountB = store.readOwnerSettings(ownerB).value!!
         assertEquals(1, missingCountB.remindersPerDay)
         assertTrue(missingCountB.validate().isValid)
+
+        storage.values["owner_${ownerB}_reminders_per_day"] = 0
+        val zeroCountB = store.readOwnerSettings(ownerB).value!!
+        assertEquals(1, zeroCountB.remindersPerDay)
+        assertTrue(zeroCountB.validate().isValid)
+
+        storage.values["owner_${ownerA}_reminders_per_day"] = 99
+        val outOfRangeA = store.readOwnerSettings(ownerA).value!!
+        assertEquals(3, outOfRangeA.remindersPerDay)
+        assertTrue(outOfRangeA.validate().isValid)
+
+        // Repeated reads must return identical state without mutating persisted keys or runtime state.
+        val snapshotBeforeRepeatedReads = LinkedHashMap(storage.values)
+        val repeat1 = store.readActiveState()
+        val repeat2 = store.readActiveState()
+        val repeatB1 = store.readOwnerSettings(ownerB)
+        val repeatB2 = store.readOwnerSettings(ownerB)
+        assertEquals(repeat1, repeat2)
+        assertEquals(repeatB1, repeatB2)
+        assertEquals(snapshotBeforeRepeatedReads, storage.values)
     }
 
     @Test

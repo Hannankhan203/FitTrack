@@ -854,7 +854,9 @@ void main() {
             permissionState: StepPermissionState.granted,
             status: StepTrackingStatus.listening,
             todaySteps: 4100,
-            checkpointUpdatedAt: batchTime.subtract(const Duration(minutes: 15)),
+            checkpointUpdatedAt: batchTime.subtract(
+              const Duration(minutes: 15),
+            ),
             lastSyncedUpdatedAt: syncedAt,
           ),
         );

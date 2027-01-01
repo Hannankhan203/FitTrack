@@ -49,8 +49,7 @@ class WorkoutReminderController extends ChangeNotifier {
       WorkoutReminderControllerStatus.initial;
   String? _activeOwnerUserId;
   WorkoutReminderState? _reminderState;
-  WorkoutReminderSettings _settings =
-      const WorkoutReminderSettings.defaults();
+  WorkoutReminderSettings _settings = const WorkoutReminderSettings.defaults();
   WorkoutReminderRuntimeState _runtimeState =
       const WorkoutReminderRuntimeState.empty();
   WorkoutNotificationPermissionSnapshot _permission =
@@ -162,10 +161,8 @@ class WorkoutReminderController extends ChangeNotifier {
 
   /// Resolves the active ISO weekdays (`1..7`) for [localDate] using the
   /// synchronized effective-dated weekday schedule.
-  Set<int> effectiveWeekdaysForDate(DateTime localDate) =>
-      _settings.resolvedWeekdaysForDate(
-        formatWorkoutReminderLocalDate(localDate),
-      );
+  Set<int> effectiveWeekdaysForDate(DateTime localDate) => _settings
+      .resolvedWeekdaysForDate(formatWorkoutReminderLocalDate(localDate));
 
   /// Binds to [authController] so session restoration, sign-in, account
   /// switches, and sign-out activate/clear native workout reminder state.
@@ -475,8 +472,7 @@ class WorkoutReminderController extends ChangeNotifier {
             return;
           }
           _applyStateResult(activateResult, expectedOwner: owner);
-          if (activateResult
-                  is! WorkoutReminderSuccess<WorkoutReminderState> ||
+          if (activateResult is! WorkoutReminderSuccess<WorkoutReminderState> ||
               !activateResult.value.isSchemaSupported) {
             _notifySafely();
             return;
@@ -783,9 +779,7 @@ class WorkoutReminderController extends ChangeNotifier {
         message: failure.message,
       );
       _notifySafely();
-      return Future<WorkoutReminderResult<WorkoutReminderState>>.value(
-        failure,
-      );
+      return Future<WorkoutReminderResult<WorkoutReminderState>>.value(failure);
     }
 
     return _runOwnerMutation(
@@ -802,10 +796,8 @@ class WorkoutReminderController extends ChangeNotifier {
   Future<WorkoutReminderResult<WorkoutReminderState>> setMasterEnabled(
     bool masterEnabled,
   ) => _runOwnerMutation(
-    action: (owner) => _safeSetMasterEnabled(
-      ownerUserId: owner,
-      masterEnabled: masterEnabled,
-    ),
+    action: (owner) =>
+        _safeSetMasterEnabled(ownerUserId: owner, masterEnabled: masterEnabled),
   );
 
   /// Cancels any pending native workout reminder alarm and active notification
@@ -890,9 +882,10 @@ class WorkoutReminderController extends ChangeNotifier {
           completer.complete(result);
           return;
         }
-        if (result case WorkoutReminderSuccess<
-          WorkoutNotificationPermissionSnapshot
-        >(:final value)) {
+        if (result
+            case WorkoutReminderSuccess<WorkoutNotificationPermissionSnapshot>(
+              :final value,
+            )) {
           _permission = value;
           if (owner != null &&
               _activeOwnerUserId == owner &&
@@ -1464,11 +1457,7 @@ class WorkoutReminderController extends ChangeNotifier {
           _applyStateSnapshot(state);
         }
         _status = WorkoutReminderControllerStatus.error;
-        _setError(
-          kind,
-          validationErrors: validationErrors,
-          message: message,
-        );
+        _setError(kind, validationErrors: validationErrors, message: message);
     }
   }
 
@@ -1624,8 +1613,7 @@ class WorkoutReminderController extends ChangeNotifier {
     }
   }
 
-  Future<WorkoutReminderResult<WorkoutReminderState>>
-  _safeSyncWeekdaySchedule({
+  Future<WorkoutReminderResult<WorkoutReminderState>> _safeSyncWeekdaySchedule({
     required String ownerUserId,
     required Set<int> weekdays,
     required List<WorkoutWeekdayScheduleEntry> scheduleHistory,
@@ -1832,14 +1820,11 @@ class WorkoutReminderController extends ChangeNotifier {
       WorkoutReminderFailureKind.invalidOwner ||
       WorkoutReminderFailureKind.ownerMismatch =>
         'Sign in again to manage workout reminders for your account.',
-      WorkoutReminderFailureKind.invalidSettings =>
-        explicitMessage ??
-            'Check your workout reminder time window, daily count, spacing, and weekdays.',
+      WorkoutReminderFailureKind.invalidSettings => explicitMessage ?? 'Check your workout reminder time window, daily count, spacing, and weekdays.',
       WorkoutReminderFailureKind.invalidSnapshot ||
       WorkoutReminderFailureKind.invalidArguments =>
         'Workout reminder update could not be validated. Please try again.',
-      WorkoutReminderFailureKind.schedulingFailed =>
-        'Reminder settings were saved, but the next Android workout alarm could not be scheduled.',
+      WorkoutReminderFailureKind.schedulingFailed => 'Reminder settings were saved, but the next Android workout alarm could not be scheduled.',
       WorkoutReminderFailureKind.storageError =>
         'Unable to read or save local workout reminder settings.',
       WorkoutReminderFailureKind.unexpected =>

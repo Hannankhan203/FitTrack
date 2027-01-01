@@ -183,18 +183,16 @@ class _FakeWorkoutRepo
   @override
   Future<WorkoutResult<List<WorkoutSessionExercise>>> exercisesForSessions(
     List<String> sessionIds,
-  ) async =>
-      const WorkoutSuccess<List<WorkoutSessionExercise>>(
-        <WorkoutSessionExercise>[],
-      );
+  ) async => const WorkoutSuccess<List<WorkoutSessionExercise>>(
+    <WorkoutSessionExercise>[],
+  );
 
   @override
   Future<WorkoutResult<List<WorkoutPreviousPerformance>>> previousPerformance(
     String sessionId,
-  ) async =>
-      const WorkoutSuccess<List<WorkoutPreviousPerformance>>(
-        <WorkoutPreviousPerformance>[],
-      );
+  ) async => const WorkoutSuccess<List<WorkoutPreviousPerformance>>(
+    <WorkoutPreviousPerformance>[],
+  );
 
   @override
   Future<WorkoutResult<List<WorkoutSessionExercise>>> sessionExercises(
@@ -294,9 +292,9 @@ Future<void> _pushScopedPage(
         body: Builder(
           builder: (context) => TextButton(
             key: Key('open_$scenarioKey'),
-            onPressed: () => Navigator.of(context).push<void>(
-              MaterialPageRoute<void>(builder: (_) => page),
-            ),
+            onPressed: () =>
+                Navigator.of(context)
+                    .push<void>(MaterialPageRoute<void>(builder: (_) => page)),
             child: const Text('Open'),
           ),
         ),
@@ -708,9 +706,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final addActualSet = find.byKey(
-          const Key('template_add_actual_set_0'),
-        );
+        final addActualSet = find.byKey(const Key('template_add_actual_set_0'));
         await tester.ensureVisible(addActualSet);
         await tester.pumpAndSettle();
         await tester.tap(addActualSet);
@@ -1133,9 +1129,7 @@ void main() {
         );
         await tester.tap(find.byKey(const Key('delete_cardio_detail')));
         await tester.pumpAndSettle();
-        await tester.tap(
-          find.byKey(const Key('confirm_delete_cardio_detail')),
-        );
+        await tester.tap(find.byKey(const Key('confirm_delete_cardio_detail')));
         await tester.pumpAndSettle();
         await deleteController.waitForPendingOperations();
 
@@ -1169,9 +1163,7 @@ void main() {
         );
         await tester.tap(find.byKey(const Key('delete_cardio_detail')));
         await tester.pumpAndSettle();
-        await tester.tap(
-          find.byKey(const Key('confirm_delete_cardio_detail')),
-        );
+        await tester.tap(find.byKey(const Key('confirm_delete_cardio_detail')));
         await tester.pumpAndSettle();
         await deleteController.waitForPendingOperations();
 

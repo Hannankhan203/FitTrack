@@ -108,7 +108,8 @@ DailyStepActivity _activity({
     ownerUserId: owner,
     calendarDate: date,
     hourlySteps: hours,
-    estimatedActiveDurationMs: Duration(minutes: durationMinutes).inMilliseconds,
+    estimatedActiveDurationMs: Duration(minutes: durationMinutes)
+        .inMilliseconds,
     source: DailyStepActivitySource.sensorCounter,
     completeness: DailyStepActivityCompleteness.complete,
     updatedAt: updatedAt,

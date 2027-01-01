@@ -871,6 +871,506 @@ void main() {
     );
 
     testWidgets(
+      'enforces dynamic capacity at 6, updates immediately when expanded to 8, and enforces 1 and 12 bounds cleanly',
+      (tester) async {
+        final now = DateTime(2026, 12, 28, 9, 0);
+        final reminderRepo = FakeWorkoutReminderRepository(now: () => now)
+          ..preservedSettingsByOwner[_ownerA] = WorkoutReminderSettings(
+            masterEnabled: true,
+            startMinuteOfDay: 9 * 60,
+            endMinuteOfDay: 16 * 60 + 30, // 09:00-16:30 (450m -> max 6)
+            remindersPerDay: 3,
+            weekdays: const {1, 3},
+          );
+        final controller = WorkoutReminderController(
+          repository: reminderRepo,
+          now: () => now,
+        );
+        addTearDown(controller.dispose);
+        await controller.syncOwner(_ownerA);
+
+        await tester.pumpWidget(_wrapPage(controller: controller));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('You can set up to 6 reminders during these hours.'),
+          findsOneWidget,
+        );
+
+        await tester.ensureVisible(
+          find.byKey(const Key('workout_reminder_count_increment')),
+        );
+        for (var i = 0; i < 3; i++) {
+          await tester.tap(
+            find.byKey(const Key('workout_reminder_count_increment')),
+          );
+        }
+        await tester.pumpAndSettle();
+
+        expect(find.text('6 reminders per day'), findsOneWidget);
+        expect(
+          find.text("You've reached the maximum of 6 reminders for these hours."),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<IconButton>(
+                find.byKey(const Key('workout_reminder_count_increment')),
+              )
+              .onPressed,
+          isNull,
+        );
+        // Attempting another tap at 6 does not select 7.
+        await tester.tap(
+          find.byKey(const Key('workout_reminder_count_increment')),
+          warnIfMissed: false,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('6 reminders per day'), findsOneWidget);
+
+        // Increasing capacity from 6 to 8 updates immediately without saving.
+        await _setTimeViaPicker(
+          tester,
+          triggerKey: const Key('workout_reminder_end_time'),
+          hour: 20,
+          minute: 0,
+        );
+        expect(reminderRepo.saveSettingsCalls, 0);
+        expect(find.text('6 reminders per day'), findsOneWidget);
+        expect(
+          find.text('You can set up to 8 reminders during these hours.'),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<IconButton>(
+                find.byKey(const Key('workout_reminder_count_increment')),
+              )
+              .onPressed,
+          isNotNull,
+        );
+
+        await tester.ensureVisible(
+          find.byKey(const Key('workout_reminder_count_increment')),
+        );
+        await tester.tap(
+          find.byKey(const Key('workout_reminder_count_increment')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('7 reminders per day'), findsOneWidget);
+
+        await tester.tap(
+          find.byKey(const Key('workout_reminder_count_increment')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('8 reminders per day'), findsOneWidget);
+        expect(
+          find.text("You've reached the maximum of 8 reminders for these hours."),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<IconButton>(
+                find.byKey(const Key('workout_reminder_count_increment')),
+              )
+              .onPressed,
+          isNull,
+        );
+
+        // Minimum bound (1) disables decrement and renders singular grammar.
+        await _setTimeViaPicker(
+          tester,
+          triggerKey: const Key('workout_reminder_end_time'),
+          hour: 10,
+          minute: 0,
+        );
+        expect(find.text('1 reminder per day'), findsOneWidget);
+        expect(
+          find.text("You've reached the maximum of 1 reminder for these hours."),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<IconButton>(
+                find.byKey(const Key('workout_reminder_count_decrement')),
+              )
+              .onPressed,
+          isNull,
+        );
+
+        // Full-day window (00:00-23:59) caps at 12, never 16, and disables increment at 12.
+        await _setTimeViaPicker(
+          tester,
+          triggerKey: const Key('workout_reminder_start_time'),
+          hour: 0,
+          minute: 0,
+        );
+        await _setTimeViaPicker(
+          tester,
+          triggerKey: const Key('workout_reminder_end_time'),
+          hour: 23,
+          minute: 59,
+        );
+        expect(
+          find.text('You can set up to 12 reminders during these hours.'),
+          findsOneWidget,
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('workout_reminder_count_increment')),
+        );
+        for (var i = 0; i < 11; i++) {
+          await tester.tap(
+            find.byKey(const Key('workout_reminder_count_increment')),
+          );
+        }
+        await tester.pumpAndSettle();
+        expect(find.text('12 reminders per day'), findsOneWidget);
+        expect(
+          find.text("You've reached the maximum of 12 reminders for these hours."),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<IconButton>(
+                find.byKey(const Key('workout_reminder_count_increment')),
+              )
+              .onPressed,
+          isNull,
+        );
+      },
+    );
+
+    testWidgets(
+      'handles automatic clamping, extend-after-clamping preservation, and two-step invalid-window protection',
+      (tester) async {
+        final now = DateTime(2026, 12, 28, 9, 0);
+        final reminderRepo = FakeWorkoutReminderRepository(now: () => now)
+          ..preservedSettingsByOwner[_ownerA] = WorkoutReminderSettings(
+            masterEnabled: true,
+            startMinuteOfDay: 9 * 60,
+            endMinuteOfDay: 20 * 60, // 09:00-20:00 (max 8)
+            remindersPerDay: 8,
+            weekdays: const {1, 3},
+          );
+        final controller = WorkoutReminderController(
+          repository: reminderRepo,
+          now: () => now,
+        );
+        addTearDown(controller.dispose);
+        await controller.syncOwner(_ownerA);
+
+        await tester.pumpWidget(_wrapPage(controller: controller));
+        await tester.pumpAndSettle();
+
+        // Shortening 09:00-20:00 -> 09:00-16:30 clamps 8 down to 6 with adjustment note.
+        await _setTimeViaPicker(
+          tester,
+          triggerKey: const Key('workout_reminder_end_time'),
+          hour: 16,
+          minute: 30,
+        );
+        expect(find.text('6 reminders per day'), findsOneWidget);
+        expect(
+          find.byKey(const Key('workout_reminder_count_adjusted_note')),
+          findsOneWidget,
+        );
+        expect(
+          find.text("You've reached the maximum of 6 reminders for these hours."),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<IconButton>(
+                find.byKey(const Key('workout_reminder_count_increment')),
+              )
+              .onPressed,
+          isNull,
+        );
+
+        // Extending back to 09:00-20:00 keeps 6 (no silent restore to 8), clears notice, re-enables +.
+        await _setTimeViaPicker(
+          tester,
+          triggerKey: const Key('workout_reminder_end_time'),
+          hour: 20,
+          minute: 0,
+        );
+        expect(find.text('6 reminders per day'), findsOneWidget);
+        expect(
+          find.byKey(const Key('workout_reminder_count_adjusted_note')),
+          findsNothing,
+        );
+        expect(
+          find.text('You can set up to 8 reminders during these hours.'),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<IconButton>(
+                find.byKey(const Key('workout_reminder_count_increment')),
+              )
+              .onPressed,
+          isNotNull,
+        );
+
+        // Two-step invalid window protection: start with 09:00-16:00 and count 5.
+        await tester.ensureVisible(
+          find.byKey(const Key('workout_reminder_count_decrement')),
+        );
+        await tester.tap(
+          find.byKey(const Key('workout_reminder_count_decrement')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('5 reminders per day'), findsOneWidget);
+        await _setTimeViaPicker(
+          tester,
+          triggerKey: const Key('workout_reminder_end_time'),
+          hour: 16,
+          minute: 0,
+        );
+        expect(find.text('5 reminders per day'), findsOneWidget);
+
+        // Step 1: pick start 17:00 (> end 16:00) -> invalid window, count 5 preserved, steppers locked.
+        await _setTimeViaPicker(
+          tester,
+          triggerKey: const Key('workout_reminder_start_time'),
+          hour: 17,
+          minute: 0,
+        );
+        expect(find.text('5 reminders per day'), findsOneWidget);
+        expect(
+          find.text(
+            'Choose valid start and end hours above to set your daily reminder count.',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<IconButton>(
+                find.byKey(const Key('workout_reminder_count_decrement')),
+              )
+              .onPressed,
+          isNull,
+        );
+        expect(
+          tester
+              .widget<IconButton>(
+                find.byKey(const Key('workout_reminder_count_increment')),
+              )
+              .onPressed,
+          isNull,
+        );
+
+        // Step 2a: pick end 23:00 (360m -> max 5) -> 5 preserved without clamping!
+        await _setTimeViaPicker(
+          tester,
+          triggerKey: const Key('workout_reminder_end_time'),
+          hour: 23,
+          minute: 0,
+        );
+        expect(find.text('5 reminders per day'), findsOneWidget);
+        expect(
+          find.byKey(const Key('workout_reminder_count_adjusted_note')),
+          findsNothing,
+        );
+
+        // Step 2b: move start to 18:00 (valid 18:00-23:00 = 300m -> max 4) -> clamps only when needed.
+        await _setTimeViaPicker(
+          tester,
+          triggerKey: const Key('workout_reminder_start_time'),
+          hour: 18,
+          minute: 0,
+        );
+        expect(find.text('4 reminders per day'), findsOneWidget);
+        expect(
+          find.byKey(const Key('workout_reminder_count_adjusted_note')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'supports save, reload, discard changes, and isolates adjustment state across owner switches and controller updates',
+      (tester) async {
+        final now = DateTime(2026, 12, 28, 9, 0);
+        final reminderRepo = FakeWorkoutReminderRepository(now: () => now)
+          ..preservedSettingsByOwner[_ownerA] = WorkoutReminderSettings(
+            masterEnabled: true,
+            startMinuteOfDay: 9 * 60,
+            endMinuteOfDay: 20 * 60, // max 8
+            remindersPerDay: 8,
+            weekdays: const {1, 3},
+          )
+          ..preservedSettingsByOwner[_ownerB] = WorkoutReminderSettings(
+            masterEnabled: true,
+            startMinuteOfDay: 8 * 60,
+            endMinuteOfDay: 17 * 60,
+            remindersPerDay: 2,
+            weekdays: const {2, 4},
+          );
+        final controller = WorkoutReminderController(
+          repository: reminderRepo,
+          now: () => now,
+        );
+        addTearDown(controller.dispose);
+        await controller.syncOwner(_ownerA);
+
+        await tester.pumpWidget(_wrapPage(controller: controller));
+        await tester.pumpAndSettle();
+
+        // Discard changes after auto-clamping restores original hours, count 8, and clears notice.
+        await _setTimeViaPicker(
+          tester,
+          triggerKey: const Key('workout_reminder_end_time'),
+          hour: 16,
+          minute: 30,
+        );
+        expect(find.text('6 reminders per day'), findsOneWidget);
+        expect(
+          find.byKey(const Key('workout_reminder_count_adjusted_note')),
+          findsOneWidget,
+        );
+
+        await tester.ensureVisible(
+          find.byKey(const Key('workout_reminder_reset')),
+        );
+        await tester.tap(find.byKey(const Key('workout_reminder_reset')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('09:00'), findsOneWidget);
+        expect(find.text('20:00'), findsOneWidget);
+        expect(find.text('8 reminders per day'), findsOneWidget);
+        expect(
+          find.byKey(const Key('workout_reminder_count_adjusted_note')),
+          findsNothing,
+        );
+
+        // Save clamped count 6 and verify repository persistence + reload restoration.
+        await _setTimeViaPicker(
+          tester,
+          triggerKey: const Key('workout_reminder_end_time'),
+          hour: 16,
+          minute: 30,
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('workout_reminder_save')),
+        );
+        await tester.tap(find.byKey(const Key('workout_reminder_save')));
+        await tester.pumpAndSettle();
+
+        expect(reminderRepo.saveSettingsCalls, 1);
+        expect(reminderRepo.savedSettingsLog.last.remindersPerDay, 6);
+        expect(controller.settings.remindersPerDay, 6);
+
+        // Reopen page with a fresh controller reading persisted repository state.
+        final reloadedController = WorkoutReminderController(
+          repository: reminderRepo,
+          now: () => now,
+        );
+        addTearDown(reloadedController.dispose);
+        await reloadedController.syncOwner(_ownerA);
+        await tester.pumpWidget(_wrapPage(controller: reloadedController));
+        await tester.pumpAndSettle();
+
+        expect(find.text('09:00'), findsOneWidget);
+        expect(find.text('16:30'), findsOneWidget);
+        expect(find.text('6 reminders per day'), findsOneWidget);
+        expect(
+          find.text("You've reached the maximum of 6 reminders for these hours."),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('workout_reminder_count_adjusted_note')),
+          findsNothing,
+        );
+
+        // Owner/controller synchronization: trigger adjustment notice, then switch owners.
+        await _setTimeViaPicker(
+          tester,
+          triggerKey: const Key('workout_reminder_end_time'),
+          hour: 12,
+          minute: 0, // 09:00-12:00 (180m -> max 3) clamps 6 -> 3
+        );
+        expect(find.text('3 reminders per day'), findsOneWidget);
+        expect(
+          find.byKey(const Key('workout_reminder_count_adjusted_note')),
+          findsOneWidget,
+        );
+
+        await reloadedController.syncOwner(_ownerB);
+        await tester.pumpAndSettle();
+        expect(find.text('08:00'), findsOneWidget);
+        expect(find.text('17:00'), findsOneWidget);
+        expect(find.text('2 reminders per day'), findsOneWidget);
+        expect(
+          find.byKey(const Key('workout_reminder_count_adjusted_note')),
+          findsNothing,
+        );
+
+        await reloadedController.syncOwner(_ownerA);
+        await tester.pumpAndSettle();
+        expect(find.text('6 reminders per day'), findsOneWidget);
+        expect(
+          find.byKey(const Key('workout_reminder_count_adjusted_note')),
+          findsNothing,
+        );
+
+        // Master-only controller update preserves pending adjusted draft window/count.
+        await _setTimeViaPicker(
+          tester,
+          triggerKey: const Key('workout_reminder_end_time'),
+          hour: 12,
+          minute: 0,
+        );
+        expect(find.text('12:00'), findsOneWidget);
+        expect(find.text('3 reminders per day'), findsOneWidget);
+        expect(
+          find.byKey(const Key('workout_reminder_count_adjusted_note')),
+          findsOneWidget,
+        );
+
+        await reloadedController.setMasterEnabled(false);
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<SwitchListTile>(
+                find.byKey(const Key('workout_reminder_master_switch')),
+              )
+              .value,
+          isFalse,
+        );
+        expect(find.text('12:00'), findsOneWidget);
+        expect(find.text('3 reminders per day'), findsOneWidget);
+        expect(
+          find.byKey(const Key('workout_reminder_count_adjusted_note')),
+          findsOneWidget,
+        );
+
+        // External controller timing/count update synchronizes draft and clears stale adjustment notice.
+        await reloadedController.saveSettings(
+          WorkoutReminderSettings(
+            masterEnabled: true,
+            startMinuteOfDay: 9 * 60,
+            endMinuteOfDay: 20 * 60,
+            remindersPerDay: 4,
+            weekdays: const {1, 3},
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('09:00'), findsOneWidget);
+        expect(find.text('20:00'), findsOneWidget);
+        expect(find.text('4 reminders per day'), findsOneWidget);
+        expect(
+          find.text('You can set up to 8 reminders during these hours.'),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('workout_reminder_count_adjusted_note')),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
       'remains accessible and free of overflow on narrow viewports with dark theme and enlarged text',
       (tester) async {
         tester.view.physicalSize = const Size(320, 568);

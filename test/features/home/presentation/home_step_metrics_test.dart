@@ -1015,9 +1015,7 @@ void main() {
         profileRepos.fitness.loadOverride = const ProfileDataFailure(
           ProfileFailureKind.unexpected,
         );
-        tester.binding.handleAppLifecycleStateChanged(
-          AppLifecycleState.paused,
-        );
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
         );
@@ -1038,9 +1036,7 @@ void main() {
         profileRepos.fitness
           ..loadOverride = null
           ..existingProfile = _fitnessProfile(currentWeightKg: 80);
-        tester.binding.handleAppLifecycleStateChanged(
-          AppLifecycleState.paused,
-        );
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
         );
@@ -1054,9 +1050,7 @@ void main() {
         // Authoritative empty clears weight calories and reverts to average-stride metric distance.
         profileRepos.profile.existingProfile = null;
         profileRepos.fitness.existingProfile = null;
-        tester.binding.handleAppLifecycleStateChanged(
-          AppLifecycleState.paused,
-        );
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
         );

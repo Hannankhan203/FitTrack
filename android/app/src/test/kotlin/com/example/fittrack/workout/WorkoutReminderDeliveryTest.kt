@@ -29,6 +29,8 @@ import java.util.concurrent.Executor
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -902,5 +904,140 @@ class WorkoutReminderDeliveryTest {
         assertEquals(WorkoutScheduleSyncStatus.SCHEDULED, postEarlySync.status)
         assertEquals("2026-01-06", postEarlySync.plan!!.nextTriggerDateKey)
         assertEquals(jan5ThirdSlot, store.readOwnerRuntimeState(ownerA).value!!.lastFiredSlotEpochMs)
+    }
+
+    @Test
+    fun channelSaveSettingsRejectsOversizedCountAcceptsExactMaxAndNormalizesLegacyGetSettings() {
+        val storage = InMemoryWorkoutStorage()
+        val store = WorkoutReminderStore(storage)
+        val nowMs = epochMs(2026, 1, 5, 8, 0, utc)
+
+        // Seed legacy oversized count (12 in 09:00-20:00) for active owner A and dormant owner B.
+        storage.edit { editor ->
+            editor.putInt("schema_version", WorkoutReminderStore.SCHEMA_VERSION)
+            editor.putString("active_owner_user_id", ownerA)
+            editor.putBoolean("owner_${ownerA}_master_enabled", true)
+            editor.putInt("owner_${ownerA}_start_minute_of_day", 9 * 60)
+            editor.putInt("owner_${ownerA}_end_minute_of_day", 20 * 60)
+            editor.putInt("owner_${ownerA}_reminders_per_day", 12)
+            editor.putInt("owner_${ownerA}_min_spacing_minutes", 90)
+            editor.putString("owner_${ownerA}_weekdays", "1,3,5")
+            editor.putLong("owner_${ownerA}_schedule_revision", 2L)
+
+            editor.putBoolean("owner_${ownerB}_master_enabled", false)
+            editor.putInt("owner_${ownerB}_start_minute_of_day", 9 * 60)
+            editor.putInt("owner_${ownerB}_end_minute_of_day", 10 * 60)
+            editor.putInt("owner_${ownerB}_reminders_per_day", 3)
+            editor.putInt("owner_${ownerB}_min_spacing_minutes", 90)
+        }
+
+        val alarmGateway = FakeAlarmGateway()
+        val alarmBackend = AndroidWorkoutAlarmBackend(alarmGateway, Build.VERSION_CODES.TIRAMISU)
+        val notifBackend = FakeNotificationBackend()
+        val notifManager = WorkoutNotificationManager(notifBackend, clockMs = { nowMs })
+        val permissionHelper = WorkoutNotificationPermissionHelper(
+            FakePermissionGateway(runtimeGranted = true),
+        )
+        val scheduler = WorkoutReminderScheduler(
+            packageName = pkg,
+            store = store,
+            alarmBackend = alarmBackend,
+            clockMs = { nowMs },
+            timeZoneProvider = { utc },
+            sdkInt = Build.VERSION_CODES.TIRAMISU,
+            randomProvider = { Random(7) },
+        )
+        val handler = WorkoutReminderChannelHandler(
+            activity = null,
+            store = store,
+            notificationManager = notifManager,
+            permissionHelper = permissionHelper,
+            scheduler = scheduler,
+            clockMs = { nowMs },
+            timeZoneProvider = { utc },
+            randomProvider = { Random(7) },
+            mainThreadDispatcher = { it.run() },
+        )
+
+        class RecordingResult : MethodChannel.Result {
+            val successes = mutableListOf<Any?>()
+            val errors = mutableListOf<Triple<String, String?, Any?>>()
+            override fun success(result: Any?) { successes.add(result) }
+            override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {
+                errors.add(Triple(errorCode, errorMessage, errorDetails))
+            }
+            override fun notImplemented() = Unit
+        }
+
+        // 1. getSettings returns normalized legacy count 8 for 09:00-20:00 without touching owner B.
+        val getResult = RecordingResult()
+        handler.onMethodCall(
+            MethodCall(
+                WorkoutReminderChannelHandler.METHOD_GET_SETTINGS,
+                mapOf(WorkoutReminderChannelHandler.ARG_OWNER_USER_ID to ownerA),
+            ),
+            getResult,
+        )
+        assertTrue(getResult.errors.isEmpty())
+        @Suppress("UNCHECKED_CAST")
+        val stateMap = getResult.successes.single() as Map<String, Any?>
+        @Suppress("UNCHECKED_CAST")
+        val settingsMap = stateMap["settings"] as Map<String, Any?>
+        assertEquals(8, settingsMap["remindersPerDay"])
+        assertEquals(1, store.readOwnerSettings(ownerB).value!!.remindersPerDay)
+
+        // 2. saveSettings rejects oversized count (9 > 8 in 09:00-20:00) with invalid_settings.
+        val invalidSaveResult = RecordingResult()
+        handler.onMethodCall(
+            MethodCall(
+                WorkoutReminderChannelHandler.METHOD_SAVE_SETTINGS,
+                mapOf(
+                    WorkoutReminderChannelHandler.ARG_OWNER_USER_ID to ownerA,
+                    WorkoutReminderChannelHandler.ARG_MASTER_ENABLED to true,
+                    WorkoutReminderChannelHandler.ARG_START_MINUTE_OF_DAY to 9 * 60,
+                    WorkoutReminderChannelHandler.ARG_END_MINUTE_OF_DAY to 20 * 60,
+                    WorkoutReminderChannelHandler.ARG_REMINDERS_PER_DAY to 9,
+                    WorkoutReminderChannelHandler.ARG_MIN_SPACING_MINUTES to 90,
+                    WorkoutReminderChannelHandler.ARG_WEEKDAYS to listOf(1, 3, 5),
+                ),
+            ),
+            invalidSaveResult,
+        )
+        assertTrue(invalidSaveResult.successes.isEmpty())
+        val (errCode, _, errDetails) = invalidSaveResult.errors.single()
+        assertEquals(WorkoutReminderChannelHandler.ERROR_INVALID_SETTINGS, errCode)
+        @Suppress("UNCHECKED_CAST")
+        val detailsMap = errDetails as Map<String, Any?>
+        assertEquals(false, detailsMap["ok"])
+        assertEquals(
+            listOf(WorkoutSettingsValidationError.INVALID_REMINDERS_PER_DAY.id),
+            detailsMap["validationErrors"],
+        )
+        assertEquals(8, store.readOwnerSettings(ownerA).value!!.remindersPerDay)
+
+        // 3. saveSettings accepts exact effective capacity 12 for 06:00-22:30 (990 min).
+        val validSaveResult = RecordingResult()
+        handler.onMethodCall(
+            MethodCall(
+                WorkoutReminderChannelHandler.METHOD_SAVE_SETTINGS,
+                mapOf(
+                    WorkoutReminderChannelHandler.ARG_OWNER_USER_ID to ownerA,
+                    WorkoutReminderChannelHandler.ARG_MASTER_ENABLED to true,
+                    WorkoutReminderChannelHandler.ARG_START_MINUTE_OF_DAY to 6 * 60,
+                    WorkoutReminderChannelHandler.ARG_END_MINUTE_OF_DAY to 22 * 60 + 30,
+                    WorkoutReminderChannelHandler.ARG_REMINDERS_PER_DAY to 12,
+                    WorkoutReminderChannelHandler.ARG_MIN_SPACING_MINUTES to 90,
+                    WorkoutReminderChannelHandler.ARG_WEEKDAYS to listOf(1, 3, 5),
+                ),
+            ),
+            validSaveResult,
+        )
+        assertTrue(validSaveResult.errors.isEmpty())
+        @Suppress("UNCHECKED_CAST")
+        val savedState = validSaveResult.successes.single() as Map<String, Any?>
+        @Suppress("UNCHECKED_CAST")
+        val savedSettings = savedState["settings"] as Map<String, Any?>
+        assertEquals(12, savedSettings["remindersPerDay"])
+        assertEquals(WorkoutScheduleSyncStatus.SCHEDULED.id, savedState["scheduleStatus"])
     }
 }

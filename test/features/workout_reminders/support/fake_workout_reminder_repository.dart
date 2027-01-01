@@ -49,8 +49,7 @@ class FakeWorkoutReminderRepository implements WorkoutReminderRepository {
   bool openNotificationSettingsResult = true;
 
   WorkoutNotificationDestination? pendingDestination;
-  void Function(WorkoutNotificationDestination destination)?
-  destinationHandler;
+  void Function(WorkoutNotificationDestination destination)? destinationHandler;
 
   int activateOwnerCalls = 0;
   int signOutCalls = 0;
@@ -163,9 +162,7 @@ class FakeWorkoutReminderRepository implements WorkoutReminderRepository {
     final hasAnyConfiguredWeekdays =
         settings != null &&
         (settings.weekdays.isNotEmpty ||
-            settings.scheduleHistory.any(
-              (entry) => entry.weekdays.isNotEmpty,
-            ));
+            settings.scheduleHistory.any((entry) => entry.weekdays.isNotEmpty));
 
     final bool shouldSchedule;
     final WorkoutPlanReason planReason;
@@ -543,15 +540,16 @@ class FakeWorkoutReminderRepository implements WorkoutReminderRepository {
       }
       nextHistory = normalizedHistory;
     } else if (effectiveFromDateKey != null && weekdays != null) {
-      final merged = current.scheduleHistory
-          .where((e) => e.effectiveFromDateKey != effectiveFromDateKey)
-          .toList()
-        ..add(
-          WorkoutWeekdayScheduleEntry(
-            effectiveFromDateKey: effectiveFromDateKey,
-            weekdays: weekdays,
-          ),
-        );
+      final merged =
+          current.scheduleHistory
+              .where((e) => e.effectiveFromDateKey != effectiveFromDateKey)
+              .toList()
+            ..add(
+              WorkoutWeekdayScheduleEntry(
+                effectiveFromDateKey: effectiveFromDateKey,
+                weekdays: weekdays,
+              ),
+            );
       final normalizedHistory =
           WorkoutEffectiveScheduleResolver.normalizeHistory(merged);
       if (normalizedHistory == null) {
