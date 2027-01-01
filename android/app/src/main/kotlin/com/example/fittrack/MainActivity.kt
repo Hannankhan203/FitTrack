@@ -7,6 +7,7 @@ import com.example.fittrack.steps.StepConnectivityChannelHandler
 import com.example.fittrack.steps.StepNotificationChannelHandler
 import com.example.fittrack.steps.StepSensorChannelHandler
 import com.example.fittrack.steps.StepTrackingRuntime
+import com.example.fittrack.workout.WorkoutReminderChannelHandler
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 
@@ -16,6 +17,7 @@ class MainActivity : FlutterActivity() {
     private var stepConnectivityChannelHandler: StepConnectivityChannelHandler? = null
     private var hydrationReminderChannelHandler: HydrationReminderChannelHandler? = null
     private var nutritionReminderChannelHandler: NutritionReminderChannelHandler? = null
+    private var workoutReminderChannelHandler: WorkoutReminderChannelHandler? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -50,9 +52,16 @@ class MainActivity : FlutterActivity() {
         nutritionHandler.attach(flutterEngine.dartExecutor.binaryMessenger)
         nutritionHandler.handleLaunchIntent(intent)
         nutritionReminderChannelHandler = nutritionHandler
+
+        val workoutHandler = WorkoutReminderChannelHandler(activity = this)
+        workoutHandler.attach(flutterEngine.dartExecutor.binaryMessenger)
+        workoutHandler.handleLaunchIntent(intent)
+        workoutReminderChannelHandler = workoutHandler
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        workoutReminderChannelHandler?.detach()
+        workoutReminderChannelHandler = null
         nutritionReminderChannelHandler?.detach()
         nutritionReminderChannelHandler = null
         hydrationReminderChannelHandler?.detach()
@@ -72,6 +81,7 @@ class MainActivity : FlutterActivity() {
         stepNotificationChannelHandler?.handleNewIntent(intent)
         hydrationReminderChannelHandler?.handleNewIntent(intent)
         nutritionReminderChannelHandler?.handleNewIntent(intent)
+        workoutReminderChannelHandler?.handleNewIntent(intent)
     }
 
     override fun onResume() {
@@ -117,7 +127,24 @@ class MainActivity : FlutterActivity() {
                 grantResults = grantResults,
             ) ?: false
         }
-        if (!sensorHandled && !notificationHandled && !hydrationHandled && !nutritionHandled) {
+        val workoutHandled = if (
+            sensorHandled || notificationHandled || hydrationHandled || nutritionHandled
+        ) {
+            false
+        } else {
+            workoutReminderChannelHandler?.onRequestPermissionsResult(
+                requestCode = requestCode,
+                permissions = permissions,
+                grantResults = grantResults,
+            ) ?: false
+        }
+        if (
+            !sensorHandled &&
+            !notificationHandled &&
+            !hydrationHandled &&
+            !nutritionHandled &&
+            !workoutHandled
+        ) {
             super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         }
     }
