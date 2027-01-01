@@ -353,7 +353,15 @@ class WorkoutReminderScheduler internal constructor(
             )
         }
 
-        val runtime = activeState.runtimeState
+        val clearedFutureLastFired = store.clearFutureLastFired(
+            ownerUserId = ownerId,
+            thresholdEpochMs = nowEpochMs + WorkoutReminderPlanner.DEFAULT_EARLY_TOLERANCE_MS,
+        )
+        val runtime = if (clearedFutureLastFired.succeeded && clearedFutureLastFired.value) {
+            store.readActiveState().runtimeState
+        } else {
+            activeState.runtimeState
+        }
         val plan = WorkoutReminderPlanner.plan(
             WorkoutReminderPlanInput(
                 activeOwnerUserId = ownerId,

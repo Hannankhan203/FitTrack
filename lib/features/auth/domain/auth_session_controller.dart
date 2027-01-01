@@ -79,7 +79,10 @@ class AuthSessionController extends ChangeNotifier {
           _session.userId != null;
       _apply(
         preserveIdentity
-            ? AuthSession(AuthSessionStatus.unavailable, userId: _session.userId)
+            ? AuthSession(
+                AuthSessionStatus.unavailable,
+                userId: _session.userId,
+              )
             : const AuthSession(AuthSessionStatus.unavailable),
       );
     }

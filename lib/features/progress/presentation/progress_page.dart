@@ -2326,9 +2326,7 @@ class _ProgressPageState extends State<ProgressPage>
         _photoRepositories?.currentUserId;
   }
 
-  Future<void> _loadStepMetricsProfile({
-    bool loadFitnessProfile = true,
-  }) async {
+  Future<void> _loadStepMetricsProfile({bool loadFitnessProfile = true}) async {
     final request = ++_stepMetricsRequest;
     final profileRepo = _profileRepositories?.profile;
     final fitnessRepo = loadFitnessProfile
@@ -5118,10 +5116,7 @@ class _DailyStepProgressSection extends StatelessWidget {
                 const SizedBox(height: AppSpacing.md),
                 const _DailyStepsLoadingPlaceholder(),
               ] else if (animateBodyOnly)
-                FitTrackEntranceItem(
-                  offsetY: 10.0,
-                  child: buildResolvedBody(),
-                )
+                FitTrackEntranceItem(offsetY: 10.0, child: buildResolvedBody())
               else
                 buildResolvedBody(),
             ],
@@ -5130,10 +5125,7 @@ class _DailyStepProgressSection extends StatelessWidget {
         if (animateBodyOnly) {
           return card;
         }
-        return FitTrackEntranceItem(
-          offsetY: 10.0,
-          child: card,
-        );
+        return FitTrackEntranceItem(offsetY: 10.0, child: card);
       },
     );
   }
@@ -5178,8 +5170,7 @@ class _ProgressWalkingMetricsSection extends StatelessWidget {
         : null;
     final isCaloriesPrompt = switch (calories) {
       StepActiveCaloriesUnavailable(
-        reason:
-            StepMetricUnavailableReason.missingWeight ||
+        reason: StepMetricUnavailableReason.missingWeight ||
             StepMetricUnavailableReason.invalidWeight,
       ) =>
         true,
@@ -5198,8 +5189,7 @@ class _ProgressWalkingMetricsSection extends StatelessWidget {
       StepActiveCaloriesAvailable() =>
         'Estimated total active walking calories: $caloriesValueText',
       StepActiveCaloriesUnavailable(
-        reason:
-            StepMetricUnavailableReason.missingWeight ||
+        reason: StepMetricUnavailableReason.missingWeight ||
             StepMetricUnavailableReason.invalidWeight,
       ) =>
         'Estimated total active walking calories unavailable. Add weight to estimate.',
@@ -5837,7 +5827,8 @@ class _WorkoutProgressSection extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.sm),
           ],
-          if (value == null || (value.completedWorkouts == 0 && !value.isPartial))
+          if (value == null ||
+              (value.completedWorkouts == 0 && !value.isPartial))
             const _AnalyticsEmpty()
           else if (value.completedWorkouts == 0 && value.isPartial)
             _StepStatusPanel(
@@ -5852,11 +5843,7 @@ class _WorkoutProgressSection extends StatelessWidget {
               ),
             )
           else if (value.completedWorkouts > 0)
-            WorkoutFrequencyChartCard(
-              summary: value,
-              range: range,
-              now: now,
-            ),
+            WorkoutFrequencyChartCard(summary: value, range: range, now: now),
         ],
       );
     }
@@ -5887,10 +5874,7 @@ class _WorkoutProgressSection extends StatelessWidget {
                 ),
               )
             else if (animateBodyOnly)
-              FitTrackEntranceItem(
-                offsetY: 10.0,
-                child: buildResolvedBody(),
-              )
+              FitTrackEntranceItem(offsetY: 10.0, child: buildResolvedBody())
             else
               buildResolvedBody(),
           ],
@@ -5898,10 +5882,7 @@ class _WorkoutProgressSection extends StatelessWidget {
         if (animateBodyOnly) {
           return content;
         }
-        return FitTrackEntranceItem(
-          offsetY: 10.0,
-          child: content,
-        );
+        return FitTrackEntranceItem(offsetY: 10.0, child: content);
       },
     );
   }
@@ -6056,10 +6037,7 @@ class _CardioProgressSection extends StatelessWidget {
                 ),
               )
             else if (animateBodyOnly)
-              FitTrackEntranceItem(
-                offsetY: 10.0,
-                child: buildResolvedBody(),
-              )
+              FitTrackEntranceItem(offsetY: 10.0, child: buildResolvedBody())
             else
               buildResolvedBody(),
           ],
@@ -6067,10 +6045,7 @@ class _CardioProgressSection extends StatelessWidget {
         if (animateBodyOnly) {
           return content;
         }
-        return FitTrackEntranceItem(
-          offsetY: 10.0,
-          child: content,
-        );
+        return FitTrackEntranceItem(offsetY: 10.0, child: content);
       },
     );
   }
@@ -6845,10 +6820,7 @@ class _HydrationProgressSection extends StatelessWidget {
                 const SizedBox(height: AppSpacing.md),
                 const _DailyStepsLoadingPlaceholder(),
               ] else if (animateBodyOnly)
-                FitTrackEntranceItem(
-                  offsetY: 10.0,
-                  child: buildResolvedBody(),
-                )
+                FitTrackEntranceItem(offsetY: 10.0, child: buildResolvedBody())
               else
                 buildResolvedBody(),
             ],
@@ -6857,10 +6829,7 @@ class _HydrationProgressSection extends StatelessWidget {
         if (animateBodyOnly) {
           return card;
         }
-        return FitTrackEntranceItem(
-          offsetY: 10.0,
-          child: card,
-        );
+        return FitTrackEntranceItem(offsetY: 10.0, child: card);
       },
     );
   }

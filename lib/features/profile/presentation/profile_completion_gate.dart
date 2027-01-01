@@ -164,7 +164,8 @@ class _ProfileCompletionGateState extends State<ProfileCompletionGate> {
     } on StateError {
       if (!mounted || revision != _loadRevision) return;
       if (allowCachedFallback &&
-          widget.sessionController.status != AuthSessionStatus.unauthenticated &&
+          widget.sessionController.status !=
+              AuthSessionStatus.unauthenticated &&
           widget.sessionController.userId == startingSessionUserId) {
         final cachedComplete = await _completionCache.readCompleted(userId);
         if (!mounted || revision != _loadRevision) return;
@@ -190,7 +191,8 @@ class _ProfileCompletionGateState extends State<ProfileCompletionGate> {
       });
     } catch (_) {
       if (!mounted || revision != _loadRevision) return;
-      if (widget.sessionController.status != AuthSessionStatus.unauthenticated &&
+      if (widget.sessionController.status !=
+              AuthSessionStatus.unauthenticated &&
           widget.sessionController.userId == startingSessionUserId &&
           repositories.profile.currentUserId == userId &&
           repositories.fitnessProfile.currentUserId == userId) {

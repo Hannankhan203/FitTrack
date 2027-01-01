@@ -153,10 +153,7 @@ abstract final class OwnerScopedJsonCache {
 
     final rawPayload = map['payload'];
     if (rawPayload is! Map) return null;
-    return (
-      payload: Map<String, dynamic>.from(rawPayload),
-      cachedAt: cachedAt,
-    );
+    return (payload: Map<String, dynamic>.from(rawPayload), cachedAt: cachedAt);
   }
 
   /// Persists a versioned, owner-scoped envelope payload. Best-effort: storage

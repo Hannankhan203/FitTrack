@@ -461,15 +461,17 @@ class UnavailableNutritionReminderRepository
 
   @override
   Future<NutritionReminderResult<NutritionNotificationPermissionSnapshot>>
-  getNotificationPermissionStatus() async => const NutritionReminderFailure<
-    NutritionNotificationPermissionSnapshot
-  >(NutritionReminderFailureKind.unsupportedPlatform);
+  getNotificationPermissionStatus() async =>
+      const NutritionReminderFailure<NutritionNotificationPermissionSnapshot>(
+        NutritionReminderFailureKind.unsupportedPlatform,
+      );
 
   @override
   Future<NutritionReminderResult<NutritionNotificationPermissionSnapshot>>
-  requestNotificationPermission() async => const NutritionReminderFailure<
-    NutritionNotificationPermissionSnapshot
-  >(NutritionReminderFailureKind.unsupportedPlatform);
+  requestNotificationPermission() async =>
+      const NutritionReminderFailure<NutritionNotificationPermissionSnapshot>(
+        NutritionReminderFailureKind.unsupportedPlatform,
+      );
 
   @override
   Future<NutritionReminderResult<bool>> openNotificationSettings() async =>

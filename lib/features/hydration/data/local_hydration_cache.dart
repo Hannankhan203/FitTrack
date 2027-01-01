@@ -8,9 +8,11 @@ import '../domain/hydration_values.dart';
 /// - Account-level [HydrationGoal?] (non-date-scoped, distinguishing
 ///   authoritative `null` "Not set" from a cache miss via `has_goal`).
 class LocalHydrationCache {
-  LocalHydrationCache({LocalJsonKeyValueStore? store, DateTime Function()? clock})
-    : _store = store ?? SharedPreferencesJsonKeyValueStore(),
-      _clock = clock ?? DateTime.now;
+  LocalHydrationCache({
+    LocalJsonKeyValueStore? store,
+    DateTime Function()? clock,
+  }) : _store = store ?? SharedPreferencesJsonKeyValueStore(),
+       _clock = clock ?? DateTime.now;
 
   static const int schemaVersion = 1;
   static const String entriesKeyPrefix = 'fittrack.hydration.today_entries.v1.';
@@ -173,10 +175,7 @@ class LocalHydrationCache {
       ownerUserId: ownerUserId,
       schemaVersion: schemaVersion,
       cachedAt: (cachedAt ?? _clock()).toUtc(),
-      payload: {
-        'has_goal': goal != null,
-        'goal': goal?.toJson(),
-      },
+      payload: {'has_goal': goal != null, 'goal': goal?.toJson()},
     );
   }
 

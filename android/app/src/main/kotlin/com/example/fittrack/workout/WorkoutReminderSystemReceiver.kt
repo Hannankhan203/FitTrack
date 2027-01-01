@@ -50,12 +50,24 @@ internal class WorkoutSystemEventCoordinator(
                 )
             }
 
+            val nowMs = clockMs()
+            val timeZone = timeZoneProvider()
+
+            // Recover from backward device clock jumps or timezone changes so
+            // future last-fired markers do not suppress upcoming valid slots.
+            if (action == Intent.ACTION_TIME_CHANGED || action == Intent.ACTION_TIMEZONE_CHANGED) {
+                store.clearFutureLastFired(
+                    ownerUserId = activeState.activeOwnerUserId,
+                    thresholdEpochMs = nowMs,
+                )
+            }
+
             // Reuses persisted daily slots when (dateKey, revision, timeZoneId,
             // configSignature) still match, skips past slots without bursting,
             // and recalculates cleanly on local-date or timezone changes.
             val syncResult = scheduler.syncSchedule(
-                nowEpochMs = clockMs(),
-                timeZone = timeZoneProvider(),
+                nowEpochMs = nowMs,
+                timeZone = timeZone,
                 forceReschedule = true,
                 random = randomProvider(),
             )

@@ -81,7 +81,8 @@ class NutritionReminderController extends ChangeNotifier {
       _status == NutritionReminderControllerStatus.loading ||
       _isSaving ||
       _isRequestingPermission;
-  NutritionNotificationDestination? get pendingDestination => _pendingDestination;
+  NutritionNotificationDestination? get pendingDestination =>
+      _pendingDestination;
   bool get isDisposed => _disposed;
 
   /// Binds to [authController] so initial session restoration, sign-in,
@@ -403,10 +404,8 @@ class NutritionReminderController extends ChangeNotifier {
   Future<NutritionReminderResult<NutritionReminderState>> setMasterEnabled(
     bool masterEnabled,
   ) => _runOwnerMutation(
-    action: (owner) => _safeSetMasterEnabled(
-      ownerUserId: owner,
-      masterEnabled: masterEnabled,
-    ),
+    action: (owner) =>
+        _safeSetMasterEnabled(ownerUserId: owner, masterEnabled: masterEnabled),
   );
 
   /// Updates a single meal's enabled flag and/or reminder time for the active
@@ -529,7 +528,9 @@ class NutritionReminderController extends ChangeNotifier {
         }
         if (result case NutritionReminderSuccess<
           NutritionNotificationPermissionSnapshot
-        >(:final value)) {
+        >(
+          :final value,
+        )) {
           _permission = value;
           if (owner != null &&
               _activeOwnerUserId == owner &&
@@ -950,8 +951,7 @@ class NutritionReminderController extends ChangeNotifier {
         'Check your meal reminder times and try again.',
       NutritionReminderFailureKind.invalidArguments =>
         'Meal reminder settings could not be verified.',
-      NutritionReminderFailureKind.schedulingFailed =>
-        'Your settings were saved, but one or more reminders could not be scheduled.',
+      NutritionReminderFailureKind.schedulingFailed => 'Your settings were saved, but one or more reminders could not be scheduled.',
       NutritionReminderFailureKind.storageError =>
         'Meal reminder settings could not be saved on this device.',
       NutritionReminderFailureKind.unexpected =>

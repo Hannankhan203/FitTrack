@@ -141,12 +141,7 @@ class _HydrationPageState extends State<HydrationPage> {
         ? goalRepo.currentUserId
         : null;
 
-    final candidates = <String>[
-      ?explicit,
-      ?authOwner,
-      ?entryOwner,
-      ?goalOwner,
-    ];
+    final candidates = <String>[?explicit, ?authOwner, ?entryOwner, ?goalOwner];
     if (candidates.isEmpty) return null;
     final first = candidates.first;
     for (final other in candidates.skip(1)) {
@@ -176,7 +171,9 @@ class _HydrationPageState extends State<HydrationPage> {
     _entries = nextEntries;
     _goals = nextGoals;
 
-    final nextSessionController = AuthRepositoryScope.maybeControllerOf(context);
+    final nextSessionController = AuthRepositoryScope.maybeControllerOf(
+      context,
+    );
     if (!identical(_sessionController, nextSessionController)) {
       _sessionController?.removeListener(_handleAuthSessionChanged);
       _sessionController = nextSessionController;
@@ -227,9 +224,7 @@ class _HydrationPageState extends State<HydrationPage> {
         _goalFromCache = false;
         _goalCachedAt = null;
         _goalLoadError = null;
-        _loadError = signedOut
-            ? 'Sign in again to manage hydration.'
-            : null;
+        _loadError = signedOut ? 'Sign in again to manage hydration.' : null;
         _loading = !signedOut;
       });
       if (!signedOut && owner != null) {
@@ -344,8 +339,8 @@ class _HydrationPageState extends State<HydrationPage> {
         }
       }
     } else {
-      final failureKind = (entryResult as HydrationFailure<List<HydrationEntry>>)
-          .kind;
+      final failureKind =
+          (entryResult as HydrationFailure<List<HydrationEntry>>).kind;
       CachedValue<List<HydrationEntry>>? cachedToday;
       if (owner != null &&
           selectedIsToday &&
@@ -490,8 +485,7 @@ class _HydrationPageState extends State<HydrationPage> {
     _amountController.clear();
     final owner = _resolveOwner();
     if (owner != null &&
-        hydrationCalendarDate(_selectedDate) ==
-            hydrationCalendarDate(_today)) {
+        hydrationCalendarDate(_selectedDate) == hydrationCalendarDate(_today)) {
       await _cache.clearTodayEntries(owner);
       if (!mounted) return;
     }
@@ -655,8 +649,7 @@ class _HydrationPageState extends State<HydrationPage> {
     if (saved == null || !mounted) return;
     _pendingGoalTarget = null;
     final owner = _resolveOwner();
-    if (owner != null &&
-        OwnerScopedJsonCache.sameOwner(saved.userId, owner)) {
+    if (owner != null && OwnerScopedJsonCache.sameOwner(saved.userId, owner)) {
       await _cache.writeGoal(owner, goal: saved, cachedAt: _now());
       if (!mounted) return;
     }

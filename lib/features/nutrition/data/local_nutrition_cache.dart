@@ -9,9 +9,11 @@ import '../domain/nutrition_goals.dart';
 /// - Account-level [NutritionGoals?] preserving authoritative `null` ("No daily
 ///   goal set") distinctly from a cache miss via `has_goals`.
 class LocalNutritionCache {
-  LocalNutritionCache({LocalJsonKeyValueStore? store, DateTime Function()? clock})
-    : _store = store ?? SharedPreferencesJsonKeyValueStore(),
-      _clock = clock ?? DateTime.now;
+  LocalNutritionCache({
+    LocalJsonKeyValueStore? store,
+    DateTime Function()? clock,
+  }) : _store = store ?? SharedPreferencesJsonKeyValueStore(),
+       _clock = clock ?? DateTime.now;
 
   static const int schemaVersion = 1;
   static const String summaryKeyPrefix = 'fittrack.nutrition.summary.v1.';
@@ -163,10 +165,7 @@ class LocalNutritionCache {
       ownerUserId: ownerUserId,
       schemaVersion: schemaVersion,
       cachedAt: (cachedAt ?? _clock()).toUtc(),
-      payload: {
-        'has_goals': goals != null,
-        'goals': goals?.toJson(),
-      },
+      payload: {'has_goals': goals != null, 'goals': goals?.toJson()},
     );
   }
 

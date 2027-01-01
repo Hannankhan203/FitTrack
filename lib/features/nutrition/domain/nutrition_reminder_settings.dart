@@ -197,9 +197,8 @@ final class NutritionMealReminderConfig {
       NutritionMealReminderConfig._validated(
         mealType: mealType,
         enabled: NutritionReminderSettings.defaultMealEnabled,
-        minuteOfDay: NutritionMealTimeWindow.forMeal(
-          mealType,
-        ).defaultMinuteOfDay,
+        minuteOfDay: NutritionMealTimeWindow.forMeal(mealType)
+            .defaultMinuteOfDay,
       );
 
   final MealType mealType;
@@ -240,8 +239,7 @@ final class NutritionMealReminderConfig {
         ? null
         : NutritionMealTimeWindow.forMeal(mealType);
     return switch (error) {
-      NutritionReminderValidationError.invalidMealType =>
-        'Unknown meal type.',
+      NutritionReminderValidationError.invalidMealType => 'Unknown meal type.',
       NutritionReminderValidationError.invalidMinuteOfDay =>
         '$label reminder time must be between 00:00 and 23:59.',
       NutritionReminderValidationError.timeOutsideWindow =>
@@ -317,8 +315,7 @@ final class NutritionReminderSettings {
   }) : breakfast =
            breakfast ??
            NutritionMealReminderConfig.defaultFor(MealType.breakfast),
-       lunch =
-           lunch ?? NutritionMealReminderConfig.defaultFor(MealType.lunch),
+       lunch = lunch ?? NutritionMealReminderConfig.defaultFor(MealType.lunch),
        dinner =
            dinner ?? NutritionMealReminderConfig.defaultFor(MealType.dinner),
        snacks =
@@ -674,8 +671,8 @@ final class NutritionNotificationPermissionSnapshot {
       return const NutritionNotificationPermissionSnapshot.unavailable();
     }
 
-    final errorCategory = rawErrorCategory is String &&
-            rawErrorCategory.trim().isNotEmpty
+    final errorCategory =
+        rawErrorCategory is String && rawErrorCategory.trim().isNotEmpty
         ? rawErrorCategory.trim()
         : null;
     final managerAvailable = rawManagerAvailable is bool
@@ -848,9 +845,8 @@ final class NutritionMealReminderState {
     final minuteOfDay = rawMinute == null ? null : _readInt(rawMinute);
     if (rawMinute != null &&
         (minuteOfDay == null ||
-            !NutritionMealTimeWindow.forMeal(
-              expectedMeal,
-            ).isValidMinute(minuteOfDay))) {
+            !NutritionMealTimeWindow.forMeal(expectedMeal)
+                .isValidMinute(minuteOfDay))) {
       return null;
     }
 
@@ -882,8 +878,8 @@ final class NutritionMealReminderState {
     if (rawFiredDateKey != null && lastFiredDateKey == null) return null;
 
     final rawErrorCategory = map['errorCategory'];
-    final errorCategory = rawErrorCategory is String &&
-            rawErrorCategory.trim().isNotEmpty
+    final errorCategory =
+        rawErrorCategory is String && rawErrorCategory.trim().isNotEmpty
         ? rawErrorCategory.trim()
         : null;
 
@@ -1082,9 +1078,7 @@ final class NutritionReminderState {
     scheduleStatus,
     hasAnyPendingAlarm,
     settings,
-    Object.hashAll(
-      MealType.values.map((meal) => meals[meal]),
-    ),
+    Object.hashAll(MealType.values.map((meal) => meals[meal])),
     permission,
   );
 }

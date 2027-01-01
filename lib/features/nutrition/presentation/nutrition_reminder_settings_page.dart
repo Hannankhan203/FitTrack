@@ -159,8 +159,7 @@ class _NutritionReminderSettingsPageState
       if (!mounted || _controller?.activeOwnerUserId != capturedOwner) return;
       setState(() {
         _actionInFlight = false;
-        _actionError =
-            'Unable to update nutrition reminders right now. Your previous settings remain active.';
+        _actionError = 'Unable to update nutrition reminders right now. Your previous settings remain active.';
         _saveSuccessMessage = null;
       });
       return;
@@ -183,7 +182,9 @@ class _NutritionReminderSettingsPageState
 
   Future<void> _pickMealTime(MealType mealType) async {
     final controller = _controller;
-    if (controller == null || !_canMutate || !controller.settings.masterEnabled) {
+    if (controller == null ||
+        !_canMutate ||
+        !controller.settings.masterEnabled) {
       return;
     }
     final currentConfig = controller.settings.configFor(mealType);
@@ -213,7 +214,9 @@ class _NutritionReminderSettingsPageState
 
   Future<void> _toggleMealEnabled(MealType mealType, bool enabled) async {
     final controller = _controller;
-    if (controller == null || !_canMutate || !controller.settings.masterEnabled) {
+    if (controller == null ||
+        !_canMutate ||
+        !controller.settings.masterEnabled) {
       return;
     }
     final currentConfig = controller.settings.configFor(mealType);
@@ -282,8 +285,7 @@ class _NutritionReminderSettingsPageState
           setState(() {
             _actionInFlight = false;
             _saveSuccessMessage = null;
-            _actionError =
-                'Your settings were saved, but one or more reminders could not be scheduled. Try again shortly.';
+            _actionError = 'Your settings were saved, but one or more reminders could not be scheduled. Try again shortly.';
           });
           return;
         }
@@ -370,8 +372,7 @@ class _NutritionReminderSettingsPageState
     }
     return switch (kind) {
       NutritionReminderFailureKind.unsupportedPlatform ||
-      NutritionReminderFailureKind.unavailable =>
-        'Meal reminders require Android scheduling and notifications and are unavailable on this platform.',
+      NutritionReminderFailureKind.unavailable => 'Meal reminders require Android scheduling and notifications and are unavailable on this platform.',
       NutritionReminderFailureKind.invalidOwner ||
       NutritionReminderFailureKind.ownerMismatch =>
         'Sign in again to update meal reminders for your account.',
@@ -380,12 +381,9 @@ class _NutritionReminderSettingsPageState
       NutritionReminderFailureKind.invalidSettings ||
       NutritionReminderFailureKind.invalidArguments =>
         'Choose a valid reminder time within the permitted window.',
-      NutritionReminderFailureKind.schedulingFailed =>
-        'Your settings were saved, but one or more reminders could not be scheduled.',
-      NutritionReminderFailureKind.storageError =>
-        'Meal reminder settings could not be saved on this device. Your previous settings were kept.',
-      NutritionReminderFailureKind.unexpected =>
-        'Unable to update meal reminders right now. Your previous settings were kept.',
+      NutritionReminderFailureKind.schedulingFailed => 'Your settings were saved, but one or more reminders could not be scheduled.',
+      NutritionReminderFailureKind.storageError => 'Meal reminder settings could not be saved on this device. Your previous settings were kept.',
+      NutritionReminderFailureKind.unexpected => 'Unable to update meal reminders right now. Your previous settings were kept.',
     };
   }
 
@@ -436,8 +434,7 @@ class _NutritionReminderSettingsPageState
                   children: [
                     SectionHeader(
                       title: 'Meal reminders',
-                      subtitle:
-                          'Daily reminders for breakfast, lunch, dinner, and snacks.',
+                      subtitle: 'Daily reminders for breakfast, lunch, dinner, and snacks.',
                       leading: ExcludeSemantics(
                         child: SizedBox.square(
                           dimension: AppIconSizes.large,
@@ -473,8 +470,7 @@ class _NutritionReminderSettingsPageState
                       _StatusNoticeBanner(
                         key: const Key('nutrition_reminder_unavailable_banner'),
                         icon: Icons.phonelink_erase_outlined,
-                        message:
-                            'Meal reminders require Android scheduling and notifications and are unavailable on this platform.',
+                        message: 'Meal reminders require Android scheduling and notifications and are unavailable on this platform.',
                         backgroundColor:
                             semantic?.warningContainer ??
                             colors.surfaceContainerHighest,
@@ -488,8 +484,7 @@ class _NutritionReminderSettingsPageState
                           'nutrition_reminder_unsupported_schema_banner',
                         ),
                         icon: Icons.error_outline,
-                        message:
-                            'Your saved meal reminder format is not supported by this version of FitTrack. Update the app to manage reminders.',
+                        message: 'Your saved meal reminder format is not supported by this version of FitTrack. Update the app to manage reminders.',
                         backgroundColor: colors.errorContainer,
                         foregroundColor: colors.onErrorContainer,
                       ),
@@ -513,8 +508,7 @@ class _NutritionReminderSettingsPageState
                       _StatusNoticeBanner(
                         key: const Key('nutrition_reminder_signed_out_banner'),
                         icon: Icons.person_off_outlined,
-                        message:
-                            'Sign in to manage meal reminders for your account.',
+                        message: 'Sign in to manage meal reminders for your account.',
                         backgroundColor: colors.surfaceContainerHighest,
                         foregroundColor: colors.onSurface,
                       ),
@@ -617,7 +611,8 @@ class _NutritionReminderSettingsPageState
                                   MealType.values[i],
                                 ),
                                 masterEnabled: settings.masterEnabled,
-                                interactive: canMutate && settings.masterEnabled,
+                                interactive:
+                                    canMutate && settings.masterEnabled,
                                 onToggle: (value) => unawaited(
                                   _toggleMealEnabled(MealType.values[i], value),
                                 ),
@@ -1164,7 +1159,9 @@ class _MealReminderRow extends StatelessWidget {
               Text(
                 timeText,
                 style: theme.textTheme.titleMedium?.copyWith(
-                  color: interactive ? colors.onSurface : colors.onSurfaceVariant,
+                  color: interactive
+                      ? colors.onSurface
+                      : colors.onSurfaceVariant,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
@@ -1197,8 +1194,7 @@ class _MealReminderRow extends StatelessWidget {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final stackTimeBelow =
-              constraints.maxWidth < 340 || textScale > 1.35;
+          final stackTimeBelow = constraints.maxWidth < 340 || textScale > 1.35;
           final headerInfo = Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

@@ -776,4 +776,131 @@ class WorkoutReminderDeliveryTest {
                 NutritionNotificationManager.NOTIFICATION_GROUP_KEY,
         )
     }
+
+    @Test
+    fun timeRollbackClearsFutureLastFiredWithoutBreakingEarlyTolerance() {
+        val storage = InMemoryWorkoutStorage()
+        val store = WorkoutReminderStore(storage)
+        val alarmGateway = FakeAlarmGateway()
+        val alarmBackend = AndroidWorkoutAlarmBackend(alarmGateway, Build.VERSION_CODES.TIRAMISU)
+        val notifBackend = FakeNotificationBackend()
+        val notificationManager = WorkoutNotificationManager(notifBackend)
+
+        // Window [09:00..12:00] with 3 reminders and 90m spacing has zero slack -> exact slots [09:00, 10:30, 12:00].
+        var currentNow = epochMs(2026, 1, 10, 8, 0, utc)
+        val settings = WorkoutReminderSettings(
+            masterEnabled = true,
+            startMinuteOfDay = 9 * 60,
+            endMinuteOfDay = 12 * 60,
+            remindersPerDay = 3,
+            minSpacingMinutes = 90,
+            weekdays = WorkoutIdentifiers.ALL_ISO_WEEKDAYS,
+            scheduleRevision = 1L,
+        )
+        store.activateOwner(ownerA)
+        store.saveOwnerSettings(ownerA, settings)
+
+        val scheduler = WorkoutReminderScheduler(
+            packageName = pkg,
+            store = store,
+            alarmBackend = alarmBackend,
+            clockMs = { currentNow },
+            timeZoneProvider = { utc },
+            sdkInt = Build.VERSION_CODES.TIRAMISU,
+            randomProvider = { Random(7) },
+        )
+        val deliveryCoordinator = WorkoutAlarmDeliveryCoordinator(
+            store = store,
+            scheduler = scheduler,
+            notificationManager = notificationManager,
+            clockMs = { currentNow },
+            timeZoneProvider = { utc },
+            randomProvider = { Random(7) },
+        )
+        val systemCoordinator = WorkoutSystemEventCoordinator(
+            store = store,
+            scheduler = scheduler,
+            clockMs = { currentNow },
+            timeZoneProvider = { utc },
+            randomProvider = { Random(7) },
+        )
+
+        // Deliver the 12:00 slot on 2026-01-10 -> records lastFiredSlotEpochMs = 2026-01-10 12:00.
+        scheduler.syncSchedule()
+        val jan10LastSlot = epochMs(2026, 1, 10, 12, 0, utc)
+        store.updateRuntimeState(ownerA, jan10LastSlot, 1L)
+        currentNow = jan10LastSlot
+        val jan10Fire = deliveryCoordinator.handleAlarm(
+            WorkoutAlarmPayload(
+                action = WorkoutReminderScheduler.ACTION_WORKOUT_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = 1L,
+                scheduledDateKey = "2026-01-10",
+                plannedTriggerEpochMs = jan10LastSlot,
+            ),
+        )
+        assertTrue(jan10Fire.deliveredNotification)
+        assertEquals(jan10LastSlot, store.readOwnerRuntimeState(ownerA).value!!.lastFiredSlotEpochMs)
+        assertEquals("2026-01-10", store.readOwnerRuntimeState(ownerA).value!!.lastFiredDateKey)
+
+        // 1. Cross-day clock rollback via ACTION_TIME_CHANGED back to 2026-01-05 08:00:
+        //    must clear future lastFired* and schedule 2026-01-05 09:00 instead of skipping Jan 5..10.
+        currentNow = epochMs(2026, 1, 5, 8, 0, utc)
+        val rollbackCrossDay = systemCoordinator.handleAction(Intent.ACTION_TIME_CHANGED)
+        assertTrue(rollbackCrossDay.handled)
+        assertEquals(WorkoutScheduleSyncStatus.SCHEDULED, rollbackCrossDay.syncResult!!.status)
+        assertEquals("2026-01-05", rollbackCrossDay.syncResult!!.plan!!.nextTriggerDateKey)
+        assertEquals(
+            epochMs(2026, 1, 5, 9, 0, utc),
+            rollbackCrossDay.syncResult!!.plan!!.nextTriggerEpochMs,
+        )
+        assertNull(store.readOwnerRuntimeState(ownerA).value!!.lastFiredSlotEpochMs)
+        assertNull(store.readOwnerRuntimeState(ownerA).value!!.lastFiredDateKey)
+
+        // 2. Same-day clock rollback via ACTION_TIME_CHANGED: after 10:30 delivers, rolling clock back
+        //    to 10:00 clears lastFiredSlotEpochMs so 10:30 is scheduled cleanly again.
+        val jan5SecondSlot = epochMs(2026, 1, 5, 10, 30, utc)
+        store.updateRuntimeState(ownerA, jan5SecondSlot, 1L)
+        currentNow = jan5SecondSlot
+        val jan5SecondFire = deliveryCoordinator.handleAlarm(
+            WorkoutAlarmPayload(
+                action = WorkoutReminderScheduler.ACTION_WORKOUT_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = 1L,
+                scheduledDateKey = "2026-01-05",
+                plannedTriggerEpochMs = jan5SecondSlot,
+            ),
+        )
+        assertTrue(jan5SecondFire.deliveredNotification)
+        assertEquals(jan5SecondSlot, store.readOwnerRuntimeState(ownerA).value!!.lastFiredSlotEpochMs)
+
+        currentNow = epochMs(2026, 1, 5, 10, 0, utc)
+        val rollbackSameDay = systemCoordinator.handleAction(Intent.ACTION_TIME_CHANGED)
+        assertEquals(WorkoutScheduleSyncStatus.SCHEDULED, rollbackSameDay.syncResult!!.status)
+        assertEquals(jan5SecondSlot, rollbackSameDay.syncResult!!.plan!!.nextTriggerEpochMs)
+        assertNull(store.readOwnerRuntimeState(ownerA).value!!.lastFiredSlotEpochMs)
+
+        // 3. Early alarm delivery within DEFAULT_EARLY_TOLERANCE_MS (30s early) followed by syncSchedule:
+        //    lastFiredSlotEpochMs MUST NOT be cleared and the slot MUST stay deduplicated.
+        val jan5ThirdSlot = epochMs(2026, 1, 5, 12, 0, utc)
+        store.updateRuntimeState(ownerA, jan5ThirdSlot, 1L)
+        currentNow = jan5ThirdSlot - 30_000L
+        val earlyFire = deliveryCoordinator.handleAlarm(
+            WorkoutAlarmPayload(
+                action = WorkoutReminderScheduler.ACTION_WORKOUT_ALARM,
+                ownerUserId = ownerA,
+                scheduleRevision = 1L,
+                scheduledDateKey = "2026-01-05",
+                plannedTriggerEpochMs = jan5ThirdSlot,
+            ),
+        )
+        assertTrue(earlyFire.deliveredNotification)
+        assertEquals(jan5ThirdSlot, store.readOwnerRuntimeState(ownerA).value!!.lastFiredSlotEpochMs)
+
+        currentNow = jan5ThirdSlot - 20_000L
+        val postEarlySync = scheduler.syncSchedule(nowEpochMs = currentNow)
+        assertEquals(WorkoutScheduleSyncStatus.SCHEDULED, postEarlySync.status)
+        assertEquals("2026-01-06", postEarlySync.plan!!.nextTriggerDateKey)
+        assertEquals(jan5ThirdSlot, store.readOwnerRuntimeState(ownerA).value!!.lastFiredSlotEpochMs)
+    }
 }

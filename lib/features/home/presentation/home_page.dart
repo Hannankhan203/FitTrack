@@ -1013,13 +1013,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         return;
       }
 
-      final cachedOnly = await _dailySummaryCache.restoreForFullTransientFailure(
-        owner,
-        date: todayCarrier,
-        stepsSection: const HomeDashboardUnavailable(
-          HomeDashboardUnavailableReason.unavailable,
-        ),
-      );
+      final cachedOnly = await _dailySummaryCache
+          .restoreForFullTransientFailure(
+            owner,
+            date: todayCarrier,
+            stepsSection: const HomeDashboardUnavailable(
+              HomeDashboardUnavailableReason.unavailable,
+            ),
+          );
       if (!mounted || revision != _loadRevision) return;
       if (!_sameOwner(repository.currentUserId(), owner)) {
         _checkAccountIdentity();

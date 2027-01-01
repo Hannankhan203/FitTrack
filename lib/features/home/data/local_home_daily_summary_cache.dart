@@ -64,9 +64,10 @@ class LocalHomeDailySummaryCache {
         isTransientSection(summary.fitnessTargets)) {
       return true;
     }
-    if (summary.workouts case HomeDashboardAvailable<HomeDashboardWorkoutSummary>(
-      :final value,
-    )) {
+    if (summary.workouts
+        case HomeDashboardAvailable<HomeDashboardWorkoutSummary>(
+          :final value,
+        )) {
       if (isTransientSection(value.completedStrengthSessions) ||
           isTransientSection(value.completedStrengthExercises) ||
           isTransientSection(value.completedStrengthDurationSeconds) ||
@@ -76,14 +77,16 @@ class LocalHomeDailySummaryCache {
         return true;
       }
     }
-    if (summary.nutrition case HomeDashboardAvailable<
-      HomeDashboardNutritionSummary
-    >(:final value)) {
+    if (summary.nutrition
+        case HomeDashboardAvailable<HomeDashboardNutritionSummary>(
+          :final value,
+        )) {
       if (isTransientSection(value.goals)) return true;
     }
-    if (summary.hydration case HomeDashboardAvailable<
-      HomeDashboardHydrationSummary
-    >(:final value)) {
+    if (summary.hydration
+        case HomeDashboardAvailable<HomeDashboardHydrationSummary>(
+          :final value,
+        )) {
       if (isTransientSection(value.goal)) return true;
     }
     if (summary.weight case HomeDashboardAvailable<HomeDashboardWeightSummary>(
@@ -111,10 +114,7 @@ class LocalHomeDailySummaryCache {
 
     final day = stepsCalendarDate(summary.date);
     final timestamp = (cachedAt ?? _clock()).toUtc();
-    final existing = await _readValidPayload(
-      ownerUserId,
-      expectedDate: day,
-    );
+    final existing = await _readValidPayload(ownerUserId, expectedDate: day);
     final nextPayload = <String, Object?>{
       'calendar_date': OwnerScopedJsonCache.formatCalendarDate(day),
     };
@@ -588,7 +588,9 @@ class LocalHomeDailySummaryCache {
     required DateTime timestamp,
   }) {
     switch (section) {
-      case HomeDashboardUnavailable<HomeDashboardNutritionSummary>(:final reason):
+      case HomeDashboardUnavailable<HomeDashboardNutritionSummary>(
+        :final reason,
+      ):
         if (isTransientReason(reason) && existingSection is Map) {
           return Map<String, Object?>.from(existingSection);
         }
@@ -710,7 +712,9 @@ class LocalHomeDailySummaryCache {
     required DateTime timestamp,
   }) {
     switch (section) {
-      case HomeDashboardUnavailable<HomeDashboardHydrationSummary>(:final reason):
+      case HomeDashboardUnavailable<HomeDashboardHydrationSummary>(
+        :final reason,
+      ):
         if (isTransientReason(reason) && existingSection is Map) {
           return Map<String, Object?>.from(existingSection);
         }
@@ -946,10 +950,7 @@ class LocalHomeDailySummaryCache {
           onCacheUsed: onCacheUsed,
         );
         return HomeDashboardAvailable<HomeDashboardWeightSummary>(
-          HomeDashboardWeightSummary(
-            latest: value.latest,
-            goal: restoredGoal,
-          ),
+          HomeDashboardWeightSummary(latest: value.latest, goal: restoredGoal),
           partial: partial,
         );
     }

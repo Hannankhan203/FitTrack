@@ -660,6 +660,42 @@ class WorkoutReminderStore(
         WorkoutStoreResult(WorkoutStoreStatus.OK, readOwnerRuntimeStateInternal(owner))
     }
 
+    /**
+     * Clears persisted `lastFiredDateKey` and `lastFiredSlotEpochMs` for [ownerUserId]
+     * only when the stored `lastFiredSlotEpochMs` is strictly greater than [thresholdEpochMs],
+     * recovering cleanly from backward clock jumps without disturbing ordinary
+     * duplicate suppression.
+     */
+    fun clearFutureLastFired(
+        ownerUserId: String,
+        thresholdEpochMs: Long,
+    ): WorkoutStoreResult<Boolean> = withExecutionLock {
+        if (!isSchemaSupportedInternal()) {
+            return@withExecutionLock WorkoutStoreResult(
+                WorkoutStoreStatus.UNSUPPORTED_SCHEMA,
+                false,
+            )
+        }
+        val owner = WorkoutIdentifiers.normalizeOwnerUuid(ownerUserId)
+            ?: return@withExecutionLock WorkoutStoreResult(
+                WorkoutStoreStatus.INVALID_OWNER,
+                false,
+            )
+        val currentLastFired = storage.getLong(lastFiredSlotKey(owner))?.takeIf { it > 0L }
+        if (currentLastFired == null || currentLastFired <= thresholdEpochMs) {
+            return@withExecutionLock WorkoutStoreResult(WorkoutStoreStatus.OK, false)
+        }
+        val saved = storage.edit { editor ->
+            editor.putInt(KEY_SCHEMA_VERSION, SCHEMA_VERSION)
+            editor.remove(lastFiredDateKey(owner))
+            editor.remove(lastFiredSlotKey(owner))
+        }
+        if (!saved) {
+            return@withExecutionLock WorkoutStoreResult(WorkoutStoreStatus.WRITE_FAILED, false)
+        }
+        WorkoutStoreResult(WorkoutStoreStatus.OK, true)
+    }
+
     private fun isSchemaSupportedInternal(): Boolean {
         if (!storage.contains(KEY_SCHEMA_VERSION)) return true
         val storedVersion = storage.getInt(KEY_SCHEMA_VERSION) ?: return false

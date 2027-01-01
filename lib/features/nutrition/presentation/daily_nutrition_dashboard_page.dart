@@ -155,7 +155,10 @@ class _DailyNutritionDashboardPageState
     final goalsRepoChanged =
         oldWidget.goalsRepository != widget.goalsRepository;
     final nextOwner = _resolveOwner();
-    final ownerChanged = !OwnerScopedJsonCache.sameOwner(nextOwner, _knownOwner);
+    final ownerChanged = !OwnerScopedJsonCache.sameOwner(
+      nextOwner,
+      _knownOwner,
+    );
     if (mealRepoChanged || goalsRepoChanged || ownerChanged) {
       _knownOwner = nextOwner;
       _lastGoalsResult = null;
@@ -236,24 +239,19 @@ class _DailyNutritionDashboardPageState
       final validOwner =
           owner == null ||
           mealResult.value.every(
-            (entry) =>
-                OwnerScopedJsonCache.sameOwner(entry.ownerUserId, owner),
+            (entry) => OwnerScopedJsonCache.sameOwner(entry.ownerUserId, owner),
           );
       if (validOwner) {
         summary = DailyNutritionSummary.calculate(date, mealResult.value);
         if (owner != null) {
           unawaited(
-            _cache.writeDailySummary(
-              owner,
-              summary: summary,
-              cachedAt: _now(),
-            ),
+            _cache.writeDailySummary(owner, summary: summary, cachedAt: _now()),
           );
         }
       }
     } else {
-      final failureKind = (mealResult as MealRepositoryFailure<List<MealEntry>>)
-          .kind;
+      final failureKind =
+          (mealResult as MealRepositoryFailure<List<MealEntry>>).kind;
       if (owner != null && _isTransientMealsFailure(failureKind)) {
         final cached = await _cache.readDailySummary(owner, date: date);
         if (!mounted || generation != _generation) {

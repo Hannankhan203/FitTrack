@@ -833,4 +833,57 @@ class WorkoutReminderCoreTest {
         assertFalse(expired.shouldDeliver)
         assertEquals(WorkoutTriggerOutcome.SUPPRESS_EXPIRED_SLOT, expired.outcome)
     }
+
+    @Test
+    fun clearFutureLastFiredClearsOnlyMarkersStrictlyAfterThreshold() {
+        val storage = InMemoryWorkoutStorage()
+        val store = WorkoutReminderStore(storage)
+        store.activateOwner(ownerA)
+
+        val ownerAFiredMs = epochMs(2026, 1, 10, 15, 0, utc)
+        val ownerBFiredMs = epochMs(2026, 1, 12, 15, 0, utc)
+        assertTrue(
+            store.recordSlotFired(
+                ownerUserId = ownerA,
+                firedDateKey = "2026-01-10",
+                firedSlotEpochMs = ownerAFiredMs,
+                nextPlannedTriggerEpochMs = null,
+                lastScheduledRevision = 1L,
+            ).succeeded,
+        )
+        assertTrue(
+            store.recordSlotFired(
+                ownerUserId = ownerB,
+                firedDateKey = "2026-01-12",
+                firedSlotEpochMs = ownerBFiredMs,
+                nextPlannedTriggerEpochMs = null,
+                lastScheduledRevision = 1L,
+            ).succeeded,
+        )
+
+        // Exact threshold equality and earlier thresholds must preserve duplicate protection.
+        val notCleared = store.clearFutureLastFired(ownerA, thresholdEpochMs = ownerAFiredMs)
+        assertTrue(notCleared.succeeded)
+        assertFalse(notCleared.value)
+        assertEquals(ownerAFiredMs, store.readOwnerRuntimeState(ownerA).value!!.lastFiredSlotEpochMs)
+        assertEquals("2026-01-10", store.readOwnerRuntimeState(ownerA).value!!.lastFiredDateKey)
+
+        // Invalid owner is rejected cleanly without mutating state.
+        assertEquals(
+            WorkoutStoreStatus.INVALID_OWNER,
+            store.clearFutureLastFired("not-a-uuid", thresholdEpochMs = 0L).status,
+        )
+
+        // Strictly smaller threshold clears only ownerA's future marker and keeps dormant ownerB intact.
+        val cleared = store.clearFutureLastFired(
+            ownerA,
+            thresholdEpochMs = epochMs(2026, 1, 5, 8, 0, utc),
+        )
+        assertTrue(cleared.succeeded)
+        assertTrue(cleared.value)
+        assertNull(store.readOwnerRuntimeState(ownerA).value!!.lastFiredSlotEpochMs)
+        assertNull(store.readOwnerRuntimeState(ownerA).value!!.lastFiredDateKey)
+        assertEquals(ownerBFiredMs, store.readOwnerRuntimeState(ownerB).value!!.lastFiredSlotEpochMs)
+        assertEquals("2026-01-12", store.readOwnerRuntimeState(ownerB).value!!.lastFiredDateKey)
+    }
 }
