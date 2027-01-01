@@ -19,6 +19,7 @@ import '../domain/exercise.dart';
 import '../domain/exercise_repository.dart';
 import '../domain/workout_models.dart';
 import '../domain/workout_repositories.dart';
+import '../../workout_reminders/presentation/workout_reminder_scope.dart';
 import 'workout_load_formatting.dart';
 import 'workout_load_input.dart';
 
@@ -447,6 +448,16 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
     if (!mounted) return;
     switch (result) {
       case WorkoutSuccess<WorkoutSession>(:final value):
+        if (complete && value.status == WorkoutSessionStatus.completed) {
+          unawaited(
+            WorkoutReminderScope.syncCompletionIfPresent(
+              context,
+              ownerUserId: value.ownerId,
+              localDate: value.startedAt.toLocal(),
+              knownCompleted: true,
+            ),
+          );
+        }
         setState(() {
           _session = value;
           _saving = false;

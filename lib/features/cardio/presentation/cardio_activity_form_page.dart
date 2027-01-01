@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
@@ -7,6 +9,7 @@ import '../../../core/theme/app_surface_colors.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/section_header.dart';
 import '../../workouts/domain/workout_models.dart';
+import '../../workout_reminders/presentation/workout_reminder_scope.dart';
 import '../domain/cardio_activity.dart';
 import '../domain/cardio_activity_repository.dart';
 import 'cardio_repository_scope.dart';
@@ -300,7 +303,26 @@ class _CardioActivityFormPageState extends State<CardioActivityFormPage> {
     }
     if (!mounted) return;
     switch (result) {
-      case CardioSuccess<CardioActivity?>():
+      case CardioSuccess<CardioActivity?>(:final value):
+        if (value != null) {
+          if (activityId == null) {
+            unawaited(
+              WorkoutReminderScope.syncCompletionIfPresent(
+                context,
+                ownerUserId: value.ownerUserId,
+                localDate: value.activityAt.toLocal(),
+                knownCompleted: true,
+              ),
+            );
+          } else {
+            unawaited(
+              WorkoutReminderScope.syncCompletionIfPresent(
+                context,
+                ownerUserId: value.ownerUserId,
+              ),
+            );
+          }
+        }
         setState(() => _saving = false);
         Navigator.of(context).pop(true);
       case CardioFailure<CardioActivity?>(:final kind):

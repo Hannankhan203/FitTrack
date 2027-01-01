@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
@@ -30,6 +32,7 @@ import '../domain/strength_duration_estimator.dart';
 import '../domain/workout_analytics.dart';
 import '../domain/workout_models.dart';
 import '../domain/workout_repositories.dart';
+import '../../workout_reminders/presentation/workout_reminder_scope.dart';
 import 'workout_history_page.dart';
 import 'workout_load_formatting.dart';
 
@@ -1416,6 +1419,16 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     setState(() => _saving = false);
     switch (result) {
       case WorkoutSuccess<WorkoutSession>(:final value):
+        if (value.status == WorkoutSessionStatus.completed) {
+          unawaited(
+            WorkoutReminderScope.syncCompletionIfPresent(
+              context,
+              ownerUserId: value.ownerId,
+              localDate: value.startedAt.toLocal(),
+              knownCompleted: true,
+            ),
+          );
+        }
         final durationLabel = _recordedDurationLabel(value);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Exercise logged · $durationLabel')),
@@ -1663,6 +1676,16 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     setState(() => _saving = false);
     switch (result) {
       case WorkoutSuccess<WorkoutSession>(:final value):
+        if (value.status == WorkoutSessionStatus.completed) {
+          unawaited(
+            WorkoutReminderScope.syncCompletionIfPresent(
+              context,
+              ownerUserId: value.ownerId,
+              localDate: value.startedAt.toLocal(),
+              knownCompleted: true,
+            ),
+          );
+        }
         final durationLabel = _recordedDurationLabel(value);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Workout logged · $durationLabel')),
@@ -2245,6 +2268,14 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     if (!mounted) return;
     switch (result) {
       case CardioSuccess<CardioActivity>(:final value):
+        unawaited(
+          WorkoutReminderScope.syncCompletionIfPresent(
+            context,
+            ownerUserId: value.ownerUserId,
+            localDate: value.activityAt.toLocal(),
+            knownCompleted: true,
+          ),
+        );
         _cardioFormKey.currentState?.reset();
         setState(() {
           _savingCardio = false;
@@ -3400,6 +3431,13 @@ class WorkoutLoggingPageState extends State<WorkoutLoggingPage> {
     if (!mounted) return;
     switch (result) {
       case WorkoutSuccess<void>():
+        unawaited(
+          WorkoutReminderScope.syncCompletionIfPresent(
+            context,
+            ownerUserId: session.ownerId,
+            localDate: session.startedAt.toLocal(),
+          ),
+        );
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(const SnackBar(content: Text('Exercise log deleted.')));

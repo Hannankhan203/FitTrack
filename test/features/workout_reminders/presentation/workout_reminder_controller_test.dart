@@ -43,7 +43,7 @@ class _FakeWorkoutHistoryRepository implements WorkoutHistoryRepository {
     }
     final filtered = sessions.where((session) {
       if (status != null && session.status != status) return false;
-      final stamp = session.completedAt ?? session.startedAt;
+      final stamp = session.startedAt;
       if (from != null && stamp.isBefore(from)) return false;
       if (through != null && stamp.isAfter(through)) return false;
       return true;
@@ -506,6 +506,61 @@ void main() {
       await controller.syncCompletionIfPresent();
       expect(controller.isCompletedToday, isTrue);
       expect(controller.planReason, WorkoutPlanReason.completedToday);
+    });
+
+    test('midnight-crossing workout belongs to startedAt date and does not suppress today reminders', () async {
+      final now = DateTime(2026, 12, 30, 10, 0);
+      final reminderRepo = FakeWorkoutReminderRepository(now: () => now)
+        ..preservedSettingsByOwner[_ownerA] = WorkoutReminderSettings(
+          masterEnabled: true,
+          weekdays: const <int>[3],
+        );
+      final yesterdayStart = DateTime(2026, 12, 29, 23, 50);
+      final todayFinish = DateTime(2026, 12, 30, 0, 15);
+      final overnightSession = WorkoutSession(
+        id: '323e4567-e89b-42d3-a456-426614174031',
+        ownerId: _ownerA,
+        name: 'Late Night Lift',
+        startedAt: yesterdayStart,
+        completedAt: todayFinish,
+        status: WorkoutSessionStatus.completed,
+      );
+      final workoutRepo = _FakeWorkoutHistoryRepository()
+        ..sessions.add(overnightSession);
+      final controller = WorkoutReminderController(
+        repository: reminderRepo,
+        workoutHistoryRepository: workoutRepo,
+        now: () => now,
+      );
+      addTearDown(controller.dispose);
+
+      // Authoritative repository evaluation must ignore sessions started yesterday.
+      await controller.syncOwner(_ownerA);
+      expect(controller.isCompletedToday, isFalse);
+      expect(controller.completionSnapshot?.completed, isFalse);
+      expect(controller.hasPendingAlarm, isTrue);
+
+      // Explicit mutation sync passing startedAt localDate is also ignored for today.
+      final startedYesterdaySync = await controller.syncCompletionIfPresent(
+        ownerUserId: overnightSession.ownerId,
+        localDate: overnightSession.startedAt.toLocal(),
+        knownCompleted: true,
+      );
+      expect(startedYesterdaySync, isNull);
+      expect(controller.isCompletedToday, isFalse);
+
+      // A completed workout actually started today marks today completed.
+      workoutRepo.sessions.add(
+        _completedWorkout(
+          id: '323e4567-e89b-42d3-a456-426614174032',
+          ownerId: _ownerA,
+          completedAtLocal: DateTime(2026, 12, 30, 0, 45),
+        ),
+      );
+      await controller.syncCompletionIfPresent();
+      expect(controller.isCompletedToday, isTrue);
+      expect(controller.planReason, WorkoutPlanReason.completedToday);
+      expect(controller.hasPendingAlarm, isFalse);
     });
 
     test('rejects stale owner switches, non-today dates, midnight rollovers, and older completion timestamps', () async {

@@ -1276,9 +1276,9 @@ class WorkoutReminderController extends ChangeNotifier {
         hasWorkout = workoutResult.value.any((session) {
           if (!_sameOwner(session.ownerId, expectedOwner)) return false;
           if (session.status != WorkoutSessionStatus.completed) return false;
-          final effectiveTimestamp = session.completedAt ?? session.startedAt;
-          return !effectiveTimestamp.isBefore(fromUtc) &&
-              effectiveTimestamp.isBefore(throughExclusiveUtc);
+          final startedAt = session.startedAt;
+          return !startedAt.isBefore(fromUtc) &&
+              startedAt.isBefore(throughExclusiveUtc);
         });
       }
     }

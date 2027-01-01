@@ -28,6 +28,10 @@ import '../../features/steps/presentation/automatic_step_tracker_scope.dart';
 import '../../features/steps/presentation/daily_steps_page.dart';
 import '../../features/steps/presentation/daily_steps_repository_scope.dart';
 import '../../features/workouts/presentation/workouts_page.dart';
+import '../../features/workout_reminders/data/method_channel_workout_reminder_service.dart';
+import '../../features/workout_reminders/domain/workout_reminder_settings.dart';
+import '../../features/workout_reminders/presentation/workout_reminder_controller.dart';
+import '../../features/workout_reminders/presentation/workout_reminder_scope.dart';
 import '../../shared/widgets/fit_track_logo_mark.dart';
 
 /// Provides the persistent five-destination navigation shell for FitTrack.
@@ -46,6 +50,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   bool _hydrationRouteOpen = false;
   bool _hydrationNavigationScheduled = false;
   bool _nutritionNavigationScheduled = false;
+  bool _workoutNavigationScheduled = false;
   int _nutritionNavigationRequestId = 0;
   int? _nutritionRequestedSection;
   MealType? _nutritionRequestedMealType;
@@ -55,6 +60,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   MethodChannelHydrationReminderService? _fallbackHydrationDestinationChannel;
   NutritionReminderController? _nutritionController;
   MethodChannelNutritionReminderService? _fallbackNutritionDestinationChannel;
+  WorkoutReminderController? _workoutReminderController;
+  MethodChannelWorkoutReminderService? _fallbackWorkoutDestinationChannel;
 
   static const _destinations =
       <({String label, IconData icon, IconData selectedIcon})>[
@@ -140,6 +147,28 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (_nutritionController != null) {
       _schedulePendingNutritionCheck();
     }
+    final nextWorkout = WorkoutReminderScope.maybeOf(context);
+    if (!identical(_workoutReminderController, nextWorkout)) {
+      _workoutReminderController?.removeListener(
+        _handleWorkoutReminderControllerChanged,
+      );
+      _workoutReminderController = nextWorkout;
+      if (nextWorkout != null) {
+        _fallbackWorkoutDestinationChannel?.setDestinationHandler(null);
+        nextWorkout.addListener(_handleWorkoutReminderControllerChanged);
+        unawaited(nextWorkout.startDestinationListening());
+      } else {
+        final channel = _fallbackWorkoutDestinationChannel ??=
+            MethodChannelWorkoutReminderService();
+        channel.setDestinationHandler(_handleFallbackWorkoutDestination);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _consumeFallbackPendingWorkoutDestination();
+        });
+      }
+    }
+    if (_workoutReminderController != null) {
+      _schedulePendingWorkoutCheck();
+    }
   }
 
   @override
@@ -148,6 +177,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _fallbackHydrationDestinationChannel?.setDestinationHandler(null);
     _nutritionController?.removeListener(_handleNutritionControllerChanged);
     _fallbackNutritionDestinationChannel?.setDestinationHandler(null);
+    _workoutReminderController?.removeListener(
+      _handleWorkoutReminderControllerChanged,
+    );
+    _fallbackWorkoutDestinationChannel?.setDestinationHandler(null);
     _notificationDestinationChannel.setDestinationHandler(null);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -358,6 +391,86 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _nutritionNavigationRequestId++;
       _nutritionRequestedSection = 2;
       _nutritionRequestedMealType = destination.mealType;
+    });
+  }
+
+  void _handleWorkoutReminderControllerChanged() {
+    _schedulePendingWorkoutCheck();
+  }
+
+  void _schedulePendingWorkoutCheck() {
+    if (!mounted || _workoutNavigationScheduled) return;
+    final controller = _workoutReminderController;
+    if (controller == null || controller.pendingDestination == null) return;
+    _workoutNavigationScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _workoutNavigationScheduled = false;
+      if (!mounted) return;
+      _tryOpenPendingWorkoutFromController();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _tryOpenPendingWorkoutFromController() {
+    final controller = _workoutReminderController;
+    if (!mounted || controller == null) return;
+    final auth = AuthRepositoryScope.maybeControllerOf(context);
+    if (auth != null &&
+        (auth.status != AuthSessionStatus.authenticated ||
+            auth.userId == null)) {
+      return;
+    }
+    final destination = controller.takePendingDestinationIfReady(
+      expectedOwnerUserId: auth?.userId,
+    );
+    if (destination == null || !destination.isWorkouts) {
+      return;
+    }
+    _openWorkoutsFromNotification(destination);
+  }
+
+  Future<void> _consumeFallbackPendingWorkoutDestination() async {
+    if (_workoutReminderController != null) return;
+    final channel = _fallbackWorkoutDestinationChannel;
+    if (channel == null) return;
+    final destination = await channel.consumePendingDestination();
+    if (!mounted || _workoutReminderController != null || destination == null) {
+      return;
+    }
+    _handleFallbackWorkoutDestination(destination);
+  }
+
+  void _handleFallbackWorkoutDestination(
+    WorkoutNotificationDestination destination,
+  ) {
+    if (!mounted ||
+        _workoutReminderController != null ||
+        !destination.isWorkouts) {
+      return;
+    }
+    final auth = AuthRepositoryScope.maybeControllerOf(context);
+    if (auth != null &&
+        (auth.status != AuthSessionStatus.authenticated ||
+            auth.userId == null)) {
+      return;
+    }
+    _openWorkoutsFromNotification(destination);
+  }
+
+  void _openWorkoutsFromNotification(
+    WorkoutNotificationDestination destination,
+  ) {
+    if (!mounted || !destination.isWorkouts) return;
+    final auth = AuthRepositoryScope.maybeControllerOf(context);
+    if (auth != null &&
+        (auth.status != AuthSessionStatus.authenticated ||
+            auth.userId == null)) {
+      return;
+    }
+    Navigator.maybeOf(context)?.popUntil((route) => route.isFirst);
+    setState(() {
+      _selectedIndex = 1;
+      _refreshVersions[1]++;
     });
   }
 

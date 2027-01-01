@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
@@ -12,6 +14,7 @@ import '../../../shared/widgets/app_card.dart';
 
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 
+import '../../workout_reminders/presentation/workout_reminder_scope.dart';
 import '../domain/cardio_activity.dart';
 import '../domain/cardio_activity_repository.dart';
 import 'cardio_activity_form_page.dart';
@@ -142,8 +145,16 @@ class _CardioActivityDetailsPageState extends State<CardioActivityDetailsPage> {
     if (!mounted) return;
     switch (result) {
       case CardioSuccess<void>():
+        final deletedActivity = _activity!;
+        unawaited(
+          WorkoutReminderScope.syncCompletionIfPresent(
+            context,
+            ownerUserId: deletedActivity.ownerUserId,
+            localDate: deletedActivity.activityAt.toLocal(),
+          ),
+        );
         Navigator.of(context)
-            .pop(CardioActivityDetailsResult.deleted(_activity!));
+            .pop(CardioActivityDetailsResult.deleted(deletedActivity));
       case CardioFailure<void>(:final kind):
         setState(() {
           _busy = false;
