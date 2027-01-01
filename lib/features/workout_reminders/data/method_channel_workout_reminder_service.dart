@@ -296,9 +296,8 @@ class MethodChannelWorkoutReminderService implements WorkoutReminderRepository {
       methodSyncWeekdaySchedule,
       arguments: <String, Object?>{
         argOwnerUserId: normalizedOwner,
-        if (sortedWeekdays != null) argWeekdays: sortedWeekdays,
-        if (normalizedEffectiveDate != null)
-          argEffectiveFromDateKey: normalizedEffectiveDate,
+        argWeekdays: ?sortedWeekdays,
+        argEffectiveFromDateKey: ?normalizedEffectiveDate,
         if (normalizedHistory != null)
           argScheduleHistory: normalizedHistory
               .map((entry) => entry.toChannelMap())

@@ -390,7 +390,7 @@ object WorkoutReminderPlanner {
      * `>= minSpacingMinutes` real-time spacing, never leaves `[window.startEpochMs,
      * window.endEpochMs]`, and safely clamps narrow windows to a valid slot count.
      */
-    internal fun generateRandomizedSlots(
+    private fun generateRandomizedSlots(
         settings: WorkoutReminderSettings,
         window: ResolvedDayWindow,
         random: Random,

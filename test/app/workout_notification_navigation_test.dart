@@ -112,8 +112,6 @@ class _EmptyNutritionGoalsRepository implements NutritionGoalsRepository {
 
 class _FakeTrackingScheduleRepository
     implements TrackingSchedulePreferencesRepository {
-  _FakeTrackingScheduleRepository({String? userId}) : _userId = userId;
-
   final StreamController<String?> _authChanges =
       StreamController<String?>.broadcast();
   String? _userId;
@@ -353,7 +351,15 @@ void main() {
 
         // AppLifecycleState.resumed triggers handleAppResumed() without prompting permission.
         final settingsReadsBeforeResume = workoutRepo.getSettingsCalls;
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
         );

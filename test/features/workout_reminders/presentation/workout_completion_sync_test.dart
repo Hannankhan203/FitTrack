@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/cardio/domain/cardio_activity.dart';
@@ -10,7 +8,6 @@ import 'package:fittrack/features/workout_reminders/domain/workout_reminder_sett
 import 'package:fittrack/features/workout_reminders/presentation/workout_reminder_controller.dart';
 import 'package:fittrack/features/workout_reminders/presentation/workout_reminder_scope.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
-import 'package:fittrack/features/workouts/domain/exercise.dart';
 import 'package:fittrack/features/workouts/domain/workout_models.dart';
 import 'package:fittrack/features/workouts/domain/workout_repositories.dart';
 import 'package:fittrack/features/workouts/presentation/active_workout_page.dart';
@@ -347,7 +344,7 @@ void main() {
           ownerId: _owner,
           name: 'Today Push',
           startedAt: DateTime(2026, 12, 30, 11, 0),
-          status: WorkoutSessionStatus.active,
+          status: WorkoutSessionStatus.unfinished,
         );
         final todayWorkoutRepo = _FakeWorkoutRepo(
           activeSessionValue: todaySession,
@@ -409,7 +406,7 @@ void main() {
           ownerId: _owner,
           name: 'Midnight Lift',
           startedAt: DateTime(2026, 12, 29, 23, 50),
-          status: WorkoutSessionStatus.active,
+          status: WorkoutSessionStatus.unfinished,
         );
         final overnightWorkoutRepo = _FakeWorkoutRepo(
           activeSessionValue: overnightSession,
@@ -455,7 +452,7 @@ void main() {
           ownerId: _owner,
           name: 'Failed / Abandoned Lift',
           startedAt: DateTime(2026, 12, 30, 11, 15),
-          status: WorkoutSessionStatus.active,
+          status: WorkoutSessionStatus.unfinished,
         );
         final failAndAbandonRepo = _FakeWorkoutRepo(
           activeSessionValue: activeSession,
@@ -1017,9 +1014,19 @@ void main() {
         await tester.ensureVisible(find.byKey(const Key('cardio_choose_date')));
         await tester.tap(find.byKey(const Key('cardio_choose_date')));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('30'));
+        await tester.tap(
+          find.descendant(
+            of: find.byType(DatePickerDialog),
+            matching: find.text('30'),
+          ),
+        );
         await tester.pumpAndSettle();
-        await tester.tap(find.text('OK'));
+        await tester.tap(
+          find.descendant(
+            of: find.byType(DatePickerDialog),
+            matching: find.text('OK'),
+          ),
+        );
         await tester.pumpAndSettle();
 
         await tester.ensureVisible(
@@ -1046,9 +1053,19 @@ void main() {
         await tester.ensureVisible(find.byKey(const Key('cardio_choose_date')));
         await tester.tap(find.byKey(const Key('cardio_choose_date')));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('29'));
+        await tester.tap(
+          find.descendant(
+            of: find.byType(DatePickerDialog),
+            matching: find.text('29'),
+          ),
+        );
         await tester.pumpAndSettle();
-        await tester.tap(find.text('OK'));
+        await tester.tap(
+          find.descendant(
+            of: find.byType(DatePickerDialog),
+            matching: find.text('OK'),
+          ),
+        );
         await tester.pumpAndSettle();
 
         await tester.ensureVisible(
@@ -1067,7 +1084,7 @@ void main() {
         final todayCardioA = CardioActivity(
           id: '123e4567-e89b-42d3-a456-426614174711',
           ownerUserId: _owner,
-          activityType: CardioActivityType.cycling,
+          activityType: CardioActivityType.outdoorCycling,
           activityAt: noonToday.toUtc(),
           durationSeconds: 1200,
           createdAt: noonToday.toUtc(),

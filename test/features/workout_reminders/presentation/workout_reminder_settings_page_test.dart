@@ -21,14 +21,13 @@ const _ownerB = '123e4567-e89b-42d3-a456-426614174032';
 
 class _FakeTrackingScheduleRepository
     implements TrackingSchedulePreferencesRepository {
-  _FakeTrackingScheduleRepository({String? userId, DateTime? seedTimestamp})
-    : _userId = userId,
-      _seedTimestamp = seedTimestamp ?? DateTime.utc(2026, 12, 23, 12);
+  _FakeTrackingScheduleRepository({this._userId, DateTime? seedTimestamp})
+    : _seedTimestamp = seedTimestamp ?? DateTime.utc(2026, 12, 23, 12);
 
   final StreamController<String?> _authChanges =
       StreamController<String?>.broadcast();
   final DateTime _seedTimestamp;
-  String? _userId;
+  final String? _userId;
   final List<TrackingScheduleEntry> savedEntries = <TrackingScheduleEntry>[];
   Completer<TrackingScheduleResult<TrackingScheduleEntry>>? saveGate;
   TrackingScheduleFailureKind? nextLoadFailure;

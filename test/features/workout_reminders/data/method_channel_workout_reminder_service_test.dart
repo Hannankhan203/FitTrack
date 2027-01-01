@@ -52,7 +52,7 @@ Map<String, Object?> _nativeStatePayload({
     'lastScheduledRevision': 2,
     'dailySlotsDateKey': '2026-12-30',
     'dailySlotsEpochMs': <int>[1735560000000, 1735570000000],
-    if (completionSnapshot != null) 'completionSnapshot': completionSnapshot,
+    'completionSnapshot': ?completionSnapshot,
   },
   'permission': const <String, Object?>{
     'status': 'granted',

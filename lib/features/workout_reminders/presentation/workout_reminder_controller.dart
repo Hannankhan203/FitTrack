@@ -130,6 +130,7 @@ class WorkoutReminderController extends ChangeNotifier {
     if (tracking == null ||
         owner == null ||
         !tracking.initialized ||
+        tracking.loading ||
         tracking.loadError != null ||
         !_sameOwner(tracking.activeOwnerId, owner)) {
       return null;
@@ -148,6 +149,7 @@ class WorkoutReminderController extends ChangeNotifier {
     if (tracking == null ||
         owner == null ||
         !tracking.initialized ||
+        tracking.loading ||
         tracking.loadError != null ||
         !_sameOwner(tracking.activeOwnerId, owner)) {
       return null;
@@ -215,7 +217,11 @@ class WorkoutReminderController extends ChangeNotifier {
     final owner = _activeOwnerUserId;
     final tracking = _trackingPreferencesController;
     if (owner == null || tracking == null) return;
-    if (!tracking.initialized || tracking.loadError != null) return;
+    if (!tracking.initialized ||
+        tracking.loading ||
+        tracking.loadError != null) {
+      return;
+    }
     if (!_sameOwner(tracking.activeOwnerId, owner)) return;
     if (!_repository.isSupported) return;
     unawaited(syncTrainingWeekdayScheduleFromTracking());
@@ -550,7 +556,9 @@ class WorkoutReminderController extends ChangeNotifier {
     if (owner == null || tracking == null) {
       return Future<WorkoutReminderResult<WorkoutReminderState>?>.value(null);
     }
-    if (!tracking.initialized || tracking.loadError != null) {
+    if (!tracking.initialized ||
+        tracking.loading ||
+        tracking.loadError != null) {
       return Future<WorkoutReminderResult<WorkoutReminderState>?>.value(null);
     }
     if (!_sameOwner(tracking.activeOwnerId, owner)) {
@@ -635,16 +643,17 @@ class WorkoutReminderController extends ChangeNotifier {
       );
     }
 
-    final String? requestedDateKey;
+    final String requestedDateKey;
     if (dateKey != null) {
-      requestedDateKey = normalizeWorkoutReminderIsoDate(dateKey);
-      if (requestedDateKey == null) {
+      final normalizedDateKey = normalizeWorkoutReminderIsoDate(dateKey);
+      if (normalizedDateKey == null) {
         return Future<WorkoutReminderResult<WorkoutReminderState>?>.value(
           const WorkoutReminderFailure<WorkoutReminderState>(
             WorkoutReminderFailureKind.invalidSnapshot,
           ),
         );
       }
+      requestedDateKey = normalizedDateKey;
     } else if (localDate != null) {
       requestedDateKey = formatWorkoutReminderLocalDate(localDate);
     } else {
@@ -1057,6 +1066,7 @@ class WorkoutReminderController extends ChangeNotifier {
     final tracking = _trackingPreferencesController;
     if (tracking == null ||
         !tracking.initialized ||
+        tracking.loading ||
         tracking.loadError != null ||
         !_sameOwner(tracking.activeOwnerId, expectedOwner)) {
       return null;

@@ -118,11 +118,11 @@ class _FakeCardioActivityRepository implements CardioActivityRepository {
 
 class _FakeTrackingScheduleRepository
     implements TrackingSchedulePreferencesRepository {
-  _FakeTrackingScheduleRepository({String? userId}) : _userId = userId;
+  _FakeTrackingScheduleRepository({this._userId});
 
   final StreamController<String?> _authChanges =
       StreamController<String?>.broadcast();
-  String? _userId;
+  final String? _userId;
   TrackingScheduleFailureKind? nextLoadFailure;
   final List<TrackingScheduleEntry> savedEntries = <TrackingScheduleEntry>[];
   int _idCounter = 1;
@@ -313,12 +313,14 @@ void main() {
 
       // AuthSessionStatus.unavailable must preserve active owner.
       authRepo.emitSession(AuthSessionStatus.unavailable, userId: _ownerA);
+      await Future<void>.delayed(Duration.zero);
       await controller.waitForPendingOperations();
       expect(controller.activeOwnerUserId, _ownerA);
       expect(reminderRepo.signOutCalls, 0);
 
       // Switch to ownerB clears ownerA runtime state and restores ownerB settings.
       authRepo.emitSession(AuthSessionStatus.authenticated, userId: _ownerB);
+      await Future<void>.delayed(Duration.zero);
       await controller.waitForPendingOperations();
       expect(controller.activeOwnerUserId, _ownerB);
       expect(controller.settings.remindersPerDay, 2);
@@ -326,6 +328,7 @@ void main() {
 
       // Explicit sign-out calls native signOut and clears destination/owner state.
       authRepo.emitSession(AuthSessionStatus.unauthenticated);
+      await Future<void>.delayed(Duration.zero);
       await controller.waitForPendingOperations();
       expect(reminderRepo.signOutCalls, 1);
       expect(controller.activeOwnerUserId, isNull);
@@ -333,6 +336,7 @@ void main() {
 
       // Re-signing into ownerA restores dormant ownerA preferences.
       authRepo.emitSession(AuthSessionStatus.authenticated, userId: _ownerA);
+      await Future<void>.delayed(Duration.zero);
       await controller.waitForPendingOperations();
       expect(controller.activeOwnerUserId, _ownerA);
       expect(controller.settings.remindersPerDay, 5);
@@ -406,6 +410,7 @@ void main() {
       await trackingController.load(force: true);
       await controller.waitForPendingOperations();
       expect(reminderRepo.syncWeekdayScheduleCalls, 1);
+      expect(reminderRepo.syncedWeekdaySchedulesLog.single.weekdays, {1, 3, 5});
       expect(controller.settings.weekdays, {1, 3, 5});
       expect(controller.effectiveWeekdaysForDate(DateTime(2026, 12, 30)), {1, 3, 5});
       expect(controller.effectiveWeekdaysForDate(DateTime(2027, 1, 4)), {2, 4, 6});
@@ -807,6 +812,7 @@ void main() {
         const WorkoutNotificationDestination(destination: 'workouts'),
       );
       authRepo.emitSession(AuthSessionStatus.unauthenticated);
+      await Future<void>.delayed(Duration.zero);
       await controller.waitForPendingOperations();
       expect(controller.pendingDestination, isNull);
     });
