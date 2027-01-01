@@ -36,6 +36,7 @@ import '../../features/motivational_notifications/data/method_channel_motivation
 import '../../features/motivational_notifications/domain/motivational_notification_settings.dart';
 import '../../features/motivational_notifications/presentation/motivational_notification_controller.dart';
 import '../../features/motivational_notifications/presentation/motivational_notification_scope.dart';
+import '../../features/motivational_notifications/presentation/motivational_notification_settings_page.dart';
 import '../../shared/widgets/fit_track_logo_mark.dart';
 
 /// Provides the persistent five-destination navigation shell for FitTrack.
@@ -52,6 +53,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   bool _wasBackgrounded = false;
   bool _dailyStepsRouteOpen = false;
   bool _hydrationRouteOpen = false;
+  bool _motivationalRouteOpen = false;
   bool _hydrationNavigationScheduled = false;
   bool _nutritionNavigationScheduled = false;
   bool _workoutNavigationScheduled = false;
@@ -576,18 +578,35 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   void _openMotivationFromNotification(
     MotivationalNotificationDestination destination,
   ) {
-    if (!mounted || !destination.isMotivation) return;
+    if (!mounted || !destination.isMotivation || _motivationalRouteOpen) return;
     final auth = AuthRepositoryScope.maybeControllerOf(context);
     if (auth != null &&
         (auth.status != AuthSessionStatus.authenticated ||
             auth.userId == null)) {
       return;
     }
-    Navigator.maybeOf(context)?.popUntil((route) => route.isFirst);
-    setState(() {
-      _selectedIndex = 0;
-      _refreshVersions[0]++;
-    });
+    unawaited(_pushMotivationalSettingsFromNotification());
+  }
+
+  Future<void> _pushMotivationalSettingsFromNotification() async {
+    if (!mounted || _motivationalRouteOpen) return;
+    final auth = AuthRepositoryScope.maybeControllerOf(context);
+    if (auth != null &&
+        (auth.status != AuthSessionStatus.authenticated ||
+            auth.userId == null)) {
+      return;
+    }
+    _motivationalRouteOpen = true;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: 'motivational_notifications'),
+          builder: (_) => const MotivationalNotificationSettingsPage(),
+        ),
+      );
+    } finally {
+      _motivationalRouteOpen = false;
+    }
   }
 
   @override

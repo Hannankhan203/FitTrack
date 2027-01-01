@@ -8,6 +8,7 @@ import 'package:fittrack/features/hydration/data/method_channel_hydration_remind
 import 'package:fittrack/features/motivational_notifications/domain/motivational_notification_settings.dart';
 import 'package:fittrack/features/motivational_notifications/presentation/motivational_notification_controller.dart';
 import 'package:fittrack/features/motivational_notifications/presentation/motivational_notification_scope.dart';
+import 'package:fittrack/features/motivational_notifications/presentation/motivational_notification_settings_page.dart';
 import 'package:fittrack/features/nutrition/data/method_channel_nutrition_reminder_service.dart';
 import 'package:fittrack/features/steps/data/method_channel_step_notification_service.dart';
 import 'package:fittrack/features/workout_reminders/data/method_channel_workout_reminder_service.dart';
@@ -93,7 +94,7 @@ void main() {
     });
 
     testWidgets(
-      'AppShell defers motivation destination while auth initializes and routes to Home when authenticated',
+      'AppShell defers motivation destination while auth initializes and opens MotivationalNotificationSettingsPage when authenticated',
       (tester) async {
         final restoreCompleter = Completer<AuthSession>();
         final authRepo = _DelayedRestoreAuthRepository(restoreCompleter);
@@ -124,32 +125,31 @@ void main() {
         );
         await tester.pump();
 
-        // Switch away from Home tab while auth is still initializing.
-        final navBar = find.byKey(const Key('app_navigation_bar'));
-        if (navBar.evaluate().isNotEmpty) {
-          await tester.tap(find.text('Workouts'));
-          await tester.pump();
-          expect(tester.widget<NavigationBar>(navBar).selectedIndex, 1);
-        }
-
         // Destination must remain pending while auth is initializing.
         expect(motivationalController.pendingDestination?.isMotivation, isTrue);
+        expect(
+          find.byType(MotivationalNotificationSettingsPage),
+          findsNothing,
+        );
 
         // Complete auth restore as owner A -> controller activates while
-        // preserving the cold-start destination, and AppShell routes to Home.
+        // preserving the cold-start destination, and AppShell pushes the
+        // dedicated MotivationalNotificationSettingsPage.
         final startFuture = authController.start();
         restoreCompleter.complete(
           const AuthSession(AuthSessionStatus.authenticated, userId: _ownerA),
         );
         await startFuture;
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump(const Duration(milliseconds: 50));
         await tester.pump();
 
         expect(motivationalController.pendingDestination, isNull);
-        if (navBar.evaluate().isNotEmpty) {
-          expect(tester.widget<NavigationBar>(navBar).selectedIndex, 0);
-        }
+        expect(
+          find.byType(MotivationalNotificationSettingsPage),
+          findsOneWidget,
+        );
       },
     );
   });

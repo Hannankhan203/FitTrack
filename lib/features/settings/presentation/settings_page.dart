@@ -28,6 +28,8 @@ import '../../weight/presentation/weight_management_page.dart';
 import '../../weight/presentation/weight_repository_scope.dart';
 import '../../workout_reminders/presentation/workout_reminder_scope.dart';
 import '../../workout_reminders/presentation/workout_reminder_settings_page.dart';
+import '../../motivational_notifications/presentation/motivational_notification_scope.dart';
+import '../../motivational_notifications/presentation/motivational_notification_settings_page.dart';
 import 'appearance_preference_panel.dart';
 import 'privacy_information_page.dart';
 import 'tracking_preferences_controller_scope.dart';
@@ -107,10 +109,11 @@ class SettingsPage extends StatelessWidget {
     final trackingPreferencesAvailable =
         accountSecurityAvailable &&
         TrackingPreferencesControllerScope.maybeOf(context) != null;
-    final hasHydrationReminders =
-        HydrationReminderScope.maybeOf(context) != null;
+    final hasHydrationReminders = HydrationReminderScope.maybeOf(context) != null;
     final hasMealReminders = NutritionReminderScope.maybeOf(context) != null;
     final hasWorkoutReminders = WorkoutReminderScope.maybeOf(context) != null;
+    final hasMotivationalNotifications =
+        MotivationalNotificationScope.maybeOf(context) != null;
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: SafeArea(
@@ -204,7 +207,8 @@ class SettingsPage extends StatelessWidget {
                     const AppearancePreferencePanel(),
                     if (hasHydrationReminders ||
                         hasMealReminders ||
-                        hasWorkoutReminders) ...[
+                        hasWorkoutReminders ||
+                        hasMotivationalNotifications) ...[
                       const SizedBox(height: AppSpacing.lg),
                       SectionHeader(
                         title: 'Notifications',
@@ -240,7 +244,8 @@ class SettingsPage extends StatelessWidget {
                             key: const Key('settings_meal_reminders'),
                             icon: Icons.restaurant_menu_outlined,
                             title: 'Meal reminders',
-                            subtitle: 'Daily alerts for breakfast, lunch, dinner, and snacks',
+                            subtitle:
+                                'Daily alerts for breakfast, lunch, dinner, and snacks',
                             onTap: () => Navigator.of(context).push<void>(
                               MaterialPageRoute<void>(
                                 builder: (_) =>
@@ -259,11 +264,36 @@ class SettingsPage extends StatelessWidget {
                             key: const Key('settings_workout_reminders'),
                             icon: Icons.fitness_center_outlined,
                             title: 'Workout and cardio reminders',
-                            subtitle: 'Scheduled weekdays, reminder hours, and daily alert frequency',
+                            subtitle:
+                                'Scheduled weekdays, reminder hours, and daily alert frequency',
                             onTap: () => Navigator.of(context).push<void>(
                               MaterialPageRoute<void>(
                                 builder: (_) =>
                                     const WorkoutReminderSettingsPage(),
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (hasMotivationalNotifications &&
+                          (hasHydrationReminders ||
+                              hasMealReminders ||
+                              hasWorkoutReminders))
+                        const SizedBox(height: AppSpacing.sm),
+                      if (hasMotivationalNotifications)
+                        AppCard(
+                          padding: EdgeInsets.zero,
+                          child: SettingsNavigationTile(
+                            key: const Key(
+                              'settings_motivational_notifications',
+                            ),
+                            icon: Icons.auto_awesome_outlined,
+                            title: 'Motivational Notifications',
+                            subtitle:
+                                'Daily encouragement alerts, active hours, and frequency',
+                            onTap: () => Navigator.of(context).push<void>(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    const MotivationalNotificationSettingsPage(),
                               ),
                             ),
                           ),
@@ -357,7 +387,8 @@ class SettingsPage extends StatelessWidget {
                             key: const Key('settings_fitness_targets'),
                             icon: Icons.flag_outlined,
                             title: 'Fitness goals and targets',
-                            subtitle: 'Fitness goal, profile weight, and separate nutrition targets',
+                            subtitle:
+                                'Fitness goal, profile weight, and separate nutrition targets',
                             onTap: personalSettingsAvailable
                                 ? () => Navigator.of(context).push<void>(
                                     MaterialPageRoute<void>(
