@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/fake_motivational_notification_repository.dart';
 
 const _ownerA = '123e4567-e89b-42d3-a456-426614174001';
+const _ownerB = '123e4567-e89b-42d3-a456-426614174002';
 
 Future<void> _pumpPage(
   WidgetTester tester,
@@ -414,6 +415,112 @@ void main() {
           find.byKey(const Key('motivation_unavailable_banner')),
           findsOneWidget,
         );
+      },
+    );
+
+    testWidgets(
+      'preserves dirty draft across background refresh, resets on owner switch, and refreshes status on resume',
+      (tester) async {
+        final repo = FakeMotivationalNotificationRepository()
+          ..settingsByOwner[_ownerA] = const MotivationalNotificationSettings(
+            enabled: false,
+            startMinuteOfDay: 9 * 60,
+            endMinuteOfDay: 20 * 60,
+            notificationsPerDay: 3,
+            minSpacingMinutes: 90,
+          )
+          ..settingsByOwner[_ownerB] = const MotivationalNotificationSettings(
+            enabled: true,
+            startMinuteOfDay: 8 * 60,
+            endMinuteOfDay: 18 * 60,
+            notificationsPerDay: 5,
+            minSpacingMinutes: 90,
+          );
+        final controller = MotivationalNotificationController(repository: repo);
+        addTearDown(controller.dispose);
+        await controller.syncOwner(_ownerA);
+
+        await _pumpPage(tester, controller);
+
+        // Dirty the draft by toggling enabled and incrementing count to 4.
+        final switchFinder = find.byKey(const Key('motivation_master_switch'));
+        await tester.ensureVisible(switchFinder);
+        await tester.tap(switchFinder);
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('motivation_count_increment')));
+        await tester.pump();
+        expect(find.text('4 notifications per day'), findsOneWidget);
+        expect(
+          find.byKey(const Key('motivation_unsaved_indicator')),
+          findsOneWidget,
+        );
+
+        // Simulate background state refresh on resume with different native settings.
+        repo.settingsByOwner[_ownerA] = const MotivationalNotificationSettings(
+          enabled: false,
+          startMinuteOfDay: 10 * 60,
+          endMinuteOfDay: 19 * 60,
+          notificationsPerDay: 2,
+          minSpacingMinutes: 90,
+          scheduleRevision: 2,
+        );
+        final callsBeforeResume = repo.getStateCalls;
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pump();
+        await tester.pump();
+
+        expect(repo.getStateCalls, callsBeforeResume + 1);
+        expect(repo.requestPermissionCalls, 0);
+        // Dirty draft must remain untouched rather than being overwritten.
+        expect(tester.widget<SwitchListTile>(switchFinder).value, isTrue);
+        expect(find.text('4 notifications per day'), findsOneWidget);
+
+        // Switching owner must discard owner A's draft and load owner B's state.
+        await controller.syncOwner(_ownerB);
+        await tester.pump();
+        await tester.pump();
+        expect(tester.widget<SwitchListTile>(switchFinder).value, isTrue);
+        expect(find.text('5 notifications per day'), findsOneWidget);
+        expect(
+          find.byKey(const Key('motivation_unsaved_indicator')),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
+      'renders cleanly on a narrow 320px viewport with minimum tap targets',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final repo = FakeMotivationalNotificationRepository();
+        final controller = MotivationalNotificationController(repository: repo);
+        addTearDown(controller.dispose);
+        await controller.syncOwner(_ownerA);
+
+        await _pumpPage(tester, controller);
+        await tester.pump();
+
+        expect(tester.takeException(), isNull);
+
+        for (final key in const <Key>[
+          Key('motivation_start_time'),
+          Key('motivation_end_time'),
+          Key('motivation_count_decrement'),
+          Key('motivation_count_increment'),
+          Key('motivation_save_button'),
+        ]) {
+          final finder = find.byKey(key);
+          await tester.ensureVisible(finder);
+          final size = tester.getSize(finder);
+          expect(size.width, greaterThanOrEqualTo(48.0), reason: '$key width');
+          expect(size.height, greaterThanOrEqualTo(48.0), reason: '$key height');
+        }
       },
     );
   });

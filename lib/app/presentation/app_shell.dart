@@ -536,6 +536,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             auth.userId == null)) {
       return;
     }
+    if (_motivationalRouteOpen || controller.isSettingsPageOpen) {
+      controller.clearPendingDestination();
+      return;
+    }
     final destination = controller.takePendingDestinationIfReady(
       expectedOwnerUserId: auth?.userId,
     );
@@ -578,7 +582,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   void _openMotivationFromNotification(
     MotivationalNotificationDestination destination,
   ) {
-    if (!mounted || !destination.isMotivation || _motivationalRouteOpen) return;
+    if (!mounted ||
+        !destination.isMotivation ||
+        _motivationalRouteOpen ||
+        (_motivationalNotificationController?.isSettingsPageOpen ?? false)) {
+      return;
+    }
     final auth = AuthRepositoryScope.maybeControllerOf(context);
     if (auth != null &&
         (auth.status != AuthSessionStatus.authenticated ||
@@ -589,7 +598,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   Future<void> _pushMotivationalSettingsFromNotification() async {
-    if (!mounted || _motivationalRouteOpen) return;
+    if (!mounted ||
+        _motivationalRouteOpen ||
+        (_motivationalNotificationController?.isSettingsPageOpen ?? false)) {
+      return;
+    }
     final auth = AuthRepositoryScope.maybeControllerOf(context);
     if (auth != null &&
         (auth.status != AuthSessionStatus.authenticated ||

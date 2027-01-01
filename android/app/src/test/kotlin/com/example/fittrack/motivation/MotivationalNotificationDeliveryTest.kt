@@ -1128,4 +1128,127 @@ class MotivationalNotificationDeliveryTest {
         assertNull(alarmBackend.activeSpec)
         assertTrue(store.readOwnerSettings(ownerA).value?.enabled == true)
     }
+
+    // ---- 10. Failed replacement runtime markers & scheduling_failed payload ----
+
+    @Test
+    fun schedulerPreservesRuntimeMarkersWhenExistingAlarmRemainsAndClearsOtherwise() {
+        val storage = InMemoryMotivationalStorage()
+        val store = MotivationalNotificationStore(storage)
+        store.activateOwner(ownerA)
+        val initialSettings = MotivationalNotificationSettings(
+            enabled = true,
+            startMinuteOfDay = 9 * 60,
+            endMinuteOfDay = 18 * 60,
+            notificationsPerDay = 3,
+            minSpacingMinutes = 90,
+            scheduleRevision = 1L,
+        )
+        store.saveOwnerSettings(ownerA, initialSettings)
+
+        val alarmBackend = FakeAlarmBackend()
+        val nowMs = epochMs(2026, 6, 15, 8, 0)
+        val scheduler = MotivationalNotificationScheduler(
+            packageName = pkg,
+            store = store,
+            alarmBackend = alarmBackend,
+            clockMs = { nowMs },
+            timeZoneProvider = { utc },
+            randomProvider = { Random(17) },
+        )
+
+        val firstSync = scheduler.syncSchedule(nowEpochMs = nowMs, timeZone = utc, random = Random(17))
+        assertEquals(MotivationalScheduleSyncStatus.SCHEDULED, firstSync.status)
+        val originalTrigger = checkNotNull(store.readActiveState().runtimeState.nextPlannedTriggerEpochMs)
+        assertEquals(1L, store.readActiveState().runtimeState.lastScheduledRevision)
+
+        // Update revision and fail replacement while the previous valid alarm remains registered.
+        store.saveOwnerSettings(ownerA, initialSettings.copy(scheduleRevision = 2L))
+        alarmBackend.failSchedule = true
+        val failedWhileAlarmExists = scheduler.syncSchedule(
+            nowEpochMs = nowMs,
+            timeZone = utc,
+            forceReschedule = true,
+            random = Random(19),
+        )
+        assertEquals(MotivationalScheduleSyncStatus.SCHEDULE_FAILED, failedWhileAlarmExists.status)
+        val stateAfterRetainedAlarm = store.readActiveState().runtimeState
+        assertEquals(originalTrigger, stateAfterRetainedAlarm.nextPlannedTriggerEpochMs)
+        assertEquals(1L, stateAfterRetainedAlarm.lastScheduledRevision)
+
+        // When no pending alarm remains, failed replacement clears stale runtime markers.
+        alarmBackend.activeSpec = null
+        val failedWithoutAlarm = scheduler.syncSchedule(
+            nowEpochMs = nowMs,
+            timeZone = utc,
+            forceReschedule = true,
+            random = Random(19),
+        )
+        assertEquals(MotivationalScheduleSyncStatus.SCHEDULE_FAILED, failedWithoutAlarm.status)
+        val stateAfterClearedAlarm = store.readActiveState().runtimeState
+        assertNull(stateAfterClearedAlarm.nextPlannedTriggerEpochMs)
+        assertNull(stateAfterClearedAlarm.lastScheduledRevision)
+    }
+
+    @Test
+    fun channelHandlerReturnsSchedulingFailedWithEmbeddedPersistedState() {
+        val storage = InMemoryMotivationalStorage()
+        val store = MotivationalNotificationStore(storage)
+        val alarmBackend = FakeAlarmBackend(failSchedule = true)
+        val notifBackend = FakeNotificationBackend()
+        val permGateway = FakePermissionGateway(postNotificationsGranted = true)
+        val nowMs = epochMs(2026, 6, 15, 8, 0)
+
+        val handler = MotivationalNotificationChannelHandler(
+            activity = null,
+            store = store,
+            notificationManager = MotivationalNotificationManager(notifBackend, clockMs = { nowMs }),
+            permissionHelper = MotivationalNotificationPermissionHelper(permGateway),
+            scheduler = MotivationalNotificationScheduler(
+                packageName = pkg,
+                store = store,
+                alarmBackend = alarmBackend,
+                clockMs = { nowMs },
+                timeZoneProvider = { utc },
+                randomProvider = { Random(23) },
+            ),
+            clockMs = { nowMs },
+            timeZoneProvider = { utc },
+            randomProvider = { Random(23) },
+            mainThreadDispatcher = { it.run() },
+        )
+
+        val activateRes = RecordingMethodResult()
+        handler.onMethodCall(
+            MethodCall("activateOwner", mapOf("ownerUserId" to ownerA)),
+            activateRes,
+        )
+        assertTrue(activateRes.successCalled)
+
+        val saveRes = RecordingMethodResult()
+        handler.onMethodCall(
+            MethodCall(
+                "saveSettings",
+                mapOf(
+                    "ownerUserId" to ownerA,
+                    "enabled" to true,
+                    "startMinuteOfDay" to 9 * 60,
+                    "endMinuteOfDay" to 18 * 60,
+                    "notificationsPerDay" to 4,
+                    "minSpacingMinutes" to 90,
+                ),
+            ),
+            saveRes,
+        )
+        assertEquals(MotivationalNotificationChannelHandler.ERROR_SCHEDULING_FAILED, saveRes.errorCode)
+        val details = saveRes.errorDetails as Map<*, *>
+        assertEquals(false, details["ok"])
+        assertEquals(true, details["isSchemaSupported"])
+        assertEquals(true, details["hasActiveOwner"])
+        assertEquals(ownerA, details["activeOwnerUserId"])
+        assertEquals("schedule_failed", details["scheduleStatus"])
+        val embeddedSettings = details["settings"] as Map<*, *>
+        assertEquals(true, embeddedSettings["enabled"])
+        assertEquals(4, embeddedSettings["notificationsPerDay"])
+    }
 }

@@ -109,7 +109,9 @@ class _MotivationalNotificationSettingsPageState
   void _bindController(MotivationalNotificationController? nextController) {
     if (identical(_controller, nextController)) return;
     _controller?.removeListener(_handleControllerChanged);
+    _controller?.markSettingsPageClosed();
     _controller = nextController;
+    _controller?.markSettingsPageOpened();
     _controller?.addListener(_handleControllerChanged);
     _lastOwnerUserId = _controller?.activeOwnerUserId;
     _actionError = null;
@@ -133,6 +135,7 @@ class _MotivationalNotificationSettingsPageState
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _controller?.removeListener(_handleControllerChanged);
+    _controller?.markSettingsPageClosed();
     super.dispose();
   }
 

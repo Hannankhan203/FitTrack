@@ -48,6 +48,7 @@ class MotivationalNotificationController extends ChangeNotifier {
   bool _disposed = false;
   bool _isDestinationListenerActive = false;
   bool _consumedColdStartDestination = false;
+  int _settingsPageOpenCount = 0;
   MotivationalNotificationDestination? _pendingDestination;
 
   int _ownerGeneration = 0;
@@ -90,7 +91,19 @@ class MotivationalNotificationController extends ChangeNotifier {
       _isRequestingPermission;
   MotivationalNotificationDestination? get pendingDestination =>
       _pendingDestination;
+  bool get isSettingsPageOpen => _settingsPageOpenCount > 0;
   bool get isDisposed => _disposed;
+
+  void markSettingsPageOpened() {
+    if (_disposed) return;
+    _settingsPageOpenCount++;
+  }
+
+  void markSettingsPageClosed() {
+    if (_settingsPageOpenCount > 0) {
+      _settingsPageOpenCount--;
+    }
+  }
 
   /// Binds to [authController] so session restoration, sign-in, account
   /// switches, and sign-out activate/clear native motivational notification
@@ -886,6 +899,7 @@ class MotivationalNotificationController extends ChangeNotifier {
       _repository.setDestinationHandler(null);
       _isDestinationListenerActive = false;
     }
+    _settingsPageOpenCount = 0;
     super.dispose();
   }
 }

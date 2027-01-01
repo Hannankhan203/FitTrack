@@ -252,5 +252,88 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'does not push a duplicate MotivationalNotificationSettingsPage when already opened outside notification routing',
+      (tester) async {
+        final authRepo = FakeAuthRepository(
+          initialStatus: AuthSessionStatus.authenticated,
+          initialUserId: _ownerA,
+        );
+        final authController = AuthSessionController(authRepo);
+        final motivationalRepo = FakeMotivationalNotificationRepository();
+        final motivationalController = MotivationalNotificationController(
+          repository: motivationalRepo,
+        );
+        addTearDown(() {
+          motivationalController.dispose();
+          authController.dispose();
+          authRepo.changes.close();
+        });
+
+        await authController.start();
+        motivationalController.bindAuthController(authController);
+        await tester.pumpWidget(
+          AuthRepositoryScope(
+            repository: authRepo,
+            sessionController: authController,
+            child: MotivationalNotificationScope(
+              controller: motivationalController,
+              child: MaterialApp(
+                theme: AppTheme.light,
+                home: const AppShell(),
+              ),
+            ),
+          ),
+        );
+        await _pumpSettledFrames(tester);
+
+        // Simulate opening MotivationalNotificationSettingsPage manually (as Settings does).
+        Navigator.of(tester.element(find.byType(AppShell))).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => const MotivationalNotificationSettingsPage(),
+          ),
+        );
+        await _pumpSettledFrames(tester);
+        expect(motivationalController.isSettingsPageOpen, isTrue);
+        expect(
+          find.byType(MotivationalNotificationSettingsPage),
+          findsOneWidget,
+        );
+
+        // Warm-start tap while already open must be cleared without pushing a second route.
+        motivationalRepo.emitDestination(
+          const MotivationalNotificationDestination(
+            destination: MotivationalNotificationDestination.destinationMotivation,
+          ),
+        );
+        await _pumpSettledFrames(tester);
+        expect(motivationalController.pendingDestination, isNull);
+        expect(
+          find.byType(MotivationalNotificationSettingsPage),
+          findsOneWidget,
+        );
+
+        // After closing the page, a subsequent tap opens it normally.
+        await tester.pageBack();
+        await _pumpSettledFrames(tester);
+        expect(motivationalController.isSettingsPageOpen, isFalse);
+        expect(
+          find.byType(MotivationalNotificationSettingsPage),
+          findsNothing,
+        );
+
+        motivationalRepo.emitDestination(
+          const MotivationalNotificationDestination(
+            destination: MotivationalNotificationDestination.destinationMotivation,
+          ),
+        );
+        await _pumpSettledFrames(tester);
+        expect(
+          find.byType(MotivationalNotificationSettingsPage),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }
