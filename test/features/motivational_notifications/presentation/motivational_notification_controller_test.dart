@@ -149,11 +149,14 @@ void main() {
         final controller = MotivationalNotificationController(repository: repo);
         addTearDown(controller.dispose);
 
-        await controller.syncOwner(_ownerA);
         await controller.startDestinationListening();
         await controller.startDestinationListening();
         expect(repo.setDestinationHandlerCalls, 1);
         expect(repo.consumePendingDestinationCalls, 1);
+        expect(controller.pendingDestination?.isMotivation, isTrue);
+
+        // Initial owner activation preserves the buffered cold-start destination.
+        await controller.syncOwner(_ownerA);
         expect(controller.pendingDestination?.isMotivation, isTrue);
 
         // Wrong owner must not consume the destination.

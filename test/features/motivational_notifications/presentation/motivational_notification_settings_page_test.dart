@@ -25,6 +25,10 @@ Future<void> _pumpPage(
     child: MaterialApp(
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
       home: withNavigatorHost
           ? Builder(
               builder: (context) => Scaffold(
@@ -379,7 +383,7 @@ void main() {
         expect(find.byKey(const Key('motivation_loading_card')), findsNothing);
 
         // Simulate save failure.
-        repo.onSaveSettings = (_, __) async =>
+        repo.onSaveSettings = (_, _) async =>
             const MotivationalNotificationFailure<
               MotivationalNotificationState
             >(

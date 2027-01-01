@@ -134,8 +134,10 @@ class _MotivationalNotificationSettingsPageState
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _controller?.removeListener(_handleControllerChanged);
-    _controller?.markSettingsPageClosed();
+    final controller = _controller;
+    _controller = null;
+    controller?.removeListener(_handleControllerChanged);
+    controller?.markSettingsPageClosed();
     super.dispose();
   }
 

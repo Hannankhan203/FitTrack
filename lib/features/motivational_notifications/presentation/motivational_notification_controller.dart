@@ -384,16 +384,20 @@ class MotivationalNotificationController extends ChangeNotifier {
             MotivationalNotificationState
           >(MotivationalNotificationFailureKind.ownerMismatch);
         }
+        final preserveReadyStatusOnError = switch (result) {
+          MotivationalNotificationFailure<MotivationalNotificationState>(
+            :final kind,
+          ) =>
+            kind == MotivationalNotificationFailureKind.invalidSettings ||
+                kind == MotivationalNotificationFailureKind.invalidArguments,
+          MotivationalNotificationSuccess<MotivationalNotificationState>() =>
+            false,
+        };
         _applyStateResult(
           result,
           expectedOwnerUserId: owner,
           clearOnUnavailable: false,
-          preserveReadyStatusOnError:
-              result is MotivationalNotificationFailure &&
-              (result.kind ==
-                      MotivationalNotificationFailureKind.invalidSettings ||
-                  result.kind ==
-                      MotivationalNotificationFailureKind.invalidArguments),
+          preserveReadyStatusOnError: preserveReadyStatusOnError,
         );
         return result;
       } finally {
