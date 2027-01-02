@@ -131,4 +131,51 @@ void main() {
     expect(deleteCalls, 1);
     expect(await directory.list().isEmpty, isTrue);
   });
+
+  test('shareFile passes custom CSV/PDF metadata and deletes temp file', () async {
+    String? capturedFilename;
+    String? capturedMime;
+    String? capturedTitle;
+    String? capturedExtension;
+    final sharer = PersonalDataArchiveSharer(
+      temporaryDirectory: directory,
+      shareWithMetadata: (
+        file, {
+        required filename,
+        required mimeType,
+        required title,
+      }) async {
+        expect(await file.exists(), isTrue);
+        capturedExtension = file.path.split('.').last;
+        capturedFilename = filename;
+        capturedMime = mimeType;
+        capturedTitle = title;
+        return ShareResultStatus.success;
+      },
+    );
+
+    await sharer.shareFile(
+      Uint8List.fromList([65, 66, 67]),
+      filename: 'fittrack-workouts.csv',
+      mimeType: 'text/csv',
+      title: 'FitTrack workouts CSV',
+    );
+    expect(capturedExtension, 'csv');
+    expect(capturedFilename, 'fittrack-workouts.csv');
+    expect(capturedMime, 'text/csv');
+    expect(capturedTitle, 'FitTrack workouts CSV');
+    expect(await directory.list().isEmpty, isTrue);
+
+    await sharer.shareFile(
+      Uint8List.fromList([37, 80, 68, 70]),
+      filename: 'fittrack-report.pdf',
+      mimeType: 'application/pdf',
+      title: 'FitTrack report PDF',
+    );
+    expect(capturedExtension, 'pdf');
+    expect(capturedFilename, 'fittrack-report.pdf');
+    expect(capturedMime, 'application/pdf');
+    expect(capturedTitle, 'FitTrack report PDF');
+    expect(await directory.list().isEmpty, isTrue);
+  });
 }

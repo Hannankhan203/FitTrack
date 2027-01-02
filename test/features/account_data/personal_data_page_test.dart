@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:share_plus/share_plus.dart';
@@ -8,6 +10,8 @@ import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/account_data/domain/account_data_repository.dart';
 import 'package:fittrack/features/account_data/domain/personal_data_export.dart';
+import 'package:fittrack/features/account_data/domain/personal_data_report_common.dart';
+import 'package:fittrack/features/account_data/domain/personal_data_restore.dart';
 import 'package:fittrack/features/account_data/presentation/personal_data_archive_sharer.dart';
 import 'package:fittrack/features/account_data/presentation/personal_data_page.dart';
 import 'package:fittrack/features/account_data/presentation/personal_data_repository_scope.dart';
@@ -693,10 +697,11 @@ void main() {
       await tester.pumpWidget(_app(session, auth, data));
       await tester.pumpAndSettle();
 
-      expect(find.byType(SectionHeader), findsNWidgets(2));
+      expect(find.byType(SectionHeader), findsNWidgets(3));
       expect(find.text('Export your data'), findsOneWidget);
+      expect(find.text('Restore from backup'), findsOneWidget);
       expect(find.text('Delete your account'), findsOneWidget);
-      expect(find.byType(AppActionButton), findsNWidgets(2));
+      expect(find.byType(AppActionButton), findsNWidgets(3));
       expect(
         tester.getSize(find.byType(AppCard).first).width,
         lessThanOrEqualTo(AppSizes.pageContentReading),
@@ -994,6 +999,158 @@ void main() {
       await auth.changes.close();
     },
   );
+
+  testWidgets(
+    'format selector reveals CSV/PDF category and date-range controls and blocks empty selection',
+    (tester) async {
+      final auth = _AuthRepository();
+      final session = AuthSessionController(auth);
+      await session.start();
+      final data = _DataRepository();
+      final sharer = PersonalDataArchiveSharer(
+        shareWithMetadata: (
+          file, {
+          required filename,
+          required mimeType,
+          required title,
+        }) async => ShareResultStatus.success,
+      );
+
+      await tester.pumpWidget(
+        PersonalDataRepositoryScope(
+          repository: data,
+          child: AuthRepositoryScope(
+            repository: auth,
+            sessionController: session,
+            child: MaterialApp(home: PersonalDataPage(archiveSharer: sharer)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('personal_data_export_format_csv')));
+      await tester.pumpAndSettle();
+      expect(find.text('Categories'), findsOneWidget);
+      expect(find.text('Date range'), findsOneWidget);
+      expect(find.text('Prepare and share CSV export'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('personal_data_export_format_pdf')));
+      await tester.pumpAndSettle();
+      expect(find.text('Prepare and share PDF report'), findsOneWidget);
+
+      // Deselect all categories and verify inline validation.
+      for (final category in PersonalDataReportCategory.values) {
+        await tester.ensureVisible(
+          find.byKey(Key('personal_data_export_category_${category.fileSlug}')),
+        );
+        await tester.tap(
+          find.byKey(Key('personal_data_export_category_${category.fileSlug}')),
+        );
+      }
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('personal_data_export')));
+      await tester.tap(find.byKey(const Key('personal_data_export')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('personal_data_export_error')),
+        findsOneWidget,
+      );
+
+      session.dispose();
+      await auth.changes.close();
+    },
+  );
+
+  testWidgets(
+    'restore card previews valid backup, blocks mismatched account, and reports restore outcome',
+    (tester) async {
+      List<int> buildBackup(String email) {
+        final archive = Archive();
+        final manifest = utf8.encode(
+          jsonEncode({
+            'format': 'fittrack-personal-data-zip-v1',
+            'generated_at': '2026-12-20T12:00:00Z',
+            'complete': true,
+            'account': {'email': email},
+            'categories': [
+              {'category': 'auth_identity', 'status': 'exported', 'record_count': 1},
+              {'category': 'weight_records', 'status': 'exported', 'record_count': 1},
+            ],
+          }),
+        );
+        final weights = utf8.encode(
+          jsonEncode([
+            {
+              'id': '123e4567-e89b-42d3-a456-426614174099',
+              'owner_user_id': 'owner-1',
+              'weight_kg': 75.0,
+              'measured_on': '2026-12-19',
+            },
+          ]),
+        );
+        archive.addFile(ArchiveFile('manifest.json', manifest.length, manifest));
+        archive.addFile(ArchiveFile('weight_records.json', weights.length, weights));
+        return ZipEncoder().encode(archive)!;
+      }
+
+      final auth = _AuthRepository();
+      final session = AuthSessionController(auth);
+      await session.start();
+      final data = _DataRepository()..accountEmail = 'owner@example.invalid';
+      var nextBackup = buildBackup('other@example.invalid');
+
+      await tester.pumpWidget(
+        PersonalDataRepositoryScope(
+          repository: data,
+          child: AuthRepositoryScope(
+            repository: auth,
+            sessionController: session,
+            child: MaterialApp(
+              home: PersonalDataPage(backupFilePicker: () async => nextBackup),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(
+        find.byKey(const Key('personal_data_restore_select')),
+      );
+      await tester.tap(find.byKey(const Key('personal_data_restore_select')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('personal_data_restore_summary')),
+        findsOneWidget,
+      );
+      final blockedButton = tester.widget<AppActionButton>(
+        find.byKey(const Key('personal_data_restore_confirm')),
+      );
+      expect(blockedButton.onPressed, isNull);
+
+      await tester.tap(find.byKey(const Key('personal_data_restore_clear')));
+      await tester.pumpAndSettle();
+
+      nextBackup = buildBackup('owner@example.invalid');
+      await tester.tap(find.byKey(const Key('personal_data_restore_select')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const Key('personal_data_restore_confirm')),
+      );
+      await tester.tap(find.byKey(const Key('personal_data_restore_confirm')));
+      await tester.pumpAndSettle();
+
+      expect(data.restoreCalls, 1);
+      expect(
+        find.byKey(const Key('personal_data_restore_status')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('1 inserted'), findsOneWidget);
+
+      session.dispose();
+      await auth.changes.close();
+    },
+  );
 }
 
 Widget _app(
@@ -1010,9 +1167,6 @@ Widget _app(
 );
 
 class _AuthRepository implements AuthRepository {
-  _AuthRepository({this.initialUserId = 'owner-1'});
-
-  final String initialUserId;
   final changes = StreamController<AuthSession>.broadcast();
   int signOutCalls = 0;
   Completer<AuthOperationResult>? pendingSignOut;
@@ -1026,7 +1180,7 @@ class _AuthRepository implements AuthRepository {
   Stream<AuthSession> get authStateChanges => changes.stream;
   @override
   Future<AuthSession> restoreSession() async =>
-      AuthSession(AuthSessionStatus.authenticated, userId: initialUserId);
+      const AuthSession(AuthSessionStatus.authenticated, userId: 'owner-1');
   @override
   Future<AuthOperationResult> signOut() async {
     signOutCalls++;
@@ -1075,7 +1229,12 @@ class _DataRepository implements PersonalDataRepository {
   String? currentUserId = 'owner-1';
   @override
   int identityRevision = 0;
+  @override
+  String? accountEmail = 'owner@example.invalid';
   int deleteCalls = 0;
+  int csvCalls = 0;
+  int pdfCalls = 0;
+  int restoreCalls = 0;
   String? lastOperationId;
   final operationIds = <String>[];
   Completer<AccountDeletionResult>? pending;
@@ -1086,6 +1245,7 @@ class _DataRepository implements PersonalDataRepository {
   );
   Completer<PersonalDataExport>? pendingExport;
   Object? exportError;
+  Object? restoreError;
   void Function(int completedCategories, int totalCategories)? lastProgress;
   @override
   Future<PersonalDataExport> exportPersonalData(
@@ -1102,6 +1262,70 @@ class _DataRepository implements PersonalDataRepository {
       [80, 75, 3, 4],
       isComplete: true,
       unavailableCategories: [],
+    );
+  }
+
+  @override
+  Future<PersonalDataFormattedExport> exportPersonalDataCsv(
+    String expectedUserId, {
+    required Set<PersonalDataReportCategory> categories,
+    PersonalDataDateRange? dateRange,
+    PersonalDataExportCancellation? cancellation,
+    void Function(int completed, int total)? onProgress,
+  }) async {
+    csvCalls++;
+    if (exportError != null) throw exportError!;
+    return const PersonalDataFormattedExport(
+      bytes: [65, 66],
+      filename: 'fittrack-export.csv',
+      mimeType: 'text/csv',
+      title: 'FitTrack CSV export',
+      isComplete: true,
+      unavailableCategories: [],
+    );
+  }
+
+  @override
+  Future<PersonalDataFormattedExport> exportPersonalDataPdf(
+    String expectedUserId, {
+    required Set<PersonalDataReportCategory> categories,
+    PersonalDataDateRange? dateRange,
+    PersonalDataExportCancellation? cancellation,
+    void Function(int completed, int total)? onProgress,
+  }) async {
+    pdfCalls++;
+    if (exportError != null) throw exportError!;
+    return const PersonalDataFormattedExport(
+      bytes: [37, 80, 68, 70],
+      filename: 'fittrack-report.pdf',
+      mimeType: 'application/pdf',
+      title: 'FitTrack report PDF',
+      isComplete: true,
+      unavailableCategories: [],
+    );
+  }
+
+  @override
+  Future<PersonalDataRestoreResult> restorePersonalData(
+    String expectedUserId,
+    PersonalDataBackupValidationResult validation, {
+    PersonalDataExportCancellation? cancellation,
+    void Function(String stage)? onStage,
+    void Function()? onCommitStarted,
+  }) async {
+    restoreCalls++;
+    onCommitStarted?.call();
+    if (restoreError != null) throw restoreError!;
+    return const PersonalDataRestoreResult(
+      categories: [
+        PersonalDataRestoreCategoryResult(
+          category: 'weight_records',
+          inserted: 1,
+          skipped: 0,
+        ),
+      ],
+      photosUploaded: 0,
+      warnings: [],
     );
   }
 

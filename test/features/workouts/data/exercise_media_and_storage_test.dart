@@ -40,7 +40,7 @@ void main() {
         'instructions': const ['Set pulleys at chest height.', 'Squeeze smoothly together.'],
         'primary_muscles': const ['Chest'],
         'difficulty': ExerciseDifficulty.intermediate.name,
-        'type': ExerciseType.strength.name,
+        'exercise_type': ExerciseType.strength.name,
         'source': ExerciseSource.custom.name,
         'owner_user_id': ownerA,
         'local_video_attachment': <String, dynamic>{

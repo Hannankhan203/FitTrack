@@ -6,6 +6,8 @@ import 'package:fittrack/core/constants/app_spacing.dart';
 import 'package:fittrack/core/motion/fit_track_motion.dart';
 import 'package:fittrack/features/account_data/domain/account_data_repository.dart';
 import 'package:fittrack/features/account_data/domain/personal_data_export.dart';
+import 'package:fittrack/features/account_data/domain/personal_data_report_common.dart';
+import 'package:fittrack/features/account_data/domain/personal_data_restore.dart';
 import 'package:fittrack/features/account_data/presentation/personal_data_repository_scope.dart';
 import 'package:fittrack/features/auth/domain/auth_session.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
@@ -856,12 +858,60 @@ class _StubPersonalDataRepository implements PersonalDataRepository {
   int get identityRevision => 0;
 
   @override
+  String? get accountEmail => 'owner@example.invalid';
+
+  @override
   Future<PersonalDataExport> exportPersonalData(
     String expectedUserId, {
     PersonalDataExportCancellation? cancellation,
     void Function(int completedCategories, int totalCategories)? onProgress,
   }) async =>
       const PersonalDataExport([], isComplete: true, unavailableCategories: []);
+
+  @override
+  Future<PersonalDataFormattedExport> exportPersonalDataCsv(
+    String expectedUserId, {
+    required Set<PersonalDataReportCategory> categories,
+    PersonalDataDateRange? dateRange,
+    PersonalDataExportCancellation? cancellation,
+    void Function(int completed, int total)? onProgress,
+  }) async => const PersonalDataFormattedExport(
+    bytes: [],
+    filename: 'fittrack.csv',
+    mimeType: 'text/csv',
+    title: 'FitTrack CSV export',
+    isComplete: true,
+    unavailableCategories: [],
+  );
+
+  @override
+  Future<PersonalDataFormattedExport> exportPersonalDataPdf(
+    String expectedUserId, {
+    required Set<PersonalDataReportCategory> categories,
+    PersonalDataDateRange? dateRange,
+    PersonalDataExportCancellation? cancellation,
+    void Function(int completed, int total)? onProgress,
+  }) async => const PersonalDataFormattedExport(
+    bytes: [],
+    filename: 'fittrack.pdf',
+    mimeType: 'application/pdf',
+    title: 'FitTrack PDF report',
+    isComplete: true,
+    unavailableCategories: [],
+  );
+
+  @override
+  Future<PersonalDataRestoreResult> restorePersonalData(
+    String expectedUserId,
+    PersonalDataBackupValidationResult validation, {
+    PersonalDataExportCancellation? cancellation,
+    void Function(String stage)? onStage,
+    void Function()? onCommitStarted,
+  }) async => const PersonalDataRestoreResult(
+    categories: [],
+    photosUploaded: 0,
+    warnings: [],
+  );
 
   @override
   Future<AccountDeletionResult> getAccountDeletionStatus(

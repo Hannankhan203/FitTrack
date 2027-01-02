@@ -33,10 +33,12 @@ void main() {
         'hydration_daily_goals',
         'weight_records',
         'weight_goals',
+        'daily_step_goal_history',
+        'tracking_schedule_preferences',
         'progress_photos',
       ]),
     );
-    expect(categories.length, 20);
+    expect(categories.length, 22);
   });
 
   test(
@@ -323,6 +325,73 @@ void main() {
       expect(exported[1]['default_rest_seconds'], isNull);
       expect(exported[1]['primary_muscle_groups'], isNull);
       expect(exported[1]['safety_tips'], isEmpty);
+    },
+  );
+
+  test(
+    'exports daily_step_goal_history and tracking_schedule_preferences with ownership filtering and README docs',
+    () async {
+      final gateway = _FakeGateway(owner)
+        ..rows['daily_step_goal_history'] = [
+          {
+            'id': '323e4567-e89b-42d3-a456-426614174001',
+            'owner_user_id': owner,
+            'effective_date': '2026-12-01',
+            'daily_target': 9500,
+          },
+        ]
+        ..rows['tracking_schedule_preferences'] = [
+          {
+            'id': '323e4567-e89b-42d3-a456-426614174002',
+            'user_id': owner,
+            'category': 'training',
+            'schedule_kind': 'specific_days',
+            'days_per_week': null,
+            'weekdays': [1, 3, 5],
+            'effective_from': '2026-12-01',
+          },
+        ];
+
+      final result = await PersonalDataExportService(gateway).export(owner);
+      final archive = ZipDecoder().decodeBytes(result.archiveBytes);
+      final stepHistory = (_readJson(archive, 'daily_step_goal_history.json')
+              as List)
+          .cast<Map>();
+      expect(stepHistory, hasLength(1));
+      expect(stepHistory.single['daily_target'], 9500);
+      expect(stepHistory.single['effective_date'], '2026-12-01');
+      expect(stepHistory.single['owner_user_id'], owner);
+
+      final schedules =
+          (_readJson(archive, 'tracking_schedule_preferences.json') as List)
+              .cast<Map>();
+      expect(schedules, hasLength(1));
+      expect(schedules.single['category'], 'training');
+      expect(schedules.single['weekdays'], [1, 3, 5]);
+      expect(schedules.single['user_id'], owner);
+
+      final readme = utf8.decode(
+        archive.findFile('README.md')!.content as List<int>,
+      );
+      expect(readme, contains('daily_step_goal_history'));
+      expect(readme, contains('tracking_schedule_preferences'));
+      expect(readme, contains('non-training'));
+
+      final manifest = _readJson(archive, 'manifest.json') as Map;
+      expect(manifest['complete'], isTrue);
+      final catList = (manifest['categories'] as List).cast<Map>();
+      expect(
+        catList.singleWhere(
+          (r) => r['category'] == 'daily_step_goal_history',
+        )['record_count'],
+        1,
+      );
+      expect(
+        catList.singleWhere(
+          (r) => r['category'] == 'tracking_schedule_preferences',
+        )['record_count'],
+        1,
+      );
     },
   );
 }

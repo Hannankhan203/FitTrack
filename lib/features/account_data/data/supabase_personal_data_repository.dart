@@ -1,14 +1,22 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../workouts/data/local_custom_exercise_cache.dart';
 import '../domain/account_data_repository.dart';
+import '../domain/personal_data_csv_export.dart';
 import '../domain/personal_data_export.dart';
+import '../domain/personal_data_pdf_export.dart';
+import '../domain/personal_data_report_common.dart';
+import '../domain/personal_data_restore.dart';
 
 class SupabasePersonalDataRepository
-    implements DisposablePersonalDataRepository, PersonalDataExportGateway {
+    implements
+        DisposablePersonalDataRepository,
+        PersonalDataExportGateway,
+        PersonalDataRestoreGateway {
   SupabasePersonalDataRepository(
     this._client, {
     this._customExerciseCache,
@@ -43,6 +51,51 @@ class SupabasePersonalDataRepository
   }) => PersonalDataExportService(
     this,
   ).export(expectedUserId, cancellation: cancellation, onProgress: onProgress);
+
+  @override
+  Future<PersonalDataFormattedExport> exportPersonalDataCsv(
+    String expectedUserId, {
+    required Set<PersonalDataReportCategory> categories,
+    PersonalDataDateRange? dateRange,
+    PersonalDataExportCancellation? cancellation,
+    void Function(int completed, int total)? onProgress,
+  }) => PersonalDataCsvExportService(this).export(
+    expectedUserId,
+    categories: categories,
+    dateRange: dateRange,
+    cancellation: cancellation,
+    onProgress: onProgress,
+  );
+
+  @override
+  Future<PersonalDataFormattedExport> exportPersonalDataPdf(
+    String expectedUserId, {
+    required Set<PersonalDataReportCategory> categories,
+    PersonalDataDateRange? dateRange,
+    PersonalDataExportCancellation? cancellation,
+    void Function(int completed, int total)? onProgress,
+  }) => PersonalDataPdfExportService(this).export(
+    expectedUserId,
+    categories: categories,
+    dateRange: dateRange,
+    cancellation: cancellation,
+    onProgress: onProgress,
+  );
+
+  @override
+  Future<PersonalDataRestoreResult> restorePersonalData(
+    String expectedUserId,
+    PersonalDataBackupValidationResult validation, {
+    PersonalDataExportCancellation? cancellation,
+    void Function(String stage)? onStage,
+    void Function()? onCommitStarted,
+  }) => PersonalDataRestoreService(this).restoreFromValidatedBackup(
+    expectedUserId,
+    validation,
+    cancellation: cancellation,
+    onStage: onStage,
+    onCommitStarted: onCommitStarted,
+  );
 
   Future<void> _clearLocalOwnerCustomExerciseCache(String? ownerId) async {
     if (ownerId == null || ownerId.trim().isEmpty) return;
@@ -98,6 +151,73 @@ class SupabasePersonalDataRepository
     }
     return bytes;
   }
+
+  @override
+  Future<bool> uploadPrivatePhoto({
+    required String storagePath,
+    required Uint8List bytes,
+    required String mimeType,
+  }) async {
+    final user = _client.auth.currentUser;
+    if (user == null ||
+        !storagePath.toLowerCase().startsWith('${user.id.toLowerCase()}/')) {
+      throw const PersonalDataIdentityChanged();
+    }
+    try {
+      await _client.storage
+          .from('progress-photos')
+          .uploadBinary(
+            storagePath,
+            bytes,
+            fileOptions: FileOptions(contentType: mimeType, upsert: false),
+          );
+      if (!_sameUuid(currentUserId, user.id)) {
+        throw const PersonalDataIdentityChanged();
+      }
+      return true;
+    } on StorageException catch (error) {
+      final status = error.statusCode;
+      final lower = error.message.toLowerCase();
+      if (status == '409' ||
+          lower.contains('already exists') ||
+          lower.contains('duplicate')) {
+        return false;
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> deletePrivatePhoto(String storagePath) async {
+    final user = _client.auth.currentUser;
+    if (user == null ||
+        !storagePath.toLowerCase().startsWith('${user.id.toLowerCase()}/')) {
+      throw const PersonalDataIdentityChanged();
+    }
+    await _client.storage.from('progress-photos').remove([storagePath]);
+  }
+
+  @override
+  Future<Map<String, dynamic>> restorePersonalDataRpc({
+    required Map<String, List<Map<String, dynamic>>> payload,
+    String mode = 'skip_existing',
+  }) async {
+    if (currentUserId == null) {
+      throw const PersonalDataIdentityChanged();
+    }
+    final response = await _client.rpc(
+      'fittrack_restore_personal_data_v1',
+      params: {'p_payload': payload, 'p_mode': mode},
+    );
+    if (response is Map) {
+      return Map<String, dynamic>.from(response);
+    }
+    throw StateError('Unexpected response from restore RPC.');
+  }
+
+  @override
+  Future<void> onRestoreCompleted(String ownerUserId) =>
+      _clearLocalOwnerCustomExerciseCache(ownerUserId);
 
   @override
   Future<AccountDeletionResult> requestAccountDeletion({

@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
@@ -14,18 +16,24 @@ import '../../auth/presentation/auth_repository_scope.dart';
 import '../data/supabase_personal_data_repository.dart';
 import '../domain/account_data_repository.dart';
 import '../domain/personal_data_export.dart';
+import '../domain/personal_data_report_common.dart';
+import '../domain/personal_data_restore.dart';
 import 'personal_data_archive_sharer.dart';
 import 'personal_data_repository_scope.dart';
+
+typedef PersonalDataBackupFilePicker = Future<List<int>?> Function();
 
 class PersonalDataPage extends StatelessWidget {
   const PersonalDataPage({
     this.archiveSharer,
     this.exportCancellationFactory,
+    this.backupFilePicker,
     super.key,
   });
 
   final PersonalDataArchiveSharer? archiveSharer;
   final PersonalDataExportCancellation Function()? exportCancellationFactory;
+  final PersonalDataBackupFilePicker? backupFilePicker;
 
   @override
   Widget build(BuildContext context) {
@@ -95,7 +103,7 @@ class PersonalDataPage extends StatelessWidget {
                           const SectionHeader(title: 'Export your data'),
                           const SizedBox(height: AppSpacing.sm),
                           Text(
-                            'Creates a portable ZIP with a manifest, separate structured JSON data files, documentation, and private progress-photo files when available. Empty and unavailable categories are identified separately.',
+                            'Export a full lossless ZIP backup, selected CSV spreadsheet tables, or a printable PDF report. Empty and unavailable categories are identified separately.',
                             style: mutedBody,
                           ),
                           const SizedBox(height: AppSpacing.md),
@@ -112,6 +120,36 @@ class PersonalDataPage extends StatelessWidget {
                               currentOwner: () => controller.userId,
                               currentGeneration: () => controller.generation,
                               archiveSharer: archiveSharer,
+                              cancellationFactory: exportCancellationFactory,
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    AppCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const SectionHeader(title: 'Restore from backup'),
+                          const SizedBox(height: AppSpacing.sm),
+                          Text(
+                            'Restore records and progress photos from a FitTrack ZIP backup (fittrack-personal-data-zip-v1). Backups are validated before any data is written, and existing records are kept and skipped.',
+                            style: mutedBody,
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          if (repository == null || !authenticated)
+                            Text(
+                              'Sign in to restore a backup to your account.',
+                              style: mutedBody,
+                            )
+                          else
+                            _RestorePanel(
+                              repository: repository,
+                              ownerId: controller!.userId!,
+                              generation: controller.generation,
+                              currentOwner: () => controller.userId,
+                              currentGeneration: () => controller.generation,
+                              backupFilePicker: backupFilePicker,
                               cancellationFactory: exportCancellationFactory,
                             ),
                         ],
@@ -183,7 +221,23 @@ class _ExportPanel extends StatefulWidget {
   State<_ExportPanel> createState() => _ExportPanelState();
 }
 
+enum _DatePreset {
+  allTime('All dates'),
+  last30Days('Last 30 days'),
+  last90Days('Last 90 days'),
+  custom('Custom');
+
+  const _DatePreset(this.label);
+  final String label;
+}
+
 class _ExportPanelState extends State<_ExportPanel> {
+  PersonalDataExportFormat _format = PersonalDataExportFormat.zip;
+  final Set<PersonalDataReportCategory> _selectedCategories = Set.of(
+    PersonalDataReportCategory.values,
+  );
+  _DatePreset _datePreset = _DatePreset.allTime;
+  PersonalDataDateRange? _customRange;
   bool _loading = false;
   bool _sharing = false;
   bool _canceling = false;
@@ -211,6 +265,45 @@ class _ExportPanelState extends State<_ExportPanel> {
       // The page is already gone, so there is no safe UI surface to report to.
       // The OS may still purge its temporary directory according to policy.
     }
+  }
+
+  PersonalDataDateRange _effectiveDateRange() {
+    final now = DateTime.now().toUtc();
+    final today = DateTime.utc(now.year, now.month, now.day);
+    return switch (_datePreset) {
+      _DatePreset.allTime => PersonalDataDateRange.allTime,
+      _DatePreset.last30Days => PersonalDataDateRange(
+        startDate: today.subtract(const Duration(days: 29)),
+        endDate: today,
+      ),
+      _DatePreset.last90Days => PersonalDataDateRange(
+        startDate: today.subtract(const Duration(days: 89)),
+        endDate: today,
+      ),
+      _DatePreset.custom => _customRange ?? PersonalDataDateRange.allTime,
+    };
+  }
+
+  Future<void> _pickCustomDateRange() async {
+    final now = DateTime.now();
+    final initial = _customRange;
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(now.year, now.month, now.day),
+      initialDateRange: initial?.startDate != null && initial?.endDate != null
+          ? DateTimeRange(start: initial!.startDate!, end: initial.endDate!)
+          : null,
+    );
+    if (!mounted || picked == null) return;
+    setState(() {
+      _datePreset = _DatePreset.custom;
+      _customRange = PersonalDataDateRange(
+        startDate: picked.start,
+        endDate: picked.end,
+      );
+      _error = null;
+    });
   }
 
   void _requestCancellation() {
@@ -248,6 +341,14 @@ class _ExportPanelState extends State<_ExportPanel> {
 
   Future<void> _export() async {
     if (_loading) return;
+    if (_format != PersonalDataExportFormat.zip &&
+        _selectedCategories.isEmpty) {
+      setState(() {
+        _error = 'Select at least one category to export.';
+        _status = null;
+      });
+      return;
+    }
     final cancellation =
         (widget.cancellationFactory ?? PersonalDataExportCancellation.new)();
     setState(() {
@@ -259,62 +360,146 @@ class _ExportPanelState extends State<_ExportPanel> {
     _cancellation = cancellation;
     var cleanupFailureReported = false;
     try {
-      final result = await widget.repository.exportPersonalData(
-        widget.ownerId,
-        cancellation: cancellation,
-        onProgress: (completed, total) {
+      if (_format == PersonalDataExportFormat.zip) {
+        final result = await widget.repository.exportPersonalData(
+          widget.ownerId,
+          cancellation: cancellation,
+          onProgress: (completed, total) {
+            if (mounted &&
+                !_canceling &&
+                widget.currentOwner() == widget.ownerId &&
+                widget.currentGeneration() == widget.generation) {
+              setState(
+                () => _status = 'Exporting category $completed of $total…',
+              );
+            }
+          },
+        );
+        try {
+          if (!mounted ||
+              widget.currentOwner() != widget.ownerId ||
+              widget.currentGeneration() != widget.generation) {
+            return;
+          }
+          if (cancellation.isCancelled) {
+            throw const PersonalDataExportCancelled();
+          }
+          final sharing = _archiveSharer.shareArchive(result.archiveBytes);
+          _clearArchiveBytes(result.archiveBytes);
+          if (!mounted ||
+              widget.currentOwner() != widget.ownerId ||
+              widget.currentGeneration() != widget.generation) {
+            unawaited(
+              sharing.then<void>((_) {}, onError: (Object _, StackTrace _) {}),
+            );
+            return;
+          }
+          setState(() {
+            _sharing = true;
+            _status = result.isComplete
+                ? 'Opening the share sheet for your ZIP archive…'
+                : 'This ZIP is partial. Unavailable categories are listed in its manifest: ${result.unavailableCategories.join(', ')}';
+          });
+          final shareStatus = await sharing;
+          if (!mounted ||
+              widget.currentOwner() != widget.ownerId ||
+              widget.currentGeneration() != widget.generation) {
+            return;
+          }
+          setState(
+            () => _status = [
+              if (!result.isComplete)
+                'Partial export. Unavailable categories: ${result.unavailableCategories.join(', ')}.',
+              shareStatus == PersonalArchiveShareOutcome.dismissed
+                  ? 'Sharing was canceled. The temporary archive has been removed.'
+                  : 'The share sheet closed. Check the destination you selected.',
+            ].join(' '),
+          );
+        } finally {
+          _clearArchiveBytes(result.archiveBytes);
+        }
+      } else {
+        final range = _effectiveDateRange();
+        final categories = Set<PersonalDataReportCategory>.of(
+          _selectedCategories,
+        );
+        void onProgress(int completed, int total) {
           if (mounted &&
               !_canceling &&
               widget.currentOwner() == widget.ownerId &&
               widget.currentGeneration() == widget.generation) {
             setState(
-              () => _status = 'Exporting category $completed of $total…',
+              () => _status = 'Preparing table $completed of $total…',
             );
           }
-        },
-      );
-      try {
-        if (!mounted ||
-            widget.currentOwner() != widget.ownerId ||
-            widget.currentGeneration() != widget.generation) {
-          return;
         }
-        if (cancellation.isCancelled) {
-          throw const PersonalDataExportCancelled();
-        }
-        final sharing = _archiveSharer.shareArchive(result.archiveBytes);
-        _clearArchiveBytes(result.archiveBytes);
-        if (!mounted ||
-            widget.currentOwner() != widget.ownerId ||
-            widget.currentGeneration() != widget.generation) {
-          unawaited(
-            sharing.then<void>((_) {}, onError: (Object _, StackTrace _) {}),
+
+        final formatted = _format == PersonalDataExportFormat.csv
+            ? await widget.repository.exportPersonalDataCsv(
+                widget.ownerId,
+                categories: categories,
+                dateRange: range,
+                cancellation: cancellation,
+                onProgress: onProgress,
+              )
+            : await widget.repository.exportPersonalDataPdf(
+                widget.ownerId,
+                categories: categories,
+                dateRange: range,
+                cancellation: cancellation,
+                onProgress: onProgress,
+              );
+        try {
+          if (!mounted ||
+              widget.currentOwner() != widget.ownerId ||
+              widget.currentGeneration() != widget.generation) {
+            return;
+          }
+          if (cancellation.isCancelled) {
+            throw const PersonalDataExportCancelled();
+          }
+          final sharing = _archiveSharer.shareFile(
+            formatted.bytes,
+            filename: formatted.filename,
+            mimeType: formatted.mimeType,
+            title: formatted.title,
           );
-          return;
+          _clearArchiveBytes(formatted.bytes);
+          if (!mounted ||
+              widget.currentOwner() != widget.ownerId ||
+              widget.currentGeneration() != widget.generation) {
+            unawaited(
+              sharing.then<void>((_) {}, onError: (Object _, StackTrace _) {}),
+            );
+            return;
+          }
+          final label = _format == PersonalDataExportFormat.csv
+              ? 'CSV export'
+              : 'PDF report';
+          setState(() {
+            _sharing = true;
+            _status = 'Opening the share sheet for your $label…';
+          });
+          final shareStatus = await sharing;
+          if (!mounted ||
+              widget.currentOwner() != widget.ownerId ||
+              widget.currentGeneration() != widget.generation) {
+            return;
+          }
+          setState(
+            () => _status = [
+              if (formatted.unavailableCategories.isNotEmpty)
+                'Partial export. Unavailable categories: ${formatted.unavailableCategories.join(', ')}.',
+              if (formatted.truncatedSections.isNotEmpty)
+                'Some sections were capped in this PDF (${formatted.truncatedSections.join(', ')}). Export CSV or ZIP for all rows.',
+              shareStatus == PersonalArchiveShareOutcome.dismissed
+                  ? 'Sharing was canceled. The temporary file has been removed.'
+                  : 'The share sheet closed. Check the destination you selected.',
+            ].join(' '),
+          );
+        } finally {
+          _clearArchiveBytes(formatted.bytes);
         }
-        setState(() {
-          _sharing = true;
-          _status = result.isComplete
-              ? 'Opening the share sheet for your ZIP archive…'
-              : 'This ZIP is partial. Unavailable categories are listed in its manifest: ${result.unavailableCategories.join(', ')}';
-        });
-        final shareStatus = await sharing;
-        if (!mounted ||
-            widget.currentOwner() != widget.ownerId ||
-            widget.currentGeneration() != widget.generation) {
-          return;
-        }
-        setState(
-          () => _status = [
-            if (!result.isComplete)
-              'Partial export. Unavailable categories: ${result.unavailableCategories.join(', ')}.',
-            shareStatus == PersonalArchiveShareOutcome.dismissed
-                ? 'Sharing was canceled. The temporary archive has been removed.'
-                : 'The share sheet closed. Check the destination you selected.',
-          ].join(' '),
-        );
-      } finally {
-        _clearArchiveBytes(result.archiveBytes);
       }
     } on PersonalDataExportCancelled {
       if (mounted &&
@@ -335,7 +520,7 @@ class _ExportPanelState extends State<_ExportPanel> {
           widget.currentOwner() == widget.ownerId &&
           widget.currentGeneration() == widget.generation) {
         setState(
-          () => _error = 'The share sheet may have completed, but removal of the temporary ZIP could not be confirmed. Check app storage before retrying.',
+          () => _error = 'The share sheet may have completed, but removal of the temporary file could not be confirmed. Check app storage before retrying.',
         );
       }
     } on Object {
@@ -355,7 +540,7 @@ class _ExportPanelState extends State<_ExportPanel> {
               widget.currentOwner() == widget.ownerId &&
               widget.currentGeneration() == widget.generation) {
             setState(
-              () => _error = 'The temporary ZIP could not be removed from app storage. Check app storage before retrying.',
+              () => _error = 'The temporary export file could not be removed from app storage. Check app storage before retrying.',
             );
           }
         }
@@ -371,6 +556,19 @@ class _ExportPanelState extends State<_ExportPanel> {
     }
   }
 
+  String _exportButtonLabel() {
+    if (_loading) {
+      if (_canceling) return 'Canceling export…';
+      if (_sharing) return 'Sharing export…';
+      return 'Preparing export…';
+    }
+    return switch (_format) {
+      PersonalDataExportFormat.zip => 'Prepare and share ZIP export',
+      PersonalDataExportFormat.csv => 'Prepare and share CSV export',
+      PersonalDataExportFormat.pdf => 'Prepare and share PDF report',
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -380,9 +578,104 @@ class _ExportPanelState extends State<_ExportPanel> {
         (theme.brightness == Brightness.dark
             ? AppSemanticColors.dark
             : AppSemanticColors.light);
+    final labelStyle = theme.textTheme.labelMedium?.copyWith(
+      color: colors.onSurfaceVariant,
+      fontWeight: FontWeight.w600,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Text('Format', style: labelStyle),
+        const SizedBox(height: AppSpacing.xs),
+        Wrap(
+          spacing: AppSpacing.xs,
+          runSpacing: AppSpacing.xs,
+          children: [
+            for (final format in PersonalDataExportFormat.values)
+              ChoiceChip(
+                key: Key('personal_data_export_format_${format.name}'),
+                label: Text(format.label),
+                selected: _format == format,
+                onSelected: _loading
+                    ? null
+                    : (selected) {
+                        if (selected) {
+                          setState(() {
+                            _format = format;
+                            _error = null;
+                          });
+                        }
+                      },
+              ),
+          ],
+        ),
+        if (_format != PersonalDataExportFormat.zip) ...[
+          const SizedBox(height: AppSpacing.md),
+          Text('Categories', style: labelStyle),
+          const SizedBox(height: AppSpacing.xs),
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            children: [
+              for (final category in PersonalDataReportCategory.values)
+                FilterChip(
+                  key: Key('personal_data_export_category_${category.fileSlug}'),
+                  label: Text(category.label),
+                  selected: _selectedCategories.contains(category),
+                  onSelected: _loading
+                      ? null
+                      : (selected) {
+                          setState(() {
+                            if (selected) {
+                              _selectedCategories.add(category);
+                            } else {
+                              _selectedCategories.remove(category);
+                            }
+                            _error = null;
+                          });
+                        },
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text('Date range', style: labelStyle),
+          const SizedBox(height: AppSpacing.xs),
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            children: [
+              for (final preset in _DatePreset.values)
+                ChoiceChip(
+                  key: Key('personal_data_export_range_${preset.name}'),
+                  label: Text(preset.label),
+                  selected: _datePreset == preset,
+                  onSelected: _loading
+                      ? null
+                      : (selected) {
+                          if (!selected) return;
+                          if (preset == _DatePreset.custom) {
+                            unawaited(_pickCustomDateRange());
+                          } else {
+                            setState(() {
+                              _datePreset = preset;
+                              _error = null;
+                            });
+                          }
+                        },
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            _format == PersonalDataExportFormat.pdf
+                ? 'Period: ${_effectiveDateRange().describe()}. PDF omits account IDs, Storage paths, and photo binaries.'
+                : 'Period: ${_effectiveDateRange().describe()}. Multiple categories are bundled into one ZIP.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+        ],
+        const SizedBox(height: AppSpacing.md),
         AppActionButton(
           key: const Key('personal_data_export'),
           variant: AppButtonVariant.primary,
@@ -390,13 +683,7 @@ class _ExportPanelState extends State<_ExportPanel> {
           isLoading: _loading,
           expand: true,
           onPressed: _loading ? null : _export,
-          label: _loading
-              ? (_canceling
-                    ? 'Canceling export…'
-                    : _sharing
-                    ? 'Sharing export…'
-                    : 'Preparing export…')
-              : 'Prepare and share ZIP export',
+          label: _exportButtonLabel(),
         ),
         if (_loading && !_sharing) ...[
           const SizedBox(height: AppSpacing.xs),
@@ -422,6 +709,394 @@ class _ExportPanelState extends State<_ExportPanel> {
           const SizedBox(height: AppSpacing.sm),
           _PersonalDataFeedbackBanner(
             messageKey: const Key('personal_data_export_status'),
+            message: _status!,
+            icon: Icons.info_outline,
+            background: semantic.infoContainer,
+            foreground: semantic.onInfoContainer,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _RestorePanel extends StatefulWidget {
+  const _RestorePanel({
+    required this.repository,
+    required this.ownerId,
+    required this.generation,
+    required this.currentOwner,
+    required this.currentGeneration,
+    this.backupFilePicker,
+    this.cancellationFactory,
+  });
+
+  final PersonalDataRepository repository;
+  final String ownerId;
+  final int generation;
+  final String? Function() currentOwner;
+  final int Function() currentGeneration;
+  final PersonalDataBackupFilePicker? backupFilePicker;
+  final PersonalDataExportCancellation Function()? cancellationFactory;
+
+  @override
+  State<_RestorePanel> createState() => _RestorePanelState();
+}
+
+class _RestorePanelState extends State<_RestorePanel> {
+  bool _validating = false;
+  bool _restoring = false;
+  bool _commitStarted = false;
+  bool _canceling = false;
+  PersonalDataBackupValidationResult? _validation;
+  PersonalDataExportCancellation? _cancellation;
+  String? _status;
+  String? _error;
+
+  @override
+  void dispose() {
+    _validation?.disposeBuffers();
+    try {
+      _cancellation?.cancel();
+    } catch (_) {
+      // Ignore cancellation errors during teardown.
+    }
+    super.dispose();
+  }
+
+  Future<List<int>?> _defaultPickBackupZip() async {
+    const zipGroup = XTypeGroup(
+      label: 'FitTrack backup ZIP',
+      extensions: ['zip'],
+      mimeTypes: ['application/zip'],
+    );
+    final file = await openFile(acceptedTypeGroups: const [zipGroup]);
+    if (file == null) return null;
+    final length = await file.length();
+    if (length > PersonalDataRestoreLimits.maxCompressedBytes) {
+      return Uint8List(PersonalDataRestoreLimits.maxCompressedBytes + 1);
+    }
+    return file.readAsBytes();
+  }
+
+  void _clearSelection() {
+    _validation?.disposeBuffers();
+    setState(() {
+      _validation = null;
+      _error = null;
+      _status = null;
+    });
+  }
+
+  Future<void> _selectAndValidate() async {
+    if (_validating || _restoring) return;
+    _validation?.disposeBuffers();
+    setState(() {
+      _validating = true;
+      _validation = null;
+      _error = null;
+      _status = 'Validating backup archive…';
+    });
+    try {
+      final picker = widget.backupFilePicker ?? _defaultPickBackupZip;
+      final bytes = await picker();
+      if (!mounted ||
+          widget.currentOwner() != widget.ownerId ||
+          widget.currentGeneration() != widget.generation) {
+        return;
+      }
+      if (bytes == null) {
+        setState(() => _status = null);
+        return;
+      }
+      final result = validatePersonalDataBackupArchive(
+        bytes,
+        currentAccountEmail: widget.repository.accountEmail,
+      );
+      if (bytes is Uint8List && bytes.isNotEmpty) {
+        try {
+          bytes.fillRange(0, bytes.length, 0);
+        } on UnsupportedError {
+          // Ignore unmodifiable views.
+        }
+      }
+      if (!mounted ||
+          widget.currentOwner() != widget.ownerId ||
+          widget.currentGeneration() != widget.generation) {
+        result.disposeBuffers();
+        return;
+      }
+      setState(() {
+        _validation = result;
+        _status = null;
+        _error = result.isValid
+            ? null
+            : (result.errors.isNotEmpty
+                  ? result.errors.first
+                  : 'The selected backup archive is invalid.');
+      });
+    } on Object {
+      if (mounted &&
+          widget.currentOwner() == widget.ownerId &&
+          widget.currentGeneration() == widget.generation) {
+        setState(() {
+          _status = null;
+          _error = 'Could not read the selected backup file. Please try again.';
+        });
+      }
+    } finally {
+      if (mounted &&
+          widget.currentOwner() == widget.ownerId &&
+          widget.currentGeneration() == widget.generation) {
+        setState(() => _validating = false);
+      }
+    }
+  }
+
+  void _requestCancel() {
+    if (!_restoring || _commitStarted || _canceling) return;
+    final cancellation = _cancellation;
+    if (cancellation == null) return;
+    setState(() {
+      _canceling = true;
+      _status = 'Canceling restore…';
+    });
+    cancellation.cancel();
+  }
+
+  Future<void> _confirmRestore() async {
+    final validation = _validation;
+    if (validation == null || !validation.canRestore || _restoring) return;
+    final cancellation =
+        (widget.cancellationFactory ?? PersonalDataExportCancellation.new)();
+    _cancellation = cancellation;
+    setState(() {
+      _restoring = true;
+      _commitStarted = false;
+      _canceling = false;
+      _error = null;
+      _status = 'Preparing restore…';
+    });
+    try {
+      final result = await widget.repository.restorePersonalData(
+        widget.ownerId,
+        validation,
+        cancellation: cancellation,
+        onStage: (stage) {
+          if (mounted &&
+              !_canceling &&
+              widget.currentOwner() == widget.ownerId &&
+              widget.currentGeneration() == widget.generation) {
+            setState(() => _status = stage);
+          }
+        },
+        onCommitStarted: () {
+          if (mounted &&
+              widget.currentOwner() == widget.ownerId &&
+              widget.currentGeneration() == widget.generation) {
+            setState(() => _commitStarted = true);
+          }
+        },
+      );
+      if (!mounted ||
+          widget.currentOwner() != widget.ownerId ||
+          widget.currentGeneration() != widget.generation) {
+        return;
+      }
+      validation.disposeBuffers();
+      setState(() {
+        _validation = null;
+        _status =
+            'Restore complete: ${result.totalInserted} inserted, ${result.totalSkipped} skipped'
+            '${result.photosUploaded > 0 ? ', ${result.photosUploaded} photo(s) uploaded' : ''}.';
+      });
+    } on PersonalDataExportCancelled {
+      if (mounted &&
+          widget.currentOwner() == widget.ownerId &&
+          widget.currentGeneration() == widget.generation) {
+        setState(
+          () => _status =
+              'Restore canceled before database commit. No existing records were changed.',
+        );
+      }
+    } on PersonalDataIdentityChanged {
+      if (mounted && widget.currentOwner() == widget.ownerId) {
+        setState(
+          () => _error =
+              'The signed-in account changed. Restart the restore after verifying your account.',
+        );
+      }
+    } on PersonalDataRestoreValidationException catch (error) {
+      if (mounted &&
+          widget.currentOwner() == widget.ownerId &&
+          widget.currentGeneration() == widget.generation) {
+        setState(() => _error = error.message);
+      }
+    } on PersonalDataRestoreFailure catch (error) {
+      if (mounted &&
+          widget.currentOwner() == widget.ownerId &&
+          widget.currentGeneration() == widget.generation) {
+        final warning = error.compensationWarning;
+        setState(
+          () => _error = warning == null
+              ? error.message
+              : '${error.message} $warning',
+        );
+      }
+    } on Object {
+      if (mounted &&
+          widget.currentOwner() == widget.ownerId &&
+          widget.currentGeneration() == widget.generation) {
+        setState(
+          () => _error =
+              'Restore failed and changes were rolled back. Existing records were not modified.',
+        );
+      }
+    } finally {
+      _cancellation = null;
+      _commitStarted = false;
+      _canceling = false;
+      if (mounted &&
+          widget.currentOwner() == widget.ownerId &&
+          widget.currentGeneration() == widget.generation) {
+        setState(() => _restoring = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic =
+        theme.extension<AppSemanticColors>() ??
+        (theme.brightness == Brightness.dark
+            ? AppSemanticColors.dark
+            : AppSemanticColors.light);
+    final validation = _validation;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (validation == null || !validation.isValid)
+          AppActionButton(
+            key: const Key('personal_data_restore_select'),
+            variant: AppButtonVariant.secondary,
+            leadingIcon: Icons.upload_file_outlined,
+            isLoading: _validating,
+            expand: true,
+            onPressed: _validating || _restoring ? null : _selectAndValidate,
+            label: _validating ? 'Validating backup…' : 'Select backup ZIP',
+          ),
+        if (validation != null && validation.isValid) ...[
+          Container(
+            key: const Key('personal_data_restore_summary'),
+            padding: const EdgeInsets.all(AppSpacing.md),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerHighest.withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: colors.outlineVariant),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Backup summary',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'Source account: ${validation.sourceEmail ?? 'Not recorded'}',
+                  style: theme.textTheme.bodySmall,
+                ),
+                if (validation.generatedAt != null)
+                  Text(
+                    'Created (UTC): ${validation.generatedAt}',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                Text(
+                  'Records ready to check: ${validation.totalRecordCount} across ${validation.categoryCounts.length} categories',
+                  style: theme.textTheme.bodySmall,
+                ),
+                Text(
+                  'Conflict policy: Existing records are kept and skipped.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                if (validation.unavailableCategories.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Unavailable in backup: ${validation.unavailableCategories.join(', ')}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.error,
+                    ),
+                  ),
+                ],
+                if (validation.warnings.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  for (final warning in validation.warnings)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        warning,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: validation.accountMismatch
+                              ? colors.error
+                              : semantic.onWarningContainer,
+                        ),
+                      ),
+                    ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          AppActionButton(
+            key: const Key('personal_data_restore_confirm'),
+            variant: AppButtonVariant.primary,
+            leadingIcon: Icons.restore_outlined,
+            isLoading: _restoring,
+            expand: true,
+            onPressed: _restoring || !validation.canRestore
+                ? null
+                : _confirmRestore,
+            label: _restoring ? 'Restoring backup…' : 'Restore backup',
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          if (_restoring && !_commitStarted)
+            AppActionButton(
+              key: const Key('personal_data_restore_cancel'),
+              variant: AppButtonVariant.text,
+              expand: true,
+              onPressed: _canceling ? null : _requestCancel,
+              label: _canceling ? 'Canceling restore…' : 'Cancel restore',
+            )
+          else if (!_restoring)
+            AppActionButton(
+              key: const Key('personal_data_restore_clear'),
+              variant: AppButtonVariant.text,
+              expand: true,
+              onPressed: _clearSelection,
+              label: 'Choose a different backup',
+            ),
+        ],
+        if (_error != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          _PersonalDataFeedbackBanner(
+            messageKey: const Key('personal_data_restore_error'),
+            message: _error!,
+            icon: Icons.error_outline,
+            background: colors.errorContainer,
+            foreground: colors.onErrorContainer,
+          ),
+        ],
+        if (_status != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          _PersonalDataFeedbackBanner(
+            messageKey: const Key('personal_data_restore_status'),
             message: _status!,
             icon: Icons.info_outline,
             background: semantic.infoContainer,

@@ -677,7 +677,7 @@ class _ExerciseDetailsContent extends StatelessWidget {
                     valueKey: const Key('exercise_default_rest_value'),
                     value: formatRestDurationCompact(restSeconds),
                     caption:
-                        'Default rest between sets. Adjustable in templates and during an active workout.',
+                        'Default rest between sets. Override in templates or adjust the timer during a workout.',
                   ),
                 ),
               ],

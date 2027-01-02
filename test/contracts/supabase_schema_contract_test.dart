@@ -638,6 +638,7 @@ const _orderedMigrationFiles = <String>[
   '202612300031_restrict_tracking_schedule_inserts_to_training.sql',
   '202701010032_custom_exercise_parity.sql',
   '202701010033_workout_rest_overrides.sql',
+  '202701020034_personal_data_restore.sql',
 ];
 
 void main() {
@@ -657,8 +658,13 @@ void main() {
   };
 
   test('ordered source migrations and all application tables stay inventoried', () {
-    expect(migrationFiles, hasLength(33));
-    expect(migrationByName.keys.toList(), _orderedMigrationFiles);
+    expect(migrationFiles, hasLength(34));
+    final orderedNames = migrationByName.keys.toList();
+    expect(orderedNames, _orderedMigrationFiles);
+    expect(
+      orderedNames.indexOf('202701020034_personal_data_restore.sql'),
+      orderedNames.indexOf('202701010033_workout_rest_overrides.sql') + 1,
+    );
     expect(_tableColumns, hasLength(22));
     for (final table in _tableColumns.keys) {
       expect(
@@ -2928,6 +2934,67 @@ void main() {
     expect(migration033, isNot(contains('grant update')));
     expect(migration033, isNot(contains('grant delete')));
     expect(migration033, isNot(contains('grant all on table')));
+  });
+
+  test('migration 034 defines scoped invoker restore RPC with ownership and deletion guards', () {
+    final migration034 =
+        migrationByName['202701020034_personal_data_restore.sql']!;
+
+    expect(
+      migration034,
+      contains(
+        'create or replace function public.fittrack_restore_personal_data_v1(',
+      ),
+    );
+    expect(migration034, contains('security invoker'));
+    expect(migration034, isNot(contains('security definer')));
+    expect(migration034, contains('set search_path = pg_catalog, public'));
+    expect(
+      migration034,
+      contains(
+        'revoke all on function public.fittrack_restore_personal_data_v1(jsonb, text) from public, anon;',
+      ),
+    );
+    expect(
+      migration034,
+      contains(
+        'grant execute on function public.fittrack_restore_personal_data_v1(jsonb, text) to authenticated;',
+      ),
+    );
+    expect(migration034, contains('v_uid uuid := auth.uid();'));
+    expect(
+      migration034,
+      contains(
+        "if v_uid is null then raise exception 'authentication required.'",
+      ),
+    );
+    expect(
+      migration034,
+      contains('if public.fittrack_account_deletion_in_progress() then'),
+    );
+    expect(
+      migration034,
+      contains("if p_mode is distinct from 'skip_existing' then"),
+    );
+    expect(
+      migration034,
+      contains(
+        "v_storage_path := v_uid::text || '/' || v_id::text || '.' || v_ext;",
+      ),
+    );
+    expect(migration034, contains("category' is distinct from 'training'"));
+    expect(migration034, contains('on conflict'));
+
+    // Must not widen table grants/policies or alter existing schema.
+    expect(migration034, isNot(contains('drop policy')));
+    expect(migration034, isNot(contains('create policy')));
+    expect(migration034, isNot(contains('drop table')));
+    expect(migration034, isNot(contains('alter table')));
+    expect(migration034, isNot(contains('grant select')));
+    expect(migration034, isNot(contains('grant insert')));
+    expect(migration034, isNot(contains('grant update')));
+    expect(migration034, isNot(contains('grant delete')));
+    expect(migration034, isNot(contains('grant all on table')));
   });
 }
 
