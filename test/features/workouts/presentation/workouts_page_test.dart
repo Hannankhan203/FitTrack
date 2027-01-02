@@ -10127,7 +10127,7 @@ void main() {
         await _scrollLibraryUntilVisible(tester, equipmentChip);
         final deleteEquipment = find.descendant(
           of: equipmentChip,
-          matching: find.byIcon(Icons.cancel),
+          matching: find.byTooltip('Remove equipment filter'),
         );
         await _scrollLibraryAndTap(tester, deleteEquipment);
         await _scrollLibraryUntilVisible(
@@ -10357,6 +10357,7 @@ Future<void> _scrollLibraryUntilVisible(
 ) async {
   await tester.pumpAndSettle();
   final scrollable = _libraryScrollable();
+  expect(scrollable, findsOneWidget);
   if (target.evaluate().isEmpty) {
     final position = tester.state<ScrollableState>(scrollable).position;
     position.jumpTo(position.minScrollExtent);
