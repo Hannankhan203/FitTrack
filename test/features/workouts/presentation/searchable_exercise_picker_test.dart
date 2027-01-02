@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/core/motion/fit_track_motion.dart';
@@ -7,7 +5,6 @@ import 'package:fittrack/core/theme/app_theme.dart';
 import 'package:fittrack/features/workouts/data/exercise_repository.dart';
 import 'package:fittrack/features/workouts/domain/exercise.dart';
 import 'package:fittrack/features/workouts/domain/exercise_repository.dart';
-import 'package:fittrack/features/workouts/domain/muscle_group.dart';
 import 'package:fittrack/features/workouts/presentation/searchable_exercise_picker.dart';
 
 const _ownerId = '123e4567-e89b-42d3-a456-426614174000';
@@ -39,11 +36,10 @@ class _StubExerciseRepository extends LocalExerciseRepository {
   _StubExerciseRepository({
     this.customExercises = const [],
     this.failCustom = false,
-  }) : customCompleter = null;
+  });
 
   final List<Exercise> customExercises;
   bool failCustom;
-  Completer<ExerciseRepositoryResult<List<Exercise>>>? customCompleter;
 
   @override
   bool get canManageCustomExercises => true;
@@ -55,9 +51,6 @@ class _StubExerciseRepository extends LocalExerciseRepository {
 
   @override
   Future<ExerciseRepositoryResult<List<Exercise>>> getCustomExercises() async {
-    if (customCompleter != null) {
-      return customCompleter!.future;
-    }
     if (failCustom) {
       return const ExerciseRepositoryFailure(
         ExerciseRepositoryFailureKind.unavailable,

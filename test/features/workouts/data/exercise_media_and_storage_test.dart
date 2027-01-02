@@ -228,14 +228,21 @@ void main() {
           name: 'Built-in Test',
           categoryId: 'chest',
           description: 'Desc',
-          instructions: const ['Step 1'],
+          instructions: const [
+            'Set up on the bench with feet planted.',
+            'Press smoothly upward to lockout.',
+          ],
           primaryMuscles: const ['Chest'],
           difficulty: ExerciseDifficulty.beginner,
           type: ExerciseType.strength,
           source: ExerciseSource.builtIn,
           localVideoAttachment: attachmentForA,
         ),
-        throwsFormatException,
+        throwsA(
+          isA<ExerciseValidationException>()
+              .having((e) => e.field, 'field', 'local_video_attachment')
+              .having((e) => e.message, 'message', contains('Built-in')),
+        ),
       );
 
       // Cross-owner attachment on another user's custom exercise is rejected.
@@ -245,7 +252,10 @@ void main() {
           name: 'Cross-owner Test',
           categoryId: 'chest',
           description: 'Desc',
-          instructions: const ['Step 1'],
+          instructions: const [
+            'Set up on the bench with feet planted.',
+            'Press smoothly upward to lockout.',
+          ],
           primaryMuscles: const ['Chest'],
           difficulty: ExerciseDifficulty.beginner,
           type: ExerciseType.strength,
@@ -253,7 +263,11 @@ void main() {
           ownerUserId: ownerB,
           localVideoAttachment: attachmentForA,
         ),
-        throwsFormatException,
+        throwsA(
+          isA<ExerciseValidationException>()
+              .having((e) => e.field, 'field', 'local_video_attachment')
+              .having((e) => e.message, 'message', contains('owner')),
+        ),
       );
 
       // Valid custom exercise round-trips JSON cleanly; omitting attachment stays backward compatible.
@@ -274,8 +288,9 @@ void main() {
       expect(roundTripped.localVideoAttachment, attachmentForA);
       expect(roundTripped, customWithVideo);
 
-      final customWithoutVideo = customWithVideo.copyWith(
-        clearLocalVideoAttachment: true,
+      final customWithoutVideo = _copyExerciseWithAttachment(
+        customWithVideo,
+        localVideoAttachment: null,
       );
       expect(customWithoutVideo.localVideoAttachment, isNull);
       expect(
@@ -552,6 +567,8 @@ void main() {
           description: 'Unilateral chest press with strict ribcage control.',
           instructions: const ['Set handle at chest height.', 'Press smoothly forward.'],
           primaryMuscles: const ['Chest'],
+          secondaryMuscles: const ['Triceps'],
+          equipment: const [Equipment.cableMachine],
           difficulty: ExerciseDifficulty.intermediate,
           type: ExerciseType.strength,
           localVideoAttachment: video1,
@@ -590,7 +607,7 @@ void main() {
         sourceFilePath: '/tmp/form_b.webm',
       )) as CustomExerciseVideoImportSuccess).attachment;
       final updatedResult = await repository.updateCustomExercise(
-        created.copyWith(localVideoAttachment: video2),
+        _copyExerciseWithAttachment(created, localVideoAttachment: video2),
       );
       expect(updatedResult, isA<ExerciseRepositorySuccess<Exercise>>());
       expect(
@@ -611,6 +628,34 @@ void main() {
     });
   });
 }
+
+Exercise _copyExerciseWithAttachment(
+  Exercise base, {
+  required CustomExerciseVideoAttachment? localVideoAttachment,
+}) => Exercise(
+  id: base.id,
+  name: base.name,
+  categoryId: base.categoryId,
+  description: base.description,
+  instructions: base.instructions,
+  primaryMuscles: base.primaryMuscles,
+  secondaryMuscles: base.secondaryMuscles,
+  primaryMuscleGroups: base.primaryMuscleGroups,
+  secondaryMuscleGroups: base.secondaryMuscleGroups,
+  equipment: base.equipment,
+  difficulty: base.difficulty,
+  type: base.type,
+  source: base.source,
+  ownerUserId: base.ownerUserId,
+  defaultLoadType: base.defaultLoadType,
+  defaultLoadBasis: base.defaultLoadBasis,
+  defaultRestSeconds: base.defaultRestSeconds,
+  safetyTips: base.safetyTips,
+  commonMistakes: base.commonMistakes,
+  localVideoAttachment: localVideoAttachment,
+  createdAt: base.createdAt,
+  updatedAt: base.updatedAt,
+);
 
 class _MemoryKeyValueStore implements LocalJsonKeyValueStore {
   final Map<String, String> values = {};

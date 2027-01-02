@@ -185,7 +185,8 @@ void main() {
       categoryId: 'chest',
       description: List.filled(18, 'Detailed exercise background').join(' '),
       instructions: [
-        List.filled(160, 'Detailed movement instruction').join(' '),
+        for (var step = 1; step <= 8; step++)
+          'Step $step: ${List.filled(14, 'Detailed movement instruction').join(' ')}',
         'Finish the movement.',
       ],
       primaryMuscles: const ['Chest'],
@@ -851,7 +852,10 @@ void main() {
         name: 'Simple Mobility Stretch',
         categoryId: 'core',
         description: 'Basic stretch without guidance lists.',
-        instructions: const ['Hold with steady breathing.'],
+        instructions: const [
+          'Set up in a comfortable neutral stance.',
+          'Hold with steady breathing.',
+        ],
         primaryMuscles: const ['Core'],
         difficulty: ExerciseDifficulty.beginner,
         type: ExerciseType.bodyweight,
@@ -951,7 +955,10 @@ void main() {
         name: 'Legacy Push Variation',
         categoryId: 'chest',
         description: 'Legacy custom exercise with unknown free-text muscle.',
-        instructions: const ['Press with steady control.'],
+        instructions: const [
+          'Set your shoulder blades and grip evenly.',
+          'Press with steady control.',
+        ],
         primaryMuscles: const ['Chest', 'Serratus Anterior'],
         secondaryMuscles: const ['Triceps'],
         difficulty: ExerciseDifficulty.intermediate,

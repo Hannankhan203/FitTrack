@@ -12,10 +12,9 @@ class SupabasePersonalDataRepository
     implements DisposablePersonalDataRepository, PersonalDataExportGateway {
   SupabasePersonalDataRepository(
     this._client, {
-    LocalCustomExerciseMediaStore? customExerciseMediaStore,
-    LocalCustomExerciseCache? customExerciseCache,
-  }) : _customExerciseMediaStore = customExerciseMediaStore,
-       _customExerciseCache = customExerciseCache {
+    this._customExerciseMediaStore,
+    this._customExerciseCache,
+  }) {
     _observedUserId = currentUserId;
     _authSubscription = _client.auth.onAuthStateChange.listen((event) {
       final next = event.session?.user.id;

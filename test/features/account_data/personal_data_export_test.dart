@@ -378,13 +378,19 @@ void main() {
           _readJson(archive, 'local_custom_exercise_media.json') as Map;
       expect(mediaIndex['storage_scope'], 'device_local');
       expect(mediaIndex['video_binaries_included'], isFalse);
-      expect((mediaIndex['attachments'] as List), hasLength(1));
+      final records = (mediaIndex['records'] as List).cast<Map>();
+      expect(records, hasLength(1));
+      expect(records.single['exercise_id'], exerciseId);
+      expect(records.single['media_id'], mediaId);
+      expect(records.single['video_binary_included'], isFalse);
+      expect(records.single.containsKey('relative_path'), isFalse);
 
       final readme = utf8.decode(
         archive.findFile('README.md')!.content as List<int>,
       );
       expect(readme, contains('local_custom_exercise_media.json'));
-      expect(readme, contains('not packaged'));
+      expect(readme, contains('NOT included in this ZIP archive'));
+      expect(readme, contains('not a backup of local video files'));
     },
   );
 }

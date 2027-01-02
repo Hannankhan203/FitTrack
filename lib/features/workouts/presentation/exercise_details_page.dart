@@ -18,7 +18,6 @@ import '../data/local_custom_exercise_media_store.dart';
 import '../domain/exercise.dart';
 import '../domain/exercise_category.dart';
 import '../domain/exercise_repository.dart';
-import '../domain/workout_models.dart';
 import 'active_rest_timer_controller.dart';
 import 'exercise_category_icons.dart';
 import 'exercise_illustration_view.dart';

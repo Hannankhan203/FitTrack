@@ -1632,7 +1632,12 @@ void main() {
     'validates rest duration bounds, rejects primary/secondary muscle overlap, warns on built-in name collision, and reorders steps',
     (tester) async {
       final repo = _FakeFormExerciseRepository();
-      await _openInRoute(tester, repository: repo);
+      bool? routeResult;
+      await _openInRoute(
+        tester,
+        repository: repo,
+        onResult: (value) => routeResult = value,
+      );
 
       // Built-in name collision warning appears live without blocking save.
       await tester.enterText(
@@ -1717,6 +1722,7 @@ void main() {
         'Second press cue.',
         'First setup cue.',
       ]);
+      expect(routeResult, isTrue);
     },
   );
 
@@ -1724,7 +1730,12 @@ void main() {
     'enforces cardio category/type consistency and keeps cardio rest and load defaults null',
     (tester) async {
       final repo = _FakeFormExerciseRepository();
-      await _openInRoute(tester, repository: repo);
+      bool? routeResult;
+      await _openInRoute(
+        tester,
+        repository: repo,
+        onResult: (value) => routeResult = value,
+      );
 
       await tester.enterText(
         find.byKey(const Key('custom_exercise_name')),
@@ -1781,6 +1792,7 @@ void main() {
       expect(repo.lastCreatedDraft?.defaultRestSeconds, isNull);
       expect(repo.lastCreatedDraft?.defaultLoadType, isNull);
       expect(repo.lastCreatedDraft?.defaultLoadBasis, isNull);
+      expect(routeResult, isTrue);
     },
   );
 }

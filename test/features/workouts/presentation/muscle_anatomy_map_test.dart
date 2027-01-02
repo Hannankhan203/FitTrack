@@ -52,10 +52,10 @@ void main() {
     });
 
     test('defaults to front view for front-primary exercises and back view for back-primary exercises', () {
-      final benchPress = ExerciseCatalog.exercises.firstWhere(
+      final benchPress = ExerciseCatalog.builtInExercises.firstWhere(
         (e) => e.id == 'barbell_bench_press',
       );
-      final latPulldown = ExerciseCatalog.exercises.firstWhere(
+      final latPulldown = ExerciseCatalog.builtInExercises.firstWhere(
         (e) => e.id == 'lat_pulldown',
       );
 
@@ -112,12 +112,16 @@ void main() {
         name: 'Legacy Press',
         categoryId: 'chest',
         description: 'Legacy custom exercise without canonical lists.',
-        instructions: const ['Press evenly.'],
+        instructions: const [
+          'Set your grip and brace your core.',
+          'Press evenly to lockout.',
+        ],
         primaryMuscles: const ['Chest', 'Serratus Anterior'],
         secondaryMuscles: const ['Mystery Stabilizer'],
         difficulty: ExerciseDifficulty.intermediate,
         type: ExerciseType.strength,
         source: ExerciseSource.custom,
+        ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
       );
 
       final resolved = ResolvedExerciseAnatomy.fromExercise(legacy);
@@ -154,7 +158,7 @@ void main() {
     testWidgets(
       'displays primary/secondary legend, switches front and back views, and identifies tapped muscle regions',
       (tester) async {
-        final benchPress = ExerciseCatalog.exercises.firstWhere(
+        final benchPress = ExerciseCatalog.builtInExercises.firstWhere(
           (e) => e.id == 'barbell_bench_press',
         );
         AnatomyRegionInspection? lastSelected;
@@ -284,7 +288,7 @@ void main() {
           tester.view.resetDevicePixelRatio();
         });
 
-        final benchPress = ExerciseCatalog.exercises.firstWhere(
+        final benchPress = ExerciseCatalog.builtInExercises.firstWhere(
           (e) => e.id == 'barbell_bench_press',
         );
 
