@@ -51,6 +51,7 @@ class ExerciseDraft {
     this.defaultRestSeconds,
     this.safetyTips = const [],
     this.commonMistakes = const [],
+    this.localVideoAttachment,
   });
 
   final String name;
@@ -69,6 +70,7 @@ class ExerciseDraft {
   final int? defaultRestSeconds;
   final List<String> safetyTips;
   final List<String> commonMistakes;
+  final CustomExerciseVideoAttachment? localVideoAttachment;
 }
 
 sealed class ExerciseRepositoryResult<T> {

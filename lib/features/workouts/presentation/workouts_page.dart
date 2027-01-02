@@ -19,7 +19,6 @@ import '../../home/presentation/home_dashboard_repository_scope.dart';
 import '../domain/exercise.dart';
 import '../domain/exercise_category.dart';
 import '../domain/exercise_repository.dart';
-import '../domain/muscle_group.dart';
 import '../domain/workout_repositories.dart';
 import '../domain/workout_models.dart';
 import 'exercise_filter_controls.dart';

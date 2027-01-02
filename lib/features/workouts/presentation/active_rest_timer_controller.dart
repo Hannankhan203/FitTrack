@@ -344,9 +344,8 @@ class ActiveRestTimerController extends ChangeNotifier {
     required this.ownerUserId,
     required this.sessionId,
     DateTime Function()? nowUtc,
-    LocalActiveRestTimerStore? store,
-  }) : _nowUtc = nowUtc ?? _defaultNowUtc,
-       _store = store;
+    this._store,
+  }) : _nowUtc = nowUtc ?? _defaultNowUtc;
 
   /// Bounds for temporary in-session adjustments without mutating saved defaults.
   static const int minAdjustedSeconds = 5;

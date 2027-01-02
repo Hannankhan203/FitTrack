@@ -3,12 +3,19 @@ import 'dart:math';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../workouts/data/local_custom_exercise_cache.dart';
+import '../../workouts/data/local_custom_exercise_media_store.dart';
 import '../domain/account_data_repository.dart';
 import '../domain/personal_data_export.dart';
 
 class SupabasePersonalDataRepository
     implements DisposablePersonalDataRepository, PersonalDataExportGateway {
-  SupabasePersonalDataRepository(this._client) {
+  SupabasePersonalDataRepository(
+    this._client, {
+    LocalCustomExerciseMediaStore? customExerciseMediaStore,
+    LocalCustomExerciseCache? customExerciseCache,
+  }) : _customExerciseMediaStore = customExerciseMediaStore,
+       _customExerciseCache = customExerciseCache {
     _observedUserId = currentUserId;
     _authSubscription = _client.auth.onAuthStateChange.listen((event) {
       final next = event.session?.user.id;
@@ -20,6 +27,8 @@ class SupabasePersonalDataRepository
   }
 
   final SupabaseClient _client;
+  final LocalCustomExerciseMediaStore? _customExerciseMediaStore;
+  final LocalCustomExerciseCache? _customExerciseCache;
   late final StreamSubscription<AuthState> _authSubscription;
   String? _observedUserId;
   int _identityRevision = 0;
@@ -37,7 +46,36 @@ class SupabasePersonalDataRepository
     void Function(int completedCategories, int totalCategories)? onProgress,
   }) => PersonalDataExportService(
     this,
+    loadLocalExerciseMedia: _customExerciseMediaStore == null
+        ? null
+        : _loadLocalExerciseMediaMetadata,
   ).export(expectedUserId, cancellation: cancellation, onProgress: onProgress);
+
+  Future<Map<String, Map<String, Object?>>> _loadLocalExerciseMediaMetadata(
+    String ownerId,
+  ) async {
+    if (!_sameUuid(currentUserId, ownerId)) {
+      throw const PersonalDataIdentityChanged();
+    }
+    final store = _customExerciseMediaStore;
+    if (store == null) return const {};
+    final attachments = await store.listOwnerExportMetadata(ownerId);
+    if (!_sameUuid(currentUserId, ownerId)) {
+      throw const PersonalDataIdentityChanged();
+    }
+    return {
+      for (final entry in attachments.entries)
+        entry.key.toLowerCase(): entry.value.toExportJson(
+          exerciseId: entry.key,
+        ),
+    };
+  }
+
+  Future<void> _purgeLocalOwnerCustomMedia(String? ownerId) async {
+    if (ownerId == null || ownerId.trim().isEmpty) return;
+    await _customExerciseMediaStore?.purgeOwnerData(ownerId);
+    await _customExerciseCache?.clearExercises(ownerId);
+  }
 
   @override
   String? get accountEmail => _client.auth.currentUser?.email;
@@ -142,7 +180,13 @@ class SupabasePersonalDataRepository
           retryable: true,
         );
       }
-      return _parseDeletionResponse(response.data, operationId);
+      final parsed = _parseDeletionResponse(response.data, operationId);
+      if (parsed case AccountDeletionProgress(
+        state: AccountDeletionState.completed,
+      )) {
+        await _purgeLocalOwnerCustomMedia(expectedUserId);
+      }
+      return parsed;
     } on FunctionException {
       if (!_sameUuid(currentUserId, expectedUserId) ||
           identityRevision != startRevision) {
@@ -180,7 +224,13 @@ class SupabasePersonalDataRepository
           retryable: true,
         );
       }
-      return _parseDeletionResponse(response.data, operationId);
+      final parsed = _parseDeletionResponse(response.data, operationId);
+      if (parsed case AccountDeletionProgress(
+        state: AccountDeletionState.completed,
+      )) {
+        await _purgeLocalOwnerCustomMedia(startUserId ?? latestUserId);
+      }
+      return parsed;
     } on Object {
       return const AccountDeletionFailure(
         'Deletion status is not available yet. Check again later.',

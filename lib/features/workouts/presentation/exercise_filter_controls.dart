@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../domain/exercise.dart';
-import '../domain/muscle_group.dart';
 import 'exercise_library_filter.dart';
 
 /// Shared collapsible filter panel used by both the Workouts Exercise Library

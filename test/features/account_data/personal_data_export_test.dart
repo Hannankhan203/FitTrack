@@ -325,6 +325,68 @@ void main() {
       expect(exported[1]['safety_tips'], isEmpty);
     },
   );
+
+  test(
+    'includes path-free local custom exercise video metadata and marks binaries excluded',
+    () async {
+      const exerciseId = '223e4567-e89b-42d3-a456-426614174011';
+      const mediaId = '323e4567-e89b-42d3-a456-426614174099';
+      final gateway = _FakeGateway(owner)
+        ..rows['custom_exercises'] = [
+          {
+            'id': exerciseId,
+            'user_id': owner,
+            'name': 'Incline Cable Fly',
+            'category_id': 'chest',
+            'description': 'Controlled upper-chest fly.',
+          },
+        ];
+
+      final result = await PersonalDataExportService(
+        gateway,
+        loadLocalExerciseMedia: (ownerId) async {
+          expect(ownerId, owner);
+          return {
+            exerciseId: {
+              'exercise_id': exerciseId,
+              'media_id': mediaId,
+              'file_name': 'incline_fly.mp4',
+              'mime_type': 'video/mp4',
+              'file_size_bytes': 1048576,
+              'created_at': '2026-06-15T12:00:00.000Z',
+              'storage_scope': 'device_local',
+              'video_binary_included': false,
+              'export_note':
+                  'Metadata only. Device-local video files remain on the device and are not included in this ZIP archive.',
+            },
+          };
+        },
+      ).export(owner);
+
+      final archive = ZipDecoder().decodeBytes(result.archiveBytes);
+      expect(personalDataCategories.length, 20);
+
+      final customExercises = (_readJson(archive, 'custom_exercises.json') as List)
+          .cast<Map>();
+      final videoMeta = customExercises.single['local_video_metadata'] as Map;
+      expect(videoMeta['media_id'], mediaId);
+      expect(videoMeta['file_name'], 'incline_fly.mp4');
+      expect(videoMeta['video_binary_included'], isFalse);
+      expect(videoMeta.containsKey('relative_path'), isFalse);
+
+      final mediaIndex =
+          _readJson(archive, 'local_custom_exercise_media.json') as Map;
+      expect(mediaIndex['storage_scope'], 'device_local');
+      expect(mediaIndex['video_binaries_included'], isFalse);
+      expect((mediaIndex['attachments'] as List), hasLength(1));
+
+      final readme = utf8.decode(
+        archive.findFile('README.md')!.content as List<int>,
+      );
+      expect(readme, contains('local_custom_exercise_media.json'));
+      expect(readme, contains('not packaged'));
+    },
+  );
 }
 
 Object? _readJson(Archive archive, String fileName) =>

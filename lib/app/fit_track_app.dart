@@ -69,7 +69,9 @@ import '../features/settings/presentation/appearance_controller_scope.dart';
 import '../features/settings/presentation/tracking_preferences_controller.dart';
 import '../features/settings/presentation/tracking_preferences_controller_scope.dart';
 import '../features/workouts/data/exercise_repository.dart';
+import '../features/workouts/data/local_custom_exercise_media_store.dart';
 import '../features/workouts/domain/exercise_repository.dart';
+import '../features/workouts/presentation/exercise_media_scope.dart';
 import '../features/workouts/presentation/exercise_repository_scope.dart';
 import '../features/workouts/domain/workout_repositories.dart';
 import '../features/workouts/presentation/workout_repository_scope.dart';
@@ -88,6 +90,7 @@ class FitTrackApp extends StatefulWidget {
     this.authRepository,
     this.profileRepositories,
     this.exerciseRepository,
+    this.exerciseMediaStore,
     this.workoutRepositories,
     this.cardioActivityRepository,
     this.dailyStepsRepository,
@@ -131,6 +134,7 @@ class FitTrackApp extends StatefulWidget {
   final AuthRepository? authRepository;
   final ProfileDataRepositories? profileRepositories;
   final ExerciseRepository? exerciseRepository;
+  final LocalCustomExerciseMediaStore? exerciseMediaStore;
   final WorkoutRepositories? workoutRepositories;
   final CardioActivityRepository? cardioActivityRepository;
   final DailyStepsRepository? dailyStepsRepository;
@@ -185,6 +189,12 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
       );
   late final ExerciseRepository _exerciseRepository =
       widget.exerciseRepository ?? const LocalExerciseRepository();
+  late final LocalCustomExerciseMediaStore _exerciseMediaStore =
+      widget.exerciseMediaStore ??
+      (_exerciseRepository is LocalExerciseRepository
+          ? _exerciseRepository.customMediaStore
+          : null) ??
+      LocalCustomExerciseMediaStore();
   late final AppearanceController _appearanceController = AppearanceController(
     widget.appearancePreferenceRepository ??
         LocalAppearancePreferenceRepository(SharedPreferencesAppearanceStore()),
@@ -473,7 +483,10 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
                   repositories: widget.workoutRepositories,
                   child: ExerciseRepositoryScope(
                     repository: _exerciseRepository,
-                    child: ProfileRepositoryScope(
+                    child: ExerciseMediaScope(
+                      mediaStore: _exerciseMediaStore,
+                      activeUserIdProvider: () => _controller.userId,
+                      child: ProfileRepositoryScope(
                       repositories: widget.profileRepositories,
                       child: PersonalDataRepositoryScope(
                         repository: widget.personalDataRepository,
@@ -543,6 +556,7 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
         ),
       ),
     ),
+  ),
   );
 
   Widget _maybeAutomaticStepTrackerScope({

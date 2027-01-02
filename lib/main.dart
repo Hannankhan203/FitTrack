@@ -9,6 +9,8 @@ import 'core/errors/app_error_handler.dart';
 import 'core/errors/supabase_setup_error.dart';
 import 'core/services/auth_callback_url_cleaner.dart';
 import 'core/services/supabase_initializer.dart';
+import 'features/workouts/data/local_custom_exercise_cache.dart';
+import 'features/workouts/data/local_custom_exercise_media_store.dart';
 
 /// Starts FitTrack after installing the application's top-level error hooks.
 Future<void> main() => startFitTrack();
@@ -27,7 +29,13 @@ Future<void> startFitTrack({
   final startup = initialized.startup;
   final authRepository = authRepositoryForStartup(startup);
   final profileRepositories = profileRepositoriesForStartup(startup);
-  final exerciseRepository = exerciseRepositoryForStartup(startup);
+  final customExerciseCache = LocalCustomExerciseCache();
+  final customExerciseMediaStore = LocalCustomExerciseMediaStore();
+  final exerciseRepository = exerciseRepositoryForStartup(
+    startup,
+    customCache: customExerciseCache,
+    customMediaStore: customExerciseMediaStore,
+  );
   final workoutRepositories = workoutRepositoriesForStartup(
     startup,
     exerciseRepository: exerciseRepository,
@@ -46,7 +54,11 @@ Future<void> startFitTrack({
   final progressPhotoRepositories = progressPhotoRepositoriesForStartup(
     startup,
   );
-  final personalDataRepository = personalDataRepositoryForStartup(startup);
+  final personalDataRepository = personalDataRepositoryForStartup(
+    startup,
+    customExerciseMediaStore: customExerciseMediaStore,
+    customExerciseCache: customExerciseCache,
+  );
   final trackingScheduleRepository = trackingScheduleRepositoryForStartup(
     startup,
   );
@@ -90,6 +102,7 @@ Future<void> startFitTrack({
       authRepository: authRepository,
       profileRepositories: profileRepositories,
       exerciseRepository: exerciseRepository,
+      exerciseMediaStore: customExerciseMediaStore,
       workoutRepositories: workoutRepositories,
       cardioActivityRepository: cardioActivityRepository,
       dailyStepsRepository: dailyStepsRepository,

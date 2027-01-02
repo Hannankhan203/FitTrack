@@ -7,7 +7,6 @@ import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../domain/exercise.dart';
-import '../domain/muscle_group.dart';
 import 'muscle_anatomy_mapping.dart';
 
 /// Normalized logical canvas size used for all anatomical silhouette and

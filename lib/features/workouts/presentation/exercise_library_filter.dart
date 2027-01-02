@@ -1,6 +1,5 @@
 import '../domain/exercise.dart';
 import '../domain/exercise_category.dart';
-import '../domain/muscle_group.dart';
 
 /// Filter option for distinguishing built-in and custom exercises.
 enum ExerciseSourceFilter { all, builtIn, custom }

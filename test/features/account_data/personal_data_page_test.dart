@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +17,9 @@ import 'package:fittrack/features/auth/domain/auth_repository.dart';
 import 'package:fittrack/features/auth/domain/registration.dart';
 import 'package:fittrack/features/auth/domain/auth_session_controller.dart';
 import 'package:fittrack/features/auth/presentation/auth_repository_scope.dart';
+import 'package:fittrack/core/storage/owner_scoped_json_cache.dart';
+import 'package:fittrack/features/workouts/data/local_custom_exercise_media_store.dart';
+import 'package:fittrack/features/workouts/presentation/exercise_media_scope.dart';
 import 'package:fittrack/shared/widgets/app_action_button.dart';
 import 'package:fittrack/shared/widgets/app_card.dart';
 import 'package:fittrack/shared/widgets/section_header.dart';
@@ -994,6 +998,102 @@ void main() {
       await auth.changes.close();
     },
   );
+
+  testWidgets(
+    'DeleteAccountPage purges owner local custom exercise videos on completed deletion without touching another account',
+    (tester) async {
+      const deletedOwner = '123e4567-e89b-42d3-a456-426614174000';
+      const otherOwner = '123e4567-e89b-42d3-a456-426614174999';
+      const exA = '223e4567-e89b-42d3-a456-426614174011';
+      const exB = '223e4567-e89b-42d3-a456-426614174012';
+      final validMp4 = Uint8List.fromList([
+        0x00, 0x00, 0x00, 0x18,
+        0x66, 0x74, 0x79, 0x70,
+        0x69, 0x73, 0x6F, 0x6D,
+      ]);
+
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final kv = _InMemoryMediaKv();
+      final fs = _InMemoryMediaFs()
+        ..sourceFiles['/tmp/a.mp4'] = validMp4
+        ..sourceFiles['/tmp/b.mp4'] = validMp4;
+      final mediaStore = LocalCustomExerciseMediaStore(
+        keyValueStore: kv,
+        fileSystem: fs,
+      );
+      final attA = ((await mediaStore.importPickedVideo(
+        ownerUserId: deletedOwner,
+        fileName: 'a.mp4',
+        fileSizeBytes: validMp4.length,
+        headerBytes: validMp4,
+        sourceFilePath: '/tmp/a.mp4',
+      )) as CustomExerciseVideoImportSuccess).attachment;
+      await mediaStore.setExerciseAttachment(
+        ownerUserId: deletedOwner,
+        exerciseId: exA,
+        attachment: attA,
+      );
+      final attB = ((await mediaStore.importPickedVideo(
+        ownerUserId: otherOwner,
+        fileName: 'b.mp4',
+        fileSizeBytes: validMp4.length,
+        headerBytes: validMp4,
+        sourceFilePath: '/tmp/b.mp4',
+      )) as CustomExerciseVideoImportSuccess).attachment;
+      await mediaStore.setExerciseAttachment(
+        ownerUserId: otherOwner,
+        exerciseId: exB,
+        attachment: attB,
+      );
+
+      final auth = _AuthRepository(initialUserId: deletedOwner);
+      final session = AuthSessionController(auth);
+      await session.start();
+      final data = _DataRepository()
+        ..currentUserId = deletedOwner
+        ..nextResult = const AccountDeletionProgress(
+          AccountDeletionState.completed,
+          operationId: 'op-done',
+        );
+
+      await tester.pumpWidget(
+        ExerciseMediaScope(
+          mediaStore: mediaStore,
+          activeUserIdProvider: () => session.userId,
+          child: _app(session, auth, data),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('personal_data_delete_account')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).at(0), 'current-password');
+      await tester.enterText(find.byType(TextField).at(1), 'DELETE');
+      await tester.pump();
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const Key('account_deletion_submit')),
+      );
+      await tester.tap(find.byKey(const Key('account_deletion_submit')));
+      await tester.pumpAndSettle();
+
+      expect(await mediaStore.readOwnerAttachments(deletedOwner), isEmpty);
+      expect(await fs.fileExistsAndNonEmpty(attA.relativePath), isFalse);
+      expect(await mediaStore.readAttachmentForExercise(
+        ownerUserId: otherOwner,
+        exerciseId: exB,
+      ), attB);
+      expect(await fs.fileExistsAndNonEmpty(attB.relativePath), isTrue);
+
+      session.dispose();
+      await auth.changes.close();
+    },
+  );
 }
 
 Widget _app(
@@ -1010,6 +1110,9 @@ Widget _app(
 );
 
 class _AuthRepository implements AuthRepository {
+  _AuthRepository({this.initialUserId = 'owner-1'});
+
+  final String initialUserId;
   final changes = StreamController<AuthSession>.broadcast();
   int signOutCalls = 0;
   Completer<AuthOperationResult>? pendingSignOut;
@@ -1023,7 +1126,7 @@ class _AuthRepository implements AuthRepository {
   Stream<AuthSession> get authStateChanges => changes.stream;
   @override
   Future<AuthSession> restoreSession() async =>
-      const AuthSession(AuthSessionStatus.authenticated, userId: 'owner-1');
+      AuthSession(AuthSessionStatus.authenticated, userId: initialUserId);
   @override
   Future<AuthOperationResult> signOut() async {
     signOutCalls++;
@@ -1146,5 +1249,68 @@ class _ControllableCancellation extends PersonalDataExportCancellation {
       throw Exception('cancel failed');
     }
     super.cancel();
+  }
+}
+
+class _InMemoryMediaKv implements LocalJsonKeyValueStore {
+  final Map<String, String> values = {};
+
+  @override
+  Future<String?> readString(String key) async => values[key];
+
+  @override
+  Future<bool> writeString(String key, String value) async {
+    values[key] = value;
+    return true;
+  }
+
+  @override
+  Future<bool> remove(String key) async {
+    values.remove(key);
+    return true;
+  }
+}
+
+class _InMemoryMediaFs implements LocalExerciseMediaFileSystem {
+  final Map<String, Uint8List> sourceFiles = {};
+  final Map<String, Uint8List> storedFiles = {};
+
+  @override
+  bool get isSupported => true;
+
+  @override
+  Future<String> resolveAbsolutePath(String relativePath) async =>
+      '/app_support/$relativePath';
+
+  @override
+  Future<void> copyFileToRelativePath({
+    required String sourcePath,
+    required String relativePath,
+  }) async {
+    storedFiles[relativePath] = Uint8List.fromList(sourceFiles[sourcePath]!);
+  }
+
+  @override
+  Future<void> writeBytesToRelativePath({
+    required Uint8List bytes,
+    required String relativePath,
+  }) async {
+    storedFiles[relativePath] = Uint8List.fromList(bytes);
+  }
+
+  @override
+  Future<bool> fileExistsAndNonEmpty(String relativePath) async =>
+      (storedFiles[relativePath]?.isNotEmpty ?? false);
+
+  @override
+  Future<void> deleteRelativeFile(String relativePath) async {
+    storedFiles.remove(relativePath);
+  }
+
+  @override
+  Future<void> deleteOwnerDirectory(String canonicalOwnerId) async {
+    storedFiles.removeWhere(
+      (key, _) => key.startsWith('custom_exercise_videos/$canonicalOwnerId/'),
+    );
   }
 }

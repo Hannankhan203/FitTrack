@@ -1,6 +1,19 @@
+import 'exercise_media.dart';
 import 'muscle_group.dart';
 import 'workout_load.dart';
 
+export 'exercise_media.dart'
+    show
+        CustomExerciseVideoAttachment,
+        CustomVideoInvalid,
+        CustomVideoValid,
+        CustomVideoValidationErrorCode,
+        CustomVideoValidationResult,
+        ExerciseDemonstrationVideo,
+        ExerciseIllustrationAsset,
+        ExerciseMovementPattern,
+        IllustrationEquipmentVisual,
+        MediaLicenseInfo;
 export 'muscle_group.dart'
     show
         AnatomicalView,
@@ -73,6 +86,7 @@ class Exercise {
     this.defaultRestSeconds,
     List<String> safetyTips = const [],
     List<String> commonMistakes = const [],
+    this.localVideoAttachment,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) : instructions = List.unmodifiable(instructions.map(_cleanText)),
@@ -122,6 +136,7 @@ class Exercise {
   final int? defaultRestSeconds;
   final List<String> safetyTips;
   final List<String> commonMistakes;
+  final CustomExerciseVideoAttachment? localVideoAttachment;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
@@ -321,6 +336,23 @@ class Exercise {
       );
     }
     _validateDefaultLoad(defaultLoadType, defaultLoadBasis);
+    if (localVideoAttachment != null) {
+      if (source == ExerciseSource.builtIn) {
+        throw const ExerciseValidationException(
+          'local_video_attachment',
+          'Built-in exercises cannot define custom local video attachments.',
+        );
+      }
+      final attachmentOwner = localVideoAttachment!.ownerUserIdFromPath;
+      if (attachmentOwner == null ||
+          ownerUserId == null ||
+          attachmentOwner != ownerUserId!.toLowerCase()) {
+        throw const ExerciseValidationException(
+          'local_video_attachment',
+          'Custom video attachment owner must match the exercise owner.',
+        );
+      }
+    }
     if (createdAt != null &&
         updatedAt != null &&
         updatedAt!.isBefore(createdAt!)) {
@@ -355,6 +387,8 @@ class Exercise {
     'default_rest_seconds': defaultRestSeconds,
     'safety_tips': safetyTips,
     'common_mistakes': commonMistakes,
+    if (localVideoAttachment != null)
+      'local_video_attachment': localVideoAttachment!.toJson(),
     'created_at': createdAt?.toIso8601String(),
     'updated_at': updatedAt?.toIso8601String(),
   };
@@ -381,6 +415,15 @@ class Exercise {
         final int value => value,
         _ => throw const FormatException('Invalid default_rest_seconds.'),
       };
+      final rawLocalVideo = json['local_video_attachment'];
+      final CustomExerciseVideoAttachment? localVideoAttachment =
+          switch (rawLocalVideo) {
+            null => null,
+            final Map value => CustomExerciseVideoAttachment.fromJson(
+              Map<String, dynamic>.from(value),
+            ),
+            _ => throw const FormatException('Invalid local_video_attachment.'),
+          };
       return Exercise(
         id: json['id'] as String,
         name: json['name'] as String,
@@ -418,6 +461,7 @@ class Exercise {
           json['common_mistakes'] ?? const <String>[],
           'common_mistakes',
         ),
+        localVideoAttachment: localVideoAttachment,
         createdAt: _optionalDate(json['created_at']),
         updatedAt: _optionalDate(json['updated_at']),
       );

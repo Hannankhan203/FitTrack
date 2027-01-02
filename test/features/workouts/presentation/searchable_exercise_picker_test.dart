@@ -39,8 +39,7 @@ class _StubExerciseRepository extends LocalExerciseRepository {
   _StubExerciseRepository({
     this.customExercises = const [],
     this.failCustom = false,
-    this.customCompleter,
-  });
+  }) : customCompleter = null;
 
   final List<Exercise> customExercises;
   bool failCustom;

@@ -8,7 +8,6 @@
 library;
 
 import '../domain/exercise.dart';
-import '../domain/muscle_group.dart';
 
 /// Viewing orientation rendered by the interactive anatomy map.
 enum AnatomyViewSide { front, back }
