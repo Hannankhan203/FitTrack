@@ -246,11 +246,13 @@ void main() {
         MaterialApp(
           theme: AppTheme.light,
           home: Scaffold(
-            body: ExerciseVideoPlayerCard(
-              keyPrefix: 'offline_video',
-              source: OnlineDemonstrationVideoSource(benchVideo),
-              backend: backend,
-              isOffline: true,
+            body: SingleChildScrollView(
+              child: ExerciseVideoPlayerCard(
+                keyPrefix: 'offline_video',
+                source: OnlineDemonstrationVideoSource(benchVideo),
+                backend: backend,
+                isOffline: true,
+              ),
             ),
           ),
         ),
@@ -268,11 +270,13 @@ void main() {
         MaterialApp(
           theme: AppTheme.light,
           home: Scaffold(
-            body: ExerciseVideoPlayerCard(
-              keyPrefix: 'retry_video',
-              source: OnlineDemonstrationVideoSource(benchVideo),
-              backend: backend,
-              isOffline: false,
+            body: SingleChildScrollView(
+              child: ExerciseVideoPlayerCard(
+                keyPrefix: 'retry_video',
+                source: OnlineDemonstrationVideoSource(benchVideo),
+                backend: backend,
+                isOffline: false,
+              ),
             ),
           ),
         ),
@@ -302,17 +306,20 @@ void main() {
       expect(find.byKey(const Key('retry_video_surface')), findsOneWidget);
       expect(backend.createdHandles, hasLength(3));
       expect(backend.activeUndisposedCount, 1);
+      expect(tester.takeException(), isNull);
 
       // Switching source disposes old controller before creating next.
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.light,
           home: Scaffold(
-            body: ExerciseVideoPlayerCard(
-              keyPrefix: 'retry_video',
-              source: OnlineDemonstrationVideoSource(squatVideo),
-              backend: backend,
-              autoLoad: true,
+            body: SingleChildScrollView(
+              child: ExerciseVideoPlayerCard(
+                keyPrefix: 'retry_video',
+                source: OnlineDemonstrationVideoSource(squatVideo),
+                backend: backend,
+                autoLoad: true,
+              ),
             ),
           ),
         ),
@@ -320,6 +327,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(backend.activeUndisposedCount, 1);
       expect(backend.createdHandles[backend.createdHandles.length - 2].disposed, isTrue);
+      expect(tester.takeException(), isNull);
 
       // Unmounting disposes the remaining active controller cleanly.
       await tester.pumpWidget(
@@ -327,6 +335,7 @@ void main() {
       );
       await tester.pump();
       expect(backend.activeUndisposedCount, 0);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets(
@@ -361,8 +370,10 @@ void main() {
         expect(backend.createdHandles, hasLength(1));
         expect(backend.activeUndisposedCount, 1);
 
-        // Runtime playback failure disposes broken controller and shows Retry.
-        backend.createdHandles.single.emitPlaybackError('Unsupported codec');
+        // Runtime playback failure defers disposal past notifyListeners() and shows Retry.
+        final firstHandle = backend.createdHandles.single;
+        firstHandle.emitPlaybackError('Unsupported codec');
+        expect(firstHandle.disposed, isFalse);
         await tester.pump();
         expect(
           find.byKey(const Key('runtime_video_error_state')),
@@ -372,7 +383,9 @@ void main() {
           find.byKey(const Key('runtime_video_retry_button')),
           findsOneWidget,
         );
+        expect(firstHandle.disposed, isTrue);
         expect(backend.activeUndisposedCount, 0);
+        expect(tester.takeException(), isNull);
 
         // Rapid repeated taps on Retry while loading do not create duplicate controllers.
         final retryCompleter = Completer<void>();
@@ -419,6 +432,85 @@ void main() {
         inFlightCompleter.complete();
         await tester.pump();
         expect(backend.activeUndisposedCount, 0);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'defers disposal safely when playback error occurs mid-load or right before widget unmount',
+      (tester) async {
+        final benchVideo = ExerciseMediaCatalog.demonstrationVideoForExerciseId(
+          'barbell_bench_press',
+        )!;
+        final backend = _FakeVideoPlayerBackend();
+        final firstInit = Completer<void>();
+        backend.nextInitCompleter = firstInit;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.dark,
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: ExerciseVideoPlayerCard(
+                  keyPrefix: 'deferred_video',
+                  source: OnlineDemonstrationVideoSource(benchVideo),
+                  backend: backend,
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.byKey(const Key('deferred_video_load_button')));
+        await tester.pump();
+        expect(find.byKey(const Key('deferred_video_loading')), findsOneWidget);
+        expect(backend.createdHandles, hasLength(1));
+
+        // Emitting a playback error while loading defers disposal past notifyListeners().
+        final firstHandle = backend.createdHandles.single;
+        firstHandle.emitPlaybackError('Format error mid-load');
+        expect(firstHandle.disposed, isFalse);
+        await tester.pump();
+        expect(firstHandle.disposed, isTrue);
+        expect(backend.activeUndisposedCount, 0);
+        expect(
+          find.byKey(const Key('deferred_video_error_state')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('deferred_video_retry_button')),
+          findsOneWidget,
+        );
+
+        // Late completion of the superseded initialize() future is safely ignored.
+        firstInit.complete();
+        await tester.pump();
+        expect(
+          find.byKey(const Key('deferred_video_error_state')),
+          findsOneWidget,
+        );
+        expect(backend.activeUndisposedCount, 0);
+
+        // Retry creates a fresh handle and transitions cleanly to ready.
+        await tester.tap(find.byKey(const Key('deferred_video_retry_button')));
+        await _pumpUntilFound(
+          tester,
+          find.byKey(const Key('deferred_video_surface')),
+        );
+        expect(backend.createdHandles, hasLength(2));
+        expect(backend.activeUndisposedCount, 1);
+
+        // Runtime error followed immediately by unmount still disposes the failed handle safely.
+        final secondHandle = backend.createdHandles.last;
+        secondHandle.emitPlaybackError('Audio pipeline lost');
+        expect(secondHandle.disposed, isFalse);
+        await tester.pumpWidget(
+          const MaterialApp(home: Scaffold(body: SizedBox.shrink())),
+        );
+        await tester.pump();
+        expect(secondHandle.disposed, isTrue);
+        expect(backend.activeUndisposedCount, 0);
+        expect(tester.takeException(), isNull);
       },
     );
   });

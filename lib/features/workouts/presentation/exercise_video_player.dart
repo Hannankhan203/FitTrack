@@ -213,6 +213,7 @@ class _ExerciseVideoPlayerCardState extends State<ExerciseVideoPlayerCard> {
   String? _errorMessage;
   int _loadGeneration = 0;
   bool _isLoading = false;
+  final Set<ExerciseVideoPlayerHandle> _pendingDisposals = {};
 
   ExerciseVideoPlayerBackend get _backend =>
       widget.backend ?? const FlutterVideoPlayerBackend();
@@ -295,6 +296,14 @@ class _ExerciseVideoPlayerCardState extends State<ExerciseVideoPlayerCard> {
     }
   }
 
+  void _disposeHandleDeferred(ExerciseVideoPlayerHandle handle) {
+    if (!_pendingDisposals.add(handle)) return;
+    scheduleMicrotask(() {
+      _pendingDisposals.remove(handle);
+      unawaited(handle.dispose());
+    });
+  }
+
   void _onHandleChanged() {
     if (!mounted) return;
     final current = _handle;
@@ -302,8 +311,11 @@ class _ExerciseVideoPlayerCardState extends State<ExerciseVideoPlayerCard> {
     final snap = current.snapshot;
     if (snap.hasError && _phase != _VideoLoadPhase.error) {
       final message = _friendlyPlaybackError(snap.errorDescription);
+      _loadGeneration++;
       _isLoading = false;
-      unawaited(_disposeHandle());
+      _handle = null;
+      current.removeListener(_onHandleChanged);
+      _disposeHandleDeferred(current);
       setState(() {
         _phase = _VideoLoadPhase.error;
         _errorMessage = message;
@@ -490,6 +502,7 @@ class _ExerciseVideoPlayerCardState extends State<ExerciseVideoPlayerCard> {
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.md),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _buildHeaderBadges(context),

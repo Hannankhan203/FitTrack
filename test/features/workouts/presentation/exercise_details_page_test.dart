@@ -17,11 +17,22 @@ void main() {
       await _openDetails(tester, 'barbell_curl');
 
       expect(find.byKey(const Key('exercise_details_name')), findsOneWidget);
-      expect(find.text('Biceps'), findsWidgets);
       expect(find.text('Primary muscles'), findsOneWidget);
       expect(find.text('Secondary muscles'), findsOneWidget);
-      expect(find.text('Biceps'), findsWidgets);
-      expect(find.text('Forearms'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('exercise_primary_muscles')),
+          matching: find.text('Biceps'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('exercise_secondary_muscles')),
+          matching: find.text('Brachialis, Forearms'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Barbell'), findsOneWidget);
       expect(find.text('Beginner'), findsOneWidget);
       expect(find.text('Strength'), findsOneWidget);

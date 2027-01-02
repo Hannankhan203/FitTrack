@@ -285,8 +285,28 @@ void main() {
         localVideoAttachment: attachmentForA,
       );
       final roundTripped = Exercise.fromJson(customWithVideo.toJson());
+      expect(roundTripped.id, customWithVideo.id);
+      expect(roundTripped.name, customWithVideo.name);
+      expect(roundTripped.categoryId, customWithVideo.categoryId);
+      expect(roundTripped.description, customWithVideo.description);
+      expect(roundTripped.instructions, customWithVideo.instructions);
+      expect(roundTripped.primaryMuscles, customWithVideo.primaryMuscles);
+      expect(roundTripped.secondaryMuscles, customWithVideo.secondaryMuscles);
+      expect(
+        roundTripped.primaryMuscleGroups,
+        customWithVideo.primaryMuscleGroups,
+      );
+      expect(
+        roundTripped.secondaryMuscleGroups,
+        customWithVideo.secondaryMuscleGroups,
+      );
+      expect(roundTripped.equipment, customWithVideo.equipment);
+      expect(roundTripped.difficulty, customWithVideo.difficulty);
+      expect(roundTripped.type, customWithVideo.type);
+      expect(roundTripped.source, customWithVideo.source);
+      expect(roundTripped.ownerUserId, customWithVideo.ownerUserId);
       expect(roundTripped.localVideoAttachment, attachmentForA);
-      expect(roundTripped, customWithVideo);
+      expect(roundTripped.toJson(), customWithVideo.toJson());
 
       final customWithoutVideo = _copyExerciseWithAttachment(
         customWithVideo,
