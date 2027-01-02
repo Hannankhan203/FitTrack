@@ -11,7 +11,6 @@ import '../../../shared/widgets/section_header.dart';
 import '../../auth/domain/auth_session.dart';
 import '../../auth/domain/auth_session_controller.dart';
 import '../../auth/presentation/auth_repository_scope.dart';
-import '../../workouts/presentation/exercise_media_scope.dart';
 import '../data/supabase_personal_data_repository.dart';
 import '../domain/account_data_repository.dart';
 import '../domain/personal_data_export.dart';
@@ -498,10 +497,6 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
         :final state,
         :final operationId,
       )) {
-        if (state == AccountDeletionState.completed) {
-          await _purgeLocalCustomExerciseMedia(userId);
-          if (!mounted) return;
-        }
         setState(() {
           _state = state;
           _operationId = operationId;
@@ -528,17 +523,6 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
     }
   }
 
-  Future<void> _purgeLocalCustomExerciseMedia(String? ownerUserId) async {
-    if (ownerUserId == null || ownerUserId.trim().isEmpty || !mounted) return;
-    final mediaScope = ExerciseMediaScope.maybeOf(context);
-    if (mediaScope == null) return;
-    try {
-      await mediaScope.mediaStore.purgeOwnerData(ownerUserId);
-    } on Object {
-      // Local custom media cleanup is best-effort after confirmed backend deletion.
-    }
-  }
-
   Future<void> _checkStatus() async {
     final repository = PersonalDataRepositoryScope.maybeOf(context);
     final controller = AuthRepositoryScope.maybeControllerOf(context);
@@ -559,10 +543,6 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
         :final state,
         :final operationId,
       )) {
-        if (state == AccountDeletionState.completed) {
-          await _purgeLocalCustomExerciseMedia(owner);
-          if (!mounted) return;
-        }
         setState(() {
           _state = state;
           _operationId = operationId;

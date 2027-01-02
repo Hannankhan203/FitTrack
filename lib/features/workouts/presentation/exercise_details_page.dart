@@ -11,10 +11,7 @@ import '../../../core/theme/app_iconography.dart';
 
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 
-import '../../auth/presentation/auth_repository_scope.dart';
 import '../data/exercise_media_catalog.dart';
-import '../data/exercise_repository.dart';
-import '../data/local_custom_exercise_media_store.dart';
 import '../domain/exercise.dart';
 import '../domain/exercise_category.dart';
 import '../domain/exercise_repository.dart';
@@ -23,9 +20,7 @@ import 'exercise_category_icons.dart';
 import 'exercise_illustration_view.dart';
 import 'exercise_library_filter.dart';
 import 'exercise_form_page.dart';
-import 'exercise_media_scope.dart';
 import 'exercise_repository_scope.dart';
-import 'exercise_video_player.dart';
 import 'muscle_anatomy_map.dart';
 import 'muscle_anatomy_mapping.dart';
 import 'workout_load_formatting.dart';
@@ -391,18 +386,12 @@ class _ExerciseDetailsContent extends StatelessWidget {
         : exercise.secondaryMuscleGroups
               .map((group) => group.displayName)
               .toList(growable: false);
-    final restSeconds = !exercise.isCardio ? exercise.defaultRestSeconds : null;
+    final restSeconds =
+        !exercise.isCardio ? exercise.defaultRestSeconds : null;
     final defaultLoadSummary = _formatExerciseDefaultLoad(exercise);
     final illustration = exercise.source == ExerciseSource.builtIn
         ? ExerciseMediaCatalog.illustrationForExerciseId(exercise.id)
         : null;
-    final builtInVideo = exercise.source == ExerciseSource.builtIn
-        ? ExerciseMediaCatalog.demonstrationVideoForExerciseId(exercise.id)
-        : null;
-    final customVideoAttachment = exercise.source == ExerciseSource.custom
-        ? exercise.localVideoAttachment
-        : null;
-    final mediaScope = ExerciseMediaScope.maybeOf(context);
 
     return SingleChildScrollView(
       key: const Key('exercise_details_scroll'),
@@ -687,7 +676,8 @@ class _ExerciseDetailsContent extends StatelessWidget {
                     icon: Icons.timer_outlined,
                     valueKey: const Key('exercise_default_rest_value'),
                     value: formatRestDurationCompact(restSeconds),
-                    caption: 'Default rest between sets. Adjustable in templates and during an active workout.',
+                    caption:
+                        'Default rest between sets. Adjustable in templates and during an active workout.',
                   ),
                 ),
               ],
@@ -739,33 +729,6 @@ class _ExerciseDetailsContent extends StatelessWidget {
                   ),
                 ),
               ],
-              if (builtInVideo != null) ...[
-                const SizedBox(height: AppSpacing.md),
-                _DetailsSection(
-                  key: const Key('exercise_video_section'),
-                  title: 'Demonstration video',
-                  child: ExerciseVideoPlayerCard(
-                    key: ValueKey('built_in_video_${builtInVideo.exerciseId}'),
-                    keyPrefix: 'exercise_details_video',
-                    source: OnlineDemonstrationVideoSource(builtInVideo),
-                    backend: mediaScope?.videoPlayerBackend,
-                    isOffline: mediaScope?.isOffline ?? false,
-                  ),
-                ),
-              ] else if (customVideoAttachment != null) ...[
-                const SizedBox(height: AppSpacing.md),
-                _DetailsSection(
-                  key: const Key('exercise_video_section'),
-                  title: 'Demonstration video',
-                  child: _CustomExerciseLocalVideoSection(
-                    key: ValueKey(
-                      'custom_video_${exercise.id}_${customVideoAttachment.mediaId}',
-                    ),
-                    exercise: exercise,
-                    attachment: customVideoAttachment,
-                  ),
-                ),
-              ],
               if (defaultLoadSummary != null) ...[
                 const SizedBox(height: AppSpacing.md),
                 _DetailsSection(
@@ -785,209 +748,6 @@ class _ExerciseDetailsContent extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-class _CustomExerciseLocalVideoSection extends StatefulWidget {
-  const _CustomExerciseLocalVideoSection({
-    required this.exercise,
-    required this.attachment,
-    super.key,
-  });
-
-  final Exercise exercise;
-  final CustomExerciseVideoAttachment attachment;
-
-  @override
-  State<_CustomExerciseLocalVideoSection> createState() =>
-      _CustomExerciseLocalVideoSectionState();
-}
-
-class _CustomExerciseLocalVideoSectionState
-    extends State<_CustomExerciseLocalVideoSection> {
-  ResolvedCustomExerciseMedia? _resolved;
-  bool _loading = true;
-  bool _started = false;
-  int _generation = 0;
-  LocalCustomExerciseMediaStore? _lastStore;
-  String? _lastActiveUserId;
-
-  LocalCustomExerciseMediaStore _resolveStore(BuildContext context) {
-    final mediaScope = ExerciseMediaScope.maybeOf(context);
-    final repository = ExerciseRepositoryScope.maybeOf(context);
-    return mediaScope?.mediaStore ??
-        (repository is LocalExerciseRepository
-            ? repository.customMediaStore
-            : null) ??
-        LocalCustomExerciseMediaStore();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final store = _resolveStore(context);
-    final activeUserId = _resolveActiveUserId(context);
-    if (!_started ||
-        !identical(_lastStore, store) ||
-        _lastActiveUserId != activeUserId) {
-      _started = true;
-      _lastStore = store;
-      _lastActiveUserId = activeUserId;
-      _resolve(store: store, activeUserId: activeUserId);
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant _CustomExerciseLocalVideoSection oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.exercise.id != widget.exercise.id ||
-        oldWidget.exercise.ownerUserId != widget.exercise.ownerUserId ||
-        oldWidget.attachment != widget.attachment) {
-      final store = _lastStore ?? _resolveStore(context);
-      final activeUserId = _resolveActiveUserId(context);
-      _lastStore = store;
-      _lastActiveUserId = activeUserId;
-      _resolve(store: store, activeUserId: activeUserId);
-    }
-  }
-
-  String? _resolveActiveUserId(BuildContext context) {
-    final mediaScope = ExerciseMediaScope.maybeOf(context);
-    if (mediaScope?.activeUserIdProvider != null) {
-      return mediaScope!.activeUserIdProvider!();
-    }
-    final authController = AuthRepositoryScope.maybeControllerOf(context);
-    if (authController != null) {
-      return authController.userId;
-    }
-    final repository = ExerciseRepositoryScope.maybeOf(context);
-    if (repository is LocalExerciseRepository) {
-      return repository.customGateway?.authenticatedUserId;
-    }
-    return null;
-  }
-
-  Future<void> _resolve({
-    required LocalCustomExerciseMediaStore store,
-    required String? activeUserId,
-  }) async {
-    final generation = ++_generation;
-    _loading = true;
-    final resolved = await store.resolvePlayableAttachment(
-      activeUserId: activeUserId,
-      exerciseOwnerUserId: widget.exercise.ownerUserId,
-      attachment: widget.attachment,
-    );
-    if (!mounted || generation != _generation) return;
-    setState(() {
-      _resolved = resolved;
-      _loading = false;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final mediaScope = ExerciseMediaScope.maybeOf(context);
-
-    if (_loading) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
-        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-      );
-    }
-
-    return switch (_resolved) {
-      CustomExerciseMediaReady(:final absolutePath, :final attachment) =>
-        ExerciseVideoPlayerCard(
-          key: ValueKey('details_local_video_${attachment.mediaId}'),
-          keyPrefix: 'exercise_details_video',
-          source: LocalFileVideoSource(
-            absolutePath: absolutePath,
-            attachment: attachment,
-          ),
-          backend: mediaScope?.videoPlayerBackend,
-        ),
-      CustomExerciseMediaMissing() => DecoratedBox(
-        key: const Key('exercise_details_video_missing'),
-        decoration: BoxDecoration(
-          color: colors.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(AppRadii.control),
-          border: Border.all(
-            color: colors.outlineVariant.withValues(alpha: 0.6),
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ExcludeSemantics(
-                child: Icon(
-                  Icons.videocam_off_outlined,
-                  size: AppIconSizes.standard,
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Local video unavailable on this device',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      '${widget.attachment.fileName} could not be found in local storage. Edit this exercise to attach a replacement video or remove the reference.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-      CustomExerciseMediaAccessDenied() => DecoratedBox(
-        key: const Key('exercise_details_video_denied'),
-        decoration: BoxDecoration(
-          color: colors.errorContainer,
-          borderRadius: BorderRadius.circular(AppRadii.control),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Text(
-            'This device-local video is private to its owning account and cannot be opened right now.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onErrorContainer,
-            ),
-          ),
-        ),
-      ),
-      CustomExerciseMediaUnsupportedPlatform() || null => DecoratedBox(
-        key: const Key('exercise_details_video_unsupported'),
-        decoration: BoxDecoration(
-          color: colors.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(AppRadii.control),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Text(
-            '${widget.attachment.fileName} (${widget.attachment.formattedFileSize}) is stored on mobile or desktop installations and cannot play in this environment.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-        ),
-      ),
-    };
   }
 }
 
@@ -1288,11 +1048,7 @@ class _MetadataSummaryRow extends StatelessWidget {
               borderRadius: BorderRadius.circular(AppRadii.control),
               border: Border.all(color: colors.outlineVariant),
             ),
-            child: Icon(
-              icon,
-              size: AppIconSizes.standard,
-              color: colors.primary,
-            ),
+            child: Icon(icon, size: AppIconSizes.standard, color: colors.primary),
           ),
         ),
         const SizedBox(width: AppSpacing.md),

@@ -5,7 +5,6 @@ import '../features/profile/domain/profile_data_repositories.dart';
 import '../features/workouts/data/custom_exercise_gateway.dart';
 import '../features/workouts/data/exercise_repository.dart';
 import '../features/workouts/data/local_custom_exercise_cache.dart';
-import '../features/workouts/data/local_custom_exercise_media_store.dart';
 import '../features/workouts/domain/exercise_repository.dart';
 import '../features/workouts/domain/workout_repositories.dart';
 import '../features/workouts/data/supabase_workout_template_repository.dart';
@@ -104,17 +103,14 @@ ProfileDataRepositories? profileRepositoriesForStartup(
 };
 
 /// Always provides the local catalog; Supabase is used only for custom rows,
-/// backed by an owner-scoped read-through cache and owner-scoped local media
-/// store for offline availability.
+/// backed by an owner-scoped read-through cache for offline availability.
 ExerciseRepository exerciseRepositoryForStartup(
   SupabaseInitializationResult startup, {
   LocalCustomExerciseCache? customCache,
-  LocalCustomExerciseMediaStore? customMediaStore,
 }) => switch (startup) {
   SupabaseInitializationSuccess(:final client) => LocalExerciseRepository(
     customGateway: SupabaseCustomExerciseGateway(client),
     customCache: customCache ?? LocalCustomExerciseCache(),
-    customMediaStore: customMediaStore ?? LocalCustomExerciseMediaStore(),
   ),
   SupabaseInitializationUnavailable() => const LocalExerciseRepository(),
 };
@@ -245,17 +241,14 @@ ProgressPhotoRepositories? progressPhotoRepositoriesForStartup(
 
 /// Uses the same initialized client so exports retain normal RLS and storage
 /// owner policies; account deletion is routed to a trusted Edge Function and
-/// purges owner-scoped local custom exercise media on completion.
+/// clears the owner-scoped custom exercise cache on completion.
 PersonalDataRepository? personalDataRepositoryForStartup(
   SupabaseInitializationResult startup, {
-  LocalCustomExerciseMediaStore? customExerciseMediaStore,
   LocalCustomExerciseCache? customExerciseCache,
 }) => switch (startup) {
   SupabaseInitializationSuccess(:final client) =>
     SupabasePersonalDataRepository(
       client,
-      customExerciseMediaStore:
-          customExerciseMediaStore ?? LocalCustomExerciseMediaStore(),
       customExerciseCache: customExerciseCache ?? LocalCustomExerciseCache(),
     ),
   SupabaseInitializationUnavailable() => null,

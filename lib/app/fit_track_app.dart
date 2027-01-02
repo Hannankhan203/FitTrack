@@ -69,9 +69,7 @@ import '../features/settings/presentation/appearance_controller_scope.dart';
 import '../features/settings/presentation/tracking_preferences_controller.dart';
 import '../features/settings/presentation/tracking_preferences_controller_scope.dart';
 import '../features/workouts/data/exercise_repository.dart';
-import '../features/workouts/data/local_custom_exercise_media_store.dart';
 import '../features/workouts/domain/exercise_repository.dart';
-import '../features/workouts/presentation/exercise_media_scope.dart';
 import '../features/workouts/presentation/exercise_repository_scope.dart';
 import '../features/workouts/domain/workout_repositories.dart';
 import '../features/workouts/presentation/workout_repository_scope.dart';
@@ -90,7 +88,6 @@ class FitTrackApp extends StatefulWidget {
     this.authRepository,
     this.profileRepositories,
     this.exerciseRepository,
-    this.exerciseMediaStore,
     this.workoutRepositories,
     this.cardioActivityRepository,
     this.dailyStepsRepository,
@@ -134,7 +131,6 @@ class FitTrackApp extends StatefulWidget {
   final AuthRepository? authRepository;
   final ProfileDataRepositories? profileRepositories;
   final ExerciseRepository? exerciseRepository;
-  final LocalCustomExerciseMediaStore? exerciseMediaStore;
   final WorkoutRepositories? workoutRepositories;
   final CardioActivityRepository? cardioActivityRepository;
   final DailyStepsRepository? dailyStepsRepository;
@@ -189,12 +185,6 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
       );
   late final ExerciseRepository _exerciseRepository =
       widget.exerciseRepository ?? const LocalExerciseRepository();
-  late final LocalCustomExerciseMediaStore _exerciseMediaStore =
-      widget.exerciseMediaStore ??
-      (_exerciseRepository is LocalExerciseRepository
-          ? _exerciseRepository.customMediaStore
-          : null) ??
-      LocalCustomExerciseMediaStore();
   late final AppearanceController _appearanceController = AppearanceController(
     widget.appearancePreferenceRepository ??
         LocalAppearancePreferenceRepository(SharedPreferencesAppearanceStore()),
@@ -386,7 +376,9 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
     }
     unawaited(_workoutReminderController?.startDestinationListening());
     _motivationalNotificationController?.bindAuthController(_controller);
-    unawaited(_motivationalNotificationController?.startDestinationListening());
+    unawaited(
+      _motivationalNotificationController?.startDestinationListening(),
+    );
     _handleAuthSessionChangedForMetrics();
     _appearanceController.load();
     _trackingPreferencesController?.load();
@@ -481,59 +473,54 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
                   repositories: widget.workoutRepositories,
                   child: ExerciseRepositoryScope(
                     repository: _exerciseRepository,
-                    child: ExerciseMediaScope(
-                      mediaStore: _exerciseMediaStore,
-                      activeUserIdProvider: () => _controller.userId,
-                      child: ProfileRepositoryScope(
-                        repositories: widget.profileRepositories,
-                        child: PersonalDataRepositoryScope(
-                          repository: widget.personalDataRepository,
-                          child: AuthRepositoryScope(
-                            repository: widget.authRepository,
-                            sessionController: _controller,
-                            recoveryRedirectUri: widget.recoveryRedirectUri,
-                            signupRedirectUri: widget.signupRedirectUri,
-                            unavailableMessage: widget.authUnavailableMessage,
-                            child: AppearanceControllerScope(
-                              controller: _appearanceController,
-                              child: _maybeAutomaticStepTrackerScope(
-                                controller: _automaticStepTrackerController,
-                                child: _maybeStepNotificationCoordinatorScope(
-                                  coordinator: _stepNotificationCoordinator,
-                                  child: _maybeHydrationReminderScope(
-                                    controller: _hydrationReminderController,
-                                    child: _maybeNutritionReminderScope(
-                                      controller: _nutritionReminderController,
-                                      child: _maybeWorkoutReminderScope(
-                                        controller: _workoutReminderController,
-                                        child: _maybeMotivationalNotificationScope(
+                    child: ProfileRepositoryScope(
+                      repositories: widget.profileRepositories,
+                      child: PersonalDataRepositoryScope(
+                        repository: widget.personalDataRepository,
+                        child: AuthRepositoryScope(
+                          repository: widget.authRepository,
+                          sessionController: _controller,
+                          recoveryRedirectUri: widget.recoveryRedirectUri,
+                          signupRedirectUri: widget.signupRedirectUri,
+                          unavailableMessage: widget.authUnavailableMessage,
+                          child: AppearanceControllerScope(
+                            controller: _appearanceController,
+                            child: _maybeAutomaticStepTrackerScope(
+                              controller: _automaticStepTrackerController,
+                              child: _maybeStepNotificationCoordinatorScope(
+                                coordinator: _stepNotificationCoordinator,
+                                child: _maybeHydrationReminderScope(
+                                  controller: _hydrationReminderController,
+                                  child: _maybeNutritionReminderScope(
+                                    controller: _nutritionReminderController,
+                                    child: _maybeWorkoutReminderScope(
+                                      controller: _workoutReminderController,
+                                      child: _maybeMotivationalNotificationScope(
+                                        controller:
+                                            _motivationalNotificationController,
+                                        child: _maybeTrackingPreferencesScope(
                                           controller:
-                                              _motivationalNotificationController,
-                                          child: _maybeTrackingPreferencesScope(
-                                            controller:
-                                                _trackingPreferencesController,
-                                            child: AnimatedBuilder(
-                                              animation: _appearanceController,
-                                              builder: (context, _) => AnimatedBuilder(
-                                                animation: _controller,
-                                                builder: (context, _) => MaterialApp(
-                                                  key: ValueKey(
-                                                    _controller.generation,
-                                                  ),
-                                                  title: AppConfig.appName,
-                                                  debugShowCheckedModeBanner:
-                                                      false,
-                                                  theme: AppTheme.light,
-                                                  darkTheme: AppTheme.dark,
-                                                  themeMode:
-                                                      _appearanceController
-                                                          .themeMode,
-                                                  home:
-                                                      _appearanceController
-                                                          .initialized
-                                                      ? const _AuthGate()
-                                                      : const _AppearanceLoadingPage(),
+                                              _trackingPreferencesController,
+                                          child: AnimatedBuilder(
+                                            animation: _appearanceController,
+                                            builder: (context, _) => AnimatedBuilder(
+                                              animation: _controller,
+                                              builder: (context, _) => MaterialApp(
+                                                key: ValueKey(
+                                                  _controller.generation,
                                                 ),
+                                                title: AppConfig.appName,
+                                                debugShowCheckedModeBanner:
+                                                    false,
+                                                theme: AppTheme.light,
+                                                darkTheme: AppTheme.dark,
+                                                themeMode: _appearanceController
+                                                    .themeMode,
+                                                home:
+                                                    _appearanceController
+                                                        .initialized
+                                                    ? const _AuthGate()
+                                                    : const _AppearanceLoadingPage(),
                                               ),
                                             ),
                                           ),

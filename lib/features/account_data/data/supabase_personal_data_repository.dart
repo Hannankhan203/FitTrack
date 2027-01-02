@@ -4,7 +4,6 @@ import 'dart:math';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../workouts/data/local_custom_exercise_cache.dart';
-import '../../workouts/data/local_custom_exercise_media_store.dart';
 import '../domain/account_data_repository.dart';
 import '../domain/personal_data_export.dart';
 
@@ -12,7 +11,6 @@ class SupabasePersonalDataRepository
     implements DisposablePersonalDataRepository, PersonalDataExportGateway {
   SupabasePersonalDataRepository(
     this._client, {
-    this._customExerciseMediaStore,
     this._customExerciseCache,
   }) {
     _observedUserId = currentUserId;
@@ -26,7 +24,6 @@ class SupabasePersonalDataRepository
   }
 
   final SupabaseClient _client;
-  final LocalCustomExerciseMediaStore? _customExerciseMediaStore;
   final LocalCustomExerciseCache? _customExerciseCache;
   late final StreamSubscription<AuthState> _authSubscription;
   String? _observedUserId;
@@ -45,34 +42,10 @@ class SupabasePersonalDataRepository
     void Function(int completedCategories, int totalCategories)? onProgress,
   }) => PersonalDataExportService(
     this,
-    loadLocalExerciseMedia: _customExerciseMediaStore == null
-        ? null
-        : _loadLocalExerciseMediaMetadata,
   ).export(expectedUserId, cancellation: cancellation, onProgress: onProgress);
 
-  Future<Map<String, Map<String, Object?>>> _loadLocalExerciseMediaMetadata(
-    String ownerId,
-  ) async {
-    if (!_sameUuid(currentUserId, ownerId)) {
-      throw const PersonalDataIdentityChanged();
-    }
-    final store = _customExerciseMediaStore;
-    if (store == null) return const {};
-    final attachments = await store.listOwnerExportMetadata(ownerId);
-    if (!_sameUuid(currentUserId, ownerId)) {
-      throw const PersonalDataIdentityChanged();
-    }
-    return {
-      for (final entry in attachments.entries)
-        entry.key.toLowerCase(): entry.value.toExportJson(
-          exerciseId: entry.key,
-        ),
-    };
-  }
-
-  Future<void> _purgeLocalOwnerCustomMedia(String? ownerId) async {
+  Future<void> _clearLocalOwnerCustomExerciseCache(String? ownerId) async {
     if (ownerId == null || ownerId.trim().isEmpty) return;
-    await _customExerciseMediaStore?.purgeOwnerData(ownerId);
     await _customExerciseCache?.clearExercises(ownerId);
   }
 
@@ -183,7 +156,7 @@ class SupabasePersonalDataRepository
       if (parsed case AccountDeletionProgress(
         state: AccountDeletionState.completed,
       )) {
-        await _purgeLocalOwnerCustomMedia(expectedUserId);
+        await _clearLocalOwnerCustomExerciseCache(expectedUserId);
       }
       return parsed;
     } on FunctionException {
@@ -227,7 +200,7 @@ class SupabasePersonalDataRepository
       if (parsed case AccountDeletionProgress(
         state: AccountDeletionState.completed,
       )) {
-        await _purgeLocalOwnerCustomMedia(startUserId ?? latestUserId);
+        await _clearLocalOwnerCustomExerciseCache(startUserId ?? latestUserId);
       }
       return parsed;
     } on Object {

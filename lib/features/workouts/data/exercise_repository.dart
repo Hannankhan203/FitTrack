@@ -6,22 +6,18 @@ import '../domain/exercise_repository.dart' as domain;
 import 'custom_exercise_gateway.dart';
 import 'exercise_catalog.dart';
 import 'local_custom_exercise_cache.dart';
-import 'local_custom_exercise_media_store.dart';
 
 /// Local-first repository: all built-ins are available synchronously/offline,
 /// and authenticated users' custom exercises use an optional owner-scoped
-/// read-through cache for offline availability plus an optional owner-scoped
-/// device-local media store for custom exercise video attachments.
+/// read-through cache for offline availability.
 class LocalExerciseRepository implements domain.ExerciseRepository {
   const LocalExerciseRepository({
     this.customGateway,
     this.customCache,
-    this.customMediaStore,
   });
 
   final CustomExerciseGateway? customGateway;
   final LocalCustomExerciseCache? customCache;
-  final LocalCustomExerciseMediaStore? customMediaStore;
 
   @override
   bool get canManageCustomExercises => _activeUserId != null;
@@ -94,14 +90,13 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
     final remote = await _fetchRemoteCustomExercises(gateway, userId);
     switch (remote) {
       case domain.ExerciseRepositorySuccess(:final value):
-        final hydrated = await _hydrateLocalAttachments(gateway, userId, value);
         if (!_sameUuid(gateway.authenticatedUserId, userId)) {
           return const domain.ExerciseRepositoryFailure(
             domain.ExerciseRepositoryFailureKind.ownershipMismatch,
           );
         }
-        await _cacheExercisesIfOwnerUnchanged(gateway, userId, hydrated);
-        return domain.ExerciseRepositorySuccess(hydrated);
+        await _cacheExercisesIfOwnerUnchanged(gateway, userId, value);
+        return domain.ExerciseRepositorySuccess(value);
       case domain.ExerciseRepositoryFailure(:final kind):
         if (kind == domain.ExerciseRepositoryFailureKind.unavailable &&
             customCache != null) {
@@ -117,17 +112,7 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
             );
           }
           if (cached != null) {
-            final hydratedCached = await _hydrateLocalAttachments(
-              gateway,
-              userId,
-              cached.value,
-            );
-            if (!_sameUuid(gateway.authenticatedUserId, userId)) {
-              return const domain.ExerciseRepositoryFailure(
-                domain.ExerciseRepositoryFailureKind.ownershipMismatch,
-              );
-            }
-            return domain.ExerciseRepositorySuccess(hydratedCached);
+            return domain.ExerciseRepositorySuccess(cached.value);
           }
         }
         return domain.ExerciseRepositoryFailure(kind);
@@ -181,7 +166,6 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
         defaultRestSeconds: draft.defaultRestSeconds,
         safetyTips: draft.safetyTips,
         commonMistakes: draft.commonMistakes,
-        localVideoAttachment: draft.localVideoAttachment,
       );
       _validateForStorage(exercise);
       _validateNoMuscleOverlapForWrite(exercise);
@@ -189,26 +173,11 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
       if (!_sameUuid(gateway.authenticatedUserId, userId)) {
         return _failure(domain.ExerciseRepositoryFailureKind.ownershipMismatch);
       }
-      var created = _parseCustomExercise(row, userId);
-      if (draft.localVideoAttachment != null) {
-        if (customMediaStore != null) {
-          await customMediaStore!.setExerciseAttachment(
-            ownerUserId: userId,
-            exerciseId: created.id,
-            attachment: draft.localVideoAttachment,
-          );
-        }
-        created = _withLocalAttachment(created, draft.localVideoAttachment);
-      }
-      final existingHydrated = await _hydrateLocalAttachments(
-        gateway,
-        userId,
-        exercises,
-      );
+      final created = _parseCustomExercise(row, userId);
       await _cacheExercisesIfOwnerUnchanged(
         gateway,
         userId,
-        _sortedByName([...existingHydrated, created]),
+        _sortedByName([...exercises, created]),
       );
       return domain.ExerciseRepositorySuccess(created);
     } on ExerciseValidationException {
@@ -265,25 +234,12 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
       if (row == null) {
         return _failure(domain.ExerciseRepositoryFailureKind.ownershipMismatch);
       }
-      var updated = _parseCustomExercise(row, userId);
-      if (customMediaStore != null) {
-        await customMediaStore!.setExerciseAttachment(
-          ownerUserId: userId,
-          exerciseId: updated.id,
-          attachment: exercise.localVideoAttachment,
-        );
-      }
-      updated = _withLocalAttachment(updated, exercise.localVideoAttachment);
-      final existingHydrated = await _hydrateLocalAttachments(
-        gateway,
-        userId,
-        exercises,
-      );
+      final updated = _parseCustomExercise(row, userId);
       await _cacheExercisesIfOwnerUnchanged(
         gateway,
         userId,
         _sortedByName([
-          for (final item in existingHydrated)
+          for (final item in exercises)
             if (item.id == updated.id) updated else item,
         ]),
       );
@@ -338,20 +294,11 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
       if (!deleted) {
         return _failure(domain.ExerciseRepositoryFailureKind.ownershipMismatch);
       }
-      if (customMediaStore != null) {
-        await customMediaStore!.removeExerciseAttachment(
-          ownerUserId: userId,
-          exerciseId: id,
-        );
-      }
-      final remainingHydrated = await _hydrateLocalAttachments(
+      await _cacheExercisesIfOwnerUnchanged(
         gateway,
         userId,
-        exercises
-            .where((exercise) => exercise.id != id)
-            .toList(growable: false),
+        exercises.where((exercise) => exercise.id != id).toList(growable: false),
       );
-      await _cacheExercisesIfOwnerUnchanged(gateway, userId, remainingHydrated);
       return const domain.ExerciseRepositorySuccess(null);
     } on CustomExerciseGatewayException catch (error) {
       return _failure(error.kind);
@@ -404,59 +351,6 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
     }
     await cache.writeExercises(userId, exercises: exercises);
   }
-
-  Future<List<Exercise>> _hydrateLocalAttachments(
-    CustomExerciseGateway gateway,
-    String userId,
-    List<Exercise> exercises,
-  ) async {
-    final mediaStore = customMediaStore;
-    if (mediaStore == null ||
-        exercises.isEmpty ||
-        !_sameUuid(gateway.authenticatedUserId, userId)) {
-      return exercises;
-    }
-    final bindings = await mediaStore.readOwnerAttachments(userId);
-    if (bindings.isEmpty) return exercises;
-    return List<Exercise>.unmodifiable([
-      for (final exercise in exercises)
-        _withLocalAttachment(
-          exercise,
-          bindings[exercise.id.toLowerCase()] ?? exercise.localVideoAttachment,
-        ),
-    ]);
-  }
-}
-
-Exercise _withLocalAttachment(
-  Exercise exercise,
-  CustomExerciseVideoAttachment? attachment,
-) {
-  if (exercise.localVideoAttachment == attachment) return exercise;
-  return Exercise(
-    id: exercise.id,
-    name: exercise.name,
-    categoryId: exercise.categoryId,
-    description: exercise.description,
-    instructions: exercise.instructions,
-    primaryMuscles: exercise.primaryMuscles,
-    secondaryMuscles: exercise.secondaryMuscles,
-    primaryMuscleGroups: exercise.primaryMuscleGroups,
-    secondaryMuscleGroups: exercise.secondaryMuscleGroups,
-    equipment: exercise.equipment,
-    difficulty: exercise.difficulty,
-    type: exercise.type,
-    source: exercise.source,
-    ownerUserId: exercise.ownerUserId,
-    defaultLoadType: exercise.defaultLoadType,
-    defaultLoadBasis: exercise.defaultLoadBasis,
-    defaultRestSeconds: exercise.defaultRestSeconds,
-    safetyTips: exercise.safetyTips,
-    commonMistakes: exercise.commonMistakes,
-    localVideoAttachment: attachment,
-    createdAt: exercise.createdAt,
-    updatedAt: exercise.updatedAt,
-  );
 }
 
 domain.ExerciseRepositoryFailure<T> _failure<T>(

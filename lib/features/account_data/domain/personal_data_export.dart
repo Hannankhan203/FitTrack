@@ -142,16 +142,9 @@ class PersonalDataExport {
   final List<String> unavailableCategories;
 }
 
-/// Optional loader returning portable, path-free metadata for device-local
-/// custom exercise video attachments owned by [ownerUserId], keyed by
-/// lowercase exercise ID.
-typedef LocalExerciseMediaExportLoader =
-    Future<Map<String, Map<String, Object?>>> Function(String ownerUserId);
-
 class PersonalDataExportService {
-  const PersonalDataExportService(this._gateway, {this.loadLocalExerciseMedia});
+  const PersonalDataExportService(this._gateway);
   final PersonalDataExportGateway _gateway;
-  final LocalExerciseMediaExportLoader? loadLocalExerciseMedia;
 
   Future<PersonalDataExport> export(
     String expectedUserId, {
@@ -244,50 +237,6 @@ class PersonalDataExportService {
             statuses.add(
               ExportCategoryStatus(category: category.name, count: rows.length),
             );
-          } else if (category.name == 'custom_exercises' &&
-              loadLocalExerciseMedia != null) {
-            final localMediaByExercise = await loadLocalExerciseMedia!(
-              expectedUserId,
-            );
-            guard();
-            final enrichedRows = <Map<String, Object?>>[];
-            for (final row in rows) {
-              final copy = Map<String, Object?>.from(row);
-              final rawId = row['id']?.toString().toLowerCase();
-              final localMeta = rawId == null
-                  ? null
-                  : localMediaByExercise[rawId];
-              if (localMeta != null) {
-                copy['local_video_metadata'] = Map<String, Object?>.from(
-                  localMeta,
-                );
-              }
-              enrichedRows.add(copy);
-            }
-            addFile(
-              '${category.name}.json',
-              utf8.encode(
-                const JsonEncoder.withIndent('  ').convert(enrichedRows),
-              ),
-            );
-            if (localMediaByExercise.isNotEmpty) {
-              addFile(
-                'local_custom_exercise_media.json',
-                utf8.encode(
-                  const JsonEncoder.withIndent('  ').convert({
-                    'storage_scope': 'device_local',
-                    'video_binaries_included': false,
-                    'note': 'Metadata only. Device-local custom exercise video files remain on this device and are not included in this ZIP archive.',
-                    'records': localMediaByExercise.values.toList(
-                      growable: false,
-                    ),
-                  }),
-                ),
-              );
-            }
-            statuses.add(
-              ExportCategoryStatus(category: category.name, count: rows.length),
-            );
           } else {
             addFile(
               '${category.name}.json',
@@ -344,7 +293,6 @@ class PersonalDataExportService {
           'Workout links use source_template_id, template_id, session_id, and session_exercise_id in their respective records. Meal entries preserve their saved food_name_snapshot and nutrient values; they are not recomputed from current food records. Cardio activities preserve optional exercise_id, exercise_source, exercise_owner_id, and exercise_name_snapshot values; historical names are not recomputed from current exercise records.\n'
           'Built-in exercise and food catalogs and derived analytics are not account-owned data and are omitted. Device-local appearance preferences and feature-specific local notification and tracking settings are stored on this device and are omitted.\n'
           'Progress photo metadata includes a `file` path for safely retrieved image files in the `photos/` folder. No Storage URL or raw Storage object path is included.\n'
-          'Custom exercises with device-local video attachments include only portable attachment metadata (`local_video_metadata` in `custom_exercises.json` and `local_custom_exercise_media.json` when present). Local video binaries and device filesystem paths are NOT included in this ZIP archive; this export is not a backup of local video files.\n'
           'A category marked unavailable failed to export; it must not be interpreted as empty.',
         ),
       );

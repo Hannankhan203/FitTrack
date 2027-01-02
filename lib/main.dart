@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
@@ -9,8 +11,8 @@ import 'core/errors/app_error_handler.dart';
 import 'core/errors/supabase_setup_error.dart';
 import 'core/services/auth_callback_url_cleaner.dart';
 import 'core/services/supabase_initializer.dart';
+import 'features/workouts/data/legacy_custom_exercise_video_cleanup.dart';
 import 'features/workouts/data/local_custom_exercise_cache.dart';
-import 'features/workouts/data/local_custom_exercise_media_store.dart';
 
 /// Starts FitTrack after installing the application's top-level error hooks.
 Future<void> main() => startFitTrack();
@@ -21,6 +23,7 @@ Future<void> startFitTrack({
 }) async {
   WidgetsFlutterBinding.ensureInitialized();
   AppErrorHandler.install();
+  unawaited(LegacyCustomExerciseVideoCleanup().run());
 
   final initialized = await loadSupabaseForStartup(
     environmentLoader: environmentLoader,
@@ -30,11 +33,9 @@ Future<void> startFitTrack({
   final authRepository = authRepositoryForStartup(startup);
   final profileRepositories = profileRepositoriesForStartup(startup);
   final customExerciseCache = LocalCustomExerciseCache();
-  final customExerciseMediaStore = LocalCustomExerciseMediaStore();
   final exerciseRepository = exerciseRepositoryForStartup(
     startup,
     customCache: customExerciseCache,
-    customMediaStore: customExerciseMediaStore,
   );
   final workoutRepositories = workoutRepositoriesForStartup(
     startup,
@@ -56,7 +57,6 @@ Future<void> startFitTrack({
   );
   final personalDataRepository = personalDataRepositoryForStartup(
     startup,
-    customExerciseMediaStore: customExerciseMediaStore,
     customExerciseCache: customExerciseCache,
   );
   final trackingScheduleRepository = trackingScheduleRepositoryForStartup(
@@ -102,7 +102,6 @@ Future<void> startFitTrack({
       authRepository: authRepository,
       profileRepositories: profileRepositories,
       exerciseRepository: exerciseRepository,
-      exerciseMediaStore: customExerciseMediaStore,
       workoutRepositories: workoutRepositories,
       cardioActivityRepository: cardioActivityRepository,
       dailyStepsRepository: dailyStepsRepository,

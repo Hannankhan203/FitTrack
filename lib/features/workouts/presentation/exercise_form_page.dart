@@ -1,22 +1,15 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_iconography.dart';
-import '../../auth/presentation/auth_repository_scope.dart';
-import '../data/exercise_repository.dart';
-import '../data/local_custom_exercise_media_store.dart';
 import '../domain/exercise.dart';
 import '../domain/exercise_category.dart';
 import '../domain/exercise_repository.dart';
-import 'custom_exercise_video_picker.dart';
 import 'exercise_category_icons.dart';
 import 'exercise_library_filter.dart';
-import 'exercise_media_scope.dart';
 import 'exercise_repository_scope.dart';
-import 'exercise_video_player.dart';
 import 'workout_load_formatting.dart';
 
 /// Create or edit a custom exercise. Ownership is always assigned/verified by
@@ -94,18 +87,6 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
   String? _commonMistakesError;
   String? _error;
 
-  CustomExerciseVideoAttachment? _videoAttachment;
-  ResolvedCustomExerciseMedia? _resolvedVideoPreview;
-  final List<CustomExerciseVideoAttachment> _stagedVideoAttachments = [];
-  LocalCustomExerciseMediaStore? _boundMediaStore;
-  CustomExerciseVideoPicker? _fallbackVideoPicker;
-  String? _videoOwnerUserId;
-  bool _pickingVideo = false;
-  bool _resolvingVideoPreview = false;
-  bool _savedSuccessfully = false;
-  int _videoPreviewGeneration = 0;
-  String? _videoError;
-
   bool get _editing => widget.initialExercise != null;
 
   bool _isCardioCategory(
@@ -170,8 +151,6 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
         exercise?.defaultLoadBasis == WorkoutLoadBasis.legacyUnspecified
         ? null
         : exercise?.defaultLoadBasis;
-    _videoAttachment = exercise?.localVideoAttachment;
-    _videoOwnerUserId = exercise?.ownerUserId;
   }
 
   @override
@@ -179,23 +158,6 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
     super.didChangeDependencies();
     final repository = ExerciseRepositoryScope.of(context);
     final categories = repository.categories;
-    final mediaScope = ExerciseMediaScope.maybeOf(context);
-    final nextStore =
-        mediaScope?.mediaStore ??
-        (repository is LocalExerciseRepository
-            ? repository.customMediaStore
-            : null) ??
-        _boundMediaStore ??
-        LocalCustomExerciseMediaStore();
-    final storeChanged = !identical(_boundMediaStore, nextStore);
-    _boundMediaStore = nextStore;
-    final resolvedOwner = _resolveActiveOwnerUserId(context);
-    if (resolvedOwner != null) {
-      _videoOwnerUserId = resolvedOwner;
-    }
-    if (storeChanged && _videoAttachment != null) {
-      unawaited(_refreshVideoPreview());
-    }
     if (categories.isEmpty) return;
     final current = _categoryId;
     if (current == null ||
@@ -232,354 +194,7 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
     for (final entry in _commonMistakeEntries) {
       entry.dispose();
     }
-    if (!_savedSuccessfully && _stagedVideoAttachments.isNotEmpty) {
-      final store = _boundMediaStore;
-      final owner = _videoOwnerUserId;
-      final staged = List<CustomExerciseVideoAttachment>.of(
-        _stagedVideoAttachments,
-      );
-      if (store != null && owner != null) {
-        for (final attachment in staged) {
-          unawaited(
-            store.discardUnboundAttachment(
-              ownerUserId: owner,
-              attachment: attachment,
-            ),
-          );
-        }
-      }
-    }
     super.dispose();
-  }
-
-  String? _resolveActiveOwnerUserId(BuildContext context) {
-    final mediaScopeOwner = ExerciseMediaScope.maybeOf(context)
-        ?.activeUserIdProvider
-        ?.call();
-    if (mediaScopeOwner != null && mediaScopeOwner.trim().isNotEmpty) {
-      return mediaScopeOwner;
-    }
-    final authOwner = AuthRepositoryScope.maybeControllerOf(context)?.userId;
-    if (authOwner != null && authOwner.trim().isNotEmpty) {
-      return authOwner;
-    }
-    final repository = ExerciseRepositoryScope.maybeOf(context);
-    if (repository is LocalExerciseRepository) {
-      final gatewayOwner = repository.customGateway?.authenticatedUserId;
-      if (gatewayOwner != null && gatewayOwner.trim().isNotEmpty) {
-        return gatewayOwner;
-      }
-    }
-    return widget.initialExercise?.ownerUserId;
-  }
-
-  Future<void> _refreshVideoPreview() async {
-    final attachment = _videoAttachment;
-    final generation = ++_videoPreviewGeneration;
-    if (attachment == null) {
-      if (mounted) {
-        setState(() {
-          _resolvedVideoPreview = null;
-          _resolvingVideoPreview = false;
-        });
-      }
-      return;
-    }
-    final store = _boundMediaStore;
-    if (store == null) return;
-    final activeOwner = _videoOwnerUserId ?? _resolveActiveOwnerUserId(context);
-    final exerciseOwner = widget.initialExercise?.ownerUserId ?? activeOwner;
-    if (mounted) {
-      setState(() => _resolvingVideoPreview = true);
-    }
-    final resolved = await store.resolvePlayableAttachment(
-      activeUserId: activeOwner,
-      exerciseOwnerUserId: exerciseOwner,
-      attachment: attachment,
-    );
-    if (!mounted || generation != _videoPreviewGeneration) return;
-    setState(() {
-      _resolvedVideoPreview = resolved;
-      _resolvingVideoPreview = false;
-    });
-  }
-
-  Future<void> _pickVideo() async {
-    if (_saving || _pickingVideo) return;
-    FocusScope.of(context).unfocus();
-    final mediaScope = ExerciseMediaScope.maybeOf(context);
-    final store = _boundMediaStore ?? LocalCustomExerciseMediaStore();
-    _boundMediaStore = store;
-    final picker =
-        mediaScope?.videoPicker ??
-        (_fallbackVideoPicker ??= DeviceCustomExerciseVideoPicker());
-    final ownerId = _resolveActiveOwnerUserId(context) ?? _videoOwnerUserId;
-    if (ownerId == null || ownerId.trim().isEmpty) {
-      setState(() {
-        _videoError = 'Sign in to attach a device-local demonstration video to this exercise.';
-      });
-      return;
-    }
-    _videoOwnerUserId = ownerId;
-    setState(() {
-      _pickingVideo = true;
-      _videoError = null;
-    });
-
-    final pickResult = await picker.pickFromGallery();
-    if (!mounted) return;
-
-    switch (pickResult) {
-      case CustomExerciseVideoPickCancelled():
-        setState(() => _pickingVideo = false);
-      case CustomExerciseVideoPickDenied(:final permanentlyDenied):
-        setState(() {
-          _pickingVideo = false;
-          _videoError = permanentlyDenied
-              ? 'Video library permission is denied. Enable media access in device settings to attach a video.'
-              : 'Video library permission is required to select a demonstration video.';
-        });
-      case CustomExerciseVideoPickUnavailable():
-        setState(() {
-          _pickingVideo = false;
-          _videoError =
-              'Video selection is unavailable on this device right now.';
-        });
-      case CustomExerciseVideoPicked(:final video):
-        try {
-          final size = await video.length();
-          final header = await video.readHeaderBytes();
-          final imported = await store.importPickedVideo(
-            ownerUserId: ownerId,
-            fileName: video.name,
-            fileSizeBytes: size,
-            headerBytes: header,
-            sourceFilePath: video.path,
-            readAllBytes: video.readAsBytes,
-          );
-          if (!mounted) return;
-          switch (imported) {
-            case CustomExerciseVideoImportFailure(:final message):
-              setState(() {
-                _pickingVideo = false;
-                _videoError = message;
-              });
-            case CustomExerciseVideoImportSuccess(:final attachment):
-              _stagedVideoAttachments.add(attachment);
-              setState(() {
-                _pickingVideo = false;
-                _videoError = null;
-                _videoAttachment = attachment;
-              });
-              await _refreshVideoPreview();
-          }
-        } on Object {
-          if (!mounted) return;
-          setState(() {
-            _pickingVideo = false;
-            _videoError = 'Could not read the selected video file. Please try another clip.';
-          });
-        }
-    }
-  }
-
-  void _removeVideo() {
-    if (_saving || _pickingVideo) return;
-    setState(() {
-      _videoAttachment = null;
-      _resolvedVideoPreview = null;
-      _videoError = null;
-    });
-  }
-
-  Widget _buildVideoAttachmentSection(
-    BuildContext context, {
-    required bool canManage,
-  }) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final mediaScope = ExerciseMediaScope.maybeOf(context);
-    final attachment = _videoAttachment;
-    final preview = _resolvedVideoPreview;
-    final canPick = !_saving && !_pickingVideo && canManage;
-
-    return _FormSectionCard(
-      key: const Key('exercise_form_section_video'),
-      title: 'Demonstration video (optional)',
-      subtitle: 'Attach a short video from this device (MP4, MOV, or WebM up to 50 MB). Stored privately on this device and never uploaded.',
-      children: [
-        if (_videoError != null) ...[
-          Semantics(
-            liveRegion: true,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.errorContainer,
-                borderRadius: BorderRadius.circular(AppRadii.control),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.sm),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ExcludeSemantics(
-                      child: Icon(
-                        Icons.error_outline,
-                        size: AppIconSizes.small,
-                        color: colors.onErrorContainer,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Text(
-                        _videoError!,
-                        key: const Key('custom_exercise_video_error'),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onErrorContainer,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-        ],
-        if (attachment == null) ...[
-          OutlinedButton.icon(
-            key: const Key('custom_exercise_pick_video'),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(
-                AppSizes.minimumTapTarget,
-                AppSizes.minimumTapTarget,
-              ),
-            ),
-            onPressed: canPick ? _pickVideo : null,
-            icon: _pickingVideo
-                ? const SizedBox.square(
-                    dimension: AppIconSizes.small,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.video_library_outlined),
-            label: Text(_pickingVideo ? 'Importing video…' : 'Attach video'),
-          ),
-        ] else ...[
-          if (_resolvingVideoPreview)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
-              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-            )
-          else if (preview case CustomExerciseMediaReady(
-            :final absolutePath,
-            :final attachment,
-          ))
-            ExerciseVideoPlayerCard(
-              key: ValueKey('form_video_${attachment.mediaId}'),
-              keyPrefix: 'custom_exercise_form_video',
-              source: LocalFileVideoSource(
-                absolutePath: absolutePath,
-                attachment: attachment,
-              ),
-              backend: mediaScope?.videoPlayerBackend,
-            )
-          else if (preview is CustomExerciseMediaMissing)
-            DecoratedBox(
-              key: const Key('custom_exercise_video_missing'),
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(AppRadii.control),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Local video file missing',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      '${attachment.fileName} could not be found on this device. Replace it or remove the attachment.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          else if (preview is CustomExerciseMediaAccessDenied)
-            DecoratedBox(
-              key: const Key('custom_exercise_video_denied'),
-              decoration: BoxDecoration(
-                color: colors.errorContainer,
-                borderRadius: BorderRadius.circular(AppRadii.control),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Text(
-                  'This local video cannot be accessed by the active account.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onErrorContainer,
-                  ),
-                ),
-              ),
-            )
-          else if (preview is CustomExerciseMediaUnsupportedPlatform)
-            DecoratedBox(
-              key: const Key('custom_exercise_video_unsupported'),
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(AppRadii.control),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Text(
-                  '${attachment.fileName} (${attachment.formattedFileSize}) is saved on mobile or desktop installations.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.xs,
-            children: [
-              OutlinedButton.icon(
-                key: const Key('custom_exercise_replace_video'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(
-                    AppSizes.minimumTapTarget,
-                    AppSizes.minimumTapTarget,
-                  ),
-                ),
-                onPressed: canPick ? _pickVideo : null,
-                icon: const Icon(Icons.swap_horiz_rounded),
-                label: const Text('Replace video'),
-              ),
-              TextButton.icon(
-                key: const Key('custom_exercise_remove_video'),
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(
-                    AppSizes.minimumTapTarget,
-                    AppSizes.minimumTapTarget,
-                  ),
-                  foregroundColor: colors.error,
-                ),
-                onPressed: _saving || _pickingVideo ? null : _removeVideo,
-                icon: const Icon(Icons.delete_outline),
-                label: const Text('Remove video'),
-              ),
-            ],
-          ),
-        ],
-      ],
-    );
   }
 
   List<String> _dedupeMuscles(List<String> values) {
@@ -777,9 +392,9 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
     final maxAllowed = isPrimary ? _maxPrimaryMuscles : _maxSecondaryMuscles;
     final initialSelected = MuscleTaxonomy.resolveLabels(target).toSet();
     final blockedByOther = MuscleTaxonomy.resolveLabels(other).toSet();
-    final unmatchedCount = MuscleTaxonomy.resolveWithUnmatched(target)
-        .unmatched
-        .length;
+    final unmatchedCount = MuscleTaxonomy.resolveWithUnmatched(
+      target,
+    ).unmatched.length;
 
     final updatedSelection = await showModalBottomSheet<Set<MuscleGroup>>(
       context: context,
@@ -947,10 +562,7 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
     return int.tryParse(raw);
   }
 
-  String? _validateDefaultRestInput(
-    String? rawValue, {
-    required bool isCardio,
-  }) {
+  String? _validateDefaultRestInput(String? rawValue, {required bool isCardio}) {
     if (isCardio) return null;
     final trimmed = rawValue?.trim() ?? '';
     if (trimmed.isEmpty) return null;
@@ -1160,7 +772,8 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                           textInputAction: TextInputAction.next,
                           decoration: const InputDecoration(
                             labelText: 'Description *',
-                            hintText: 'Summarize the movement focus and key form intent.',
+                            hintText:
+                                'Summarize the movement focus and key form intent.',
                             alignLabelWithHint: true,
                           ),
                           validator: (value) {
@@ -1389,7 +1002,8 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                       key: const Key('exercise_form_section_muscles'),
                       sectionKey: _musclesSectionKey,
                       title: 'Muscles targeted',
-                      subtitle: 'Select suggestions, browse canonical muscle groups, or add custom muscle names.',
+                      subtitle:
+                          'Select suggestions, browse canonical muscle groups, or add custom muscle names.',
                       children: [
                         _MuscleEditorSubsection(
                           title: isCardio
@@ -1887,7 +1501,8 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                             itemKeyPrefix: 'custom_exercise_safety_tip_',
                             removeKeyPrefix: 'remove_safety_tip_',
                             itemLabelPrefix: 'Safety tip',
-                            hintText: 'e.g., Keep wrists stacked over elbows throughout each rep.',
+                            hintText:
+                                'e.g., Keep wrists stacked over elbows throughout each rep.',
                             addButtonLabel: 'Add safety tip',
                             entries: _safetyTipEntries,
                             maxEntries: _maxSafetyTips,
@@ -1916,7 +1531,8 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                             itemKeyPrefix: 'custom_exercise_common_mistake_',
                             removeKeyPrefix: 'remove_common_mistake_',
                             itemLabelPrefix: 'Common mistake',
-                            hintText: 'e.g., Letting shoulders shrug toward ears at the top.',
+                            hintText:
+                                'e.g., Letting shoulders shrug toward ears at the top.',
                             addButtonLabel: 'Add common mistake',
                             entries: _commonMistakeEntries,
                             maxEntries: _maxCommonMistakes,
@@ -1932,11 +1548,6 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                           ),
                         ],
                       ],
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    _buildVideoAttachmentSection(
-                      context,
-                      canManage: repository.canManageCustomExercises,
                     ),
                     if (_error case final error?) ...[
                       const SizedBox(height: AppSpacing.md),
@@ -2257,7 +1868,6 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                 defaultRestSeconds: resolvedRestSeconds,
                 safetyTips: safetyTips,
                 commonMistakes: commonMistakes,
-                localVideoAttachment: _videoAttachment,
               ),
             )
           : await repository.updateCustomExercise(
@@ -2281,7 +1891,6 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                 defaultRestSeconds: resolvedRestSeconds,
                 safetyTips: safetyTips,
                 commonMistakes: commonMistakes,
-                localVideoAttachment: _videoAttachment,
                 createdAt: initial.createdAt,
                 updatedAt: initial.updatedAt,
               ),
@@ -2295,21 +1904,6 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
     setState(() => _saving = false);
     switch (result) {
       case ExerciseRepositorySuccess<Exercise>():
-        _savedSuccessfully = true;
-        final store = _boundMediaStore;
-        final owner = _videoOwnerUserId;
-        if (store != null && owner != null) {
-          for (final staged in _stagedVideoAttachments) {
-            if (staged.relativePath != _videoAttachment?.relativePath) {
-              unawaited(
-                store.discardUnboundAttachment(
-                  ownerUserId: owner,
-                  attachment: staged,
-                ),
-              );
-            }
-          }
-        }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(_editing ? 'Exercise updated.' : 'Exercise created.'),
@@ -3108,7 +2702,8 @@ class _InstructionStepField extends StatelessWidget {
 String _failureMessage(ExerciseRepositoryFailureKind kind) => switch (kind) {
   ExerciseRepositoryFailureKind.unauthenticated =>
     'Sign in again before saving custom exercises.',
-  ExerciseRepositoryFailureKind.unavailable => 'Custom exercises are temporarily unavailable. Your changes are still here; retry when available.',
+  ExerciseRepositoryFailureKind.unavailable =>
+    'Custom exercises are temporarily unavailable. Your changes are still here; retry when available.',
   ExerciseRepositoryFailureKind.permissionDenied ||
   ExerciseRepositoryFailureKind.ownershipMismatch =>
     'This exercise cannot be changed by the current account.',
@@ -3116,7 +2711,8 @@ String _failureMessage(ExerciseRepositoryFailureKind kind) => switch (kind) {
     'Some exercise values are invalid. Review the fields and try again.',
   ExerciseRepositoryFailureKind.duplicateName =>
     'You already have a custom exercise with this name.',
-  ExerciseRepositoryFailureKind.unexpected => 'The exercise could not be saved. Your entries are still here; please retry.',
+  ExerciseRepositoryFailureKind.unexpected =>
+    'The exercise could not be saved. Your entries are still here; please retry.',
 };
 
 String _typeLabel(ExerciseType type) => switch (type) {
