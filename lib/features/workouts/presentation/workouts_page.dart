@@ -278,7 +278,10 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
     });
   }
 
-  List<Exercise> get _allLibraryExercises => [..._exercises, ..._customExercises];
+  List<Exercise> get _allLibraryExercises => [
+    ..._exercises,
+    ..._customExercises,
+  ];
 
   Map<String, String> get _categoryNamesById => {
     for (final category in _categories) category.id: category.displayName,

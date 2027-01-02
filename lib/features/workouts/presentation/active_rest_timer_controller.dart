@@ -344,8 +344,9 @@ class ActiveRestTimerController extends ChangeNotifier {
     required this.ownerUserId,
     required this.sessionId,
     DateTime Function()? nowUtc,
-    this._store,
-  }) : _nowUtc = nowUtc ?? _defaultNowUtc;
+    LocalActiveRestTimerStore? store,
+  }) : _nowUtc = nowUtc ?? _defaultNowUtc,
+       _store = store;
 
   /// Bounds for temporary in-session adjustments without mutating saved defaults.
   static const int minAdjustedSeconds = 5;
@@ -661,11 +662,11 @@ class ActiveRestTimerController extends ChangeNotifier {
     final wasVisible = !_state.isIdle;
     _state = const ActiveRestTimerState.idle();
     _lastCompletedSetEventKey = null;
-    if (_store != null) {
-      await _store.clear(ownerUserId: ownerUserId);
-    }
     if (!_disposed && wasVisible) {
       notifyListeners();
+    }
+    if (_store != null) {
+      await _store.clear(ownerUserId: ownerUserId);
     }
   }
 

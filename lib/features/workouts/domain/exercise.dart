@@ -112,9 +112,7 @@ class Exercise {
        commonMistakes = List.unmodifiable(commonMistakes.map(_cleanText)),
        createdAt = createdAt?.toUtc(),
        updatedAt = updatedAt?.toUtc() {
-    _validate(
-      hasExplicitSecondaryGroups: secondaryMuscleGroups != null,
-    );
+    _validate(hasExplicitSecondaryGroups: secondaryMuscleGroups != null);
   }
 
   final String id;
@@ -491,9 +489,9 @@ List<MuscleGroup> _resolveSecondaryMuscleGroups({
   required List<MuscleGroup> primaryMuscleGroups,
 }) {
   final primarySet = primaryMuscleGroups.toSet();
-  return MuscleTaxonomy.resolveLabels(
-    secondaryMuscles,
-  ).where((group) => !primarySet.contains(group)).toList(growable: false);
+  return MuscleTaxonomy.resolveLabels(secondaryMuscles)
+      .where((group) => !primarySet.contains(group))
+      .toList(growable: false);
 }
 
 List<MuscleGroup>? _optionalMuscleGroupList(Object? value, String field) {

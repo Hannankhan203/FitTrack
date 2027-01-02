@@ -37,7 +37,9 @@ Future<Exercise?> showSearchableExercisePicker({
   final effectiveRepository =
       exerciseRepository ?? ExerciseRepositoryScope.maybeOf(context);
   final effectiveCategories =
-      categories ?? effectiveRepository?.categories ?? const <ExerciseCategory>[];
+      categories ??
+      effectiveRepository?.categories ??
+      const <ExerciseCategory>[];
   final isCompact = MediaQuery.sizeOf(context).width < 600;
   if (isCompact) {
     return showModalBottomSheet<Exercise>(
@@ -191,8 +193,7 @@ class _SearchableExercisePickerState extends State<SearchableExercisePicker> {
         setState(() {
           _exercises = builtIns;
           _loadingCustom = false;
-          _customLoadWarning =
-              'Custom exercises could not be loaded. Built-in exercises remain available.';
+          _customLoadWarning = 'Custom exercises could not be loaded. Built-in exercises remain available.';
         });
     }
   }
@@ -396,7 +397,8 @@ class _SearchableExercisePickerState extends State<SearchableExercisePicker> {
                               decoration: InputDecoration(
                                 prefixIcon: const Icon(Icons.search),
                                 labelText: 'Search exercises',
-                                hintText: 'Name, muscle, equipment, or category',
+                                hintText:
+                                    'Name, muscle, equipment, or category',
                                 suffixIcon: _criteria.query.isEmpty
                                     ? null
                                     : IconButton(
@@ -474,8 +476,8 @@ class _SearchableExercisePickerState extends State<SearchableExercisePicker> {
                                         _showMoreFilters ||
                                         _advancedFilterCount > 0,
                                     onSelected: (_) => setState(
-                                      () => _showMoreFilters =
-                                          !_showMoreFilters,
+                                      () =>
+                                          _showMoreFilters = !_showMoreFilters,
                                     ),
                                   ),
                                 ],
@@ -488,9 +490,7 @@ class _SearchableExercisePickerState extends State<SearchableExercisePicker> {
                                 child: Row(
                                   children: [
                                     FilterChip(
-                                      key: Key(
-                                        '${prefix}_picker_category_all',
-                                      ),
+                                      key: Key('${prefix}_picker_category_all'),
                                       label: const Text('All categories'),
                                       selected: _criteria.categoryId == null,
                                       onSelected: (_) => setState(
@@ -920,4 +920,3 @@ class _CustomLoadWarningBanner extends StatelessWidget {
     );
   }
 }
-

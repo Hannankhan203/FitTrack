@@ -257,142 +257,135 @@ void main() {
     },
   );
 
-  test(
-    'exports Phase 2 custom_exercises parity fields and legacy null fields accurately',
-    () async {
-      final gateway = _FakeGateway(owner)
-        ..rows['custom_exercises'] = [
-          {
-            'id': '223e4567-e89b-42d3-a456-426614174011',
-            'user_id': owner,
-            'name': 'Incline Cable Fly',
-            'category_id': 'chest',
-            'description': 'Controlled upper-chest fly.',
-            'instructions': ['Set bench incline.', 'Bring handles together.'],
-            'primary_muscles': ['Upper Chest'],
-            'secondary_muscles': ['Front Deltoids'],
-            'primary_muscle_groups': ['upper_chest'],
-            'secondary_muscle_groups': ['anterior_deltoids'],
-            'equipment': ['cable_machine', 'bench'],
-            'difficulty': 'intermediate',
-            'exercise_type': 'strength',
-            'default_load_type': 'mass',
-            'default_load_basis': 'per_hand',
-            'default_rest_seconds': 90,
-            'safety_tips': ['Keep a slight bend in your elbows.'],
-            'common_mistakes': ['Overstretching the shoulders at the bottom.'],
-          },
-          {
-            'id': '223e4567-e89b-42d3-a456-426614174012',
-            'user_id': owner,
-            'name': 'Easy Trail Jog',
-            'category_id': 'cardio',
-            'description': 'Aerobic trail jog.',
-            'instructions': [],
-            'primary_muscles': [],
-            'secondary_muscles': [],
-            'primary_muscle_groups': null,
-            'secondary_muscle_groups': null,
-            'equipment': [],
-            'difficulty': 'beginner',
-            'exercise_type': 'cardio',
-            'default_load_type': null,
-            'default_load_basis': null,
-            'default_rest_seconds': null,
-            'safety_tips': [],
-            'common_mistakes': [],
-          },
-        ];
-
-      final result = await PersonalDataExportService(gateway).export(owner);
-      final archive = ZipDecoder().decodeBytes(result.archiveBytes);
-      final exported = (_readJson(archive, 'custom_exercises.json') as List)
-          .cast<Map>();
-      expect(exported, hasLength(2));
-      expect(exported.first['default_rest_seconds'], 90);
-      expect(exported.first['default_load_type'], 'mass');
-      expect(exported.first['default_load_basis'], 'per_hand');
-      expect(exported.first['primary_muscle_groups'], ['upper_chest']);
-      expect(exported.first['secondary_muscle_groups'], ['anterior_deltoids']);
-      expect(exported.first['safety_tips'], [
-        'Keep a slight bend in your elbows.',
-      ]);
-      expect(exported.first['common_mistakes'], [
-        'Overstretching the shoulders at the bottom.',
-      ]);
-      expect(exported[1]['default_rest_seconds'], isNull);
-      expect(exported[1]['primary_muscle_groups'], isNull);
-      expect(exported[1]['safety_tips'], isEmpty);
-    },
-  );
-
-  test(
-    'includes path-free local custom exercise video metadata and marks binaries excluded',
-    () async {
-      const exerciseId = '223e4567-e89b-42d3-a456-426614174011';
-      const mediaId = '323e4567-e89b-42d3-a456-426614174099';
-      final gateway = _FakeGateway(owner)
-        ..rows['custom_exercises'] = [
-          {
-            'id': exerciseId,
-            'user_id': owner,
-            'name': 'Incline Cable Fly',
-            'category_id': 'chest',
-            'description': 'Controlled upper-chest fly.',
-          },
-        ];
-
-      final result = await PersonalDataExportService(
-        gateway,
-        loadLocalExerciseMedia: (ownerId) async {
-          expect(ownerId, owner);
-          return {
-            exerciseId: {
-              'exercise_id': exerciseId,
-              'media_id': mediaId,
-              'file_name': 'incline_fly.mp4',
-              'mime_type': 'video/mp4',
-              'file_size_bytes': 1048576,
-              'created_at': '2026-06-15T12:00:00.000Z',
-              'storage_scope': 'device_local',
-              'video_binary_included': false,
-              'export_note':
-                  'Metadata only. Device-local video files remain on the device and are not included in this ZIP archive.',
-            },
-          };
+  test('exports Phase 2 custom_exercises parity fields and legacy null fields accurately', () async {
+    final gateway = _FakeGateway(owner)
+      ..rows['custom_exercises'] = [
+        {
+          'id': '223e4567-e89b-42d3-a456-426614174011',
+          'user_id': owner,
+          'name': 'Incline Cable Fly',
+          'category_id': 'chest',
+          'description': 'Controlled upper-chest fly.',
+          'instructions': ['Set bench incline.', 'Bring handles together.'],
+          'primary_muscles': ['Upper Chest'],
+          'secondary_muscles': ['Front Deltoids'],
+          'primary_muscle_groups': ['upper_chest'],
+          'secondary_muscle_groups': ['anterior_deltoids'],
+          'equipment': ['cable_machine', 'bench'],
+          'difficulty': 'intermediate',
+          'exercise_type': 'strength',
+          'default_load_type': 'mass',
+          'default_load_basis': 'per_hand',
+          'default_rest_seconds': 90,
+          'safety_tips': ['Keep a slight bend in your elbows.'],
+          'common_mistakes': ['Overstretching the shoulders at the bottom.'],
         },
-      ).export(owner);
+        {
+          'id': '223e4567-e89b-42d3-a456-426614174012',
+          'user_id': owner,
+          'name': 'Easy Trail Jog',
+          'category_id': 'cardio',
+          'description': 'Aerobic trail jog.',
+          'instructions': [],
+          'primary_muscles': [],
+          'secondary_muscles': [],
+          'primary_muscle_groups': null,
+          'secondary_muscle_groups': null,
+          'equipment': [],
+          'difficulty': 'beginner',
+          'exercise_type': 'cardio',
+          'default_load_type': null,
+          'default_load_basis': null,
+          'default_rest_seconds': null,
+          'safety_tips': [],
+          'common_mistakes': [],
+        },
+      ];
 
-      final archive = ZipDecoder().decodeBytes(result.archiveBytes);
-      expect(personalDataCategories.length, 20);
+    final result = await PersonalDataExportService(gateway).export(owner);
+    final archive = ZipDecoder().decodeBytes(result.archiveBytes);
+    final exported = (_readJson(archive, 'custom_exercises.json') as List)
+        .cast<Map>();
+    expect(exported, hasLength(2));
+    expect(exported.first['default_rest_seconds'], 90);
+    expect(exported.first['default_load_type'], 'mass');
+    expect(exported.first['default_load_basis'], 'per_hand');
+    expect(exported.first['primary_muscle_groups'], ['upper_chest']);
+    expect(exported.first['secondary_muscle_groups'], ['anterior_deltoids']);
+    expect(exported.first['safety_tips'], [
+      'Keep a slight bend in your elbows.',
+    ]);
+    expect(exported.first['common_mistakes'], [
+      'Overstretching the shoulders at the bottom.',
+    ]);
+    expect(exported[1]['default_rest_seconds'], isNull);
+    expect(exported[1]['primary_muscle_groups'], isNull);
+    expect(exported[1]['safety_tips'], isEmpty);
+  });
 
-      final customExercises = (_readJson(archive, 'custom_exercises.json') as List)
-          .cast<Map>();
-      final videoMeta = customExercises.single['local_video_metadata'] as Map;
-      expect(videoMeta['media_id'], mediaId);
-      expect(videoMeta['file_name'], 'incline_fly.mp4');
-      expect(videoMeta['video_binary_included'], isFalse);
-      expect(videoMeta.containsKey('relative_path'), isFalse);
+  test('includes path-free local custom exercise video metadata and marks binaries excluded', () async {
+    const exerciseId = '223e4567-e89b-42d3-a456-426614174011';
+    const mediaId = '323e4567-e89b-42d3-a456-426614174099';
+    final gateway = _FakeGateway(owner)
+      ..rows['custom_exercises'] = [
+        {
+          'id': exerciseId,
+          'user_id': owner,
+          'name': 'Incline Cable Fly',
+          'category_id': 'chest',
+          'description': 'Controlled upper-chest fly.',
+        },
+      ];
 
-      final mediaIndex =
-          _readJson(archive, 'local_custom_exercise_media.json') as Map;
-      expect(mediaIndex['storage_scope'], 'device_local');
-      expect(mediaIndex['video_binaries_included'], isFalse);
-      final records = (mediaIndex['records'] as List).cast<Map>();
-      expect(records, hasLength(1));
-      expect(records.single['exercise_id'], exerciseId);
-      expect(records.single['media_id'], mediaId);
-      expect(records.single['video_binary_included'], isFalse);
-      expect(records.single.containsKey('relative_path'), isFalse);
+    final result = await PersonalDataExportService(
+      gateway,
+      loadLocalExerciseMedia: (ownerId) async {
+        expect(ownerId, owner);
+        return {
+          exerciseId: {
+            'exercise_id': exerciseId,
+            'media_id': mediaId,
+            'file_name': 'incline_fly.mp4',
+            'mime_type': 'video/mp4',
+            'file_size_bytes': 1048576,
+            'created_at': '2026-06-15T12:00:00.000Z',
+            'storage_scope': 'device_local',
+            'video_binary_included': false,
+            'export_note': 'Metadata only. Device-local video files remain on the device and are not included in this ZIP archive.',
+          },
+        };
+      },
+    ).export(owner);
 
-      final readme = utf8.decode(
-        archive.findFile('README.md')!.content as List<int>,
-      );
-      expect(readme, contains('local_custom_exercise_media.json'));
-      expect(readme, contains('NOT included in this ZIP archive'));
-      expect(readme, contains('not a backup of local video files'));
-    },
-  );
+    final archive = ZipDecoder().decodeBytes(result.archiveBytes);
+    expect(personalDataCategories.length, 20);
+
+    final customExercises =
+        (_readJson(archive, 'custom_exercises.json') as List).cast<Map>();
+    final videoMeta = customExercises.single['local_video_metadata'] as Map;
+    expect(videoMeta['media_id'], mediaId);
+    expect(videoMeta['file_name'], 'incline_fly.mp4');
+    expect(videoMeta['video_binary_included'], isFalse);
+    expect(videoMeta.containsKey('relative_path'), isFalse);
+
+    final mediaIndex =
+        _readJson(archive, 'local_custom_exercise_media.json') as Map;
+    expect(mediaIndex['storage_scope'], 'device_local');
+    expect(mediaIndex['video_binaries_included'], isFalse);
+    final records = (mediaIndex['records'] as List).cast<Map>();
+    expect(records, hasLength(1));
+    expect(records.single['exercise_id'], exerciseId);
+    expect(records.single['media_id'], mediaId);
+    expect(records.single['video_binary_included'], isFalse);
+    expect(records.single.containsKey('relative_path'), isFalse);
+
+    final readme = utf8.decode(
+      archive.findFile('README.md')!.content as List<int>,
+    );
+    expect(readme, contains('local_custom_exercise_media.json'));
+    expect(readme, contains('NOT included in this ZIP archive'));
+    expect(readme, contains('not a backup of local video files'));
+  });
 }
 
 Object? _readJson(Archive archive, String fileName) =>

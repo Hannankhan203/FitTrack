@@ -29,33 +29,51 @@ void main() {
   ]);
 
   group('ExerciseMediaCatalog built-in coverage & licensing', () {
-    test('provides verified offline illustrations for all 56 built-in exercises', () {
-      expect(ExerciseCatalog.builtInExercises, hasLength(56));
-      expect(ExerciseMediaCatalog.illustrationsById, hasLength(56));
+    test(
+      'provides verified offline illustrations for all 56 built-in exercises',
+      () {
+        expect(ExerciseCatalog.builtInExercises, hasLength(56));
+        expect(ExerciseMediaCatalog.illustrationsById, hasLength(56));
 
-      for (final exercise in ExerciseCatalog.builtInExercises) {
-        final asset = ExerciseMediaCatalog.illustrationForExerciseId(exercise.id);
-        expect(asset, isNotNull, reason: 'Missing illustration for ${exercise.id}');
-        expect(asset!.exerciseId, exercise.id);
-        expect(asset.isOfflineBundled, isTrue);
-        expect(asset.startCaption.trim(), isNotEmpty);
-        expect(asset.endCaption.trim(), isNotEmpty);
-        expect(asset.license.isFirstParty, isTrue);
-        expect(asset.license.licenseName, contains('First-party'));
-      }
+        for (final exercise in ExerciseCatalog.builtInExercises) {
+          final asset = ExerciseMediaCatalog.illustrationForExerciseId(
+            exercise.id,
+          );
+          expect(
+            asset,
+            isNotNull,
+            reason: 'Missing illustration for ${exercise.id}',
+          );
+          expect(asset!.exerciseId, exercise.id);
+          expect(asset.isOfflineBundled, isTrue);
+          expect(asset.startCaption.trim(), isNotEmpty);
+          expect(asset.endCaption.trim(), isNotEmpty);
+          expect(asset.license.isFirstParty, isTrue);
+          expect(asset.license.licenseName, contains('First-party'));
+        }
 
-      expect(ExerciseMediaCatalog.illustrationForExerciseId(exerciseId1), isNull);
-      expect(ExerciseMediaCatalog.illustrationForExerciseId('unknown_id'), isNull);
-    });
+        expect(
+          ExerciseMediaCatalog.illustrationForExerciseId(exerciseId1),
+          isNull,
+        );
+        expect(
+          ExerciseMediaCatalog.illustrationForExerciseId('unknown_id'),
+          isNull,
+        );
+      },
+    );
 
     test('verified online demonstration videos carry traceable CC BY 3.0 licensing', () {
       final videos = ExerciseMediaCatalog.demonstrationVideosById;
-      expect(videos.keys, unorderedEquals([
-        'barbell_bench_press',
-        'incline_bench_press',
-        'barbell_back_squat',
-        'barbell_deadlift',
-      ]));
+      expect(
+        videos.keys,
+        unorderedEquals([
+          'barbell_bench_press',
+          'incline_bench_press',
+          'barbell_back_squat',
+          'barbell_deadlift',
+        ]),
+      );
 
       for (final entry in videos.entries) {
         final video = entry.value;
@@ -68,14 +86,25 @@ void main() {
         expect(video.license.licenseName, 'CC BY 3.0');
         expect(video.license.sourceName, 'Wikimedia Commons');
         expect(video.license.attributionText, contains('FitnessScape'));
-        expect(video.license.sourceUrl, startsWith('https://commons.wikimedia.org/'));
-        expect(video.license.licenseUrl, startsWith('https://creativecommons.org/'));
+        expect(
+          video.license.sourceUrl,
+          startsWith('https://commons.wikimedia.org/'),
+        );
+        expect(
+          video.license.licenseUrl,
+          startsWith('https://creativecommons.org/'),
+        );
       }
 
       // Unmatched built-in exercises intentionally return null instead of guessing.
-      expect(ExerciseMediaCatalog.demonstrationVideoForExerciseId('push_up'), isNull);
       expect(
-        ExerciseMediaCatalog.demonstrationVideoForExerciseId('assisted_pull_up'),
+        ExerciseMediaCatalog.demonstrationVideoForExerciseId('push_up'),
+        isNull,
+      );
+      expect(
+        ExerciseMediaCatalog.demonstrationVideoForExerciseId(
+          'assisted_pull_up',
+        ),
         isNull,
       );
       expect(
@@ -84,7 +113,10 @@ void main() {
         ),
         isNull,
       );
-      expect(ExerciseMediaCatalog.demonstrationVideoForExerciseId(exerciseId1), isNull);
+      expect(
+        ExerciseMediaCatalog.demonstrationVideoForExerciseId(exerciseId1),
+        isNull,
+      );
     });
   });
 
@@ -127,197 +159,206 @@ void main() {
       expect(webm.mimeType, 'video/webm');
     });
 
-    test('rejects empty, oversized, unsupported, and corrupted video files', () {
-      final empty = CustomExerciseVideoAttachment.validateCandidate(
-        fileName: 'empty.mp4',
-        fileSizeBytes: 0,
-        headerBytes: Uint8List(0),
-      );
-      expect(
-        empty,
-        isA<CustomVideoInvalid>().having(
-          (e) => e.code,
-          'code',
-          CustomVideoValidationErrorCode.emptyFile,
-        ),
-      );
+    test(
+      'rejects empty, oversized, unsupported, and corrupted video files',
+      () {
+        final empty = CustomExerciseVideoAttachment.validateCandidate(
+          fileName: 'empty.mp4',
+          fileSizeBytes: 0,
+          headerBytes: Uint8List(0),
+        );
+        expect(
+          empty,
+          isA<CustomVideoInvalid>().having(
+            (e) => e.code,
+            'code',
+            CustomVideoValidationErrorCode.emptyFile,
+          ),
+        );
 
-      final tooLarge = CustomExerciseVideoAttachment.validateCandidate(
-        fileName: 'huge.mp4',
-        fileSizeBytes: CustomExerciseVideoAttachment.maxFileSizeBytes + 1,
-        headerBytes: validMp4Header,
-      );
-      expect(
-        tooLarge,
-        isA<CustomVideoInvalid>().having(
-          (e) => e.code,
-          'code',
-          CustomVideoValidationErrorCode.fileTooLarge,
-        ),
-      );
+        final tooLarge = CustomExerciseVideoAttachment.validateCandidate(
+          fileName: 'huge.mp4',
+          fileSizeBytes: CustomExerciseVideoAttachment.maxFileSizeBytes + 1,
+          headerBytes: validMp4Header,
+        );
+        expect(
+          tooLarge,
+          isA<CustomVideoInvalid>().having(
+            (e) => e.code,
+            'code',
+            CustomVideoValidationErrorCode.fileTooLarge,
+          ),
+        );
 
-      final unsupported = CustomExerciseVideoAttachment.validateCandidate(
-        fileName: 'clip.avi',
-        fileSizeBytes: 1024,
-        headerBytes: validMp4Header,
-      );
-      expect(
-        unsupported,
-        isA<CustomVideoInvalid>().having(
-          (e) => e.code,
-          'code',
-          CustomVideoValidationErrorCode.unsupportedFormat,
-        ),
-      );
+        final unsupported = CustomExerciseVideoAttachment.validateCandidate(
+          fileName: 'clip.avi',
+          fileSizeBytes: 1024,
+          headerBytes: validMp4Header,
+        );
+        expect(
+          unsupported,
+          isA<CustomVideoInvalid>().having(
+            (e) => e.code,
+            'code',
+            CustomVideoValidationErrorCode.unsupportedFormat,
+          ),
+        );
 
-      final corrupted = CustomExerciseVideoAttachment.validateCandidate(
-        fileName: 'fake.mp4',
-        fileSizeBytes: 1024,
-        headerBytes: Uint8List.fromList('not a real video file'.codeUnits),
-      );
-      expect(
-        corrupted,
-        isA<CustomVideoInvalid>().having(
-          (e) => e.code,
-          'code',
-          CustomVideoValidationErrorCode.corruptedHeader,
-        ),
-      );
-    });
+        final corrupted = CustomExerciseVideoAttachment.validateCandidate(
+          fileName: 'fake.mp4',
+          fileSizeBytes: 1024,
+          headerBytes: Uint8List.fromList('not a real video file'.codeUnits),
+        );
+        expect(
+          corrupted,
+          isA<CustomVideoInvalid>().having(
+            (e) => e.code,
+            'code',
+            CustomVideoValidationErrorCode.corruptedHeader,
+          ),
+        );
+      },
+    );
 
-    test('rejects path traversal, cross-owner paths, and built-in attachments', () {
-      const mediaId = '323e4567-e89b-42d3-a456-426614174001';
-      expect(
-        () => CustomExerciseVideoAttachment(
+    test(
+      'rejects path traversal, cross-owner paths, and built-in attachments',
+      () {
+        const mediaId = '323e4567-e89b-42d3-a456-426614174001';
+        expect(
+          () => CustomExerciseVideoAttachment(
+            mediaId: mediaId,
+            relativePath: '../escape/$ownerA/$mediaId.mp4',
+            fileName: 'clip.mp4',
+            mimeType: 'video/mp4',
+            fileSizeBytes: 1024,
+            createdAt: DateTime.utc(2026, 6, 1),
+          ),
+          throwsFormatException,
+        );
+
+        final attachmentForA = CustomExerciseVideoAttachment(
           mediaId: mediaId,
-          relativePath: '../escape/$ownerA/$mediaId.mp4',
+          relativePath: CustomExerciseVideoAttachment.buildRelativePath(
+            canonicalOwnerId: ownerA,
+            mediaId: mediaId,
+            extension: 'mp4',
+          ),
           fileName: 'clip.mp4',
           mimeType: 'video/mp4',
-          fileSizeBytes: 1024,
+          fileSizeBytes: 2048,
           createdAt: DateTime.utc(2026, 6, 1),
-        ),
-        throwsFormatException,
-      );
+        );
 
-      final attachmentForA = CustomExerciseVideoAttachment(
-        mediaId: mediaId,
-        relativePath: CustomExerciseVideoAttachment.buildRelativePath(
-          canonicalOwnerId: ownerA,
-          mediaId: mediaId,
-          extension: 'mp4',
-        ),
-        fileName: 'clip.mp4',
-        mimeType: 'video/mp4',
-        fileSizeBytes: 2048,
-        createdAt: DateTime.utc(2026, 6, 1),
-      );
+        // Export JSON must omit local paths and explicitly note no video binary is included.
+        final exported = attachmentForA.toExportJson(exerciseId: exerciseId1);
+        expect(exported.containsKey('relative_path'), isFalse);
+        expect(exported['exercise_id'], exerciseId1);
+        expect(exported['media_id'], mediaId);
+        expect(
+          exported['storage_scope'],
+          CustomExerciseVideoAttachment.deviceLocalScope,
+        );
+        expect(exported['video_binary_included'], isFalse);
+        expect(exported['export_note'], isA<String>());
 
-      // Export JSON must omit local paths and explicitly note no video binary is included.
-      final exported = attachmentForA.toExportJson(exerciseId: exerciseId1);
-      expect(exported.containsKey('relative_path'), isFalse);
-      expect(exported['exercise_id'], exerciseId1);
-      expect(exported['media_id'], mediaId);
-      expect(exported['storage_scope'], CustomExerciseVideoAttachment.deviceLocalScope);
-      expect(exported['video_binary_included'], isFalse);
-      expect(exported['export_note'], isA<String>());
+        // Built-in exercises cannot hold a device-local custom attachment.
+        expect(
+          () => Exercise(
+            id: 'custom_built_in',
+            name: 'Built-in Test',
+            categoryId: 'chest',
+            description: 'Desc',
+            instructions: const [
+              'Set up on the bench with feet planted.',
+              'Press smoothly upward to lockout.',
+            ],
+            primaryMuscles: const ['Chest'],
+            difficulty: ExerciseDifficulty.beginner,
+            type: ExerciseType.strength,
+            source: ExerciseSource.builtIn,
+            localVideoAttachment: attachmentForA,
+          ),
+          throwsA(
+            isA<ExerciseValidationException>()
+                .having((e) => e.field, 'field', 'local_video_attachment')
+                .having((e) => e.message, 'message', contains('Built-in')),
+          ),
+        );
 
-      // Built-in exercises cannot hold a device-local custom attachment.
-      expect(
-        () => Exercise(
-          id: 'custom_built_in',
-          name: 'Built-in Test',
-          categoryId: 'chest',
-          description: 'Desc',
-          instructions: const [
-            'Set up on the bench with feet planted.',
-            'Press smoothly upward to lockout.',
-          ],
-          primaryMuscles: const ['Chest'],
-          difficulty: ExerciseDifficulty.beginner,
-          type: ExerciseType.strength,
-          source: ExerciseSource.builtIn,
-          localVideoAttachment: attachmentForA,
-        ),
-        throwsA(
-          isA<ExerciseValidationException>()
-              .having((e) => e.field, 'field', 'local_video_attachment')
-              .having((e) => e.message, 'message', contains('Built-in')),
-        ),
-      );
+        // Cross-owner attachment on another user's custom exercise is rejected.
+        expect(
+          () => Exercise(
+            id: exerciseId1,
+            name: 'Cross-owner Test',
+            categoryId: 'chest',
+            description: 'Desc',
+            instructions: const [
+              'Set up on the bench with feet planted.',
+              'Press smoothly upward to lockout.',
+            ],
+            primaryMuscles: const ['Chest'],
+            difficulty: ExerciseDifficulty.beginner,
+            type: ExerciseType.strength,
+            source: ExerciseSource.custom,
+            ownerUserId: ownerB,
+            localVideoAttachment: attachmentForA,
+          ),
+          throwsA(
+            isA<ExerciseValidationException>()
+                .having((e) => e.field, 'field', 'local_video_attachment')
+                .having((e) => e.message, 'message', contains('owner')),
+          ),
+        );
 
-      // Cross-owner attachment on another user's custom exercise is rejected.
-      expect(
-        () => Exercise(
+        // Valid custom exercise round-trips JSON cleanly; omitting attachment stays backward compatible.
+        final customWithVideo = Exercise(
           id: exerciseId1,
-          name: 'Cross-owner Test',
+          name: 'My Cable Fly',
           categoryId: 'chest',
-          description: 'Desc',
-          instructions: const [
-            'Set up on the bench with feet planted.',
-            'Press smoothly upward to lockout.',
-          ],
+          description: 'Controlled fly.',
+          instructions: const ['Set up.', 'Squeeze.'],
           primaryMuscles: const ['Chest'],
-          difficulty: ExerciseDifficulty.beginner,
+          difficulty: ExerciseDifficulty.intermediate,
           type: ExerciseType.strength,
           source: ExerciseSource.custom,
-          ownerUserId: ownerB,
+          ownerUserId: ownerA,
           localVideoAttachment: attachmentForA,
-        ),
-        throwsA(
-          isA<ExerciseValidationException>()
-              .having((e) => e.field, 'field', 'local_video_attachment')
-              .having((e) => e.message, 'message', contains('owner')),
-        ),
-      );
+        );
+        final roundTripped = Exercise.fromJson(customWithVideo.toJson());
+        expect(roundTripped.id, customWithVideo.id);
+        expect(roundTripped.name, customWithVideo.name);
+        expect(roundTripped.categoryId, customWithVideo.categoryId);
+        expect(roundTripped.description, customWithVideo.description);
+        expect(roundTripped.instructions, customWithVideo.instructions);
+        expect(roundTripped.primaryMuscles, customWithVideo.primaryMuscles);
+        expect(roundTripped.secondaryMuscles, customWithVideo.secondaryMuscles);
+        expect(
+          roundTripped.primaryMuscleGroups,
+          customWithVideo.primaryMuscleGroups,
+        );
+        expect(
+          roundTripped.secondaryMuscleGroups,
+          customWithVideo.secondaryMuscleGroups,
+        );
+        expect(roundTripped.equipment, customWithVideo.equipment);
+        expect(roundTripped.difficulty, customWithVideo.difficulty);
+        expect(roundTripped.type, customWithVideo.type);
+        expect(roundTripped.source, customWithVideo.source);
+        expect(roundTripped.ownerUserId, customWithVideo.ownerUserId);
+        expect(roundTripped.localVideoAttachment, attachmentForA);
+        expect(roundTripped.toJson(), customWithVideo.toJson());
 
-      // Valid custom exercise round-trips JSON cleanly; omitting attachment stays backward compatible.
-      final customWithVideo = Exercise(
-        id: exerciseId1,
-        name: 'My Cable Fly',
-        categoryId: 'chest',
-        description: 'Controlled fly.',
-        instructions: const ['Set up.', 'Squeeze.'],
-        primaryMuscles: const ['Chest'],
-        difficulty: ExerciseDifficulty.intermediate,
-        type: ExerciseType.strength,
-        source: ExerciseSource.custom,
-        ownerUserId: ownerA,
-        localVideoAttachment: attachmentForA,
-      );
-      final roundTripped = Exercise.fromJson(customWithVideo.toJson());
-      expect(roundTripped.id, customWithVideo.id);
-      expect(roundTripped.name, customWithVideo.name);
-      expect(roundTripped.categoryId, customWithVideo.categoryId);
-      expect(roundTripped.description, customWithVideo.description);
-      expect(roundTripped.instructions, customWithVideo.instructions);
-      expect(roundTripped.primaryMuscles, customWithVideo.primaryMuscles);
-      expect(roundTripped.secondaryMuscles, customWithVideo.secondaryMuscles);
-      expect(
-        roundTripped.primaryMuscleGroups,
-        customWithVideo.primaryMuscleGroups,
-      );
-      expect(
-        roundTripped.secondaryMuscleGroups,
-        customWithVideo.secondaryMuscleGroups,
-      );
-      expect(roundTripped.equipment, customWithVideo.equipment);
-      expect(roundTripped.difficulty, customWithVideo.difficulty);
-      expect(roundTripped.type, customWithVideo.type);
-      expect(roundTripped.source, customWithVideo.source);
-      expect(roundTripped.ownerUserId, customWithVideo.ownerUserId);
-      expect(roundTripped.localVideoAttachment, attachmentForA);
-      expect(roundTripped.toJson(), customWithVideo.toJson());
-
-      final customWithoutVideo = _copyExerciseWithAttachment(
-        customWithVideo,
-        localVideoAttachment: null,
-      );
-      expect(customWithoutVideo.localVideoAttachment, isNull);
-      expect(
-        customWithoutVideo.toJson().containsKey('local_video_attachment'),
-        isFalse,
-      );
-    });
+        final customWithoutVideo = _copyExerciseWithAttachment(
+          customWithVideo,
+          localVideoAttachment: null,
+        );
+        expect(customWithoutVideo.localVideoAttachment, isNull);
+        expect(
+          customWithoutVideo.toJson().containsKey('local_video_attachment'),
+          isFalse,
+        );
+      },
+    );
   });
 
   group('LocalCustomExerciseMediaStore persistence, cleanup & isolation', () {
@@ -336,56 +377,64 @@ void main() {
       uuidCounter = 0;
     });
 
-    LocalCustomExerciseMediaStore createStore() => LocalCustomExerciseMediaStore(
-      keyValueStore: kv,
-      fileSystem: fs,
-      nowUtc: () => DateTime.utc(2026, 6, 15, 12, 0),
-      uuidGenerator: nextUuid,
+    LocalCustomExerciseMediaStore createStore() =>
+        LocalCustomExerciseMediaStore(
+          keyValueStore: kv,
+          fileSystem: fs,
+          nowUtc: () => DateTime.utc(2026, 6, 15, 12, 0),
+          uuidGenerator: nextUuid,
+        );
+
+    test(
+      'copies out of OS temp path and survives simulated app restart',
+      () async {
+        fs.sourceFiles['/tmp/os_picker_temp_123.mp4'] = validMp4Header;
+        final storeBeforeRestart = createStore();
+
+        final imported = await storeBeforeRestart.importPickedVideo(
+          ownerUserId: ownerA,
+          fileName: 'incline_press.mp4',
+          fileSizeBytes: validMp4Header.length,
+          headerBytes: validMp4Header,
+          sourceFilePath: '/tmp/os_picker_temp_123.mp4',
+        );
+        expect(imported, isA<CustomExerciseVideoImportSuccess>());
+        final attachment =
+            (imported as CustomExerciseVideoImportSuccess).attachment;
+        expect(
+          attachment.relativePath,
+          startsWith('custom_exercise_videos/$ownerA/'),
+        );
+        expect(attachment.relativePath, isNot(contains('/tmp/')));
+
+        final bound = await storeBeforeRestart.setExerciseAttachment(
+          ownerUserId: ownerA,
+          exerciseId: exerciseId1,
+          attachment: attachment,
+        );
+        expect(bound, isTrue);
+
+        // Simulate OS wiping temp picker file + full app restart with new store instance.
+        fs.sourceFiles.clear();
+        final storeAfterRestart = createStore();
+        final loaded = await storeAfterRestart.readAttachmentForExercise(
+          ownerUserId: ownerA,
+          exerciseId: exerciseId1,
+        );
+        expect(loaded, attachment);
+
+        final resolved = await storeAfterRestart.resolvePlayableAttachment(
+          activeUserId: ownerA,
+          exerciseOwnerUserId: ownerA,
+          attachment: loaded!,
+        );
+        expect(resolved, isA<CustomExerciseMediaReady>());
+        expect(
+          (resolved as CustomExerciseMediaReady).absolutePath,
+          '/app_support/${attachment.relativePath}',
+        );
+      },
     );
-
-    test('copies out of OS temp path and survives simulated app restart', () async {
-      fs.sourceFiles['/tmp/os_picker_temp_123.mp4'] = validMp4Header;
-      final storeBeforeRestart = createStore();
-
-      final imported = await storeBeforeRestart.importPickedVideo(
-        ownerUserId: ownerA,
-        fileName: 'incline_press.mp4',
-        fileSizeBytes: validMp4Header.length,
-        headerBytes: validMp4Header,
-        sourceFilePath: '/tmp/os_picker_temp_123.mp4',
-      );
-      expect(imported, isA<CustomExerciseVideoImportSuccess>());
-      final attachment = (imported as CustomExerciseVideoImportSuccess).attachment;
-      expect(attachment.relativePath, startsWith('custom_exercise_videos/$ownerA/'));
-      expect(attachment.relativePath, isNot(contains('/tmp/')));
-
-      final bound = await storeBeforeRestart.setExerciseAttachment(
-        ownerUserId: ownerA,
-        exerciseId: exerciseId1,
-        attachment: attachment,
-      );
-      expect(bound, isTrue);
-
-      // Simulate OS wiping temp picker file + full app restart with new store instance.
-      fs.sourceFiles.clear();
-      final storeAfterRestart = createStore();
-      final loaded = await storeAfterRestart.readAttachmentForExercise(
-        ownerUserId: ownerA,
-        exerciseId: exerciseId1,
-      );
-      expect(loaded, attachment);
-
-      final resolved = await storeAfterRestart.resolvePlayableAttachment(
-        activeUserId: ownerA,
-        exerciseOwnerUserId: ownerA,
-        attachment: loaded!,
-      );
-      expect(resolved, isA<CustomExerciseMediaReady>());
-      expect(
-        (resolved as CustomExerciseMediaReady).absolutePath,
-        '/app_support/${attachment.relativePath}',
-      );
-    });
 
     test('replace deletes old unreferenced file, reference counting preserves shared file', () async {
       fs.sourceFiles['/tmp/v1.mp4'] = validMp4Header;
@@ -541,10 +590,13 @@ void main() {
       await store.purgeOwnerData(ownerA);
       expect(await store.readOwnerAttachments(ownerA), isEmpty);
       expect(fs.deletedOwnerDirs, contains(ownerA));
-      expect(await store.readAttachmentForExercise(
-        ownerUserId: ownerB,
-        exerciseId: exerciseId2,
-      ), attB);
+      expect(
+        await store.readAttachmentForExercise(
+          ownerUserId: ownerB,
+          exerciseId: exerciseId2,
+        ),
+        attB,
+      );
       expect(await fs.fileExistsAndNonEmpty(attB.relativePath), isTrue);
     });
   });
@@ -585,7 +637,10 @@ void main() {
           name: 'Single-Arm Cable Press',
           categoryId: 'chest',
           description: 'Unilateral chest press with strict ribcage control.',
-          instructions: const ['Set handle at chest height.', 'Press smoothly forward.'],
+          instructions: const [
+            'Set handle at chest height.',
+            'Press smoothly forward.',
+          ],
           primaryMuscles: const ['Chest'],
           secondaryMuscles: const ['Triceps'],
           equipment: const [Equipment.cableMachine],
@@ -595,18 +650,24 @@ void main() {
         ),
       );
       expect(createResult, isA<ExerciseRepositorySuccess<Exercise>>());
-      final created = (createResult as ExerciseRepositorySuccess<Exercise>).value;
+      final created =
+          (createResult as ExerciseRepositorySuccess<Exercise>).value;
       expect(created.localVideoAttachment, video1);
 
       // Remote Supabase row MUST NOT contain device-local attachment fields or paths.
       final storedRemoteRow = gateway.rowsById[created.id]!;
       expect(storedRemoteRow.containsKey('local_video_attachment'), isFalse);
-      expect(storedRemoteRow.toString(), isNot(contains('custom_exercise_videos')));
+      expect(
+        storedRemoteRow.toString(),
+        isNot(contains('custom_exercise_videos')),
+      );
 
       // Online reload hydrates local attachment.
       final loadedOnline = await repository.getExerciseById(created.id);
       expect(
-        (loadedOnline as ExerciseRepositorySuccess<Exercise?>).value?.localVideoAttachment,
+        (loadedOnline as ExerciseRepositorySuccess<Exercise?>)
+            .value
+            ?.localVideoAttachment,
         video1,
       );
 
@@ -614,7 +675,8 @@ void main() {
       gateway.failWithUnavailable = true;
       final loadedOffline = await repository.getCustomExercises();
       expect(loadedOffline, isA<ExerciseRepositorySuccess<List<Exercise>>>());
-      final offlineList = (loadedOffline as ExerciseRepositorySuccess<List<Exercise>>).value;
+      final offlineList =
+          (loadedOffline as ExerciseRepositorySuccess<List<Exercise>>).value;
       expect(offlineList.single.localVideoAttachment, video1);
       gateway.failWithUnavailable = false;
 
@@ -631,7 +693,9 @@ void main() {
       );
       expect(updatedResult, isA<ExerciseRepositorySuccess<Exercise>>());
       expect(
-        (updatedResult as ExerciseRepositorySuccess<Exercise>).value.localVideoAttachment,
+        (updatedResult as ExerciseRepositorySuccess<Exercise>)
+            .value
+            .localVideoAttachment,
         video2,
       );
       expect(await fs.fileExistsAndNonEmpty(video1.relativePath), isFalse);
@@ -640,10 +704,13 @@ void main() {
       // Delete custom exercise -> removes local video binding & underlying file.
       final deleted = await repository.deleteCustomExercise(created.id);
       expect(deleted, isA<ExerciseRepositorySuccess<void>>());
-      expect(await mediaStore.readAttachmentForExercise(
-        ownerUserId: ownerA,
-        exerciseId: created.id,
-      ), isNull);
+      expect(
+        await mediaStore.readAttachmentForExercise(
+          ownerUserId: ownerA,
+          exerciseId: created.id,
+        ),
+        isNull,
+      );
       expect(await fs.fileExistsAndNonEmpty(video2.relativePath), isFalse);
     });
   });
@@ -776,7 +843,10 @@ class _InMemoryCustomExerciseGateway implements CustomExerciseGateway {
   }
 
   @override
-  Future<ExerciseDataRow> insertOwned(String userId, ExerciseDataRow row) async {
+  Future<ExerciseDataRow> insertOwned(
+    String userId,
+    ExerciseDataRow row,
+  ) async {
     _checkAvailable();
     final stored = Map<String, dynamic>.from(row)..['user_id'] = userId;
     rowsById[stored['id'] as String] = stored;

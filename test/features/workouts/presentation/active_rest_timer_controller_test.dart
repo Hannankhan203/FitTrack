@@ -65,7 +65,10 @@ void main() {
     name: 'Custom Mobility Drill',
     categoryId: 'core',
     description: 'Custom exercise without default rest.',
-    instructions: const ['Move smoothly with control.'],
+    instructions: const [
+      'Set a balanced posture and brace your core.',
+      'Move smoothly with control through the full range.',
+    ],
     primaryMuscles: const ['Core'],
     difficulty: ExerciseDifficulty.beginner,
     type: ExerciseType.bodyweight,

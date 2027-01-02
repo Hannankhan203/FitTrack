@@ -80,9 +80,8 @@ Widget _hostApp({
     theme: AppTheme.light,
     darkTheme: AppTheme.dark,
     builder: (context, child) => MediaQuery(
-      data: MediaQuery.of(context).copyWith(
-        textScaler: TextScaler.linear(textScale),
-      ),
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(textScale)),
       child: child!,
     ),
     home: Builder(
@@ -551,4 +550,3 @@ Future<void> _scrollPickerTo(WidgetTester tester, Finder target) async {
   expect(targetRect.top, greaterThanOrEqualTo(viewportRect.top - 0.01));
   expect(targetRect.bottom, lessThanOrEqualTo(viewportRect.bottom + 0.01));
 }
-

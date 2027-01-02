@@ -1022,10 +1022,7 @@ void main() {
           themeMode: mode,
           textScale: 2.0,
         );
-        expect(
-          find.byKey(const Key('exercise_details_name')),
-          findsOneWidget,
-        );
+        expect(find.byKey(const Key('exercise_details_name')), findsOneWidget);
         expect(find.text('Difficulty'), findsOneWidget);
         expect(find.text('Intermediate'), findsOneWidget);
         expect(find.text('Exercise type'), findsOneWidget);

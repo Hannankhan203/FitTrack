@@ -512,9 +512,7 @@ class WorkoutTemplateExercise {
         plannedSets: j['planned_sets'] as int,
         targetRepetitions: j['target_repetitions'] as int?,
         resolvedLoad: _parseOptionalTargetLoadFromJson(j),
-        targetRestSeconds: _parseOptionalRestSeconds(
-          j['target_rest_seconds'],
-        ),
+        targetRestSeconds: _parseOptionalRestSeconds(j['target_rest_seconds']),
         notes: j['notes'] as String?,
       );
 }
@@ -693,9 +691,7 @@ class WorkoutSessionExercise {
         plannedSets: j['planned_sets'] as int? ?? 1,
         targetRepetitions: j['target_repetitions'] as int?,
         resolvedLoad: _parseOptionalTargetLoadFromJson(j),
-        targetRestSeconds: _parseOptionalRestSeconds(
-          j['target_rest_seconds'],
-        ),
+        targetRestSeconds: _parseOptionalRestSeconds(j['target_rest_seconds']),
         notes: j['notes'] as String?,
       );
 }

@@ -575,9 +575,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
     await tester.pumpAndSettle();
     expect(find.text('No logged sets'), findsNothing);
-    await tester.ensureVisible(find.byKey(const Key('complete_workout')));
-    await tester.tap(find.byKey(const Key('complete_workout')));
-    await tester.pumpAndSettle();
+    await _scrollActiveAndTap(tester, find.byKey(const Key('complete_workout')));
     await tester.tap(find.widgetWithText(FilledButton, 'Complete'));
     await tester.pumpAndSettle();
     expect(find.text('Completed'), findsOneWidget);
@@ -751,10 +749,7 @@ void main() {
       sets: sets,
       exercises: repository,
     );
-    await tester.ensureVisible(find.byKey(const Key('abandon_workout')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('abandon_workout')));
-    await tester.pumpAndSettle();
+    await _scrollActiveAndTap(tester, find.byKey(const Key('abandon_workout')));
     await tester.tap(find.widgetWithText(FilledButton, 'Abandon'));
     await tester.pumpAndSettle();
     expect(find.text('Abandoned'), findsOneWidget);
@@ -1731,6 +1726,31 @@ Future<void> _scrollHistoryUntilBuilt(
 }
 
 void _noop() {}
+
+Future<void> _scrollActiveAndTap(WidgetTester tester, Finder target) async {
+  final scrollable = find
+      .descendant(
+        of: find.byType(ListView),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        ),
+      )
+      .first;
+  if (target.evaluate().isEmpty) {
+    final position = tester.state<ScrollableState>(scrollable).position;
+    position.jumpTo(position.minScrollExtent);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(target, 200, scrollable: scrollable);
+    await tester.pumpAndSettle();
+  }
+  expect(target, findsOneWidget);
+  await Scrollable.ensureVisible(tester.element(target), alignment: 0.5);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
 
 Future<void> _pumpSettleSafe(WidgetTester tester) async {
   await tester.pump();

@@ -110,9 +110,8 @@ Future<void> _pumpAppShellWithScopes(
                       child: MaterialApp(
                         theme: AppTheme.light,
                         builder: (context, child) => MediaQuery(
-                          data: MediaQuery.of(context).copyWith(
-                            disableAnimations: true,
-                          ),
+                          data: MediaQuery.of(context)
+                              .copyWith(disableAnimations: true),
                           child: child!,
                         ),
                         home: const AppShell(),
@@ -196,7 +195,8 @@ void main() {
         final authController = AuthSessionController(authRepo);
         final repo = FakeMotivationalNotificationRepository()
           ..pendingDestination = const MotivationalNotificationDestination(
-            destination: MotivationalNotificationDestination.destinationMotivation,
+            destination:
+                MotivationalNotificationDestination.destinationMotivation,
           );
         final motivationalController = MotivationalNotificationController(
           repository: repo,
@@ -218,10 +218,7 @@ void main() {
 
         // Destination must remain pending while auth is initializing.
         expect(motivationalController.pendingDestination?.isMotivation, isTrue);
-        expect(
-          find.byType(MotivationalNotificationSettingsPage),
-          findsNothing,
-        );
+        expect(find.byType(MotivationalNotificationSettingsPage), findsNothing);
 
         // Complete auth restore as owner A -> controller activates while
         // preserving the cold-start destination, and AppShell pushes the

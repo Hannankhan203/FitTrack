@@ -378,9 +378,10 @@ class UnavailableMotivationalNotificationRepository
   Future<
     MotivationalNotificationResult<MotivationalNotificationPermissionSnapshot>
   >
-  requestPermission() async => const MotivationalNotificationFailure<
-    MotivationalNotificationPermissionSnapshot
-  >(MotivationalNotificationFailureKind.unsupportedPlatform);
+  requestPermission() async =>
+      const MotivationalNotificationFailure<
+        MotivationalNotificationPermissionSnapshot
+      >(MotivationalNotificationFailureKind.unsupportedPlatform);
 
   @override
   Future<MotivationalNotificationResult<bool>>

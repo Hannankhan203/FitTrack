@@ -99,10 +99,16 @@ void main() {
         expect(find.textContaining('Up to 8 notifications'), findsOneWidget);
 
         // Static catalog example preview (`consistency_01`).
-        expect(find.byKey(const Key('motivation_preview_card')), findsOneWidget);
+        expect(
+          find.byKey(const Key('motivation_preview_card')),
+          findsOneWidget,
+        );
         expect(find.text('Consistency'), findsOneWidget);
         expect(find.text('Small sessions still count'), findsOneWidget);
-        expect(find.textContaining('Pick the shortest version'), findsOneWidget);
+        expect(
+          find.textContaining('Pick the shortest version'),
+          findsOneWidget,
+        );
 
         // Never auto-requests permission on page entry.
         expect(repo.requestPermissionCalls, 0);
@@ -162,7 +168,10 @@ void main() {
           hour: '12',
           minute: '00',
         );
-        expect(find.byKey(const Key('motivation_window_error')), findsOneWidget);
+        expect(
+          find.byKey(const Key('motivation_window_error')),
+          findsOneWidget,
+        );
         // Preserves valid draft count during intermediate invalid editing state.
         expect(find.text('2 notifications per day'), findsOneWidget);
 
@@ -289,7 +298,9 @@ void main() {
         await controller.syncOwner(_ownerA);
 
         await _pumpPage(tester, controller, withNavigatorHost: true);
-        await tester.tap(find.byKey(const Key('open_motivation_settings_host')));
+        await tester.tap(
+          find.byKey(const Key('open_motivation_settings_host')),
+        );
         await tester.pumpAndSettle();
 
         // Enable toggle and increment count -> dirty state visible.
@@ -320,10 +331,7 @@ void main() {
         await tester.tap(discardBtn);
         await tester.pump();
         expect(find.text('3 notifications per day'), findsOneWidget);
-        expect(
-          tester.widget<SwitchListTile>(switchFinder).value,
-          isFalse,
-        );
+        expect(tester.widget<SwitchListTile>(switchFinder).value, isFalse);
 
         // Enable, change count to 4, and save.
         await tester.ensureVisible(switchFinder);
@@ -356,71 +364,68 @@ void main() {
       },
     );
 
-    testWidgets(
-      'shows loading, unavailable, and save failure states cleanly',
-      (tester) async {
-        final loadCompleter =
-            Completer<
-              MotivationalNotificationResult<MotivationalNotificationState>
-            >();
-        final repo = FakeMotivationalNotificationRepository()
-          ..onActivateOwner = (_) => loadCompleter.future;
-        final controller = MotivationalNotificationController(repository: repo);
-        addTearDown(controller.dispose);
+    testWidgets('shows loading, unavailable, and save failure states cleanly', (
+      tester,
+    ) async {
+      final loadCompleter =
+          Completer<
+            MotivationalNotificationResult<MotivationalNotificationState>
+          >();
+      final repo = FakeMotivationalNotificationRepository()
+        ..onActivateOwner = (_) => loadCompleter.future;
+      final controller = MotivationalNotificationController(repository: repo);
+      addTearDown(controller.dispose);
 
-        unawaited(controller.syncOwner(_ownerA));
-        await _pumpPage(tester, controller);
-        expect(find.byKey(const Key('motivation_loading_card')), findsOneWidget);
+      unawaited(controller.syncOwner(_ownerA));
+      await _pumpPage(tester, controller);
+      expect(find.byKey(const Key('motivation_loading_card')), findsOneWidget);
 
-        loadCompleter.complete(
-          MotivationalNotificationSuccess<MotivationalNotificationState>(
-            repo.buildState(ownerUserId: _ownerA),
-          ),
-        );
-        repo.activeOwnerUserId = _ownerA;
-        await tester.pump();
-        await tester.pump();
-        expect(find.byKey(const Key('motivation_loading_card')), findsNothing);
+      loadCompleter.complete(
+        MotivationalNotificationSuccess<MotivationalNotificationState>(
+          repo.buildState(ownerUserId: _ownerA),
+        ),
+      );
+      repo.activeOwnerUserId = _ownerA;
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const Key('motivation_loading_card')), findsNothing);
 
-        // Simulate save failure.
-        repo.onSaveSettings = (_, _) async =>
-            const MotivationalNotificationFailure<
-              MotivationalNotificationState
-            >(
-              MotivationalNotificationFailureKind.storageError,
-              message: 'Could not persist motivational settings.',
-            );
-        final switchFinder = find.byKey(const Key('motivation_master_switch'));
-        await tester.ensureVisible(switchFinder);
-        await tester.tap(switchFinder);
-        await tester.pump();
-        final saveBtn = find.byKey(const Key('motivation_save_button'));
-        await tester.ensureVisible(saveBtn);
-        await tester.tap(saveBtn);
-        await tester.pump();
-        await tester.pump();
-        expect(find.byKey(const Key('motivation_error_banner')), findsOneWidget);
-        expect(
-          find.text('Could not persist motivational settings.'),
-          findsOneWidget,
-        );
+      // Simulate save failure.
+      repo.onSaveSettings = (_, _) async =>
+          const MotivationalNotificationFailure<MotivationalNotificationState>(
+            MotivationalNotificationFailureKind.storageError,
+            message: 'Could not persist motivational settings.',
+          );
+      final switchFinder = find.byKey(const Key('motivation_master_switch'));
+      await tester.ensureVisible(switchFinder);
+      await tester.tap(switchFinder);
+      await tester.pump();
+      final saveBtn = find.byKey(const Key('motivation_save_button'));
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const Key('motivation_error_banner')), findsOneWidget);
+      expect(
+        find.text('Could not persist motivational settings.'),
+        findsOneWidget,
+      );
 
-        // Unsupported platform state.
-        final unsupportedRepo = FakeMotivationalNotificationRepository(
-          isSupported: false,
-        );
-        final unsupportedController = MotivationalNotificationController(
-          repository: unsupportedRepo,
-        );
-        addTearDown(unsupportedController.dispose);
-        await unsupportedController.syncOwner(_ownerA);
-        await _pumpPage(tester, unsupportedController);
-        expect(
-          find.byKey(const Key('motivation_unavailable_banner')),
-          findsOneWidget,
-        );
-      },
-    );
+      // Unsupported platform state.
+      final unsupportedRepo = FakeMotivationalNotificationRepository(
+        isSupported: false,
+      );
+      final unsupportedController = MotivationalNotificationController(
+        repository: unsupportedRepo,
+      );
+      addTearDown(unsupportedController.dispose);
+      await unsupportedController.syncOwner(_ownerA);
+      await _pumpPage(tester, unsupportedController);
+      expect(
+        find.byKey(const Key('motivation_unavailable_banner')),
+        findsOneWidget,
+      );
+    });
 
     testWidgets(
       'preserves dirty draft across background refresh, resets on owner switch, and refreshes status on resume',
@@ -469,7 +474,9 @@ void main() {
           scheduleRevision: 2,
         );
         final callsBeforeResume = repo.getStateCalls;
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
         await tester.pump();
         await tester.pump();
 
@@ -523,7 +530,11 @@ void main() {
           await tester.ensureVisible(finder);
           final size = tester.getSize(finder);
           expect(size.width, greaterThanOrEqualTo(48.0), reason: '$key width');
-          expect(size.height, greaterThanOrEqualTo(48.0), reason: '$key height');
+          expect(
+            size.height,
+            greaterThanOrEqualTo(48.0),
+            reason: '$key height',
+          );
         }
       },
     );

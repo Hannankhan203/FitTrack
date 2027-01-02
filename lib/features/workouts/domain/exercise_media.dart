@@ -284,7 +284,9 @@ final class CustomExerciseVideoAttachment {
       throw const FormatException('Invalid custom exercise video file_name.');
     }
     if (!supportedMimeTypes.contains(mimeType)) {
-      throw const FormatException('Unsupported custom exercise video MIME type.');
+      throw const FormatException(
+        'Unsupported custom exercise video MIME type.',
+      );
     }
     if (fileSizeBytes <= 0 || fileSizeBytes > maxFileSizeBytes) {
       throw const FormatException(
@@ -344,8 +346,7 @@ final class CustomExerciseVideoAttachment {
     'created_at': createdAt.toIso8601String(),
     'storage_scope': storageScope,
     'video_binary_included': false,
-    'export_note':
-        'Metadata only. Device-local video files remain on the device and are not included in this ZIP archive.',
+    'export_note': 'Metadata only. Device-local video files remain on the device and are not included in this ZIP archive.',
   };
 
   factory CustomExerciseVideoAttachment.fromJson(Map<String, dynamic> json) {
@@ -445,7 +446,8 @@ final class CustomExerciseVideoAttachment {
     required String canonicalOwnerId,
     required String mediaId,
     required String extension,
-  }) => 'custom_exercise_videos/${canonicalOwnerId.toLowerCase()}/${mediaId.toLowerCase()}.${extension.toLowerCase()}';
+  }) =>
+      'custom_exercise_videos/${canonicalOwnerId.toLowerCase()}/${mediaId.toLowerCase()}.${extension.toLowerCase()}';
 
   static String? _extractExtension(String fileName) {
     final dot = fileName.lastIndexOf('.');

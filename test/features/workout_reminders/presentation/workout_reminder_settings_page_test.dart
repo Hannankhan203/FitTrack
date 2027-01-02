@@ -208,8 +208,7 @@ void main() {
       (tester) async {
         final now = DateTime(2026, 12, 30, 10, 0); // Wednesday
         final repo = FakeWorkoutReminderRepository(now: () => now);
-        final gate =
-            Completer<WorkoutReminderResult<WorkoutReminderState>>();
+        final gate = Completer<WorkoutReminderResult<WorkoutReminderState>>();
         repo.activateGate = gate;
 
         final trackingRepo = _FakeTrackingScheduleRepository(userId: _ownerA);
@@ -273,7 +272,11 @@ void main() {
               .value,
           isFalse,
         );
-        for (var isoDay = DateTime.monday; isoDay <= DateTime.sunday; isoDay++) {
+        for (
+          var isoDay = DateTime.monday;
+          isoDay <= DateTime.sunday;
+          isoDay++
+        ) {
           expect(
             tester
                 .widget<FilterChip>(
@@ -385,7 +388,11 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        for (final day in [DateTime.monday, DateTime.wednesday, DateTime.friday]) {
+        for (final day in [
+          DateTime.monday,
+          DateTime.wednesday,
+          DateTime.friday,
+        ]) {
           await tester.ensureVisible(
             find.byKey(Key('workout_reminder_weekday_$day')),
           );
@@ -534,9 +541,9 @@ void main() {
 
         expect(trackingRepo.clearCalls, 1);
         expect(
-          trackingController.pendingEntryFor(
-            TrackingScheduleCategory.training,
-          )?.schedule,
+          trackingController
+              .pendingEntryFor(TrackingScheduleCategory.training)
+              ?.schedule,
           isA<UnconfiguredTrackingSchedule>(),
         );
       },
@@ -750,21 +757,23 @@ void main() {
       'preserves last confirmed settings on native failure, prevents duplicate in-flight saves, and handles explicit permissions + resume + owner isolation',
       (tester) async {
         final now = DateTime(2026, 12, 28, 9, 0);
-        final reminderRepo = FakeWorkoutReminderRepository(
-          now: () => now,
-          permission: const WorkoutNotificationPermissionSnapshot(
-            status: WorkoutReminderPermissionStatus.denied,
-            notificationsEnabled: true,
-            channelEnabled: true,
-            runtimePermissionGranted: false,
-            canShowNotification: false,
-            hasRequestedPermission: false,
-          ),
-        )..preservedSettingsByOwner[_ownerA] = WorkoutReminderSettings(
-          masterEnabled: true,
-          remindersPerDay: 3,
-          weekdays: const {1, 3},
-        );
+        final reminderRepo =
+            FakeWorkoutReminderRepository(
+                now: () => now,
+                permission: const WorkoutNotificationPermissionSnapshot(
+                  status: WorkoutReminderPermissionStatus.denied,
+                  notificationsEnabled: true,
+                  channelEnabled: true,
+                  runtimePermissionGranted: false,
+                  canShowNotification: false,
+                  hasRequestedPermission: false,
+                ),
+              )
+              ..preservedSettingsByOwner[_ownerA] = WorkoutReminderSettings(
+                masterEnabled: true,
+                remindersPerDay: 3,
+                weekdays: const {1, 3},
+              );
 
         final controller = WorkoutReminderController(
           repository: reminderRepo,
@@ -909,7 +918,9 @@ void main() {
 
         expect(find.text('6 reminders per day'), findsOneWidget);
         expect(
-          find.text("You've reached the maximum of 6 reminders for these hours."),
+          find.text(
+            "You've reached the maximum of 6 reminders for these hours.",
+          ),
           findsOneWidget,
         );
         expect(
@@ -965,7 +976,9 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('8 reminders per day'), findsOneWidget);
         expect(
-          find.text("You've reached the maximum of 8 reminders for these hours."),
+          find.text(
+            "You've reached the maximum of 8 reminders for these hours.",
+          ),
           findsOneWidget,
         );
         expect(
@@ -986,7 +999,9 @@ void main() {
         );
         expect(find.text('1 reminder per day'), findsOneWidget);
         expect(
-          find.text("You've reached the maximum of 1 reminder for these hours."),
+          find.text(
+            "You've reached the maximum of 1 reminder for these hours.",
+          ),
           findsOneWidget,
         );
         expect(
@@ -1026,7 +1041,9 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('12 reminders per day'), findsOneWidget);
         expect(
-          find.text("You've reached the maximum of 12 reminders for these hours."),
+          find.text(
+            "You've reached the maximum of 12 reminders for these hours.",
+          ),
           findsOneWidget,
         );
         expect(
@@ -1075,7 +1092,9 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.text("You've reached the maximum of 6 reminders for these hours."),
+          find.text(
+            "You've reached the maximum of 6 reminders for these hours.",
+          ),
           findsOneWidget,
         );
         expect(
@@ -1275,7 +1294,9 @@ void main() {
         expect(find.text('16:30'), findsOneWidget);
         expect(find.text('6 reminders per day'), findsOneWidget);
         expect(
-          find.text("You've reached the maximum of 6 reminders for these hours."),
+          find.text(
+            "You've reached the maximum of 6 reminders for these hours.",
+          ),
           findsOneWidget,
         );
         expect(

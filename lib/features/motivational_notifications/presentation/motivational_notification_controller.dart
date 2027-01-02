@@ -546,7 +546,9 @@ class MotivationalNotificationController extends ChangeNotifier {
             switch (result) {
               case MotivationalNotificationSuccess<
                 MotivationalNotificationPermissionSnapshot
-              >(value: final snapshot):
+              >(
+                value: final snapshot,
+              ):
                 _permission = snapshot;
                 final currentState = _notificationState;
                 if (currentState != null) {
@@ -568,7 +570,10 @@ class MotivationalNotificationController extends ChangeNotifier {
                 }
               case MotivationalNotificationFailure<
                 MotivationalNotificationPermissionSnapshot
-              >(kind: final kind, message: final message):
+              >(
+                kind: final kind,
+                message: final message,
+              ):
                 _lastErrorKind = kind;
                 _errorMessage = _describeFailure(kind, fallback: message);
             }

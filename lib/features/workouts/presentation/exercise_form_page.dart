@@ -253,9 +253,9 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
   }
 
   String? _resolveActiveOwnerUserId(BuildContext context) {
-    final mediaScopeOwner = ExerciseMediaScope.maybeOf(
-      context,
-    )?.activeUserIdProvider?.call();
+    final mediaScopeOwner = ExerciseMediaScope.maybeOf(context)
+        ?.activeUserIdProvider
+        ?.call();
     if (mediaScopeOwner != null && mediaScopeOwner.trim().isNotEmpty) {
       return mediaScopeOwner;
     }
@@ -316,8 +316,7 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
     final ownerId = _resolveActiveOwnerUserId(context) ?? _videoOwnerUserId;
     if (ownerId == null || ownerId.trim().isEmpty) {
       setState(() {
-        _videoError =
-            'Sign in to attach a device-local demonstration video to this exercise.';
+        _videoError = 'Sign in to attach a device-local demonstration video to this exercise.';
       });
       return;
     }
@@ -378,8 +377,7 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
           if (!mounted) return;
           setState(() {
             _pickingVideo = false;
-            _videoError =
-                'Could not read the selected video file. Please try another clip.';
+            _videoError = 'Could not read the selected video file. Please try another clip.';
           });
         }
     }
@@ -408,8 +406,7 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
     return _FormSectionCard(
       key: const Key('exercise_form_section_video'),
       title: 'Demonstration video (optional)',
-      subtitle:
-          'Attach a short video from this device (MP4, MOV, or WebM up to 50 MB). Stored privately on this device and never uploaded.',
+      subtitle: 'Attach a short video from this device (MP4, MOV, or WebM up to 50 MB). Stored privately on this device and never uploaded.',
       children: [
         if (_videoError != null) ...[
           Semantics(
@@ -780,9 +777,9 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
     final maxAllowed = isPrimary ? _maxPrimaryMuscles : _maxSecondaryMuscles;
     final initialSelected = MuscleTaxonomy.resolveLabels(target).toSet();
     final blockedByOther = MuscleTaxonomy.resolveLabels(other).toSet();
-    final unmatchedCount = MuscleTaxonomy.resolveWithUnmatched(
-      target,
-    ).unmatched.length;
+    final unmatchedCount = MuscleTaxonomy.resolveWithUnmatched(target)
+        .unmatched
+        .length;
 
     final updatedSelection = await showModalBottomSheet<Set<MuscleGroup>>(
       context: context,
@@ -950,7 +947,10 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
     return int.tryParse(raw);
   }
 
-  String? _validateDefaultRestInput(String? rawValue, {required bool isCardio}) {
+  String? _validateDefaultRestInput(
+    String? rawValue, {
+    required bool isCardio,
+  }) {
     if (isCardio) return null;
     final trimmed = rawValue?.trim() ?? '';
     if (trimmed.isEmpty) return null;
@@ -1160,8 +1160,7 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                           textInputAction: TextInputAction.next,
                           decoration: const InputDecoration(
                             labelText: 'Description *',
-                            hintText:
-                                'Summarize the movement focus and key form intent.',
+                            hintText: 'Summarize the movement focus and key form intent.',
                             alignLabelWithHint: true,
                           ),
                           validator: (value) {
@@ -1390,8 +1389,7 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                       key: const Key('exercise_form_section_muscles'),
                       sectionKey: _musclesSectionKey,
                       title: 'Muscles targeted',
-                      subtitle:
-                          'Select suggestions, browse canonical muscle groups, or add custom muscle names.',
+                      subtitle: 'Select suggestions, browse canonical muscle groups, or add custom muscle names.',
                       children: [
                         _MuscleEditorSubsection(
                           title: isCardio
@@ -1889,8 +1887,7 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                             itemKeyPrefix: 'custom_exercise_safety_tip_',
                             removeKeyPrefix: 'remove_safety_tip_',
                             itemLabelPrefix: 'Safety tip',
-                            hintText:
-                                'e.g., Keep wrists stacked over elbows throughout each rep.',
+                            hintText: 'e.g., Keep wrists stacked over elbows throughout each rep.',
                             addButtonLabel: 'Add safety tip',
                             entries: _safetyTipEntries,
                             maxEntries: _maxSafetyTips,
@@ -1919,8 +1916,7 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
                             itemKeyPrefix: 'custom_exercise_common_mistake_',
                             removeKeyPrefix: 'remove_common_mistake_',
                             itemLabelPrefix: 'Common mistake',
-                            hintText:
-                                'e.g., Letting shoulders shrug toward ears at the top.',
+                            hintText: 'e.g., Letting shoulders shrug toward ears at the top.',
                             addButtonLabel: 'Add common mistake',
                             entries: _commonMistakeEntries,
                             maxEntries: _maxCommonMistakes,
@@ -3112,8 +3108,7 @@ class _InstructionStepField extends StatelessWidget {
 String _failureMessage(ExerciseRepositoryFailureKind kind) => switch (kind) {
   ExerciseRepositoryFailureKind.unauthenticated =>
     'Sign in again before saving custom exercises.',
-  ExerciseRepositoryFailureKind.unavailable =>
-    'Custom exercises are temporarily unavailable. Your changes are still here; retry when available.',
+  ExerciseRepositoryFailureKind.unavailable => 'Custom exercises are temporarily unavailable. Your changes are still here; retry when available.',
   ExerciseRepositoryFailureKind.permissionDenied ||
   ExerciseRepositoryFailureKind.ownershipMismatch =>
     'This exercise cannot be changed by the current account.',
@@ -3121,8 +3116,7 @@ String _failureMessage(ExerciseRepositoryFailureKind kind) => switch (kind) {
     'Some exercise values are invalid. Review the fields and try again.',
   ExerciseRepositoryFailureKind.duplicateName =>
     'You already have a custom exercise with this name.',
-  ExerciseRepositoryFailureKind.unexpected =>
-    'The exercise could not be saved. Your entries are still here; please retry.',
+  ExerciseRepositoryFailureKind.unexpected => 'The exercise could not be saved. Your entries are still here; please retry.',
 };
 
 String _typeLabel(ExerciseType type) => switch (type) {

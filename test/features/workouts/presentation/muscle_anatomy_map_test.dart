@@ -33,23 +33,28 @@ void main() {
       }
     });
 
-    test('primary role takes precedence over secondary role on shared regions', () {
-      final resolved = ResolvedExerciseAnatomy.fromMuscleGroups(
-        primaryMuscles: const [MuscleGroup.upperTrapezius],
-        secondaryMuscles: const [MuscleGroup.trapezius],
-      );
-      expect(
-        resolved.regionRoles[AnatomyRegionId.upperTrapezius],
-        MuscleRole.primary,
-      );
-      expect(
-        resolved.regionRoles[AnatomyRegionId.upperBack],
-        MuscleRole.secondary,
-      );
-      final inspection = resolved.inspectRegion(AnatomyRegionId.upperTrapezius);
-      expect(inspection.muscle, MuscleGroup.upperTrapezius);
-      expect(inspection.role, MuscleRole.primary);
-    });
+    test(
+      'primary role takes precedence over secondary role on shared regions',
+      () {
+        final resolved = ResolvedExerciseAnatomy.fromMuscleGroups(
+          primaryMuscles: const [MuscleGroup.upperTrapezius],
+          secondaryMuscles: const [MuscleGroup.trapezius],
+        );
+        expect(
+          resolved.regionRoles[AnatomyRegionId.upperTrapezius],
+          MuscleRole.primary,
+        );
+        expect(
+          resolved.regionRoles[AnatomyRegionId.upperBack],
+          MuscleRole.secondary,
+        );
+        final inspection = resolved.inspectRegion(
+          AnatomyRegionId.upperTrapezius,
+        );
+        expect(inspection.muscle, MuscleGroup.upperTrapezius);
+        expect(inspection.role, MuscleRole.primary);
+      },
+    );
 
     test('defaults to front view for front-primary exercises and back view for back-primary exercises', () {
       final benchPress = ExerciseCatalog.builtInExercises.firstWhere(
@@ -106,32 +111,35 @@ void main() {
       expect(inspection.isDeepOrSupporting, isTrue);
     });
 
-    test('resolves legacy free-text exercises and preserves unknown labels safely', () {
-      final legacy = Exercise(
-        id: '223e4567-e89b-42d3-a456-426614174901',
-        name: 'Legacy Press',
-        categoryId: 'chest',
-        description: 'Legacy custom exercise without canonical lists.',
-        instructions: const [
-          'Set your grip and brace your core.',
-          'Press evenly to lockout.',
-        ],
-        primaryMuscles: const ['Chest', 'Serratus Anterior'],
-        secondaryMuscles: const ['Mystery Stabilizer'],
-        difficulty: ExerciseDifficulty.intermediate,
-        type: ExerciseType.strength,
-        source: ExerciseSource.custom,
-        ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
-      );
+    test(
+      'resolves legacy free-text exercises and preserves unknown labels safely',
+      () {
+        final legacy = Exercise(
+          id: '223e4567-e89b-42d3-a456-426614174901',
+          name: 'Legacy Press',
+          categoryId: 'chest',
+          description: 'Legacy custom exercise without canonical lists.',
+          instructions: const [
+            'Set your grip and brace your core.',
+            'Press evenly to lockout.',
+          ],
+          primaryMuscles: const ['Chest', 'Serratus Anterior'],
+          secondaryMuscles: const ['Mystery Stabilizer'],
+          difficulty: ExerciseDifficulty.intermediate,
+          type: ExerciseType.strength,
+          source: ExerciseSource.custom,
+          ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+        );
 
-      final resolved = ResolvedExerciseAnatomy.fromExercise(legacy);
-      expect(resolved.primaryMuscles, contains(MuscleGroup.chest));
-      expect(
-        resolved.unmappedLabels,
-        containsAll(['Serratus Anterior', 'Mystery Stabilizer']),
-      );
-      expect(resolved.hasAnyMappedMuscles, isTrue);
-    });
+        final resolved = ResolvedExerciseAnatomy.fromExercise(legacy);
+        expect(resolved.primaryMuscles, contains(MuscleGroup.chest));
+        expect(
+          resolved.unmappedLabels,
+          containsAll(['Serratus Anterior', 'Mystery Stabilizer']),
+        );
+        expect(resolved.hasAnyMappedMuscles, isTrue);
+      },
+    );
   });
 
   group('MuscleAnatomyMap widget', () {
@@ -142,9 +150,8 @@ void main() {
     }) => MaterialApp(
       theme: theme ?? AppTheme.light,
       builder: (context, inner) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          textScaler: TextScaler.linear(textScale),
-        ),
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(textScale)),
         child: inner!,
       ),
       home: Scaffold(
@@ -178,7 +185,10 @@ void main() {
         expect(find.text('Primary'), findsOneWidget);
         expect(find.text('Secondary'), findsOneWidget);
         expect(find.byKey(const Key('anatomy_painter_front')), findsOneWidget);
-        expect(find.byKey(const Key('anatomy_inspection_hint')), findsOneWidget);
+        expect(
+          find.byKey(const Key('anatomy_inspection_hint')),
+          findsOneWidget,
+        );
 
         // Tap the chest region on the front canvas.
         final tapTarget = find.byKey(const Key('anatomy_canvas_tap_target'));
@@ -195,13 +205,17 @@ void main() {
         expect(lastSelected?.role, MuscleRole.primary);
         expect(
           tester
-              .widget<Text>(find.byKey(const Key('anatomy_selected_muscle_name')))
+              .widget<Text>(
+                find.byKey(const Key('anatomy_selected_muscle_name')),
+              )
               .data,
           'Chest',
         );
         expect(
           tester
-              .widget<Text>(find.byKey(const Key('anatomy_selected_muscle_role')))
+              .widget<Text>(
+                find.byKey(const Key('anatomy_selected_muscle_role')),
+              )
               .data,
           'Primary muscle',
         );
@@ -215,7 +229,10 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('anatomy_painter_back')), findsOneWidget);
-        expect(find.byKey(const Key('anatomy_inspection_hint')), findsOneWidget);
+        expect(
+          find.byKey(const Key('anatomy_inspection_hint')),
+          findsOneWidget,
+        );
 
         // Tap triceps on the back view -> identified as Secondary muscle.
         final backRect = tester.getRect(tapTarget);
@@ -233,13 +250,17 @@ void main() {
         expect(lastSelected?.role, MuscleRole.secondary);
         expect(
           tester
-              .widget<Text>(find.byKey(const Key('anatomy_selected_muscle_name')))
+              .widget<Text>(
+                find.byKey(const Key('anatomy_selected_muscle_name')),
+              )
               .data,
           'Triceps',
         );
         expect(
           tester
-              .widget<Text>(find.byKey(const Key('anatomy_selected_muscle_role')))
+              .widget<Text>(
+                find.byKey(const Key('anatomy_selected_muscle_role')),
+              )
               .data,
           'Secondary muscle',
         );
@@ -251,7 +272,10 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(lastSelected, isNull);
-        expect(find.byKey(const Key('anatomy_selection_callout')), findsNothing);
+        expect(
+          find.byKey(const Key('anatomy_selection_callout')),
+          findsNothing,
+        );
         expect(
           find.byKey(const Key('anatomy_selected_muscle_name')),
           findsNothing,
@@ -261,7 +285,10 @@ void main() {
           findsNothing,
         );
         expect(clearButton, findsNothing);
-        expect(find.byKey(const Key('anatomy_inspection_hint')), findsOneWidget);
+        expect(
+          find.byKey(const Key('anatomy_inspection_hint')),
+          findsOneWidget,
+        );
 
         // Unselected anatomy map remains interactive on subsequent taps.
         await _tapAnatomyRegion(tester, AnatomyRegionId.lats);
@@ -269,13 +296,17 @@ void main() {
         expect(lastSelected?.role, isNull);
         expect(
           tester
-              .widget<Text>(find.byKey(const Key('anatomy_selected_muscle_name')))
+              .widget<Text>(
+                find.byKey(const Key('anatomy_selected_muscle_name')),
+              )
               .data,
           'Lats',
         );
         expect(
           tester
-              .widget<Text>(find.byKey(const Key('anatomy_selected_muscle_role')))
+              .widget<Text>(
+                find.byKey(const Key('anatomy_selected_muscle_role')),
+              )
               .data,
           'Not targeted',
         );
@@ -318,7 +349,10 @@ void main() {
             find.byKey(const Key('anatomy_selection_callout')),
             findsOneWidget,
           );
-          expect(find.byKey(const Key('anatomy_inspection_hint')), findsNothing);
+          expect(
+            find.byKey(const Key('anatomy_inspection_hint')),
+            findsNothing,
+          );
 
           // Scroll clear-selection button into view and clear the selection.
           final clearButton = find.byKey(const Key('anatomy_clear_selection'));
@@ -460,9 +494,8 @@ void main() {
         }) => MaterialApp(
           theme: theme,
           builder: (context, inner) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              textScaler: TextScaler.linear(textScale),
-            ),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(textScale)),
             child: inner!,
           ),
           home: Scaffold(
@@ -544,4 +577,3 @@ Future<void> _tapAnatomyRegion(
   await tester.tapAt(globalPoint);
   await tester.pumpAndSettle();
 }
-

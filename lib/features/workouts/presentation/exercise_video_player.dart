@@ -337,8 +337,7 @@ class _ExerciseVideoPlayerCardState extends State<ExerciseVideoPlayerCard> {
       if (_isOnlineSource && widget.isOffline) {
         setState(() {
           _phase = _VideoLoadPhase.offline;
-          _errorMessage =
-              'This demonstration video requires an internet connection. Offline movement diagrams and written instructions remain available.';
+          _errorMessage = 'This demonstration video requires an internet connection. Offline movement diagrams and written instructions remain available.';
         });
         return;
       }
@@ -350,8 +349,7 @@ class _ExerciseVideoPlayerCardState extends State<ExerciseVideoPlayerCard> {
           if (uri == null) {
             setState(() {
               _phase = _VideoLoadPhase.unavailable;
-              _errorMessage =
-                  'This demonstration video reference is currently unavailable.';
+              _errorMessage = 'This demonstration video reference is currently unavailable.';
             });
             return;
           }
@@ -360,8 +358,7 @@ class _ExerciseVideoPlayerCardState extends State<ExerciseVideoPlayerCard> {
           if (kIsWeb && widget.backend == null) {
             setState(() {
               _phase = _VideoLoadPhase.unavailable;
-              _errorMessage =
-                  'Local video file playback is supported on mobile and desktop apps.';
+              _errorMessage = 'Local video file playback is supported on mobile and desktop apps.';
             });
             return;
           }
@@ -407,8 +404,7 @@ class _ExerciseVideoPlayerCardState extends State<ExerciseVideoPlayerCard> {
         if (!mounted || generation != _loadGeneration) return;
         setState(() {
           _phase = _VideoLoadPhase.offline;
-          _errorMessage =
-              'Unable to reach the demonstration video while offline. Check your connection and retry.';
+          _errorMessage = 'Unable to reach the demonstration video while offline. Check your connection and retry.';
         });
       } on Object catch (error) {
         if (!mounted || generation != _loadGeneration) return;
@@ -495,9 +491,7 @@ class _ExerciseVideoPlayerCardState extends State<ExerciseVideoPlayerCard> {
       decoration: BoxDecoration(
         color: colors.surfaceContainerLow,
         borderRadius: BorderRadius.circular(AppRadii.control),
-        border: Border.all(
-          color: colors.outlineVariant.withValues(alpha: 0.6),
-        ),
+        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.6)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.md),
@@ -784,7 +778,10 @@ class _ExerciseVideoPlayerCardState extends State<ExerciseVideoPlayerCard> {
     final colors = theme.colorScheme;
     final prefix = widget.keyPrefix;
     final totalMs = snap.duration.inMilliseconds;
-    final posMs = snap.position.inMilliseconds.clamp(0, totalMs > 0 ? totalMs : 0);
+    final posMs = snap.position.inMilliseconds.clamp(
+      0,
+      totalMs > 0 ? totalMs : 0,
+    );
     final progress = totalMs > 0 ? posMs / totalMs : 0.0;
 
     return Column(
@@ -940,10 +937,8 @@ class _CompactMediaBadge extends StatelessWidget {
           Flexible(
             child: Text(
               label,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: foreground,
-                fontWeight: FontWeight.w600,
-              ),
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: foreground, fontWeight: FontWeight.w600),
             ),
           ),
         ],

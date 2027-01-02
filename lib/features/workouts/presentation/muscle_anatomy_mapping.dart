@@ -19,10 +19,7 @@ enum AnatomyRegionId {
     view: AnatomyViewSide.front,
     defaultMuscle: MuscleGroup.upperChest,
   ),
-  chest(
-    view: AnatomyViewSide.front,
-    defaultMuscle: MuscleGroup.chest,
-  ),
+  chest(view: AnatomyViewSide.front, defaultMuscle: MuscleGroup.chest),
   anteriorDeltoids(
     view: AnatomyViewSide.front,
     defaultMuscle: MuscleGroup.anteriorDeltoids,
@@ -31,10 +28,7 @@ enum AnatomyRegionId {
     view: AnatomyViewSide.front,
     defaultMuscle: MuscleGroup.lateralDeltoids,
   ),
-  biceps(
-    view: AnatomyViewSide.front,
-    defaultMuscle: MuscleGroup.biceps,
-  ),
+  biceps(view: AnatomyViewSide.front, defaultMuscle: MuscleGroup.biceps),
   brachialis(
     view: AnatomyViewSide.front,
     defaultMuscle: MuscleGroup.brachialis,
@@ -48,14 +42,8 @@ enum AnatomyRegionId {
     view: AnatomyViewSide.front,
     defaultMuscle: MuscleGroup.forearmFlexors,
   ),
-  core(
-    view: AnatomyViewSide.front,
-    defaultMuscle: MuscleGroup.core,
-  ),
-  obliques(
-    view: AnatomyViewSide.front,
-    defaultMuscle: MuscleGroup.obliques,
-  ),
+  core(view: AnatomyViewSide.front, defaultMuscle: MuscleGroup.core),
+  obliques(view: AnatomyViewSide.front, defaultMuscle: MuscleGroup.obliques),
   hipFlexors(
     view: AnatomyViewSide.front,
     defaultMuscle: MuscleGroup.hipFlexors,
@@ -65,10 +53,7 @@ enum AnatomyRegionId {
     view: AnatomyViewSide.front,
     defaultMuscle: MuscleGroup.quadriceps,
   ),
-  adductors(
-    view: AnatomyViewSide.front,
-    defaultMuscle: MuscleGroup.adductors,
-  ),
+  adductors(view: AnatomyViewSide.front, defaultMuscle: MuscleGroup.adductors),
   footStabilizersFront(
     view: AnatomyViewSide.front,
     defaultMuscle: MuscleGroup.footStabilizers,
@@ -93,26 +78,14 @@ enum AnatomyRegionId {
     defaultMuscle: MuscleGroup.rotatorCuff,
     isDeepOrSupporting: true,
   ),
-  upperBack(
-    view: AnatomyViewSide.back,
-    defaultMuscle: MuscleGroup.upperBack,
-  ),
-  midBack(
-    view: AnatomyViewSide.back,
-    defaultMuscle: MuscleGroup.midBack,
-  ),
-  lats(
-    view: AnatomyViewSide.back,
-    defaultMuscle: MuscleGroup.lats,
-  ),
+  upperBack(view: AnatomyViewSide.back, defaultMuscle: MuscleGroup.upperBack),
+  midBack(view: AnatomyViewSide.back, defaultMuscle: MuscleGroup.midBack),
+  lats(view: AnatomyViewSide.back, defaultMuscle: MuscleGroup.lats),
   erectorSpinae(
     view: AnatomyViewSide.back,
     defaultMuscle: MuscleGroup.erectorSpinae,
   ),
-  triceps(
-    view: AnatomyViewSide.back,
-    defaultMuscle: MuscleGroup.triceps,
-  ),
+  triceps(view: AnatomyViewSide.back, defaultMuscle: MuscleGroup.triceps),
   brachioradialisBack(
     view: AnatomyViewSide.back,
     defaultMuscle: MuscleGroup.brachioradialis,
@@ -121,14 +94,8 @@ enum AnatomyRegionId {
     view: AnatomyViewSide.back,
     defaultMuscle: MuscleGroup.forearmExtensors,
   ),
-  glutes(
-    view: AnatomyViewSide.back,
-    defaultMuscle: MuscleGroup.glutes,
-  ),
-  hamstrings(
-    view: AnatomyViewSide.back,
-    defaultMuscle: MuscleGroup.hamstrings,
-  ),
+  glutes(view: AnatomyViewSide.back, defaultMuscle: MuscleGroup.glutes),
+  hamstrings(view: AnatomyViewSide.back, defaultMuscle: MuscleGroup.hamstrings),
   gastrocnemius(
     view: AnatomyViewSide.back,
     defaultMuscle: MuscleGroup.gastrocnemius,

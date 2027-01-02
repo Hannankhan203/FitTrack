@@ -149,10 +149,7 @@ typedef LocalExerciseMediaExportLoader =
     Future<Map<String, Map<String, Object?>>> Function(String ownerUserId);
 
 class PersonalDataExportService {
-  const PersonalDataExportService(
-    this._gateway, {
-    this.loadLocalExerciseMedia,
-  });
+  const PersonalDataExportService(this._gateway, {this.loadLocalExerciseMedia});
   final PersonalDataExportGateway _gateway;
   final LocalExerciseMediaExportLoader? loadLocalExerciseMedia;
 
@@ -280,8 +277,7 @@ class PersonalDataExportService {
                   const JsonEncoder.withIndent('  ').convert({
                     'storage_scope': 'device_local',
                     'video_binaries_included': false,
-                    'note':
-                        'Metadata only. Device-local custom exercise video files remain on this device and are not included in this ZIP archive.',
+                    'note': 'Metadata only. Device-local custom exercise video files remain on this device and are not included in this ZIP archive.',
                     'records': localMediaByExercise.values.toList(
                       growable: false,
                     ),

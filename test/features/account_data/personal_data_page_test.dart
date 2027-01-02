@@ -1007,9 +1007,18 @@ void main() {
       const exA = '223e4567-e89b-42d3-a456-426614174011';
       const exB = '223e4567-e89b-42d3-a456-426614174012';
       final validMp4 = Uint8List.fromList([
-        0x00, 0x00, 0x00, 0x18,
-        0x66, 0x74, 0x79, 0x70,
-        0x69, 0x73, 0x6F, 0x6D,
+        0x00,
+        0x00,
+        0x00,
+        0x18,
+        0x66,
+        0x74,
+        0x79,
+        0x70,
+        0x69,
+        0x73,
+        0x6F,
+        0x6D,
       ]);
 
       tester.view.physicalSize = const Size(800, 1200);
@@ -1084,10 +1093,13 @@ void main() {
 
       expect(await mediaStore.readOwnerAttachments(deletedOwner), isEmpty);
       expect(await fs.fileExistsAndNonEmpty(attA.relativePath), isFalse);
-      expect(await mediaStore.readAttachmentForExercise(
-        ownerUserId: otherOwner,
-        exerciseId: exB,
-      ), attB);
+      expect(
+        await mediaStore.readAttachmentForExercise(
+          ownerUserId: otherOwner,
+          exerciseId: exB,
+        ),
+        attB,
+      );
       expect(await fs.fileExistsAndNonEmpty(attB.relativePath), isTrue);
 
       session.dispose();

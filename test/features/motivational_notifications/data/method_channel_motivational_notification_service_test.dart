@@ -146,10 +146,7 @@ void main() {
         await service.openNotificationSettings(),
         isA<MotivationalNotificationSuccess<bool>>(),
       );
-      expect(
-        (await service.consumePendingDestination())?.isMotivation,
-        isTrue,
-      );
+      expect((await service.consumePendingDestination())?.isMotivation, isTrue);
       expect(
         await service.signOut(),
         isA<MotivationalNotificationSuccess<MotivationalNotificationState>>(),
@@ -228,46 +225,43 @@ void main() {
       },
     );
 
-    test(
-      'avoids duplicate destination subscriptions and ignores unrelated targets',
-      () async {
-        final service = MethodChannelMotivationalNotificationService(
-          methodChannel: channel,
-          isAndroidOverride: true,
-        );
-        final received = <MotivationalNotificationDestination>[];
+    test('avoids duplicate destination subscriptions and ignores unrelated targets', () async {
+      final service = MethodChannelMotivationalNotificationService(
+        methodChannel: channel,
+        isAndroidOverride: true,
+      );
+      final received = <MotivationalNotificationDestination>[];
 
-        service.setDestinationHandler(received.add);
-        service.setDestinationHandler(received.add);
+      service.setDestinationHandler(received.add);
+      service.setDestinationHandler(received.add);
 
-        final codec = const StandardMethodCodec();
-        await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-            .handlePlatformMessage(
-              MethodChannelMotivationalNotificationService.methodChannelName,
-              codec.encodeMethodCall(
-                const MethodCall('onOpenDestination', <String, Object?>{
-                  'destination': 'workouts',
-                }),
-              ),
-              (_) {},
-            );
-        await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-            .handlePlatformMessage(
-              MethodChannelMotivationalNotificationService.methodChannelName,
-              codec.encodeMethodCall(
-                const MethodCall('onOpenDestination', <String, Object?>{
-                  'destination': 'motivation',
-                }),
-              ),
-              (_) {},
-            );
+      final codec = const StandardMethodCodec();
+      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage(
+            MethodChannelMotivationalNotificationService.methodChannelName,
+            codec.encodeMethodCall(
+              const MethodCall('onOpenDestination', <String, Object?>{
+                'destination': 'workouts',
+              }),
+            ),
+            (_) {},
+          );
+      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage(
+            MethodChannelMotivationalNotificationService.methodChannelName,
+            codec.encodeMethodCall(
+              const MethodCall('onOpenDestination', <String, Object?>{
+                'destination': 'motivation',
+              }),
+            ),
+            (_) {},
+          );
 
-        expect(received, const <MotivationalNotificationDestination>[
-          MotivationalNotificationDestination(destination: 'motivation'),
-        ]);
+      expect(received, const <MotivationalNotificationDestination>[
+        MotivationalNotificationDestination(destination: 'motivation'),
+      ]);
 
-        service.setDestinationHandler(null);
-      },
-    );
+      service.setDestinationHandler(null);
+    });
   });
 }

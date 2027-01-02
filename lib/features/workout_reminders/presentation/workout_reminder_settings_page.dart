@@ -297,7 +297,9 @@ class _WorkoutReminderSettingsPageState
     if (tracking == null) return false;
     final owner = _controller?.activeOwnerUserId;
     if (owner == null) return true;
-    if (!tracking.initialized || tracking.loading || tracking.loadError != null) {
+    if (!tracking.initialized ||
+        tracking.loading ||
+        tracking.loadError != null) {
       return true;
     }
     return !_sameOwner(tracking.activeOwnerId, owner);
@@ -347,8 +349,9 @@ class _WorkoutReminderSettingsPageState
         weekdays: _draftWeekdays,
       );
 
-  bool get _hasWindowError =>
-      _validationErrors.contains(WorkoutSettingsValidationError.invalidTimeWindow);
+  bool get _hasWindowError => _validationErrors.contains(
+    WorkoutSettingsValidationError.invalidTimeWindow,
+  );
 
   int get _draftEffectiveMaxReminders {
     if (_hasWindowError) return 0;
@@ -359,7 +362,9 @@ class _WorkoutReminderSettingsPageState
   }
 
   bool get _canSave {
-    if (!_canEditControls || _validationErrors.isNotEmpty || !_hasUnsavedChanges) {
+    if (!_canEditControls ||
+        _validationErrors.isNotEmpty ||
+        !_hasUnsavedChanges) {
       return false;
     }
     if (_hasUnsavedWeekdayChanges && _isTrackingBlocked) {
@@ -501,8 +506,7 @@ class _WorkoutReminderSettingsPageState
             _isSubmitting = false;
             _saveSuccessMessage = null;
             _actionError =
-                tracking.errorFor(TrackingScheduleCategory.training) ??
-                'Could not save workout weekdays. Your previous schedule remains active.';
+                tracking.errorFor(TrackingScheduleCategory.training) ?? 'Could not save workout weekdays. Your previous schedule remains active.';
           });
           return;
         }
@@ -529,9 +533,7 @@ class _WorkoutReminderSettingsPageState
             setState(() {
               _isSubmitting = false;
               _saveSuccessMessage = null;
-              _actionError =
-                  controller.errorMessage ??
-                  'Workout days were saved, but native reminder scheduling could not be confirmed. Try saving again.';
+              _actionError = controller.errorMessage ?? 'Workout days were saved, but native reminder scheduling could not be confirmed. Try saving again.';
             });
             return;
           }
@@ -586,8 +588,7 @@ class _WorkoutReminderSettingsPageState
               _lastObservedSavedSettings = persisted;
               _syncSettingsDrafts(persisted);
               _saveSuccessMessage = null;
-              _actionError =
-                  'Reminder preferences were saved, but the next Android workout alarm could not be scheduled. Please try again.';
+              _actionError = 'Reminder preferences were saved, but the next Android workout alarm could not be scheduled. Please try again.';
             });
             return;
           }
@@ -621,8 +622,7 @@ class _WorkoutReminderSettingsPageState
       setState(() {
         _isSubmitting = false;
         _saveSuccessMessage = null;
-        _actionError =
-            'Unable to save workout reminder settings right now. Your previous confirmed settings remain active.';
+        _actionError = 'Unable to save workout reminder settings right now. Your previous confirmed settings remain active.';
       });
     }
   }
@@ -714,10 +714,8 @@ class _WorkoutReminderSettingsPageState
         WorkoutPermissionUiState.channelMissing ||
         WorkoutPermissionUiState.channelBlocked ||
         WorkoutPermissionUiState.notificationsDisabled ||
-        WorkoutPermissionUiState.channelError =>
-          'Settings saved, but Android notification settings currently block workout alerts. Check the status above.',
-        _ =>
-          'Settings saved. Allow notifications above so scheduled workout alerts can appear.',
+        WorkoutPermissionUiState.channelError => 'Settings saved, but Android notification settings currently block workout alerts. Check the status above.',
+        _ => 'Settings saved. Allow notifications above so scheduled workout alerts can appear.',
       };
     }
 
@@ -752,21 +750,16 @@ class _WorkoutReminderSettingsPageState
     }
     final base = switch (kind) {
       WorkoutReminderFailureKind.unsupportedPlatform ||
-      WorkoutReminderFailureKind.unavailable =>
-        'Workout and cardio reminders require Android scheduling and notifications and are unavailable on this platform.',
+      WorkoutReminderFailureKind.unavailable => 'Workout and cardio reminders require Android scheduling and notifications and are unavailable on this platform.',
       WorkoutReminderFailureKind.invalidOwner ||
       WorkoutReminderFailureKind.ownerMismatch =>
         'Sign in again to manage workout reminders for your account.',
       WorkoutReminderFailureKind.invalidSettings ||
       WorkoutReminderFailureKind.invalidSnapshot ||
-      WorkoutReminderFailureKind.invalidArguments =>
-        'Check your workout reminder active window, daily count, and selected days.',
-      WorkoutReminderFailureKind.schedulingFailed =>
-        'Reminder preferences were saved, but the next Android workout alarm could not be scheduled. Please try again.',
-      WorkoutReminderFailureKind.storageError =>
-        'Could not save workout reminder settings on this device. Your previous confirmed settings remain active.',
-      WorkoutReminderFailureKind.unexpected =>
-        'Unable to save workout reminder settings right now. Your previous confirmed settings remain active.',
+      WorkoutReminderFailureKind.invalidArguments => 'Check your workout reminder active window, daily count, and selected days.',
+      WorkoutReminderFailureKind.schedulingFailed => 'Reminder preferences were saved, but the next Android workout alarm could not be scheduled. Please try again.',
+      WorkoutReminderFailureKind.storageError => 'Could not save workout reminder settings on this device. Your previous confirmed settings remain active.',
+      WorkoutReminderFailureKind.unexpected => 'Unable to save workout reminder settings right now. Your previous confirmed settings remain active.',
     };
     return '$prefix$base';
   }
@@ -870,8 +863,7 @@ class _WorkoutReminderSettingsPageState
                   children: [
                     SectionHeader(
                       title: 'Workout and cardio reminders',
-                      subtitle:
-                          'Choose which weekdays to send reminders until you log a gym workout or cardio session.',
+                      subtitle: 'Choose which weekdays to send reminders until you log a gym workout or cardio session.',
                       leading: ExcludeSemantics(
                         child: SizedBox.square(
                           dimension: AppIconSizes.large,
@@ -907,8 +899,7 @@ class _WorkoutReminderSettingsPageState
                       _StatusNoticeBanner(
                         key: const Key('workout_reminder_unavailable_banner'),
                         icon: Icons.phonelink_erase_outlined,
-                        message:
-                            'Workout and cardio reminders require Android scheduling and notifications and are unavailable on this platform.',
+                        message: 'Workout and cardio reminders require Android scheduling and notifications and are unavailable on this platform.',
                         backgroundColor:
                             semantic?.warningContainer ??
                             colors.surfaceContainerHighest,
@@ -922,8 +913,7 @@ class _WorkoutReminderSettingsPageState
                           'workout_reminder_unsupported_schema_banner',
                         ),
                         icon: Icons.error_outline,
-                        message:
-                            'Your saved workout reminder format is not supported by this version of FitTrack. Update the app to manage reminders.',
+                        message: 'Your saved workout reminder format is not supported by this version of FitTrack. Update the app to manage reminders.',
                         backgroundColor: colors.errorContainer,
                         foregroundColor: colors.onErrorContainer,
                       ),
@@ -947,8 +937,7 @@ class _WorkoutReminderSettingsPageState
                       _StatusNoticeBanner(
                         key: const Key('workout_reminder_signed_out_banner'),
                         icon: Icons.person_off_outlined,
-                        message:
-                            'Sign in to configure workout and cardio reminders for your account.',
+                        message: 'Sign in to configure workout and cardio reminders for your account.',
                         backgroundColor: colors.surfaceContainerHighest,
                         foregroundColor: colors.onSurface,
                       ),
@@ -1094,10 +1083,10 @@ class _WorkoutReminderSettingsPageState
     final colors = theme.colorScheme;
     final semantic = theme.extension<AppSemanticColors>();
 
-    final trackingLoading =
-        tracking != null && isSignedIn && tracking.loading;
-    final trackingError =
-        tracking != null && isSignedIn ? tracking.loadError : null;
+    final trackingLoading = tracking != null && isSignedIn && tracking.loading;
+    final trackingError = tracking != null && isSignedIn
+        ? tracking.loadError
+        : null;
     final isTrackingUnavailable =
         tracking != null &&
         isSignedIn &&
@@ -1110,10 +1099,7 @@ class _WorkoutReminderSettingsPageState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Workout days',
-            style: theme.textTheme.titleMedium,
-          ),
+          Text('Workout days', style: theme.textTheme.titleMedium),
           const SizedBox(height: AppSpacing.xs),
           Text(
             'Select the days of the week you want to receive workout and cardio reminders.',
@@ -1174,14 +1160,14 @@ class _WorkoutReminderSettingsPageState
             _StatusNoticeBanner(
               key: const Key('workout_reminder_empty_weekdays_note'),
               icon: Icons.event_busy_outlined,
-              message:
-                  'No workout days selected. No workout reminders will be scheduled, and unselected days are not counted as missed.',
+              message: 'No workout days selected. No workout reminders will be scheduled, and unselected days are not counted as missed.',
               backgroundColor: colors.surfaceContainerHighest,
               foregroundColor: colors.onSurface,
             ),
           ],
-          if (latestTrainingSchedule
-              case FlexibleWeeklyTrackingSchedule(:final daysPerWeek))
+          if (latestTrainingSchedule case FlexibleWeeklyTrackingSchedule(
+            :final daysPerWeek,
+          ))
             if (_draftWeekdays.isEmpty) ...[
               const SizedBox(height: AppSpacing.sm),
               _StatusNoticeBanner(
@@ -1193,8 +1179,7 @@ class _WorkoutReminderSettingsPageState
                     'Your flexible target stays untouched unless you select specific days above and save.',
                 backgroundColor:
                     semantic?.infoContainer ?? colors.surfaceContainerHighest,
-                foregroundColor:
-                    semantic?.onInfoContainer ?? colors.onSurface,
+                foregroundColor: semantic?.onInfoContainer ?? colors.onSurface,
               ),
             ],
           if (tracking != null && _isTrackingAvailableForOwner) ...[
@@ -1217,9 +1202,7 @@ class _WorkoutReminderSettingsPageState
   }) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final startText = formatWorkoutReminderMinuteOfDay(
-      _draftStartMinuteOfDay,
-    );
+    final startText = formatWorkoutReminderMinuteOfDay(_draftStartMinuteOfDay);
     final endText = formatWorkoutReminderMinuteOfDay(_draftEndMinuteOfDay);
 
     return AppCard(
@@ -1227,10 +1210,7 @@ class _WorkoutReminderSettingsPageState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Active reminder hours',
-            style: theme.textTheme.titleMedium,
-          ),
+          Text('Active reminder hours', style: theme.textTheme.titleMedium),
           const SizedBox(height: AppSpacing.xs),
           Text(
             'Reminders are spread randomly inside this same-day window '
@@ -1320,8 +1300,7 @@ class _WorkoutReminderSettingsPageState
 
     final String helperText;
     if (hasWindowError) {
-      helperText =
-          'Choose valid start and end hours above to set your daily reminder count.';
+      helperText = 'Choose valid start and end hours above to set your daily reminder count.';
     } else if (_draftRemindersPerDay >= effectiveMaxReminders) {
       final noun = effectiveMaxReminders == 1 ? 'reminder' : 'reminders';
       helperText =
@@ -1337,10 +1316,7 @@ class _WorkoutReminderSettingsPageState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Daily reminder count',
-            style: theme.textTheme.titleMedium,
-          ),
+          Text('Daily reminder count', style: theme.textTheme.titleMedium),
           const SizedBox(height: AppSpacing.sm),
           Row(
             children: [

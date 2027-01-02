@@ -1127,16 +1127,33 @@ void main() {
       'Brachialis',
     );
     await tester.pumpAndSettle();
+    expect(find.text('5 exercises'), findsOneWidget);
+    await _scrollLibraryUntilVisible(
+      tester,
+      find.byKey(const Key('exercise_name_hammer_curl')),
+    );
     expect(find.text('Hammer Curl'), findsOneWidget);
-    expect(find.text('1 exercise'), findsOneWidget);
 
+    await _scrollLibraryUntilVisible(
+      tester,
+      find.byKey(const Key('exercise_search_field')),
+    );
     await tester.enterText(
       find.byKey(const Key('exercise_search_field')),
       'Lats',
     );
     await tester.pumpAndSettle();
-    expect(find.text('Lat Pulldown'), findsOneWidget);
     expect(find.textContaining('exercises'), findsWidgets);
+    await _scrollLibraryUntilVisible(
+      tester,
+      find.byKey(const Key('exercise_name_lat_pulldown')),
+    );
+    expect(find.text('Lat Pulldown'), findsOneWidget);
+
+    await _scrollLibraryUntilVisible(
+      tester,
+      find.byKey(const Key('exercise_search_field')),
+    );
 
     await tester.enterText(
       find.byKey(const Key('exercise_search_field')),
@@ -2037,7 +2054,7 @@ void main() {
           _customExerciseRow(
             id: '223e4567-e89b-42d3-a456-426614174013',
             name: 'Assault Air Bike',
-            categoryId: 'full_body',
+            categoryId: 'cardio',
             type: 'cardio',
           ),
         ],
@@ -2146,7 +2163,7 @@ void main() {
           _customExerciseRow(
             id: '223e4567-e89b-42d3-a456-426614174014',
             name: 'Ski Erg Intervals',
-            categoryId: 'full_body',
+            categoryId: 'cardio',
             type: 'cardio',
           ),
         ],
@@ -2545,7 +2562,7 @@ void main() {
           _customExerciseRow(
             id: '223e4567-e89b-42d3-a456-426614174021',
             name: 'Air Bike Sprint',
-            categoryId: 'full_body',
+            categoryId: 'cardio',
             type: 'cardio',
           ),
           _customExerciseRow(
@@ -2685,14 +2702,14 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(ListView),
-          matching: find.text('Cardio'),
+          matching: find.text('Cardio · #4020'),
         ),
         findsOneWidget,
       );
       expect(
         find.descendant(
           of: find.byType(ListView),
-          matching: find.text('Full Body'),
+          matching: find.text('Cardio · #4021'),
         ),
         findsOneWidget,
       );
@@ -10031,48 +10048,72 @@ void main() {
         await _open(tester, repository: repo);
 
         // Open collapsible Filters panel.
-        await tester.tap(find.byKey(const Key('exercise_library_more_filters')));
-        await tester.pumpAndSettle();
+        await _scrollLibraryAndTap(
+          tester,
+          find.byKey(const Key('exercise_library_more_filters')),
+        );
         expect(
           find.byKey(const Key('exercise_library_advanced_filters')),
           findsOneWidget,
         );
 
         // Filter by Source = Custom.
-        await tester.tap(find.byKey(const Key('exercise_filter_source_custom')));
-        await tester.pumpAndSettle();
+        await _scrollLibraryAndTap(
+          tester,
+          find.byKey(const Key('exercise_filter_source_custom')),
+        );
+        await _scrollLibraryUntilVisible(
+          tester,
+          find.byKey(const Key('exercise_library_result_count')),
+        );
         expect(
           tester
               .widget<Text>(find.byKey(const Key('exercise_library_result_count')))
               .data,
           '1 exercise',
         );
-        expect(find.text('Custom Landmine Press'), findsOneWidget);
+        await _scrollLibraryUntilVisible(
+          tester,
+          find.byKey(const Key('exercise_library_active_source')),
+        );
         expect(
           find.byKey(const Key('exercise_library_active_source')),
           findsOneWidget,
         );
+        await _scrollLibraryUntilVisible(
+          tester,
+          find.text('Custom Landmine Press'),
+        );
+        expect(find.text('Custom Landmine Press'), findsOneWidget);
 
         // Combine with secondary canonical MuscleGroup = Triceps -> still matches!
-        await tester.ensureVisible(
+        await _scrollLibraryAndTap(
+          tester,
           find.byKey(const Key('exercise_filter_muscle_triceps')),
         );
-        await tester.tap(find.byKey(const Key('exercise_filter_muscle_triceps')));
-        await tester.pumpAndSettle();
-        expect(find.text('Custom Landmine Press'), findsOneWidget);
+        await _scrollLibraryUntilVisible(
+          tester,
+          find.byKey(const Key('exercise_library_active_muscle')),
+        );
         expect(
           find.byKey(const Key('exercise_library_active_muscle')),
           findsOneWidget,
         );
+        await _scrollLibraryUntilVisible(
+          tester,
+          find.text('Custom Landmine Press'),
+        );
+        expect(find.text('Custom Landmine Press'), findsOneWidget);
 
         // Combine with Equipment = Dumbbell -> empty state with Show all exercises.
-        await tester.ensureVisible(
+        await _scrollLibraryAndTap(
+          tester,
           find.byKey(const Key('exercise_filter_equipment_dumbbell')),
         );
-        await tester.tap(
-          find.byKey(const Key('exercise_filter_equipment_dumbbell')),
+        await _scrollLibraryUntilVisible(
+          tester,
+          find.byKey(const Key('exercise_library_empty_state')),
         );
-        await tester.pumpAndSettle();
         expect(
           find.byKey(const Key('exercise_library_empty_state')),
           findsOneWidget,
@@ -10083,14 +10124,16 @@ void main() {
         final equipmentChip = find.byKey(
           const Key('exercise_library_active_equipment'),
         );
+        await _scrollLibraryUntilVisible(tester, equipmentChip);
         final deleteEquipment = find.descendant(
           of: equipmentChip,
           matching: find.byIcon(Icons.cancel),
         );
-        await tester.ensureVisible(deleteEquipment);
-        await tester.tap(deleteEquipment);
-        await tester.pumpAndSettle();
-        expect(find.text('Custom Landmine Press'), findsOneWidget);
+        await _scrollLibraryAndTap(tester, deleteEquipment);
+        await _scrollLibraryUntilVisible(
+          tester,
+          find.byKey(const Key('exercise_library_active_source')),
+        );
         expect(
           find.byKey(const Key('exercise_library_active_equipment')),
           findsNothing,
@@ -10099,15 +10142,21 @@ void main() {
           find.byKey(const Key('exercise_library_active_source')),
           findsOneWidget,
         );
+        await _scrollLibraryUntilVisible(
+          tester,
+          find.text('Custom Landmine Press'),
+        );
+        expect(find.text('Custom Landmine Press'), findsOneWidget);
 
         // Reset all filters restores full catalog + custom exercise (57 total).
-        await tester.ensureVisible(
+        await _scrollLibraryAndTap(
+          tester,
           find.byKey(const Key('exercise_library_reset_all_filters')),
         );
-        await tester.tap(
-          find.byKey(const Key('exercise_library_reset_all_filters')),
+        await _scrollLibraryUntilVisible(
+          tester,
+          find.byKey(const Key('exercise_library_result_count')),
         );
-        await tester.pumpAndSettle();
         expect(
           tester
               .widget<Text>(find.byKey(const Key('exercise_library_result_count')))
@@ -10132,31 +10181,32 @@ void main() {
         });
 
         await _open(tester, textScale: 2.0);
-        await tester.ensureVisible(
+        await _scrollLibraryAndTap(
+          tester,
           find.byKey(const Key('exercise_library_more_filters')),
         );
-        await tester.tap(find.byKey(const Key('exercise_library_more_filters')));
-        await tester.pumpAndSettle();
 
-        await tester.ensureVisible(
+        await _scrollLibraryAndTap(
+          tester,
           find.byKey(const Key('exercise_filter_type_bodyweight')),
         );
-        await tester.tap(
-          find.byKey(const Key('exercise_filter_type_bodyweight')),
-        );
-        await tester.pumpAndSettle();
 
-        await tester.ensureVisible(
+        await _scrollLibraryAndTap(
+          tester,
           find.byKey(const Key('exercise_filter_difficulty_beginner')),
         );
-        await tester.tap(
-          find.byKey(const Key('exercise_filter_difficulty_beginner')),
-        );
-        await tester.pumpAndSettle();
 
+        await _scrollLibraryUntilVisible(
+          tester,
+          find.byKey(const Key('exercise_library_active_type')),
+        );
         expect(
           find.byKey(const Key('exercise_library_active_type')),
           findsOneWidget,
+        );
+        await _scrollLibraryUntilVisible(
+          tester,
+          find.byKey(const Key('exercise_library_active_difficulty')),
         );
         expect(
           find.byKey(const Key('exercise_library_active_difficulty')),
@@ -10289,6 +10339,42 @@ Finder _loggingScrollable() {
       return !isNested;
     }),
   );
+}
+
+Finder _libraryScrollable() => find
+    .descendant(
+      of: find.byKey(const Key('exercise_library_scroll')),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      ),
+    )
+    .first;
+
+Future<void> _scrollLibraryUntilVisible(
+  WidgetTester tester,
+  Finder target,
+) async {
+  await tester.pumpAndSettle();
+  final scrollable = _libraryScrollable();
+  if (target.evaluate().isEmpty) {
+    final position = tester.state<ScrollableState>(scrollable).position;
+    position.jumpTo(position.minScrollExtent);
+    await tester.pumpAndSettle();
+    if (target.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(target, 200, scrollable: scrollable);
+      await tester.pumpAndSettle();
+    }
+  }
+  expect(target, findsOneWidget);
+  await Scrollable.ensureVisible(tester.element(target), alignment: 0.5);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _scrollLibraryAndTap(WidgetTester tester, Finder target) async {
+  await _scrollLibraryUntilVisible(tester, target);
+  await tester.tap(target);
+  await tester.pumpAndSettle();
 }
 
 Future<void> _scrollLoggingAndTap(WidgetTester tester, Finder target) async {

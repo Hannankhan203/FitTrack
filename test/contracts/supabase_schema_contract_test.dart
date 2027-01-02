@@ -2780,10 +2780,7 @@ void main() {
         'create or replace function public.fittrack_text_array_max_length(',
       ),
     );
-    expect(
-      migration032,
-      contains('set search_path = pg_catalog, public'),
-    );
+    expect(migration032, contains('set search_path = pg_catalog, public'));
     expect(
       migration032,
       contains(
@@ -2824,10 +2821,7 @@ void main() {
       );
     }
 
-    expect(
-      migration032,
-      contains('default_rest_seconds between 15 and 600'),
-    );
+    expect(migration032, contains('default_rest_seconds between 15 and 600'));
     expect(
       migration032,
       contains('not (primary_muscle_groups && secondary_muscle_groups)'),
@@ -2880,16 +2874,15 @@ void main() {
 
     expect(
       migration033,
-      contains('target_rest_seconds is null or target_rest_seconds between 15 and 600'),
+      contains(
+        'target_rest_seconds is null or target_rest_seconds between 15 and 600',
+      ),
     );
     expect(
       migration033,
       contains('e.target_rest_seconds not between 15 and 600'),
     );
-    expect(
-      migration033,
-      contains('e.target_rest_seconds, e.notes'),
-    );
+    expect(migration033, contains('e.target_rest_seconds, e.notes'));
     expect(
       migration033,
       contains(
@@ -2919,8 +2912,14 @@ void main() {
     }
 
     // Purely additive: preserves existing rows, v1/v2 RPCs, policies, and table grants.
-    expect(migration033, isNot(contains('update public.workout_template_exercises')));
-    expect(migration033, isNot(contains('update public.workout_session_exercises')));
+    expect(
+      migration033,
+      isNot(contains('update public.workout_template_exercises')),
+    );
+    expect(
+      migration033,
+      isNot(contains('update public.workout_session_exercises')),
+    );
     expect(migration033, isNot(contains('drop column')));
     expect(migration033, isNot(contains('drop policy')));
     expect(migration033, isNot(contains('create policy')));

@@ -41,8 +41,7 @@ final class ExerciseFilterCriteria {
       (source != ExerciseSourceFilter.all ? 1 : 0) + attributeFilterCount;
 
   /// Whether any structured filter (excluding text search) is active.
-  bool get hasNonQueryFilters =>
-      categoryId != null || panelFilterCount > 0;
+  bool get hasNonQueryFilters => categoryId != null || panelFilterCount > 0;
 
   /// Whether either a text query or any structured filter is active.
   bool get hasActiveFilters => hasQuery || hasNonQueryFilters;
@@ -138,8 +137,7 @@ List<Exercise> filterExercises({
         ExerciseSourceFilter.all => true,
         ExerciseSourceFilter.builtIn =>
           exercise.source == ExerciseSource.builtIn,
-        ExerciseSourceFilter.custom =>
-          exercise.source == ExerciseSource.custom,
+        ExerciseSourceFilter.custom => exercise.source == ExerciseSource.custom,
       };
       if (!sourceMatches) return false;
       if (effectiveCategoryId != null &&
@@ -184,16 +182,17 @@ List<Exercise> filterExercises({
                 group.displayName.toLowerCase().contains(normalizedQuery),
           ) ||
           exercise.equipment.any(
-            (item) => exerciseEquipmentLabel(
-              item,
-            ).toLowerCase().contains(normalizedQuery),
+            (item) =>
+                exerciseEquipmentLabel(item)
+                    .toLowerCase()
+                    .contains(normalizedQuery),
           ) ||
-          exerciseDifficultyLabel(
-            exercise.difficulty,
-          ).toLowerCase().contains(normalizedQuery) ||
-          exerciseTypeLabel(
-            exercise.type,
-          ).toLowerCase().contains(normalizedQuery);
+          exerciseDifficultyLabel(exercise.difficulty)
+              .toLowerCase()
+              .contains(normalizedQuery) ||
+          exerciseTypeLabel(exercise.type)
+              .toLowerCase()
+              .contains(normalizedQuery);
     }),
   );
 }

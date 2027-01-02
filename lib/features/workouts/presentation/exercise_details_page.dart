@@ -391,8 +391,7 @@ class _ExerciseDetailsContent extends StatelessWidget {
         : exercise.secondaryMuscleGroups
               .map((group) => group.displayName)
               .toList(growable: false);
-    final restSeconds =
-        !exercise.isCardio ? exercise.defaultRestSeconds : null;
+    final restSeconds = !exercise.isCardio ? exercise.defaultRestSeconds : null;
     final defaultLoadSummary = _formatExerciseDefaultLoad(exercise);
     final illustration = exercise.source == ExerciseSource.builtIn
         ? ExerciseMediaCatalog.illustrationForExerciseId(exercise.id)
@@ -688,8 +687,7 @@ class _ExerciseDetailsContent extends StatelessWidget {
                     icon: Icons.timer_outlined,
                     valueKey: const Key('exercise_default_rest_value'),
                     value: formatRestDurationCompact(restSeconds),
-                    caption:
-                        'Default rest between sets. Adjustable in templates and during an active workout.',
+                    caption: 'Default rest between sets. Adjustable in templates and during an active workout.',
                   ),
                 ),
               ],
@@ -1290,7 +1288,11 @@ class _MetadataSummaryRow extends StatelessWidget {
               borderRadius: BorderRadius.circular(AppRadii.control),
               border: Border.all(color: colors.outlineVariant),
             ),
-            child: Icon(icon, size: AppIconSizes.standard, color: colors.primary),
+            child: Icon(
+              icon,
+              size: AppIconSizes.standard,
+              color: colors.primary,
+            ),
           ),
         ),
         const SizedBox(width: AppSpacing.md),

@@ -306,6 +306,31 @@ Future<void> _pushScopedPage(
   await tester.pumpAndSettle();
 }
 
+Future<void> _scrollActiveAndTap(WidgetTester tester, Finder target) async {
+  final scrollable = find
+      .descendant(
+        of: find.byType(ListView),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        ),
+      )
+      .first;
+  if (target.evaluate().isEmpty) {
+    final position = tester.state<ScrollableState>(scrollable).position;
+    position.jumpTo(position.minScrollExtent);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(target, 200, scrollable: scrollable);
+    await tester.pumpAndSettle();
+  }
+  expect(target, findsOneWidget);
+  await Scrollable.ensureVisible(tester.element(target), alignment: 0.5);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
 Future<WorkoutReminderController> _createController({
   required DateTime Function() now,
   required FakeWorkoutReminderRepository reminderRepo,
@@ -385,9 +410,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.ensureVisible(find.byKey(const Key('complete_workout')));
-        await tester.tap(find.byKey(const Key('complete_workout')));
-        await tester.pumpAndSettle();
+        await _scrollActiveAndTap(
+          tester,
+          find.byKey(const Key('complete_workout')),
+        );
         await tester.tap(find.widgetWithText(FilledButton, 'Complete'));
         await tester.pumpAndSettle();
         await todayController.waitForPendingOperations();
@@ -432,9 +458,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.ensureVisible(find.byKey(const Key('complete_workout')));
-        await tester.tap(find.byKey(const Key('complete_workout')));
-        await tester.pumpAndSettle();
+        await _scrollActiveAndTap(
+          tester,
+          find.byKey(const Key('complete_workout')),
+        );
         await tester.tap(find.widgetWithText(FilledButton, 'Complete'));
         await tester.pumpAndSettle();
         await overnightController.waitForPendingOperations();
@@ -480,9 +507,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.ensureVisible(find.byKey(const Key('complete_workout')));
-        await tester.tap(find.byKey(const Key('complete_workout')));
-        await tester.pumpAndSettle();
+        await _scrollActiveAndTap(
+          tester,
+          find.byKey(const Key('complete_workout')),
+        );
         await tester.tap(find.widgetWithText(FilledButton, 'Complete'));
         await tester.pumpAndSettle();
         await failController.waitForPendingOperations();
@@ -493,9 +521,10 @@ void main() {
           syncsBeforeFailure,
         );
 
-        await tester.ensureVisible(find.byKey(const Key('abandon_workout')));
-        await tester.tap(find.byKey(const Key('abandon_workout')));
-        await tester.pumpAndSettle();
+        await _scrollActiveAndTap(
+          tester,
+          find.byKey(const Key('abandon_workout')),
+        );
         await tester.tap(find.widgetWithText(FilledButton, 'Abandon'));
         await tester.pumpAndSettle();
         await failController.waitForPendingOperations();

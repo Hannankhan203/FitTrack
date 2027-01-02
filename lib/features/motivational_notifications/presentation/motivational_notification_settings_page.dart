@@ -292,9 +292,8 @@ class _MotivationalNotificationSettingsPageState
       MotivationalNotificationSettings.minMinuteOfDay,
       MotivationalNotificationSettings.maxMinuteOfDay,
     );
-    return MaterialLocalizations.of(context).formatTimeOfDay(
-      TimeOfDay(hour: clamped ~/ 60, minute: clamped % 60),
-    );
+    return MaterialLocalizations.of(context)
+        .formatTimeOfDay(TimeOfDay(hour: clamped ~/ 60, minute: clamped % 60));
   }
 
   Future<void> _pickTime({required bool isStart}) async {
@@ -825,7 +824,9 @@ class _MotivationalNotificationSettingsPageState
                                   _validationErrors.isEmpty) ...[
                                 Text(
                                   'You have unsaved changes.',
-                                  key: const Key('motivation_unsaved_indicator'),
+                                  key: const Key(
+                                    'motivation_unsaved_indicator',
+                                  ),
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: colors.primary,
                                     fontWeight: FontWeight.w600,

@@ -22,33 +22,36 @@ void main() {
   });
 
   group('MuscleTaxonomy', () {
-    test('maps every muscle label across all 56 built-in exercises cleanly', () {
-      for (final exercise in ExerciseCatalog.builtInExercises) {
-        final primaryResult = MuscleTaxonomy.resolveWithUnmatched(
-          exercise.primaryMuscles,
-        );
-        final secondaryResult = MuscleTaxonomy.resolveWithUnmatched(
-          exercise.secondaryMuscles,
-        );
+    test(
+      'maps every muscle label across all 56 built-in exercises cleanly',
+      () {
+        for (final exercise in ExerciseCatalog.builtInExercises) {
+          final primaryResult = MuscleTaxonomy.resolveWithUnmatched(
+            exercise.primaryMuscles,
+          );
+          final secondaryResult = MuscleTaxonomy.resolveWithUnmatched(
+            exercise.secondaryMuscles,
+          );
 
-        expect(
-          primaryResult.unmatched,
-          isEmpty,
-          reason:
-              'Unmatched primary muscle labels on ${exercise.id}: '
-              '${primaryResult.unmatched}',
-        );
-        expect(
-          secondaryResult.unmatched,
-          isEmpty,
-          reason:
-              'Unmatched secondary muscle labels on ${exercise.id}: '
-              '${secondaryResult.unmatched}',
-        );
-        expect(primaryResult.matched, exercise.primaryMuscleGroups);
-        expect(secondaryResult.matched, exercise.secondaryMuscleGroups);
-      }
-    });
+          expect(
+            primaryResult.unmatched,
+            isEmpty,
+            reason:
+                'Unmatched primary muscle labels on ${exercise.id}: '
+                '${primaryResult.unmatched}',
+          );
+          expect(
+            secondaryResult.unmatched,
+            isEmpty,
+            reason:
+                'Unmatched secondary muscle labels on ${exercise.id}: '
+                '${secondaryResult.unmatched}',
+          );
+          expect(primaryResult.matched, exercise.primaryMuscleGroups);
+          expect(secondaryResult.matched, exercise.secondaryMuscleGroups);
+        }
+      },
+    );
 
     test('normalizes known aliases, punctuation, whitespace, and casing', () {
       expect(
@@ -79,14 +82,8 @@ void main() {
         MuscleTaxonomy.tryResolveSingle('Latissimus Dorsi'),
         MuscleGroup.lats,
       );
-      expect(
-        MuscleTaxonomy.tryResolveSingle('Quads'),
-        MuscleGroup.quadriceps,
-      );
-      expect(
-        MuscleTaxonomy.tryResolveSingle('Hams'),
-        MuscleGroup.hamstrings,
-      );
+      expect(MuscleTaxonomy.tryResolveSingle('Quads'), MuscleGroup.quadriceps);
+      expect(MuscleTaxonomy.tryResolveSingle('Hams'), MuscleGroup.hamstrings);
       expect(
         MuscleTaxonomy.tryResolveSingle('Upper Pecs'),
         MuscleGroup.upperChest,
@@ -99,10 +96,7 @@ void main() {
         MuscleTaxonomy.tryResolveSingle('Wrist Extensors'),
         MuscleGroup.forearmExtensors,
       );
-      expect(
-        MuscleTaxonomy.tryResolveSingle('Abdominals'),
-        MuscleGroup.core,
-      );
+      expect(MuscleTaxonomy.tryResolveSingle('Abdominals'), MuscleGroup.core);
     });
 
     test('expands broad legacy aliases while deduplicating in order', () {

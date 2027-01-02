@@ -386,9 +386,7 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
     }
     unawaited(_workoutReminderController?.startDestinationListening());
     _motivationalNotificationController?.bindAuthController(_controller);
-    unawaited(
-      _motivationalNotificationController?.startDestinationListening(),
-    );
+    unawaited(_motivationalNotificationController?.startDestinationListening());
     _handleAuthSessionChangedForMetrics();
     _appearanceController.load();
     _trackingPreferencesController?.load();
@@ -487,53 +485,55 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
                       mediaStore: _exerciseMediaStore,
                       activeUserIdProvider: () => _controller.userId,
                       child: ProfileRepositoryScope(
-                      repositories: widget.profileRepositories,
-                      child: PersonalDataRepositoryScope(
-                        repository: widget.personalDataRepository,
-                        child: AuthRepositoryScope(
-                          repository: widget.authRepository,
-                          sessionController: _controller,
-                          recoveryRedirectUri: widget.recoveryRedirectUri,
-                          signupRedirectUri: widget.signupRedirectUri,
-                          unavailableMessage: widget.authUnavailableMessage,
-                          child: AppearanceControllerScope(
-                            controller: _appearanceController,
-                            child: _maybeAutomaticStepTrackerScope(
-                              controller: _automaticStepTrackerController,
-                              child: _maybeStepNotificationCoordinatorScope(
-                                coordinator: _stepNotificationCoordinator,
-                                child: _maybeHydrationReminderScope(
-                                  controller: _hydrationReminderController,
-                                  child: _maybeNutritionReminderScope(
-                                    controller: _nutritionReminderController,
-                                    child: _maybeWorkoutReminderScope(
-                                      controller: _workoutReminderController,
-                                      child: _maybeMotivationalNotificationScope(
-                                        controller:
-                                            _motivationalNotificationController,
-                                        child: _maybeTrackingPreferencesScope(
+                        repositories: widget.profileRepositories,
+                        child: PersonalDataRepositoryScope(
+                          repository: widget.personalDataRepository,
+                          child: AuthRepositoryScope(
+                            repository: widget.authRepository,
+                            sessionController: _controller,
+                            recoveryRedirectUri: widget.recoveryRedirectUri,
+                            signupRedirectUri: widget.signupRedirectUri,
+                            unavailableMessage: widget.authUnavailableMessage,
+                            child: AppearanceControllerScope(
+                              controller: _appearanceController,
+                              child: _maybeAutomaticStepTrackerScope(
+                                controller: _automaticStepTrackerController,
+                                child: _maybeStepNotificationCoordinatorScope(
+                                  coordinator: _stepNotificationCoordinator,
+                                  child: _maybeHydrationReminderScope(
+                                    controller: _hydrationReminderController,
+                                    child: _maybeNutritionReminderScope(
+                                      controller: _nutritionReminderController,
+                                      child: _maybeWorkoutReminderScope(
+                                        controller: _workoutReminderController,
+                                        child: _maybeMotivationalNotificationScope(
                                           controller:
-                                              _trackingPreferencesController,
-                                          child: AnimatedBuilder(
-                                            animation: _appearanceController,
-                                            builder: (context, _) => AnimatedBuilder(
-                                              animation: _controller,
-                                              builder: (context, _) => MaterialApp(
-                                                key: ValueKey(
-                                                  _controller.generation,
+                                              _motivationalNotificationController,
+                                          child: _maybeTrackingPreferencesScope(
+                                            controller:
+                                                _trackingPreferencesController,
+                                            child: AnimatedBuilder(
+                                              animation: _appearanceController,
+                                              builder: (context, _) => AnimatedBuilder(
+                                                animation: _controller,
+                                                builder: (context, _) => MaterialApp(
+                                                  key: ValueKey(
+                                                    _controller.generation,
+                                                  ),
+                                                  title: AppConfig.appName,
+                                                  debugShowCheckedModeBanner:
+                                                      false,
+                                                  theme: AppTheme.light,
+                                                  darkTheme: AppTheme.dark,
+                                                  themeMode:
+                                                      _appearanceController
+                                                          .themeMode,
+                                                  home:
+                                                      _appearanceController
+                                                          .initialized
+                                                      ? const _AuthGate()
+                                                      : const _AppearanceLoadingPage(),
                                                 ),
-                                                title: AppConfig.appName,
-                                                debugShowCheckedModeBanner:
-                                                    false,
-                                                theme: AppTheme.light,
-                                                darkTheme: AppTheme.dark,
-                                                themeMode: _appearanceController
-                                                    .themeMode,
-                                                home:
-                                                    _appearanceController
-                                                        .initialized
-                                                    ? const _AuthGate()
-                                                    : const _AppearanceLoadingPage(),
                                               ),
                                             ),
                                           ),
@@ -556,7 +556,6 @@ class _FitTrackAppState extends State<FitTrackApp> with WidgetsBindingObserver {
         ),
       ),
     ),
-  ),
   );
 
   Widget _maybeAutomaticStepTrackerScope({

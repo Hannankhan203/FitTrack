@@ -380,7 +380,32 @@ void main() {
     await tester.tap(addExercise);
     await tester.pumpAndSettle();
     final exercise = library.getAllBuiltInExercises().first;
-    await tester.tap(find.byKey(Key('pick_builtIn_${exercise.id}')));
+    final pickerScrollable = find
+        .descendant(
+          of: find.byKey(const Key('template_exercise_picker_scroll')),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          ),
+        )
+        .first;
+    final exerciseOption = find.byKey(Key('pick_builtIn_${exercise.id}'));
+    if (exerciseOption.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        exerciseOption,
+        200,
+        scrollable: pickerScrollable,
+      );
+      await tester.pumpAndSettle();
+    }
+    expect(exerciseOption, findsOneWidget);
+    await Scrollable.ensureVisible(
+      tester.element(exerciseOption),
+      alignment: 0.5,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(exerciseOption);
     await tester.pumpAndSettle();
     await _scrollEditorUntilBuilt(tester, find.text('Exercise plan'));
     expect(find.text('Exercise plan'), findsOneWidget);
@@ -2221,7 +2246,7 @@ void main() {
       await tester.tap(find.byKey(Key('pick_builtIn_${bench.id}')));
       await tester.pumpAndSettle();
 
-      // Reopen on wide viewport: opens constrained dialog <= 520 px and marks Added.
+      // Reopen on wide viewport: opens constrained dialog <= 540 px and marks Added.
       tester.view.physicalSize = const Size(1024, 800);
       await tester.pumpAndSettle();
       await _scrollEditorUntilBuilt(
@@ -2237,7 +2262,7 @@ void main() {
           .first;
       final dialogSurfaceRect = tester.getRect(dialogSurface);
       expect(dialogSurfaceRect.width, greaterThanOrEqualTo(280));
-      expect(dialogSurfaceRect.width, lessThanOrEqualTo(520.5));
+      expect(dialogSurfaceRect.width, lessThanOrEqualTo(540.5));
       expect(dialogSurfaceRect.center.dx, closeTo(512, 0.5));
       await tester.enterText(
         find.byKey(const Key('template_exercise_search')),

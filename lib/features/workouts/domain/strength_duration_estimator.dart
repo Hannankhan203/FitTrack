@@ -98,8 +98,7 @@ StrengthExerciseProfile resolveStrengthExerciseProfile(Exercise? exercise) {
   if (usesBarbell && _multiJointCategories.contains(exercise.categoryId)) {
     return StrengthExerciseProfile.compound;
   }
-  if (usesBarbell &&
-      secondaryGroups.any(_majorMultiJointSynergists.contains)) {
+  if (usesBarbell && secondaryGroups.any(_majorMultiJointSynergists.contains)) {
     return StrengthExerciseProfile.compound;
   }
   if (usesBarbell ||

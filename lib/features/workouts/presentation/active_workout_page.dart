@@ -561,8 +561,7 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage>
     if (!mounted) return;
     switch (result) {
       case WorkoutSuccess<WorkoutSession>(:final value):
-        await _restTimer.clearForSessionEnd();
-        if (!mounted) return;
+        unawaited(_restTimer.clearForSessionEnd());
         if (complete && value.status == WorkoutSessionStatus.completed) {
           unawaited(
             WorkoutReminderScope.syncCompletionIfPresent(

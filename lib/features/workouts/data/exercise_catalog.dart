@@ -139,8 +139,7 @@ class ExerciseCatalog {
       id: 'incline_dumbbell_chest_press',
       name: 'Incline Dumbbell Chest Press',
       categoryId: 'chest',
-      description:
-          'An angled dumbbell press targeting the upper chest while allowing a natural arm path.',
+      description: 'An angled dumbbell press targeting the upper chest while allowing a natural arm path.',
       instructions: const [
         'Set a bench to a 20 to 30 degree incline, rest the dumbbells on your thighs, and kick them cleanly into position as you lie back.',
         'Hold the weights above your upper chest with wrists stacked over elbows and palms angled slightly inward.',
@@ -171,7 +170,8 @@ class ExerciseCatalog {
       id: 'push_up',
       name: 'Push-Up',
       categoryId: 'chest',
-      description: 'A bodyweight horizontal press performed from a stable plank.',
+      description:
+          'A bodyweight horizontal press performed from a stable plank.',
       instructions: const [
         'Place your hands just outside shoulder width with fingers spread, and form a straight line from head to heels.',
         'Brace your core and glutes so the pelvis stays level before starting the descent.',
@@ -231,8 +231,7 @@ class ExerciseCatalog {
       id: 'pec_deck',
       name: 'Pec Deck',
       categoryId: 'chest',
-      description:
-          'A bent-arm machine chest fly where forearms press against vertical pads for isolated chest adduction.',
+      description: 'A bent-arm machine chest fly where forearms press against vertical pads for isolated chest adduction.',
       instructions: const [
         'Adjust the seat height so your upper arms stay parallel to the floor when elbows and forearms rest against the pads.',
         'Sit tall with your upper back and head resting comfortably against the backrest.',
@@ -258,8 +257,7 @@ class ExerciseCatalog {
       id: 'butterfly',
       name: 'Butterfly',
       categoryId: 'chest',
-      description:
-          'A long-lever seated machine fly using extended handles to guide nearly straight arms through a wide chest arc.',
+      description: 'A long-lever seated machine fly using extended handles to guide nearly straight arms through a wide chest arc.',
       instructions: const [
         'Set the seat so the vertical handles line up with mid-chest and place the arm-stop pins in a comfortable start position.',
         'Grip both handles with a soft, fixed bend in the elbows and keep your chest lifted against the backrest.',
@@ -294,10 +292,7 @@ class ExerciseCatalog {
         'Allow the bar to rise under control until your arms extend overhead without letting the shoulders collapse.',
       ],
       primaryMuscleGroups: const [MuscleGroup.lats],
-      secondaryMuscleGroups: const [
-        MuscleGroup.biceps,
-        MuscleGroup.upperBack,
-      ],
+      secondaryMuscleGroups: const [MuscleGroup.biceps, MuscleGroup.upperBack],
       equipment: const [Equipment.cableMachine],
       difficulty: ExerciseDifficulty.beginner,
       defaultRestSeconds: 120,
@@ -356,10 +351,7 @@ class ExerciseCatalog {
         'Extend your arms forward under control until you feel a comfortable upper-back stretch without rounding the lower back.',
       ],
       primaryMuscleGroups: const [MuscleGroup.midBack, MuscleGroup.lats],
-      secondaryMuscleGroups: const [
-        MuscleGroup.upperBack,
-        MuscleGroup.biceps,
-      ],
+      secondaryMuscleGroups: const [MuscleGroup.upperBack, MuscleGroup.biceps],
       equipment: const [Equipment.cableMachine],
       difficulty: ExerciseDifficulty.beginner,
       defaultRestSeconds: 120,
@@ -377,8 +369,7 @@ class ExerciseCatalog {
       id: 'assisted_pull_up',
       name: 'Assisted Pull-Up',
       categoryId: 'back',
-      description:
-          'A machine-assisted vertical pull using adjustable counterbalance support to build pull-up strength.',
+      description: 'A machine-assisted vertical pull using adjustable counterbalance support to build pull-up strength.',
       instructions: const [
         'Select a counterbalance assistance setting (higher weight gives more help), step onto the platform, and grip the upper handles.',
         'Place your knees or feet securely on the assistance pad and lower into a controlled hang with shoulders active.',
@@ -386,10 +377,7 @@ class ExerciseCatalog {
         'Lower steadily back to straight arms, then step onto the side steps before letting the assistance pad rise smoothly.',
       ],
       primaryMuscleGroups: const [MuscleGroup.lats],
-      secondaryMuscleGroups: const [
-        MuscleGroup.biceps,
-        MuscleGroup.upperBack,
-      ],
+      secondaryMuscleGroups: const [MuscleGroup.biceps, MuscleGroup.upperBack],
       equipment: const [Equipment.machine, Equipment.pullUpBar],
       difficulty: ExerciseDifficulty.beginner,
       defaultRestSeconds: 120,
@@ -407,8 +395,7 @@ class ExerciseCatalog {
       id: 'single_arm_dumbbell_row',
       name: 'Single-Arm Dumbbell Row',
       categoryId: 'back',
-      description:
-          'A unilateral row using a single dumbbell and bench support to train each side of the back evenly.',
+      description: 'A unilateral row using a single dumbbell and bench support to train each side of the back evenly.',
       instructions: const [
         'Support one hand and the same-side knee on a flat bench, plant the opposite foot firmly on the floor, and keep your spine neutral.',
         'Hold one dumbbell in the free hand directly beneath your shoulder with the arm extended.',
@@ -441,8 +428,7 @@ class ExerciseCatalog {
       id: 'seated_dumbbell_shoulder_press',
       name: 'Seated Dumbbell Shoulder Press',
       categoryId: 'shoulders',
-      description:
-          'A seated overhead dumbbell press targeting the shoulders and triceps.',
+      description: 'A seated overhead dumbbell press targeting the shoulders and triceps.',
       instructions: const [
         'Set a bench upright (about 75 to 85 degrees), sit with feet planted firmly, and bring dumbbells to shoulder height.',
         'Stack wrists over elbows with elbows angled slightly forward of your torso rather than flared straight out.',
@@ -505,8 +491,7 @@ class ExerciseCatalog {
       id: 'face_pull',
       name: 'Face Pull',
       categoryId: 'shoulders',
-      description:
-          'A cable pull toward the face that trains the rear shoulders and upper back.',
+      description: 'A cable pull toward the face that trains the rear shoulders and upper back.',
       instructions: const [
         'Attach a rope handle to a pulley around upper-chest to face height, grip both ends, and step back into a balanced stance.',
         'Start with arms extended straight ahead and shoulder blades protracted without leaning forward.',
@@ -535,8 +520,7 @@ class ExerciseCatalog {
       id: 'arnold_press',
       name: 'Arnold Press',
       categoryId: 'shoulders',
-      description:
-          'A rotating dumbbell overhead press moving smoothly from a front-racked position to an overhead lockout.',
+      description: 'A rotating dumbbell overhead press moving smoothly from a front-racked position to an overhead lockout.',
       instructions: const [
         'Sit with back support (or stand tall with a braced core) holding dumbbells in front of your shoulders with palms facing you.',
         'Keep elbows tucked under the wrists and ribs stacked over your pelvis.',
@@ -597,7 +581,8 @@ class ExerciseCatalog {
       id: 'barbell_curl',
       name: 'Barbell Curl',
       categoryId: 'biceps',
-      description: 'A standing curl using a barbell to train the elbow flexors.',
+      description:
+          'A standing curl using a barbell to train the elbow flexors.',
       instructions: const [
         'Stand tall with feet hip width and hold the barbell with an underhand grip at about shoulder width.',
         'Keep your upper arms resting near your ribs and wrists straight.',
@@ -628,8 +613,7 @@ class ExerciseCatalog {
       id: 'incline_dumbbell_curl',
       name: 'Incline Dumbbell Curl',
       categoryId: 'biceps',
-      description:
-          'A seated curl that trains the biceps from an extended starting position.',
+      description: 'A seated curl that trains the biceps from an extended starting position.',
       instructions: const [
         'Set a bench to roughly a 45 to 60 degree incline, sit back with shoulders resting on the pad, and let dumbbells hang straight down.',
         'Turn your palms forward and keep your upper arms positioned slightly behind your torso.',
@@ -660,8 +644,7 @@ class ExerciseCatalog {
       id: 'hammer_curl',
       name: 'Hammer Curl',
       categoryId: 'biceps',
-      description:
-          'A neutral-grip curl for the biceps, brachialis, and forearm muscles.',
+      description: 'A neutral-grip curl for the biceps, brachialis, and forearm muscles.',
       instructions: const [
         'Stand tall with a dumbbell in each hand at your sides and palms facing inward toward your thighs.',
         'Keep your elbows close to your ribs and wrists locked in a neutral alignment.',
@@ -930,8 +913,7 @@ class ExerciseCatalog {
       id: 'farmer_carry',
       name: 'Farmer Carry',
       categoryId: 'forearms',
-      description:
-          'A loaded walk that challenges grip endurance, upper-back posture, and trunk stability.',
+      description: 'A loaded walk that challenges grip endurance, upper-back posture, and trunk stability.',
       instructions: const [
         'Stand between two dumbbells, hinge at the hips with a neutral back, and grip both handles evenly.',
         'Stand tall by driving through your legs, pack your shoulders down and slightly back, and brace your core.',
@@ -962,8 +944,7 @@ class ExerciseCatalog {
       id: 'dead_hang',
       name: 'Dead Hang',
       categoryId: 'forearms',
-      description:
-          'An isometric grip and shoulder-endurance hold performed while hanging from a pull-up bar.',
+      description: 'An isometric grip and shoulder-endurance hold performed while hanging from a pull-up bar.',
       instructions: const [
         'Step up to a secure overhead bar and grip it around shoulder width with thumbs wrapped over the bar.',
         'Step off the support smoothly so your body hangs straight with feet clear of the floor.',
@@ -971,10 +952,7 @@ class ExerciseCatalog {
         'End the hold under control by bending your knees toward the step or landing softly rather than dropping abruptly.',
       ],
       primaryMuscleGroups: const [MuscleGroup.forearms],
-      secondaryMuscleGroups: const [
-        MuscleGroup.lats,
-        MuscleGroup.upperBack,
-      ],
+      secondaryMuscleGroups: const [MuscleGroup.lats, MuscleGroup.upperBack],
       equipment: const [Equipment.pullUpBar],
       difficulty: ExerciseDifficulty.beginner,
       type: ExerciseType.bodyweight,
@@ -1038,10 +1016,7 @@ class ExerciseCatalog {
         'Drive through the mid-foot and heel to extend the legs without forcefully locking your knees, then re-engage the safety latches when finished.',
       ],
       primaryMuscleGroups: const [MuscleGroup.quadriceps],
-      secondaryMuscleGroups: const [
-        MuscleGroup.glutes,
-        MuscleGroup.hamstrings,
-      ],
+      secondaryMuscleGroups: const [MuscleGroup.glutes, MuscleGroup.hamstrings],
       equipment: const [Equipment.machine],
       difficulty: ExerciseDifficulty.beginner,
       defaultRestSeconds: 120,
@@ -1060,8 +1035,7 @@ class ExerciseCatalog {
       id: 'bulgarian_split_squat',
       name: 'Bulgarian Split Squat',
       categoryId: 'legs',
-      description:
-          'A single-leg squat with the rear foot elevated behind you for balance, quad, and glute strength.',
+      description: 'A single-leg squat with the rear foot elevated behind you for balance, quad, and glute strength.',
       instructions: const [
         'Stand roughly two to three feet in front of a bench and rest the top of your rear foot comfortably behind you.',
         'Keep your torso tall or slightly hinged forward with hips squared ahead and weight centered over your front foot.',
@@ -1069,10 +1043,7 @@ class ExerciseCatalog {
         'Press through the front foot to stand tall, complete all target reps on that leg, then switch sides and match reps.',
       ],
       primaryMuscleGroups: const [MuscleGroup.quadriceps, MuscleGroup.glutes],
-      secondaryMuscleGroups: const [
-        MuscleGroup.hamstrings,
-        MuscleGroup.core,
-      ],
+      secondaryMuscleGroups: const [MuscleGroup.hamstrings, MuscleGroup.core],
       equipment: const [Equipment.bench],
       difficulty: ExerciseDifficulty.advanced,
       type: ExerciseType.bodyweight,
@@ -1236,8 +1207,7 @@ class ExerciseCatalog {
       id: 'kettlebell_swing',
       name: 'Kettlebell Swing',
       categoryId: 'glutes',
-      description:
-          'A ballistic hip-hinge kettlebell movement combining explosive hip drive with trunk bracing.',
+      description: 'A ballistic hip-hinge kettlebell movement combining explosive hip drive with trunk bracing.',
       instructions: const [
         'Place the kettlebell about a foot in front of your feet, hinge at the hips with a neutral spine, and grip the handle with both hands.',
         'Hike the bell high between your upper thighs while keeping forearms close to the hips.',
@@ -1323,8 +1293,7 @@ class ExerciseCatalog {
       id: 'single_leg_calf_raise',
       name: 'Single-Leg Calf Raise',
       categoryId: 'calves',
-      description:
-          'A unilateral bodyweight heel raise for balanced calf strength and ankle stability.',
+      description: 'A unilateral bodyweight heel raise for balanced calf strength and ankle stability.',
       instructions: const [
         'Stand on one foot with the ball of your foot on a low step or flat floor and lightly touch a wall or rail for balance.',
         'Keep your working knee softly unlocked and your hips level.',
@@ -1447,8 +1416,7 @@ class ExerciseCatalog {
       id: 'cable_woodchop',
       name: 'Cable Woodchop',
       categoryId: 'core',
-      description:
-          'A diagonal cable movement combining controlled trunk rotation and arm motion.',
+      description: 'A diagonal cable movement combining controlled trunk rotation and arm motion.',
       instructions: const [
         'Set a pulley high or low, stand sideways to the machine with feet slightly wider than shoulder width, and hold the handle with both hands.',
         'Brace your core and start with arms extended toward the pulley.',
@@ -1510,8 +1478,7 @@ class ExerciseCatalog {
       id: 'bicycle_crunch',
       name: 'Bicycle Crunch',
       categoryId: 'core',
-      description:
-          'A floor exercise alternating a trunk curl with opposite knee movement.',
+      description: 'A floor exercise alternating a trunk curl with opposite knee movement.',
       instructions: const [
         'Lie on your back with fingertips resting lightly behind your ears, shoulders lifted slightly off the mat, and knees bent above your hips.',
         'Brace your midsection and keep your elbows wide rather than pulling forward on your neck.',
@@ -1519,10 +1486,7 @@ class ExerciseCatalog {
         'Switch sides in a slow, controlled rhythm with steady breathing rather than pedaling fast.',
       ],
       primaryMuscleGroups: const [MuscleGroup.obliques],
-      secondaryMuscleGroups: const [
-        MuscleGroup.core,
-        MuscleGroup.hipFlexors,
-      ],
+      secondaryMuscleGroups: const [MuscleGroup.core, MuscleGroup.hipFlexors],
       equipment: const [Equipment.none],
       difficulty: ExerciseDifficulty.beginner,
       type: ExerciseType.bodyweight,
@@ -1552,10 +1516,7 @@ class ExerciseCatalog {
         'Gradually reduce incline and speed for two to three minutes to cool down, and wait for the belt to stop completely before stepping off.',
       ],
       primaryMuscleGroups: const [MuscleGroup.quadriceps, MuscleGroup.glutes],
-      secondaryMuscleGroups: const [
-        MuscleGroup.hamstrings,
-        MuscleGroup.calves,
-      ],
+      secondaryMuscleGroups: const [MuscleGroup.hamstrings, MuscleGroup.calves],
       equipment: const [Equipment.treadmill],
       difficulty: ExerciseDifficulty.beginner,
       type: ExerciseType.cardio,
@@ -1741,8 +1702,7 @@ class ExerciseCatalog {
       id: 'burpee',
       name: 'Burpee',
       categoryId: 'full_body',
-      description:
-          'A bodyweight sequence moving from standing to a supported plank and back.',
+      description: 'A bodyweight sequence moving from standing to a supported plank and back.',
       instructions: const [
         'Stand tall with feet about shoulder width in a clear workout area and brace your core.',
         'Squat down to place both hands firmly on the floor in front of your feet.',

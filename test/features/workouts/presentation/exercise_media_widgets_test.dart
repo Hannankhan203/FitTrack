@@ -27,76 +27,129 @@ void main() {
   const mediaId1 = '323e4567-e89b-42d3-a456-426614174001';
 
   final validMp4Header = Uint8List.fromList([
-    0x00, 0x00, 0x00, 0x18,
-    0x66, 0x74, 0x79, 0x70,
-    0x69, 0x73, 0x6F, 0x6D,
-    0x00, 0x00, 0x02, 0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x18,
+    0x66,
+    0x74,
+    0x79,
+    0x70,
+    0x69,
+    0x73,
+    0x6F,
+    0x6D,
+    0x00,
+    0x00,
+    0x02,
+    0x00,
   ]);
 
   group('ExerciseIllustrationView & fallback', () {
-    testWidgets('renders offline start-to-end diagram and adapts on 320px / 2.0x text', (tester) async {
-      final asset = ExerciseMediaCatalog.illustrationForExerciseId('barbell_bench_press')!;
+    testWidgets(
+      'renders offline start-to-end diagram and adapts on 320px / 2.0x text',
+      (tester) async {
+        final asset = ExerciseMediaCatalog.illustrationForExerciseId(
+          'barbell_bench_press',
+        )!;
 
-      // Wide viewport -> two columns.
-      tester.view.physicalSize = const Size(600, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+        // Wide viewport -> two columns.
+        tester.view.physicalSize = const Size(600, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: ExerciseIllustrationView(asset: asset),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      expect(find.byKey(const Key('exercise_illustration_offline_badge')), findsOneWidget);
-      expect(find.byKey(const Key('exercise_illustration_two_column')), findsOneWidget);
-      expect(find.byKey(const Key('exercise_illustration_start_panel')), findsOneWidget);
-      expect(find.byKey(const Key('exercise_illustration_end_panel')), findsOneWidget);
-      expect(find.byKey(const Key('exercise_illustration_attribution')), findsOneWidget);
-      expect(tester.takeException(), isNull);
-
-      // Narrow 320px + 2.0x text scale -> stacked layout, zero overflow.
-      tester.view.physicalSize = const Size(320, 568);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark,
-          home: MediaQuery(
-            data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
-            child: Scaffold(
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
               body: SingleChildScrollView(
                 child: ExerciseIllustrationView(asset: asset),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pump();
-      expect(find.byKey(const Key('exercise_illustration_stacked')), findsOneWidget);
-      expect(find.byKey(const Key('exercise_illustration_offline_badge')), findsOneWidget);
-      expect(find.text('Offline movement diagram'), findsOneWidget);
-      expect(find.text('Start -> Finish'), findsOneWidget);
-      expect(find.byKey(const Key('exercise_illustration_start_panel')), findsOneWidget);
-      expect(find.byKey(const Key('exercise_illustration_end_panel')), findsOneWidget);
-      expect(find.text(asset.startCaption), findsOneWidget);
-      expect(find.text(asset.endCaption), findsOneWidget);
-      expect(find.byKey(const Key('exercise_illustration_attribution')), findsOneWidget);
-      expect(
-        tester.getRect(find.byKey(const Key('exercise_illustration_offline_badge'))).right,
-        lessThanOrEqualTo(320.01),
-      );
-      expect(tester.takeException(), isNull);
-    });
+        );
+        await tester.pump();
+        expect(
+          find.byKey(const Key('exercise_illustration_offline_badge')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('exercise_illustration_two_column')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('exercise_illustration_start_panel')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('exercise_illustration_end_panel')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('exercise_illustration_attribution')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+
+        // Narrow 320px + 2.0x text scale -> stacked layout, zero overflow.
+        tester.view.physicalSize = const Size(320, 568);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.dark,
+            home: MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+              child: Scaffold(
+                body: SingleChildScrollView(
+                  child: ExerciseIllustrationView(asset: asset),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(
+          find.byKey(const Key('exercise_illustration_stacked')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('exercise_illustration_offline_badge')),
+          findsOneWidget,
+        );
+        expect(find.text('Offline movement diagram'), findsOneWidget);
+        expect(find.text('Start -> Finish'), findsOneWidget);
+        expect(
+          find.byKey(const Key('exercise_illustration_start_panel')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('exercise_illustration_end_panel')),
+          findsOneWidget,
+        );
+        expect(find.text(asset.startCaption), findsOneWidget);
+        expect(find.text(asset.endCaption), findsOneWidget);
+        expect(
+          find.byKey(const Key('exercise_illustration_attribution')),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .getRect(
+                find.byKey(const Key('exercise_illustration_offline_badge')),
+              )
+              .right,
+          lessThanOrEqualTo(320.01),
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets(
       'wraps offline diagram badge inside card-constrained 320px viewport at 2.0x text scale in light and dark themes',
       (tester) async {
-        final asset = ExerciseMediaCatalog.illustrationForExerciseId('barbell_curl')!;
+        final asset = ExerciseMediaCatalog.illustrationForExerciseId(
+          'barbell_curl',
+        )!;
         tester.view.physicalSize = const Size(320, 640);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
@@ -107,9 +160,8 @@ void main() {
             MaterialApp(
               theme: theme,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                  textScaler: const TextScaler.linear(2.0),
-                ),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
                 child: child!,
               ),
               home: Scaffold(
@@ -127,7 +179,10 @@ void main() {
           );
           await tester.pump();
 
-          expect(find.byKey(const Key('exercise_illustration_stacked')), findsOneWidget);
+          expect(
+            find.byKey(const Key('exercise_illustration_stacked')),
+            findsOneWidget,
+          );
           expect(find.text('Offline movement diagram'), findsOneWidget);
           expect(find.text(asset.startCaption), findsOneWidget);
           expect(find.text(asset.endCaption), findsOneWidget);
@@ -141,7 +196,9 @@ void main() {
       },
     );
 
-    testWidgets('renders neutral fallback when illustration is absent', (tester) async {
+    testWidgets('renders neutral fallback when illustration is absent', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.light,
@@ -153,688 +210,859 @@ void main() {
           ),
         ),
       );
-      expect(find.byKey(const Key('exercise_illustration_fallback')), findsOneWidget);
+      expect(
+        find.byKey(const Key('exercise_illustration_fallback')),
+        findsOneWidget,
+      );
       expect(find.text('No built-in diagram'), findsOneWidget);
     });
   });
 
-  group('ExerciseVideoPlayerCard lazy loading, playback controls & disposal', () {
-    testWidgets('lazy-loads on demand, supports play/pause/resume/replay/mute, and disposes cleanly', (tester) async {
-      final video = ExerciseMediaCatalog.demonstrationVideoForExerciseId('barbell_bench_press')!;
-      final backend = _FakeVideoPlayerBackend();
-      final initCompleter = Completer<void>();
-      backend.nextInitCompleter = initCompleter;
+  group(
+    'ExerciseVideoPlayerCard lazy loading, playback controls & disposal',
+    () {
+      testWidgets(
+        'lazy-loads on demand, supports play/pause/resume/replay/mute, and disposes cleanly',
+        (tester) async {
+          final video = ExerciseMediaCatalog.demonstrationVideoForExerciseId(
+            'barbell_bench_press',
+          )!;
+          final backend = _FakeVideoPlayerBackend();
+          final initCompleter = Completer<void>();
+          backend.nextInitCompleter = initCompleter;
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark,
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: ExerciseVideoPlayerCard(
-                keyPrefix: 'test_video',
-                source: OnlineDemonstrationVideoSource(video),
-                backend: backend,
-              ),
-            ),
-          ),
-        ),
-      );
-
-      // Lazy loading: idle state, zero controllers created yet.
-      expect(find.byKey(const Key('test_video_idle_placeholder')), findsOneWidget);
-      expect(find.byKey(const Key('test_video_online_badge')), findsOneWidget);
-      expect(find.byKey(const Key('test_video_license_badge')), findsOneWidget);
-      expect(find.byKey(const Key('test_video_attribution')), findsOneWidget);
-      expect(backend.createdHandles, isEmpty);
-
-      // Tap Load & play -> enters loading state.
-      await tester.tap(find.byKey(const Key('test_video_load_button')));
-      await tester.pump();
-      expect(find.byKey(const Key('test_video_loading')), findsOneWidget);
-      expect(backend.createdHandles, hasLength(1));
-
-      // Complete initialization -> ready & playing.
-      initCompleter.complete();
-      await tester.pumpAndSettle();
-      final handle = backend.createdHandles.single;
-      expect(find.byKey(const Key('test_video_surface')), findsOneWidget);
-      expect(handle.playCalls, 1);
-      expect(find.text('Pause'), findsOneWidget);
-
-      // Pause -> Resume.
-      await tester.tap(find.byKey(const Key('test_video_play_pause_button')));
-      await tester.pump();
-      expect(handle.pauseCalls, 1);
-      handle.setPosition(const Duration(seconds: 4));
-      await tester.pump();
-      expect(find.text('Resume'), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('test_video_play_pause_button')));
-      await tester.pump();
-      expect(handle.playCalls, 2);
-
-      // Complete playback -> Replay via Replay button.
-      handle.markCompleted();
-      await tester.pump();
-      await tester.tap(find.byKey(const Key('test_video_replay_button')));
-      await tester.pump();
-      expect(handle.lastSeekPosition, Duration.zero);
-      expect(handle.playCalls, 3);
-
-      // Mute / unmute.
-      await tester.tap(find.byKey(const Key('test_video_mute_button')));
-      await tester.pump();
-      expect(handle.lastVolume, 0.0);
-      await tester.tap(find.byKey(const Key('test_video_mute_button')));
-      await tester.pump();
-      expect(handle.lastVolume, 1.0);
-
-      // Unmount disposes controller cleanly.
-      await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SizedBox.shrink())));
-      await tester.pump();
-      expect(handle.disposed, isTrue);
-      expect(backend.activeUndisposedCount, 0);
-    });
-
-    testWidgets('handles offline state, error + retry, and single-controller disposal on source switch', (tester) async {
-      final benchVideo = ExerciseMediaCatalog.demonstrationVideoForExerciseId('barbell_bench_press')!;
-      final squatVideo = ExerciseMediaCatalog.demonstrationVideoForExerciseId('barbell_back_squat')!;
-      final backend = _FakeVideoPlayerBackend();
-
-      // Explicit offline hint blocks network fetch cleanly.
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: ExerciseVideoPlayerCard(
-                keyPrefix: 'offline_video',
-                source: OnlineDemonstrationVideoSource(benchVideo),
-                backend: backend,
-                isOffline: true,
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.tap(find.byKey(const Key('offline_video_load_button')));
-      await tester.pump();
-      expect(find.byKey(const Key('offline_video_offline_state')), findsOneWidget);
-      expect(find.byKey(const Key('offline_video_retry_button')), findsOneWidget);
-      expect(backend.createdHandles, isEmpty);
-
-      // Connectivity returning (isOffline: true -> false) resets offline state
-      // back to idle lazy-load control without auto-downloading.
-      backend.nextInitError = const SocketException('No route to host');
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: ExerciseVideoPlayerCard(
-                keyPrefix: 'retry_video',
-                source: OnlineDemonstrationVideoSource(benchVideo),
-                backend: backend,
-                isOffline: false,
-              ),
-            ),
-          ),
-        ),
-      );
-      expect(find.byKey(const Key('retry_video_load_button')), findsOneWidget);
-      expect(backend.createdHandles, isEmpty);
-
-      // SocketException during init -> offline state; Retry initiates new attempt.
-      await tester.tap(find.byKey(const Key('retry_video_load_button')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('retry_video_offline_state')), findsOneWidget);
-      expect(find.byKey(const Key('retry_video_retry_button')), findsOneWidget);
-      expect(backend.createdHandles, hasLength(1));
-      expect(backend.activeUndisposedCount, 0);
-
-      backend.nextInitError = Exception('Codec failure');
-      await tester.tap(find.byKey(const Key('retry_video_retry_button')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('retry_video_error_state')), findsOneWidget);
-      expect(find.byKey(const Key('retry_video_retry_button')), findsOneWidget);
-      expect(backend.createdHandles, hasLength(2));
-      expect(backend.activeUndisposedCount, 0);
-
-      backend.nextInitError = null;
-      await tester.tap(find.byKey(const Key('retry_video_retry_button')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('retry_video_surface')), findsOneWidget);
-      expect(backend.createdHandles, hasLength(3));
-      expect(backend.activeUndisposedCount, 1);
-      expect(tester.takeException(), isNull);
-
-      // Switching source disposes old controller before creating next.
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: ExerciseVideoPlayerCard(
-                keyPrefix: 'retry_video',
-                source: OnlineDemonstrationVideoSource(squatVideo),
-                backend: backend,
-                autoLoad: true,
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(backend.activeUndisposedCount, 1);
-      expect(backend.createdHandles[backend.createdHandles.length - 2].disposed, isTrue);
-      expect(tester.takeException(), isNull);
-
-      // Unmounting disposes the remaining active controller cleanly.
-      await tester.pumpWidget(
-        const MaterialApp(home: Scaffold(body: SizedBox.shrink())),
-      );
-      await tester.pump();
-      expect(backend.activeUndisposedCount, 0);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets(
-      'exposes retry on runtime playback error, deduplicates rapid retries, and cleans up on dispose while loading',
-      (tester) async {
-        final benchVideo = ExerciseMediaCatalog.demonstrationVideoForExerciseId(
-          'barbell_bench_press',
-        )!;
-        final backend = _FakeVideoPlayerBackend();
-
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.dark,
-            home: Scaffold(
-              body: SingleChildScrollView(
-                child: ExerciseVideoPlayerCard(
-                  keyPrefix: 'runtime_video',
-                  source: OnlineDemonstrationVideoSource(benchVideo),
-                  backend: backend,
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.dark,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: ExerciseVideoPlayerCard(
+                    keyPrefix: 'test_video',
+                    source: OnlineDemonstrationVideoSource(video),
+                    backend: backend,
+                  ),
                 ),
               ),
             ),
-          ),
-        );
+          );
 
-        // Initial load succeeds.
-        await tester.tap(find.byKey(const Key('runtime_video_load_button')));
-        await _pumpUntilFound(
-          tester,
-          find.byKey(const Key('runtime_video_surface')),
-        );
-        expect(backend.createdHandles, hasLength(1));
-        expect(backend.activeUndisposedCount, 1);
+          // Lazy loading: idle state, zero controllers created yet.
+          expect(
+            find.byKey(const Key('test_video_idle_placeholder')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const Key('test_video_online_badge')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const Key('test_video_license_badge')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const Key('test_video_attribution')),
+            findsOneWidget,
+          );
+          expect(backend.createdHandles, isEmpty);
 
-        // Runtime playback failure defers disposal past notifyListeners() and shows Retry.
-        final firstHandle = backend.createdHandles.single;
-        firstHandle.emitPlaybackError('Unsupported codec');
-        expect(firstHandle.disposed, isFalse);
-        await tester.pump();
-        expect(
-          find.byKey(const Key('runtime_video_error_state')),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const Key('runtime_video_retry_button')),
-          findsOneWidget,
-        );
-        expect(firstHandle.disposed, isTrue);
-        expect(backend.activeUndisposedCount, 0);
-        expect(tester.takeException(), isNull);
+          // Tap Load & play -> enters loading state.
+          await tester.tap(find.byKey(const Key('test_video_load_button')));
+          await tester.pump();
+          expect(find.byKey(const Key('test_video_loading')), findsOneWidget);
+          expect(backend.createdHandles, hasLength(1));
 
-        // Rapid repeated taps on Retry while loading do not create duplicate controllers.
-        final retryCompleter = Completer<void>();
-        backend.nextInitCompleter = retryCompleter;
-        await tester.tap(find.byKey(const Key('runtime_video_retry_button')));
-        await tester.tap(find.byKey(const Key('runtime_video_retry_button')));
-        await tester.pump();
-        expect(find.byKey(const Key('runtime_video_loading')), findsOneWidget);
-        expect(backend.createdHandles, hasLength(2));
-        expect(backend.activeUndisposedCount, 1);
+          // Complete initialization -> ready & playing.
+          initCompleter.complete();
+          await tester.pumpAndSettle();
+          final handle = backend.createdHandles.single;
+          expect(find.byKey(const Key('test_video_surface')), findsOneWidget);
+          expect(handle.playCalls, 1);
+          expect(find.text('Pause'), findsOneWidget);
 
-        // Complete retry -> plays cleanly without duplicating controllers.
-        retryCompleter.complete();
-        await _pumpUntilFound(
-          tester,
-          find.byKey(const Key('runtime_video_surface')),
-        );
-        expect(backend.createdHandles, hasLength(2));
-        expect(backend.activeUndisposedCount, 1);
-        expect(backend.createdHandles.last.playCalls, 1);
+          // Pause -> Resume.
+          await tester.tap(
+            find.byKey(const Key('test_video_play_pause_button')),
+          );
+          await tester.pump();
+          expect(handle.pauseCalls, 1);
+          handle.setPosition(const Duration(seconds: 4));
+          await tester.pump();
+          expect(find.text('Resume'), findsOneWidget);
 
-        // Trigger another runtime error, start loading a third handle, then
-        // unmount mid-load to confirm cleanup without leaking controllers.
-        backend.createdHandles.last.emitPlaybackError('Network drop');
-        await tester.pump();
-        expect(
-          find.byKey(const Key('runtime_video_retry_button')),
-          findsOneWidget,
-        );
-        expect(backend.activeUndisposedCount, 0);
+          await tester.tap(
+            find.byKey(const Key('test_video_play_pause_button')),
+          );
+          await tester.pump();
+          expect(handle.playCalls, 2);
 
-        final inFlightCompleter = Completer<void>();
-        backend.nextInitCompleter = inFlightCompleter;
-        await tester.tap(find.byKey(const Key('runtime_video_retry_button')));
-        await tester.pump();
-        expect(find.byKey(const Key('runtime_video_loading')), findsOneWidget);
-        expect(backend.createdHandles, hasLength(3));
-        expect(backend.activeUndisposedCount, 1);
+          // Complete playback -> Replay via Replay button.
+          handle.markCompleted();
+          await tester.pump();
+          await tester.tap(find.byKey(const Key('test_video_replay_button')));
+          await tester.pump();
+          expect(handle.lastSeekPosition, Duration.zero);
+          expect(handle.playCalls, 3);
 
-        await tester.pumpWidget(
-          const MaterialApp(home: Scaffold(body: SizedBox.shrink())),
-        );
-        await tester.pump();
-        inFlightCompleter.complete();
-        await tester.pump();
-        expect(backend.activeUndisposedCount, 0);
-        expect(tester.takeException(), isNull);
-      },
-    );
+          // Mute / unmute.
+          await tester.tap(find.byKey(const Key('test_video_mute_button')));
+          await tester.pump();
+          expect(handle.lastVolume, 0.0);
+          await tester.tap(find.byKey(const Key('test_video_mute_button')));
+          await tester.pump();
+          expect(handle.lastVolume, 1.0);
 
-    testWidgets(
-      'defers disposal safely when playback error occurs mid-load or right before widget unmount',
-      (tester) async {
-        final benchVideo = ExerciseMediaCatalog.demonstrationVideoForExerciseId(
-          'barbell_bench_press',
-        )!;
-        final backend = _FakeVideoPlayerBackend();
-        final firstInit = Completer<void>();
-        backend.nextInitCompleter = firstInit;
+          // Unmount disposes controller cleanly.
+          await tester.pumpWidget(
+            const MaterialApp(home: Scaffold(body: SizedBox.shrink())),
+          );
+          await tester.pump();
+          expect(handle.disposed, isTrue);
+          expect(backend.activeUndisposedCount, 0);
+        },
+      );
 
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.dark,
-            home: Scaffold(
-              body: SingleChildScrollView(
-                child: ExerciseVideoPlayerCard(
-                  keyPrefix: 'deferred_video',
-                  source: OnlineDemonstrationVideoSource(benchVideo),
-                  backend: backend,
+      testWidgets(
+        'handles offline state, error + retry, and single-controller disposal on source switch',
+        (tester) async {
+          final benchVideo =
+              ExerciseMediaCatalog.demonstrationVideoForExerciseId(
+                'barbell_bench_press',
+              )!;
+          final squatVideo =
+              ExerciseMediaCatalog.demonstrationVideoForExerciseId(
+                'barbell_back_squat',
+              )!;
+          final backend = _FakeVideoPlayerBackend();
+
+          // Explicit offline hint blocks network fetch cleanly.
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: ExerciseVideoPlayerCard(
+                    keyPrefix: 'offline_video',
+                    source: OnlineDemonstrationVideoSource(benchVideo),
+                    backend: backend,
+                    isOffline: true,
+                  ),
                 ),
               ),
             ),
-          ),
-        );
+          );
+          await tester.tap(find.byKey(const Key('offline_video_load_button')));
+          await tester.pump();
+          expect(
+            find.byKey(const Key('offline_video_offline_state')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const Key('offline_video_retry_button')),
+            findsOneWidget,
+          );
+          expect(backend.createdHandles, isEmpty);
 
-        await tester.tap(find.byKey(const Key('deferred_video_load_button')));
-        await tester.pump();
-        expect(find.byKey(const Key('deferred_video_loading')), findsOneWidget);
-        expect(backend.createdHandles, hasLength(1));
+          // Connectivity returning (isOffline: true -> false) resets offline state
+          // back to idle lazy-load control without auto-downloading.
+          backend.nextInitError = const SocketException('No route to host');
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: ExerciseVideoPlayerCard(
+                    keyPrefix: 'retry_video',
+                    source: OnlineDemonstrationVideoSource(benchVideo),
+                    backend: backend,
+                    isOffline: false,
+                  ),
+                ),
+              ),
+            ),
+          );
+          expect(
+            find.byKey(const Key('retry_video_load_button')),
+            findsOneWidget,
+          );
+          expect(backend.createdHandles, isEmpty);
 
-        // Emitting a playback error while loading defers disposal past notifyListeners().
-        final firstHandle = backend.createdHandles.single;
-        firstHandle.emitPlaybackError('Format error mid-load');
-        expect(firstHandle.disposed, isFalse);
-        await tester.pump();
-        expect(firstHandle.disposed, isTrue);
-        expect(backend.activeUndisposedCount, 0);
-        expect(
-          find.byKey(const Key('deferred_video_error_state')),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const Key('deferred_video_retry_button')),
-          findsOneWidget,
-        );
+          // SocketException during init -> offline state; Retry initiates new attempt.
+          await tester.tap(find.byKey(const Key('retry_video_load_button')));
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(const Key('retry_video_offline_state')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const Key('retry_video_retry_button')),
+            findsOneWidget,
+          );
+          expect(backend.createdHandles, hasLength(1));
+          expect(backend.activeUndisposedCount, 0);
 
-        // Late completion of the superseded initialize() future is safely ignored.
-        firstInit.complete();
-        await tester.pump();
-        expect(
-          find.byKey(const Key('deferred_video_error_state')),
-          findsOneWidget,
-        );
-        expect(backend.activeUndisposedCount, 0);
+          backend.nextInitError = Exception('Codec failure');
+          await tester.tap(find.byKey(const Key('retry_video_retry_button')));
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(const Key('retry_video_error_state')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const Key('retry_video_retry_button')),
+            findsOneWidget,
+          );
+          expect(backend.createdHandles, hasLength(2));
+          expect(backend.activeUndisposedCount, 0);
 
-        // Retry creates a fresh handle and transitions cleanly to ready.
-        await tester.tap(find.byKey(const Key('deferred_video_retry_button')));
-        await _pumpUntilFound(
-          tester,
-          find.byKey(const Key('deferred_video_surface')),
-        );
-        expect(backend.createdHandles, hasLength(2));
-        expect(backend.activeUndisposedCount, 1);
+          backend.nextInitError = null;
+          await tester.tap(find.byKey(const Key('retry_video_retry_button')));
+          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('retry_video_surface')), findsOneWidget);
+          expect(backend.createdHandles, hasLength(3));
+          expect(backend.activeUndisposedCount, 1);
+          expect(tester.takeException(), isNull);
 
-        // Runtime error followed immediately by unmount still disposes the failed handle safely.
-        final secondHandle = backend.createdHandles.last;
-        secondHandle.emitPlaybackError('Audio pipeline lost');
-        expect(secondHandle.disposed, isFalse);
-        await tester.pumpWidget(
-          const MaterialApp(home: Scaffold(body: SizedBox.shrink())),
-        );
-        await tester.pump();
-        expect(secondHandle.disposed, isTrue);
-        expect(backend.activeUndisposedCount, 0);
-        expect(tester.takeException(), isNull);
-      },
-    );
-  });
+          // Switching source disposes old controller before creating next.
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.light,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: ExerciseVideoPlayerCard(
+                    keyPrefix: 'retry_video',
+                    source: OnlineDemonstrationVideoSource(squatVideo),
+                    backend: backend,
+                    autoLoad: true,
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(backend.activeUndisposedCount, 1);
+          expect(
+            backend.createdHandles[backend.createdHandles.length - 2].disposed,
+            isTrue,
+          );
+          expect(tester.takeException(), isNull);
+
+          // Unmounting disposes the remaining active controller cleanly.
+          await tester.pumpWidget(
+            const MaterialApp(home: Scaffold(body: SizedBox.shrink())),
+          );
+          await tester.pump();
+          expect(backend.activeUndisposedCount, 0);
+          expect(tester.takeException(), isNull);
+        },
+      );
+
+      testWidgets(
+        'exposes retry on runtime playback error, deduplicates rapid retries, and cleans up on dispose while loading',
+        (tester) async {
+          final benchVideo =
+              ExerciseMediaCatalog.demonstrationVideoForExerciseId(
+                'barbell_bench_press',
+              )!;
+          final backend = _FakeVideoPlayerBackend();
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.dark,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: ExerciseVideoPlayerCard(
+                    keyPrefix: 'runtime_video',
+                    source: OnlineDemonstrationVideoSource(benchVideo),
+                    backend: backend,
+                  ),
+                ),
+              ),
+            ),
+          );
+
+          // Initial load succeeds.
+          await tester.tap(find.byKey(const Key('runtime_video_load_button')));
+          await _pumpUntilFound(
+            tester,
+            find.byKey(const Key('runtime_video_surface')),
+          );
+          expect(backend.createdHandles, hasLength(1));
+          expect(backend.activeUndisposedCount, 1);
+
+          // Runtime playback failure defers disposal past notifyListeners() and shows Retry.
+          final firstHandle = backend.createdHandles.single;
+          firstHandle.emitPlaybackError('Unsupported codec');
+          expect(firstHandle.disposed, isFalse);
+          await tester.pump();
+          expect(
+            find.byKey(const Key('runtime_video_error_state')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const Key('runtime_video_retry_button')),
+            findsOneWidget,
+          );
+          expect(firstHandle.disposed, isTrue);
+          expect(backend.activeUndisposedCount, 0);
+          expect(tester.takeException(), isNull);
+
+          // Rapid repeated taps on Retry while loading do not create duplicate controllers.
+          final retryCompleter = Completer<void>();
+          backend.nextInitCompleter = retryCompleter;
+          await tester.tap(find.byKey(const Key('runtime_video_retry_button')));
+          await tester.tap(find.byKey(const Key('runtime_video_retry_button')));
+          await tester.pump();
+          expect(
+            find.byKey(const Key('runtime_video_loading')),
+            findsOneWidget,
+          );
+          expect(backend.createdHandles, hasLength(2));
+          expect(backend.activeUndisposedCount, 1);
+
+          // Complete retry -> plays cleanly without duplicating controllers.
+          retryCompleter.complete();
+          await _pumpUntilFound(
+            tester,
+            find.byKey(const Key('runtime_video_surface')),
+          );
+          expect(backend.createdHandles, hasLength(2));
+          expect(backend.activeUndisposedCount, 1);
+          expect(backend.createdHandles.last.playCalls, 1);
+
+          // Trigger another runtime error, start loading a third handle, then
+          // unmount mid-load to confirm cleanup without leaking controllers.
+          backend.createdHandles.last.emitPlaybackError('Network drop');
+          await tester.pump();
+          expect(
+            find.byKey(const Key('runtime_video_retry_button')),
+            findsOneWidget,
+          );
+          expect(backend.activeUndisposedCount, 0);
+
+          final inFlightCompleter = Completer<void>();
+          backend.nextInitCompleter = inFlightCompleter;
+          await tester.tap(find.byKey(const Key('runtime_video_retry_button')));
+          await tester.pump();
+          expect(
+            find.byKey(const Key('runtime_video_loading')),
+            findsOneWidget,
+          );
+          expect(backend.createdHandles, hasLength(3));
+          expect(backend.activeUndisposedCount, 1);
+
+          await tester.pumpWidget(
+            const MaterialApp(home: Scaffold(body: SizedBox.shrink())),
+          );
+          await tester.pump();
+          inFlightCompleter.complete();
+          await tester.pump();
+          expect(backend.activeUndisposedCount, 0);
+          expect(tester.takeException(), isNull);
+        },
+      );
+
+      testWidgets(
+        'defers disposal safely when playback error occurs mid-load or right before widget unmount',
+        (tester) async {
+          final benchVideo =
+              ExerciseMediaCatalog.demonstrationVideoForExerciseId(
+                'barbell_bench_press',
+              )!;
+          final backend = _FakeVideoPlayerBackend();
+          final firstInit = Completer<void>();
+          backend.nextInitCompleter = firstInit;
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.dark,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: ExerciseVideoPlayerCard(
+                    keyPrefix: 'deferred_video',
+                    source: OnlineDemonstrationVideoSource(benchVideo),
+                    backend: backend,
+                  ),
+                ),
+              ),
+            ),
+          );
+
+          await tester.tap(find.byKey(const Key('deferred_video_load_button')));
+          await tester.pump();
+          expect(
+            find.byKey(const Key('deferred_video_loading')),
+            findsOneWidget,
+          );
+          expect(backend.createdHandles, hasLength(1));
+
+          // Emitting a playback error while loading defers disposal past notifyListeners().
+          final firstHandle = backend.createdHandles.single;
+          firstHandle.emitPlaybackError('Format error mid-load');
+          expect(firstHandle.disposed, isFalse);
+          await tester.pump();
+          expect(firstHandle.disposed, isTrue);
+          expect(backend.activeUndisposedCount, 0);
+          expect(
+            find.byKey(const Key('deferred_video_error_state')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const Key('deferred_video_retry_button')),
+            findsOneWidget,
+          );
+
+          // Late completion of the superseded initialize() future is safely ignored.
+          firstInit.complete();
+          await tester.pump();
+          expect(
+            find.byKey(const Key('deferred_video_error_state')),
+            findsOneWidget,
+          );
+          expect(backend.activeUndisposedCount, 0);
+
+          // Retry creates a fresh handle and transitions cleanly to ready.
+          await tester.tap(
+            find.byKey(const Key('deferred_video_retry_button')),
+          );
+          await _pumpUntilFound(
+            tester,
+            find.byKey(const Key('deferred_video_surface')),
+          );
+          expect(backend.createdHandles, hasLength(2));
+          expect(backend.activeUndisposedCount, 1);
+
+          // Runtime error followed immediately by unmount still disposes the failed handle safely.
+          final secondHandle = backend.createdHandles.last;
+          secondHandle.emitPlaybackError('Audio pipeline lost');
+          expect(secondHandle.disposed, isFalse);
+          await tester.pumpWidget(
+            const MaterialApp(home: Scaffold(body: SizedBox.shrink())),
+          );
+          await tester.pump();
+          expect(secondHandle.disposed, isTrue);
+          expect(backend.activeUndisposedCount, 0);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    },
+  );
 
   group('ExerciseDetailsPage Phase 5 integration', () {
-    testWidgets('built-in with verified video shows offline diagram + lazy online video; without video omits video section', (tester) async {
-      final backend = _FakeVideoPlayerBackend();
-      final store = LocalCustomExerciseMediaStore(
-        keyValueStore: _MemoryKv(),
-        fileSystem: _FakeFs(),
-      );
+    testWidgets(
+      'built-in with verified video shows offline diagram + lazy online video; without video omits video section',
+      (tester) async {
+        final backend = _FakeVideoPlayerBackend();
+        final store = LocalCustomExerciseMediaStore(
+          keyValueStore: _MemoryKv(),
+          fileSystem: _FakeFs(),
+        );
 
-      await tester.pumpWidget(
-        ExerciseRepositoryScope(
-          repository: const LocalExerciseRepository(),
-          child: ExerciseMediaScope(
-            mediaStore: store,
-            videoPlayerBackend: backend,
-            child: MaterialApp(
-              theme: AppTheme.dark,
-              home: const ExerciseDetailsPage(exerciseId: 'barbell_bench_press'),
+        await tester.pumpWidget(
+          ExerciseRepositoryScope(
+            repository: const LocalExerciseRepository(),
+            child: ExerciseMediaScope(
+              mediaStore: store,
+              videoPlayerBackend: backend,
+              child: MaterialApp(
+                theme: AppTheme.dark,
+                home: const ExerciseDetailsPage(
+                  exerciseId: 'barbell_bench_press',
+                ),
+              ),
             ),
           ),
-        ),
-      );
-      await _pumpUntilFound(
-        tester,
-        find.byKey(const Key('exercise_video_section')),
-      );
+        );
+        await _pumpUntilFound(
+          tester,
+          find.byKey(const Key('exercise_video_section')),
+        );
 
-      expect(find.byKey(const Key('exercise_illustration_section')), findsOneWidget);
-      expect(find.byKey(const Key('exercise_illustration_view')), findsOneWidget);
-      expect(find.byKey(const Key('exercise_video_section')), findsOneWidget);
-      expect(find.byKey(const Key('exercise_details_video_online_badge')), findsOneWidget);
-      expect(find.textContaining('FitnessScape'), findsOneWidget);
-      expect(backend.createdHandles, isEmpty);
+        expect(
+          find.byKey(const Key('exercise_illustration_section')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('exercise_illustration_view')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('exercise_video_section')), findsOneWidget);
+        expect(
+          find.byKey(const Key('exercise_details_video_online_badge')),
+          findsOneWidget,
+        );
+        expect(find.textContaining('FitnessScape'), findsOneWidget);
+        expect(backend.createdHandles, isEmpty);
 
-      // Tapping Load & play initializes the online video inside ExerciseDetailsPage
-      // deterministically without waiting on the ambient header animation.
-      final initCompleter = Completer<void>();
-      backend.nextInitCompleter = initCompleter;
-      await _scrollDetailsTo(
-        tester,
-        find.byKey(const Key('exercise_details_video_load_button')),
-      );
-      await tester.tap(
-        find.byKey(const Key('exercise_details_video_load_button')),
-      );
-      await tester.pump();
-      expect(
-        find.byKey(const Key('exercise_details_video_loading')),
-        findsOneWidget,
-      );
-      expect(backend.createdHandles, hasLength(1));
+        // Tapping Load & play initializes the online video inside ExerciseDetailsPage
+        // deterministically without waiting on the ambient header animation.
+        final initCompleter = Completer<void>();
+        backend.nextInitCompleter = initCompleter;
+        await _scrollDetailsTo(
+          tester,
+          find.byKey(const Key('exercise_details_video_load_button')),
+        );
+        await tester.tap(
+          find.byKey(const Key('exercise_details_video_load_button')),
+        );
+        await tester.pump();
+        expect(
+          find.byKey(const Key('exercise_details_video_loading')),
+          findsOneWidget,
+        );
+        expect(backend.createdHandles, hasLength(1));
 
-      initCompleter.complete();
-      await _pumpUntilFound(
-        tester,
-        find.byKey(const Key('exercise_details_video_surface')),
-      );
-      expect(backend.activeUndisposedCount, 1);
+        initCompleter.complete();
+        await _pumpUntilFound(
+          tester,
+          find.byKey(const Key('exercise_details_video_surface')),
+        );
+        expect(backend.activeUndisposedCount, 1);
 
-      // Built-in without verified video (push_up): disposes previous controller,
-      // shows diagram, and omits video section.
-      await tester.pumpWidget(
-        ExerciseRepositoryScope(
-          repository: const LocalExerciseRepository(),
-          child: ExerciseMediaScope(
-            mediaStore: store,
-            videoPlayerBackend: backend,
-            child: MaterialApp(
-              theme: AppTheme.light,
-              home: const ExerciseDetailsPage(exerciseId: 'push_up'),
+        // Built-in without verified video (push_up): disposes previous controller,
+        // shows diagram, and omits video section.
+        await tester.pumpWidget(
+          ExerciseRepositoryScope(
+            repository: const LocalExerciseRepository(),
+            child: ExerciseMediaScope(
+              mediaStore: store,
+              videoPlayerBackend: backend,
+              child: MaterialApp(
+                theme: AppTheme.light,
+                home: const ExerciseDetailsPage(exerciseId: 'push_up'),
+              ),
             ),
           ),
-        ),
-      );
-      await _pumpUntilFound(
-        tester,
-        find.text('Push-Up'),
-      );
-      expect(find.byKey(const Key('exercise_illustration_view')), findsOneWidget);
-      expect(find.byKey(const Key('exercise_video_section')), findsNothing);
-      expect(backend.activeUndisposedCount, 0);
-    });
+        );
+        await _pumpUntilFound(tester, find.text('Push-Up'));
+        expect(
+          find.byKey(const Key('exercise_illustration_view')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('exercise_video_section')), findsNothing);
+        expect(backend.activeUndisposedCount, 0);
+      },
+    );
 
-    testWidgets('custom exercise shows neutral fallback + owner-verified local video, missing file, and access denied', (tester) async {
-      final kv = _MemoryKv();
-      final fs = _FakeFs();
-      final store = LocalCustomExerciseMediaStore(
-        keyValueStore: kv,
-        fileSystem: fs,
-      );
-      final backend = _FakeVideoPlayerBackend();
-      final attachment = CustomExerciseVideoAttachment(
-        mediaId: mediaId1,
-        relativePath: CustomExerciseVideoAttachment.buildRelativePath(
-          canonicalOwnerId: ownerA,
+    testWidgets(
+      'custom exercise shows neutral fallback + owner-verified local video, missing file, and access denied',
+      (tester) async {
+        final kv = _MemoryKv();
+        final fs = _FakeFs();
+        final store = LocalCustomExerciseMediaStore(
+          keyValueStore: kv,
+          fileSystem: fs,
+        );
+        final backend = _FakeVideoPlayerBackend();
+        final attachment = CustomExerciseVideoAttachment(
           mediaId: mediaId1,
-          extension: 'mp4',
-        ),
-        fileName: 'my_press.mp4',
-        mimeType: 'video/mp4',
-        fileSizeBytes: validMp4Header.length,
-        createdAt: DateTime.utc(2026, 6, 1),
-      );
-      fs.storedFiles[attachment.relativePath] = validMp4Header;
-
-      final custom = Exercise(
-        id: customExerciseId,
-        name: 'My Custom Press',
-        categoryId: 'chest',
-        description: 'Custom unilateral press.',
-        instructions: const ['Set up.', 'Press smoothly.'],
-        primaryMuscles: const ['Chest'],
-        difficulty: ExerciseDifficulty.intermediate,
-        type: ExerciseType.strength,
-        source: ExerciseSource.custom,
-        ownerUserId: ownerA,
-        localVideoAttachment: attachment,
-      );
-
-      // Owner A -> ready local video card (playable offline without pumpAndSettle).
-      await tester.pumpWidget(
-        ExerciseRepositoryScope(
-          repository: _StaticCustomExerciseRepository(custom, ownerId: ownerA),
-          child: ExerciseMediaScope(
-            mediaStore: store,
-            videoPlayerBackend: backend,
-            activeUserIdProvider: () => ownerA,
-            child: MaterialApp(
-              theme: AppTheme.light,
-              home: ExerciseDetailsPage(exerciseId: custom.id),
-            ),
+          relativePath: CustomExerciseVideoAttachment.buildRelativePath(
+            canonicalOwnerId: ownerA,
+            mediaId: mediaId1,
+            extension: 'mp4',
           ),
-        ),
-      );
-      await _pumpUntilFound(
-        tester,
-        find.byKey(const Key('exercise_details_video_local_badge')),
-      );
-      expect(find.byKey(const Key('exercise_illustration_fallback')), findsOneWidget);
-      expect(find.byKey(const Key('exercise_details_video_local_badge')), findsOneWidget);
+          fileName: 'my_press.mp4',
+          mimeType: 'video/mp4',
+          fileSizeBytes: validMp4Header.length,
+          createdAt: DateTime.utc(2026, 6, 1),
+        );
+        fs.storedFiles[attachment.relativePath] = validMp4Header;
 
-      await _scrollDetailsTo(
-        tester,
-        find.byKey(const Key('exercise_details_video_load_button')),
-      );
-      await tester.tap(
-        find.byKey(const Key('exercise_details_video_load_button')),
-      );
-      await _pumpUntilFound(
-        tester,
-        find.byKey(const Key('exercise_details_video_surface')),
-      );
-      expect(backend.activeUndisposedCount, 1);
+        final custom = Exercise(
+          id: customExerciseId,
+          name: 'My Custom Press',
+          categoryId: 'chest',
+          description: 'Custom unilateral press.',
+          instructions: const ['Set up.', 'Press smoothly.'],
+          primaryMuscles: const ['Chest'],
+          difficulty: ExerciseDifficulty.intermediate,
+          type: ExerciseType.strength,
+          source: ExerciseSource.custom,
+          ownerUserId: ownerA,
+          localVideoAttachment: attachment,
+        );
 
-      // Missing local file -> disposes previous controller and shows graceful missing notice.
-      fs.storedFiles.clear();
-      await tester.pumpWidget(
-        ExerciseRepositoryScope(
-          repository: _StaticCustomExerciseRepository(custom, ownerId: ownerA),
-          child: ExerciseMediaScope(
-            mediaStore: store,
-            videoPlayerBackend: backend,
-            activeUserIdProvider: () => ownerA,
-            child: MaterialApp(
-              theme: AppTheme.light,
-              home: ExerciseDetailsPage(
-                key: const ValueKey('missing_case'),
-                exerciseId: custom.id,
+        // Owner A -> ready local video card (playable offline without pumpAndSettle).
+        await tester.pumpWidget(
+          ExerciseRepositoryScope(
+            repository: _StaticCustomExerciseRepository(
+              custom,
+              ownerId: ownerA,
+            ),
+            child: ExerciseMediaScope(
+              mediaStore: store,
+              videoPlayerBackend: backend,
+              activeUserIdProvider: () => ownerA,
+              child: MaterialApp(
+                theme: AppTheme.light,
+                home: ExerciseDetailsPage(exerciseId: custom.id),
               ),
             ),
           ),
-        ),
-      );
-      await _pumpUntilFound(
-        tester,
-        find.byKey(const Key('exercise_details_video_missing')),
-      );
-      expect(find.byKey(const Key('exercise_details_video_missing')), findsOneWidget);
-      expect(backend.activeUndisposedCount, 0);
+        );
+        await _pumpUntilFound(
+          tester,
+          find.byKey(const Key('exercise_details_video_local_badge')),
+        );
+        expect(
+          find.byKey(const Key('exercise_illustration_fallback')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('exercise_details_video_local_badge')),
+          findsOneWidget,
+        );
 
-      // Account mismatch -> access denied notice.
-      fs.storedFiles[attachment.relativePath] = validMp4Header;
-      await tester.pumpWidget(
-        ExerciseRepositoryScope(
-          repository: _StaticCustomExerciseRepository(custom, ownerId: ownerB),
-          child: ExerciseMediaScope(
-            mediaStore: store,
-            videoPlayerBackend: backend,
-            activeUserIdProvider: () => ownerB,
-            child: MaterialApp(
-              theme: AppTheme.dark,
-              home: ExerciseDetailsPage(
-                key: const ValueKey('denied_case'),
-                exerciseId: custom.id,
+        await _scrollDetailsTo(
+          tester,
+          find.byKey(const Key('exercise_details_video_load_button')),
+        );
+        await tester.tap(
+          find.byKey(const Key('exercise_details_video_load_button')),
+        );
+        await _pumpUntilFound(
+          tester,
+          find.byKey(const Key('exercise_details_video_surface')),
+        );
+        expect(backend.activeUndisposedCount, 1);
+
+        // Missing local file -> disposes previous controller and shows graceful missing notice.
+        fs.storedFiles.clear();
+        await tester.pumpWidget(
+          ExerciseRepositoryScope(
+            repository: _StaticCustomExerciseRepository(
+              custom,
+              ownerId: ownerA,
+            ),
+            child: ExerciseMediaScope(
+              mediaStore: store,
+              videoPlayerBackend: backend,
+              activeUserIdProvider: () => ownerA,
+              child: MaterialApp(
+                theme: AppTheme.light,
+                home: ExerciseDetailsPage(
+                  key: const ValueKey('missing_case'),
+                  exerciseId: custom.id,
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await _pumpUntilFound(
-        tester,
-        find.byKey(const Key('exercise_details_video_denied')),
-      );
-      expect(find.byKey(const Key('exercise_details_video_denied')), findsOneWidget);
-      expect(backend.activeUndisposedCount, 0);
-    });
+        );
+        await _pumpUntilFound(
+          tester,
+          find.byKey(const Key('exercise_details_video_missing')),
+        );
+        expect(
+          find.byKey(const Key('exercise_details_video_missing')),
+          findsOneWidget,
+        );
+        expect(backend.activeUndisposedCount, 0);
+
+        // Account mismatch -> access denied notice.
+        fs.storedFiles[attachment.relativePath] = validMp4Header;
+        await tester.pumpWidget(
+          ExerciseRepositoryScope(
+            repository: _StaticCustomExerciseRepository(
+              custom,
+              ownerId: ownerB,
+            ),
+            child: ExerciseMediaScope(
+              mediaStore: store,
+              videoPlayerBackend: backend,
+              activeUserIdProvider: () => ownerB,
+              child: MaterialApp(
+                theme: AppTheme.dark,
+                home: ExerciseDetailsPage(
+                  key: const ValueKey('denied_case'),
+                  exerciseId: custom.id,
+                ),
+              ),
+            ),
+          ),
+        );
+        await _pumpUntilFound(
+          tester,
+          find.byKey(const Key('exercise_details_video_denied')),
+        );
+        expect(
+          find.byKey(const Key('exercise_details_video_denied')),
+          findsOneWidget,
+        );
+        expect(backend.activeUndisposedCount, 0);
+      },
+    );
   });
 
   group('ExerciseFormPage custom video pick, validate, preview, replace, remove & cleanup', () {
-    testWidgets('picks valid video, previews before saving, rejects invalid video, replaces, removes, and saves draft', (tester) async {
-      tester.view.physicalSize = const Size(600, 1200);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+    testWidgets(
+      'picks valid video, previews before saving, rejects invalid video, replaces, removes, and saves draft',
+      (tester) async {
+        tester.view.physicalSize = const Size(600, 1200);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      final kv = _MemoryKv();
-      final fs = _FakeFs()
-        ..sourceFiles['/tmp/first.mp4'] = validMp4Header
-        ..sourceFiles['/tmp/second.mp4'] = validMp4Header;
-      var counter = 0;
-      final store = LocalCustomExerciseMediaStore(
-        keyValueStore: kv,
-        fileSystem: fs,
-        uuidGenerator: () {
-          counter++;
-          return '623e4567-e89b-42d3-a456-${counter.toString().padLeft(12, '0')}';
-        },
-      );
-      final picker = _QueuedVideoPicker([
-        // 1. Invalid format -> inline error.
-        CustomExerciseVideoPicked(
-          _FakePickedVideo(
-            name: 'bad.avi',
-            path: '/tmp/bad.avi',
-            bytes: validMp4Header,
-          ),
-        ),
-        // 2. Valid first clip -> staged & previewed.
-        CustomExerciseVideoPicked(
-          _FakePickedVideo(
-            name: 'first.mp4',
-            path: '/tmp/first.mp4',
-            bytes: validMp4Header,
-          ),
-        ),
-        // 3. Replacement clip -> replaces preview.
-        CustomExerciseVideoPicked(
-          _FakePickedVideo(
-            name: 'second.mp4',
-            path: '/tmp/second.mp4',
-            bytes: validMp4Header,
-          ),
-        ),
-      ]);
-      final backend = _FakeVideoPlayerBackend();
-      final repo = _CapturingFormRepository(ownerA);
-
-      await tester.pumpWidget(
-        ExerciseRepositoryScope(
-          repository: repo,
-          child: ExerciseMediaScope(
-            mediaStore: store,
-            videoPicker: picker,
-            videoPlayerBackend: backend,
-            activeUserIdProvider: () => ownerA,
-            child: MaterialApp(
-              theme: AppTheme.light,
-              home: const ExerciseFormPage(),
+        final kv = _MemoryKv();
+        final fs = _FakeFs()
+          ..sourceFiles['/tmp/first.mp4'] = validMp4Header
+          ..sourceFiles['/tmp/second.mp4'] = validMp4Header;
+        var counter = 0;
+        final store = LocalCustomExerciseMediaStore(
+          keyValueStore: kv,
+          fileSystem: fs,
+          uuidGenerator: () {
+            counter++;
+            return '623e4567-e89b-42d3-a456-${counter.toString().padLeft(12, '0')}';
+          },
+        );
+        final picker = _QueuedVideoPicker([
+          // 1. Invalid format -> inline error.
+          CustomExerciseVideoPicked(
+            _FakePickedVideo(
+              name: 'bad.avi',
+              path: '/tmp/bad.avi',
+              bytes: validMp4Header,
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+          // 2. Valid first clip -> staged & previewed.
+          CustomExerciseVideoPicked(
+            _FakePickedVideo(
+              name: 'first.mp4',
+              path: '/tmp/first.mp4',
+              bytes: validMp4Header,
+            ),
+          ),
+          // 3. Replacement clip -> replaces preview.
+          CustomExerciseVideoPicked(
+            _FakePickedVideo(
+              name: 'second.mp4',
+              path: '/tmp/second.mp4',
+              bytes: validMp4Header,
+            ),
+          ),
+        ]);
+        final backend = _FakeVideoPlayerBackend();
+        final repo = _CapturingFormRepository(ownerA);
 
-      // Fill minimum required fields.
-      await tester.enterText(find.byKey(const Key('custom_exercise_name')), 'Landmine Press');
-      await tester.enterText(
-        find.byKey(const Key('custom_exercise_description')),
-        'Controlled standing landmine press.',
-      );
-      await _scrollTo(tester, find.byKey(const Key('custom_exercise_primary_muscles')));
-      await tester.enterText(find.byKey(const Key('custom_exercise_primary_muscles')), 'Chest');
-      await _scrollTo(tester, find.byKey(const Key('custom_exercise_instruction_1')));
-      await tester.enterText(find.byKey(const Key('custom_exercise_instruction_1')), 'Brace core.');
-      await _scrollTo(tester, find.byKey(const Key('custom_exercise_instruction_2')));
-      await tester.enterText(find.byKey(const Key('custom_exercise_instruction_2')), 'Press up.');
+        await tester.pumpWidget(
+          ExerciseRepositoryScope(
+            repository: repo,
+            child: ExerciseMediaScope(
+              mediaStore: store,
+              videoPicker: picker,
+              videoPlayerBackend: backend,
+              activeUserIdProvider: () => ownerA,
+              child: MaterialApp(
+                theme: AppTheme.light,
+                home: const ExerciseFormPage(),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      // 1. Invalid format pick shows inline error.
-      await _scrollTo(tester, find.byKey(const Key('custom_exercise_pick_video')));
-      await tester.tap(find.byKey(const Key('custom_exercise_pick_video')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('custom_exercise_video_error')), findsOneWidget);
+        // Fill minimum required fields.
+        await tester.enterText(
+          find.byKey(const Key('custom_exercise_name')),
+          'Landmine Press',
+        );
+        await tester.enterText(
+          find.byKey(const Key('custom_exercise_description')),
+          'Controlled standing landmine press.',
+        );
+        await _scrollTo(
+          tester,
+          find.byKey(const Key('custom_exercise_primary_muscles')),
+        );
+        await tester.enterText(
+          find.byKey(const Key('custom_exercise_primary_muscles')),
+          'Chest',
+        );
+        await _scrollTo(
+          tester,
+          find.byKey(const Key('custom_exercise_instruction_1')),
+        );
+        await tester.enterText(
+          find.byKey(const Key('custom_exercise_instruction_1')),
+          'Brace core.',
+        );
+        await _scrollTo(
+          tester,
+          find.byKey(const Key('custom_exercise_instruction_2')),
+        );
+        await tester.enterText(
+          find.byKey(const Key('custom_exercise_instruction_2')),
+          'Press up.',
+        );
 
-      // 2. Valid pick shows pre-save preview player.
-      await _scrollTo(tester, find.byKey(const Key('custom_exercise_pick_video')));
-      await tester.tap(find.byKey(const Key('custom_exercise_pick_video')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('custom_exercise_form_video_card')), findsOneWidget);
-      expect(find.textContaining('first.mp4'), findsOneWidget);
+        // 1. Invalid format pick shows inline error.
+        await _scrollTo(
+          tester,
+          find.byKey(const Key('custom_exercise_pick_video')),
+        );
+        await tester.tap(find.byKey(const Key('custom_exercise_pick_video')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('custom_exercise_video_error')),
+          findsOneWidget,
+        );
 
-      // Preview playback works before saving.
-      await _scrollTo(tester, find.byKey(const Key('custom_exercise_form_video_load_button')));
-      await tester.tap(find.byKey(const Key('custom_exercise_form_video_load_button')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('custom_exercise_form_video_surface')), findsOneWidget);
+        // 2. Valid pick shows pre-save preview player.
+        await _scrollTo(
+          tester,
+          find.byKey(const Key('custom_exercise_pick_video')),
+        );
+        await tester.tap(find.byKey(const Key('custom_exercise_pick_video')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('custom_exercise_form_video_card')),
+          findsOneWidget,
+        );
+        expect(find.textContaining('first.mp4'), findsOneWidget);
 
-      // 3. Replace video.
-      await _scrollTo(tester, find.byKey(const Key('custom_exercise_replace_video')));
-      await tester.tap(find.byKey(const Key('custom_exercise_replace_video')));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('second.mp4'), findsOneWidget);
+        // Preview playback works before saving.
+        await _scrollTo(
+          tester,
+          find.byKey(const Key('custom_exercise_form_video_load_button')),
+        );
+        await tester.tap(
+          find.byKey(const Key('custom_exercise_form_video_load_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('custom_exercise_form_video_surface')),
+          findsOneWidget,
+        );
 
-      // Save persists replacement attachment and discards superseded first clip.
-      await _scrollTo(tester, find.byKey(const Key('custom_exercise_save')));
-      await tester.tap(find.byKey(const Key('custom_exercise_save')));
-      await tester.pumpAndSettle();
+        // 3. Replace video.
+        await _scrollTo(
+          tester,
+          find.byKey(const Key('custom_exercise_replace_video')),
+        );
+        await tester.tap(
+          find.byKey(const Key('custom_exercise_replace_video')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('second.mp4'), findsOneWidget);
 
-      expect(repo.lastCreatedDraft?.localVideoAttachment?.fileName, 'second.mp4');
-      expect(fs.storedFiles.keys.where((k) => k.contains('000000000001')), isEmpty);
-      expect(fs.storedFiles.keys.where((k) => k.contains('000000000002')), hasLength(1));
-    });
+        // Save persists replacement attachment and discards superseded first clip.
+        await _scrollTo(tester, find.byKey(const Key('custom_exercise_save')));
+        await tester.tap(find.byKey(const Key('custom_exercise_save')));
+        await tester.pumpAndSettle();
+
+        expect(
+          repo.lastCreatedDraft?.localVideoAttachment?.fileName,
+          'second.mp4',
+        );
+        expect(
+          fs.storedFiles.keys.where((k) => k.contains('000000000001')),
+          isEmpty,
+        );
+        expect(
+          fs.storedFiles.keys.where((k) => k.contains('000000000002')),
+          hasLength(1),
+        );
+      },
+    );
 
     testWidgets(
       'scrolls cleanly to custom video picker on compact viewport, surfaces validation errors, and supports attach and remove',
@@ -1071,7 +1299,8 @@ class _FakeVideoPlayerHandle extends ExerciseVideoPlayerHandle {
   int pauseCalls = 0;
   Duration? lastSeekPosition;
   double? lastVolume;
-  ExerciseVideoPlaybackSnapshot _snapshot = const ExerciseVideoPlaybackSnapshot();
+  ExerciseVideoPlaybackSnapshot _snapshot =
+      const ExerciseVideoPlaybackSnapshot();
 
   @override
   ExerciseVideoPlaybackSnapshot get snapshot => _snapshot;
@@ -1198,7 +1427,9 @@ class _QueuedVideoPicker implements CustomExerciseVideoPicker {
 
   @override
   Future<CustomExerciseVideoPickResult> pickFromGallery() async =>
-      _queue.isEmpty ? const CustomExerciseVideoPickCancelled() : _queue.removeAt(0);
+      _queue.isEmpty
+      ? const CustomExerciseVideoPickCancelled()
+      : _queue.removeAt(0);
 }
 
 class _FakePickedVideo implements PickedCustomExerciseVideo {
@@ -1379,7 +1610,8 @@ class _CapturingFormRepository implements ExerciseRepository {
   @override
   Future<ExerciseRepositoryResult<Exercise?>> getExerciseById(
     String exerciseId,
-  ) async => ExerciseRepositorySuccess(_base.getBuiltInExerciseById(exerciseId));
+  ) async =>
+      ExerciseRepositorySuccess(_base.getBuiltInExerciseById(exerciseId));
 
   @override
   Future<ExerciseRepositoryResult<List<Exercise>>> getCustomExercises() async =>

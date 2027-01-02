@@ -402,7 +402,10 @@ class ExerciseActiveFiltersBar extends StatelessWidget {
             ),
             onPressed: onResetAll,
             icon: const ExcludeSemantics(
-              child: Icon(Icons.filter_alt_off_outlined, size: AppIconSizes.small),
+              child: Icon(
+                Icons.filter_alt_off_outlined,
+                size: AppIconSizes.small,
+              ),
             ),
             label: const Text('Reset filters'),
           ),

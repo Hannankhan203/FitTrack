@@ -347,13 +347,11 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
       final remainingHydrated = await _hydrateLocalAttachments(
         gateway,
         userId,
-        exercises.where((exercise) => exercise.id != id).toList(growable: false),
+        exercises
+            .where((exercise) => exercise.id != id)
+            .toList(growable: false),
       );
-      await _cacheExercisesIfOwnerUnchanged(
-        gateway,
-        userId,
-        remainingHydrated,
-      );
+      await _cacheExercisesIfOwnerUnchanged(gateway, userId, remainingHydrated);
       return const domain.ExerciseRepositorySuccess(null);
     } on CustomExerciseGatewayException catch (error) {
       return _failure(error.kind);

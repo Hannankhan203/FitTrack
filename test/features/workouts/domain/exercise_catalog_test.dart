@@ -388,432 +388,419 @@ void main() {
     );
   });
 
-  test(
-    'every built-in exercise has individualized instructions, safety guidance, and no legacy generic step',
-    () {
-      const legacyGenericStep =
-          'Move smoothly and use a range of motion you can control; stop the set if your form changes.';
-      final allInstructionSteps = <String, int>{};
+  test('every built-in exercise has individualized instructions, safety guidance, and no legacy generic step', () {
+    const legacyGenericStep =
+        'Move smoothly and use a range of motion you can control; stop the set if your form changes.';
+    final allInstructionSteps = <String, int>{};
 
-      for (final exercise in ExerciseCatalog.builtInExercises) {
-        expect(
-          exercise.instructions.length,
-          inInclusiveRange(3, 5),
-          reason: '${exercise.id} should have 3 to 5 individualized steps.',
-        );
-        expect(
-          exercise.instructions,
-          isNot(contains(legacyGenericStep)),
-          reason: '${exercise.id} still retains the legacy boilerplate step.',
-        );
-        expect(
-          exercise.safetyTips,
-          isNotEmpty,
-          reason: '${exercise.id} is missing safety tips.',
-        );
-        expect(
-          exercise.commonMistakes,
-          isNotEmpty,
-          reason: '${exercise.id} is missing common mistakes.',
-        );
-        for (final step in exercise.instructions) {
-          allInstructionSteps.update(step, (count) => count + 1, ifAbsent: () => 1);
-        }
-      }
-
-      // No single instruction step should be copy-pasted across exercises.
-      for (final entry in allInstructionSteps.entries) {
-        expect(
-          entry.value,
-          1,
-          reason: 'Instruction step duplicated across exercises: "${entry.key}"',
+    for (final exercise in ExerciseCatalog.builtInExercises) {
+      expect(
+        exercise.instructions.length,
+        inInclusiveRange(3, 5),
+        reason: '${exercise.id} should have 3 to 5 individualized steps.',
+      );
+      expect(
+        exercise.instructions,
+        isNot(contains(legacyGenericStep)),
+        reason: '${exercise.id} still retains the legacy boilerplate step.',
+      );
+      expect(
+        exercise.safetyTips,
+        isNotEmpty,
+        reason: '${exercise.id} is missing safety tips.',
+      );
+      expect(
+        exercise.commonMistakes,
+        isNotEmpty,
+        reason: '${exercise.id} is missing common mistakes.',
+      );
+      for (final step in exercise.instructions) {
+        allInstructionSteps.update(
+          step,
+          (count) => count + 1,
+          ifAbsent: () => 1,
         );
       }
+    }
 
-      final byId = {for (final e in ExerciseCatalog.builtInExercises) e.id: e};
-      final pecDeck = byId['pec_deck']!;
-      final butterfly = byId['butterfly']!;
-      expect(pecDeck.description, isNot(butterfly.description));
-      expect(pecDeck.instructions, isNot(butterfly.instructions));
-    },
-  );
+    // No single instruction step should be copy-pasted across exercises.
+    for (final entry in allInstructionSteps.entries) {
+      expect(
+        entry.value,
+        1,
+        reason: 'Instruction step duplicated across exercises: "${entry.key}"',
+      );
+    }
 
-  test(
-    'built-in exercises define bounded rest defaults for strength/bodyweight and null for continuous cardio',
-    () {
-      var strengthOrBodyweightCount = 0;
-      var cardioCount = 0;
+    final byId = {for (final e in ExerciseCatalog.builtInExercises) e.id: e};
+    final pecDeck = byId['pec_deck']!;
+    final butterfly = byId['butterfly']!;
+    expect(pecDeck.description, isNot(butterfly.description));
+    expect(pecDeck.instructions, isNot(butterfly.instructions));
+  });
 
-      for (final exercise in ExerciseCatalog.builtInExercises) {
-        if (exercise.type == ExerciseType.cardio) {
-          cardioCount++;
-          expect(
-            exercise.defaultRestSeconds,
-            isNull,
-            reason: 'Continuous cardio ${exercise.id} must have null rest.',
-          );
-        } else {
-          strengthOrBodyweightCount++;
-          expect(
-            exercise.defaultRestSeconds,
-            isNotNull,
-            reason: '${exercise.id} must define defaultRestSeconds.',
-          );
-          expect(
-            exercise.defaultRestSeconds!,
-            inInclusiveRange(
-              Exercise.minDefaultRestSeconds,
-              Exercise.maxDefaultRestSeconds,
-            ),
-            reason: '${exercise.id} rest duration out of allowed bounds.',
-          );
-        }
-      }
+  test('built-in exercises define bounded rest defaults for strength/bodyweight and null for continuous cardio', () {
+    var strengthOrBodyweightCount = 0;
+    var cardioCount = 0;
 
-      expect(strengthOrBodyweightCount, 52);
-      expect(cardioCount, 4);
-    },
-  );
-
-  test(
-    'built-in exercises assign valid non-overlapping canonical primary and secondary muscles',
-    () {
-      for (final exercise in ExerciseCatalog.builtInExercises) {
+    for (final exercise in ExerciseCatalog.builtInExercises) {
+      if (exercise.type == ExerciseType.cardio) {
+        cardioCount++;
         expect(
-          exercise.primaryMuscleGroups,
-          isNotEmpty,
-          reason: '${exercise.id} must have canonical primaryMuscleGroups.',
+          exercise.defaultRestSeconds,
+          isNull,
+          reason: 'Continuous cardio ${exercise.id} must have null rest.',
         );
-        final primarySet = exercise.primaryMuscleGroups.toSet();
+      } else {
+        strengthOrBodyweightCount++;
         expect(
-          exercise.secondaryMuscleGroups.any(primarySet.contains),
-          isFalse,
-          reason: '${exercise.id} overlaps primary and secondary muscles.',
+          exercise.defaultRestSeconds,
+          isNotNull,
+          reason: '${exercise.id} must define defaultRestSeconds.',
         );
         expect(
-          exercise.muscleInvolvements.length,
-          exercise.primaryMuscleGroups.length +
-              exercise.secondaryMuscleGroups.length,
+          exercise.defaultRestSeconds!,
+          inInclusiveRange(
+            Exercise.minDefaultRestSeconds,
+            Exercise.maxDefaultRestSeconds,
+          ),
+          reason: '${exercise.id} rest duration out of allowed bounds.',
         );
       }
+    }
 
-      final byId = {for (final e in ExerciseCatalog.builtInExercises) e.id: e};
-      expect(
-        byId['barbell_bench_press']!.secondaryMuscleGroups,
-        containsAll([MuscleGroup.triceps, MuscleGroup.anteriorDeltoids]),
-      );
-      expect(
-        byId['push_up']!.secondaryMuscleGroups,
-        containsAll([
-          MuscleGroup.triceps,
-          MuscleGroup.anteriorDeltoids,
-          MuscleGroup.core,
-        ]),
-      );
-      expect(byId['seated_wrist_curl']!.secondaryMuscleGroups, isEmpty);
-      expect(
-        byId['barbell_deadlift']!.primaryMuscleGroups,
-        containsAll([
-          MuscleGroup.glutes,
-          MuscleGroup.hamstrings,
-          MuscleGroup.erectorSpinae,
-        ]),
-      );
-      expect(
-        byId['dumbbell_thruster']!.primaryMuscleGroups,
-        containsAll([MuscleGroup.quadriceps, MuscleGroup.anteriorDeltoids]),
-      );
-      expect(
-        byId['rowing_machine']!.primaryMuscleGroups,
-        contains(MuscleGroup.quadriceps),
-      );
-      expect(
-        byId['treadmill_brisk_walk']!.primaryMuscleGroups,
-        containsAll([MuscleGroup.quadriceps, MuscleGroup.glutes]),
-      );
-      expect(
-        byId['standing_calf_raise']!.primaryMuscleGroups,
-        [MuscleGroup.gastrocnemius],
-      );
-    },
-  );
+    expect(strengthOrBodyweightCount, 52);
+    expect(cardioCount, 4);
+  });
 
-  test(
-    'Exercise validates defaultRestSeconds bounds, safety fields, muscle overlap, and JSON compatibility',
-    () {
+  test('built-in exercises assign valid non-overlapping canonical primary and secondary muscles', () {
+    for (final exercise in ExerciseCatalog.builtInExercises) {
       expect(
-        () => Exercise(
-          id: 'rest_too_short',
-          name: 'Short Rest',
-          categoryId: 'core',
-          description: 'Invalid short rest.',
-          instructions: const ['Step 1', 'Step 2'],
-          primaryMuscles: const ['Core'],
-          difficulty: ExerciseDifficulty.beginner,
-          type: ExerciseType.bodyweight,
-          source: ExerciseSource.builtIn,
-          defaultRestSeconds: 14,
-        ),
-        throwsA(isA<ExerciseValidationException>()),
+        exercise.primaryMuscleGroups,
+        isNotEmpty,
+        reason: '${exercise.id} must have canonical primaryMuscleGroups.',
+      );
+      final primarySet = exercise.primaryMuscleGroups.toSet();
+      expect(
+        exercise.secondaryMuscleGroups.any(primarySet.contains),
+        isFalse,
+        reason: '${exercise.id} overlaps primary and secondary muscles.',
       );
       expect(
-        () => Exercise(
-          id: 'rest_too_long',
-          name: 'Long Rest',
-          categoryId: 'legs',
-          description: 'Invalid long rest.',
-          instructions: const ['Step 1', 'Step 2'],
-          primaryMuscles: const ['Quadriceps'],
-          difficulty: ExerciseDifficulty.intermediate,
-          type: ExerciseType.strength,
-          source: ExerciseSource.builtIn,
-          defaultRestSeconds: 601,
-        ),
-        throwsA(isA<ExerciseValidationException>()),
+        exercise.muscleInvolvements.length,
+        exercise.primaryMuscleGroups.length +
+            exercise.secondaryMuscleGroups.length,
       );
-      expect(
-        () => Exercise(
-          id: 'blank_safety_tip',
-          name: 'Blank Tip',
-          categoryId: 'chest',
-          description: 'Invalid blank tip.',
-          instructions: const ['Step 1', 'Step 2'],
-          primaryMuscles: const ['Chest'],
-          difficulty: ExerciseDifficulty.beginner,
-          type: ExerciseType.strength,
-          source: ExerciseSource.builtIn,
-          safetyTips: const ['   '],
-        ),
-        throwsA(isA<ExerciseValidationException>()),
-      );
-      expect(
-        () => Exercise(
-          id: 'blank_common_mistake',
-          name: 'Blank Mistake',
-          categoryId: 'chest',
-          description: 'Invalid blank mistake.',
-          instructions: const ['Step 1', 'Step 2'],
-          primaryMuscles: const ['Chest'],
-          difficulty: ExerciseDifficulty.beginner,
-          type: ExerciseType.strength,
-          source: ExerciseSource.builtIn,
-          commonMistakes: const [''],
-        ),
-        throwsA(isA<ExerciseValidationException>()),
-      );
-      expect(
-        () => Exercise(
-          id: 'overlap_muscles',
-          name: 'Overlap Muscles',
-          categoryId: 'chest',
-          description: 'Invalid overlapping canonical muscles.',
-          instructions: const ['Step 1', 'Step 2'],
-          primaryMuscles: const ['Chest'],
-          secondaryMuscles: const ['Chest'],
-          primaryMuscleGroups: const [MuscleGroup.chest],
-          secondaryMuscleGroups: const [MuscleGroup.chest],
-          difficulty: ExerciseDifficulty.beginner,
-          type: ExerciseType.strength,
-          source: ExerciseSource.builtIn,
-        ),
-        throwsA(isA<ExerciseValidationException>()),
-      );
+    }
 
-      final malformedRestJson =
-          ExerciseCatalog.builtInExercises.first.toJson()
-            ..['default_rest_seconds'] = '90';
-      expect(
-        () => Exercise.fromJson(malformedRestJson),
-        throwsA(isA<FormatException>()),
-      );
+    final byId = {for (final e in ExerciseCatalog.builtInExercises) e.id: e};
+    expect(
+      byId['barbell_bench_press']!.secondaryMuscleGroups,
+      containsAll([MuscleGroup.triceps, MuscleGroup.anteriorDeltoids]),
+    );
+    expect(
+      byId['push_up']!.secondaryMuscleGroups,
+      containsAll([
+        MuscleGroup.triceps,
+        MuscleGroup.anteriorDeltoids,
+        MuscleGroup.core,
+      ]),
+    );
+    expect(byId['seated_wrist_curl']!.secondaryMuscleGroups, isEmpty);
+    expect(
+      byId['barbell_deadlift']!.primaryMuscleGroups,
+      containsAll([
+        MuscleGroup.glutes,
+        MuscleGroup.hamstrings,
+        MuscleGroup.erectorSpinae,
+      ]),
+    );
+    expect(
+      byId['dumbbell_thruster']!.primaryMuscleGroups,
+      containsAll([MuscleGroup.quadriceps, MuscleGroup.anteriorDeltoids]),
+    );
+    expect(
+      byId['rowing_machine']!.primaryMuscleGroups,
+      contains(MuscleGroup.quadriceps),
+    );
+    expect(
+      byId['treadmill_brisk_walk']!.primaryMuscleGroups,
+      containsAll([MuscleGroup.quadriceps, MuscleGroup.glutes]),
+    );
+    expect(byId['standing_calf_raise']!.primaryMuscleGroups, [
+      MuscleGroup.gastrocnemius,
+    ]);
+  });
 
-      // Legacy JSON without new fields deserializes cleanly.
-      final legacyDecoded = Exercise.fromJson({
-        'id': '223e4567-e89b-42d3-a456-426614174098',
-        'user_id': '123e4567-e89b-42d3-a456-426614174000',
-        'name': 'Legacy Custom Press',
-        'category_id': 'chest',
-        'description': 'Stored before Phase 1 fields existed.',
-        'instructions': ['Set up.', 'Press smoothly.'],
-        'primary_muscles': ['Chest'],
-        'secondary_muscles': ['Triceps'],
-        'equipment': ['dumbbell'],
-        'difficulty': 'beginner',
-        'exercise_type': 'strength',
-      });
-      expect(legacyDecoded.defaultRestSeconds, isNull);
-      expect(legacyDecoded.safetyTips, isEmpty);
-      expect(legacyDecoded.commonMistakes, isEmpty);
-      expect(legacyDecoded.primaryMuscleGroups, [MuscleGroup.chest]);
-      expect(legacyDecoded.secondaryMuscleGroups, [MuscleGroup.triceps]);
-    },
-  );
+  test('Exercise validates defaultRestSeconds bounds, safety fields, muscle overlap, and JSON compatibility', () {
+    expect(
+      () => Exercise(
+        id: 'rest_too_short',
+        name: 'Short Rest',
+        categoryId: 'core',
+        description: 'Invalid short rest.',
+        instructions: const ['Step 1', 'Step 2'],
+        primaryMuscles: const ['Core'],
+        difficulty: ExerciseDifficulty.beginner,
+        type: ExerciseType.bodyweight,
+        source: ExerciseSource.builtIn,
+        defaultRestSeconds: 14,
+      ),
+      throwsA(isA<ExerciseValidationException>()),
+    );
+    expect(
+      () => Exercise(
+        id: 'rest_too_long',
+        name: 'Long Rest',
+        categoryId: 'legs',
+        description: 'Invalid long rest.',
+        instructions: const ['Step 1', 'Step 2'],
+        primaryMuscles: const ['Quadriceps'],
+        difficulty: ExerciseDifficulty.intermediate,
+        type: ExerciseType.strength,
+        source: ExerciseSource.builtIn,
+        defaultRestSeconds: 601,
+      ),
+      throwsA(isA<ExerciseValidationException>()),
+    );
+    expect(
+      () => Exercise(
+        id: 'blank_safety_tip',
+        name: 'Blank Tip',
+        categoryId: 'chest',
+        description: 'Invalid blank tip.',
+        instructions: const ['Step 1', 'Step 2'],
+        primaryMuscles: const ['Chest'],
+        difficulty: ExerciseDifficulty.beginner,
+        type: ExerciseType.strength,
+        source: ExerciseSource.builtIn,
+        safetyTips: const ['   '],
+      ),
+      throwsA(isA<ExerciseValidationException>()),
+    );
+    expect(
+      () => Exercise(
+        id: 'blank_common_mistake',
+        name: 'Blank Mistake',
+        categoryId: 'chest',
+        description: 'Invalid blank mistake.',
+        instructions: const ['Step 1', 'Step 2'],
+        primaryMuscles: const ['Chest'],
+        difficulty: ExerciseDifficulty.beginner,
+        type: ExerciseType.strength,
+        source: ExerciseSource.builtIn,
+        commonMistakes: const [''],
+      ),
+      throwsA(isA<ExerciseValidationException>()),
+    );
+    expect(
+      () => Exercise(
+        id: 'overlap_muscles',
+        name: 'Overlap Muscles',
+        categoryId: 'chest',
+        description: 'Invalid overlapping canonical muscles.',
+        instructions: const ['Step 1', 'Step 2'],
+        primaryMuscles: const ['Chest'],
+        secondaryMuscles: const ['Chest'],
+        primaryMuscleGroups: const [MuscleGroup.chest],
+        secondaryMuscleGroups: const [MuscleGroup.chest],
+        difficulty: ExerciseDifficulty.beginner,
+        type: ExerciseType.strength,
+        source: ExerciseSource.builtIn,
+      ),
+      throwsA(isA<ExerciseValidationException>()),
+    );
 
-  test(
-    'Phase 2 enforces cardio classification consistency, cardio null defaults, and guidance/muscle bounds',
-    () {
-      expect(
-        () => Exercise(
-          id: 'cardio_mismatch_strength',
-          name: 'Cardio Mismatch',
-          categoryId: 'cardio',
-          description: 'Cardio category with strength type must fail.',
-          instructions: const ['Step 1', 'Step 2'],
-          primaryMuscles: const ['Quadriceps'],
-          difficulty: ExerciseDifficulty.beginner,
-          type: ExerciseType.strength,
-          source: ExerciseSource.builtIn,
-        ),
-        throwsA(
-          isA<ExerciseValidationException>().having(
-            (error) => error.field,
-            'field',
-            'exercise_type',
-          ),
-        ),
-      );
-      expect(
-        () => Exercise(
-          id: 'chest_mismatch_cardio',
-          name: 'Chest Cardio Mismatch',
-          categoryId: 'chest',
-          description: 'Non-cardio category with cardio type must fail.',
-          instructions: const ['Step 1', 'Step 2'],
-          primaryMuscles: const ['Chest'],
-          difficulty: ExerciseDifficulty.beginner,
-          type: ExerciseType.cardio,
-          source: ExerciseSource.builtIn,
-        ),
-        throwsA(
-          isA<ExerciseValidationException>().having(
-            (error) => error.field,
-            'field',
-            'exercise_type',
-          ),
-        ),
-      );
-      expect(
-        () => Exercise(
-          id: 'cardio_with_rest',
-          name: 'Cardio With Rest',
-          categoryId: 'cardio',
-          description: 'Cardio cannot define strength default rest.',
-          instructions: const [],
-          primaryMuscles: const [],
-          difficulty: ExerciseDifficulty.beginner,
-          type: ExerciseType.cardio,
-          source: ExerciseSource.builtIn,
-          defaultRestSeconds: 60,
-        ),
-        throwsA(
-          isA<ExerciseValidationException>().having(
-            (error) => error.field,
-            'field',
-            'default_rest_seconds',
-          ),
-        ),
-      );
-      expect(
-        () => Exercise(
-          id: 'cardio_with_load',
-          name: 'Cardio With Load',
-          categoryId: 'cardio',
-          description: 'Cardio cannot define strength load defaults.',
-          instructions: const [],
-          primaryMuscles: const [],
-          difficulty: ExerciseDifficulty.beginner,
-          type: ExerciseType.cardio,
-          source: ExerciseSource.builtIn,
-          defaultLoadType: WorkoutLoadType.mass,
-          defaultLoadBasis: WorkoutLoadBasis.total,
-        ),
-        throwsA(
-          isA<ExerciseValidationException>().having(
-            (error) => error.field,
-            'field',
-            'default_load_type',
-          ),
-        ),
-      );
-      expect(
-        () => Exercise(
-          id: 'too_many_tips',
-          name: 'Too Many Tips',
-          categoryId: 'chest',
-          description: 'Exceeds max safety tips.',
-          instructions: const ['Step 1', 'Step 2'],
-          primaryMuscles: const ['Chest'],
-          difficulty: ExerciseDifficulty.beginner,
-          type: ExerciseType.strength,
-          source: ExerciseSource.builtIn,
-          safetyTips: List.generate(11, (index) => 'Tip ${index + 1}'),
-        ),
-        throwsA(
-          isA<ExerciseValidationException>().having(
-            (error) => error.field,
-            'field',
-            'safety_tips',
-          ),
-        ),
-      );
-      expect(
-        () => Exercise(
-          id: 'too_long_mistake',
-          name: 'Long Mistake',
-          categoryId: 'chest',
-          description: 'Exceeds max mistake length.',
-          instructions: const ['Step 1', 'Step 2'],
-          primaryMuscles: const ['Chest'],
-          difficulty: ExerciseDifficulty.beginner,
-          type: ExerciseType.strength,
-          source: ExerciseSource.builtIn,
-          commonMistakes: [List.filled(301, 'a').join()],
-        ),
-        throwsA(
-          isA<ExerciseValidationException>().having(
-            (error) => error.field,
-            'field',
-            'common_mistakes',
-          ),
-        ),
-      );
-      expect(
-        () => Exercise(
-          id: 'too_many_secondary',
-          name: 'Too Many Secondary',
-          categoryId: 'chest',
-          description: 'Exceeds max secondary muscles.',
-          instructions: const ['Step 1', 'Step 2'],
-          primaryMuscles: const ['Chest'],
-          secondaryMuscles: List.generate(11, (index) => 'Muscle ${index + 1}'),
-          difficulty: ExerciseDifficulty.beginner,
-          type: ExerciseType.strength,
-          source: ExerciseSource.builtIn,
-        ),
-        throwsA(
-          isA<ExerciseValidationException>().having(
-            (error) => error.field,
-            'field',
-            'secondary_muscles',
-          ),
-        ),
-      );
+    final malformedRestJson = ExerciseCatalog.builtInExercises.first.toJson()
+      ..['default_rest_seconds'] = '90';
+    expect(
+      () => Exercise.fromJson(malformedRestJson),
+      throwsA(isA<FormatException>()),
+    );
 
-      final validCardio = Exercise(
-        id: '223e4567-e89b-42d3-a456-426614174088',
-        name: 'Custom Cardio Pace',
+    // Legacy JSON without new fields deserializes cleanly.
+    final legacyDecoded = Exercise.fromJson({
+      'id': '223e4567-e89b-42d3-a456-426614174098',
+      'user_id': '123e4567-e89b-42d3-a456-426614174000',
+      'name': 'Legacy Custom Press',
+      'category_id': 'chest',
+      'description': 'Stored before Phase 1 fields existed.',
+      'instructions': ['Set up.', 'Press smoothly.'],
+      'primary_muscles': ['Chest'],
+      'secondary_muscles': ['Triceps'],
+      'equipment': ['dumbbell'],
+      'difficulty': 'beginner',
+      'exercise_type': 'strength',
+    });
+    expect(legacyDecoded.defaultRestSeconds, isNull);
+    expect(legacyDecoded.safetyTips, isEmpty);
+    expect(legacyDecoded.commonMistakes, isEmpty);
+    expect(legacyDecoded.primaryMuscleGroups, [MuscleGroup.chest]);
+    expect(legacyDecoded.secondaryMuscleGroups, [MuscleGroup.triceps]);
+  });
+
+  test('Phase 2 enforces cardio classification consistency, cardio null defaults, and guidance/muscle bounds', () {
+    expect(
+      () => Exercise(
+        id: 'cardio_mismatch_strength',
+        name: 'Cardio Mismatch',
         categoryId: 'cardio',
-        description: 'Steady aerobic pace.',
+        description: 'Cardio category with strength type must fail.',
+        instructions: const ['Step 1', 'Step 2'],
+        primaryMuscles: const ['Quadriceps'],
+        difficulty: ExerciseDifficulty.beginner,
+        type: ExerciseType.strength,
+        source: ExerciseSource.builtIn,
+      ),
+      throwsA(
+        isA<ExerciseValidationException>().having(
+          (error) => error.field,
+          'field',
+          'exercise_type',
+        ),
+      ),
+    );
+    expect(
+      () => Exercise(
+        id: 'chest_mismatch_cardio',
+        name: 'Chest Cardio Mismatch',
+        categoryId: 'chest',
+        description: 'Non-cardio category with cardio type must fail.',
+        instructions: const ['Step 1', 'Step 2'],
+        primaryMuscles: const ['Chest'],
+        difficulty: ExerciseDifficulty.beginner,
+        type: ExerciseType.cardio,
+        source: ExerciseSource.builtIn,
+      ),
+      throwsA(
+        isA<ExerciseValidationException>().having(
+          (error) => error.field,
+          'field',
+          'exercise_type',
+        ),
+      ),
+    );
+    expect(
+      () => Exercise(
+        id: 'cardio_with_rest',
+        name: 'Cardio With Rest',
+        categoryId: 'cardio',
+        description: 'Cardio cannot define strength default rest.',
         instructions: const [],
         primaryMuscles: const [],
         difficulty: ExerciseDifficulty.beginner,
         type: ExerciseType.cardio,
-        source: ExerciseSource.custom,
-        ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
-      );
-      expect(validCardio.isCardio, isTrue);
-      expect(validCardio.defaultRestSeconds, isNull);
-      expect(validCardio.defaultLoadType, isNull);
-    },
-  );
+        source: ExerciseSource.builtIn,
+        defaultRestSeconds: 60,
+      ),
+      throwsA(
+        isA<ExerciseValidationException>().having(
+          (error) => error.field,
+          'field',
+          'default_rest_seconds',
+        ),
+      ),
+    );
+    expect(
+      () => Exercise(
+        id: 'cardio_with_load',
+        name: 'Cardio With Load',
+        categoryId: 'cardio',
+        description: 'Cardio cannot define strength load defaults.',
+        instructions: const [],
+        primaryMuscles: const [],
+        difficulty: ExerciseDifficulty.beginner,
+        type: ExerciseType.cardio,
+        source: ExerciseSource.builtIn,
+        defaultLoadType: WorkoutLoadType.mass,
+        defaultLoadBasis: WorkoutLoadBasis.total,
+      ),
+      throwsA(
+        isA<ExerciseValidationException>().having(
+          (error) => error.field,
+          'field',
+          'default_load_type',
+        ),
+      ),
+    );
+    expect(
+      () => Exercise(
+        id: 'too_many_tips',
+        name: 'Too Many Tips',
+        categoryId: 'chest',
+        description: 'Exceeds max safety tips.',
+        instructions: const ['Step 1', 'Step 2'],
+        primaryMuscles: const ['Chest'],
+        difficulty: ExerciseDifficulty.beginner,
+        type: ExerciseType.strength,
+        source: ExerciseSource.builtIn,
+        safetyTips: List.generate(11, (index) => 'Tip ${index + 1}'),
+      ),
+      throwsA(
+        isA<ExerciseValidationException>().having(
+          (error) => error.field,
+          'field',
+          'safety_tips',
+        ),
+      ),
+    );
+    expect(
+      () => Exercise(
+        id: 'too_long_mistake',
+        name: 'Long Mistake',
+        categoryId: 'chest',
+        description: 'Exceeds max mistake length.',
+        instructions: const ['Step 1', 'Step 2'],
+        primaryMuscles: const ['Chest'],
+        difficulty: ExerciseDifficulty.beginner,
+        type: ExerciseType.strength,
+        source: ExerciseSource.builtIn,
+        commonMistakes: [List.filled(301, 'a').join()],
+      ),
+      throwsA(
+        isA<ExerciseValidationException>().having(
+          (error) => error.field,
+          'field',
+          'common_mistakes',
+        ),
+      ),
+    );
+    expect(
+      () => Exercise(
+        id: 'too_many_secondary',
+        name: 'Too Many Secondary',
+        categoryId: 'chest',
+        description: 'Exceeds max secondary muscles.',
+        instructions: const ['Step 1', 'Step 2'],
+        primaryMuscles: const ['Chest'],
+        secondaryMuscles: List.generate(11, (index) => 'Muscle ${index + 1}'),
+        difficulty: ExerciseDifficulty.beginner,
+        type: ExerciseType.strength,
+        source: ExerciseSource.builtIn,
+      ),
+      throwsA(
+        isA<ExerciseValidationException>().having(
+          (error) => error.field,
+          'field',
+          'secondary_muscles',
+        ),
+      ),
+    );
+
+    final validCardio = Exercise(
+      id: '223e4567-e89b-42d3-a456-426614174088',
+      name: 'Custom Cardio Pace',
+      categoryId: 'cardio',
+      description: 'Steady aerobic pace.',
+      instructions: const [],
+      primaryMuscles: const [],
+      difficulty: ExerciseDifficulty.beginner,
+      type: ExerciseType.cardio,
+      source: ExerciseSource.custom,
+      ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+    );
+    expect(validCardio.isCardio, isTrue);
+    expect(validCardio.defaultRestSeconds, isNull);
+    expect(validCardio.defaultLoadType, isNull);
+  });
 }

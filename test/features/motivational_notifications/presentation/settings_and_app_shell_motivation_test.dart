@@ -163,23 +163,22 @@ void main() {
   });
 
   group('SettingsPage motivational tile integration', () {
-    testWidgets(
-      'hides Motivational Notifications tile when scope is absent',
-      (tester) async {
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: SettingsPage(onEditProfile: () {}),
-          ),
-        );
-        await tester.pump();
+    testWidgets('hides Motivational Notifications tile when scope is absent', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: SettingsPage(onEditProfile: () {}),
+        ),
+      );
+      await tester.pump();
 
-        expect(
-          find.byKey(const Key('settings_motivational_notifications')),
-          findsNothing,
-        );
-      },
-    );
+      expect(
+        find.byKey(const Key('settings_motivational_notifications')),
+        findsNothing,
+      );
+    });
 
     testWidgets(
       'shows separate Motivational Notifications tile alongside existing notification tiles and navigates to settings page',
@@ -256,10 +255,7 @@ void main() {
         await tester.pageBack();
         await _pumpSettledFrames(tester);
         expect(motivationalController.isSettingsPageOpen, isFalse);
-        expect(
-          find.byType(MotivationalNotificationSettingsPage),
-          findsNothing,
-        );
+        expect(find.byType(MotivationalNotificationSettingsPage), findsNothing);
       },
     );
   });
@@ -273,7 +269,8 @@ void main() {
         final authController = AuthSessionController(authRepo);
         final motivationalRepo = FakeMotivationalNotificationRepository()
           ..pendingDestination = const MotivationalNotificationDestination(
-            destination: MotivationalNotificationDestination.destinationMotivation,
+            destination:
+                MotivationalNotificationDestination.destinationMotivation,
           );
         final motivationalController = MotivationalNotificationController(
           repository: motivationalRepo,
@@ -294,10 +291,7 @@ void main() {
         await tester.pump();
 
         // Deferred while auth is initializing.
-        expect(
-          find.byType(MotivationalNotificationSettingsPage),
-          findsNothing,
-        );
+        expect(find.byType(MotivationalNotificationSettingsPage), findsNothing);
         expect(motivationalController.pendingDestination?.isMotivation, isTrue);
 
         // Auth completes -> routes directly to MotivationalNotificationSettingsPage.
@@ -317,7 +311,8 @@ void main() {
         // Foreground duplicate tap while already open must not push a second route.
         motivationalRepo.emitDestination(
           const MotivationalNotificationDestination(
-            destination: MotivationalNotificationDestination.destinationMotivation,
+            destination:
+                MotivationalNotificationDestination.destinationMotivation,
           ),
         );
         await _pumpSettledFrames(tester);
@@ -333,15 +328,13 @@ void main() {
         await tester.pageBack();
         await _pumpSettledFrames(tester);
         expect(motivationalController.isSettingsPageOpen, isFalse);
-        expect(
-          find.byType(MotivationalNotificationSettingsPage),
-          findsNothing,
-        );
+        expect(find.byType(MotivationalNotificationSettingsPage), findsNothing);
 
         // Subsequent foreground tap opens settings page again.
         motivationalRepo.emitDestination(
           const MotivationalNotificationDestination(
-            destination: MotivationalNotificationDestination.destinationMotivation,
+            destination:
+                MotivationalNotificationDestination.destinationMotivation,
           ),
         );
         await _pumpSettledFrames(tester);
@@ -397,7 +390,8 @@ void main() {
         // Warm-start tap while already open must be cleared without pushing a second route.
         motivationalRepo.emitDestination(
           const MotivationalNotificationDestination(
-            destination: MotivationalNotificationDestination.destinationMotivation,
+            destination:
+                MotivationalNotificationDestination.destinationMotivation,
           ),
         );
         await _pumpSettledFrames(tester);
@@ -414,14 +408,12 @@ void main() {
         await tester.pageBack();
         await _pumpSettledFrames(tester);
         expect(motivationalController.isSettingsPageOpen, isFalse);
-        expect(
-          find.byType(MotivationalNotificationSettingsPage),
-          findsNothing,
-        );
+        expect(find.byType(MotivationalNotificationSettingsPage), findsNothing);
 
         motivationalRepo.emitDestination(
           const MotivationalNotificationDestination(
-            destination: MotivationalNotificationDestination.destinationMotivation,
+            destination:
+                MotivationalNotificationDestination.destinationMotivation,
           ),
         );
         await _pumpSettledFrames(tester);

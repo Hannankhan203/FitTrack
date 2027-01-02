@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/features/workouts/domain/exercise.dart';
+import 'package:fittrack/features/workouts/domain/muscle_group.dart';
 import 'package:fittrack/features/workouts/presentation/exercise_library_filter.dart';
 
 void main() {
@@ -234,6 +235,7 @@ void main() {
         difficulty: ExerciseDifficulty.advanced,
         type: ExerciseType.strength,
         source: ExerciseSource.custom,
+        ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
       ),
       Exercise(
         id: 'treadmill_run',

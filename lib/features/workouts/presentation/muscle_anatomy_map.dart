@@ -138,7 +138,8 @@ class _MuscleAnatomyMapState extends State<MuscleAnatomyMap> {
               MediaQuery.textScalerOf(context).scale(14) / 14,
             );
             final compact =
-                constraints.maxWidth < math.max(300.0, 140.0 * textScale + 60.0);
+                constraints.maxWidth <
+                math.max(300.0, 140.0 * textScale + 60.0);
             return Wrap(
               spacing: AppSpacing.sm,
               runSpacing: AppSpacing.xs,
@@ -282,8 +283,7 @@ class _MuscleAnatomyMapState extends State<MuscleAnatomyMap> {
           _AnatomyFootnote(
             key: const Key('anatomy_deep_muscle_note'),
             icon: Icons.layers_outlined,
-            text:
-                'Includes deep or stabilizing muscles shown in their approximate anatomical area.',
+            text: 'Includes deep or stabilizing muscles shown in their approximate anatomical area.',
           ),
         ],
         if (widget.anatomy.unmappedLabels.isNotEmpty) ...[
@@ -447,10 +447,7 @@ class _LegendSwatch extends StatelessWidget {
             decoration: BoxDecoration(
               color: AppColors.midnightNavy,
               borderRadius: BorderRadius.circular(4),
-              border: Border.all(
-                color: color,
-                width: striped ? 1.2 : 1.5,
-              ),
+              border: Border.all(color: color, width: striped ? 1.2 : 1.5),
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(3),
@@ -483,7 +480,11 @@ class _SwatchPainter extends CustomPainter {
       final linePaint = Paint()
         ..color = Colors.white.withValues(alpha: 0.45)
         ..strokeWidth = 1.2;
-      for (double offset = -size.height; offset < size.width + size.height; offset += 5) {
+      for (
+        double offset = -size.height;
+        offset < size.width + size.height;
+        offset += 5
+      ) {
         canvas.drawLine(
           Offset(offset, size.height),
           Offset(offset + size.height, 0),
@@ -642,11 +643,7 @@ class _AnatomyInspectionBanner extends StatelessWidget {
 }
 
 class _AnatomyFootnote extends StatelessWidget {
-  const _AnatomyFootnote({
-    required this.icon,
-    required this.text,
-    super.key,
-  });
+  const _AnatomyFootnote({required this.icon, required this.text, super.key});
 
   final IconData icon;
   final String text;
@@ -706,9 +703,8 @@ AnatomyRegionId? hitTestAnatomyRegion(
 /// space) inside [region], useful for deterministic widget tests and focus
 /// indicators.
 Offset anatomyRegionTapCenter(AnatomyRegionId region) {
-  final entry = _regionsForView(
-    region.view,
-  ).firstWhere((item) => item.id == region);
+  final entry = _regionsForView(region.view)
+      .firstWhere((item) => item.id == region);
   return entry.paths.first.getBounds().center;
 }
 
@@ -888,13 +884,13 @@ Path _roundedRect(
   double width,
   double height,
   double radius,
-) =>
-    Path()..addRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(left, top, width, height),
-        Radius.circular(radius),
-      ),
-    );
+) => Path()
+  ..addRRect(
+    RRect.fromRectAndRadius(
+      Rect.fromLTWH(left, top, width, height),
+      Radius.circular(radius),
+    ),
+  );
 
 final List<Path> _baseSilhouettePaths = List<Path>.unmodifiable([
   // Head
@@ -1029,9 +1025,7 @@ final List<_AnatomyRegionGeometry> _frontRegions = List.unmodifiable([
   // Core (central abdominals)
   _AnatomyRegionGeometry(
     id: AnatomyRegionId.core,
-    paths: [
-      _roundedRect(84, 106, 32, 66, 6),
-    ],
+    paths: [_roundedRect(84, 106, 32, 66, 6)],
   ),
   // Obliques (lateral waist)
   _AnatomyRegionGeometry(
