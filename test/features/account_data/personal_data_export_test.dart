@@ -256,6 +256,75 @@ void main() {
       expect(archive.findFile('photos/photo-ro.png')?.content, [4, 5, 6]);
     },
   );
+
+  test(
+    'exports Phase 2 custom_exercises parity fields and legacy null fields accurately',
+    () async {
+      final gateway = _FakeGateway(owner)
+        ..rows['custom_exercises'] = [
+          {
+            'id': '223e4567-e89b-42d3-a456-426614174011',
+            'user_id': owner,
+            'name': 'Incline Cable Fly',
+            'category_id': 'chest',
+            'description': 'Controlled upper-chest fly.',
+            'instructions': ['Set bench incline.', 'Bring handles together.'],
+            'primary_muscles': ['Upper Chest'],
+            'secondary_muscles': ['Front Deltoids'],
+            'primary_muscle_groups': ['upper_chest'],
+            'secondary_muscle_groups': ['anterior_deltoids'],
+            'equipment': ['cable_machine', 'bench'],
+            'difficulty': 'intermediate',
+            'exercise_type': 'strength',
+            'default_load_type': 'mass',
+            'default_load_basis': 'per_hand',
+            'default_rest_seconds': 90,
+            'safety_tips': ['Keep a slight bend in your elbows.'],
+            'common_mistakes': ['Overstretching the shoulders at the bottom.'],
+          },
+          {
+            'id': '223e4567-e89b-42d3-a456-426614174012',
+            'user_id': owner,
+            'name': 'Easy Trail Jog',
+            'category_id': 'cardio',
+            'description': 'Aerobic trail jog.',
+            'instructions': [],
+            'primary_muscles': [],
+            'secondary_muscles': [],
+            'primary_muscle_groups': null,
+            'secondary_muscle_groups': null,
+            'equipment': [],
+            'difficulty': 'beginner',
+            'exercise_type': 'cardio',
+            'default_load_type': null,
+            'default_load_basis': null,
+            'default_rest_seconds': null,
+            'safety_tips': [],
+            'common_mistakes': [],
+          },
+        ];
+
+      final result = await PersonalDataExportService(gateway).export(owner);
+      final archive = ZipDecoder().decodeBytes(result.archiveBytes);
+      final exported = (_readJson(archive, 'custom_exercises.json') as List)
+          .cast<Map>();
+      expect(exported, hasLength(2));
+      expect(exported.first['default_rest_seconds'], 90);
+      expect(exported.first['default_load_type'], 'mass');
+      expect(exported.first['default_load_basis'], 'per_hand');
+      expect(exported.first['primary_muscle_groups'], ['upper_chest']);
+      expect(exported.first['secondary_muscle_groups'], ['anterior_deltoids']);
+      expect(exported.first['safety_tips'], [
+        'Keep a slight bend in your elbows.',
+      ]);
+      expect(exported.first['common_mistakes'], [
+        'Overstretching the shoulders at the bottom.',
+      ]);
+      expect(exported[1]['default_rest_seconds'], isNull);
+      expect(exported[1]['primary_muscle_groups'], isNull);
+      expect(exported[1]['safety_tips'], isEmpty);
+    },
+  );
 }
 
 Object? _readJson(Archive archive, String fileName) =>

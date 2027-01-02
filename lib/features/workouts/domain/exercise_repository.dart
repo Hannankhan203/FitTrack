@@ -41,11 +41,16 @@ class ExerciseDraft {
     required this.instructions,
     required this.primaryMuscles,
     required this.secondaryMuscles,
+    this.primaryMuscleGroups,
+    this.secondaryMuscleGroups,
     required this.equipment,
     required this.difficulty,
     required this.type,
     this.defaultLoadType,
     this.defaultLoadBasis,
+    this.defaultRestSeconds,
+    this.safetyTips = const [],
+    this.commonMistakes = const [],
   });
 
   final String name;
@@ -54,11 +59,16 @@ class ExerciseDraft {
   final List<String> instructions;
   final List<String> primaryMuscles;
   final List<String> secondaryMuscles;
+  final List<MuscleGroup>? primaryMuscleGroups;
+  final List<MuscleGroup>? secondaryMuscleGroups;
   final List<Equipment> equipment;
   final ExerciseDifficulty difficulty;
   final ExerciseType type;
   final WorkoutLoadType? defaultLoadType;
   final WorkoutLoadBasis? defaultLoadBasis;
+  final int? defaultRestSeconds;
+  final List<String> safetyTips;
+  final List<String> commonMistakes;
 }
 
 sealed class ExerciseRepositoryResult<T> {

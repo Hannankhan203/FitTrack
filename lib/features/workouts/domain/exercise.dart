@@ -39,6 +39,17 @@ enum Equipment {
 /// Immutable, validated exercise details. Catalog entries have no owner/times;
 /// custom entries belong to the authenticated user and may have server times.
 class Exercise {
+  static const int maxNameLength = 100;
+  static const int maxDescriptionLength = 600;
+  static const int minStrengthInstructions = 2;
+  static const int maxInstructions = 20;
+  static const int maxInstructionLength = 500;
+  static const int maxPrimaryMuscles = 10;
+  static const int maxSecondaryMuscles = 10;
+  static const int maxMuscleLabelLength = 60;
+  static const int maxSafetyTips = 10;
+  static const int maxCommonMistakes = 10;
+  static const int maxGuidanceItemLength = 300;
   static const int minDefaultRestSeconds = 15;
   static const int maxDefaultRestSeconds = 600;
 
@@ -114,6 +125,9 @@ class Exercise {
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
+  /// Canonical cardio classification aligned across category and type.
+  bool get isCardio => type == ExerciseType.cardio;
+
   /// Typed list of primary followed by secondary canonical muscle involvements.
   List<MuscleInvolvement> get muscleInvolvements => List.unmodifiable([
     for (final muscle in primaryMuscleGroups)
@@ -133,24 +147,45 @@ class Exercise {
         'Use a stable category ID.',
       );
     }
-    if (name.trim().isEmpty || name.trim().length > 100) {
+    if ((categoryId == 'cardio') != (type == ExerciseType.cardio)) {
+      throw const ExerciseValidationException(
+        'exercise_type',
+        'Cardio category exercises must use the cardio type, and cardio type exercises must use the cardio category.',
+      );
+    }
+    if (name.trim().isEmpty || name.trim().length > maxNameLength) {
       throw const ExerciseValidationException(
         'name',
         'Name must contain 1 to 100 characters.',
       );
     }
-    if (description.trim().isEmpty || description.trim().length > 600) {
+    if (description.trim().isEmpty ||
+        description.trim().length > maxDescriptionLength) {
       throw const ExerciseValidationException(
         'description',
         'Description must contain 1 to 600 characters.',
       );
     }
-    final allowsOptionalMusclesAndInstructions = categoryId == 'cardio';
-    if ((!allowsOptionalMusclesAndInstructions && instructions.length < 2) ||
+    final allowsOptionalMusclesAndInstructions =
+        categoryId == 'cardio' && type == ExerciseType.cardio;
+    if ((!allowsOptionalMusclesAndInstructions &&
+            instructions.length < minStrengthInstructions) ||
         instructions.any((step) => step.isEmpty)) {
       throw const ExerciseValidationException(
         'instructions',
         'Provide at least two non-empty steps.',
+      );
+    }
+    if (instructions.length > maxInstructions) {
+      throw const ExerciseValidationException(
+        'instructions',
+        'Provide at most 20 instruction steps.',
+      );
+    }
+    if (instructions.any((step) => step.length > maxInstructionLength)) {
+      throw const ExerciseValidationException(
+        'instructions',
+        'Each instruction step must be 500 characters or fewer.',
       );
     }
     if ((!allowsOptionalMusclesAndInstructions && primaryMuscles.isEmpty) ||
@@ -160,10 +195,48 @@ class Exercise {
         'Provide at least one primary muscle.',
       );
     }
+    if (primaryMuscles.length > maxPrimaryMuscles) {
+      throw const ExerciseValidationException(
+        'primary_muscles',
+        'Provide at most 10 primary muscles.',
+      );
+    }
+    if (primaryMuscles.any((muscle) => muscle.length > maxMuscleLabelLength)) {
+      throw const ExerciseValidationException(
+        'primary_muscles',
+        'Each primary muscle name must be 60 characters or fewer.',
+      );
+    }
+    if (secondaryMuscles.length > maxSecondaryMuscles) {
+      throw const ExerciseValidationException(
+        'secondary_muscles',
+        'Provide at most 10 secondary muscles.',
+      );
+    }
     if (secondaryMuscles.any((muscle) => muscle.isEmpty)) {
       throw const ExerciseValidationException(
         'secondary_muscles',
         'Muscle names cannot be empty.',
+      );
+    }
+    if (secondaryMuscles.any(
+      (muscle) => muscle.length > maxMuscleLabelLength,
+    )) {
+      throw const ExerciseValidationException(
+        'secondary_muscles',
+        'Each secondary muscle name must be 60 characters or fewer.',
+      );
+    }
+    if (primaryMuscleGroups.length > maxPrimaryMuscles) {
+      throw const ExerciseValidationException(
+        'primary_muscle_groups',
+        'Provide at most 10 primary muscle groups.',
+      );
+    }
+    if (secondaryMuscleGroups.length > maxSecondaryMuscles) {
+      throw const ExerciseValidationException(
+        'secondary_muscle_groups',
+        'Provide at most 10 secondary muscle groups.',
       );
     }
     if (hasExplicitSecondaryGroups) {
@@ -175,10 +248,28 @@ class Exercise {
         );
       }
     }
+    if (safetyTips.length > maxSafetyTips) {
+      throw const ExerciseValidationException(
+        'safety_tips',
+        'Provide at most 10 safety tips.',
+      );
+    }
     if (safetyTips.any((tip) => tip.isEmpty)) {
       throw const ExerciseValidationException(
         'safety_tips',
         'Safety tips cannot be empty.',
+      );
+    }
+    if (safetyTips.any((tip) => tip.length > maxGuidanceItemLength)) {
+      throw const ExerciseValidationException(
+        'safety_tips',
+        'Each safety tip must be 300 characters or fewer.',
+      );
+    }
+    if (commonMistakes.length > maxCommonMistakes) {
+      throw const ExerciseValidationException(
+        'common_mistakes',
+        'Provide at most 10 common mistakes.',
       );
     }
     if (commonMistakes.any((mistake) => mistake.isEmpty)) {
@@ -187,12 +278,33 @@ class Exercise {
         'Common mistakes cannot be empty.',
       );
     }
+    if (commonMistakes.any(
+      (mistake) => mistake.length > maxGuidanceItemLength,
+    )) {
+      throw const ExerciseValidationException(
+        'common_mistakes',
+        'Each common mistake must be 300 characters or fewer.',
+      );
+    }
+    if (type == ExerciseType.cardio && defaultRestSeconds != null) {
+      throw const ExerciseValidationException(
+        'default_rest_seconds',
+        'Cardio exercises cannot define a strength default rest duration.',
+      );
+    }
     if (defaultRestSeconds != null &&
         (defaultRestSeconds! < minDefaultRestSeconds ||
             defaultRestSeconds! > maxDefaultRestSeconds)) {
       throw const ExerciseValidationException(
         'default_rest_seconds',
         'Default rest duration must be between 15 and 600 seconds.',
+      );
+    }
+    if (type == ExerciseType.cardio &&
+        (defaultLoadType != null || defaultLoadBasis != null)) {
+      throw const ExerciseValidationException(
+        'default_load_type',
+        'Cardio exercises cannot define strength load defaults.',
       );
     }
     if (source == ExerciseSource.builtIn && ownerUserId != null) {

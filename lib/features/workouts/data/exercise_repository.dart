@@ -5,12 +5,16 @@ import '../domain/exercise_category.dart';
 import '../domain/exercise_repository.dart' as domain;
 import 'custom_exercise_gateway.dart';
 import 'exercise_catalog.dart';
+import 'local_custom_exercise_cache.dart';
 
-/// Local-first repository: all built-ins are available synchronously/offline.
+/// Local-first repository: all built-ins are available synchronously/offline,
+/// and authenticated users' custom exercises use an optional owner-scoped
+/// read-through cache for offline availability.
 class LocalExerciseRepository implements domain.ExerciseRepository {
-  const LocalExerciseRepository({this.customGateway});
+  const LocalExerciseRepository({this.customGateway, this.customCache});
 
   final CustomExerciseGateway? customGateway;
+  final LocalCustomExerciseCache? customCache;
 
   @override
   bool get canManageCustomExercises => _activeUserId != null;
@@ -80,31 +84,30 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
         domain.ExerciseRepositoryFailureKind.unauthenticated,
       );
     }
-    try {
-      final rows = await gateway.selectOwned(userId);
-      if (!_sameUuid(gateway.authenticatedUserId, userId)) {
-        return const domain.ExerciseRepositoryFailure(
-          domain.ExerciseRepositoryFailureKind.ownershipMismatch,
-        );
-      }
-      final exercises = rows
-          .map((row) => _parseCustomExercise(row, userId))
-          .toList(growable: false);
-      return domain.ExerciseRepositorySuccess(List.unmodifiable(exercises));
-    } on CustomExerciseGatewayException catch (error) {
-      return domain.ExerciseRepositoryFailure(error.kind);
-    } on ExerciseValidationException {
-      return const domain.ExerciseRepositoryFailure(
-        domain.ExerciseRepositoryFailureKind.invalidData,
-      );
-    } on FormatException {
-      return const domain.ExerciseRepositoryFailure(
-        domain.ExerciseRepositoryFailureKind.invalidData,
-      );
-    } catch (_) {
-      return const domain.ExerciseRepositoryFailure(
-        domain.ExerciseRepositoryFailureKind.unexpected,
-      );
+    final remote = await _fetchRemoteCustomExercises(gateway, userId);
+    switch (remote) {
+      case domain.ExerciseRepositorySuccess(:final value):
+        await _cacheExercisesIfOwnerUnchanged(gateway, userId, value);
+        return domain.ExerciseRepositorySuccess(value);
+      case domain.ExerciseRepositoryFailure(:final kind):
+        if (kind == domain.ExerciseRepositoryFailureKind.unavailable &&
+            customCache != null) {
+          if (!_sameUuid(gateway.authenticatedUserId, userId)) {
+            return const domain.ExerciseRepositoryFailure(
+              domain.ExerciseRepositoryFailureKind.ownershipMismatch,
+            );
+          }
+          final cached = await customCache!.readExercises(userId);
+          if (!_sameUuid(gateway.authenticatedUserId, userId)) {
+            return const domain.ExerciseRepositoryFailure(
+              domain.ExerciseRepositoryFailureKind.ownershipMismatch,
+            );
+          }
+          if (cached != null) {
+            return domain.ExerciseRepositorySuccess(cached.value);
+          }
+        }
+        return domain.ExerciseRepositoryFailure(kind);
     }
   }
 
@@ -121,7 +124,7 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
       return _failure(domain.ExerciseRepositoryFailureKind.unauthenticated);
     }
     try {
-      final existing = await getCustomExercises();
+      final existing = await _fetchRemoteCustomExercises(gateway, userId);
       if (existing case domain.ExerciseRepositoryFailure<List<Exercise>>(
         :final kind,
       )) {
@@ -143,6 +146,8 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
         instructions: draft.instructions,
         primaryMuscles: draft.primaryMuscles,
         secondaryMuscles: draft.secondaryMuscles,
+        primaryMuscleGroups: draft.primaryMuscleGroups,
+        secondaryMuscleGroups: draft.secondaryMuscleGroups,
         equipment: draft.equipment,
         difficulty: draft.difficulty,
         type: draft.type,
@@ -150,15 +155,23 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
         ownerUserId: userId,
         defaultLoadType: draft.defaultLoadType,
         defaultLoadBasis: draft.defaultLoadBasis,
+        defaultRestSeconds: draft.defaultRestSeconds,
+        safetyTips: draft.safetyTips,
+        commonMistakes: draft.commonMistakes,
       );
       _validateForStorage(exercise);
+      _validateNoMuscleOverlapForWrite(exercise);
       final row = await gateway.insertOwned(userId, _toStorageRow(exercise));
       if (!_sameUuid(gateway.authenticatedUserId, userId)) {
         return _failure(domain.ExerciseRepositoryFailureKind.ownershipMismatch);
       }
-      return domain.ExerciseRepositorySuccess(
-        _parseCustomExercise(row, userId),
+      final created = _parseCustomExercise(row, userId);
+      await _cacheExercisesIfOwnerUnchanged(
+        gateway,
+        userId,
+        _sortedByName([...exercises, created]),
       );
+      return domain.ExerciseRepositorySuccess(created);
     } on ExerciseValidationException {
       return _failure(domain.ExerciseRepositoryFailureKind.invalidData);
     } on CustomExerciseGatewayException catch (error) {
@@ -187,7 +200,8 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
     }
     try {
       _validateForStorage(exercise);
-      final existing = await getCustomExercises();
+      _validateNoMuscleOverlapForWrite(exercise);
+      final existing = await _fetchRemoteCustomExercises(gateway, userId);
       if (existing case domain.ExerciseRepositoryFailure<List<Exercise>>(
         :final kind,
       )) {
@@ -212,9 +226,16 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
       if (row == null) {
         return _failure(domain.ExerciseRepositoryFailureKind.ownershipMismatch);
       }
-      return domain.ExerciseRepositorySuccess(
-        _parseCustomExercise(row, userId),
+      final updated = _parseCustomExercise(row, userId);
+      await _cacheExercisesIfOwnerUnchanged(
+        gateway,
+        userId,
+        _sortedByName([
+          for (final item in exercises)
+            if (item.id == updated.id) updated else item,
+        ]),
       );
+      return domain.ExerciseRepositorySuccess(updated);
     } on ExerciseValidationException {
       return _failure(domain.ExerciseRepositoryFailureKind.invalidData);
     } on CustomExerciseGatewayException catch (error) {
@@ -242,7 +263,7 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
       return _failure(domain.ExerciseRepositoryFailureKind.invalidData);
     }
     try {
-      final result = await getCustomExercises();
+      final result = await _fetchRemoteCustomExercises(gateway, userId);
       if (result case domain.ExerciseRepositoryFailure<List<Exercise>>(
         :final kind,
       )) {
@@ -265,12 +286,62 @@ class LocalExerciseRepository implements domain.ExerciseRepository {
       if (!deleted) {
         return _failure(domain.ExerciseRepositoryFailureKind.ownershipMismatch);
       }
+      await _cacheExercisesIfOwnerUnchanged(
+        gateway,
+        userId,
+        exercises.where((exercise) => exercise.id != id).toList(growable: false),
+      );
       return const domain.ExerciseRepositorySuccess(null);
     } on CustomExerciseGatewayException catch (error) {
       return _failure(error.kind);
     } catch (_) {
       return _failure(domain.ExerciseRepositoryFailureKind.unexpected);
     }
+  }
+
+  Future<domain.ExerciseRepositoryResult<List<Exercise>>>
+  _fetchRemoteCustomExercises(
+    CustomExerciseGateway gateway,
+    String userId,
+  ) async {
+    try {
+      final rows = await gateway.selectOwned(userId);
+      if (!_sameUuid(gateway.authenticatedUserId, userId)) {
+        return const domain.ExerciseRepositoryFailure(
+          domain.ExerciseRepositoryFailureKind.ownershipMismatch,
+        );
+      }
+      final exercises = rows
+          .map((row) => _parseCustomExercise(row, userId))
+          .toList(growable: false);
+      return domain.ExerciseRepositorySuccess(List.unmodifiable(exercises));
+    } on CustomExerciseGatewayException catch (error) {
+      return domain.ExerciseRepositoryFailure(error.kind);
+    } on ExerciseValidationException {
+      return const domain.ExerciseRepositoryFailure(
+        domain.ExerciseRepositoryFailureKind.invalidData,
+      );
+    } on FormatException {
+      return const domain.ExerciseRepositoryFailure(
+        domain.ExerciseRepositoryFailureKind.invalidData,
+      );
+    } catch (_) {
+      return const domain.ExerciseRepositoryFailure(
+        domain.ExerciseRepositoryFailureKind.unexpected,
+      );
+    }
+  }
+
+  Future<void> _cacheExercisesIfOwnerUnchanged(
+    CustomExerciseGateway gateway,
+    String userId,
+    List<Exercise> exercises,
+  ) async {
+    final cache = customCache;
+    if (cache == null || !_sameUuid(gateway.authenticatedUserId, userId)) {
+      return;
+    }
+    await cache.writeExercises(userId, exercises: exercises);
   }
 }
 
@@ -301,13 +372,58 @@ Exercise _parseCustomExercise(ExerciseDataRow row, String userId) {
 
 void _validateForStorage(Exercise exercise) {
   if (exercise.source != ExerciseSource.custom ||
-      exercise.instructions.length > 20 ||
-      exercise.primaryMuscles.length > 10) {
+      exercise.instructions.length > Exercise.maxInstructions ||
+      exercise.primaryMuscles.length > Exercise.maxPrimaryMuscles ||
+      exercise.secondaryMuscles.length > Exercise.maxSecondaryMuscles ||
+      exercise.primaryMuscleGroups.length > Exercise.maxPrimaryMuscles ||
+      exercise.secondaryMuscleGroups.length > Exercise.maxSecondaryMuscles ||
+      exercise.safetyTips.length > Exercise.maxSafetyTips ||
+      exercise.commonMistakes.length > Exercise.maxCommonMistakes) {
     throw const ExerciseValidationException(
       'exercise',
       'The exercise exceeds storage limits.',
     );
   }
+}
+
+void _validateNoMuscleOverlapForWrite(Exercise exercise) {
+  final primaryLabels = exercise.primaryMuscles
+      .map((label) => label.trim().toLowerCase())
+      .toSet();
+  if (exercise.secondaryMuscles.any(
+    (label) => primaryLabels.contains(label.trim().toLowerCase()),
+  )) {
+    throw const ExerciseValidationException(
+      'secondary_muscles',
+      'A muscle cannot be listed as both primary and secondary.',
+    );
+  }
+  final primaryGroups = {
+    ...exercise.primaryMuscleGroups,
+    ...MuscleTaxonomy.resolveLabels(exercise.primaryMuscles),
+  };
+  final secondaryGroups = {
+    ...exercise.secondaryMuscleGroups,
+    ...MuscleTaxonomy.resolveLabels(exercise.secondaryMuscles),
+  };
+  if (secondaryGroups.any(primaryGroups.contains)) {
+    throw const ExerciseValidationException(
+      'secondary_muscle_groups',
+      'A muscle group cannot be listed as both primary and secondary.',
+    );
+  }
+}
+
+List<Exercise> _sortedByName(List<Exercise> exercises) {
+  final sorted = List<Exercise>.of(exercises)
+    ..sort((a, b) {
+      final byName = a.name.trim().toLowerCase().compareTo(
+        b.name.trim().toLowerCase(),
+      );
+      if (byName != 0) return byName;
+      return a.id.compareTo(b.id);
+    });
+  return List.unmodifiable(sorted);
 }
 
 ExerciseDataRow _toStorageRow(Exercise exercise) => {
@@ -318,6 +434,12 @@ ExerciseDataRow _toStorageRow(Exercise exercise) => {
   'instructions': exercise.instructions,
   'primary_muscles': exercise.primaryMuscles,
   'secondary_muscles': exercise.secondaryMuscles,
+  'primary_muscle_groups': exercise.primaryMuscleGroups
+      .map((group) => group.id)
+      .toList(growable: false),
+  'secondary_muscle_groups': exercise.secondaryMuscleGroups
+      .map((group) => group.id)
+      .toList(growable: false),
   'equipment': exercise.equipment
       .map(
         (value) => value.name.replaceAllMapped(
@@ -330,6 +452,9 @@ ExerciseDataRow _toStorageRow(Exercise exercise) => {
   'exercise_type': exercise.type.name,
   'default_load_type': exercise.defaultLoadType?.storageValue,
   'default_load_basis': exercise.defaultLoadBasis?.storageValue,
+  'default_rest_seconds': exercise.defaultRestSeconds,
+  'safety_tips': exercise.safetyTips,
+  'common_mistakes': exercise.commonMistakes,
 };
 
 bool _duplicateName(List<Exercise> exercises, String name, {String? exceptId}) {

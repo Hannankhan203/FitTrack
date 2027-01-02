@@ -50,6 +50,11 @@ const _tableColumns = <String, Map<String, String>>{
     'exercise_type': 'text',
     'default_load_type': 'text',
     'default_load_basis': 'text',
+    'default_rest_seconds': 'integer',
+    'safety_tips': 'text[]',
+    'common_mistakes': 'text[]',
+    'primary_muscle_groups': 'text[]',
+    'secondary_muscle_groups': 'text[]',
     'created_at': 'timestamptz',
     'updated_at': 'timestamptz',
   },
@@ -309,6 +314,8 @@ const _requiredColumns = <String, Set<String>>{
     'equipment',
     'difficulty',
     'exercise_type',
+    'safety_tips',
+    'common_mistakes',
     'created_at',
     'updated_at',
   },
@@ -484,7 +491,13 @@ const _nullableColumns = <String, Set<String>>{
     'daily_carbohydrate_target_grams',
     'daily_fat_target_grams',
   },
-  'custom_exercises': {'default_load_type', 'default_load_basis'},
+  'custom_exercises': {
+    'default_load_type',
+    'default_load_basis',
+    'default_rest_seconds',
+    'primary_muscle_groups',
+    'secondary_muscle_groups',
+  },
   'workout_templates': {'description'},
   'workout_template_exercises': {
     'exercise_owner_id',
@@ -618,6 +631,7 @@ const _orderedMigrationFiles = <String>[
   '202612260029_workout_template_delete_set_null.sql',
   '202612300030_daily_step_goal_history.sql',
   '202612300031_restrict_tracking_schedule_inserts_to_training.sql',
+  '202701010032_custom_exercise_parity.sql',
 ];
 
 void main() {
@@ -637,7 +651,7 @@ void main() {
   };
 
   test('ordered source migrations and all application tables stay inventoried', () {
-    expect(migrationFiles, hasLength(31));
+    expect(migrationFiles, hasLength(32));
     expect(migrationByName.keys.toList(), _orderedMigrationFiles);
     expect(_tableColumns, hasLength(22));
     for (final table in _tableColumns.keys) {
@@ -2748,6 +2762,92 @@ void main() {
     expect(migration031, isNot(contains('create trigger')));
     expect(migration031, isNot(contains('grant ')));
     expect(migration031, isNot(contains('revoke ')));
+  });
+
+  test('migration 032 adds custom exercise parity columns and checks without mutating legacy rows or policies', () {
+    final migration032 =
+        migrationByName['202701010032_custom_exercise_parity.sql']!;
+
+    expect(
+      migration032,
+      contains(
+        'create or replace function public.fittrack_text_array_max_length(',
+      ),
+    );
+    expect(
+      migration032,
+      contains('set search_path = pg_catalog, public'),
+    );
+    expect(
+      migration032,
+      contains(
+        'revoke all on function public.fittrack_text_array_max_length(text[], integer) from public, anon;',
+      ),
+    );
+    expect(
+      migration032,
+      contains(
+        'grant execute on function public.fittrack_text_array_max_length(text[], integer) to authenticated;',
+      ),
+    );
+
+    for (final expectedColumn in [
+      'alter table public.custom_exercises add column if not exists default_rest_seconds integer;',
+      "alter table public.custom_exercises add column if not exists safety_tips text[] not null default '{}';",
+      "alter table public.custom_exercises add column if not exists common_mistakes text[] not null default '{}';",
+      'alter table public.custom_exercises add column if not exists primary_muscle_groups text[];',
+      'alter table public.custom_exercises add column if not exists secondary_muscle_groups text[];',
+    ]) {
+      expect(migration032, contains(expectedColumn), reason: expectedColumn);
+    }
+
+    for (final expectedConstraint in [
+      'add constraint custom_exercises_default_rest_seconds_check',
+      'add constraint custom_exercises_safety_tips_check',
+      'add constraint custom_exercises_common_mistakes_check',
+      'add constraint custom_exercises_primary_muscle_groups_check',
+      'add constraint custom_exercises_secondary_muscle_groups_check',
+      'add constraint custom_exercises_muscle_groups_no_overlap_check',
+      'add constraint custom_exercises_secondary_muscles_count_check',
+      'add constraint custom_exercises_cardio_consistency_check',
+    ]) {
+      expect(
+        migration032,
+        contains(expectedConstraint),
+        reason: expectedConstraint,
+      );
+    }
+
+    expect(
+      migration032,
+      contains('default_rest_seconds between 15 and 600'),
+    );
+    expect(
+      migration032,
+      contains('not (primary_muscle_groups && secondary_muscle_groups)'),
+    );
+    expect(
+      migration032,
+      contains("(category_id = 'cardio') = (exercise_type = 'cardio')"),
+    );
+    expect(
+      migration032,
+      contains(
+        'default_load_type is null and default_load_basis is null and default_rest_seconds is null',
+      ),
+    );
+
+    // Purely additive: preserves existing rows, table grants, and RLS policies.
+    expect(migration032, isNot(contains('update public.custom_exercises')));
+    expect(migration032, isNot(contains('delete from')));
+    expect(migration032, isNot(contains('drop column')));
+    expect(migration032, isNot(contains('drop policy')));
+    expect(migration032, isNot(contains('create policy')));
+    expect(migration032, isNot(contains('grant select')));
+    expect(migration032, isNot(contains('grant insert')));
+    expect(migration032, isNot(contains('grant update')));
+    expect(migration032, isNot(contains('grant delete')));
+    expect(migration032, isNot(contains('grant all on table')));
   });
 }
 

@@ -648,4 +648,172 @@ void main() {
       expect(legacyDecoded.secondaryMuscleGroups, [MuscleGroup.triceps]);
     },
   );
+
+  test(
+    'Phase 2 enforces cardio classification consistency, cardio null defaults, and guidance/muscle bounds',
+    () {
+      expect(
+        () => Exercise(
+          id: 'cardio_mismatch_strength',
+          name: 'Cardio Mismatch',
+          categoryId: 'cardio',
+          description: 'Cardio category with strength type must fail.',
+          instructions: const ['Step 1', 'Step 2'],
+          primaryMuscles: const ['Quadriceps'],
+          difficulty: ExerciseDifficulty.beginner,
+          type: ExerciseType.strength,
+          source: ExerciseSource.builtIn,
+        ),
+        throwsA(
+          isA<ExerciseValidationException>().having(
+            (error) => error.field,
+            'field',
+            'exercise_type',
+          ),
+        ),
+      );
+      expect(
+        () => Exercise(
+          id: 'chest_mismatch_cardio',
+          name: 'Chest Cardio Mismatch',
+          categoryId: 'chest',
+          description: 'Non-cardio category with cardio type must fail.',
+          instructions: const ['Step 1', 'Step 2'],
+          primaryMuscles: const ['Chest'],
+          difficulty: ExerciseDifficulty.beginner,
+          type: ExerciseType.cardio,
+          source: ExerciseSource.builtIn,
+        ),
+        throwsA(
+          isA<ExerciseValidationException>().having(
+            (error) => error.field,
+            'field',
+            'exercise_type',
+          ),
+        ),
+      );
+      expect(
+        () => Exercise(
+          id: 'cardio_with_rest',
+          name: 'Cardio With Rest',
+          categoryId: 'cardio',
+          description: 'Cardio cannot define strength default rest.',
+          instructions: const [],
+          primaryMuscles: const [],
+          difficulty: ExerciseDifficulty.beginner,
+          type: ExerciseType.cardio,
+          source: ExerciseSource.builtIn,
+          defaultRestSeconds: 60,
+        ),
+        throwsA(
+          isA<ExerciseValidationException>().having(
+            (error) => error.field,
+            'field',
+            'default_rest_seconds',
+          ),
+        ),
+      );
+      expect(
+        () => Exercise(
+          id: 'cardio_with_load',
+          name: 'Cardio With Load',
+          categoryId: 'cardio',
+          description: 'Cardio cannot define strength load defaults.',
+          instructions: const [],
+          primaryMuscles: const [],
+          difficulty: ExerciseDifficulty.beginner,
+          type: ExerciseType.cardio,
+          source: ExerciseSource.builtIn,
+          defaultLoadType: WorkoutLoadType.mass,
+          defaultLoadBasis: WorkoutLoadBasis.total,
+        ),
+        throwsA(
+          isA<ExerciseValidationException>().having(
+            (error) => error.field,
+            'field',
+            'default_load_type',
+          ),
+        ),
+      );
+      expect(
+        () => Exercise(
+          id: 'too_many_tips',
+          name: 'Too Many Tips',
+          categoryId: 'chest',
+          description: 'Exceeds max safety tips.',
+          instructions: const ['Step 1', 'Step 2'],
+          primaryMuscles: const ['Chest'],
+          difficulty: ExerciseDifficulty.beginner,
+          type: ExerciseType.strength,
+          source: ExerciseSource.builtIn,
+          safetyTips: List.generate(11, (index) => 'Tip ${index + 1}'),
+        ),
+        throwsA(
+          isA<ExerciseValidationException>().having(
+            (error) => error.field,
+            'field',
+            'safety_tips',
+          ),
+        ),
+      );
+      expect(
+        () => Exercise(
+          id: 'too_long_mistake',
+          name: 'Long Mistake',
+          categoryId: 'chest',
+          description: 'Exceeds max mistake length.',
+          instructions: const ['Step 1', 'Step 2'],
+          primaryMuscles: const ['Chest'],
+          difficulty: ExerciseDifficulty.beginner,
+          type: ExerciseType.strength,
+          source: ExerciseSource.builtIn,
+          commonMistakes: [List.filled(301, 'a').join()],
+        ),
+        throwsA(
+          isA<ExerciseValidationException>().having(
+            (error) => error.field,
+            'field',
+            'common_mistakes',
+          ),
+        ),
+      );
+      expect(
+        () => Exercise(
+          id: 'too_many_secondary',
+          name: 'Too Many Secondary',
+          categoryId: 'chest',
+          description: 'Exceeds max secondary muscles.',
+          instructions: const ['Step 1', 'Step 2'],
+          primaryMuscles: const ['Chest'],
+          secondaryMuscles: List.generate(11, (index) => 'Muscle ${index + 1}'),
+          difficulty: ExerciseDifficulty.beginner,
+          type: ExerciseType.strength,
+          source: ExerciseSource.builtIn,
+        ),
+        throwsA(
+          isA<ExerciseValidationException>().having(
+            (error) => error.field,
+            'field',
+            'secondary_muscles',
+          ),
+        ),
+      );
+
+      final validCardio = Exercise(
+        id: '223e4567-e89b-42d3-a456-426614174088',
+        name: 'Custom Cardio Pace',
+        categoryId: 'cardio',
+        description: 'Steady aerobic pace.',
+        instructions: const [],
+        primaryMuscles: const [],
+        difficulty: ExerciseDifficulty.beginner,
+        type: ExerciseType.cardio,
+        source: ExerciseSource.custom,
+        ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+      );
+      expect(validCardio.isCardio, isTrue);
+      expect(validCardio.defaultRestSeconds, isNull);
+      expect(validCardio.defaultLoadType, isNull);
+    },
+  );
 }

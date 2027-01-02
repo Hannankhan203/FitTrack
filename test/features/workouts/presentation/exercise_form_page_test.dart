@@ -1466,6 +1466,323 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'creates and saves Phase 2 rest duration, default load, canonical muscles, safety tips, and common mistakes',
+    (tester) async {
+      final repo = _FakeFormExerciseRepository();
+      bool? routeResult;
+
+      await _openInRoute(
+        tester,
+        repository: repo,
+        onResult: (value) => routeResult = value,
+      );
+
+      await _fillMinimumValidForm(tester);
+
+      // Browse canonical secondary muscles via picker sheet.
+      final browseSecondary = find.byKey(const Key('browse_secondary_muscles'));
+      await _scrollToControl(tester, browseSecondary);
+      await tester.tap(browseSecondary);
+      await tester.pumpAndSettle();
+
+      final tricepsChip = find.byKey(const Key('canonical_muscle_triceps'));
+      await tester.ensureVisible(tricepsChip);
+      await tester.tap(tricepsChip);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('canonical_muscle_picker_apply')));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(InputChip, 'Triceps'), findsOneWidget);
+
+      // Select 90s rest preset and verify formatted preview.
+      final restPreset90 = find.byKey(const Key('rest_preset_90'));
+      await _scrollToControl(tester, restPreset90);
+      await tester.tap(restPreset90);
+      await tester.pumpAndSettle();
+      expect(find.text('Rest preview: 1m 30s (90s)'), findsOneWidget);
+
+      // Choose default load type = Mass (weight), basis = Per hand.
+      await _selectDropdownOption(
+        tester,
+        const Key('custom_exercise_default_load_type'),
+        'Mass (weight)',
+      );
+      await _selectDropdownOption(
+        tester,
+        const Key('custom_exercise_default_load_basis'),
+        'Per hand',
+      );
+
+      // Expand Coaching & safety section and enter safety tip + common mistake.
+      final toggleGuidance = find.byKey(const Key('toggle_guidance_section'));
+      await _scrollToControl(tester, toggleGuidance);
+      await tester.tap(toggleGuidance);
+      await tester.pumpAndSettle();
+
+      final addSafetyTip = find.byKey(const Key('add_safety_tip'));
+      await _scrollToControl(tester, addSafetyTip);
+      await tester.tap(addSafetyTip);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_safety_tip_1')),
+        'Keep wrists stacked over elbows.',
+      );
+
+      final addMistake = find.byKey(const Key('add_common_mistake'));
+      await _scrollToControl(tester, addMistake);
+      await tester.tap(addMistake);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_common_mistake_1')),
+        'Shrugging shoulders toward the ears.',
+      );
+
+      final saveButton = find.byKey(const Key('custom_exercise_save'));
+      await _scrollToControl(tester, saveButton);
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+
+      expect(repo.createCalls, 1);
+      final draft = repo.lastCreatedDraft!;
+      expect(draft.defaultRestSeconds, 90);
+      expect(draft.defaultLoadType, WorkoutLoadType.mass);
+      expect(draft.defaultLoadBasis, WorkoutLoadBasis.perHand);
+      expect(draft.primaryMuscleGroups, [MuscleGroup.chest]);
+      expect(draft.secondaryMuscleGroups, [MuscleGroup.triceps]);
+      expect(draft.safetyTips, ['Keep wrists stacked over elbows.']);
+      expect(draft.commonMistakes, ['Shrugging shoulders toward the ears.']);
+      expect(routeResult, isTrue);
+    },
+  );
+
+  testWidgets(
+    'hydrates and updates Phase 2 fields on edit while preserving unknown legacy muscle labels',
+    (tester) async {
+      final existing = Exercise(
+        id: '223e4567-e89b-42d3-a456-426614174051',
+        name: 'Custom Squeeze Press',
+        categoryId: 'chest',
+        description: 'Press dumbbells together over upper chest.',
+        instructions: const ['Set shoulder blades.', 'Press steadily.'],
+        primaryMuscles: const ['Upper Chest', 'Serratus Anterior'],
+        secondaryMuscles: const ['Triceps'],
+        primaryMuscleGroups: const [MuscleGroup.upperChest],
+        secondaryMuscleGroups: const [MuscleGroup.triceps],
+        equipment: const [Equipment.dumbbell, Equipment.bench],
+        difficulty: ExerciseDifficulty.intermediate,
+        type: ExerciseType.strength,
+        source: ExerciseSource.custom,
+        ownerUserId: _ownerId,
+        defaultLoadType: WorkoutLoadType.mass,
+        defaultLoadBasis: WorkoutLoadBasis.perHand,
+        defaultRestSeconds: 120,
+        safetyTips: const ['Control the descent.'],
+        commonMistakes: const ['Flaring elbows excessively.'],
+      );
+      final repo = _FakeFormExerciseRepository();
+      bool? routeResult;
+
+      await _openInRoute(
+        tester,
+        repository: repo,
+        initialExercise: existing,
+        onResult: (value) => routeResult = value,
+      );
+
+      // Existing legacy label and guidance fields hydrate cleanly.
+      expect(
+        find.widgetWithText(InputChip, 'Serratus Anterior'),
+        findsOneWidget,
+      );
+      expect(find.text('Rest preview: 2m (120s)'), findsOneWidget);
+
+      // Update rest to 150s and switch load type to Plate count (auto notApplicable basis).
+      final restPreset150 = find.byKey(const Key('rest_preset_150'));
+      await _scrollToControl(tester, restPreset150);
+      await tester.tap(restPreset150);
+      await tester.pumpAndSettle();
+
+      await _selectDropdownOption(
+        tester,
+        const Key('custom_exercise_default_load_type'),
+        'Plate count',
+      );
+
+      final saveButton = find.byKey(const Key('custom_exercise_save'));
+      await _scrollToControl(tester, saveButton);
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+
+      expect(repo.updateCalls, 1);
+      final updated = repo.lastUpdatedExercise!;
+      expect(updated.primaryMuscles, ['Upper Chest', 'Serratus Anterior']);
+      expect(updated.primaryMuscleGroups, [MuscleGroup.upperChest]);
+      expect(updated.secondaryMuscleGroups, [MuscleGroup.triceps]);
+      expect(updated.defaultRestSeconds, 150);
+      expect(updated.defaultLoadType, WorkoutLoadType.plateCount);
+      expect(updated.defaultLoadBasis, WorkoutLoadBasis.notApplicable);
+      expect(updated.safetyTips, ['Control the descent.']);
+      expect(updated.commonMistakes, ['Flaring elbows excessively.']);
+      expect(routeResult, isTrue);
+    },
+  );
+
+  testWidgets(
+    'validates rest duration bounds, rejects primary/secondary muscle overlap, warns on built-in name collision, and reorders steps',
+    (tester) async {
+      final repo = _FakeFormExerciseRepository();
+      await _openInRoute(tester, repository: repo);
+
+      // Built-in name collision warning appears live without blocking save.
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_name')),
+        'Barbell Bench Press',
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('custom_exercise_builtin_name_warning')),
+        findsOneWidget,
+      );
+
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_description')),
+        'Custom pressing drill.',
+      );
+
+      // Add Chest as primary, then attempt Pectorals (canonical alias) as secondary -> blocked.
+      final primaryField = find.byKey(
+        const Key('custom_exercise_primary_muscles'),
+      );
+      await _scrollToControl(tester, primaryField);
+      await tester.enterText(primaryField, 'Chest');
+      await tester.tap(find.byKey(const Key('add_primary_muscle')));
+      await tester.pumpAndSettle();
+
+      final secondaryField = find.byKey(
+        const Key('custom_exercise_secondary_muscles'),
+      );
+      await _scrollToControl(tester, secondaryField);
+      await tester.enterText(secondaryField, 'Pectorals');
+      await tester.tap(find.byKey(const Key('add_secondary_muscle')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('“Pectorals” is already listed as a primary muscle.'),
+        findsOneWidget,
+      );
+      await tester.enterText(secondaryField, '');
+      await tester.pumpAndSettle();
+
+      // Enter invalid rest (10s) and verify save is blocked.
+      final restField = find.byKey(
+        const Key('custom_exercise_default_rest_seconds'),
+      );
+      await _scrollToControl(tester, restField);
+      await tester.enterText(restField, '10');
+
+      final step1 = find.byKey(const Key('custom_exercise_instruction_1'));
+      await _scrollToControl(tester, step1);
+      await tester.enterText(step1, 'First setup cue.');
+      final step2 = find.byKey(const Key('custom_exercise_instruction_2'));
+      await _scrollToControl(tester, step2);
+      await tester.enterText(step2, 'Second press cue.');
+
+      // Reorder step 2 above step 1.
+      final moveUp2 = find.byKey(const Key('move_up_instruction_step_2'));
+      await _scrollToControl(tester, moveUp2);
+      await tester.tap(moveUp2);
+      await tester.pumpAndSettle();
+
+      final saveButton = find.byKey(const Key('custom_exercise_save'));
+      await _scrollToControl(tester, saveButton);
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+      expect(repo.createCalls, 0);
+      expect(
+        find.text('Enter a whole number between 15 and 600 seconds.'),
+        findsOneWidget,
+      );
+
+      // Fix rest to 60s and confirm save succeeds with reordered steps.
+      await tester.ensureVisible(restField);
+      await tester.pumpAndSettle();
+      await tester.enterText(restField, '60');
+      await _scrollToControl(tester, saveButton);
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+
+      expect(repo.createCalls, 1);
+      expect(repo.lastCreatedDraft?.defaultRestSeconds, 60);
+      expect(repo.lastCreatedDraft?.instructions, [
+        'Second press cue.',
+        'First setup cue.',
+      ]);
+    },
+  );
+
+  testWidgets(
+    'enforces cardio category/type consistency and keeps cardio rest and load defaults null',
+    (tester) async {
+      final repo = _FakeFormExerciseRepository();
+      await _openInRoute(tester, repository: repo);
+
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_name')),
+        'Tempo Air Bike',
+      );
+      await tester.enterText(
+        find.byKey(const Key('custom_exercise_description')),
+        'Steady aerobic output.',
+      );
+
+      // Selecting Exercise type = Cardio syncs Category to Cardio automatically.
+      await _selectDropdownOption(
+        tester,
+        const Key('custom_exercise_type'),
+        'Cardio',
+      );
+      expect(
+        find.byKey(const Key('custom_exercise_cardio_defaults_note')),
+        findsOneWidget,
+      );
+
+      // Manually switching Exercise type to Bodyweight while Category stays Cardio blocks save.
+      await _selectDropdownOption(
+        tester,
+        const Key('custom_exercise_type'),
+        'Bodyweight',
+      );
+      expect(
+        find.byKey(const Key('custom_exercise_cardio_compatibility_error')),
+        findsOneWidget,
+      );
+
+      final saveButton = find.byKey(const Key('custom_exercise_save'));
+      await _scrollToControl(tester, saveButton);
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+      expect(repo.createCalls, 0);
+
+      // Switch Exercise type back to Cardio and save cleanly with null rest/load.
+      await tester.ensureVisible(find.byKey(const Key('custom_exercise_type')));
+      await tester.pumpAndSettle();
+      await _selectDropdownOption(
+        tester,
+        const Key('custom_exercise_type'),
+        'Cardio',
+      );
+      await _scrollToControl(tester, saveButton);
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+
+      expect(repo.createCalls, 1);
+      expect(repo.lastCreatedDraft?.categoryId, 'cardio');
+      expect(repo.lastCreatedDraft?.type, ExerciseType.cardio);
+      expect(repo.lastCreatedDraft?.defaultRestSeconds, isNull);
+      expect(repo.lastCreatedDraft?.defaultLoadType, isNull);
+      expect(repo.lastCreatedDraft?.defaultLoadBasis, isNull);
+    },
+  );
 }
 
 Future<void> _fillBasicAndPrimaryMuscle(WidgetTester tester) async {
@@ -1731,11 +2048,18 @@ class _FakeFormExerciseRepository implements ExerciseRepository {
         instructions: draft.instructions,
         primaryMuscles: draft.primaryMuscles,
         secondaryMuscles: draft.secondaryMuscles,
+        primaryMuscleGroups: draft.primaryMuscleGroups,
+        secondaryMuscleGroups: draft.secondaryMuscleGroups,
         equipment: draft.equipment,
         difficulty: draft.difficulty,
         type: draft.type,
         source: ExerciseSource.custom,
         ownerUserId: _ownerId,
+        defaultLoadType: draft.defaultLoadType,
+        defaultLoadBasis: draft.defaultLoadBasis,
+        defaultRestSeconds: draft.defaultRestSeconds,
+        safetyTips: draft.safetyTips,
+        commonMistakes: draft.commonMistakes,
       ),
     );
   }
