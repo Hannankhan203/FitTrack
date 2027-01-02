@@ -244,11 +244,142 @@ void main() {
           'Secondary muscle',
         );
 
-        // Clear selected muscle.
-        await tester.tap(find.byKey(const Key('anatomy_clear_selection')));
+        // Clear selected muscle after scrolling the callout into the viewport.
+        final clearButton = find.byKey(const Key('anatomy_clear_selection'));
+        await _scrollToWidget(tester, clearButton);
+        await tester.tap(clearButton);
         await tester.pumpAndSettle();
+
         expect(lastSelected, isNull);
+        expect(find.byKey(const Key('anatomy_selection_callout')), findsNothing);
+        expect(
+          find.byKey(const Key('anatomy_selected_muscle_name')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('anatomy_selected_muscle_role')),
+          findsNothing,
+        );
+        expect(clearButton, findsNothing);
         expect(find.byKey(const Key('anatomy_inspection_hint')), findsOneWidget);
+
+        // Unselected anatomy map remains interactive on subsequent taps.
+        await _tapAnatomyRegion(tester, AnatomyRegionId.lats);
+        expect(lastSelected?.muscle, MuscleGroup.lats);
+        expect(lastSelected?.role, isNull);
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('anatomy_selected_muscle_name')))
+              .data,
+          'Lats',
+        );
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('anatomy_selected_muscle_role')))
+              .data,
+          'Not targeted',
+        );
+      },
+    );
+
+    testWidgets(
+      'clear selection is reachable by scrolling on compact viewports, clears inspection state, and keeps anatomy map interactive',
+      (tester) async {
+        final benchPress = ExerciseCatalog.builtInExercises.firstWhere(
+          (e) => e.id == 'barbell_bench_press',
+        );
+
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        for (final viewport in const [Size(800, 600), Size(390, 600)]) {
+          tester.view.physicalSize = viewport;
+          tester.view.devicePixelRatio = 1.0;
+
+          AnatomyRegionInspection? lastSelected;
+          await tester.pumpWidget(
+            wrapWidget(
+              MuscleAnatomyMap.forExercise(
+                key: ValueKey('anatomy_${viewport.width}x${viewport.height}'),
+                exercise: benchPress,
+                onRegionSelected: (inspection) => lastSelected = inspection,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          // Select Chest on Front view and verify inspection details appear.
+          await _tapAnatomyRegion(tester, AnatomyRegionId.chest);
+          expect(lastSelected?.muscle, MuscleGroup.chest);
+          expect(lastSelected?.role, MuscleRole.primary);
+          expect(
+            find.byKey(const Key('anatomy_selection_callout')),
+            findsOneWidget,
+          );
+          expect(find.byKey(const Key('anatomy_inspection_hint')), findsNothing);
+
+          // Scroll clear-selection button into view and clear the selection.
+          final clearButton = find.byKey(const Key('anatomy_clear_selection'));
+          await _scrollToWidget(tester, clearButton);
+          await tester.tap(clearButton);
+          await tester.pumpAndSettle();
+
+          expect(lastSelected, isNull);
+          expect(
+            find.byKey(const Key('anatomy_selection_callout')),
+            findsNothing,
+          );
+          expect(clearButton, findsNothing);
+          expect(
+            find.byKey(const Key('anatomy_inspection_hint')),
+            findsOneWidget,
+          );
+
+          // Verify unselected map remains interactive on Front view.
+          await _tapAnatomyRegion(tester, AnatomyRegionId.anteriorDeltoids);
+          expect(lastSelected?.muscle, MuscleGroup.anteriorDeltoids);
+          expect(lastSelected?.role, MuscleRole.secondary);
+          expect(
+            tester
+                .widget<Text>(
+                  find.byKey(const Key('anatomy_selected_muscle_name')),
+                )
+                .data,
+            'Front Deltoids',
+          );
+
+          // Switching to Back view resets selection cleanly and allows selecting & clearing there too.
+          final backToggle = find.byKey(const Key('anatomy_view_back'));
+          await _scrollToWidget(tester, backToggle);
+          await tester.tap(backToggle);
+          await tester.pumpAndSettle();
+          expect(lastSelected, isNull);
+          expect(find.byKey(const Key('anatomy_painter_back')), findsOneWidget);
+          expect(
+            find.byKey(const Key('anatomy_inspection_hint')),
+            findsOneWidget,
+          );
+
+          await _tapAnatomyRegion(tester, AnatomyRegionId.triceps);
+          expect(lastSelected?.muscle, MuscleGroup.triceps);
+          expect(lastSelected?.role, MuscleRole.secondary);
+
+          await _scrollToWidget(tester, clearButton);
+          await tester.tap(clearButton);
+          await tester.pumpAndSettle();
+          expect(lastSelected, isNull);
+          expect(
+            find.byKey(const Key('anatomy_selection_callout')),
+            findsNothing,
+          );
+          expect(
+            find.byKey(const Key('anatomy_inspection_hint')),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+        }
       },
     );
 
@@ -387,3 +518,30 @@ void main() {
     );
   });
 }
+
+Future<void> _scrollToWidget(WidgetTester tester, Finder target) async {
+  await Scrollable.ensureVisible(tester.element(target), alignment: 0.5);
+  await tester.pumpAndSettle();
+  final scrollView = find.byType(SingleChildScrollView);
+  final viewportRect = tester.getRect(scrollView);
+  final targetRect = tester.getRect(target);
+  expect(targetRect.top, greaterThanOrEqualTo(viewportRect.top - 0.01));
+  expect(targetRect.bottom, lessThanOrEqualTo(viewportRect.bottom + 0.01));
+}
+
+Future<void> _tapAnatomyRegion(
+  WidgetTester tester,
+  AnatomyRegionId region,
+) async {
+  final tapTarget = find.byKey(const Key('anatomy_canvas_tap_target'));
+  await _scrollToWidget(tester, tapTarget);
+  final rect = tester.getRect(tapTarget);
+  final normalized = anatomyRegionTapCenter(region);
+  final globalPoint = Offset(
+    rect.left + normalized.dx * (rect.width / anatomyCanvasSize.width),
+    rect.top + normalized.dy * (rect.height / anatomyCanvasSize.height),
+  );
+  await tester.tapAt(globalPoint);
+  await tester.pumpAndSettle();
+}
+
