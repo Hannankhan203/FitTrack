@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/features/workouts/domain/exercise.dart';
+import 'package:fittrack/features/workouts/domain/muscle_group.dart';
 import 'package:fittrack/features/workouts/presentation/exercise_library_filter.dart';
 
 void main() {
@@ -212,5 +213,173 @@ void main() {
     );
 
     expect(result, isEmpty);
+  });
+
+  group('Phase 4 unified ExerciseFilterCriteria', () {
+    final extendedFixtures = <Exercise>[
+      ...fixtures,
+      Exercise(
+        id: '223e4567-e89b-42d3-a456-426614174321',
+        name: 'Custom Incline Dumbbell Press',
+        categoryId: 'chest',
+        description: 'Custom incline press targeting upper chest and triceps.',
+        instructions: const ['Set bench to 30 degrees.', 'Press smoothly.'],
+        primaryMuscles: const ['Upper Chest'],
+        secondaryMuscles: const ['Front Deltoids', 'Triceps'],
+        primaryMuscleGroups: const [MuscleGroup.upperChest],
+        secondaryMuscleGroups: const [
+          MuscleGroup.anteriorDeltoids,
+          MuscleGroup.triceps,
+        ],
+        equipment: const [Equipment.dumbbell, Equipment.bench],
+        difficulty: ExerciseDifficulty.advanced,
+        type: ExerciseType.strength,
+        source: ExerciseSource.custom,
+      ),
+      Exercise(
+        id: 'treadmill_run',
+        name: 'Treadmill Run',
+        categoryId: 'cardio',
+        description: 'Steady aerobic running on a treadmill.',
+        instructions: const ['Warm up with a walk.', 'Hold steady cadence.'],
+        primaryMuscles: const ['Quadriceps', 'Calves'],
+        secondaryMuscles: const ['Core'],
+        primaryMuscleGroups: const [
+          MuscleGroup.quadriceps,
+          MuscleGroup.calves,
+        ],
+        secondaryMuscleGroups: const [MuscleGroup.core],
+        equipment: const [Equipment.treadmill],
+        difficulty: ExerciseDifficulty.beginner,
+        type: ExerciseType.cardio,
+        source: ExerciseSource.builtIn,
+      ),
+    ];
+
+    test('filters by source (all, builtIn, custom)', () {
+      final customOnly = filterExercises(
+        exercises: extendedFixtures,
+        criteria: const ExerciseFilterCriteria(
+          source: ExerciseSourceFilter.custom,
+        ),
+      );
+      expect(customOnly.map((e) => e.id), [
+        '223e4567-e89b-42d3-a456-426614174321',
+      ]);
+
+      final builtInOnly = filterExercises(
+        exercises: extendedFixtures,
+        criteria: const ExerciseFilterCriteria(
+          source: ExerciseSourceFilter.builtIn,
+        ),
+      );
+      expect(
+        builtInOnly.every((e) => e.source == ExerciseSource.builtIn),
+        isTrue,
+      );
+      expect(builtInOnly.length, 5);
+    });
+
+    test('filters by exercise type, difficulty, and equipment', () {
+      final bodyweight = filterExercises(
+        exercises: extendedFixtures,
+        criteria: const ExerciseFilterCriteria(type: ExerciseType.bodyweight),
+      );
+      expect(bodyweight.map((e) => e.id), ['push_up']);
+
+      final advanced = filterExercises(
+        exercises: extendedFixtures,
+        criteria: const ExerciseFilterCriteria(
+          difficulty: ExerciseDifficulty.advanced,
+        ),
+      );
+      expect(advanced.map((e) => e.id), [
+        '223e4567-e89b-42d3-a456-426614174321',
+      ]);
+
+      final dumbbell = filterExercises(
+        exercises: extendedFixtures,
+        criteria: const ExerciseFilterCriteria(equipment: Equipment.dumbbell),
+      );
+      expect(dumbbell.map((e) => e.id), [
+        'hammer_curl',
+        '223e4567-e89b-42d3-a456-426614174321',
+      ]);
+    });
+
+    test('matches canonical muscleGroup across both primary and secondary muscles', () {
+      final tricepsMatches = filterExercises(
+        exercises: extendedFixtures,
+        criteria: const ExerciseFilterCriteria(
+          muscleGroup: MuscleGroup.triceps,
+        ),
+      );
+      expect(
+        tricepsMatches.map((e) => e.id),
+        containsAll([
+          'bench_press',
+          'push_up',
+          '223e4567-e89b-42d3-a456-426614174321',
+        ]),
+      );
+
+      final upperChestMatches = filterExercises(
+        exercises: extendedFixtures,
+        criteria: const ExerciseFilterCriteria(
+          muscleGroup: MuscleGroup.upperChest,
+        ),
+      );
+      expect(upperChestMatches.map((e) => e.id), [
+        '223e4567-e89b-42d3-a456-426614174321',
+      ]);
+    });
+
+    test('combines search query with category, source, type, difficulty, equipment, and muscleGroup', () {
+      const criteria = ExerciseFilterCriteria(
+        query: 'incline',
+        source: ExerciseSourceFilter.custom,
+        categoryId: 'chest',
+        type: ExerciseType.strength,
+        difficulty: ExerciseDifficulty.advanced,
+        equipment: Equipment.dumbbell,
+        muscleGroup: MuscleGroup.triceps,
+      );
+      expect(criteria.hasActiveFilters, isTrue);
+      expect(criteria.hasNonQueryFilters, isTrue);
+      expect(criteria.attributeFilterCount, 4);
+      expect(criteria.panelFilterCount, 5);
+
+      final matched = filterExercises(
+        exercises: extendedFixtures,
+        criteria: criteria,
+      );
+      expect(matched.map((e) => e.id), [
+        '223e4567-e89b-42d3-a456-426614174321',
+      ]);
+
+      final cleared = criteria.cleared();
+      expect(cleared.hasActiveFilters, isFalse);
+      expect(cleared.panelFilterCount, 0);
+    });
+
+    test('excludes cardio when requested and discovers available equipment/muscles', () {
+      final strengthOnly = filterExercises(
+        exercises: extendedFixtures,
+        excludeCardio: true,
+      );
+      expect(
+        strengthOnly.any((e) => e.type == ExerciseType.cardio),
+        isFalse,
+      );
+
+      final equipment = availableExerciseEquipment(extendedFixtures);
+      expect(equipment, containsAll([Equipment.barbell, Equipment.treadmill]));
+
+      final muscles = availableExerciseMuscleGroups(extendedFixtures);
+      expect(
+        muscles,
+        containsAll([MuscleGroup.upperChest, MuscleGroup.triceps, MuscleGroup.core]),
+      );
+    });
   });
 }

@@ -10006,6 +10006,165 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'Exercise Library supports combined source, type, difficulty, equipment, and canonical muscle filters with removable chips and full reset',
+      (tester) async {
+        final customExercise = Exercise(
+          id: '223e4567-e89b-42d3-a456-426614174404',
+          name: 'Custom Landmine Press',
+          categoryId: 'shoulders',
+          description: 'Single-arm landmine shoulder press.',
+          instructions: const ['Brace core.', 'Press up smoothly.'],
+          primaryMuscles: const ['Front Deltoids'],
+          secondaryMuscles: const ['Triceps', 'Core'],
+          equipment: const [Equipment.barbell],
+          difficulty: ExerciseDifficulty.advanced,
+          type: ExerciseType.strength,
+          source: ExerciseSource.custom,
+          ownerUserId: _LibraryGateway._owner,
+        );
+        final repo = _ControlledExerciseRepository(
+          nextCustomResult: ExerciseRepositorySuccess([customExercise]),
+        );
+
+        await _open(tester, repository: repo);
+
+        // Open collapsible Filters panel.
+        await tester.tap(find.byKey(const Key('exercise_library_more_filters')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('exercise_library_advanced_filters')),
+          findsOneWidget,
+        );
+
+        // Filter by Source = Custom.
+        await tester.tap(find.byKey(const Key('exercise_filter_source_custom')));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('exercise_library_result_count')))
+              .data,
+          '1 exercise',
+        );
+        expect(find.text('Custom Landmine Press'), findsOneWidget);
+        expect(
+          find.byKey(const Key('exercise_library_active_source')),
+          findsOneWidget,
+        );
+
+        // Combine with secondary canonical MuscleGroup = Triceps -> still matches!
+        await tester.ensureVisible(
+          find.byKey(const Key('exercise_filter_muscle_triceps')),
+        );
+        await tester.tap(find.byKey(const Key('exercise_filter_muscle_triceps')));
+        await tester.pumpAndSettle();
+        expect(find.text('Custom Landmine Press'), findsOneWidget);
+        expect(
+          find.byKey(const Key('exercise_library_active_muscle')),
+          findsOneWidget,
+        );
+
+        // Combine with Equipment = Dumbbell -> empty state with Show all exercises.
+        await tester.ensureVisible(
+          find.byKey(const Key('exercise_filter_equipment_dumbbell')),
+        );
+        await tester.tap(
+          find.byKey(const Key('exercise_filter_equipment_dumbbell')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('exercise_library_empty_state')),
+          findsOneWidget,
+        );
+        expect(find.text('Show all exercises'), findsOneWidget);
+
+        // Remove individual Equipment chip -> Custom Landmine Press reappears.
+        final equipmentChip = find.byKey(
+          const Key('exercise_library_active_equipment'),
+        );
+        final deleteEquipment = find.descendant(
+          of: equipmentChip,
+          matching: find.byIcon(Icons.cancel),
+        );
+        await tester.ensureVisible(deleteEquipment);
+        await tester.tap(deleteEquipment);
+        await tester.pumpAndSettle();
+        expect(find.text('Custom Landmine Press'), findsOneWidget);
+        expect(
+          find.byKey(const Key('exercise_library_active_equipment')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('exercise_library_active_source')),
+          findsOneWidget,
+        );
+
+        // Reset all filters restores full catalog + custom exercise (57 total).
+        await tester.ensureVisible(
+          find.byKey(const Key('exercise_library_reset_all_filters')),
+        );
+        await tester.tap(
+          find.byKey(const Key('exercise_library_reset_all_filters')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('exercise_library_result_count')))
+              .data,
+          '57 exercises',
+        );
+        expect(
+          find.byKey(const Key('exercise_library_active_filters_bar')),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
+      'Exercise Library filters by type, difficulty, and search simultaneously and renders cleanly at 320px 2.0x text scale',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        await _open(tester, textScale: 2.0);
+        await tester.ensureVisible(
+          find.byKey(const Key('exercise_library_more_filters')),
+        );
+        await tester.tap(find.byKey(const Key('exercise_library_more_filters')));
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(
+          find.byKey(const Key('exercise_filter_type_bodyweight')),
+        );
+        await tester.tap(
+          find.byKey(const Key('exercise_filter_type_bodyweight')),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(
+          find.byKey(const Key('exercise_filter_difficulty_beginner')),
+        );
+        await tester.tap(
+          find.byKey(const Key('exercise_filter_difficulty_beginner')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('exercise_library_active_type')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('exercise_library_active_difficulty')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }
 

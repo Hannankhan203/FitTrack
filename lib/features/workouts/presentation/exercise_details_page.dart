@@ -6,6 +6,7 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../core/motion/ambient_ticker_controller.dart';
 import '../../../core/motion/fit_track_motion.dart';
 import '../../../core/theme/app_brand_colors.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 
 import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
@@ -13,10 +14,15 @@ import 'package:fittrack/core/motion/fit_track_ambient_backdrop.dart';
 import '../domain/exercise.dart';
 import '../domain/exercise_category.dart';
 import '../domain/exercise_repository.dart';
+import '../domain/workout_models.dart';
+import 'active_rest_timer_controller.dart';
 import 'exercise_category_icons.dart';
 import 'exercise_library_filter.dart';
 import 'exercise_form_page.dart';
 import 'exercise_repository_scope.dart';
+import 'muscle_anatomy_map.dart';
+import 'muscle_anatomy_mapping.dart';
+import 'workout_load_formatting.dart';
 
 /// Repository-backed exercise information page, pushed above the five-tab shell.
 class ExerciseDetailsPage extends StatefulWidget {
@@ -366,6 +372,23 @@ class _ExerciseDetailsContent extends StatelessWidget {
     final brand =
         theme.extension<AppBrandColors>() ??
         (isDark ? AppBrandColors.dark : AppBrandColors.light);
+    final anatomy = ResolvedExerciseAnatomy.fromExercise(exercise);
+    final showAnatomy =
+        anatomy.hasAnyMappedMuscles || anatomy.unmappedLabels.isNotEmpty;
+    final primaryMuscleLabels = exercise.primaryMuscles.isNotEmpty
+        ? exercise.primaryMuscles
+        : exercise.primaryMuscleGroups
+              .map((group) => group.displayName)
+              .toList(growable: false);
+    final secondaryMuscleLabels = exercise.secondaryMuscles.isNotEmpty
+        ? exercise.secondaryMuscles
+        : exercise.secondaryMuscleGroups
+              .map((group) => group.displayName)
+              .toList(growable: false);
+    final restSeconds =
+        !exercise.isCardio ? exercise.defaultRestSeconds : null;
+    final defaultLoadSummary = _formatExerciseDefaultLoad(exercise);
+
     return SingleChildScrollView(
       key: const Key('exercise_details_scroll'),
       padding: const EdgeInsets.all(AppSpacing.lg),
@@ -485,7 +508,7 @@ class _ExerciseDetailsContent extends StatelessWidget {
                   );
                   final typeAttribute = _ExerciseAttribute(
                     label: 'Exercise type',
-                    value: _typeLabel(exercise.type),
+                    value: exerciseTypeLabel(exercise.type),
                     icon: Icons.category_outlined,
                   );
                   if (!useTwoColumns) {
@@ -511,37 +534,6 @@ class _ExerciseDetailsContent extends StatelessWidget {
                     ),
                   );
                 },
-              ),
-              const SizedBox(height: AppSpacing.md),
-              _DetailsSection(
-                title: 'About this exercise',
-                child: Text(
-                  exercise.description,
-                  key: const Key('exercise_details_description'),
-                  style: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              _DetailsSection(
-                title: 'Muscles worked',
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _MuscleGroup(
-                      key: const Key('exercise_primary_muscles'),
-                      title: 'Primary muscles',
-                      muscles: exercise.primaryMuscles,
-                    ),
-                    if (exercise.secondaryMuscles.isNotEmpty) ...[
-                      const SizedBox(height: AppSpacing.md),
-                      _MuscleGroup(
-                        key: const Key('exercise_secondary_muscles'),
-                        title: 'Secondary muscles',
-                        muscles: exercise.secondaryMuscles,
-                      ),
-                    ],
-                  ],
-                ),
               ),
               const SizedBox(height: AppSpacing.md),
               _DetailsSection(
@@ -588,6 +580,51 @@ class _ExerciseDetailsContent extends StatelessWidget {
                         ],
                       ),
               ),
+              if (exercise.description.trim().isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.md),
+                _DetailsSection(
+                  title: 'About this exercise',
+                  child: Text(
+                    exercise.description,
+                    key: const Key('exercise_details_description'),
+                    style: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpacing.md),
+              _DetailsSection(
+                title: 'Muscles worked',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _MuscleGroup(
+                      key: const Key('exercise_primary_muscles'),
+                      title: 'Primary muscles',
+                      muscles: primaryMuscleLabels,
+                      accentColor: brand.electricLime,
+                      isPrimary: true,
+                    ),
+                    if (secondaryMuscleLabels.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      _MuscleGroup(
+                        key: const Key('exercise_secondary_muscles'),
+                        title: 'Secondary muscles',
+                        muscles: secondaryMuscleLabels,
+                        accentColor: AppColors.darkDataBlue,
+                        isPrimary: false,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (showAnatomy) ...[
+                const SizedBox(height: AppSpacing.md),
+                _DetailsSection(
+                  key: const Key('exercise_anatomy_section'),
+                  title: 'Muscle anatomy',
+                  child: MuscleAnatomyMap(anatomy: anatomy),
+                ),
+              ],
               const SizedBox(height: AppSpacing.md),
               _DetailsSection(
                 title: 'Instructions',
@@ -614,6 +651,20 @@ class _ExerciseDetailsContent extends StatelessWidget {
                         ],
                       ),
               ),
+              if (restSeconds != null) ...[
+                const SizedBox(height: AppSpacing.md),
+                _DetailsSection(
+                  key: const Key('exercise_default_rest_section'),
+                  title: 'Recommended rest',
+                  child: _MetadataSummaryRow(
+                    icon: Icons.timer_outlined,
+                    valueKey: const Key('exercise_default_rest_value'),
+                    value: formatRestDurationCompact(restSeconds),
+                    caption:
+                        'Default rest between sets. Adjustable in templates and during an active workout.',
+                  ),
+                ),
+              ],
               if (exercise.safetyTips.isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.md),
                 _DetailsSection(
@@ -659,6 +710,20 @@ class _ExerciseDetailsContent extends StatelessWidget {
                           isLast: index == exercise.commonMistakes.length - 1,
                         ),
                     ],
+                  ),
+                ),
+              ],
+              if (defaultLoadSummary != null) ...[
+                const SizedBox(height: AppSpacing.md),
+                _DetailsSection(
+                  key: const Key('exercise_default_load_section'),
+                  title: 'Default load setup',
+                  child: _MetadataSummaryRow(
+                    icon: Icons.scale_outlined,
+                    valueKey: const Key('exercise_default_load_value'),
+                    value: defaultLoadSummary,
+                    caption:
+                        'Pre-selected load format when logging this exercise.',
                   ),
                 ),
               ],
@@ -723,11 +788,22 @@ class _ExerciseAttribute extends StatelessWidget {
   }
 }
 
-String _typeLabel(ExerciseType type) => switch (type) {
-  ExerciseType.strength => 'Strength',
-  ExerciseType.cardio => 'Cardio',
-  ExerciseType.bodyweight => 'Bodyweight',
-};
+String? _formatExerciseDefaultLoad(Exercise exercise) {
+  if (exercise.isCardio) return null;
+  final loadType = exercise.defaultLoadType;
+  if (loadType == null) return null;
+  final basis = exercise.defaultLoadBasis;
+  if (loadType == WorkoutLoadType.mass) {
+    final base = formatWorkoutLoadType(loadType);
+    if (basis == WorkoutLoadBasis.total) return '$base · Total load';
+    if (basis == WorkoutLoadBasis.perHand) return '$base · Per hand';
+    return base;
+  }
+  if (loadType == WorkoutLoadType.bodyweight) {
+    return 'Bodyweight load';
+  }
+  return formatWorkoutLoadType(loadType);
+}
 
 IconData _equipmentIcon(Equipment equipment) => switch (equipment) {
   Equipment.none => Icons.self_improvement_outlined,
@@ -856,30 +932,134 @@ class _DetailsSection extends StatelessWidget {
 }
 
 class _MuscleGroup extends StatelessWidget {
-  const _MuscleGroup({required this.title, required this.muscles, super.key});
+  const _MuscleGroup({
+    required this.title,
+    required this.muscles,
+    required this.accentColor,
+    required this.isPrimary,
+    super.key,
+  });
 
   final String title;
   final List<String> muscles;
+  final Color accentColor;
+  final bool isPrimary;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Semantics(
-        container: true,
-        header: true,
-        label: title,
-        child: ExcludeSemantics(
-          child: Text(title, style: Theme.of(context).textTheme.labelLarge),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            ExcludeSemantics(
+              child: Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: isPrimary
+                      ? accentColor
+                      : accentColor.withValues(alpha: 0.65),
+                  borderRadius: BorderRadius.circular(3),
+                  border: Border.all(
+                    color: AppColors.midnightNavy.withValues(alpha: 0.8),
+                    width: 1,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            Expanded(
+              child: Semantics(
+                container: true,
+                header: true,
+                label: title,
+                child: ExcludeSemantics(
+                  child: Text(
+                    title,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: isPrimary ? FontWeight.w700 : FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
-      ),
-      const SizedBox(height: AppSpacing.xs),
-      Text(
-        muscles.isEmpty ? 'None listed' : muscles.join(', '),
-        style: Theme.of(context).textTheme.bodyMedium,
-      ),
-    ],
-  );
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          muscles.isEmpty ? 'None listed' : muscles.join(', '),
+          style: isPrimary
+              ? theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w500,
+                )
+              : theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MetadataSummaryRow extends StatelessWidget {
+  const _MetadataSummaryRow({
+    required this.icon,
+    required this.valueKey,
+    required this.value,
+    required this.caption,
+  });
+
+  final IconData icon;
+  final Key valueKey;
+  final String value;
+  final String caption;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ExcludeSemantics(
+          child: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(AppRadii.control),
+              border: Border.all(color: colors.outlineVariant),
+            ),
+            child: Icon(icon, size: AppIconSizes.standard, color: colors.primary),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                value,
+                key: valueKey,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                caption,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _InstructionStep extends StatelessWidget {

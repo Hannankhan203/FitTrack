@@ -9,13 +9,11 @@ import '../../../shared/widgets/app_loading_indicator.dart';
 import '../domain/exercise.dart';
 import '../domain/exercise_category.dart';
 import '../domain/exercise_repository.dart';
-import '../domain/muscle_group.dart';
 import 'active_rest_timer_controller.dart';
 import 'exercise_details_page.dart';
+import 'exercise_filter_controls.dart';
 import 'exercise_library_filter.dart';
 import 'exercise_repository_scope.dart';
-
-enum _PickerSourceFilter { all, builtIn, custom }
 
 /// Opens the unified searchable exercise picker as a modal bottom sheet on
 /// narrow viewports (`< 600px`) or a dialog on wider screens.
@@ -120,13 +118,7 @@ class SearchableExercisePicker extends StatefulWidget {
 
 class _SearchableExercisePickerState extends State<SearchableExercisePicker> {
   final _searchController = TextEditingController();
-  String _query = '';
-  _PickerSourceFilter _sourceFilter = _PickerSourceFilter.all;
-  String? _selectedCategoryId;
-  ExerciseType? _selectedType;
-  Equipment? _selectedEquipment;
-  ExerciseDifficulty? _selectedDifficulty;
-  MuscleGroup? _selectedMuscleGroup;
+  ExerciseFilterCriteria _criteria = const ExerciseFilterCriteria();
   bool _showMoreFilters = false;
 
   late List<Exercise> _exercises;
@@ -231,20 +223,12 @@ class _SearchableExercisePickerState extends State<SearchableExercisePicker> {
 
   void _clearSearch() {
     _searchController.clear();
-    setState(() => _query = '');
+    setState(() => _criteria = _criteria.copyWith(query: ''));
   }
 
   void _resetFilters() {
     _searchController.clear();
-    setState(() {
-      _query = '';
-      _sourceFilter = _PickerSourceFilter.all;
-      _selectedCategoryId = null;
-      _selectedType = null;
-      _selectedEquipment = null;
-      _selectedDifficulty = null;
-      _selectedMuscleGroup = null;
-    });
+    setState(() => _criteria = _criteria.cleared());
   }
 
   Future<void> _openExerciseDetails(Exercise exercise) async {
@@ -263,11 +247,7 @@ class _SearchableExercisePickerState extends State<SearchableExercisePicker> {
     );
   }
 
-  int get _advancedFilterCount =>
-      (_selectedType != null ? 1 : 0) +
-      (_selectedEquipment != null ? 1 : 0) +
-      (_selectedDifficulty != null ? 1 : 0) +
-      (_selectedMuscleGroup != null ? 1 : 0);
+  int get _advancedFilterCount => _criteria.attributeFilterCount;
 
   @override
   Widget build(BuildContext context) {
@@ -296,103 +276,28 @@ class _SearchableExercisePickerState extends State<SearchableExercisePicker> {
       for (final category in widget.categories)
         category.id: category.displayName,
     };
-    final presentCategoryIds = {
-      for (final exercise in eligibleExercises) exercise.categoryId,
-    };
-    final availableCategories = widget.categories
-        .where((category) => presentCategoryIds.contains(category.id))
-        .toList(growable: false);
+    final availableCategories = availableExerciseCategories(
+      eligibleExercises,
+      widget.categories,
+    );
+    final availableTypes = availableExerciseTypes(
+      excludeCardio: widget.excludeCardio,
+    );
+    final availableEquipment = availableExerciseEquipment(eligibleExercises);
+    final availableMuscleGroups = availableExerciseMuscleGroups(
+      eligibleExercises,
+    );
 
-    final availableTypes = [
-      for (final type in ExerciseType.values)
-        if (!widget.excludeCardio || type != ExerciseType.cardio) type,
-    ];
+    final matches = filterExercises(
+      exercises: eligibleExercises,
+      criteria: _criteria,
+      categoryNamesById: categoryNamesById,
+      excludeCardio: widget.excludeCardio,
+    );
 
-    final presentEquipment = <Equipment>{
-      for (final exercise in eligibleExercises) ...exercise.equipment,
-    };
-    final availableEquipment = Equipment.values
-        .where(presentEquipment.contains)
-        .toList(growable: false);
-
-    final presentMuscleGroups = <MuscleGroup>{
-      for (final exercise in eligibleExercises) ...[
-        ...exercise.primaryMuscleGroups,
-        ...exercise.secondaryMuscleGroups,
-      ],
-    };
-    final availableMuscleGroups = presentMuscleGroups.toList()
-      ..sort((a, b) => a.displayName.compareTo(b.displayName));
-
-    final normalizedQuery = _query.trim().toLowerCase();
-    final matches = eligibleExercises
-        .where((exercise) {
-          final sourceMatches = switch (_sourceFilter) {
-            _PickerSourceFilter.all => true,
-            _PickerSourceFilter.builtIn =>
-              exercise.source == ExerciseSource.builtIn,
-            _PickerSourceFilter.custom =>
-              exercise.source == ExerciseSource.custom,
-          };
-          if (!sourceMatches) return false;
-          if (_selectedCategoryId != null &&
-              exercise.categoryId != _selectedCategoryId) {
-            return false;
-          }
-          if (_selectedType != null && exercise.type != _selectedType) {
-            return false;
-          }
-          if (_selectedDifficulty != null &&
-              exercise.difficulty != _selectedDifficulty) {
-            return false;
-          }
-          if (_selectedEquipment != null &&
-              !exercise.equipment.contains(_selectedEquipment)) {
-            return false;
-          }
-          if (_selectedMuscleGroup != null &&
-              !exercise.primaryMuscleGroups.contains(_selectedMuscleGroup) &&
-              !exercise.secondaryMuscleGroups.contains(_selectedMuscleGroup)) {
-            return false;
-          }
-          if (normalizedQuery.isEmpty) return true;
-          final categoryName =
-              categoryNamesById[exercise.categoryId]?.toLowerCase() ?? '';
-          return exercise.name.toLowerCase().contains(normalizedQuery) ||
-              categoryName.contains(normalizedQuery) ||
-              exercise.primaryMuscles.any(
-                (muscle) => muscle.toLowerCase().contains(normalizedQuery),
-              ) ||
-              exercise.secondaryMuscles.any(
-                (muscle) => muscle.toLowerCase().contains(normalizedQuery),
-              ) ||
-              exercise.primaryMuscleGroups.any(
-                (group) =>
-                    group.displayName.toLowerCase().contains(normalizedQuery),
-              ) ||
-              exercise.secondaryMuscleGroups.any(
-                (group) =>
-                    group.displayName.toLowerCase().contains(normalizedQuery),
-              ) ||
-              exercise.equipment.any(
-                (equipment) => exerciseEquipmentLabel(
-                  equipment,
-                ).toLowerCase().contains(normalizedQuery),
-              ) ||
-              exerciseDifficultyLabel(
-                exercise.difficulty,
-              ).toLowerCase().contains(normalizedQuery) ||
-              _exerciseTypeLabel(
-                exercise.type,
-              ).toLowerCase().contains(normalizedQuery);
-        })
-        .toList(growable: false);
-
-    final hasNonQueryFilters =
-        _sourceFilter != _PickerSourceFilter.all ||
-        _selectedCategoryId != null ||
-        _advancedFilterCount > 0;
-    final hasActiveFilters = normalizedQuery.isNotEmpty || hasNonQueryFilters;
+    final normalizedQuery = _criteria.normalizedQuery;
+    final hasNonQueryFilters = _criteria.hasNonQueryFilters;
+    final hasActiveFilters = _criteria.hasActiveFilters;
 
     final showBlockingLoading =
         widget.isLoading || (_loadingCustom && eligibleExercises.isEmpty);
@@ -483,13 +388,16 @@ class _SearchableExercisePickerState extends State<SearchableExercisePicker> {
                               key: Key('${prefix}_exercise_search'),
                               controller: _searchController,
                               textInputAction: TextInputAction.search,
-                              onChanged: (value) =>
-                                  setState(() => _query = value),
+                              onChanged: (value) => setState(
+                                () => _criteria = _criteria.copyWith(
+                                  query: value,
+                                ),
+                              ),
                               decoration: InputDecoration(
                                 prefixIcon: const Icon(Icons.search),
                                 labelText: 'Search exercises',
                                 hintText: 'Name, muscle, equipment, or category',
-                                suffixIcon: _query.isEmpty
+                                suffixIcon: _criteria.query.isEmpty
                                     ? null
                                     : IconButton(
                                         key: Key(
@@ -510,11 +418,12 @@ class _SearchableExercisePickerState extends State<SearchableExercisePicker> {
                                     key: Key('${prefix}_picker_source_all'),
                                     label: const Text('All'),
                                     selected:
-                                        _sourceFilter ==
-                                        _PickerSourceFilter.all,
+                                        _criteria.source ==
+                                        ExerciseSourceFilter.all,
                                     onSelected: (_) => setState(
-                                      () => _sourceFilter =
-                                          _PickerSourceFilter.all,
+                                      () => _criteria = _criteria.copyWith(
+                                        source: ExerciseSourceFilter.all,
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(width: AppSpacing.xs),
@@ -524,11 +433,12 @@ class _SearchableExercisePickerState extends State<SearchableExercisePicker> {
                                     ),
                                     label: const Text('Built-in'),
                                     selected:
-                                        _sourceFilter ==
-                                        _PickerSourceFilter.builtIn,
+                                        _criteria.source ==
+                                        ExerciseSourceFilter.builtIn,
                                     onSelected: (_) => setState(
-                                      () => _sourceFilter =
-                                          _PickerSourceFilter.builtIn,
+                                      () => _criteria = _criteria.copyWith(
+                                        source: ExerciseSourceFilter.builtIn,
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(width: AppSpacing.xs),
@@ -536,11 +446,12 @@ class _SearchableExercisePickerState extends State<SearchableExercisePicker> {
                                     key: Key('${prefix}_picker_source_custom'),
                                     label: const Text('Custom'),
                                     selected:
-                                        _sourceFilter ==
-                                        _PickerSourceFilter.custom,
+                                        _criteria.source ==
+                                        ExerciseSourceFilter.custom,
                                     onSelected: (_) => setState(
-                                      () => _sourceFilter =
-                                          _PickerSourceFilter.custom,
+                                      () => _criteria = _criteria.copyWith(
+                                        source: ExerciseSourceFilter.custom,
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(width: AppSpacing.xs),
@@ -581,9 +492,11 @@ class _SearchableExercisePickerState extends State<SearchableExercisePicker> {
                                         '${prefix}_picker_category_all',
                                       ),
                                       label: const Text('All categories'),
-                                      selected: _selectedCategoryId == null,
+                                      selected: _criteria.categoryId == null,
                                       onSelected: (_) => setState(
-                                        () => _selectedCategoryId = null,
+                                        () => _criteria = _criteria.copyWith(
+                                          clearCategoryId: true,
+                                        ),
                                       ),
                                     ),
                                     for (final category
@@ -595,11 +508,15 @@ class _SearchableExercisePickerState extends State<SearchableExercisePicker> {
                                         ),
                                         label: Text(category.displayName),
                                         selected:
-                                            _selectedCategoryId == category.id,
+                                            _criteria.categoryId == category.id,
                                         onSelected: (selected) => setState(
-                                          () => _selectedCategoryId = selected
-                                              ? category.id
-                                              : null,
+                                          () => _criteria = selected
+                                              ? _criteria.copyWith(
+                                                  categoryId: category.id,
+                                                )
+                                              : _criteria.copyWith(
+                                                  clearCategoryId: true,
+                                                ),
                                         ),
                                       ),
                                     ],
@@ -609,24 +526,39 @@ class _SearchableExercisePickerState extends State<SearchableExercisePicker> {
                             ],
                             if (_showMoreFilters) ...[
                               const SizedBox(height: AppSpacing.sm),
-                              _AdvancedFilterSection(
+                              ExerciseAdvancedFilterPanel(
                                 key: Key('${prefix}_picker_advanced_filters'),
-                                keyPrefix: prefix,
+                                keyPrefix: '${prefix}_picker',
                                 availableTypes: availableTypes,
-                                selectedType: _selectedType,
-                                onTypeChanged: (value) =>
-                                    setState(() => _selectedType = value),
-                                selectedDifficulty: _selectedDifficulty,
-                                onDifficultyChanged: (value) =>
-                                    setState(() => _selectedDifficulty = value),
+                                selectedType: _criteria.type,
+                                onTypeChanged: (value) => setState(
+                                  () => _criteria = value == null
+                                      ? _criteria.copyWith(clearType: true)
+                                      : _criteria.copyWith(type: value),
+                                ),
+                                selectedDifficulty: _criteria.difficulty,
+                                onDifficultyChanged: (value) => setState(
+                                  () => _criteria = value == null
+                                      ? _criteria.copyWith(
+                                          clearDifficulty: true,
+                                        )
+                                      : _criteria.copyWith(difficulty: value),
+                                ),
                                 availableEquipment: availableEquipment,
-                                selectedEquipment: _selectedEquipment,
-                                onEquipmentChanged: (value) =>
-                                    setState(() => _selectedEquipment = value),
+                                selectedEquipment: _criteria.equipment,
+                                onEquipmentChanged: (value) => setState(
+                                  () => _criteria = value == null
+                                      ? _criteria.copyWith(clearEquipment: true)
+                                      : _criteria.copyWith(equipment: value),
+                                ),
                                 availableMuscleGroups: availableMuscleGroups,
-                                selectedMuscleGroup: _selectedMuscleGroup,
+                                selectedMuscleGroup: _criteria.muscleGroup,
                                 onMuscleGroupChanged: (value) => setState(
-                                  () => _selectedMuscleGroup = value,
+                                  () => _criteria = value == null
+                                      ? _criteria.copyWith(
+                                          clearMuscleGroup: true,
+                                        )
+                                      : _criteria.copyWith(muscleGroup: value),
                                 ),
                               ),
                             ],
@@ -653,7 +585,7 @@ class _SearchableExercisePickerState extends State<SearchableExercisePicker> {
                                 eligibleExercises.isEmpty
                                     ? 'No exercises are available right now.'
                                     : normalizedQuery.isNotEmpty
-                                    ? 'No exercises match "${_query.trim()}".'
+                                    ? 'No exercises match "${_criteria.query.trim()}".'
                                     : 'No exercises match the selected filters.',
                                 textAlign: TextAlign.center,
                                 style: textTheme.bodyMedium?.copyWith(
@@ -921,181 +853,6 @@ class _PickerExerciseTile extends StatelessWidget {
   }
 }
 
-class _AdvancedFilterSection extends StatelessWidget {
-  const _AdvancedFilterSection({
-    required this.keyPrefix,
-    required this.availableTypes,
-    required this.selectedType,
-    required this.onTypeChanged,
-    required this.selectedDifficulty,
-    required this.onDifficultyChanged,
-    required this.availableEquipment,
-    required this.selectedEquipment,
-    required this.onEquipmentChanged,
-    required this.availableMuscleGroups,
-    required this.selectedMuscleGroup,
-    required this.onMuscleGroupChanged,
-    super.key,
-  });
-
-  final String keyPrefix;
-  final List<ExerciseType> availableTypes;
-  final ExerciseType? selectedType;
-  final ValueChanged<ExerciseType?> onTypeChanged;
-  final ExerciseDifficulty? selectedDifficulty;
-  final ValueChanged<ExerciseDifficulty?> onDifficultyChanged;
-  final List<Equipment> availableEquipment;
-  final Equipment? selectedEquipment;
-  final ValueChanged<Equipment?> onEquipmentChanged;
-  final List<MuscleGroup> availableMuscleGroups;
-  final MuscleGroup? selectedMuscleGroup;
-  final ValueChanged<MuscleGroup?> onMuscleGroupChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final textTheme = theme.textTheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(AppRadii.control),
-        border: Border.all(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.6),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.sm),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _FilterChipRow<ExerciseType>(
-              label: 'Exercise type',
-              allKey: Key('${keyPrefix}_picker_type_all'),
-              allLabel: 'All types',
-              items: availableTypes,
-              selected: selectedType,
-              itemKey: (type) => Key('${keyPrefix}_picker_type_${type.name}'),
-              itemLabel: _exerciseTypeLabel,
-              onChanged: onTypeChanged,
-              textTheme: textTheme,
-              colorScheme: colorScheme,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            _FilterChipRow<ExerciseDifficulty>(
-              label: 'Difficulty',
-              allKey: Key('${keyPrefix}_picker_difficulty_all'),
-              allLabel: 'All levels',
-              items: ExerciseDifficulty.values,
-              selected: selectedDifficulty,
-              itemKey: (difficulty) =>
-                  Key('${keyPrefix}_picker_difficulty_${difficulty.name}'),
-              itemLabel: exerciseDifficultyLabel,
-              onChanged: onDifficultyChanged,
-              textTheme: textTheme,
-              colorScheme: colorScheme,
-            ),
-            if (availableEquipment.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.xs),
-              _FilterChipRow<Equipment>(
-                label: 'Equipment',
-                allKey: Key('${keyPrefix}_picker_equipment_all'),
-                allLabel: 'Any equipment',
-                items: availableEquipment,
-                selected: selectedEquipment,
-                itemKey: (equipment) =>
-                    Key('${keyPrefix}_picker_equipment_${equipment.name}'),
-                itemLabel: exerciseEquipmentLabel,
-                onChanged: onEquipmentChanged,
-                textTheme: textTheme,
-                colorScheme: colorScheme,
-              ),
-            ],
-            if (availableMuscleGroups.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.xs),
-              _FilterChipRow<MuscleGroup>(
-                label: 'Muscle group',
-                allKey: Key('${keyPrefix}_picker_muscle_all'),
-                allLabel: 'All muscles',
-                items: availableMuscleGroups,
-                selected: selectedMuscleGroup,
-                itemKey: (group) =>
-                    Key('${keyPrefix}_picker_muscle_${group.id}'),
-                itemLabel: (group) => group.displayName,
-                onChanged: onMuscleGroupChanged,
-                textTheme: textTheme,
-                colorScheme: colorScheme,
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _FilterChipRow<T> extends StatelessWidget {
-  const _FilterChipRow({
-    required this.label,
-    required this.allKey,
-    required this.allLabel,
-    required this.items,
-    required this.selected,
-    required this.itemKey,
-    required this.itemLabel,
-    required this.onChanged,
-    required this.textTheme,
-    required this.colorScheme,
-  });
-
-  final String label;
-  final Key allKey;
-  final String allLabel;
-  final List<T> items;
-  final T? selected;
-  final Key Function(T) itemKey;
-  final String Function(T) itemLabel;
-  final ValueChanged<T?> onChanged;
-  final TextTheme textTheme;
-  final ColorScheme colorScheme;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        label,
-        style: textTheme.labelMedium?.copyWith(
-          color: colorScheme.onSurfaceVariant,
-        ),
-      ),
-      const SizedBox(height: AppSpacing.xs),
-      SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            FilterChip(
-              key: allKey,
-              label: Text(allLabel),
-              selected: selected == null,
-              onSelected: (_) => onChanged(null),
-            ),
-            for (final item in items) ...[
-              const SizedBox(width: AppSpacing.xs),
-              FilterChip(
-                key: itemKey(item),
-                label: Text(itemLabel(item)),
-                selected: selected == item,
-                onSelected: (isSelected) => onChanged(isSelected ? item : null),
-              ),
-            ],
-          ],
-        ),
-      ),
-    ],
-  );
-}
-
 class _CustomLoadWarningBanner extends StatelessWidget {
   const _CustomLoadWarningBanner({
     required this.retryButtonKey,
@@ -1164,8 +921,3 @@ class _CustomLoadWarningBanner extends StatelessWidget {
   }
 }
 
-String _exerciseTypeLabel(ExerciseType type) => switch (type) {
-  ExerciseType.strength => 'Strength',
-  ExerciseType.bodyweight => 'Bodyweight',
-  ExerciseType.cardio => 'Cardio',
-};

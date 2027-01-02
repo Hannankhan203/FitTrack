@@ -873,6 +873,137 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'displays interactive anatomy map, recommended rest, and default load for strength exercises while omitting rest for cardio',
+    (tester) async {
+      await _openDetails(tester, 'barbell_bench_press');
+
+      expect(find.byKey(const Key('exercise_anatomy_section')), findsOneWidget);
+      expect(find.byKey(const Key('muscle_anatomy_map')), findsOneWidget);
+      expect(find.byKey(const Key('anatomy_painter_front')), findsOneWidget);
+      expect(
+        find.byKey(const Key('exercise_default_rest_section')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('exercise_default_rest_value')))
+            .data,
+        '2m 45s',
+      );
+      expect(
+        find.byKey(const Key('exercise_default_load_section')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('exercise_default_load_value')))
+            .data,
+        'Mass · Total load',
+      );
+
+      // Cardio exercise must never display strength rest duration or default load setup.
+      await _openDetails(tester, 'stationary_bike');
+      expect(find.byKey(const Key('exercise_anatomy_section')), findsOneWidget);
+      expect(
+        find.byKey(const Key('exercise_default_rest_section')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('exercise_default_load_section')),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'omits anatomy section when no muscles are listed and handles legacy free-text custom muscles gracefully',
+    (tester) async {
+      final minimalCardio = Exercise(
+        id: '223e4567-e89b-42d3-a456-426614174091',
+        name: 'Outdoor Easy Walk',
+        categoryId: 'cardio',
+        description: 'Light recovery walk.',
+        instructions: const ['Walk at an easy pace.'],
+        primaryMuscles: const [],
+        secondaryMuscles: const [],
+        difficulty: ExerciseDifficulty.beginner,
+        type: ExerciseType.cardio,
+        source: ExerciseSource.custom,
+        ownerUserId: _ownerId,
+      );
+
+      await _openDetails(
+        tester,
+        minimalCardio.id,
+        repository: _FakeExerciseRepository(exercise: minimalCardio),
+      );
+      expect(find.byKey(const Key('exercise_anatomy_section')), findsNothing);
+      expect(
+        find.byKey(const Key('exercise_default_rest_section')),
+        findsNothing,
+      );
+
+      final legacyCustom = Exercise(
+        id: '223e4567-e89b-42d3-a456-426614174092',
+        name: 'Legacy Push Variation',
+        categoryId: 'chest',
+        description: 'Legacy custom exercise with unknown free-text muscle.',
+        instructions: const ['Press with steady control.'],
+        primaryMuscles: const ['Chest', 'Serratus Anterior'],
+        secondaryMuscles: const ['Triceps'],
+        difficulty: ExerciseDifficulty.intermediate,
+        type: ExerciseType.strength,
+        source: ExerciseSource.custom,
+        ownerUserId: _ownerId,
+      );
+
+      await _openDetails(
+        tester,
+        legacyCustom.id,
+        repository: _FakeExerciseRepository(exercise: legacyCustom),
+      );
+      expect(find.byKey(const Key('exercise_anatomy_section')), findsOneWidget);
+      expect(
+        find.byKey(const Key('anatomy_unmapped_muscles_note')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Serratus Anterior'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Phase 4 ExerciseDetailsPage survives 320px width and 2.0x text scale in light and dark themes',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+        await _openDetails(
+          tester,
+          'barbell_bench_press',
+          themeMode: mode,
+          textScale: 2.0,
+        );
+        expect(
+          find.byKey(const Key('exercise_anatomy_section')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('exercise_default_rest_section')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
 }
 
 Future<void> _openDetails(

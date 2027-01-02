@@ -19,8 +19,10 @@ import '../../home/presentation/home_dashboard_repository_scope.dart';
 import '../domain/exercise.dart';
 import '../domain/exercise_category.dart';
 import '../domain/exercise_repository.dart';
+import '../domain/muscle_group.dart';
 import '../domain/workout_repositories.dart';
 import '../domain/workout_models.dart';
+import 'exercise_filter_controls.dart';
 import 'exercise_library_filter.dart';
 import 'exercise_form_page.dart';
 import 'exercise_repository_scope.dart';
@@ -67,11 +69,11 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
   int _cachedCustomVersion = -1;
   List<Exercise>? _cachedBuiltInExercises;
   List<Exercise>? _cachedCustomExercises;
-  String? _cachedCategoryId;
-  String? _cachedQuery;
+  ExerciseFilterCriteria? _cachedCriteria;
   List<Exercise> _cachedVisibleExercises = const [];
   List<ExerciseCategory> _categories = const [];
-  String? _selectedCategoryId;
+  ExerciseFilterCriteria _criteria = const ExerciseFilterCriteria();
+  bool _showAdvancedFilters = false;
   String? _error;
   String? _customError;
   bool _customLoading = false;
@@ -217,7 +219,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) =>
-            ExerciseFormPage(initialCategoryId: _selectedCategoryId),
+            ExerciseFormPage(initialCategoryId: _criteria.categoryId),
       ),
     );
     if (!mounted || saved != true) return;
@@ -243,27 +245,68 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
     await _loadCustomExercises();
   }
 
+  int _optionsCatalogVersion = -1;
+  int _optionsCustomVersion = -1;
+  List<Equipment> _cachedAvailableEquipment = const [];
+  List<MuscleGroup> _cachedAvailableMuscleGroups = const [];
+
+  void _ensureFilterOptionsCached() {
+    if (_optionsCatalogVersion == _catalogVersion &&
+        _optionsCustomVersion == _customVersion) {
+      return;
+    }
+    final all = _allLibraryExercises;
+    _cachedAvailableEquipment = availableExerciseEquipment(all);
+    _cachedAvailableMuscleGroups = availableExerciseMuscleGroups(all);
+    _optionsCatalogVersion = _catalogVersion;
+    _optionsCustomVersion = _customVersion;
+  }
+
+  List<Equipment> get _availableEquipment {
+    _ensureFilterOptionsCached();
+    return _cachedAvailableEquipment;
+  }
+
+  List<MuscleGroup> get _availableMuscleGroups {
+    _ensureFilterOptionsCached();
+    return _cachedAvailableMuscleGroups;
+  }
+
+  void _resetAllLibraryFilters() {
+    _searchController.clear();
+    setState(() {
+      _criteria = _criteria.cleared();
+    });
+  }
+
+  List<Exercise> get _allLibraryExercises => [..._exercises, ..._customExercises];
+
+  Map<String, String> get _categoryNamesById => {
+    for (final category in _categories) category.id: category.displayName,
+  };
+
   List<Exercise> get _visibleExercises {
     final query = _searchController.text;
+    final effectiveCriteria = _criteria.query == query
+        ? _criteria
+        : _criteria.copyWith(query: query);
     if (_cachedCatalogVersion == _catalogVersion &&
         _cachedCustomVersion == _customVersion &&
         identical(_cachedBuiltInExercises, _exercises) &&
         identical(_cachedCustomExercises, _customExercises) &&
-        _cachedCategoryId == _selectedCategoryId &&
-        _cachedQuery == query) {
+        _cachedCriteria == effectiveCriteria) {
       return _cachedVisibleExercises;
     }
     final filtered = filterExercises(
-      exercises: [..._exercises, ..._customExercises],
-      categoryId: _selectedCategoryId,
-      query: query,
+      exercises: _allLibraryExercises,
+      criteria: effectiveCriteria,
+      categoryNamesById: _categoryNamesById,
     );
     _cachedCatalogVersion = _catalogVersion;
     _cachedCustomVersion = _customVersion;
     _cachedBuiltInExercises = _exercises;
     _cachedCustomExercises = _customExercises;
-    _cachedCategoryId = _selectedCategoryId;
-    _cachedQuery = query;
+    _cachedCriteria = effectiveCriteria;
     _cachedVisibleExercises = filtered;
     return filtered;
   }
@@ -707,7 +750,9 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                       key: const Key('exercise_search_field'),
                       controller: _searchController,
                       textInputAction: TextInputAction.search,
-                      onChanged: (_) => setState(() {}),
+                      onChanged: (value) => setState(
+                        () => _criteria = _criteria.copyWith(query: value),
+                      ),
                       decoration: InputDecoration(
                         hintText: 'Search by name, muscle, or equipment',
                         prefixIcon: const Icon(Icons.search),
@@ -718,7 +763,11 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                                 tooltip: 'Clear search',
                                 onPressed: () {
                                   _searchController.clear();
-                                  setState(() {});
+                                  setState(
+                                    () => _criteria = _criteria.copyWith(
+                                      query: '',
+                                    ),
+                                  );
                                 },
                                 icon: const Icon(Icons.close),
                               ),
@@ -751,10 +800,13 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                       child: _CategoryFilterBar(
                         key: const Key('exercise_category_filters'),
                         categories: _categories,
-                        selectedCategoryId: _selectedCategoryId,
+                        selectedCategoryId: _criteria.categoryId,
                         useWrap: useWrap,
-                        onSelected: (categoryId) =>
-                            setState(() => _selectedCategoryId = categoryId),
+                        onSelected: (categoryId) => setState(
+                          () => _criteria = categoryId == null
+                              ? _criteria.copyWith(clearCategoryId: true)
+                              : _criteria.copyWith(categoryId: categoryId),
+                        ),
                       ),
                     ),
                   ),
@@ -776,15 +828,125 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
                 constraints: const BoxConstraints(
                   maxWidth: AppSizes.pageContentWide,
                 ),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: Text(
-                    '${visibleExercises.length} ${visibleExercises.length == 1 ? 'exercise' : 'exercises'}',
-                    key: const Key('exercise_library_result_count'),
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: colors.onSurfaceVariant,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.xs,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          '${visibleExercises.length} ${visibleExercises.length == 1 ? 'exercise' : 'exercises'}',
+                          key: const Key('exercise_library_result_count'),
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        FilterChip(
+                          key: const Key('exercise_library_more_filters'),
+                          avatar: ExcludeSemantics(
+                            child: Icon(
+                              _showAdvancedFilters
+                                  ? Icons.expand_less
+                                  : Icons.tune,
+                              size: AppIconSizes.small,
+                            ),
+                          ),
+                          label: Text(
+                            _criteria.panelFilterCount > 0
+                                ? 'Filters (${_criteria.panelFilterCount})'
+                                : 'Filters',
+                          ),
+                          selected:
+                              _showAdvancedFilters ||
+                              _criteria.panelFilterCount > 0,
+                          onSelected: (_) => setState(
+                            () => _showAdvancedFilters = !_showAdvancedFilters,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
+                    if (_showAdvancedFilters) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      ExerciseAdvancedFilterPanel(
+                        key: const Key('exercise_library_advanced_filters'),
+                        keyPrefix: 'exercise_filter',
+                        showSourceFilter: true,
+                        selectedSource: _criteria.source,
+                        onSourceChanged: (value) => setState(
+                          () => _criteria = _criteria.copyWith(source: value),
+                        ),
+                        availableTypes: availableExerciseTypes(),
+                        selectedType: _criteria.type,
+                        onTypeChanged: (value) => setState(
+                          () => _criteria = value == null
+                              ? _criteria.copyWith(clearType: true)
+                              : _criteria.copyWith(type: value),
+                        ),
+                        selectedDifficulty: _criteria.difficulty,
+                        onDifficultyChanged: (value) => setState(
+                          () => _criteria = value == null
+                              ? _criteria.copyWith(clearDifficulty: true)
+                              : _criteria.copyWith(difficulty: value),
+                        ),
+                        availableEquipment: _availableEquipment,
+                        selectedEquipment: _criteria.equipment,
+                        onEquipmentChanged: (value) => setState(
+                          () => _criteria = value == null
+                              ? _criteria.copyWith(clearEquipment: true)
+                              : _criteria.copyWith(equipment: value),
+                        ),
+                        availableMuscleGroups: _availableMuscleGroups,
+                        selectedMuscleGroup: _criteria.muscleGroup,
+                        onMuscleGroupChanged: (value) => setState(
+                          () => _criteria = value == null
+                              ? _criteria.copyWith(clearMuscleGroup: true)
+                              : _criteria.copyWith(muscleGroup: value),
+                        ),
+                      ),
+                    ],
+                    if (_criteria.hasNonQueryFilters) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      ExerciseActiveFiltersBar(
+                        keyPrefix: 'exercise_library',
+                        criteria: _criteria,
+                        categoryName: _criteria.categoryId == null
+                            ? null
+                            : _categoryName(_criteria.categoryId!),
+                        onClearCategory: () => setState(
+                          () => _criteria = _criteria.copyWith(
+                            clearCategoryId: true,
+                          ),
+                        ),
+                        onClearSource: () => setState(
+                          () => _criteria = _criteria.copyWith(
+                            source: ExerciseSourceFilter.all,
+                          ),
+                        ),
+                        onClearType: () => setState(
+                          () => _criteria = _criteria.copyWith(clearType: true),
+                        ),
+                        onClearDifficulty: () => setState(
+                          () => _criteria = _criteria.copyWith(
+                            clearDifficulty: true,
+                          ),
+                        ),
+                        onClearEquipment: () => setState(
+                          () => _criteria = _criteria.copyWith(
+                            clearEquipment: true,
+                          ),
+                        ),
+                        onClearMuscleGroup: () => setState(
+                          () => _criteria = _criteria.copyWith(
+                            clearMuscleGroup: true,
+                          ),
+                        ),
+                        onResetAll: _resetAllLibraryFilters,
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
@@ -948,13 +1110,11 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
           if (visibleExercises.isEmpty)
             SliverToBoxAdapter(
               child: _LibraryMessage(
+                key: const Key('exercise_library_empty_state'),
                 icon: Icons.search_off_outlined,
                 title: _emptyResultMessage(),
                 actionLabel: 'Show all exercises',
-                onPressed: () => setState(() {
-                  _selectedCategoryId = null;
-                  _searchController.clear();
-                }),
+                onPressed: _resetAllLibraryFilters,
               ),
             )
           else
@@ -994,18 +1154,23 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
   }
 
   String _emptyResultMessage() {
-    final category = _selectedCategoryId == null
+    final trimmedQuery = _searchController.text.trim();
+    final category = _criteria.categoryId == null
         ? null
-        : _categoryName(_selectedCategoryId!);
-    if (_searchController.text.trim().isEmpty && category != null) {
-      return 'No exercises are listed in $category yet.';
-    }
-    if (_searchController.text.trim().isEmpty) {
+        : _categoryName(_criteria.categoryId!);
+    final hasPanelFilters = _criteria.panelFilterCount > 0;
+    if (trimmedQuery.isEmpty) {
+      if (category != null && !hasPanelFilters) {
+        return 'No exercises are listed in $category yet.';
+      }
       return 'No exercises match the selected filters.';
     }
+    if (hasPanelFilters) {
+      return 'No exercises match “$trimmedQuery” with the active filters. Try clearing a filter.';
+    }
     return category == null
-        ? 'No exercises match “${_searchController.text.trim()}”. Try another search.'
-        : 'No exercises match “${_searchController.text.trim()}” in $category. Try another search or choose All.';
+        ? 'No exercises match “$trimmedQuery”. Try another search.'
+        : 'No exercises match “$trimmedQuery” in $category. Try another search or choose All.';
   }
 }
 
