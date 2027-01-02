@@ -306,6 +306,7 @@ class _ExerciseFormPageState extends State<ExerciseFormPage> {
 
   Future<void> _pickVideo() async {
     if (_saving || _pickingVideo) return;
+    FocusScope.of(context).unfocus();
     final mediaScope = ExerciseMediaScope.maybeOf(context);
     final store = _boundMediaStore ?? LocalCustomExerciseMediaStore();
     _boundMediaStore = store;

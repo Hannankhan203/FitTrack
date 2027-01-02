@@ -716,6 +716,7 @@ void main() {
       expect(find.byKey(const Key('custom_exercise_video_error')), findsOneWidget);
 
       // 2. Valid pick shows pre-save preview player.
+      await _scrollTo(tester, find.byKey(const Key('custom_exercise_pick_video')));
       await tester.tap(find.byKey(const Key('custom_exercise_pick_video')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('custom_exercise_form_video_card')), findsOneWidget);
@@ -742,17 +743,176 @@ void main() {
       expect(fs.storedFiles.keys.where((k) => k.contains('000000000001')), isEmpty);
       expect(fs.storedFiles.keys.where((k) => k.contains('000000000002')), hasLength(1));
     });
+
+    testWidgets(
+      'scrolls cleanly to custom video picker on compact viewport, surfaces validation errors, and supports attach and remove',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 600);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final kv = _MemoryKv();
+        final fs = _FakeFs()..sourceFiles['/tmp/demo.mp4'] = validMp4Header;
+        var counter = 0;
+        final store = LocalCustomExerciseMediaStore(
+          keyValueStore: kv,
+          fileSystem: fs,
+          uuidGenerator: () {
+            counter++;
+            return '723e4567-e89b-42d3-a456-${counter.toString().padLeft(12, '0')}';
+          },
+        );
+        final picker = _QueuedVideoPicker([
+          CustomExerciseVideoPicked(
+            _FakePickedVideo(
+              name: 'clip.avi',
+              path: '/tmp/clip.avi',
+              bytes: validMp4Header,
+            ),
+          ),
+          CustomExerciseVideoPicked(
+            _FakePickedVideo(
+              name: 'oversized.mp4',
+              path: '/tmp/oversized.mp4',
+              bytes: validMp4Header,
+              reportedLength:
+                  CustomExerciseVideoAttachment.maxFileSizeBytes + 1,
+            ),
+          ),
+          CustomExerciseVideoPicked(
+            _FakePickedVideo(
+              name: 'demo.mp4',
+              path: '/tmp/demo.mp4',
+              bytes: validMp4Header,
+            ),
+          ),
+        ]);
+        final backend = _FakeVideoPlayerBackend();
+        final repo = _CapturingFormRepository(ownerA);
+
+        await tester.pumpWidget(
+          ExerciseRepositoryScope(
+            repository: repo,
+            child: ExerciseMediaScope(
+              mediaStore: store,
+              videoPicker: picker,
+              videoPlayerBackend: backend,
+              activeUserIdProvider: () => ownerA,
+              child: MaterialApp(
+                theme: AppTheme.light,
+                home: const ExerciseFormPage(),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Enter text in the final instruction field right before scrolling down.
+        await _scrollTo(
+          tester,
+          find.byKey(const Key('custom_exercise_instruction_2')),
+        );
+        await tester.enterText(
+          find.byKey(const Key('custom_exercise_instruction_2')),
+          'Lower under control.',
+        );
+
+        // 1. Unsupported format displays inline error.
+        await _scrollTo(
+          tester,
+          find.byKey(const Key('custom_exercise_pick_video')),
+        );
+        await tester.tap(find.byKey(const Key('custom_exercise_pick_video')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('custom_exercise_video_error')),
+          findsOneWidget,
+        );
+
+        // 2. Oversized file (> 50 MB) also displays inline error.
+        await _scrollTo(
+          tester,
+          find.byKey(const Key('custom_exercise_pick_video')),
+        );
+        await tester.tap(find.byKey(const Key('custom_exercise_pick_video')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('custom_exercise_video_error')),
+          findsOneWidget,
+        );
+
+        // 3. Valid clip clears error and shows preview; Remove restores picker button.
+        await _scrollTo(
+          tester,
+          find.byKey(const Key('custom_exercise_pick_video')),
+        );
+        await tester.tap(find.byKey(const Key('custom_exercise_pick_video')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('custom_exercise_video_error')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('custom_exercise_form_video_card')),
+          findsOneWidget,
+        );
+
+        await _scrollTo(
+          tester,
+          find.byKey(const Key('custom_exercise_remove_video')),
+        );
+        await tester.tap(find.byKey(const Key('custom_exercise_remove_video')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('custom_exercise_form_video_card')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('custom_exercise_pick_video')),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }
 
 Future<void> _scrollTo(WidgetTester tester, Finder target) async {
-  final scrollable = find.descendant(
-    of: find.byKey(const Key('exercise_form_scroll')),
-    matching: find.byType(Scrollable),
+  // Clear focus so EditableText's delayed _showCaretOnScreen callback does
+  // not scroll the form back up and push lower sections below the viewport.
+  FocusManager.instance.primaryFocus?.unfocus();
+  await tester.pumpAndSettle();
+
+  final scrollView = find.byKey(const Key('exercise_form_scroll'));
+  final formScrollable = find.descendant(
+    of: scrollView,
+    matching: find.byElementPredicate((element) {
+      final widget = element.widget;
+      if (widget is! Scrollable || widget.axisDirection != AxisDirection.down) {
+        return false;
+      }
+      var isNested = false;
+      element.visitAncestorElements((ancestor) {
+        if (ancestor.widget.key == const Key('exercise_form_scroll')) {
+          return false;
+        }
+        if (ancestor.widget is Scrollable || ancestor.widget is EditableText) {
+          isNested = true;
+          return false;
+        }
+        return true;
+      });
+      return !isNested;
+    }),
   );
-  await tester.scrollUntilVisible(target, 220, scrollable: scrollable.first);
-  await tester.ensureVisible(target);
-  await tester.pump();
+  await tester.scrollUntilVisible(target, 200, scrollable: formScrollable);
+  await Scrollable.ensureVisible(tester.element(target), alignment: 0.5);
+  await tester.pumpAndSettle();
+
+  final viewportRect = tester.getRect(scrollView);
+  final targetRect = tester.getRect(target);
+  expect(targetRect.top, greaterThanOrEqualTo(viewportRect.top - 0.01));
+  expect(targetRect.bottom, lessThanOrEqualTo(viewportRect.bottom + 0.01));
 }
 
 Future<void> _scrollDetailsTo(WidgetTester tester, Finder target) async {
@@ -954,6 +1114,7 @@ class _FakePickedVideo implements PickedCustomExerciseVideo {
     required this.name,
     required this.path,
     required this.bytes,
+    this.reportedLength,
   });
 
   @override
@@ -961,9 +1122,10 @@ class _FakePickedVideo implements PickedCustomExerciseVideo {
   @override
   final String path;
   final Uint8List bytes;
+  final int? reportedLength;
 
   @override
-  Future<int> length() async => bytes.length;
+  Future<int> length() async => reportedLength ?? bytes.length;
 
   @override
   Future<Uint8List> readHeaderBytes({int maxBytes = 64}) async =>

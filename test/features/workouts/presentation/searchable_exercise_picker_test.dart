@@ -153,13 +153,33 @@ void main() {
       );
 
       // Filter by ExerciseType.bodyweight + Difficulty.beginner + MuscleGroup.core.
+      // Type and difficulty rows wrap inside wide dialogs so both chips are
+      // directly visible and tappable without hitting the modal barrier.
       await tester.tap(find.byKey(const Key('active_picker_type_bodyweight')));
       await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<FilterChip>(
+              find.byKey(const Key('active_picker_type_bodyweight')),
+            )
+            .selected,
+        isTrue,
+      );
       await tester.tap(
         find.byKey(const Key('active_picker_difficulty_beginner')),
       );
       await tester.pumpAndSettle();
-      await tester.ensureVisible(
+      expect(
+        tester
+            .widget<FilterChip>(
+              find.byKey(const Key('active_picker_difficulty_beginner')),
+            )
+            .selected,
+        isTrue,
+      );
+
+      await _scrollPickerTo(
+        tester,
         find.byKey(const Key('active_picker_muscle_core')),
       );
       await tester.tap(find.byKey(const Key('active_picker_muscle_core')));
@@ -177,7 +197,8 @@ void main() {
 
       // Filter by equipment barbell produces empty state under bodyweight+core,
       // and Clear filters restores the full list.
-      await tester.ensureVisible(
+      await _scrollPickerTo(
+        tester,
         find.byKey(const Key('active_picker_equipment_barbell')),
       );
       await tester.tap(
@@ -189,14 +210,170 @@ void main() {
         findsOneWidget,
       );
 
+      await _scrollPickerTo(
+        tester,
+        find.byKey(const Key('active_picker_clear_filters')),
+      );
       await tester.tap(find.byKey(const Key('active_picker_clear_filters')));
       await tester.pumpAndSettle();
+      await _scrollPickerTo(
+        tester,
+        find.byKey(const Key('active_pick_builtIn_barbell_bench_press')),
+      );
       await tester.tap(
         find.byKey(const Key('active_pick_builtIn_barbell_bench_press')),
       );
       await tester.pumpAndSettle();
 
       expect(selected?.id, 'barbell_bench_press');
+      expect(
+        find.byKey(const Key('active_exercise_picker_dialog')),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'combines exercise type and difficulty filters cleanly and dismisses without leaving a modal barrier',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      Exercise? selected = _customExercise;
+      final repository = _StubExerciseRepository(
+        customExercises: [_customExercise],
+      );
+      await tester.pumpWidget(
+        _hostApp(repository: repository, onPicked: (e) => selected = e),
+      );
+
+      await tester.tap(find.byKey(const Key('open_picker_btn')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('active_exercise_picker_dialog')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('active_picker_more_filters')));
+      await tester.pumpAndSettle();
+
+      // Selecting ExerciseType.bodyweight narrows to bodyweight exercises.
+      await tester.tap(find.byKey(const Key('active_picker_type_bodyweight')));
+      await tester.pumpAndSettle();
+      await _scrollPickerTo(
+        tester,
+        find.byKey(const Key('active_pick_builtIn_push_up')),
+      );
+      expect(
+        find.byKey(const Key('active_pick_builtIn_push_up')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('active_pick_builtIn_bench_dip')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('active_pick_builtIn_barbell_bench_press')),
+        findsNothing,
+      );
+
+      // Adding ExerciseDifficulty.beginner removes intermediate bodyweight moves.
+      await _scrollPickerTo(
+        tester,
+        find.byKey(const Key('active_picker_difficulty_beginner')),
+      );
+      await tester.tap(
+        find.byKey(const Key('active_picker_difficulty_beginner')),
+      );
+      await tester.pumpAndSettle();
+      await _scrollPickerTo(
+        tester,
+        find.byKey(const Key('active_pick_builtIn_push_up')),
+      );
+      expect(
+        find.byKey(const Key('active_pick_builtIn_push_up')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('active_pick_builtIn_bench_dip')),
+        findsNothing,
+      );
+
+      // Dismissing via Cancel closes cleanly and leaves no barrier blocking the trigger.
+      await tester.tap(find.byKey(const Key('active_picker_cancel')));
+      await tester.pumpAndSettle();
+      expect(selected, isNull);
+      expect(
+        find.byKey(const Key('active_exercise_picker_dialog')),
+        findsNothing,
+      );
+
+      // Re-opening proves the underlying page is interactive with no lingering barrier.
+      await tester.tap(find.byKey(const Key('open_picker_btn')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('active_exercise_picker_dialog')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('active_picker_close')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('active_exercise_picker_dialog')),
+        findsNothing,
+      );
+
+      // Verify compact bottom-sheet mode also selects type + difficulty and dismisses cleanly.
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('open_picker_btn')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('active_exercise_picker_sheet')),
+        findsOneWidget,
+      );
+
+      await _scrollPickerTo(
+        tester,
+        find.byKey(const Key('active_picker_more_filters')),
+      );
+      await tester.tap(find.byKey(const Key('active_picker_more_filters')));
+      await tester.pumpAndSettle();
+      await _scrollPickerTo(
+        tester,
+        find.byKey(const Key('active_picker_type_bodyweight')),
+      );
+      await tester.tap(find.byKey(const Key('active_picker_type_bodyweight')));
+      await tester.pumpAndSettle();
+      await _scrollPickerTo(
+        tester,
+        find.byKey(const Key('active_picker_difficulty_beginner')),
+      );
+      await tester.tap(
+        find.byKey(const Key('active_picker_difficulty_beginner')),
+      );
+      await tester.pumpAndSettle();
+      await _scrollPickerTo(
+        tester,
+        find.byKey(const Key('active_pick_builtIn_push_up')),
+      );
+      expect(
+        find.byKey(const Key('active_pick_builtIn_push_up')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('active_pick_builtIn_bench_dip')),
+        findsNothing,
+      );
+
+      await tester.tap(find.byKey(const Key('active_picker_close')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('active_exercise_picker_sheet')),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
     },
   );
 
@@ -331,3 +508,47 @@ void main() {
     },
   );
 }
+
+Future<void> _scrollPickerTo(WidgetTester tester, Finder target) async {
+  FocusManager.instance.primaryFocus?.unfocus();
+  await tester.pumpAndSettle();
+
+  final scrollView = find.byKey(const Key('active_exercise_picker_scroll'));
+  if (target.evaluate().isEmpty) {
+    final pickerScrollable = find.descendant(
+      of: scrollView,
+      matching: find.byElementPredicate((element) {
+        final widget = element.widget;
+        if (widget is! Scrollable ||
+            widget.axisDirection != AxisDirection.down) {
+          return false;
+        }
+        var isNested = false;
+        element.visitAncestorElements((ancestor) {
+          if (ancestor.widget.key ==
+              const Key('active_exercise_picker_scroll')) {
+            return false;
+          }
+          if (ancestor.widget is Scrollable ||
+              ancestor.widget is EditableText) {
+            isNested = true;
+            return false;
+          }
+          return true;
+        });
+        return !isNested;
+      }),
+    );
+    await tester.scrollUntilVisible(target, 180, scrollable: pickerScrollable);
+  }
+  await Scrollable.ensureVisible(tester.element(target), alignment: 0.5);
+  await tester.pumpAndSettle();
+
+  final viewportRect = tester.getRect(scrollView);
+  final targetRect = tester.getRect(target);
+  expect(targetRect.left, greaterThanOrEqualTo(viewportRect.left - 0.01));
+  expect(targetRect.right, lessThanOrEqualTo(viewportRect.right + 0.01));
+  expect(targetRect.top, greaterThanOrEqualTo(viewportRect.top - 0.01));
+  expect(targetRect.bottom, lessThanOrEqualTo(viewportRect.bottom + 0.01));
+}
+

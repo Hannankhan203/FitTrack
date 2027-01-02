@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../domain/exercise.dart';
+import '../domain/muscle_group.dart';
 import 'exercise_library_filter.dart';
 
 /// Shared collapsible filter panel used by both the Workouts Exercise Library
@@ -82,6 +83,7 @@ class ExerciseAdvancedFilterPanel extends StatelessWidget {
               onChanged: onTypeChanged,
               textTheme: textTheme,
               colorScheme: colorScheme,
+              wrapWhenWide: true,
             ),
             const SizedBox(height: AppSpacing.xs),
             ExerciseFilterChipRow<ExerciseDifficulty>(
@@ -96,6 +98,7 @@ class ExerciseAdvancedFilterPanel extends StatelessWidget {
               onChanged: onDifficultyChanged,
               textTheme: textTheme,
               colorScheme: colorScheme,
+              wrapWhenWide: true,
             ),
             if (availableEquipment.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.xs),
@@ -200,7 +203,12 @@ class _SourceFilterRow extends StatelessWidget {
   );
 }
 
-/// Reusable labeled horizontal row of single-select [FilterChip] options.
+/// Reusable labeled row of single-select [FilterChip] options.
+///
+/// When [wrapWhenWide] is true and sufficient horizontal space is available,
+/// compact option groups wrap cleanly so all choices remain visible without
+/// clipping past dialog edges; narrow viewports stay horizontally scrollable to
+/// prevent label truncation or overflow at enlarged text scales.
 class ExerciseFilterChipRow<T> extends StatelessWidget {
   const ExerciseFilterChipRow({
     required this.label,
@@ -213,8 +221,11 @@ class ExerciseFilterChipRow<T> extends StatelessWidget {
     required this.onChanged,
     required this.textTheme,
     required this.colorScheme,
+    this.wrapWhenWide = false,
     super.key,
   });
+
+  static const double _wrapMinWidth = 420;
 
   final String label;
   final Key allKey;
@@ -226,42 +237,67 @@ class ExerciseFilterChipRow<T> extends StatelessWidget {
   final ValueChanged<T?> onChanged;
   final TextTheme textTheme;
   final ColorScheme colorScheme;
+  final bool wrapWhenWide;
+
+  List<Widget> _buildChips() => [
+    FilterChip(
+      key: allKey,
+      label: Text(allLabel),
+      selected: selected == null,
+      onSelected: (_) => onChanged(null),
+    ),
+    for (final item in items)
+      FilterChip(
+        key: itemKey(item),
+        label: Text(itemLabel(item)),
+        selected: selected == item,
+        onSelected: (isSelected) => onChanged(isSelected ? item : null),
+      ),
+  ];
+
+  Widget _buildHorizontalRow(List<Widget> chips) => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    child: Row(
+      children: [
+        for (var i = 0; i < chips.length; i++) ...[
+          if (i > 0) const SizedBox(width: AppSpacing.xs),
+          chips[i],
+        ],
+      ],
+    ),
+  );
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        label,
-        style: textTheme.labelMedium?.copyWith(
-          color: colorScheme.onSurfaceVariant,
+  Widget build(BuildContext context) {
+    final chips = _buildChips();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: textTheme.labelMedium?.copyWith(
+            color: colorScheme.onSurfaceVariant,
+          ),
         ),
-      ),
-      const SizedBox(height: AppSpacing.xs),
-      SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            FilterChip(
-              key: allKey,
-              label: Text(allLabel),
-              selected: selected == null,
-              onSelected: (_) => onChanged(null),
-            ),
-            for (final item in items) ...[
-              const SizedBox(width: AppSpacing.xs),
-              FilterChip(
-                key: itemKey(item),
-                label: Text(itemLabel(item)),
-                selected: selected == item,
-                onSelected: (isSelected) => onChanged(isSelected ? item : null),
-              ),
-            ],
-          ],
-        ),
-      ),
-    ],
-  );
+        const SizedBox(height: AppSpacing.xs),
+        if (wrapWhenWide)
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth >= _wrapMinWidth) {
+                return Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
+                  children: chips,
+                );
+              }
+              return _buildHorizontalRow(chips);
+            },
+          )
+        else
+          _buildHorizontalRow(chips),
+      ],
+    );
+  }
 }
 
 /// Displays active non-default exercise filters with individual removal chips
