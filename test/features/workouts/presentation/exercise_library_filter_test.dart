@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fittrack/features/workouts/domain/exercise.dart';
-import 'package:fittrack/features/workouts/domain/muscle_group.dart';
 import 'package:fittrack/features/workouts/presentation/exercise_library_filter.dart';
 
 void main() {
