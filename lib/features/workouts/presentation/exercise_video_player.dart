@@ -212,6 +212,7 @@ class _ExerciseVideoPlayerCardState extends State<ExerciseVideoPlayerCard> {
   _VideoLoadPhase _phase = _VideoLoadPhase.idle;
   String? _errorMessage;
   int _loadGeneration = 0;
+  bool _isLoading = false;
 
   ExerciseVideoPlayerBackend get _backend =>
       widget.backend ?? const FlutterVideoPlayerBackend();
@@ -243,18 +244,36 @@ class _ExerciseVideoPlayerCardState extends State<ExerciseVideoPlayerCard> {
         'local:${attachment.mediaId}:$absolutePath',
     };
     if (oldIdentity != _sourceIdentity) {
+      _isLoading = false;
       unawaited(_disposeHandle());
       _phase = _VideoLoadPhase.idle;
       _errorMessage = null;
       if (widget.autoLoad) {
         unawaited(_loadVideo(autoPlay: false));
       }
+      return;
+    }
+    if (oldWidget.isOffline &&
+        !widget.isOffline &&
+        _phase == _VideoLoadPhase.offline) {
+      _phase = _VideoLoadPhase.idle;
+      _errorMessage = null;
+      if (widget.autoLoad) {
+        unawaited(_loadVideo(autoPlay: false));
+      }
+      return;
+    }
+    if (!oldWidget.autoLoad &&
+        widget.autoLoad &&
+        _phase == _VideoLoadPhase.idle) {
+      unawaited(_loadVideo(autoPlay: false));
     }
   }
 
   @override
   void dispose() {
     _loadGeneration++;
+    _isLoading = false;
     final handle = _handle;
     _handle = null;
     if (handle != null) {
@@ -264,8 +283,10 @@ class _ExerciseVideoPlayerCardState extends State<ExerciseVideoPlayerCard> {
     super.dispose();
   }
 
-  Future<void> _disposeHandle() async {
-    _loadGeneration++;
+  Future<void> _disposeHandle({bool bumpGeneration = true}) async {
+    if (bumpGeneration) {
+      _loadGeneration++;
+    }
     final handle = _handle;
     _handle = null;
     if (handle != null) {
@@ -280,9 +301,12 @@ class _ExerciseVideoPlayerCardState extends State<ExerciseVideoPlayerCard> {
     if (current == null) return;
     final snap = current.snapshot;
     if (snap.hasError && _phase != _VideoLoadPhase.error) {
+      final message = _friendlyPlaybackError(snap.errorDescription);
+      _isLoading = false;
+      unawaited(_disposeHandle());
       setState(() {
         _phase = _VideoLoadPhase.error;
-        _errorMessage = _friendlyPlaybackError(snap.errorDescription);
+        _errorMessage = message;
       });
       return;
     }
@@ -290,103 +314,114 @@ class _ExerciseVideoPlayerCardState extends State<ExerciseVideoPlayerCard> {
   }
 
   Future<void> _loadVideo({required bool autoPlay}) async {
-    if (_phase == _VideoLoadPhase.loading) return;
-    await _disposeHandle();
+    if (_isLoading || _phase == _VideoLoadPhase.loading) return;
+    _isLoading = true;
     final generation = ++_loadGeneration;
 
-    if (_isOnlineSource && widget.isOffline) {
-      if (!mounted) return;
-      setState(() {
-        _phase = _VideoLoadPhase.offline;
-        _errorMessage =
-            'This demonstration video requires an internet connection. Offline movement diagrams and written instructions remain available.';
-      });
-      return;
-    }
-
-    ExerciseVideoPlayerHandle? handle;
-    switch (widget.source) {
-      case OnlineDemonstrationVideoSource(:final video):
-        final uri = video.resolvedUri;
-        if (uri == null) {
-          if (!mounted) return;
-          setState(() {
-            _phase = _VideoLoadPhase.unavailable;
-            _errorMessage =
-                'This demonstration video reference is currently unavailable.';
-          });
-          return;
-        }
-        handle = _backend.createNetworkPlayer(uri);
-      case LocalFileVideoSource(:final absolutePath):
-        if (kIsWeb && widget.backend == null) {
-          if (!mounted) return;
-          setState(() {
-            _phase = _VideoLoadPhase.unavailable;
-            _errorMessage =
-                'Local video file playback is supported on mobile and desktop apps.';
-          });
-          return;
-        }
-        handle = _backend.createFilePlayer(absolutePath);
-    }
-
-    if (!mounted || generation != _loadGeneration) {
-      await handle.dispose();
-      return;
-    }
-
-    setState(() {
-      _handle = handle;
-      _phase = _VideoLoadPhase.loading;
-      _errorMessage = null;
-    });
-    handle.addListener(_onHandleChanged);
-
     try {
-      await handle.initialize();
-      if (!mounted || generation != _loadGeneration) {
-        return;
-      }
-      if (handle.snapshot.hasError) {
+      await _disposeHandle(bumpGeneration: false);
+      if (!mounted || generation != _loadGeneration) return;
+
+      if (_isOnlineSource && widget.isOffline) {
         setState(() {
-          _phase = _VideoLoadPhase.error;
-          _errorMessage = _friendlyPlaybackError(
-            handle?.snapshot.errorDescription,
-          );
+          _phase = _VideoLoadPhase.offline;
+          _errorMessage =
+              'This demonstration video requires an internet connection. Offline movement diagrams and written instructions remain available.';
         });
         return;
       }
-      setState(() => _phase = _VideoLoadPhase.ready);
-      if (autoPlay) {
-        await handle.play();
+
+      ExerciseVideoPlayerHandle? handle;
+      switch (widget.source) {
+        case OnlineDemonstrationVideoSource(:final video):
+          final uri = video.resolvedUri;
+          if (uri == null) {
+            setState(() {
+              _phase = _VideoLoadPhase.unavailable;
+              _errorMessage =
+                  'This demonstration video reference is currently unavailable.';
+            });
+            return;
+          }
+          handle = _backend.createNetworkPlayer(uri);
+        case LocalFileVideoSource(:final absolutePath):
+          if (kIsWeb && widget.backend == null) {
+            setState(() {
+              _phase = _VideoLoadPhase.unavailable;
+              _errorMessage =
+                  'Local video file playback is supported on mobile and desktop apps.';
+            });
+            return;
+          }
+          handle = _backend.createFilePlayer(absolutePath);
       }
-    } on SocketException {
-      if (!mounted || generation != _loadGeneration) return;
-      await _disposeHandle();
+
+      if (!mounted || generation != _loadGeneration) {
+        await handle.dispose();
+        return;
+      }
+
       setState(() {
-        _phase = _VideoLoadPhase.offline;
-        _errorMessage =
-            'Unable to reach the demonstration video while offline. Check your connection and retry.';
+        _handle = handle;
+        _phase = _VideoLoadPhase.loading;
+        _errorMessage = null;
       });
-    } on Object catch (error) {
-      if (!mounted || generation != _loadGeneration) return;
-      final lowered = error.toString().toLowerCase();
-      final looksOffline =
-          _isOnlineSource &&
-          (lowered.contains('socket') ||
-              lowered.contains('network') ||
-              lowered.contains('offline') ||
-              lowered.contains('host lookup'));
-      await _disposeHandle();
-      setState(() {
-        _phase = looksOffline
-            ? _VideoLoadPhase.offline
-            : _VideoLoadPhase.error;
-        _errorMessage = looksOffline
-            ? 'Unable to reach the demonstration video while offline. Check your connection and retry.'
-            : _friendlyPlaybackError(error.toString());
-      });
+      handle.addListener(_onHandleChanged);
+
+      try {
+        await handle.initialize();
+        if (!mounted || generation != _loadGeneration) {
+          return;
+        }
+        if (handle.snapshot.hasError) {
+          final message = _friendlyPlaybackError(
+            handle.snapshot.errorDescription,
+          );
+          await _disposeHandle(bumpGeneration: false);
+          if (!mounted || generation != _loadGeneration) return;
+          setState(() {
+            _phase = _VideoLoadPhase.error;
+            _errorMessage = message;
+          });
+          return;
+        }
+        setState(() => _phase = _VideoLoadPhase.ready);
+        if (autoPlay) {
+          await handle.play();
+        }
+      } on SocketException {
+        if (!mounted || generation != _loadGeneration) return;
+        await _disposeHandle(bumpGeneration: false);
+        if (!mounted || generation != _loadGeneration) return;
+        setState(() {
+          _phase = _VideoLoadPhase.offline;
+          _errorMessage =
+              'Unable to reach the demonstration video while offline. Check your connection and retry.';
+        });
+      } on Object catch (error) {
+        if (!mounted || generation != _loadGeneration) return;
+        final lowered = error.toString().toLowerCase();
+        final looksOffline =
+            _isOnlineSource &&
+            (lowered.contains('socket') ||
+                lowered.contains('network') ||
+                lowered.contains('offline') ||
+                lowered.contains('host lookup'));
+        await _disposeHandle(bumpGeneration: false);
+        if (!mounted || generation != _loadGeneration) return;
+        setState(() {
+          _phase = looksOffline
+              ? _VideoLoadPhase.offline
+              : _VideoLoadPhase.error;
+          _errorMessage = looksOffline
+              ? 'Unable to reach the demonstration video while offline. Check your connection and retry.'
+              : _friendlyPlaybackError(error.toString());
+        });
+      }
+    } finally {
+      if (generation == _loadGeneration) {
+        _isLoading = false;
+      }
     }
   }
 

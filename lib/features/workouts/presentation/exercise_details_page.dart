@@ -809,12 +809,34 @@ class _CustomExerciseLocalVideoSectionState
     extends State<_CustomExerciseLocalVideoSection> {
   ResolvedCustomExerciseMedia? _resolved;
   bool _loading = true;
+  bool _started = false;
   int _generation = 0;
+  LocalCustomExerciseMediaStore? _lastStore;
+  String? _lastActiveUserId;
+
+  LocalCustomExerciseMediaStore _resolveStore(BuildContext context) {
+    final mediaScope = ExerciseMediaScope.maybeOf(context);
+    final repository = ExerciseRepositoryScope.maybeOf(context);
+    return mediaScope?.mediaStore ??
+        (repository is LocalExerciseRepository
+            ? repository.customMediaStore
+            : null) ??
+        LocalCustomExerciseMediaStore();
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _resolve();
+    final store = _resolveStore(context);
+    final activeUserId = _resolveActiveUserId(context);
+    if (!_started ||
+        !identical(_lastStore, store) ||
+        _lastActiveUserId != activeUserId) {
+      _started = true;
+      _lastStore = store;
+      _lastActiveUserId = activeUserId;
+      _resolve(store: store, activeUserId: activeUserId);
+    }
   }
 
   @override
@@ -823,7 +845,11 @@ class _CustomExerciseLocalVideoSectionState
     if (oldWidget.exercise.id != widget.exercise.id ||
         oldWidget.exercise.ownerUserId != widget.exercise.ownerUserId ||
         oldWidget.attachment != widget.attachment) {
-      _resolve();
+      final store = _lastStore ?? _resolveStore(context);
+      final activeUserId = _resolveActiveUserId(context);
+      _lastStore = store;
+      _lastActiveUserId = activeUserId;
+      _resolve(store: store, activeUserId: activeUserId);
     }
   }
 
@@ -843,18 +869,12 @@ class _CustomExerciseLocalVideoSectionState
     return null;
   }
 
-  Future<void> _resolve() async {
+  Future<void> _resolve({
+    required LocalCustomExerciseMediaStore store,
+    required String? activeUserId,
+  }) async {
     final generation = ++_generation;
-    final mediaScope = ExerciseMediaScope.maybeOf(context);
-    final repository = ExerciseRepositoryScope.maybeOf(context);
-    final store =
-        mediaScope?.mediaStore ??
-        (repository is LocalExerciseRepository
-            ? repository.customMediaStore
-            : null) ??
-        LocalCustomExerciseMediaStore();
-    final activeUserId = _resolveActiveUserId(context);
-    setState(() => _loading = true);
+    _loading = true;
     final resolved = await store.resolvePlayableAttachment(
       activeUserId: activeUserId,
       exerciseOwnerUserId: widget.exercise.ownerUserId,
