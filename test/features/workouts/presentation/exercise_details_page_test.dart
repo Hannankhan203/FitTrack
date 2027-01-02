@@ -811,6 +811,68 @@ void main() {
       expect(repo.current, isNull);
     },
   );
+
+  testWidgets(
+    'displays safety tips and common mistakes when populated and omits them when empty',
+    (tester) async {
+      await _openDetails(tester, 'barbell_bench_press');
+      final scroll = find
+          .descendant(
+            of: find.byKey(const Key('exercise_details_scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('exercise_safety_tips_section')),
+        200,
+        scrollable: scroll,
+      );
+      await _pumpSettleSafe(tester);
+      expect(
+        find.byKey(const Key('exercise_safety_tips_section')),
+        findsOneWidget,
+      );
+      expect(find.text('Safety tips'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('exercise_common_mistakes_section')),
+        200,
+        scrollable: scroll,
+      );
+      await _pumpSettleSafe(tester);
+      expect(
+        find.byKey(const Key('exercise_common_mistakes_section')),
+        findsOneWidget,
+      );
+      expect(find.text('Common mistakes'), findsOneWidget);
+
+      final emptyGuidance = Exercise(
+        id: '223e4567-e89b-42d3-a456-426614174088',
+        name: 'Simple Mobility Stretch',
+        categoryId: 'core',
+        description: 'Basic stretch without guidance lists.',
+        instructions: const ['Hold with steady breathing.'],
+        primaryMuscles: const ['Core'],
+        difficulty: ExerciseDifficulty.beginner,
+        type: ExerciseType.bodyweight,
+        source: ExerciseSource.custom,
+        ownerUserId: _ownerId,
+      );
+      await _openDetails(
+        tester,
+        emptyGuidance.id,
+        repository: _FakeExerciseRepository(exercise: emptyGuidance),
+      );
+      expect(
+        find.byKey(const Key('exercise_safety_tips_section')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('exercise_common_mistakes_section')),
+        findsNothing,
+      );
+    },
+  );
 }
 
 Future<void> _openDetails(

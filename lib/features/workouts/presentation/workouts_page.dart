@@ -363,6 +363,7 @@ class _WorkoutsPageState extends State<WorkoutsPage> {
           left.targetLoadValue != right.targetLoadValue ||
           left.targetLoadUnit != right.targetLoadUnit ||
           left.targetLoadBasis != right.targetLoadBasis ||
+          left.targetRestSeconds != right.targetRestSeconds ||
           left.notes != right.notes ||
           left.exercise.exerciseId != right.exercise.exerciseId ||
           left.exercise.isCustom != right.exercise.isCustom ||

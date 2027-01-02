@@ -279,6 +279,7 @@ class _Gateway implements WorkoutSessionGateway {
           'planned_sets': entry.plannedSets,
           'target_repetitions': entry.targetRepetitions,
           'target_weight_kg': entry.targetWeightKg,
+          'target_rest_seconds': entry.targetRestSeconds,
           'notes': entry.notes,
         };
       }
@@ -1858,6 +1859,103 @@ void main() {
       ),
     );
   });
+
+  test(
+    'copies template target_rest_seconds into started session, persists addExercise rest override, and enforces bounds',
+    () async {
+      final builtin = const LocalExerciseRepository().getAllBuiltInExercises();
+      expect(
+        () => WorkoutSessionExerciseDraft(
+          exercise: WorkoutExerciseReference(
+            exerciseId: builtin.first.id,
+            isCustom: false,
+          ),
+          targetRestSeconds: 14,
+        ),
+        throwsA(
+          isA<WorkoutValidationException>().having(
+            (e) => e.field,
+            'field',
+            'target_rest_seconds',
+          ),
+        ),
+      );
+      expect(
+        () => WorkoutSessionExerciseDraft(
+          exercise: WorkoutExerciseReference(
+            exerciseId: builtin.first.id,
+            isCustom: false,
+          ),
+          targetRestSeconds: 601,
+        ),
+        throwsA(
+          isA<WorkoutValidationException>().having(
+            (e) => e.field,
+            'field',
+            'target_rest_seconds',
+          ),
+        ),
+      );
+
+      gateway.template = WorkoutTemplate(
+        id: templateId,
+        ownerId: user,
+        name: 'Override Split',
+        createdAt: now,
+        updatedAt: now,
+        exercises: [
+          WorkoutTemplateExercise(
+            id: templateExerciseId,
+            templateId: templateId,
+            exercise: WorkoutExerciseReference(
+              exerciseId: builtin[0].id,
+              isCustom: false,
+            ),
+            order: 1,
+            plannedSets: 3,
+            targetRestSeconds: 135,
+          ),
+        ],
+      );
+
+      final started = await sessions.startSession(templateId: templateId);
+      final session = (started as WorkoutSuccess<WorkoutSession>).value;
+
+      final loadedExercises = await sessions.sessionExercises(session.id);
+      final items =
+          (loadedExercises as WorkoutSuccess<List<WorkoutSessionExercise>>)
+              .value;
+      expect(items.single.targetRestSeconds, 135);
+
+      final added = await sessions.addExercise(
+        session.id,
+        WorkoutSessionExerciseDraft(
+          exercise: WorkoutExerciseReference(
+            exerciseId: builtin[1].id,
+            isCustom: false,
+          ),
+          targetRestSeconds: 75,
+        ),
+      );
+      expect(
+        (added as WorkoutSuccess<WorkoutSessionExercise>)
+            .value
+            .targetRestSeconds,
+        75,
+      );
+
+      // Legacy session exercise row without target_rest_seconds deserializes safely as null.
+      final legacyRow = WorkoutSessionExercise.fromJson({
+        'id': '123e4567-e89b-42d3-a456-426614174999',
+        'session_id': session.id,
+        'exercise_id': builtin[0].id,
+        'exercise_source': 'built_in',
+        'exercise_order': 1,
+        'planned_sets': 3,
+      });
+      expect(legacyRow.targetRestSeconds, isNull);
+    },
+  );
 }
 
 class _Ft09SessionGateway extends _Gateway {

@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_spacing.dart';
@@ -9,10 +7,12 @@ import '../../../shared/widgets/app_action_button.dart';
 import '../../../shared/widgets/app_loading_indicator.dart';
 import '../../../shared/widgets/destination_empty_state.dart';
 import '../domain/exercise.dart';
-import '../domain/exercise_category.dart';
 import '../domain/exercise_repository.dart';
 import '../domain/workout_models.dart';
 import '../domain/workout_repositories.dart';
+import 'exercise_details_page.dart';
+import 'exercise_repository_scope.dart';
+import 'searchable_exercise_picker.dart';
 import 'workout_load_formatting.dart';
 import 'workout_load_input.dart';
 
@@ -312,29 +312,27 @@ class _WorkoutTemplateEditorPageState extends State<WorkoutTemplateEditorPage> {
     final selectableExercises = _library
         .where((exercise) => exercise.type != ExerciseType.cardio)
         .toList(growable: false);
-    final isCompact = MediaQuery.sizeOf(context).width < 600;
-    final picked = isCompact
-        ? await showModalBottomSheet<Exercise>(
-            context: context,
-            isScrollControlled: true,
-            useSafeArea: true,
-            showDragHandle: true,
-            builder: (context) => _ExercisePicker(
-              exercises: selectableExercises,
-              categories: widget.exerciseRepository.categories,
-              selectedKeys: selectedKeys,
-              isBottomSheet: true,
-            ),
-          )
-        : await showDialog<Exercise>(
-            context: context,
-            builder: (context) => _ExercisePicker(
-              exercises: selectableExercises,
-              categories: widget.exerciseRepository.categories,
-              selectedKeys: selectedKeys,
-              isBottomSheet: false,
-            ),
-          );
+    final picked = await showSearchableExercisePicker(
+      context: context,
+      exercises: selectableExercises,
+      categories: widget.exerciseRepository.categories,
+      exerciseRepository: widget.exerciseRepository,
+      selectedKeys: selectedKeys,
+      excludeCardio: true,
+      title: 'Choose an exercise',
+      keyPrefix: 'template',
+      itemKeyPrefix: 'pick',
+      customLoadWarning: _customLoadFailed ? _exerciseError : null,
+      onRetryCustomLoad: _customLoadFailed
+          ? () async {
+              await _loadExercises(isRetry: true);
+              if (!mounted) return null;
+              return _library
+                  .where((exercise) => exercise.type != ExerciseType.cardio)
+                  .toList(growable: false);
+            }
+          : null,
+    );
     if (picked == null || !mounted) return;
     final Exercise selectedExercise = picked;
     if (selectedExercise.type == ExerciseType.cardio) return;
@@ -357,6 +355,22 @@ class _WorkoutTemplateEditorPageState extends State<WorkoutTemplateEditorPage> {
       _formError = null;
       _isDirty = _computeIsDirty();
     });
+  }
+
+  Future<void> _openExerciseDetails(Exercise exercise) async {
+    final hasScope = ExerciseRepositoryScope.maybeOf(context) != null;
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) {
+          final page = ExerciseDetailsPage(exerciseId: exercise.id);
+          if (hasScope) return page;
+          return ExerciseRepositoryScope(
+            repository: widget.exerciseRepository,
+            child: page,
+          );
+        },
+      ),
+    );
   }
 
   void _move(int index, int delta) {
@@ -482,6 +496,10 @@ class _WorkoutTemplateEditorPageState extends State<WorkoutTemplateEditorPage> {
       }
       if (entry.loadError != null) {
         invalidTargets.add(entry.loadKey);
+        invalidFieldCount++;
+      }
+      if (_validateTargetRestSeconds(entry.restSeconds.text) != null) {
+        invalidTargets.add(entry.restSecondsKey);
         invalidFieldCount++;
       }
       if (_validateEntryNotes(entry.notes.text) != null) {
@@ -729,6 +747,10 @@ class _WorkoutTemplateEditorPageState extends State<WorkoutTemplateEditorPage> {
                                         onMoveUp: () => _move(index, -1),
                                         onMoveDown: () => _move(index, 1),
                                         onRemove: () => _remove(index),
+                                        onInspectDetails: () =>
+                                            _openExerciseDetails(
+                                              _entries[index].exercise,
+                                            ),
                                         onTargetChanged: () => setState(() {
                                           _formError = null;
                                           _isDirty = _computeIsDirty();
@@ -1122,6 +1144,7 @@ class _TemplateExerciseCard extends StatelessWidget {
     required this.onMoveUp,
     required this.onMoveDown,
     required this.onRemove,
+    required this.onInspectDetails,
     required this.onTargetChanged,
   });
 
@@ -1136,6 +1159,7 @@ class _TemplateExerciseCard extends StatelessWidget {
   final VoidCallback onMoveUp;
   final VoidCallback onMoveDown;
   final VoidCallback onRemove;
+  final VoidCallback onInspectDetails;
   final VoidCallback onTargetChanged;
 
   @override
@@ -1239,6 +1263,16 @@ class _TemplateExerciseCard extends StatelessWidget {
     );
 
     final actions = <Widget>[
+      IconButton(
+        key: Key('template_exercise_details_$index'),
+        tooltip: 'Inspect details',
+        constraints: const BoxConstraints(
+          minWidth: AppSizes.minimumTapTarget,
+          minHeight: AppSizes.minimumTapTarget,
+        ),
+        onPressed: onInspectDetails,
+        icon: const Icon(Icons.info_outline),
+      ),
       IconButton(
         key: Key('template_move_up_$index'),
         tooltip: 'Move up',
@@ -1480,6 +1514,29 @@ class _TemplateExerciseCard extends StatelessWidget {
                 },
               ),
             ),
+            const SizedBox(height: AppSpacing.sm),
+            KeyedSubtree(
+              key: entry.restSecondsKey,
+              child: TextFormField(
+                key: Key('template_target_rest_$index'),
+                controller: entry.restSeconds,
+                enabled: !readOnly,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.next,
+                decoration: InputDecoration(
+                  labelText: 'Rest override (seconds, optional)',
+                  hintText: entry.exercise.defaultRestSeconds != null
+                      ? 'Default: ${entry.exercise.defaultRestSeconds}s'
+                      : 'e.g. 90',
+                  helperText: entry.exercise.defaultRestSeconds != null
+                      ? 'Leave blank to use default (${entry.exercise.defaultRestSeconds}s). Range: 15–600s.'
+                      : 'Optional (15–600s). Leave blank for no automatic rest timer.',
+                  helperMaxLines: 3,
+                  errorMaxLines: 4,
+                ),
+                validator: _validateTargetRestSeconds,
+              ),
+            ),
             const SizedBox(height: AppSpacing.md),
             KeyedSubtree(
               key: entry.notesKey,
@@ -1572,10 +1629,14 @@ class _UnavailableExerciseCard extends StatelessWidget {
     final targetRepetitionsLabel = item.targetRepetitions == null
         ? null
         : '${item.targetRepetitions} target reps';
+    final targetRestLabel = item.targetRestSeconds == null
+        ? null
+        : '${item.targetRestSeconds}s rest';
     final summaryParts = <String>[
       '${item.plannedSets} planned ${item.plannedSets == 1 ? 'set' : 'sets'}',
       ?targetRepetitionsLabel,
       ?targetLoad,
+      ?targetRestLabel,
     ];
     final trimmedNotes = item.notes?.trim();
 
@@ -1835,6 +1896,7 @@ class _TemplateEntrySnapshot {
     required this.loadUnit,
     required this.weight,
     required this.loadBasis,
+    required this.restSeconds,
     required this.notes,
   });
 
@@ -1847,6 +1909,7 @@ class _TemplateEntrySnapshot {
         loadUnit: entry.targetLoadUnit,
         weight: entry.weight.text,
         loadBasis: entry.targetLoadBasis,
+        restSeconds: entry.restSeconds.text,
         notes: entry.notes.text,
       );
 
@@ -1890,6 +1953,7 @@ class _TemplateEntrySnapshot {
           ? formatCompactWorkoutNumber(value.targetWeightKg!)
           : '',
       loadBasis: loadBasis,
+      restSeconds: value.targetRestSeconds?.toString() ?? '',
       notes: value.notes ?? '',
     );
   }
@@ -1901,6 +1965,7 @@ class _TemplateEntrySnapshot {
   final WorkoutLoadUnit loadUnit;
   final String weight;
   final WorkoutLoadBasis? loadBasis;
+  final String restSeconds;
   final String notes;
 
   @override
@@ -1914,6 +1979,7 @@ class _TemplateEntrySnapshot {
         other.loadUnit == loadUnit &&
         other.weight == weight &&
         other.loadBasis == loadBasis &&
+        other.restSeconds == restSeconds &&
         other.notes == notes;
   }
 
@@ -1926,6 +1992,7 @@ class _TemplateEntrySnapshot {
     loadUnit,
     weight,
     loadBasis,
+    restSeconds,
     notes,
   );
 }
@@ -1936,6 +2003,7 @@ class _TemplateEntry {
       sets = TextEditingController(),
       repetitions = TextEditingController(),
       weight = TextEditingController(),
+      restSeconds = TextEditingController(),
       notes = TextEditingController() {
     final catalogDefault = resolveDefaultLoadForExercise(exercise);
     if (catalogDefault != null &&
@@ -1967,6 +2035,9 @@ class _TemplateEntry {
              : value.targetWeightKg != null
              ? formatCompactWorkoutNumber(value.targetWeightKg!)
              : '',
+       ),
+       restSeconds = TextEditingController(
+         text: value.targetRestSeconds?.toString() ?? '',
        ),
        notes = TextEditingController(text: value.notes ?? '') {
     if (value.targetLoadType != null) {
@@ -2000,10 +2071,12 @@ class _TemplateEntry {
   final GlobalKey setsKey = GlobalKey();
   final GlobalKey repsKey = GlobalKey();
   final GlobalKey loadKey = GlobalKey();
+  final GlobalKey restSecondsKey = GlobalKey();
   final GlobalKey notesKey = GlobalKey();
   final TextEditingController sets;
   final TextEditingController repetitions;
   final TextEditingController weight;
+  final TextEditingController restSeconds;
   final TextEditingController notes;
   WorkoutLoadType? targetLoadType;
   WorkoutLoadUnit targetLoadUnit = WorkoutLoadUnit.kg;
@@ -2019,6 +2092,7 @@ class _TemplateEntry {
     sets.addListener(listener);
     repetitions.addListener(listener);
     weight.addListener(listener);
+    restSeconds.addListener(listener);
     notes.addListener(listener);
   }
 
@@ -2028,6 +2102,7 @@ class _TemplateEntry {
     sets.removeListener(target);
     repetitions.removeListener(target);
     weight.removeListener(target);
+    restSeconds.removeListener(target);
     notes.removeListener(target);
     if (target == _listener) {
       _listener = null;
@@ -2054,8 +2129,11 @@ class _TemplateEntry {
     final parsedReps = repetitions.text.trim().isEmpty
         ? null
         : int.tryParse(repetitions.text.trim());
+    final trimmedRest = restSeconds.text.trim();
+    final parsedRest = trimmedRest.isEmpty ? null : int.tryParse(trimmedRest);
     if (parsedSets == null ||
-        (repetitions.text.trim().isNotEmpty && parsedReps == null)) {
+        (repetitions.text.trim().isNotEmpty && parsedReps == null) ||
+        (trimmedRest.isNotEmpty && parsedRest == null)) {
       throw const FormatException('invalid numbers');
     }
     final validation = validateLoad();
@@ -2082,6 +2160,7 @@ class _TemplateEntry {
       targetLoadValue: resolved?.loadValue,
       targetLoadUnit: resolved?.loadUnit,
       targetLoadBasis: resolved?.loadBasis,
+      targetRestSeconds: parsedRest,
       notes: notes.text,
     );
   }
@@ -2091,448 +2170,8 @@ class _TemplateEntry {
     sets.dispose();
     repetitions.dispose();
     weight.dispose();
+    restSeconds.dispose();
     notes.dispose();
-  }
-}
-
-enum _PickerSourceFilter { all, builtIn, custom }
-
-class _ExercisePicker extends StatefulWidget {
-  const _ExercisePicker({
-    required this.exercises,
-    required this.categories,
-    required this.selectedKeys,
-    required this.isBottomSheet,
-  });
-
-  final List<Exercise> exercises;
-  final List<ExerciseCategory> categories;
-  final Set<String> selectedKeys;
-  final bool isBottomSheet;
-
-  @override
-  State<_ExercisePicker> createState() => _ExercisePickerState();
-}
-
-class _ExercisePickerState extends State<_ExercisePicker> {
-  final _searchController = TextEditingController();
-  String _query = '';
-  _PickerSourceFilter _sourceFilter = _PickerSourceFilter.all;
-  String? _selectedCategoryId;
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
-
-  void _clearSearch() {
-    _searchController.clear();
-    setState(() => _query = '');
-  }
-
-  void _resetFilters() {
-    _searchController.clear();
-    setState(() {
-      _query = '';
-      _sourceFilter = _PickerSourceFilter.all;
-      _selectedCategoryId = null;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final textTheme = theme.textTheme;
-    final mediaQuery = MediaQuery.of(context);
-    final viewportSize = mediaQuery.size;
-    final keyboardInset = mediaQuery.viewInsets.bottom;
-    final availableHeight = math.max(
-      220.0,
-      viewportSize.height - keyboardInset,
-    );
-
-    final eligibleExercises = widget.exercises
-        .where((exercise) => exercise.type != ExerciseType.cardio)
-        .toList(growable: false);
-    final categoryNamesById = {
-      for (final category in widget.categories)
-        category.id: category.displayName,
-    };
-    final presentCategoryIds = {
-      for (final exercise in eligibleExercises) exercise.categoryId,
-    };
-    final availableCategories = widget.categories
-        .where((category) => presentCategoryIds.contains(category.id))
-        .toList(growable: false);
-
-    final normalizedQuery = _query.trim().toLowerCase();
-    final matches = eligibleExercises
-        .where((exercise) {
-          final sourceMatches = switch (_sourceFilter) {
-            _PickerSourceFilter.all => true,
-            _PickerSourceFilter.builtIn =>
-              exercise.source == ExerciseSource.builtIn,
-            _PickerSourceFilter.custom =>
-              exercise.source == ExerciseSource.custom,
-          };
-          if (!sourceMatches) return false;
-          if (_selectedCategoryId != null &&
-              exercise.categoryId != _selectedCategoryId) {
-            return false;
-          }
-          if (normalizedQuery.isEmpty) return true;
-          final categoryName =
-              categoryNamesById[exercise.categoryId]?.toLowerCase() ?? '';
-          return exercise.name.toLowerCase().contains(normalizedQuery) ||
-              categoryName.contains(normalizedQuery) ||
-              exercise.primaryMuscles.any(
-                (muscle) => muscle.toLowerCase().contains(normalizedQuery),
-              );
-        })
-        .toList(growable: false);
-
-    final hasActiveFilters =
-        normalizedQuery.isNotEmpty ||
-        _sourceFilter != _PickerSourceFilter.all ||
-        _selectedCategoryId != null;
-
-    final pickerBody = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            AppSpacing.md,
-            widget.isBottomSheet ? AppSpacing.xs : AppSpacing.md,
-            AppSpacing.xs,
-            AppSpacing.sm,
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    'Choose an exercise',
-                    style: textTheme.titleLarge,
-                  ),
-                ),
-              ),
-              IconButton(
-                key: const Key('template_picker_close'),
-                tooltip: 'Close',
-                constraints: const BoxConstraints(
-                  minWidth: AppSizes.minimumTapTarget,
-                  minHeight: AppSizes.minimumTapTarget,
-                ),
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.close),
-              ),
-            ],
-          ),
-        ),
-        Divider(
-          height: 1,
-          color: colorScheme.outlineVariant.withValues(alpha: 0.6),
-        ),
-        Expanded(
-          child: CustomScrollView(
-            key: const Key('template_exercise_picker_scroll'),
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            slivers: [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.md,
-                    AppSpacing.md,
-                    AppSpacing.md,
-                    AppSpacing.sm,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      TextField(
-                        key: const Key('template_exercise_search'),
-                        controller: _searchController,
-                        textInputAction: TextInputAction.search,
-                        onChanged: (value) => setState(() => _query = value),
-                        decoration: InputDecoration(
-                          prefixIcon: const Icon(Icons.search),
-                          labelText: 'Search exercises',
-                          hintText: 'Name, muscle, or category',
-                          suffixIcon: _query.isEmpty
-                              ? null
-                              : IconButton(
-                                  key: const Key(
-                                    'template_exercise_search_clear',
-                                  ),
-                                  tooltip: 'Clear search',
-                                  onPressed: _clearSearch,
-                                  icon: const Icon(Icons.close),
-                                ),
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            FilterChip(
-                              key: const Key('template_picker_source_all'),
-                              label: const Text('All'),
-                              selected:
-                                  _sourceFilter == _PickerSourceFilter.all,
-                              onSelected: (_) => setState(
-                                () => _sourceFilter = _PickerSourceFilter.all,
-                              ),
-                            ),
-                            const SizedBox(width: AppSpacing.xs),
-                            FilterChip(
-                              key: const Key('template_picker_source_built_in'),
-                              label: const Text('Built-in'),
-                              selected:
-                                  _sourceFilter == _PickerSourceFilter.builtIn,
-                              onSelected: (_) => setState(
-                                () =>
-                                    _sourceFilter = _PickerSourceFilter.builtIn,
-                              ),
-                            ),
-                            const SizedBox(width: AppSpacing.xs),
-                            FilterChip(
-                              key: const Key('template_picker_source_custom'),
-                              label: const Text('Custom'),
-                              selected:
-                                  _sourceFilter == _PickerSourceFilter.custom,
-                              onSelected: (_) => setState(
-                                () =>
-                                    _sourceFilter = _PickerSourceFilter.custom,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (availableCategories.isNotEmpty) ...[
-                        const SizedBox(height: AppSpacing.xs),
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              FilterChip(
-                                key: const Key('template_picker_category_all'),
-                                label: const Text('All categories'),
-                                selected: _selectedCategoryId == null,
-                                onSelected: (_) =>
-                                    setState(() => _selectedCategoryId = null),
-                              ),
-                              for (final category in availableCategories) ...[
-                                const SizedBox(width: AppSpacing.xs),
-                                FilterChip(
-                                  key: Key(
-                                    'template_picker_category_${category.id}',
-                                  ),
-                                  label: Text(category.displayName),
-                                  selected: _selectedCategoryId == category.id,
-                                  onSelected: (selected) => setState(
-                                    () => _selectedCategoryId = selected
-                                        ? category.id
-                                        : null,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              if (matches.isEmpty)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    child: Column(
-                      key: const Key('template_picker_empty_state'),
-                      children: [
-                        ExcludeSemantics(
-                          child: Icon(
-                            Icons.search_off_outlined,
-                            size: AppIconSizes.large,
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        Text(
-                          normalizedQuery.isNotEmpty
-                              ? 'No exercises match "${_query.trim()}".'
-                              : 'No exercises match the selected filters.',
-                          textAlign: TextAlign.center,
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        if (hasActiveFilters) ...[
-                          const SizedBox(height: AppSpacing.sm),
-                          AppActionButton(
-                            key: const Key('template_picker_clear_filters'),
-                            label:
-                                normalizedQuery.isNotEmpty &&
-                                    _sourceFilter == _PickerSourceFilter.all &&
-                                    _selectedCategoryId == null
-                                ? 'Clear search'
-                                : 'Clear search & filters',
-                            variant: AppButtonVariant.secondary,
-                            onPressed: _resetFilters,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                )
-              else
-                SliverList.separated(
-                  itemCount: matches.length,
-                  separatorBuilder: (_, _) => Divider(
-                    height: 1,
-                    indent: AppSpacing.md,
-                    endIndent: AppSpacing.md,
-                    color: colorScheme.outlineVariant.withValues(alpha: 0.4),
-                  ),
-                  itemBuilder: (context, index) {
-                    final exercise = matches[index];
-                    final itemKey = '${exercise.source.name}:${exercise.id}';
-                    final alreadyAdded = widget.selectedKeys.contains(itemKey);
-                    final categoryName = categoryNamesById[exercise.categoryId];
-                    final subtitleParts = <String>[
-                      exercise.source == ExerciseSource.custom
-                          ? 'Custom exercise'
-                          : 'Built-in',
-                      if (categoryName != null &&
-                          categoryName.trim().isNotEmpty)
-                        categoryName,
-                      if (exercise.primaryMuscles.isNotEmpty)
-                        exercise.primaryMuscles.join(', '),
-                    ];
-
-                    return ListTile(
-                      key: Key('pick_${exercise.source.name}_${exercise.id}'),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.md,
-                        vertical: AppSpacing.xs,
-                      ),
-                      title: Text(
-                        exercise.name,
-                        style: textTheme.bodyLarge?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      subtitle: Text(
-                        subtitleParts.join(' · '),
-                        style: textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      trailing: alreadyAdded
-                          ? DecoratedBox(
-                              key: Key(
-                                'pick_added_${exercise.source.name}_${exercise.id}',
-                              ),
-                              decoration: BoxDecoration(
-                                color: colorScheme.secondaryContainer,
-                                borderRadius: BorderRadius.circular(
-                                  AppRadii.compact,
-                                ),
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpacing.sm,
-                                  vertical: AppSpacing.xs,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    ExcludeSemantics(
-                                      child: Icon(
-                                        Icons.check,
-                                        size: AppIconSizes.small,
-                                        color: colorScheme.onSecondaryContainer,
-                                      ),
-                                    ),
-                                    const SizedBox(width: AppSpacing.xs),
-                                    Text(
-                                      'Added',
-                                      style: textTheme.labelSmall?.copyWith(
-                                        color: colorScheme.onSecondaryContainer,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            )
-                          : null,
-                      onTap: () => Navigator.pop(context, exercise),
-                    );
-                  },
-                ),
-            ],
-          ),
-        ),
-        if (!widget.isBottomSheet) ...[
-          Divider(
-            height: 1,
-            color: colorScheme.outlineVariant.withValues(alpha: 0.6),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.sm,
-            ),
-            child: Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: AppActionButton(
-                key: const Key('template_picker_cancel'),
-                label: 'Cancel',
-                variant: AppButtonVariant.text,
-                onPressed: () => Navigator.pop(context),
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
-
-    if (widget.isBottomSheet) {
-      final maxSheetHeight = math.min(
-        availableHeight * 0.9,
-        viewportSize.height * 0.9,
-      );
-      return Padding(
-        padding: EdgeInsets.only(bottom: keyboardInset),
-        child: SizedBox(
-          key: const Key('template_exercise_picker_sheet'),
-          height: maxSheetHeight,
-          child: pickerBody,
-        ),
-      );
-    }
-
-    final maxDialogHeight = (availableHeight * 0.85).clamp(260.0, 600.0);
-    final maxDialogWidth = math.min(520.0, viewportSize.width - AppSpacing.xl);
-    return Dialog(
-      key: const Key('template_exercise_picker_dialog'),
-      insetPadding: const EdgeInsets.all(AppSpacing.md),
-      clipBehavior: Clip.antiAlias,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: maxDialogWidth,
-          maxHeight: maxDialogHeight,
-        ),
-        child: pickerBody,
-      ),
-    );
   }
 }
 
@@ -2586,6 +2225,20 @@ String? _validateTargetReps(String? value) {
   return null;
 }
 
+String? _validateTargetRestSeconds(String? value) {
+  final trimmed = (value ?? '').trim();
+  if (trimmed.isEmpty) return null;
+  final parsed = int.tryParse(trimmed);
+  if (parsed == null) {
+    return 'Use a whole number.';
+  }
+  if (parsed < WorkoutTemplateExercise.minTargetRestSeconds ||
+      parsed > WorkoutTemplateExercise.maxTargetRestSeconds) {
+    return 'Enter rest between ${WorkoutTemplateExercise.minTargetRestSeconds} and ${WorkoutTemplateExercise.maxTargetRestSeconds} seconds.';
+  }
+  return null;
+}
+
 String _editorFailureMessage(WorkoutFailureKind kind) => switch (kind) {
   WorkoutFailureKind.unauthenticated => 'Sign in to manage workout templates.',
   WorkoutFailureKind.permissionDenied || WorkoutFailureKind.ownershipMismatch =>
@@ -2604,5 +2257,7 @@ String _validationMessage(String field) => switch (field) {
   'target_weight_kg' =>
     'Target weight must be a finite, non-negative value in kilograms.',
   'target_load' => 'Check the target load type, value, unit, and basis. Legacy unspecified loads cannot be saved.',
+  'target_rest_seconds' =>
+    'Target rest must be between ${WorkoutTemplateExercise.minTargetRestSeconds} and ${WorkoutTemplateExercise.maxTargetRestSeconds} seconds.',
   _ => 'Check the template name and exercise settings.',
 };

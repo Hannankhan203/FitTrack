@@ -290,6 +290,8 @@ class _WorkoutTemplatesPageState extends State<WorkoutTemplatesPage> {
       if (exercise.targetRepetitions != null)
         '${exercise.targetRepetitions} target ${exercise.targetRepetitions == 1 ? 'rep' : 'reps'}',
       if (targetLoad != null) '$targetLoad target',
+      if (exercise.targetRestSeconds != null)
+        '${exercise.targetRestSeconds}s rest',
     ].join(' · ');
   }
 

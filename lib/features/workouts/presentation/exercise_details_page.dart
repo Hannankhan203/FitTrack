@@ -614,6 +614,54 @@ class _ExerciseDetailsContent extends StatelessWidget {
                         ],
                       ),
               ),
+              if (exercise.safetyTips.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.md),
+                _DetailsSection(
+                  key: const Key('exercise_safety_tips_section'),
+                  title: 'Safety tips',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (
+                        var index = 0;
+                        index < exercise.safetyTips.length;
+                        index++
+                      )
+                        _GuidancePoint(
+                          key: Key('exercise_safety_tip_${index + 1}'),
+                          icon: Icons.verified_user_outlined,
+                          iconColor: theme.colorScheme.primary,
+                          text: exercise.safetyTips[index],
+                          isLast: index == exercise.safetyTips.length - 1,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+              if (exercise.commonMistakes.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.md),
+                _DetailsSection(
+                  key: const Key('exercise_common_mistakes_section'),
+                  title: 'Common mistakes',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (
+                        var index = 0;
+                        index < exercise.commonMistakes.length;
+                        index++
+                      )
+                        _GuidancePoint(
+                          key: Key('exercise_common_mistake_${index + 1}'),
+                          icon: Icons.warning_amber_rounded,
+                          iconColor: theme.colorScheme.error,
+                          text: exercise.commonMistakes[index],
+                          isLast: index == exercise.commonMistakes.length - 1,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -771,7 +819,7 @@ class _BuiltInSourceLabel extends StatelessWidget {
 }
 
 class _DetailsSection extends StatelessWidget {
-  const _DetailsSection({required this.title, required this.child});
+  const _DetailsSection({required this.title, required this.child, super.key});
 
   final String title;
   final Widget child;
@@ -896,6 +944,47 @@ class _InstructionStep extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _GuidancePoint extends StatelessWidget {
+  const _GuidancePoint({
+    required this.icon,
+    required this.iconColor,
+    required this.text,
+    required this.isLast,
+    super.key,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String text;
+  final bool isLast;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: isLast ? 0 : AppSpacing.sm),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ExcludeSemantics(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Icon(icon, size: AppIconSizes.small, color: iconColor),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              text,
+              style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
+            ),
+          ),
+        ],
       ),
     );
   }

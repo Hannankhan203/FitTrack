@@ -404,6 +404,9 @@ class WorkoutExerciseReference {
 }
 
 class WorkoutTemplateExercise {
+  static const int minTargetRestSeconds = 15;
+  static const int maxTargetRestSeconds = 600;
+
   factory WorkoutTemplateExercise({
     required String id,
     required String templateId,
@@ -416,6 +419,7 @@ class WorkoutTemplateExercise {
     double? targetLoadValue,
     WorkoutLoadUnit? targetLoadUnit,
     WorkoutLoadBasis? targetLoadBasis,
+    int? targetRestSeconds,
     String? notes,
   }) {
     final resolved = resolveOptionalWorkoutLoad(
@@ -436,6 +440,7 @@ class WorkoutTemplateExercise {
       plannedSets: plannedSets,
       targetRepetitions: targetRepetitions,
       resolvedLoad: resolved,
+      targetRestSeconds: targetRestSeconds,
       notes: notes,
     );
   }
@@ -448,6 +453,7 @@ class WorkoutTemplateExercise {
     required this.plannedSets,
     this.targetRepetitions,
     required ResolvedWorkoutLoad? resolvedLoad,
+    this.targetRestSeconds,
     String? notes,
   }) : targetWeightKg = resolvedLoad?.weightKg,
        targetLoadType = resolvedLoad?.loadType,
@@ -462,6 +468,11 @@ class WorkoutTemplateExercise {
         (targetRepetitions != null && targetRepetitions! < 1)) {
       throw const WorkoutValidationException('template_exercise_values');
     }
+    if (targetRestSeconds != null &&
+        (targetRestSeconds! < minTargetRestSeconds ||
+            targetRestSeconds! > maxTargetRestSeconds)) {
+      throw const WorkoutValidationException('target_rest_seconds');
+    }
   }
 
   final String id, templateId;
@@ -473,6 +484,7 @@ class WorkoutTemplateExercise {
   final double? targetLoadValue;
   final WorkoutLoadUnit? targetLoadUnit;
   final WorkoutLoadBasis? targetLoadBasis;
+  final int? targetRestSeconds;
   final String? notes;
 
   Map<String, Object?> toJson() => {
@@ -487,6 +499,7 @@ class WorkoutTemplateExercise {
     'target_load_value': targetLoadValue,
     'target_load_unit': targetLoadUnit?.storageValue,
     'target_load_basis': targetLoadBasis?.storageValue,
+    'target_rest_seconds': targetRestSeconds,
     'notes': notes,
   };
 
@@ -499,6 +512,9 @@ class WorkoutTemplateExercise {
         plannedSets: j['planned_sets'] as int,
         targetRepetitions: j['target_repetitions'] as int?,
         resolvedLoad: _parseOptionalTargetLoadFromJson(j),
+        targetRestSeconds: _parseOptionalRestSeconds(
+          j['target_rest_seconds'],
+        ),
         notes: j['notes'] as String?,
       );
 }
@@ -566,6 +582,11 @@ class WorkoutTemplate {
 }
 
 class WorkoutSessionExercise {
+  static const int minTargetRestSeconds =
+      WorkoutTemplateExercise.minTargetRestSeconds;
+  static const int maxTargetRestSeconds =
+      WorkoutTemplateExercise.maxTargetRestSeconds;
+
   factory WorkoutSessionExercise({
     required String id,
     required String sessionId,
@@ -578,6 +599,7 @@ class WorkoutSessionExercise {
     double? targetLoadValue,
     WorkoutLoadUnit? targetLoadUnit,
     WorkoutLoadBasis? targetLoadBasis,
+    int? targetRestSeconds,
     String? notes,
   }) {
     final resolved = resolveOptionalWorkoutLoad(
@@ -598,6 +620,7 @@ class WorkoutSessionExercise {
       plannedSets: plannedSets,
       targetRepetitions: targetRepetitions,
       resolvedLoad: resolved,
+      targetRestSeconds: targetRestSeconds,
       notes: notes,
     );
   }
@@ -610,6 +633,7 @@ class WorkoutSessionExercise {
     this.plannedSets = 1,
     this.targetRepetitions,
     required ResolvedWorkoutLoad? resolvedLoad,
+    this.targetRestSeconds,
     String? notes,
   }) : targetWeightKg = resolvedLoad?.weightKg,
        targetLoadType = resolvedLoad?.loadType,
@@ -624,6 +648,11 @@ class WorkoutSessionExercise {
         (targetRepetitions != null && targetRepetitions! < 1)) {
       throw const WorkoutValidationException('exercise_order');
     }
+    if (targetRestSeconds != null &&
+        (targetRestSeconds! < minTargetRestSeconds ||
+            targetRestSeconds! > maxTargetRestSeconds)) {
+      throw const WorkoutValidationException('target_rest_seconds');
+    }
   }
 
   final String id, sessionId;
@@ -636,6 +665,7 @@ class WorkoutSessionExercise {
   final double? targetLoadValue;
   final WorkoutLoadUnit? targetLoadUnit;
   final WorkoutLoadBasis? targetLoadBasis;
+  final int? targetRestSeconds;
   final String? notes;
 
   Map<String, Object?> toJson() => {
@@ -650,6 +680,7 @@ class WorkoutSessionExercise {
     'target_load_value': targetLoadValue,
     'target_load_unit': targetLoadUnit?.storageValue,
     'target_load_basis': targetLoadBasis?.storageValue,
+    'target_rest_seconds': targetRestSeconds,
     'notes': notes,
   };
 
@@ -662,8 +693,19 @@ class WorkoutSessionExercise {
         plannedSets: j['planned_sets'] as int? ?? 1,
         targetRepetitions: j['target_repetitions'] as int?,
         resolvedLoad: _parseOptionalTargetLoadFromJson(j),
+        targetRestSeconds: _parseOptionalRestSeconds(
+          j['target_rest_seconds'],
+        ),
         notes: j['notes'] as String?,
       );
+}
+
+int? _parseOptionalRestSeconds(Object? value) {
+  if (value == null) return null;
+  if (value is! int) {
+    throw const WorkoutValidationException('target_rest_seconds');
+  }
+  return value;
 }
 
 class WorkoutSession {

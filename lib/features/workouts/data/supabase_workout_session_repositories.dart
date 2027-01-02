@@ -950,6 +950,7 @@ class SupabaseWorkoutSessionRepository
         'planned_sets': draft.plannedSets,
         'target_repetitions': draft.targetRepetitions,
         ...draft.toTargetLoadRpcFields(),
+        'target_rest_seconds': draft.targetRestSeconds,
         'notes': draft.notes?.trim().isEmpty == true
             ? null
             : draft.notes?.trim(),

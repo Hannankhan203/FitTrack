@@ -65,6 +65,7 @@ class WorkoutTemplateExerciseDraft {
     double? targetLoadValue,
     WorkoutLoadUnit? targetLoadUnit,
     WorkoutLoadBasis? targetLoadBasis,
+    int? targetRestSeconds,
     String? notes,
   }) {
     final resolved = resolveOptionalWorkoutLoad(
@@ -83,6 +84,7 @@ class WorkoutTemplateExerciseDraft {
       plannedSets: plannedSets,
       targetRepetitions: targetRepetitions,
       resolvedLoad: resolved,
+      targetRestSeconds: targetRestSeconds,
       notes: notes,
     );
   }
@@ -93,6 +95,7 @@ class WorkoutTemplateExerciseDraft {
     required this.plannedSets,
     this.targetRepetitions,
     required ResolvedWorkoutLoad? resolvedLoad,
+    this.targetRestSeconds,
     String? notes,
   }) : targetWeightKg = resolvedLoad?.weightKg,
        targetLoadType = resolvedLoad?.loadType,
@@ -104,6 +107,12 @@ class WorkoutTemplateExerciseDraft {
         plannedSets < 1 ||
         (targetRepetitions != null && targetRepetitions! < 1)) {
       throw const WorkoutValidationException('template_exercise_values');
+    }
+    if (targetRestSeconds != null &&
+        (targetRestSeconds! < WorkoutTemplateExercise.minTargetRestSeconds ||
+            targetRestSeconds! >
+                WorkoutTemplateExercise.maxTargetRestSeconds)) {
+      throw const WorkoutValidationException('target_rest_seconds');
     }
     if (this.notes != null && this.notes!.length > 1000) {
       throw const WorkoutValidationException('notes');
@@ -118,6 +127,7 @@ class WorkoutTemplateExerciseDraft {
   final double? targetLoadValue;
   final WorkoutLoadUnit? targetLoadUnit;
   final WorkoutLoadBasis? targetLoadBasis;
+  final int? targetRestSeconds;
   final String? notes;
 
   Map<String, Object?> toTargetLoadRpcFields() => {
@@ -259,6 +269,7 @@ class WorkoutSessionExerciseDraft {
     double? targetLoadValue,
     WorkoutLoadUnit? targetLoadUnit,
     WorkoutLoadBasis? targetLoadBasis,
+    int? targetRestSeconds,
     String? notes,
   }) {
     final resolved = resolveOptionalWorkoutLoad(
@@ -276,6 +287,7 @@ class WorkoutSessionExerciseDraft {
       plannedSets: plannedSets,
       targetRepetitions: targetRepetitions,
       resolvedLoad: resolved,
+      targetRestSeconds: targetRestSeconds,
       notes: notes,
     );
   }
@@ -285,6 +297,7 @@ class WorkoutSessionExerciseDraft {
     this.plannedSets = 1,
     this.targetRepetitions,
     required ResolvedWorkoutLoad? resolvedLoad,
+    this.targetRestSeconds,
     String? notes,
   }) : targetWeightKg = resolvedLoad?.weightKg,
        targetLoadType = resolvedLoad?.loadType,
@@ -295,6 +308,11 @@ class WorkoutSessionExerciseDraft {
     if (plannedSets < 1 ||
         (targetRepetitions != null && targetRepetitions! < 1)) {
       throw const WorkoutValidationException('session_exercise_values');
+    }
+    if (targetRestSeconds != null &&
+        (targetRestSeconds! < WorkoutSessionExercise.minTargetRestSeconds ||
+            targetRestSeconds! > WorkoutSessionExercise.maxTargetRestSeconds)) {
+      throw const WorkoutValidationException('target_rest_seconds');
     }
     if (this.notes != null && this.notes!.length > 1000) {
       throw const WorkoutValidationException('notes');
@@ -309,6 +327,7 @@ class WorkoutSessionExerciseDraft {
   final double? targetLoadValue;
   final WorkoutLoadUnit? targetLoadUnit;
   final WorkoutLoadBasis? targetLoadBasis;
+  final int? targetRestSeconds;
   final String? notes;
 
   Map<String, Object?> toTargetLoadRpcFields() => {

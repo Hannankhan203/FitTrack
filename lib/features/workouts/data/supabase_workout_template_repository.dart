@@ -181,6 +181,7 @@ class SupabaseWorkoutTemplateRepository implements WorkoutTemplateRepository {
               'planned_sets': entry.plannedSets,
               'target_repetitions': entry.targetRepetitions,
               ...entry.toTargetLoadRpcFields(),
+              'target_rest_seconds': entry.targetRestSeconds,
               'notes': entry.notes,
             },
           )

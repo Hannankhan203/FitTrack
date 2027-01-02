@@ -65,6 +65,7 @@ class _TemplateRepository implements WorkoutTemplateRepository {
             targetLoadValue: draft.exercises[i].targetLoadValue,
             targetLoadUnit: draft.exercises[i].targetLoadUnit,
             targetLoadBasis: draft.exercises[i].targetLoadBasis,
+            targetRestSeconds: draft.exercises[i].targetRestSeconds,
             notes: draft.exercises[i].notes,
           ),
       ],
@@ -5087,6 +5088,85 @@ void main() {
       } finally {
         semantics.dispose();
       }
+    },
+  );
+
+  testWidgets(
+    'template editor validates and persists optional targetRestSeconds override and opens exercise details from picker',
+    (tester) async {
+      final library = const LocalExerciseRepository();
+      final repository = _TemplateRepository();
+
+      await tester.pumpWidget(
+        _reducedMotionApp(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: WorkoutTemplateEditorPage(
+              repository: repository,
+              exerciseRepository: library,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Template name'),
+        'Rest Override Plan',
+      );
+      await _dismissKeyboard(tester);
+
+      // Open searchable picker, inspect details for Bench Press, return, then select it.
+      await tester.tap(find.byKey(const Key('add_template_exercise')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const Key('pick_details_builtIn_barbell_bench_press')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Exercise details'), findsOneWidget);
+      expect(find.text('Barbell Bench Press'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const Key('pick_builtIn_barbell_bench_press')),
+      );
+      await tester.pumpAndSettle();
+
+      final setsField = find.widgetWithText(TextField, 'Planned sets *').first;
+      await _scrollEditorUntilBuilt(tester, setsField);
+      await tester.enterText(setsField, '4');
+
+      // Invalid rest override (< 15s) blocks save with clear error.
+      final restField = find.byKey(const Key('template_target_rest_0'));
+      await _scrollEditorUntilBuilt(tester, restField);
+      await tester.enterText(restField, '10');
+      await _dismissKeyboard(tester);
+
+      await _scrollEditorToEnd(tester);
+      await tester.tap(find.byKey(const Key('save_workout_template')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Enter rest between 15 and 600 seconds.'),
+        findsOneWidget,
+      );
+      expect(repository.values, isEmpty);
+
+      // Valid rest override (150s) saves cleanly.
+      await _scrollEditorUntilBuilt(tester, restField);
+      await tester.enterText(restField, '150');
+      await _dismissKeyboard(tester);
+
+      await _scrollEditorToEnd(tester);
+      await tester.tap(find.byKey(const Key('save_workout_template')));
+      await tester.pumpAndSettle();
+
+      expect(repository.values, hasLength(1));
+      expect(
+        repository.values.single.exercises.single.targetRestSeconds,
+        150,
+      );
     },
   );
 }

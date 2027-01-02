@@ -20,6 +20,10 @@ import '../domain/exercise_repository.dart';
 import '../domain/workout_models.dart';
 import '../domain/workout_repositories.dart';
 import '../../workout_reminders/presentation/workout_reminder_scope.dart';
+import 'active_rest_timer_controller.dart';
+import 'exercise_details_page.dart';
+import 'exercise_repository_scope.dart';
+import 'searchable_exercise_picker.dart';
 import 'workout_load_formatting.dart';
 import 'workout_load_input.dart';
 
@@ -30,6 +34,8 @@ class ActiveWorkoutPage extends StatefulWidget {
     required this.setRepository,
     required this.exerciseRepository,
     this.visible = true,
+    this.nowUtc,
+    this.restTimerStore,
     super.key,
   });
   final WorkoutSession session;
@@ -37,12 +43,15 @@ class ActiveWorkoutPage extends StatefulWidget {
   final WorkoutSetRepository setRepository;
   final ExerciseRepository exerciseRepository;
   final bool visible;
+  final DateTime Function()? nowUtc;
+  final LocalActiveRestTimerStore? restTimerStore;
 
   @override
   State<ActiveWorkoutPage> createState() => _ActiveWorkoutPageState();
 }
 
-class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
+class _ActiveWorkoutPageState extends State<ActiveWorkoutPage>
+    with WidgetsBindingObserver {
   late WorkoutSession _session = widget.session;
   late final TextEditingController _name = TextEditingController(
     text: widget.session.name,
@@ -58,6 +67,9 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
   bool _saving = false;
   String? _error;
   late final Timer _ticker;
+  late final ActiveRestTimerController _restTimer;
+  final Set<String> _togglingSetIds = <String>{};
+  int _setCompletionEpoch = 0;
 
   bool get _active => _session.status == WorkoutSessionStatus.unfinished;
   int get _completedSets => _sets.values
@@ -70,14 +82,43 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _restTimer = ActiveRestTimerController(
+      ownerUserId: widget.session.ownerId,
+      sessionId: widget.session.id,
+      nowUtc: widget.nowUtc,
+      store:
+          widget.restTimerStore ??
+          LocalActiveRestTimerStore(nowUtc: widget.nowUtc),
+    )..addListener(_onRestTimerChanged);
+    if (_active) {
+      unawaited(_restTimer.restore());
+    }
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && _active) setState(() {});
     });
     _load();
   }
 
+  void _onRestTimerChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _restTimer.reconcileNow();
+      if (mounted && _active) {
+        setState(() {});
+      }
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _restTimer.removeListener(_onRestTimerChanged);
+    _restTimer.dispose();
     _ticker.cancel();
     _name.dispose();
     _notes.dispose();
@@ -151,6 +192,14 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
               });
             }
           }
+          if (!_active) {
+            unawaited(_restTimer.clearForSessionEnd());
+          } else if (_restTimer.state.sessionExerciseId
+              case final activeRestExerciseId?) {
+            if (!value.any((item) => item.id == activeRestExerciseId)) {
+              _restTimer.handleExerciseRemoved(activeRestExerciseId);
+            }
+          }
           setState(() {
             _exercises = value;
             _sets = loaded;
@@ -198,34 +247,21 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
   }
 
   Future<void> _addExercise() async {
-    final all = widget.exerciseRepository.getAllBuiltInExercises();
-    final custom = await widget.exerciseRepository.getCustomExercises();
-    if (!mounted) return;
-    final choices = [
-      ...all,
-      if (custom case ExerciseRepositorySuccess<List<Exercise>>(:final value))
-        ...value,
-    ];
-    final picked = await showDialog<Exercise>(
+    final selectedKeys = {
+      for (final item in _exercises)
+        '${item.exercise.isCustom ? 'custom' : 'builtIn'}:${item.exercise.exerciseId}',
+    };
+    final picked = await showSearchableExercisePicker(
       context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('Add exercise'),
-        children: [
-          if (choices.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(AppSpacing.md),
-              child: Text('No exercises are available right now.'),
-            ),
-          for (final exercise in choices)
-            SimpleDialogOption(
-              key: Key('active_pick_${exercise.source.name}_${exercise.id}'),
-              onPressed: () => Navigator.pop(context, exercise),
-              child: Text(exercise.name),
-            ),
-        ],
-      ),
+      exerciseRepository: widget.exerciseRepository,
+      selectedKeys: selectedKeys,
+      excludeCardio: true,
+      title: 'Add exercise',
+      keyPrefix: 'active',
+      itemKeyPrefix: 'active_pick',
     );
     if (picked == null || !mounted) return;
+    if (picked.type == ExerciseType.cardio) return;
     final result = await widget.sessionRepository.addExercise(
       _session.id,
       WorkoutSessionExerciseDraft(
@@ -245,6 +281,22 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
       case WorkoutFailure<WorkoutSessionExercise>(:final kind):
         _message(_failureMessage(kind));
     }
+  }
+
+  Future<void> _openExerciseDetails(Exercise exercise) async {
+    final hasScope = ExerciseRepositoryScope.maybeOf(context) != null;
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) {
+          final page = ExerciseDetailsPage(exerciseId: exercise.id);
+          if (hasScope) return page;
+          return ExerciseRepositoryScope(
+            repository: widget.exerciseRepository,
+            child: page,
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _removeExercise(WorkoutSessionExercise item) async {
@@ -282,6 +334,7 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
     if (!mounted) return;
     switch (result) {
       case WorkoutSuccess<void>():
+        _restTimer.handleExerciseRemoved(item.id);
         await _load();
       case WorkoutFailure<void>(:final kind):
         _message(_failureMessage(kind));
@@ -307,13 +360,36 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
     }
   }
 
+  void _startRestForCompletedSet(
+    WorkoutSessionExercise sessionExercise,
+    WorkoutSet savedSet,
+  ) {
+    if (!_active || !savedSet.isCompleted) return;
+    final key =
+        '${sessionExercise.exercise.isCustom ? 'custom' : 'builtIn'}:${sessionExercise.exercise.exerciseId}';
+    final catalogExercise = _exerciseCatalog[key];
+    final exerciseName =
+        _exerciseNames[key] ??
+        (sessionExercise.exercise.isCustom
+            ? 'Custom exercise'
+            : sessionExercise.exercise.exerciseId);
+    final eventKey =
+        '${savedSet.id}:${savedSet.updatedAt.toUtc().microsecondsSinceEpoch}:$_setCompletionEpoch';
+    _restTimer.startForCompletedSet(
+      sessionExercise: sessionExercise,
+      catalogExercise: catalogExercise,
+      exerciseName: exerciseName,
+      setEventKey: eventKey,
+    );
+  }
+
   Future<void> _editSet(
     WorkoutSessionExercise exercise, [
     WorkoutSet? set,
   ]) async {
     final key =
         '${exercise.exercise.isCustom ? 'custom' : 'builtIn'}:${exercise.exercise.exerciseId}';
-    final saved = await showDialog<bool>(
+    final saved = await showDialog<WorkoutSet?>(
       context: context,
       builder: (context) => _WorkoutSetDialog(
         set: set,
@@ -322,34 +398,71 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
         repository: widget.setRepository,
       ),
     );
-    if (saved == true && mounted) await _load();
+    if (saved == null || !mounted) return;
+    final becameCompleted =
+        saved.isCompleted && (set == null || !set.isCompleted);
+    final becameUncompleted = !saved.isCompleted && (set?.isCompleted ?? false);
+    await _load();
+    if (!mounted || !_active) return;
+    if (becameCompleted) {
+      final latestExercise =
+          _exercises.where((item) => item.id == exercise.id).firstOrNull ??
+          exercise;
+      _startRestForCompletedSet(latestExercise, saved);
+    } else if (becameUncompleted) {
+      _setCompletionEpoch++;
+    }
   }
 
   Future<void> _toggleSet(WorkoutSet set) async {
+    if (_togglingSetIds.contains(set.id)) return;
     if (set.loadBasis == WorkoutLoadBasis.legacyUnspecified) {
       _message(
         'Edit set ${set.setNumber} to select Total or Per hand before updating it.',
       );
       return;
     }
-    final result = await widget.setRepository.saveSet(
-      set.sessionExerciseId,
-      WorkoutSetDraft(
-        id: set.id,
-        repetitions: set.repetitions,
-        weightKg: set.weightKg,
-        loadType: set.loadType,
-        loadValue: set.loadValue,
-        loadUnit: set.loadUnit,
-        loadBasis: set.loadBasis,
-        isCompleted: !set.isCompleted,
-        notes: set.notes,
-      ),
-    );
+    final becomingCompleted = !set.isCompleted;
+    final priorExercise = _exercises
+        .where((item) => item.id == set.sessionExerciseId)
+        .firstOrNull;
+    _togglingSetIds.add(set.id);
+    WorkoutResult<WorkoutSet> result;
+    try {
+      result = await widget.setRepository.saveSet(
+        set.sessionExerciseId,
+        WorkoutSetDraft(
+          id: set.id,
+          repetitions: set.repetitions,
+          weightKg: set.weightKg,
+          loadType: set.loadType,
+          loadValue: set.loadValue,
+          loadUnit: set.loadUnit,
+          loadBasis: set.loadBasis,
+          isCompleted: becomingCompleted,
+          notes: set.notes,
+        ),
+      );
+    } finally {
+      _togglingSetIds.remove(set.id);
+    }
     if (!mounted) return;
     switch (result) {
-      case WorkoutSuccess<WorkoutSet>():
+      case WorkoutSuccess<WorkoutSet>(:final value):
         await _load();
+        if (!mounted || !_active) return;
+        if (becomingCompleted && value.isCompleted) {
+          final latestExercise =
+              _exercises
+                  .where((item) => item.id == set.sessionExerciseId)
+                  .firstOrNull ??
+              priorExercise;
+          if (latestExercise != null) {
+            _startRestForCompletedSet(latestExercise, value);
+          }
+        } else if (!becomingCompleted) {
+          _setCompletionEpoch++;
+        }
       case WorkoutFailure<WorkoutSet>(:final kind):
         _message(_failureMessage(kind));
     }
@@ -448,6 +561,8 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
     if (!mounted) return;
     switch (result) {
       case WorkoutSuccess<WorkoutSession>(:final value):
+        await _restTimer.clearForSessionEnd();
+        if (!mounted) return;
         if (complete && value.status == WorkoutSessionStatus.completed) {
           unawaited(
             WorkoutReminderScope.syncCompletionIfPresent(
@@ -756,6 +871,24 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
                         ],
                       ),
                     ),
+                    if (_active && _restTimer.state.isVisible) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      _ActiveRestTimerCard(
+                        state: _restTimer.state,
+                        onPauseResume: () {
+                          if (_restTimer.state.status ==
+                              ActiveRestTimerStatus.running) {
+                            _restTimer.pause();
+                          } else if (_restTimer.state.status ==
+                              ActiveRestTimerStatus.paused) {
+                            _restTimer.resume();
+                          }
+                        },
+                        onReset: _restTimer.reset,
+                        onSkip: _restTimer.skip,
+                        onAdjustSeconds: _restTimer.adjustSeconds,
+                      ),
+                    ],
                     const SizedBox(height: AppSpacing.lg),
                     SectionHeader(
                       title: 'Exercises',
@@ -854,6 +987,7 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
     final isCurrent = _active && index == _currentExerciseIndex;
     final key =
         '${item.exercise.isCustom ? 'custom' : 'builtIn'}:${item.exercise.exerciseId}';
+    final catalogExercise = _exerciseCatalog[key];
     final label =
         _exerciseNames[key] ??
         (item.exercise.isCustom
@@ -864,6 +998,34 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
         : isCurrent
         ? 'Current'
         : null;
+    final headerActions = <Widget>[
+      if (catalogExercise != null)
+        IconButton(
+          key: Key('active_exercise_details_${item.id}'),
+          tooltip: 'Inspect exercise details',
+          onPressed: () => _openExerciseDetails(catalogExercise),
+          icon: const Icon(Icons.info_outline),
+        ),
+      if (_active) ...[
+        IconButton(
+          tooltip: 'Move up',
+          onPressed: index == 0 ? null : () => _moveExercise(index, -1),
+          icon: const Icon(Icons.arrow_upward),
+        ),
+        IconButton(
+          tooltip: 'Move down',
+          onPressed: index == _exercises.length - 1
+              ? null
+              : () => _moveExercise(index, 1),
+          icon: const Icon(Icons.arrow_downward),
+        ),
+        IconButton(
+          tooltip: 'Remove exercise',
+          onPressed: () => _removeExercise(item),
+          icon: Icon(Icons.delete_outline, color: colors.error),
+        ),
+      ],
+    ];
     return Card(
       key: Key('active_exercise_${item.id}'),
       margin: const EdgeInsets.only(top: AppSpacing.sm),
@@ -878,38 +1040,36 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '${index + 1}. $label',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final textScale = MediaQuery.textScalerOf(context).scale(1);
+                final title = Text(
+                  '${index + 1}. $label',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
-                ),
-                if (_active) ...[
-                  IconButton(
-                    tooltip: 'Move up',
-                    onPressed: index == 0
-                        ? null
-                        : () => _moveExercise(index, -1),
-                    icon: const Icon(Icons.arrow_upward),
-                  ),
-                  IconButton(
-                    tooltip: 'Move down',
-                    onPressed: index == _exercises.length - 1
-                        ? null
-                        : () => _moveExercise(index, 1),
-                    icon: const Icon(Icons.arrow_downward),
-                  ),
-                  IconButton(
-                    tooltip: 'Remove exercise',
-                    onPressed: () => _removeExercise(item),
-                    icon: Icon(Icons.delete_outline, color: colors.error),
-                  ),
-                ],
-              ],
+                );
+                if (headerActions.isEmpty) return title;
+                if (constraints.maxWidth >= 420 && textScale < 1.3) {
+                  return Row(
+                    children: [
+                      Expanded(child: title),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: headerActions,
+                      ),
+                    ],
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    title,
+                    const SizedBox(height: AppSpacing.xs),
+                    Wrap(spacing: AppSpacing.xs, children: headerActions),
+                  ],
+                );
+              },
             ),
             if (statusBadgeLabel != null) ...[
               const SizedBox(height: AppSpacing.xs),
@@ -940,7 +1100,7 @@ class _ActiveWorkoutPageState extends State<ActiveWorkoutPage> {
             ],
             const SizedBox(height: AppSpacing.xs),
             Text(
-              _planLabel(item),
+              _planLabel(item, catalogExercise: catalogExercise),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
                 fontFeatures: const [FontFeature.tabularFigures()],
@@ -1212,8 +1372,8 @@ class _WorkoutSetDialogState extends State<_WorkoutSetDialog> {
       );
       if (!mounted) return;
       switch (result) {
-        case WorkoutSuccess<WorkoutSet>():
-          Navigator.pop(context, true);
+        case WorkoutSuccess<WorkoutSet>(:final value):
+          Navigator.pop(context, value);
         case WorkoutFailure<WorkoutSet>(:final kind):
           setState(() {
             _saving = false;
@@ -1303,7 +1463,7 @@ class _WorkoutSetDialogState extends State<_WorkoutSetDialog> {
     ),
     actions: [
       TextButton(
-        onPressed: _saving ? null : () => Navigator.pop(context, false),
+        onPressed: _saving ? null : () => Navigator.pop(context),
         child: const Text('Cancel'),
       ),
       FilledButton(
@@ -1314,7 +1474,248 @@ class _WorkoutSetDialogState extends State<_WorkoutSetDialog> {
   );
 }
 
-String _planLabel(WorkoutSessionExercise item) {
+class _ActiveRestTimerCard extends StatelessWidget {
+  const _ActiveRestTimerCard({
+    required this.state,
+    required this.onPauseResume,
+    required this.onReset,
+    required this.onSkip,
+    required this.onAdjustSeconds,
+  });
+
+  final ActiveRestTimerState state;
+  final VoidCallback onPauseResume;
+  final VoidCallback onReset;
+  final VoidCallback onSkip;
+  final ValueChanged<int> onAdjustSeconds;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final brand = context.brandColors;
+    final semantic =
+        theme.extension<AppSemanticColors>() ??
+        (theme.brightness == Brightness.dark
+            ? AppSemanticColors.dark
+            : AppSemanticColors.light);
+    final isRunning = state.status == ActiveRestTimerStatus.running;
+    final isPaused = state.status == ActiveRestTimerStatus.paused;
+    final isCompleted = state.status == ActiveRestTimerStatus.completed;
+
+    final accentColor = isCompleted
+        ? semantic.success
+        : isPaused
+        ? colors.secondary
+        : brand.electricLime;
+    final statusText = isCompleted
+        ? 'Rest complete'
+        : isPaused
+        ? 'Rest paused'
+        : 'Resting';
+    final statusIcon = isCompleted
+        ? Icons.check_circle_outline
+        : isPaused
+        ? Icons.pause_circle_outline
+        : Icons.timer_outlined;
+
+    final sourceLabel = state.durationSource == RestDurationSource.templateOverride
+        ? 'Template rest'
+        : 'Default rest';
+    final configuredCompact = formatRestDurationCompact(
+      state.configuredDurationSeconds,
+    );
+    final detailCaption = state.isTemporarilyAdjusted
+        ? 'Adjusted for this rest · $sourceLabel stays $configuredCompact'
+        : '$sourceLabel · $configuredCompact';
+
+    final canDecrease =
+        !isCompleted &&
+        state.remainingSeconds > ActiveRestTimerController.minAdjustedSeconds;
+    final canIncrease =
+        !isCompleted &&
+        state.remainingSeconds < ActiveRestTimerController.maxAdjustedSeconds;
+
+    return Card(
+      key: const Key('active_rest_timer_card'),
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        side: BorderSide(color: accentColor, width: 1.5),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Semantics(
+                  liveRegion: true,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: isCompleted
+                          ? semantic.successContainer
+                          : isPaused
+                          ? colors.secondaryContainer
+                          : brand.surface,
+                      borderRadius: BorderRadius.circular(AppRadii.compact),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm,
+                        vertical: AppSpacing.xs,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ExcludeSemantics(
+                            child: Icon(
+                              statusIcon,
+                              size: AppIconSizes.small,
+                              color: isCompleted
+                                  ? semantic.onSuccessContainer
+                                  : isPaused
+                                  ? colors.onSecondaryContainer
+                                  : brand.electricLime,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          Text(
+                            statusText,
+                            key: const Key('active_rest_timer_status'),
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: isCompleted
+                                  ? semantic.onSuccessContainer
+                                  : isPaused
+                                  ? colors.onSecondaryContainer
+                                  : brand.electricLime,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                if (state.exerciseName != null)
+                  Text(
+                    state.exerciseName!,
+                    key: const Key('active_rest_timer_exercise'),
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(
+                  formatRestCountdown(state.remainingSeconds),
+                  key: const Key('active_rest_timer_remaining'),
+                  style: AppTypography.metricMedium(theme.brightness).copyWith(
+                    color: isCompleted
+                        ? semantic.success
+                        : colors.onSurface,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    detailCaption,
+                    key: const Key('active_rest_timer_caption'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadii.pill),
+              child: LinearProgressIndicator(
+                key: const Key('active_rest_timer_progress'),
+                value: state.progress,
+                minHeight: 6,
+                backgroundColor: colors.surfaceContainerHighest,
+                valueColor: AlwaysStoppedAnimation<Color>(accentColor),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              children: [
+                if (!isCompleted) ...[
+                  OutlinedButton(
+                    key: const Key('rest_timer_minus_15'),
+                    onPressed: canDecrease
+                        ? () => onAdjustSeconds(
+                            -ActiveRestTimerController.defaultStepSeconds,
+                          )
+                        : null,
+                    child: const Text('-15s'),
+                  ),
+                  OutlinedButton(
+                    key: const Key('rest_timer_plus_15'),
+                    onPressed: canIncrease
+                        ? () => onAdjustSeconds(
+                            ActiveRestTimerController.defaultStepSeconds,
+                          )
+                        : null,
+                    child: const Text('+15s'),
+                  ),
+                  FilledButton.tonalIcon(
+                    key: const Key('rest_timer_pause_resume'),
+                    onPressed: onPauseResume,
+                    icon: ExcludeSemantics(
+                      child: Icon(
+                        isRunning
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                        size: AppIconSizes.standard,
+                      ),
+                    ),
+                    label: Text(isRunning ? 'Pause' : 'Resume'),
+                  ),
+                ],
+                OutlinedButton.icon(
+                  key: const Key('rest_timer_reset'),
+                  onPressed: onReset,
+                  icon: const ExcludeSemantics(
+                    child: Icon(
+                      Icons.replay_rounded,
+                      size: AppIconSizes.standard,
+                    ),
+                  ),
+                  label: const Text('Reset'),
+                ),
+                TextButton(
+                  key: const Key('rest_timer_skip'),
+                  onPressed: onSkip,
+                  child: Text(isCompleted ? 'Dismiss' : 'Skip'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _planLabel(
+  WorkoutSessionExercise item, {
+  Exercise? catalogExercise,
+}) {
   final targetLoad = formatWorkoutTargetLoad(
     targetWeightKg: item.targetWeightKg,
     targetLoadType: item.targetLoadType,
@@ -1322,9 +1723,18 @@ String _planLabel(WorkoutSessionExercise item) {
     targetLoadUnit: item.targetLoadUnit,
     targetLoadBasis: item.targetLoadBasis,
   );
+  final resolvedRest = resolveRestDurationForSessionExercise(
+    sessionExercise: item,
+    catalogExercise: catalogExercise,
+  );
+  final restLabel = resolvedRest == null
+      ? null
+      : 'Rest ${formatRestDurationCompact(resolvedRest.seconds)}'
+            '${resolvedRest.source == RestDurationSource.templateOverride ? ' (template)' : ''}';
   return 'Plan: ${item.plannedSets} sets'
       '${item.targetRepetitions == null ? '' : ' · ${item.targetRepetitions} reps'}'
-      '${targetLoad == null ? '' : ' · $targetLoad'}';
+      '${targetLoad == null ? '' : ' · $targetLoad'}'
+      '${restLabel == null ? '' : ' · $restLabel'}';
 }
 
 String _failureMessage(WorkoutFailureKind kind) => switch (kind) {

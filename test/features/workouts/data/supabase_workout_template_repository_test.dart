@@ -802,6 +802,98 @@ void main() {
     expect(preserved['completed_at'], now);
     expect(preserved['updated_at'], now);
   });
+
+  test(
+    'persists and restores optional target_rest_seconds override and enforces 15-600s bounds',
+    () async {
+      expect(
+        () => WorkoutTemplateExerciseDraft(
+          exercise: WorkoutExerciseReference(
+            exerciseId: builtin.id,
+            isCustom: false,
+          ),
+          order: 1,
+          plannedSets: 3,
+          targetRestSeconds: 10,
+        ),
+        throwsA(
+          isA<WorkoutValidationException>().having(
+            (e) => e.field,
+            'field',
+            'target_rest_seconds',
+          ),
+        ),
+      );
+      expect(
+        () => WorkoutTemplateExerciseDraft(
+          exercise: WorkoutExerciseReference(
+            exerciseId: builtin.id,
+            isCustom: false,
+          ),
+          order: 1,
+          plannedSets: 3,
+          targetRestSeconds: 601,
+        ),
+        throwsA(
+          isA<WorkoutValidationException>().having(
+            (e) => e.field,
+            'field',
+            'target_rest_seconds',
+          ),
+        ),
+      );
+
+      final created = await repository.createTemplate(
+        WorkoutTemplateDraft(
+          name: 'Rest Override Template',
+          exercises: [
+            WorkoutTemplateExerciseDraft(
+              exercise: WorkoutExerciseReference(
+                exerciseId: builtin.id,
+                isCustom: false,
+              ),
+              order: 1,
+              plannedSets: 3,
+              targetRestSeconds: 150,
+            ),
+            WorkoutTemplateExerciseDraft(
+              exercise: WorkoutExerciseReference(
+                exerciseId: const LocalExerciseRepository()
+                    .getAllBuiltInExercises()[1]
+                    .id,
+                isCustom: false,
+              ),
+              order: 2,
+              plannedSets: 3,
+            ),
+          ],
+        ),
+      );
+
+      expect(created, isA<WorkoutSuccess<WorkoutTemplate>>());
+      final template = (created as WorkoutSuccess<WorkoutTemplate>).value;
+      expect(template.exercises[0].targetRestSeconds, 150);
+      expect(template.exercises[1].targetRestSeconds, isNull);
+
+      final reloaded = await repository.getTemplate(template.id);
+      final loadedTemplate =
+          (reloaded as WorkoutSuccess<WorkoutTemplate?>).value!;
+      expect(loadedTemplate.exercises[0].targetRestSeconds, 150);
+      expect(loadedTemplate.exercises[1].targetRestSeconds, isNull);
+
+      // Backward compatibility: legacy row without target_rest_seconds key deserializes as null.
+      gateway.children[template.id]!.first.remove('target_rest_seconds');
+      final legacyReload = await repository.getTemplate(template.id);
+      expect(
+        (legacyReload as WorkoutSuccess<WorkoutTemplate?>)
+            .value!
+            .exercises
+            .first
+            .targetRestSeconds,
+        isNull,
+      );
+    },
+  );
 }
 
 class _Ft09TemplateGateway extends _MemoryGateway {

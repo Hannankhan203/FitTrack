@@ -9,6 +9,7 @@ import 'package:fittrack/features/workouts/domain/exercise.dart';
 import 'package:fittrack/features/workouts/domain/exercise_repository.dart';
 import 'package:fittrack/features/workouts/domain/workout_models.dart';
 import 'package:fittrack/features/workouts/domain/workout_repositories.dart';
+import 'package:fittrack/features/workouts/presentation/active_rest_timer_controller.dart';
 import 'package:fittrack/features/workouts/presentation/active_workout_page.dart';
 import 'package:fittrack/features/workouts/presentation/exercise_repository_scope.dart';
 import 'package:fittrack/features/workouts/presentation/workout_repository_scope.dart';
@@ -110,6 +111,7 @@ class _SessionRepository
     double? targetLoadValue,
     WorkoutLoadUnit? targetLoadUnit,
     WorkoutLoadBasis? targetLoadBasis,
+    int? targetRestSeconds,
     String? notes,
   }) => WorkoutSessionExercise(
     id: id,
@@ -123,6 +125,7 @@ class _SessionRepository
     targetLoadValue: targetLoadValue,
     targetLoadUnit: targetLoadUnit,
     targetLoadBasis: targetLoadBasis,
+    targetRestSeconds: targetRestSeconds,
     notes: notes,
   );
 
@@ -158,6 +161,7 @@ class _SessionRepository
           targetLoadValue: item.targetLoadValue,
           targetLoadUnit: item.targetLoadUnit,
           targetLoadBasis: item.targetLoadBasis,
+          targetRestSeconds: item.targetRestSeconds,
           notes: item.notes,
         ),
     ];
@@ -270,6 +274,7 @@ class _SessionRepository
       targetLoadValue: draft.targetLoadValue,
       targetLoadUnit: draft.targetLoadUnit,
       targetLoadBasis: draft.targetLoadBasis,
+      targetRestSeconds: draft.targetRestSeconds,
       notes: draft.notes,
     );
     exercises = [...exercises, entry];
@@ -292,6 +297,11 @@ class _SessionRepository
           plannedSets: exercises[i].plannedSets,
           repetitions: exercises[i].targetRepetitions,
           weight: exercises[i].targetWeightKg,
+          targetLoadType: exercises[i].targetLoadType,
+          targetLoadValue: exercises[i].targetLoadValue,
+          targetLoadUnit: exercises[i].targetLoadUnit,
+          targetLoadBasis: exercises[i].targetLoadBasis,
+          targetRestSeconds: exercises[i].targetRestSeconds,
           notes: exercises[i].notes,
         ),
     ];
@@ -320,6 +330,7 @@ class _SessionRepository
                 targetLoadValue: item.targetLoadValue,
                 targetLoadUnit: item.targetLoadUnit,
                 targetLoadBasis: item.targetLoadBasis,
+                targetRestSeconds: item.targetRestSeconds,
                 notes: item.notes,
               ),
             ),
@@ -460,6 +471,8 @@ Future<void> _pumpActive(
   required _SetRepository sets,
   required ExerciseRepository exercises,
   Size viewport = const Size(800, 1000),
+  DateTime Function()? nowUtc,
+  LocalActiveRestTimerStore? restTimerStore,
 }) async {
   tester.view.physicalSize = viewport;
   tester.view.devicePixelRatio = 1;
@@ -477,6 +490,8 @@ Future<void> _pumpActive(
           sessionRepository: sessions,
           setRepository: sets,
           exerciseRepository: exercises,
+          nowUtc: nowUtc,
+          restTimerStore: restTimerStore,
         ),
       ),
     ),
@@ -1502,6 +1517,162 @@ void main() {
             .controller
             ?.text,
         '40',
+      );
+    },
+  );
+
+  testWidgets(
+    'completing a set starts rest timer using template override, supports adjust/pause/resume/reset/skip and lifecycle resume',
+    (tester) async {
+      const repository = LocalExerciseRepository();
+      final bench = repository.getAllBuiltInExercises().firstWhere(
+        (e) => e.id == 'barbell_bench_press',
+      );
+      final entry = WorkoutSessionExercise(
+        id: exerciseRow1,
+        sessionId: sessionId,
+        exercise: WorkoutExerciseReference(
+          exerciseId: bench.id,
+          isCustom: false,
+        ),
+        order: 1,
+        plannedSets: 3,
+        targetRepetitions: 8,
+        targetWeightKg: 60,
+        targetRestSeconds: 150,
+      );
+      final sessions = _SessionRepository(
+        session: _session(),
+        exercises: [entry],
+      );
+      final sets = _SetRepository()
+        ..values = {
+          exerciseRow1: [
+            WorkoutSet(
+              id: setId1,
+              ownerId: ownerId,
+              sessionExerciseId: exerciseRow1,
+              setNumber: 1,
+              repetitions: 8,
+              weightKg: 60,
+              isCompleted: false,
+              createdAt: now,
+              updatedAt: now,
+            ),
+          ],
+        };
+      var clock = DateTime.utc(2027, 1, 1, 10, 0, 0);
+
+      await _pumpActive(
+        tester,
+        session: _session(),
+        sessions: sessions,
+        sets: sets,
+        exercises: repository,
+        nowUtc: () => clock,
+      );
+
+      // Initially hidden; exercise card displays template override rest.
+      expect(find.byKey(const Key('active_rest_timer_card')), findsNothing);
+      expect(find.textContaining('Rest 2m 30s (template)'), findsOneWidget);
+
+      // Complete Set 1 -> rest timer starts at 2:30 (150s override, not 120s default).
+      await tester.tap(find.byType(Checkbox).first);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('active_rest_timer_card')), findsOneWidget);
+      expect(find.text('2:30'), findsOneWidget);
+      expect(find.textContaining('Template rest · 2m 30s'), findsOneWidget);
+      // Elapsed workout stopwatch remains independent and visible.
+      expect(find.textContaining('Elapsed'), findsOneWidget);
+
+      // Temporary +15s adjustment does not mutate saved override.
+      await tester.tap(find.byKey(const Key('rest_timer_plus_15')));
+      await tester.pumpAndSettle();
+      expect(find.text('2:45'), findsOneWidget);
+      expect(
+        find.textContaining('Adjusted for this rest · Template rest stays 2m 30s'),
+        findsOneWidget,
+      );
+      expect(entry.targetRestSeconds, 150);
+
+      // Pause & resume.
+      await tester.tap(find.byKey(const Key('rest_timer_pause_resume')));
+      await tester.pumpAndSettle();
+      expect(find.text('Rest paused'), findsOneWidget);
+      expect(find.text('Resume'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('rest_timer_pause_resume')));
+      await tester.pumpAndSettle();
+      expect(find.text('Resting'), findsOneWidget);
+
+      // Simulate app backgrounding for 45 seconds and resuming.
+      clock = clock.add(const Duration(seconds: 45));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('2:00'), findsOneWidget);
+
+      // Reset returns to original configured 2:30.
+      await tester.tap(find.byKey(const Key('rest_timer_reset')));
+      await tester.pumpAndSettle();
+      expect(find.text('2:30'), findsOneWidget);
+
+      // Skip dismisses timer without altering completed sets.
+      await tester.tap(find.byKey(const Key('rest_timer_skip')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('active_rest_timer_card')), findsNothing);
+      expect(sets.values[exerciseRow1]!.single.isCompleted, isTrue);
+    },
+  );
+
+  testWidgets(
+    'active workout add-exercise flow opens searchable picker and allows inspecting exercise details before selecting',
+    (tester) async {
+      const repository = LocalExerciseRepository();
+      final bench = repository.getAllBuiltInExercises().firstWhere(
+        (e) => e.id == 'barbell_bench_press',
+      );
+      final entry = _fixtureExercise(bench, exerciseRow1, 1);
+      final sessions = _SessionRepository(
+        session: _session(),
+        exercises: [entry],
+      );
+
+      await _pumpActive(
+        tester,
+        session: _session(),
+        sessions: sessions,
+        sets: _SetRepository(),
+        exercises: repository,
+      );
+
+      await tester.tap(find.byKey(const Key('active_add_exercise')));
+      await tester.pumpAndSettle();
+
+      // Search for Front Plank and inspect its details before adding it.
+      await tester.enterText(
+        find.byKey(const Key('active_exercise_search')),
+        'Front Plank',
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const Key('active_pick_details_builtIn_front_plank')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Exercise details'), findsOneWidget);
+      expect(find.text('Front Plank'), findsOneWidget);
+      expect(find.byKey(const Key('exercise_safety_tips_section')), findsOneWidget);
+
+      // Return to picker and select Front Plank.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('active_pick_builtIn_front_plank')));
+      await tester.pumpAndSettle();
+
+      expect(
+        sessions.exercises.any((e) => e.exercise.exerciseId == 'front_plank'),
+        isTrue,
       );
     },
   );

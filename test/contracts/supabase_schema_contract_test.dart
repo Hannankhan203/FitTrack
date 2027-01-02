@@ -81,6 +81,7 @@ const _tableColumns = <String, Map<String, String>>{
     'target_load_value': 'numeric(9, 3)',
     'target_load_unit': 'text',
     'target_load_basis': 'text',
+    'target_rest_seconds': 'integer',
     'notes': 'text',
     'created_at': 'timestamptz',
     'updated_at': 'timestamptz',
@@ -116,6 +117,7 @@ const _tableColumns = <String, Map<String, String>>{
     'target_load_value': 'numeric(9, 3)',
     'target_load_unit': 'text',
     'target_load_basis': 'text',
+    'target_rest_seconds': 'integer',
     'notes': 'text',
     'created_at': 'timestamptz',
     'updated_at': 'timestamptz',
@@ -507,6 +509,7 @@ const _nullableColumns = <String, Set<String>>{
     'target_load_value',
     'target_load_unit',
     'target_load_basis',
+    'target_rest_seconds',
     'notes',
   },
   'workout_sessions': {
@@ -524,6 +527,7 @@ const _nullableColumns = <String, Set<String>>{
     'target_load_value',
     'target_load_unit',
     'target_load_basis',
+    'target_rest_seconds',
     'notes',
   },
   'workout_sets': {'weight_kg', 'notes'},
@@ -576,6 +580,7 @@ const _rpcSignatures = <String, String>{
       'p_session_id uuid,p_workout_name text,p_notes text',
   'fittrack_add_workout_session_exercise': 'p_session_id uuid,p_exercise_id text,p_exercise_source text,p_exercise_owner_id uuid,p_planned_sets integer,p_target_repetitions integer,p_target_weight_kg numeric,p_notes text',
   'fittrack_add_workout_session_exercise_v2': 'p_session_id uuid,p_exercise_id text,p_exercise_source text,p_exercise_owner_id uuid,p_planned_sets integer,p_target_repetitions integer,p_target_weight_kg numeric,p_target_load_type text,p_target_load_value numeric,p_target_load_unit text,p_target_load_basis text,p_notes text',
+  'fittrack_add_workout_session_exercise_v3': 'p_session_id uuid,p_exercise_id text,p_exercise_source text,p_exercise_owner_id uuid,p_planned_sets integer,p_target_repetitions integer,p_target_weight_kg numeric,p_target_load_type text,p_target_load_value numeric,p_target_load_unit text,p_target_load_basis text,p_notes text,p_target_rest_seconds integer default null',
   'fittrack_reorder_workout_session_exercises':
       'p_session_id uuid,p_exercise_ids uuid[]',
   'fittrack_remove_workout_session_exercise':
@@ -632,6 +637,7 @@ const _orderedMigrationFiles = <String>[
   '202612300030_daily_step_goal_history.sql',
   '202612300031_restrict_tracking_schedule_inserts_to_training.sql',
   '202701010032_custom_exercise_parity.sql',
+  '202701010033_workout_rest_overrides.sql',
 ];
 
 void main() {
@@ -651,7 +657,7 @@ void main() {
   };
 
   test('ordered source migrations and all application tables stay inventoried', () {
-    expect(migrationFiles, hasLength(32));
+    expect(migrationFiles, hasLength(33));
     expect(migrationByName.keys.toList(), _orderedMigrationFiles);
     expect(_tableColumns, hasLength(22));
     for (final table in _tableColumns.keys) {
@@ -2848,6 +2854,81 @@ void main() {
     expect(migration032, isNot(contains('grant update')));
     expect(migration032, isNot(contains('grant delete')));
     expect(migration032, isNot(contains('grant all on table')));
+  });
+
+  test('migration 033 adds optional target_rest_seconds overrides and preserves backward compatibility', () {
+    final migration033 =
+        migrationByName['202701010033_workout_rest_overrides.sql']!;
+
+    for (final table in [
+      'workout_template_exercises',
+      'workout_session_exercises',
+    ]) {
+      expect(
+        migration033,
+        contains(
+          'alter table public.$table add column if not exists target_rest_seconds integer;',
+        ),
+        reason: '$table target_rest_seconds column',
+      );
+      expect(
+        migration033,
+        contains('add constraint ${table}_target_rest_seconds_check'),
+        reason: '$table target_rest_seconds check constraint',
+      );
+    }
+
+    expect(
+      migration033,
+      contains('target_rest_seconds is null or target_rest_seconds between 15 and 600'),
+    );
+    expect(
+      migration033,
+      contains('e.target_rest_seconds not between 15 and 600'),
+    );
+    expect(
+      migration033,
+      contains('e.target_rest_seconds, e.notes'),
+    );
+    expect(
+      migration033,
+      contains(
+        'create or replace function public.fittrack_add_workout_session_exercise_v3(',
+      ),
+    );
+    expect(
+      migration033,
+      contains('p_target_rest_seconds not between 15 and 600'),
+    );
+
+    for (final fn in [
+      'fittrack_replace_workout_template_exercises',
+      'fittrack_start_workout_session',
+      'fittrack_add_workout_session_exercise_v3',
+    ]) {
+      expect(
+        migration033,
+        contains('revoke all on function public.$fn('),
+        reason: '$fn must revoke public/anon execute',
+      );
+      expect(
+        migration033,
+        contains('grant execute on function public.$fn('),
+        reason: '$fn must grant execute to authenticated',
+      );
+    }
+
+    // Purely additive: preserves existing rows, v1/v2 RPCs, policies, and table grants.
+    expect(migration033, isNot(contains('update public.workout_template_exercises')));
+    expect(migration033, isNot(contains('update public.workout_session_exercises')));
+    expect(migration033, isNot(contains('drop column')));
+    expect(migration033, isNot(contains('drop policy')));
+    expect(migration033, isNot(contains('create policy')));
+    expect(migration033, isNot(contains('grant select')));
+    expect(migration033, isNot(contains('grant insert')));
+    expect(migration033, isNot(contains('grant update')));
+    expect(migration033, isNot(contains('grant delete')));
+    expect(migration033, isNot(contains('grant all on table')));
   });
 }
 

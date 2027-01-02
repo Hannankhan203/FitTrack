@@ -373,7 +373,7 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
   ) async => _guard(() async {
     _requireUser(userId);
     final result = await _client.rpc(
-      'fittrack_add_workout_session_exercise_v2',
+      'fittrack_add_workout_session_exercise_v3',
       params: {
         'p_session_id': sessionId,
         'p_exercise_id': values['exercise_id'],
@@ -387,6 +387,7 @@ class SupabaseWorkoutSessionGateway implements WorkoutSessionGateway {
         'p_target_load_unit': values['target_load_unit'],
         'p_target_load_basis': values['target_load_basis'],
         'p_notes': values['notes'],
+        'p_target_rest_seconds': values['target_rest_seconds'],
       },
     );
     return decodeSingleRpcRow(result);
