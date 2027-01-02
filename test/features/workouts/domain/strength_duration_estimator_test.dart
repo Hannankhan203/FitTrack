@@ -419,5 +419,131 @@ void main() {
         expect(result, 275);
       },
     );
+
+    test(
+      'classifies compound overhead shoulder presses as compound and barbell curls as isolation',
+      () {
+        expect(
+          resolveStrengthExerciseProfile(
+            _catalogExercise('seated_dumbbell_shoulder_press'),
+          ),
+          StrengthExerciseProfile.compound,
+        );
+        expect(
+          resolveStrengthExerciseProfile(_catalogExercise('arnold_press')),
+          StrengthExerciseProfile.compound,
+        );
+        expect(
+          resolveStrengthExerciseProfile(_catalogExercise('barbell_curl')),
+          StrengthExerciseProfile.isolation,
+        );
+        expect(
+          resolveStrengthExerciseProfile(_catalogExercise('preacher_curl')),
+          StrengthExerciseProfile.isolation,
+        );
+
+        // Even a legacy/custom overhead shoulder press listing only Triceps
+        // as secondary and no defaultRestSeconds resolves to compound.
+        final customOverheadPress = Exercise(
+          id: '223e4567-e89b-42d3-a456-426614174110',
+          name: 'Custom Dumbbell Overhead Press',
+          categoryId: 'shoulders',
+          description: 'Overhead dumbbell shoulder press.',
+          instructions: const ['Bring weights to shoulders.', 'Press overhead.'],
+          primaryMuscles: const ['Shoulders'],
+          secondaryMuscles: const ['Triceps'],
+          equipment: const [Equipment.dumbbell],
+          difficulty: ExerciseDifficulty.intermediate,
+          type: ExerciseType.strength,
+          source: ExerciseSource.custom,
+          ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+        );
+        expect(
+          resolveStrengthExerciseProfile(customOverheadPress),
+          StrengthExerciseProfile.compound,
+        );
+        expect(resolveBaseRestSeconds(exercise: customOverheadPress), 165);
+
+        // Built-in seated dumbbell shoulder press uses its explicit 135s rest
+        // with compound setup (120s), tempo (5s/rep), and weight adj (+15s at 30kg).
+        final builtInPress = _catalogExercise('seated_dumbbell_shoulder_press');
+        final pressEstimate = estimateStrengthDurationSeconds(
+          const [
+            StrengthSetDurationInput(repetitions: 10, weightKg: 30),
+            StrengthSetDurationInput(repetitions: 10, weightKg: 30),
+            StrengthSetDurationInput(repetitions: 10, weightKg: 30),
+          ],
+          exercise: builtInPress,
+        );
+        // 120 + 3*(10*5) + 2*(135 + 15) = 120 + 150 + 300 = 570s.
+        expect(pressEstimate, 570);
+      },
+    );
+
+    test(
+      'prefers explicit exercise defaultRestSeconds without double-counting and falls back deterministically when null',
+      () {
+        final explicitRestExercise = Exercise(
+          id: '223e4567-e89b-42d3-a456-426614174111',
+          name: 'Heavy Custom Squat',
+          categoryId: 'legs',
+          description: 'Custom compound squat with explicit 180s rest.',
+          instructions: const ['Brace trunk.', 'Squat to depth and stand.'],
+          primaryMuscles: const ['Quadriceps'],
+          secondaryMuscles: const ['Glutes', 'Hamstrings'],
+          equipment: const [Equipment.barbell],
+          difficulty: ExerciseDifficulty.intermediate,
+          type: ExerciseType.strength,
+          source: ExerciseSource.custom,
+          ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+          defaultRestSeconds: 180,
+        );
+        final nullRestExercise = Exercise(
+          id: '223e4567-e89b-42d3-a456-426614174112',
+          name: 'Legacy Custom Squat',
+          categoryId: 'legs',
+          description: 'Custom compound squat without explicit rest.',
+          instructions: const ['Brace trunk.', 'Squat to depth and stand.'],
+          primaryMuscles: const ['Quadriceps'],
+          secondaryMuscles: const ['Glutes', 'Hamstrings'],
+          equipment: const [Equipment.barbell],
+          difficulty: ExerciseDifficulty.intermediate,
+          type: ExerciseType.strength,
+          source: ExerciseSource.custom,
+          ownerUserId: '123e4567-e89b-42d3-a456-426614174000',
+        );
+
+        const twoSets = [
+          StrengthSetDurationInput(repetitions: 5, weightKg: 100),
+          StrengthSetDurationInput(repetitions: 5, weightKg: 100),
+        ];
+
+        // Explicit 180s: setup (120) + 2*(5*5) (50) + 1*(180 + 45) (225) = 395s.
+        expect(resolveBaseRestSeconds(exercise: explicitRestExercise), 180);
+        expect(
+          estimateStrengthDurationSeconds(
+            twoSets,
+            exercise: explicitRestExercise,
+          ),
+          395,
+        );
+
+        // Null fallback (compound 165s): 120 + 50 + (165 + 45) = 380s.
+        expect(resolveBaseRestSeconds(exercise: nullRestExercise), 165);
+        expect(
+          estimateStrengthDurationSeconds(twoSets, exercise: nullRestExercise),
+          380,
+        );
+
+        // Single set never adds rest even when defaultRestSeconds is set.
+        expect(
+          estimateStrengthDurationSeconds(
+            const [StrengthSetDurationInput(repetitions: 5, weightKg: 100)],
+            exercise: explicitRestExercise,
+          ),
+          145, // 120 + 25
+        );
+      },
+    );
   });
 }

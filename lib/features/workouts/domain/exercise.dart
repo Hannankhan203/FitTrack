@@ -1,5 +1,15 @@
+import 'muscle_group.dart';
 import 'workout_load.dart';
 
+export 'muscle_group.dart'
+    show
+        AnatomicalView,
+        MuscleGroup,
+        MuscleInvolvement,
+        MuscleRegion,
+        MuscleResolutionResult,
+        MuscleRole,
+        MuscleTaxonomy;
 export 'workout_load.dart' show WorkoutLoadBasis, WorkoutLoadType;
 
 enum ExerciseDifficulty { beginner, intermediate, advanced }
@@ -29,6 +39,9 @@ enum Equipment {
 /// Immutable, validated exercise details. Catalog entries have no owner/times;
 /// custom entries belong to the authenticated user and may have server times.
 class Exercise {
+  static const int minDefaultRestSeconds = 15;
+  static const int maxDefaultRestSeconds = 600;
+
   Exercise({
     required this.id,
     required this.name,
@@ -37,6 +50,8 @@ class Exercise {
     required List<String> instructions,
     required List<String> primaryMuscles,
     List<String> secondaryMuscles = const [],
+    List<MuscleGroup>? primaryMuscleGroups,
+    List<MuscleGroup>? secondaryMuscleGroups,
     List<Equipment> equipment = const [],
     required this.difficulty,
     required this.type,
@@ -44,15 +59,37 @@ class Exercise {
     this.ownerUserId,
     this.defaultLoadType,
     this.defaultLoadBasis,
+    this.defaultRestSeconds,
+    List<String> safetyTips = const [],
+    List<String> commonMistakes = const [],
     DateTime? createdAt,
     DateTime? updatedAt,
   }) : instructions = List.unmodifiable(instructions.map(_cleanText)),
        primaryMuscles = List.unmodifiable(primaryMuscles.map(_cleanText)),
        secondaryMuscles = List.unmodifiable(secondaryMuscles.map(_cleanText)),
+       primaryMuscleGroups = List.unmodifiable(
+         primaryMuscleGroups != null
+             ? _dedupeMuscleGroups(primaryMuscleGroups)
+             : MuscleTaxonomy.resolveLabels(primaryMuscles),
+       ),
+       secondaryMuscleGroups = List.unmodifiable(
+         secondaryMuscleGroups != null
+             ? _dedupeMuscleGroups(secondaryMuscleGroups)
+             : _resolveSecondaryMuscleGroups(
+                 secondaryMuscles: secondaryMuscles,
+                 primaryMuscleGroups: primaryMuscleGroups != null
+                     ? _dedupeMuscleGroups(primaryMuscleGroups)
+                     : MuscleTaxonomy.resolveLabels(primaryMuscles),
+               ),
+       ),
        equipment = List.unmodifiable(equipment),
+       safetyTips = List.unmodifiable(safetyTips.map(_cleanText)),
+       commonMistakes = List.unmodifiable(commonMistakes.map(_cleanText)),
        createdAt = createdAt?.toUtc(),
        updatedAt = updatedAt?.toUtc() {
-    _validate();
+    _validate(
+      hasExplicitSecondaryGroups: secondaryMuscleGroups != null,
+    );
   }
 
   final String id;
@@ -62,6 +99,8 @@ class Exercise {
   final List<String> instructions;
   final List<String> primaryMuscles;
   final List<String> secondaryMuscles;
+  final List<MuscleGroup> primaryMuscleGroups;
+  final List<MuscleGroup> secondaryMuscleGroups;
   final List<Equipment> equipment;
   final ExerciseDifficulty difficulty;
   final ExerciseType type;
@@ -69,10 +108,21 @@ class Exercise {
   final String? ownerUserId;
   final WorkoutLoadType? defaultLoadType;
   final WorkoutLoadBasis? defaultLoadBasis;
+  final int? defaultRestSeconds;
+  final List<String> safetyTips;
+  final List<String> commonMistakes;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
-  void _validate() {
+  /// Typed list of primary followed by secondary canonical muscle involvements.
+  List<MuscleInvolvement> get muscleInvolvements => List.unmodifiable([
+    for (final muscle in primaryMuscleGroups)
+      MuscleInvolvement(muscle: muscle, role: MuscleRole.primary),
+    for (final muscle in secondaryMuscleGroups)
+      MuscleInvolvement(muscle: muscle, role: MuscleRole.secondary),
+  ]);
+
+  void _validate({required bool hasExplicitSecondaryGroups}) {
     if (!_stableId.hasMatch(id) &&
         !(source == ExerciseSource.custom && _uuid.hasMatch(id))) {
       throw const ExerciseValidationException('id', 'Use a stable slug ID.');
@@ -116,6 +166,35 @@ class Exercise {
         'Muscle names cannot be empty.',
       );
     }
+    if (hasExplicitSecondaryGroups) {
+      final primarySet = primaryMuscleGroups.toSet();
+      if (secondaryMuscleGroups.any(primarySet.contains)) {
+        throw const ExerciseValidationException(
+          'secondary_muscle_groups',
+          'A muscle group cannot be listed as both primary and secondary.',
+        );
+      }
+    }
+    if (safetyTips.any((tip) => tip.isEmpty)) {
+      throw const ExerciseValidationException(
+        'safety_tips',
+        'Safety tips cannot be empty.',
+      );
+    }
+    if (commonMistakes.any((mistake) => mistake.isEmpty)) {
+      throw const ExerciseValidationException(
+        'common_mistakes',
+        'Common mistakes cannot be empty.',
+      );
+    }
+    if (defaultRestSeconds != null &&
+        (defaultRestSeconds! < minDefaultRestSeconds ||
+            defaultRestSeconds! > maxDefaultRestSeconds)) {
+      throw const ExerciseValidationException(
+        'default_rest_seconds',
+        'Default rest duration must be between 15 and 600 seconds.',
+      );
+    }
     if (source == ExerciseSource.builtIn && ownerUserId != null) {
       throw const ExerciseValidationException(
         'owner_user_id',
@@ -148,6 +227,12 @@ class Exercise {
     'instructions': instructions,
     'primary_muscles': primaryMuscles,
     'secondary_muscles': secondaryMuscles,
+    'primary_muscle_groups': primaryMuscleGroups
+        .map((group) => group.id)
+        .toList(growable: false),
+    'secondary_muscle_groups': secondaryMuscleGroups
+        .map((group) => group.id)
+        .toList(growable: false),
     'equipment': equipment.map(_equipmentToStorage).toList(growable: false),
     'difficulty': difficulty.name,
     'exercise_type': type.name,
@@ -155,6 +240,9 @@ class Exercise {
     'owner_user_id': ownerUserId,
     'default_load_type': defaultLoadType?.storageValue,
     'default_load_basis': defaultLoadBasis?.storageValue,
+    'default_rest_seconds': defaultRestSeconds,
+    'safety_tips': safetyTips,
+    'common_mistakes': commonMistakes,
     'created_at': createdAt?.toIso8601String(),
     'updated_at': updatedAt?.toIso8601String(),
   };
@@ -176,6 +264,11 @@ class Exercise {
       final defaultLoadBasis = rawLoadBasis == null
           ? null
           : WorkoutLoadBasis.fromStorage(rawLoadBasis as String);
+      final int? defaultRestSeconds = switch (json['default_rest_seconds']) {
+        null => null,
+        final int value => value,
+        _ => throw const FormatException('Invalid default_rest_seconds.'),
+      };
       return Exercise(
         id: json['id'] as String,
         name: json['name'] as String,
@@ -187,6 +280,14 @@ class Exercise {
           json['secondary_muscles'] ?? const <String>[],
           'secondary_muscles',
         ),
+        primaryMuscleGroups: _optionalMuscleGroupList(
+          json['primary_muscle_groups'],
+          'primary_muscle_groups',
+        ),
+        secondaryMuscleGroups: _optionalMuscleGroupList(
+          json['secondary_muscle_groups'],
+          'secondary_muscle_groups',
+        ),
         equipment: _equipmentList(json['equipment']),
         difficulty: ExerciseDifficulty.values.byName(
           json['difficulty'] as String,
@@ -196,6 +297,15 @@ class Exercise {
         ownerUserId: owner as String?,
         defaultLoadType: defaultLoadType,
         defaultLoadBasis: defaultLoadBasis,
+        defaultRestSeconds: defaultRestSeconds,
+        safetyTips: _stringList(
+          json['safety_tips'] ?? const <String>[],
+          'safety_tips',
+        ),
+        commonMistakes: _stringList(
+          json['common_mistakes'] ?? const <String>[],
+          'common_mistakes',
+        ),
         createdAt: _optionalDate(json['created_at']),
         updatedAt: _optionalDate(json['updated_at']),
       );
@@ -207,6 +317,35 @@ class Exercise {
       throw const FormatException('Invalid exercise record.');
     }
   }
+}
+
+List<MuscleGroup> _dedupeMuscleGroups(Iterable<MuscleGroup> groups) {
+  final result = <MuscleGroup>[];
+  final seen = <MuscleGroup>{};
+  for (final group in groups) {
+    if (seen.add(group)) {
+      result.add(group);
+    }
+  }
+  return result;
+}
+
+List<MuscleGroup> _resolveSecondaryMuscleGroups({
+  required List<String> secondaryMuscles,
+  required List<MuscleGroup> primaryMuscleGroups,
+}) {
+  final primarySet = primaryMuscleGroups.toSet();
+  return MuscleTaxonomy.resolveLabels(
+    secondaryMuscles,
+  ).where((group) => !primarySet.contains(group)).toList(growable: false);
+}
+
+List<MuscleGroup>? _optionalMuscleGroupList(Object? value, String field) {
+  if (value == null) return null;
+  if (value is! List || value.any((item) => item is! String)) {
+    throw FormatException('Invalid $field.');
+  }
+  return value.cast<String>().map(MuscleGroup.fromId).toList(growable: false);
 }
 
 void _validateDefaultLoad(

@@ -282,7 +282,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const Key('exercise_secondary_muscles')),
-          matching: find.text('Triceps'),
+          matching: find.text('Triceps, Front Deltoids'),
         ),
         findsOneWidget,
       );

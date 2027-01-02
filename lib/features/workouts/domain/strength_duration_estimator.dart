@@ -12,10 +12,9 @@ import 'workout_models.dart';
 
 /// Broad exercise-duration profile derived from existing [Exercise] metadata.
 ///
-/// The [Exercise] model does not currently store an explicit
-/// compound/isolation flag or recommended rest interval, so profiles are
-/// inferred deterministically from `type`, `equipment`, `categoryId`, and
-/// `secondaryMuscles`.
+/// Profiles govern setup overhead, per-rep tempo, bounded load rest
+/// adjustments, and deterministic fallback rest intervals whenever an
+/// [Exercise] does not define an explicit `defaultRestSeconds`.
 enum StrengthExerciseProfile {
   /// Multi-joint free-weight or heavy primary lifts (e.g., squats, barbell
   /// presses, dumbbell presses, rows).
@@ -49,6 +48,18 @@ const Set<String> _singleJointCategories = {
   'calves',
 };
 
+const Set<MuscleGroup> _majorMultiJointSynergists = {
+  MuscleGroup.chest,
+  MuscleGroup.upperChest,
+  MuscleGroup.lats,
+  MuscleGroup.upperBack,
+  MuscleGroup.midBack,
+  MuscleGroup.anteriorDeltoids,
+  MuscleGroup.quadriceps,
+  MuscleGroup.hamstrings,
+  MuscleGroup.glutes,
+};
+
 /// Resolves a [StrengthExerciseProfile] from existing [Exercise] metadata.
 ///
 /// Returns [StrengthExerciseProfile.general] when [exercise] is `null`.
@@ -71,18 +82,24 @@ StrengthExerciseProfile resolveStrengthExerciseProfile(Exercise? exercise) {
     return StrengthExerciseProfile.machineOrCable;
   }
 
+  final secondaryGroups = exercise.secondaryMuscleGroups;
   final isSingleJointCategory = _singleJointCategories.contains(
     exercise.categoryId,
   );
   final hasMultipleSecondaries = exercise.secondaryMuscles.length >= 2;
 
+  if (exercise.categoryId == 'shoulders' &&
+      (usesBarbell || secondaryGroups.contains(MuscleGroup.triceps))) {
+    return StrengthExerciseProfile.compound;
+  }
   if (!isSingleJointCategory && hasMultipleSecondaries) {
     return StrengthExerciseProfile.compound;
   }
   if (usesBarbell && _multiJointCategories.contains(exercise.categoryId)) {
     return StrengthExerciseProfile.compound;
   }
-  if (usesBarbell && hasMultipleSecondaries) {
+  if (usesBarbell &&
+      secondaryGroups.any(_majorMultiJointSynergists.contains)) {
     return StrengthExerciseProfile.compound;
   }
   if (usesBarbell ||
@@ -92,6 +109,23 @@ StrengthExerciseProfile resolveStrengthExerciseProfile(Exercise? exercise) {
     return StrengthExerciseProfile.isolation;
   }
   return StrengthExerciseProfile.general;
+}
+
+/// Resolves the base inter-set rest interval in seconds for an exercise.
+///
+/// Prefers [Exercise.defaultRestSeconds] when explicitly defined on [exercise],
+/// falling back deterministically to [StrengthDurationHeuristic.baseRestSeconds]
+/// for legacy or custom exercises without an explicit rest default.
+int resolveBaseRestSeconds({
+  Exercise? exercise,
+  StrengthExerciseProfile? profile,
+}) {
+  final explicitRestSeconds = exercise?.defaultRestSeconds;
+  if (explicitRestSeconds != null) {
+    return explicitRestSeconds;
+  }
+  final effectiveProfile = profile ?? resolveStrengthExerciseProfile(exercise);
+  return StrengthDurationHeuristic.baseRestSeconds(effectiveProfile);
 }
 
 /// Lightweight input for estimating duration of a single completed strength set.
@@ -216,11 +250,14 @@ abstract final class StrengthDurationHeuristic {
 /// - Sets with `repetitions <= 0` are safely ignored.
 /// - Profile is taken from [profile] when provided, otherwise derived from
 ///   [exercise] via [resolveStrengthExerciseProfile].
+/// - Base inter-set rest prefers [Exercise.defaultRestSeconds] when defined on
+///   [exercise], falling back deterministically to
+///   [StrengthDurationHeuristic.baseRestSeconds] when `null`.
 /// - One-time setup overhead is added once when at least one valid set exists.
 /// - Each valid set contributes `repetitions * secondsPerRep(profile)`, capped
 ///   at `300s` active time per set.
 /// - Each interval *between* consecutive valid sets contributes
-///   `baseRestSeconds(profile)` plus a bounded weight adjustment based on the
+///   `baseRestSeconds` plus a bounded weight adjustment based on the
 ///   preceding set's canonical total mass in kg. No rest is added after the
 ///   final valid set.
 /// - Missing, zero, negative, or non-finite weights add `0s`.
@@ -237,8 +274,9 @@ int? estimateStrengthDurationSeconds(
   final maxRepsPerSet =
       StrengthDurationHeuristic.maxActiveSecondsPerSet ~/ secondsPerRep;
   final setupSeconds = StrengthDurationHeuristic.setupSeconds(effectiveProfile);
-  final baseRestSeconds = StrengthDurationHeuristic.baseRestSeconds(
-    effectiveProfile,
+  final baseRestSeconds = resolveBaseRestSeconds(
+    exercise: exercise,
+    profile: effectiveProfile,
   );
 
   var validSetCount = 0;

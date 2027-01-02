@@ -650,12 +650,12 @@ void main() {
       expect(primary, [
         'Chest',
         'Triceps',
-        'Upper Chest',
-        'Shoulders',
-        'Core',
         'Front Deltoids',
+        'Upper Chest',
+        'Core',
         'Lats',
         'Biceps',
+        'Upper Back',
       ]);
       expect(secondary, primary);
     },
