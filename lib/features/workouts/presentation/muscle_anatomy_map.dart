@@ -7,6 +7,7 @@ import '../../../core/theme/app_brand_colors.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_iconography.dart';
 import '../domain/exercise.dart';
+import '../domain/muscle_group.dart';
 import 'muscle_anatomy_mapping.dart';
 
 /// Normalized logical canvas size used for all anatomical silhouette and
@@ -133,7 +134,12 @@ class _MuscleAnatomyMapState extends State<MuscleAnatomyMap> {
         // Front / Back view toggle
         LayoutBuilder(
           builder: (context, constraints) {
-            final compact = constraints.maxWidth < 300;
+            final textScale = math.max(
+              1.0,
+              MediaQuery.textScalerOf(context).scale(14) / 14,
+            );
+            final compact =
+                constraints.maxWidth < math.max(300.0, 140.0 * textScale + 60.0);
             return Wrap(
               spacing: AppSpacing.sm,
               runSpacing: AppSpacing.xs,
@@ -335,7 +341,7 @@ class _AnatomyViewToggle extends StatelessWidget {
           label: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(label),
+              Flexible(child: Text(label)),
               if (hasHighlights) ...[
                 const SizedBox(width: AppSpacing.xs),
                 ExcludeSemantics(
@@ -456,7 +462,7 @@ class _LegendSwatch extends StatelessWidget {
           ),
         ),
         const SizedBox(width: AppSpacing.xs),
-        Text(label, style: textStyle),
+        Flexible(child: Text(label, style: textStyle)),
       ],
     );
   }

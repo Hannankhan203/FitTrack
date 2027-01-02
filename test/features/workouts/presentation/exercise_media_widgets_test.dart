@@ -78,8 +78,68 @@ void main() {
       );
       await tester.pump();
       expect(find.byKey(const Key('exercise_illustration_stacked')), findsOneWidget);
+      expect(find.byKey(const Key('exercise_illustration_offline_badge')), findsOneWidget);
+      expect(find.text('Offline movement diagram'), findsOneWidget);
+      expect(find.text('Start -> Finish'), findsOneWidget);
+      expect(find.byKey(const Key('exercise_illustration_start_panel')), findsOneWidget);
+      expect(find.byKey(const Key('exercise_illustration_end_panel')), findsOneWidget);
+      expect(find.text(asset.startCaption), findsOneWidget);
+      expect(find.text(asset.endCaption), findsOneWidget);
+      expect(find.byKey(const Key('exercise_illustration_attribution')), findsOneWidget);
+      expect(
+        tester.getRect(find.byKey(const Key('exercise_illustration_offline_badge'))).right,
+        lessThanOrEqualTo(320.01),
+      );
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'wraps offline diagram badge inside card-constrained 320px viewport at 2.0x text scale in light and dark themes',
+      (tester) async {
+        final asset = ExerciseMediaCatalog.illustrationForExerciseId('barbell_curl')!;
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: const TextScaler.linear(2.0),
+                ),
+                child: child!,
+              ),
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: ExerciseIllustrationView(asset: asset),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+
+          expect(find.byKey(const Key('exercise_illustration_stacked')), findsOneWidget);
+          expect(find.text('Offline movement diagram'), findsOneWidget);
+          expect(find.text(asset.startCaption), findsOneWidget);
+          expect(find.text(asset.endCaption), findsOneWidget);
+          final badgeRect = tester.getRect(
+            find.byKey(const Key('exercise_illustration_offline_badge')),
+          );
+          expect(badgeRect.left, greaterThanOrEqualTo(0));
+          expect(badgeRect.right, lessThanOrEqualTo(320.01));
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
 
     testWidgets('renders neutral fallback when illustration is absent', (tester) async {
       await tester.pumpWidget(

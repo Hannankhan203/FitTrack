@@ -436,6 +436,18 @@ void main() {
       expect(find.byKey(const Key('exercise_instruction_12')), findsOneWidget);
       expect(find.text('10'), findsOneWidget);
       expect(find.text('12'), findsOneWidget);
+      expect(
+        find.textContaining('Hold the final lockout cleanly'),
+        findsOneWidget,
+      );
+      expect(
+        tester.getRect(find.byKey(const Key('exercise_instruction_10'))).right,
+        lessThanOrEqualTo(390.01),
+      );
+      expect(
+        tester.getRect(find.byKey(const Key('exercise_instruction_12'))).right,
+        lessThanOrEqualTo(390.01),
+      );
       expect(tester.takeException(), isNull);
 
       final firstStepPadding = tester.widget<Padding>(
@@ -1000,8 +1012,37 @@ void main() {
           textScale: 2.0,
         );
         expect(
+          find.byKey(const Key('exercise_details_name')),
+          findsOneWidget,
+        );
+        expect(find.text('Difficulty'), findsOneWidget);
+        expect(find.text('Intermediate'), findsOneWidget);
+        expect(find.text('Exercise type'), findsOneWidget);
+        expect(find.text('Strength'), findsOneWidget);
+        expect(
+          find.byKey(const Key('exercise_illustration_section')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('exercise_illustration_offline_badge')),
+          findsOneWidget,
+        );
+        expect(find.text('Offline movement diagram'), findsOneWidget);
+        expect(
+          tester
+              .getRect(
+                find.byKey(const Key('exercise_illustration_offline_badge')),
+              )
+              .right,
+          lessThanOrEqualTo(320.01),
+        );
+        expect(
           find.byKey(const Key('exercise_anatomy_section')),
           findsOneWidget,
+        );
+        expect(
+          tester.getRect(find.byKey(const Key('anatomy_view_front'))).right,
+          lessThanOrEqualTo(320.01),
         );
         expect(
           find.byKey(const Key('exercise_default_rest_section')),

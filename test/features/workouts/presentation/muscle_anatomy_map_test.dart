@@ -307,5 +307,83 @@ void main() {
         }
       },
     );
+
+    testWidgets(
+      'uses compact view toggle labels at 390px card width with 2.0x text scale without overflow while preserving full labels at 1.0x',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final benchPress = ExerciseCatalog.builtInExercises.firstWhere(
+          (e) => e.id == 'barbell_bench_press',
+        );
+
+        // Matches ExerciseDetailsPage card inner width at 390px: 390 - 48 - 32 = 310px.
+        Widget buildInDetailsCard({
+          required ThemeData theme,
+          required double textScale,
+        }) => MaterialApp(
+          theme: theme,
+          builder: (context, inner) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(textScale),
+            ),
+            child: inner!,
+          ),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: MuscleAnatomyMap.forExercise(exercise: benchPress),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // Normal 1.0x scale keeps full "Front view" / "Back view" labels.
+        await tester.pumpWidget(
+          buildInDetailsCard(theme: AppTheme.light, textScale: 1.0),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Front view'), findsOneWidget);
+        expect(find.text('Back view'), findsOneWidget);
+        expect(find.text('Primary'), findsOneWidget);
+        expect(find.text('Secondary'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // Enlarged 2.0x scale switches to compact labels and fits within 310px inner card bounds.
+        for (final theme in [AppTheme.light, AppTheme.dark]) {
+          await tester.pumpWidget(
+            buildInDetailsCard(theme: theme, textScale: 2.0),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.text('Front'), findsOneWidget);
+          expect(find.text('Back'), findsOneWidget);
+          expect(find.text('Primary'), findsOneWidget);
+          expect(find.text('Secondary'), findsOneWidget);
+          expect(
+            tester.getRect(find.byKey(const Key('anatomy_view_front'))).right,
+            lessThanOrEqualTo(350.01),
+          );
+          expect(
+            tester.getRect(find.byKey(const Key('anatomy_view_back'))).right,
+            lessThanOrEqualTo(350.01),
+          );
+          expect(
+            tester.getRect(find.byKey(const Key('anatomy_legend'))).right,
+            lessThanOrEqualTo(350.01),
+          );
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
   });
 }
